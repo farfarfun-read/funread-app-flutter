@@ -12,6 +12,10 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  path_provider: ^2.1.7
+  file_selector: ^1.1.0
+  html: ^0.15.8
+  webview_flutter: ^4.14.1
   camera: ^0.12.2
   # Camera2 does not return a CameraX provider across a closing engine.
   camera_android: ^0.10.13
@@ -31,4 +35,8 @@ flutter:
   assets:
     - assets/image_funread.png
     - assets/image_rss.jpg
+    - android/app/src/main/res/drawable/image_cover_default.jpg
+    - android/app/src/main/assets/privacyPolicy.md
+    - android/app/src/main/assets/web/help/md/appHelp.md
+    - android/app/src/main/assets/defaultData/rssSources.json
     - assets/file/

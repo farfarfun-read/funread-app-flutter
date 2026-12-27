@@ -55,6 +55,7 @@ import 'search.dart';
 import 'search_content.dart';
 import 'search_scope.dart';
 import 'servers.dart';
+import 'library_home.dart';
 import 'main_navigation.dart';
 import 'source_debug.dart';
 import 'sources.dart';
@@ -174,7 +175,8 @@ class FunRead extends StatelessWidget {
       "/mangaFooter" => const MangaFooterPanel(),
       "/mangaStatus" => const MangaStatusPanel(),
       "/tips" => const ReaderLayoutPanel(tips: true),
-      _ => const RecordsScreen(),
+      "/records" => const RecordsScreen(),
+      _ => const LibraryHome(),
     },
   );
 }

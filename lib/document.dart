@@ -4,7 +4,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:markdown/markdown.dart' as md;
 
 // Release notes may come from the network. Never resolve file or asset paths.
-class _DocumentFactory extends WidgetFactory {
+class DocumentFactory extends WidgetFactory {
   @override
   ImageProvider? imageProviderFromFileUri(String url) => null;
 
@@ -81,7 +81,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                 : const EdgeInsets.all(12),
             child: SelectionArea(child: HtmlWidget(
               _html,
-              factoryBuilder: _DocumentFactory.new,
+              factoryBuilder: DocumentFactory.new,
               textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: 1.35),
               onTapUrl: (url) async {
                 if (url.startsWith('#')) return false;

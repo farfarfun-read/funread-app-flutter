@@ -29,6 +29,66 @@ fn register(db: Store) -> Result<i64> {
     Ok(id)
 }
 
+fn committed(id: i64) -> Result<std::sync::MutexGuard<'static, HashMap<i64, Store>>> {
+    let stores = STORES.lock().map_err(|_| "Database lock failed")?;
+    Ok(COMMITTED
+        .wait_while(stores, |map| {
+            map.get(&id).is_some_and(Store::in_transaction)
+        })
+        .map_err(|_| "Database lock failed")?)
+}
+
+// A request, including its transaction, stays on one isolate thread.
+pub(crate) fn library(input: &[u8]) -> String {
+    fn request(input: &[u8]) -> Result<String> {
+        let (id, action, args): (i64, &str, &serde_json::value::RawValue) =
+            serde_json::from_slice(input)?;
+        if action == "open" && id == 0 {
+            let (directory, locale): (String, String) = serde_json::from_str(args.get())?;
+            let directory = std::path::Path::new(&directory);
+            if !directory.is_absolute() {
+                return Err("Invalid application directory".into());
+            }
+            std::fs::create_dir_all(directory)?;
+            let path = directory.join("funread.db");
+            let db = Store::open(
+                path.to_str().ok_or("Invalid path")?,
+                true,
+                &locale,
+                str::cmp,
+            )?;
+            let id = register(db)?;
+            return Ok(format!("[{id},[]]"));
+        }
+        if action == "importLocal" {
+            let (url, filename, time): (String, String, i64) = serde_json::from_str(args.get())?;
+            committed(id)?
+                .get(&id)
+                .ok_or("Closed database")?
+                .import_target(&url)?;
+            let commit = Store::prepare_import(url, filename, time)?;
+            return commit(committed(id)?.get_mut(&id).ok_or("Closed database")?);
+        }
+        if action == "localChapter" {
+            let (url, index, key): (String, i32, String) = serde_json::from_str(args.get())?;
+            let read = committed(id)?
+                .get(&id)
+                .ok_or("Closed database")?
+                .chapter_file(url, index, &key)?;
+            return read();
+        }
+        let mut stores = committed(id)?;
+        if action == "close" {
+            stores.remove(&id).ok_or("Closed database")?;
+            return Ok("[null,[]]".into());
+        }
+        let db = stores.get_mut(&id).ok_or("Closed database")?;
+        db.application(action, args.get().as_bytes())
+    }
+    request(input)
+        .unwrap_or_else(|error| serde_json::json!({"error":error.to_string()}).to_string())
+}
+
 // Flutter reads on an isolate thread. Never expose an Android writer's pending transaction.
 pub(crate) fn view(input: &[u8]) -> Result<String> {
     #[derive(serde::Deserialize)]
@@ -52,12 +112,7 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
         | Request::Shelf(id, _)
         | Request::Rule(id, ..) => id,
     };
-    let stores = STORES.lock().map_err(|_| "Database lock failed")?;
-    let stores = COMMITTED
-        .wait_while(stores, |map| {
-            map.get(&id).is_some_and(Store::in_transaction)
-        })
-        .map_err(|_| "Database lock failed")?;
+    let stores = committed(id)?;
     let db = stores.get(&id).ok_or("Closed database")?;
     // SQLite's localized collation calls Android ICU on the querying thread.
     let mut env = VM.get().map(JavaVM::attach_current_thread).transpose()?;

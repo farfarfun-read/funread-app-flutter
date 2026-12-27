@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/main.dart';
+import 'package:funread_app_flutter/records.dart';
 
 import 'store.dart';
 
@@ -79,7 +79,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.pumpWidget(const FunRead());
+      await tester.pumpWidget(const MaterialApp(home: RecordsScreen()));
       await settle();
       expect(find.text('1分钟'), findsOneWidget);
       await tester.tap(find.text('甲'));

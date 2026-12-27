@@ -15,6 +15,7 @@ pub(crate) mod epub;
 pub(crate) mod epub_read;
 pub(crate) mod epub_write;
 mod favorites;
+mod feeds;
 pub(crate) mod font;
 pub(crate) mod html;
 mod html4;
@@ -74,6 +75,9 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         19 => manga::footer(bytes),
         20 => return manga::matrix(bytes),
         21 => manga::presentation(bytes),
+        23 => return pages::measured_pages(bytes),
+        24 => return feeds::parse(bytes),
+        25 => return feeds::decode(bytes),
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
         13 => return rule_json::editor_data(bytes),

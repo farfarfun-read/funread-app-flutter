@@ -1,0 +1,695 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'api.dart';
+import 'library_reader.dart';
+import 'library_sources.dart';
+import 'reader_cover.dart';
+import 'reader_theme.dart';
+import 'shelf.dart';
+import 'source_reader.dart';
+
+const _assets = 'android/app/src/main/assets';
+const _cover = 'android/app/src/main/res/drawable/image_cover_default.jpg';
+
+class LibraryHome extends StatefulWidget {
+  const LibraryHome({super.key});
+
+  @override
+  State<LibraryHome> createState() => _LibraryHomeState();
+}
+
+class _LibraryHomeState extends State<LibraryHome> {
+  Library? _library;
+  final _pages = PageController();
+  final _scroll = ScrollController();
+  StreamSubscription<Set<String>>? _changes;
+  late Directory _directory;
+  late File _settings;
+  Map<String, dynamic> _options = {};
+  Future<void> _saving = Future.value();
+  int _selected = 0;
+  int _request = 0;
+  List<Map> _groups = [];
+  List? _items;
+  String? _error;
+  bool _importing = false, _reading = false;
+
+  int get _group => _options['group'] ?? -1;
+  int get _sort => _options['sort'] ?? 0;
+  int get _layout => _options['layout'] ?? 0;
+  Library get db => _library!;
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  @override
+  void dispose() {
+    _request++;
+    _changes?.cancel();
+    _library?.close();
+    _scroll.dispose();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(String key, Object value) {
+    setState(() => _options[key] = value);
+    final text = jsonEncode(_options);
+    return _saving = _saving
+        .then((_) async {
+          final file = await File('${_settings.path}.tmp').writeAsString(text, flush: true);
+          await file.rename(_settings.path);
+        })
+        .catchError(_report);
+  }
+
+  void _report(Object error) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+  }
+
+  Future<void> _open() async {
+    try {
+      final support = await getApplicationSupportDirectory();
+      _settings = File('${support.path}/preferences.json');
+      if (await _settings.exists()) _options = jsonDecode(await _settings.readAsString());
+      if (!mounted) return;
+      if (_options['privacy'] != true) {
+        final content = await rootBundle.loadString('$_assets/privacyPolicy.md');
+        if (!mounted) return;
+        final accepted = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text('隐私政策'),
+            content: SingleChildScrollView(child: Text(content)),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('拒绝')),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('同意')),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (accepted != true) {
+          await SystemNavigator.pop();
+          return;
+        }
+        await _save('privacy', true);
+      }
+      _directory = Directory('${Platform.isAndroid ? support.parent.path : support.path}/databases');
+      final store = await Library.open(_directory.path, Platform.localeName);
+      if (!mounted) {
+        await store.close();
+        return;
+      }
+      _library = store;
+      if (_options['defaultFeeds'] != true) {
+        final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');
+        await db.importSources(true, false, (jsonDecode(data) as List).cast<Map>());
+        if (!mounted) return;
+        await _save('defaultFeeds', true);
+        if (!mounted) return;
+      }
+      _changes = db.changes.listen((tables) {
+        if (!_reading && !_importing && (tables.contains('books') || tables.contains('book_groups'))) _reload();
+      });
+      await _reload();
+    } catch (error) {
+      await _library?.close();
+      _library = null;
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _reload() async {
+    final request = ++_request;
+    try {
+      final groups = await db.groups();
+      if (!mounted || request != _request) return;
+      if (!groups.any((row) => row['groupId'] == _group)) _options.remove('group');
+      final items = await db.shelf({
+        'group': _group,
+        'sort': _sort,
+        'folders': false,
+        'showTime': _options['time'] != false,
+        'showUnread': _options['unread'] != false,
+      });
+      if (!mounted || request != _request) return;
+      setState(() {
+        _error = null;
+        _groups = groups;
+        _items = items;
+      });
+    } catch (error) {
+      if (mounted && request == _request) setState(() => _error = error.toString());
+    }
+  }
+
+  Future<void> _import() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      const formats = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3'];
+      final files = await openFiles(
+        acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: formats)],
+      );
+      final parent = await Directory('${_directory.path}/books').create(recursive: true);
+      for (final file in files) {
+        if (!mounted) return;
+        final ext = file.name.split('.').last.toLowerCase();
+        if (!formats.contains(ext)) {
+          _report('不支持 ${file.name}');
+          continue;
+        }
+        final stage = await parent.createTemp();
+        final path = '${stage.path}/book.$ext';
+        try {
+          await file.saveTo(path);
+          await db.importLocal(path, file.name);
+        } catch (error) {
+          // Only discard a private copy when the transaction definitely did not publish it.
+          if (mounted && await db.book(path) == null) await stage.delete(recursive: true);
+          _report('${file.name}  $error');
+        }
+      }
+    } catch (error) {
+      _report(error);
+    } finally {
+      if (mounted) {
+        setState(() => _importing = false);
+        await _reload();
+      }
+    }
+  }
+
+  Future<void> _read(String url, {int? chapter, int? position}) async {
+    if (!mounted) return;
+    final theme = ReaderTheme(
+      config: _colors,
+      child: LibraryReader(
+        library: db,
+        url: url,
+        chapter: chapter,
+        position: position,
+        recordTime: _options['record'] != false,
+        fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
+        onFontSize: (size) => _save('fontSize', size),
+      ),
+    );
+    if (_reading) return;
+    _reading = true;
+    try {
+      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => theme));
+    } finally {
+      _reading = false;
+      if (mounted) await _reload();
+    }
+  }
+
+  Future<void> _info(String url) async {
+    final book = await db.book(url);
+    if (!mounted || book == null) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(title: Text(book['name']), subtitle: Text([book['author'], book['originName']].join('  '))),
+            if (book['intro'] != null) Padding(padding: const EdgeInsets.all(16), child: Text(book['intro'])),
+            for (final action in ['阅读', '置顶', '分组', if (book['origin'] != 'loc_book') '更新目录', '移出书架'])
+              ListTile(title: Text(action), onTap: () => Navigator.pop(context, action)),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case '阅读':
+        await _read(url);
+      case '置顶':
+        await db.moveTop(url);
+      case '分组':
+        final groups = (await db.groups(all: true)).where((row) => _userGroup(row['groupId']));
+        if (!mounted) return;
+        int mask = book['group'];
+        final selected = await showDialog<int>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, update) => AlertDialog(
+              title: const Text('书架分组'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (groups.isEmpty) const Text('请先在书架菜单中新建分组'),
+                    for (final item in groups)
+                      CheckboxListTile(
+                        title: Text(item['groupName']),
+                        value: mask & (item['groupId'] as int) != 0,
+                        onChanged: (_) => update(() => mask ^= item['groupId'] as int),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                if (groups.isNotEmpty)
+                  TextButton(onPressed: () => Navigator.pop(context, mask), child: const Text('确定')),
+              ],
+            ),
+          ),
+        );
+        if (selected != null) await db.setGroups([url], selected);
+      case '更新目录':
+        final source = await db.source(false, book['origin']);
+        final chapters = await onlineDirectory(source, book);
+        await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
+        _report('目录已更新');
+      case '移出书架':
+        if (await _confirm('确定将《${book['name']}》移出书架？')) await db.removeBook(book);
+    }
+  }
+
+  bool _userGroup(int id) => id > 0 || id == -9223372036854775808;
+
+  Future<bool> _confirm(String message) async =>
+      (await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          content: Text(message),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('确定')),
+          ],
+        ),
+      )) ==
+      true;
+
+  Future<void> _editGroup([Map? group]) async {
+    String name = group?['groupName'] ?? '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(group == null ? '新建分组' : '编辑分组'),
+        content: TextFormField(initialValue: name, autofocus: true, onChanged: (s) => name = s),
+        actions: [
+          if (group != null && _userGroup(group['groupId']))
+            TextButton(onPressed: () => Navigator.pop(context, 'delete'), child: const Text('删除')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, 'save'), child: const Text('确定')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (result == 'save') {
+      await db.saveGroup(
+        group,
+        name.trim(),
+        group?['bookSort'] ?? -1,
+        group?['enableRefresh'] != 0,
+        group?['cover'],
+      );
+    } else if (result == 'delete' && await _confirm('删除分组，保留组内书籍？')) {
+      await db.removeGroup(group!);
+    }
+  }
+
+  Future<void> _action(String method, [Object? value]) async {
+    try {
+      switch (method) {
+        case 'read':
+          await _read((value as Map)['key']);
+        case 'info':
+          await _info((value as Map)['key']);
+        case 'tab':
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+          await _save('group', (value as Map)['id']);
+          await _reload();
+        case 'editFolder':
+          await _editGroup(_groups.singleWhere((g) => g['groupId'] == value));
+        case 'refresh':
+          await _reload();
+        case 'item':
+          switch (value) {
+            case 0:
+              await _search();
+            case 1:
+              await _import();
+            case 2:
+              await _editGroup();
+            case 3:
+              await _save('layout', (_layout + 1) % 4);
+            case 4:
+              await _sortBy();
+            case 5:
+              await Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ReaderTheme(
+                    config: _colors,
+                    child: OnlineSearch(library: db, read: _read),
+                  ),
+                ),
+              );
+          }
+      }
+    } catch (error) {
+      _report(error);
+    }
+  }
+
+  Future<void> _sortBy() async {
+    final sort = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('书架排序'),
+        children: [
+          for (final (id, label) in ['最近阅读', '最新更新', '书名', '手动排序', '最近阅读或更新', '作者'].indexed)
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, id), child: Text(label)),
+        ],
+      ),
+    );
+    if (!mounted || sort == null) return;
+    await _save('sort', sort);
+    await _reload();
+  }
+
+  Future<void> _search() async {
+    final url = await showSearch<String>(context: context, delegate: _BookSearch(db));
+    if (mounted && url != null && url.isNotEmpty) await _read(url);
+  }
+
+  Widget _shelf(Map theme) => ShelfView(
+    data: {
+      'items': _items,
+      'layout': _layout,
+      'fast': true,
+      'refresh': true,
+      'group': _group,
+      'folderTitle': '',
+      'position': _groups.indexWhere((row) => row['groupId'] == _group).clamp(0, _groups.length),
+      'tabs': [
+        for (final row in _groups) {'id': row['groupId'], 'name': row['groupName']},
+      ],
+    },
+    scroll: _scroll,
+    loading: const {},
+    invoke: _action,
+    onNextPage: () => _pages.jumpToPage(1),
+    cover: (item) => ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: CustomPaint(
+        foregroundPainter: CoverText(item['name'], item['author'], Color(theme['accent'])),
+        child: Image.asset(_cover, fit: BoxFit.cover),
+      ),
+    ),
+    config: {
+      ...theme,
+      'search': 0,
+      'labels': const {
+        'empty': '书架暂无书籍，可从右上角菜单导入本地书籍',
+        'title': '书架',
+        'search': '搜索',
+        'more': '更多选项',
+        'cover': '封面',
+      },
+      'actions': const {1: '导入本地书籍', 2: '新建分组', 3: '切换布局', 4: '书架排序', 5: '搜索网络书籍'},
+    },
+  );
+
+  Future<void> _showText(String title, String file) async {
+    final text = await rootBundle.loadString('$_assets/$file');
+    if (!mounted) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SafeArea(
+            child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(text)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _records({bool bookmarks = false}) async {
+    var sort = _options['recordSort'] as int? ?? 0;
+    Future<List> load() async {
+      if (!bookmarks) return (await db.records(sort, ''))['rows'];
+      final sections = await db.allBookmarks();
+      return [for (final section in sections) ...section['entries']];
+    }
+
+    var items = load();
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (route) => StatefulBuilder(
+          builder: (context, refresh) => Scaffold(
+            appBar: AppBar(
+              title: Text(bookmarks ? '全部书签' : '阅读记录'),
+              actions: [
+                if (!bookmarks)
+                  PopupMenuButton<int>(
+                    onSelected: (value) {
+                      sort = value;
+                      _save('recordSort', value);
+                      refresh(() => items = load());
+                    },
+                    itemBuilder: (_) => [
+                      for (final (i, title) in ['名称排序', '阅读时长排序', '阅读时间排序'].indexed)
+                        PopupMenuItem(value: i, child: Text(title)),
+                    ],
+                  ),
+              ],
+            ),
+            body: FutureBuilder<List>(
+              future: items,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                final rows = snapshot.requireData;
+                if (rows.isEmpty) return const Center(child: Text('暂无记录'));
+                return ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) {
+                    final item = rows[index];
+                    final String title = item[bookmarks ? 'bookName' : 'name'];
+                    return ListTile(
+                      title: Text(title),
+                      subtitle: Text(
+                        bookmarks
+                            ? "${item['chapterName']}\n${item['bookText']}"
+                            : "${item['date']}  ${item['time']}",
+                      ),
+                      onTap: () async {
+                        final book = await db.named(title, item['bookAuthor']);
+                        if (!mounted || !route.mounted) return;
+                        if (book == null) {
+                          _report('书架中未找到《$title》');
+                          return;
+                        }
+                        await _read(book['bookUrl'], chapter: item['chapterIndex'], position: item['chapterPos']);
+                        if (route.mounted) refresh(() => items = load());
+                      },
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: '删除',
+                        onPressed: () async {
+                          if (!await _confirm('删除《$title》的${bookmarks ? '书签' : '阅读记录'}？')) return;
+                          if (bookmarks) {
+                            await db.removeMark(item['time']);
+                          } else {
+                            await db.removeRecord(title);
+                          }
+                          if (route.mounted) refresh(() => items = load());
+                        },
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profile() => Scaffold(
+    appBar: AppBar(
+      title: const Text('我的'),
+      actions: [
+        IconButton(
+          onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'),
+          icon: const Icon(Icons.help_outline),
+        ),
+      ],
+    ),
+    body: ListView(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.bookmarks_outlined),
+          title: const Text('全部书签'),
+          onTap: () => _records(bookmarks: true),
+        ),
+        ListTile(leading: const Icon(Icons.history), title: const Text('阅读记录'), onTap: () => _records()),
+        SwitchListTile(
+          title: const Text('记录阅读时长'),
+          value: _options['record'] != false,
+          onChanged: (v) => _save('record', v),
+        ),
+        SwitchListTile(
+          title: const Text('夜间模式'),
+          value: _options['night'] == true,
+          onChanged: (v) => _save('night', v),
+        ),
+        for (final setting in const {'unread': '显示未读章节数', 'time': '显示更新时间'}.entries)
+          SwitchListTile(
+            title: Text(setting.value),
+            value: _options[setting.key] != false,
+            onChanged: (v) async {
+              await _save(setting.key, v);
+              if (mounted) await _reload();
+            },
+          ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: const Text('隐私政策'),
+          onTap: () => _showText('隐私政策', 'privacyPolicy.md'),
+        ),
+      ],
+    ),
+  );
+
+  Map<String, int> get _colors {
+    final dark = _options['night'] == true;
+    return {
+      'primary': dark ? 0xff252525 : 0xff388e65,
+      'accent': dark ? 0xff81c6a5 : 0xff30885f,
+      'background': dark ? 0xff181818 : 0xfffafafa,
+      'text': dark ? 0xffeeeeee : 0xff212121,
+      'secondary': dark ? 0xffbdbdbd : 0xff737373,
+      'divider': dark ? 0xff444444 : 0xffe3e3e3,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!),
+              TextButton(onPressed: _library == null ? _open : _reload, child: const Text('重试')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_items == null) return const Material(child: Center(child: CircularProgressIndicator()));
+    final theme = _colors;
+    return ReaderTheme(
+      config: theme,
+      child: PopScope(
+        canPop: _selected == 0,
+        onPopInvokedWithResult: (done, _) {
+          if (!done && _pages.hasClients) _pages.jumpToPage(0);
+        },
+        child: Scaffold(
+          body: Stack(
+            children: [
+              PageView(
+                controller: _pages,
+                onPageChanged: (index) => setState(() => _selected = index),
+                children: [
+                  _shelf(theme),
+                  LibrarySources(library: db, rss: false, read: _read),
+                  LibrarySources(library: db, rss: true, read: _read),
+                  _profile(),
+                ],
+              ),
+              if (_importing) const SafeArea(child: LinearProgressIndicator()),
+            ],
+          ),
+          bottomNavigationBar: BottomNavigationBar(
+            type: BottomNavigationBarType.fixed,
+            currentIndex: _selected,
+            selectedItemColor: Color(theme['accent']!),
+            onTap: (index) {
+              if (index == 0 && _selected == 0 && _scroll.hasClients) _scroll.jumpTo(0);
+              _pages.jumpToPage(index);
+            },
+            items: const [
+              BottomNavigationBarItem(icon: Icon(Icons.library_books_outlined), label: '书架'),
+              BottomNavigationBarItem(icon: Icon(Icons.explore_outlined), label: '发现'),
+              BottomNavigationBarItem(icon: Icon(Icons.rss_feed), label: '订阅'),
+              BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: '我的'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookSearch extends SearchDelegate<String> {
+  _BookSearch(this.db) : super(searchFieldLabel: '搜索书名或作者');
+  final Library db;
+
+  @override
+  List<Widget> buildActions(BuildContext context) => [
+    IconButton(icon: const Icon(Icons.clear), onPressed: () => query = ''),
+  ];
+
+  @override
+  Widget buildLeading(BuildContext context) => BackButton(onPressed: () => close(context, ''));
+
+  @override
+  Widget buildResults(BuildContext context) => buildSuggestions(context);
+
+  @override
+  Widget buildSuggestions(BuildContext context) => FutureBuilder<List<Map>>(
+    future: query.isEmpty ? db.history() : db.search(query),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+      final rows = snapshot.data ?? const [];
+      if (rows.isEmpty) return const Center(child: Text('暂无结果'));
+      return ListView.builder(
+        itemCount: rows.length,
+        itemBuilder: (context, i) {
+          final item = rows[i];
+          if (item.containsKey('word')) {
+            return ListTile(
+              leading: const Icon(Icons.history),
+              title: Text(item['word']),
+              onTap: () => query = item['word'],
+            );
+          }
+          return ListTile(
+            title: Text(item['name']),
+            subtitle: Text(item['author']),
+            onTap: () async {
+              if (query.trim().isNotEmpty) await db.saveQuery(query.trim());
+              if (context.mounted) close(context, item['bookUrl']);
+            },
+          );
+        },
+      );
+    },
+  );
+}

@@ -163,7 +163,7 @@
   "ReadRecord.all": "select * from readRecord",
   "ReadRecord.allShow": "select bookName, sum(readTime) as readTime, max(lastRead) as lastRead from readRecord group by bookName order by bookName collate localized",
   "ReadRecord.allTime": "select sum(readTime) from readRecord",
-  "ReadRecord.search": "select bookName, sum(readTime) as readTime, max(lastRead) as lastRead from readRecord where bookName like '%' || ? || '%' group by bookName order by bookName collate localized",
+  "ReadRecord.search": "select bookName, sum(readTime) as readTime, max(lastRead) as lastRead, strftime('%Y-%m-%d',max(lastRead)/1000,'unixepoch','localtime') as localDate from readRecord where bookName like '%' || ? || '%' group by bookName order by bookName collate localized",
   "ReadRecord.getReadTime": "select sum(readTime) from readRecord where bookName = ?",
   "ReadRecord.getReadTimeByAndroidIdAndBookName": "select readTime from readRecord where deviceId = ? and bookName = ?",
   "ReadRecord.clear": "delete from readRecord",

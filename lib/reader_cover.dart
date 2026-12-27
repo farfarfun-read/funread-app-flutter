@@ -73,14 +73,14 @@ class _ReaderCoverState extends State<ReaderCover> {
     borderRadius: BorderRadius.circular(8),
     child: CustomPaint(
       foregroundPainter: _custom != null || widget.settings['drawName'] != true ? null :
-        _CoverText(widget.name, widget.settings['drawAuthor'] == true ? widget.author : null, widget.accent),
+        CoverText(widget.name, widget.settings['drawAuthor'] == true ? widget.author : null, widget.accent),
       child: Image.memory(_custom ?? widget.settings['image'], fit: BoxFit.cover, excludeFromSemantics: true),
     ),
   );
 }
 
-class _CoverText extends CustomPainter {
-  _CoverText(this.name, this.author, this.accent);
+class CoverText extends CustomPainter {
+  CoverText(this.name, this.author, this.accent);
   final String name;
   final String? author;
   final Color accent;
@@ -130,5 +130,5 @@ class _CoverText extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CoverText old) => old.name != name || old.author != author || old.accent != accent;
+  bool shouldRepaint(CoverText old) => old.name != name || old.author != author || old.accent != accent;
 }

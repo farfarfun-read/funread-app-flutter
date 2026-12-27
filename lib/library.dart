@@ -1,0 +1,222 @@
+part of 'api.dart';
+
+Future<List> _request(int handle, String action, Object? arguments) => Isolate.run(() {
+  final response = _process<Object>(22, jsonEncode([handle, action, arguments]));
+  if (response is Map) throw FormatException(response['error']);
+  return response as List;
+});
+
+class Library {
+  Library._(this._handle);
+
+  final int _handle;
+  final _updates = StreamController<Set<String>>.broadcast();
+  Stream<Set<String>> get changes => _updates.stream;
+
+  static Future<Library> open(String directory, String locale) async {
+    final result = await _request(0, 'open', [directory, locale]);
+    return Library._(result.first as int);
+  }
+
+  Future<void> close() async {
+    if (_updates.isClosed) return;
+    await _updates.close();
+    await _request(_handle, 'close', const []);
+  }
+
+  Future<dynamic> _call(String operation, [Object? input = const []]) async {
+    if (_updates.isClosed) throw StateError('书库已关闭');
+    final response = await _request(_handle, operation, input);
+    final changed = Set<String>.from(response[1]);
+    if (changed.isNotEmpty && !_updates.isClosed) _updates.add(changed);
+    return response.first;
+  }
+
+  static List<Map<String, dynamic>> _rows(List data) {
+    if (data.isEmpty) return const [];
+    final keys = List<String>.from(data.first);
+    return [for (final row in data.skip(1)) Map<String, dynamic>.fromIterables(keys, row)];
+  }
+
+  Future<List<Map<String, dynamic>>> _read(String action, [List args = const []]) async =>
+      _rows(await _call(action, args));
+
+  Future<List> shelf(Map options) {
+    final id = _handle;
+    return Isolate.run(() => shelfRows((id, options)));
+  }
+
+  Future<Map> sources(String kind, String search) {
+    final id = _handle;
+    return Isolate.run(() => homeSources((id, kind, search)));
+  }
+
+  Future<Map> records(int sort, String search) {
+    final id = _handle;
+    return Isolate.run(() => recordPage((id, sort, search)));
+  }
+
+  Future<List> allBookmarks() {
+    final id = _handle;
+    return Isolate.run(() => bookmarkSections(id));
+  }
+
+  Future<Map> favorites() {
+    final id = _handle;
+    return Isolate.run(() => favoriteGroups(id));
+  }
+
+  Future<List<Map>> rules(String kind) {
+    final id = _handle;
+    return Isolate.run(() => storedRows((id, kind)));
+  }
+
+  Future<List<Map>> articles(String origin, String category) {
+    final id = _handle;
+    return Isolate.run(() => storedArticles((id, origin, category)));
+  }
+
+  Future<List<Map>> groups({bool all = false}) => _read(all ? 'manageGroups' : 'groups');
+  Future<List<Map>> search(String text) => _read('find', [text, text]);
+  Future<List<Map>> directory(String url, [String query = '']) =>
+      query.isEmpty ? _read('chapters', [url]) : _read('chapterSearch', [url, query]);
+  Future<Map?> book(String url) async => (await _read('book', [url])).firstOrNull;
+  Future<Map?> named(String name, [String? author]) async =>
+      (author == null ? await _read('byName', [name]) : await _read('byAuthor', [name, author])).firstOrNull;
+  Future<List<Map>> marks(Map book) => _read('bookmarks', [book['name'], book['author']]);
+  Future<List<Map>> history({bool recent = false}) => _read(recent ? 'recent' : 'history');
+  Future<List<Map>> allSources(bool rss) => rss ? rssSources() : _read('bookSources');
+  Future<Map> source(bool rss, String key) async {
+    final rows = await _read(rss ? 'rssSource' : 'bookSource', [key]);
+    if (rows.isEmpty) throw const FormatException('来源已删除');
+    return rows.single;
+  }
+
+  Future<int> importSources(bool rss, bool replace, List<Map> rows) async =>
+      await _call('importSources', [rss, replace, DateTime.now().millisecondsSinceEpoch, rows]);
+  Future<void> removeSource(bool rss, Map row) async {
+    final data = _sourceSnapshot(rss, row);
+    await _call('removeSelected', [
+      !rss,
+      [data],
+    ]);
+  }
+
+  Future<void> enableSource(bool rss, Map row, bool enabled, {bool explore = false}) => _call(
+    rss
+        ? 'enableRss'
+        : explore
+        ? 'enableExplore'
+        : 'enableBooks',
+    [
+      [_sourceSnapshot(rss, row)],
+      enabled,
+    ],
+  );
+  Map _sourceSnapshot(bool rss, Map row) => !rss
+      ? row
+      : {
+          ...row,
+          for (final key in ['enabledCookieJar', 'singleUrl', 'enableJs', 'loadWithBaseUrl'])
+            key: row[key] == null ? null : row[key] == 1,
+        };
+
+  Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous}) =>
+      _call('onlineBook', [book, entries, version, previous, DateTime.now().millisecondsSinceEpoch]);
+  Future<void> saveArticles(Map source, String sort, List<Map> rows) => _call('subscribe', {
+    'origin': source['sourceUrl'],
+    'revision': source['lastUpdateTime'],
+    'sort': sort,
+    'items': rows,
+    'now': DateTime.now().millisecondsSinceEpoch,
+    'paged': false,
+  });
+  Future<void> readArticle(String link, String title) =>
+      _call('readArticle', [link, title, DateTime.now().millisecondsSinceEpoch]);
+  Future<void> starArticle(String origin, String link) =>
+      _call('starArticle', [origin, link, DateTime.now().millisecondsSinceEpoch]);
+  Future<Map?> favorite(String origin, String link) async => (await _read('favorite', [origin, link])).firstOrNull;
+  Future<List<Map>> rssHistory() => _read('rssHistory');
+  Future<List<Map>> rssSources() => _read('rssSources');
+  Future<Map?> article(String origin, String link) async => (await _read('article', [origin, link])).firstOrNull;
+  Future<List<Map>> servers() => _read('servers');
+  Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
+  Future<List> replacements() async => await _call('replacements');
+  Future<List> searchSources(String groups) async => await _call('searchSources', groups);
+  Future<void> saveQuery(String term) => _call('recordQuery', [term, DateTime.now().millisecondsSinceEpoch]);
+  Future<void> clearHistory() => _call('clearHistory');
+  Future<void> clearRssHistory() => _call('clearRssHistory');
+  Future<void> clearRecords() => _call('clearRecords');
+  Future<void> removeRecord(String title) => _call('deleteRecord', [title]);
+  Future<void> removeMark(int time) => _call('deleteBookmark', [time]);
+  Future<void> editMark(int time, String text, String note) => _call('editBookmark', [text, note, time]);
+  Future<void> removeFavorite(Map item) => _call('deleteFavorite', [item['origin'], item['link']]);
+  Future<void> editFavorite(Map item, String title, String group) =>
+      _call('editFavorite', [title, group, DateTime.now().millisecondsSinceEpoch, item['origin'], item['link']]);
+  Future<void> deleteFavoriteGroup(String group) => _call('deleteFavoriteGroup', [group]);
+  Future<void> clearFavorites() => _call('clearFavorites');
+  Future<void> deleteServer(int id) => _call('deleteServer', [id]);
+  Future<void> elapsed(String name, int start, int end) => _call('elapsed', [name, start, end]);
+  Future<void> moveTop(String url) => _call('moveTop', [url, DateTime.now().millisecondsSinceEpoch]);
+  Future<void> progress(Map book, Map chapter, int offset, int time) => _call('progress', [
+    book['bookUrl'],
+    book['origin'],
+    book['type'],
+    chapter['url'],
+    chapter['index'],
+    offset,
+    time,
+  ]);
+
+  Future<String> importLocal(String url, String filename) async =>
+      await _call('importLocal', [url, filename, DateTime.now().millisecondsSinceEpoch]);
+  Future<String> localChapter(Map entry) async =>
+      await _call('localChapter', [entry['bookUrl'], entry['index'], entry['url']]);
+  Future<void> removeBook(Map book) =>
+      _call('removeBook', [book['bookUrl'], book['origin'], book['name'], book['author']]);
+  Future<void> bookmark(Map chapter, int position, String text, String note) => _call('addBookmark', [
+    chapter['bookUrl'],
+    chapter['index'],
+    chapter['url'],
+    position,
+    text,
+    note,
+    DateTime.now().millisecondsSinceEpoch,
+  ]);
+  Future<void> setGroups(List<String> urls, int mask) => _call('setGroups', [urls, mask, false]);
+  Future<void> updates(List<String> urls, bool enabled) => _call('setUpdates', [urls, enabled]);
+  Future<void> saveGroup(Map? original, String name, int sort, bool refresh, String? cover) =>
+      _call('saveGroup', [original == null ? null : _group(original), name, sort, refresh, cover]);
+  Future<void> removeGroup(Map group) => _call('deleteGroup', [_group(group)]);
+  List _group(Map item) => [
+    item['groupId'],
+    item['groupName'],
+    item['cover'],
+    item['order'],
+    item['enableRefresh'] == 1,
+    item['show'] == 1,
+    item['bookSort'],
+  ];
+
+  Future<Map> reader(String mode, String url, {int? active}) async {
+    if (!const {'text', 'audio', 'manga', 'cache'}.contains(mode)) {
+      throw ArgumentError.value(mode, 'mode');
+    }
+    final date = DateTime.now();
+    final List data = await _call(mode, [
+      url,
+      active,
+      [date.year, date.month, date.day],
+    ]);
+    if (data.isEmpty) throw const FormatException('未找到书籍');
+    return {
+      'count': data[0],
+      'index': data[1],
+      'visible': data[2],
+      'position': data[3],
+      'book': _rows(data[4]).single,
+      'source': data[5] == null ? null : _rows(data[5]).firstOrNull,
+      if (data.length > 6) 'chapter': _rows(data[6]).firstOrNull,
+    };
+  }
+}

@@ -495,10 +495,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "encoding_rs",
  "flate2",
  "form_urlencoded",
  "jni",
  "percent-encoding",
+ "regex",
  "resvg",
  "roxmltree",
  "rusqlite",

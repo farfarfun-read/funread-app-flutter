@@ -1,0 +1,916 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+import 'api.dart';
+import 'document.dart';
+import 'source_reader.dart';
+
+Future<void> _push(BuildContext context, Widget page) {
+  final themed = InheritedTheme.captureAll(context, page);
+  return Navigator.push<void>(context, MaterialPageRoute(builder: (_) => themed));
+}
+
+void _message(BuildContext context, Object error) {
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+}
+
+Future<String?> _input(BuildContext context, String title, String value, {bool multiline = false}) =>
+    showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 480,
+          child: TextFormField(
+            initialValue: value,
+            autofocus: true,
+            onChanged: (text) => value = text,
+            maxLines: multiline ? 12 : 1,
+            onFieldSubmitted: multiline ? null : (text) => Navigator.pop(context, text.trim()),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, value.trim()), child: const Text('确定')),
+        ],
+      ),
+    );
+
+class LibrarySources extends StatefulWidget {
+  const LibrarySources({super.key, required this.library, required this.rss, required this.read});
+  final Library library;
+  final bool rss;
+  final Future<void> Function(String) read;
+  @override
+  State<LibrarySources> createState() => _LibrarySourcesState();
+}
+
+class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  Library get db => widget.library;
+  bool get rss => widget.rss;
+  String get _kind => rss ? '订阅源' : '书源';
+  String _filter = '';
+  bool _manage = false;
+  late final StreamSubscription<Set<String>> _subscription;
+  late Future<Map> _results = _fetch();
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = db.changes.listen((tables) {
+      if (mounted && tables.contains(rss ? 'rssSources' : 'book_sources')) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+
+  Future<Map> _fetch() async {
+    if (!_manage) return db.sources(rss ? 'rss' : 'explore', _filter);
+    final rows = await db.allSources(rss);
+    return {
+      'groups': [],
+      'items': [
+        for (final row in rows)
+          {
+            ...row,
+            'key': row[rss ? 'sourceUrl' : 'bookSourceUrl'],
+            'name': row[rss ? 'sourceName' : 'bookSourceName'],
+          },
+      ],
+    };
+  }
+
+  void _reload() => setState(() => _results = _fetch());
+
+  Future<void> _import(String text, {String? original}) async {
+    final data = jsonDecode(text);
+    final rows = (data is List ? data : [data]).cast<Map>();
+    if (rows.isEmpty || rows.any((r) => r[rss ? 'sourceUrl' : 'bookSourceUrl'] is! String)) {
+      throw FormatException('无效的$_kind文件');
+    }
+    if (original != null && (rows.length != 1 || rows.single[rss ? 'sourceUrl' : 'bookSourceUrl'] != original)) {
+      throw const FormatException('编辑时不可变更来源地址');
+    }
+    if (!mounted) return;
+    final replace = original != null
+        ? true
+        : await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text('导入 ${rows.length} 个$_kind'),
+              content: Text(
+                '${rows.take(6).map((r) => r[rss ? 'sourceName' : 'bookSourceName']).join('\n')}\n\n请确认来源可信。',
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('仅新增')),
+                TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('允许覆盖')),
+              ],
+            ),
+          );
+    if (replace == null || !mounted) return;
+    final count = await db.importSources(rss, replace, rows);
+    if (mounted) _message(context, '已保存 $count 个$_kind');
+  }
+
+  Future<void> _menu(String action) async {
+    try {
+      switch (action) {
+        case '管理':
+          _manage = !_manage;
+          _filter = '';
+          _reload();
+        case '搜索':
+          final term = await _input(context, '筛选$_kind', _filter);
+          if (term == null || !mounted) return;
+          _filter = term;
+          _reload();
+        case '文件导入':
+          final file = await openFile(
+            acceptedTypeGroups: [
+              const XTypeGroup(label: 'JSON', extensions: ['json', 'txt']),
+            ],
+          );
+          if (file == null) return;
+          if (await file.length() > 32 << 20) throw const FormatException('来源文件过大');
+          await _import(await file.readAsString());
+        case '粘贴导入':
+          final data = await Clipboard.getData(Clipboard.kTextPlain);
+          if (!mounted) return;
+          final json = await _input(context, '导入$_kind', data?.text ?? '', multiline: true);
+          if (json != null) await _import(json);
+        case '网络导入':
+          final url = await _input(context, '输入$_kind地址', '');
+          if (url == null || url.isEmpty) return;
+          final (_, data) = await sourceDocument(url);
+          await _import(data);
+        case '添加订阅':
+          final url = await _input(context, 'RSS 或 Atom 地址', '');
+          if (!mounted || url == null || url.isEmpty) return;
+          final feed = sourceUri(url);
+          final name = await _input(context, '订阅名称', feed.host);
+          if (name != null) await _import(jsonEncode({'sourceName': name, 'sourceUrl': feed.toString()}));
+        case '收藏夹':
+        case '浏览记录':
+          await _push(context, _FeedArchive(db: db, history: action == '浏览记录'));
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Future<void> _edit(Map item) async {
+    try {
+      final row = await db.source(rss, item['key']);
+      if (!mounted) return;
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(item['name']), subtitle: Text(item['key'])),
+              for (final text in [
+                '编辑',
+                '复制',
+                row['enabled'] == 1 ? '禁用' : '启用',
+                if (!rss) row['enabledExplore'] == 1 ? '关闭发现' : '开启发现',
+                '删除',
+              ])
+                ListTile(title: Text(text), onTap: () => Navigator.pop(context, text)),
+            ],
+          ),
+        ),
+      );
+      if (!mounted) return;
+      switch (action) {
+        case '编辑':
+          final value = await _input(
+            context,
+            '编辑$_kind',
+            const JsonEncoder.withIndent('  ').convert(row),
+            multiline: true,
+          );
+          if (value != null) await _import(value, original: item['key']);
+        case '复制':
+          await Clipboard.setData(ClipboardData(text: jsonEncode(row)));
+        case '禁用':
+        case '启用':
+          await db.enableSource(rss, row, action == '启用');
+        case '关闭发现':
+        case '开启发现':
+          await db.enableSource(false, row, action == '开启发现', explore: true);
+        case '删除':
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text('删除 ${item['name']}？'),
+              content: Text(rss ? '同时清除这个源的文章缓存，保留收藏。' : '书架内的书籍会保留。'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
+              ],
+            ),
+          );
+          if (confirmed == true) await db.removeSource(rss, row);
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Future<void> _open(Map item) async {
+    if (_manage) return _edit(item);
+    try {
+      final source = await db.source(rss, item['key']);
+      if (!mounted) return;
+      if (rss && source['singleUrl'] == 1) {
+        await _openWeb(context, db, item['name'], item['key']);
+        return;
+      }
+      final choices = sourceCategories(source, rss);
+      var category = '';
+      if (choices.isNotEmpty) {
+        final selected = await showModalBottomSheet<String>(
+          context: context,
+          showDragHandle: true,
+          builder: (context) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final name in choices.keys)
+                  ListTile(title: Text(name), onTap: () => Navigator.pop(context, name)),
+              ],
+            ),
+          ),
+        );
+        if (!mounted || selected == null) return;
+        category = selected;
+      }
+      if (rss) {
+        await _push(
+          context,
+          _Articles(db: db, source: source, category: category, path: choices[category] ?? source['sourceUrl']),
+        );
+      } else {
+        final String url = choices[category] ?? source['exploreUrl'] ?? '';
+        if (url.isEmpty) throw const FormatException('未设置发现地址');
+        await _push(
+          context,
+          OnlineSearch(library: db, read: widget.read, source: source, path: url, title: category),
+        );
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _manage
+              ? '${_kind}管理'
+              : _filter.isNotEmpty
+              ? _filter
+              : rss
+              ? '订阅'
+              : '发现',
+        ),
+        leading: _filter.isNotEmpty || _manage
+            ? BackButton(
+                onPressed: () {
+                  _manage = false;
+                  _filter = '';
+                  _reload();
+                },
+              )
+            : null,
+        actions: [
+          if (!rss && !_manage)
+            IconButton(
+              tooltip: '搜索网络书籍',
+              icon: const Icon(Icons.travel_explore),
+              onPressed: () => _push(context, OnlineSearch(library: db, read: widget.read)),
+            ),
+          if (!_manage) IconButton(tooltip: '筛选', icon: const Icon(Icons.search), onPressed: () => _menu('搜索')),
+          PopupMenuButton<String>(
+            onSelected: _menu,
+            itemBuilder: (_) => [
+              for (final label in [
+                '管理',
+                if (rss) '添加订阅',
+                '文件导入',
+                '粘贴导入',
+                '网络导入',
+                if (rss) ...['收藏夹', '浏览记录'],
+              ])
+                PopupMenuItem(value: label, child: Text(label == '管理' && _manage ? '返回列表' : label)),
+            ],
+          ),
+        ],
+      ),
+      body: FutureBuilder<Map>(
+        future: _results,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final List items = snapshot.data!['items'];
+          final List groups = snapshot.data!['groups'];
+          return Column(
+            children: [
+              if (groups.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      for (final group in groups)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(
+                            label: Text(group),
+                            selected: _filter == 'group:$group',
+                            onSelected: (selected) {
+                              _filter = selected ? 'group:$group' : '';
+                              _reload();
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: items.isEmpty
+                    ? Center(child: Text('暂无$_kind，请从右上角菜单导入'))
+                    : ListView.builder(
+                        itemCount: items.length,
+                        itemBuilder: (context, i) {
+                          final row = items[i];
+                          return ListTile(
+                            leading: Icon(rss ? Icons.rss_feed : Icons.menu_book),
+                            title: Text(row['name']),
+                            subtitle: _manage ? Text(row['enabled'] == 1 ? '已启用' : '已停用') : null,
+                            onTap: () => _open(row),
+                            onLongPress: () => _edit(row),
+                            trailing: IconButton(
+                              tooltip: '管理$_kind',
+                              icon: const Icon(Icons.more_horiz),
+                              onPressed: () => _edit(row),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class OnlineSearch extends StatefulWidget {
+  const OnlineSearch({
+    super.key,
+    required this.library,
+    required this.read,
+    this.source,
+    this.path,
+    this.title,
+    this.term = '',
+  });
+  final Library library;
+  final Future<void> Function(String) read;
+  final Map? source;
+  final String? path, title;
+  final String term;
+  @override
+  State<OnlineSearch> createState() => _OnlineSearchState();
+}
+
+class _OnlineSearchState extends State<OnlineSearch> {
+  final _items = <(Map, Map)>[];
+  final _errors = <String>[];
+  final _seen = <String>{};
+  bool _loading = false;
+  int _request = 0, _page = 0;
+  late String _term = widget.term;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.source != null || _term.isNotEmpty) _search(_term);
+  }
+
+  Future<void> _search(String term, {bool more = false}) async {
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _term = term.trim();
+      _errors.clear();
+      if (!more) {
+        _items.clear();
+        _seen.clear();
+        _page = 1;
+      } else {
+        _page++;
+      }
+    });
+    try {
+      if (widget.source == null && _term.isEmpty) return;
+      if (!more && _term.isNotEmpty) await widget.library.saveQuery(_term);
+      final sources = widget.source == null
+          ? (await widget.library.allSources(
+              false,
+            )).where((s) => s['enabled'] == 1 && (s['searchUrl'] ?? '').isNotEmpty).toList()
+          : [widget.source!];
+      if (sources.isEmpty) throw const FormatException('请先导入并启用带搜索规则的书源');
+      var cursor = 0;
+      Future<void> worker() async {
+        while (mounted && request == _request && cursor < sources.length) {
+          final source = sources[cursor++];
+          try {
+            final rows = await onlineResults(
+              source,
+              widget.path ?? source['searchUrl'],
+              key: _term,
+              page: _page,
+              explore: widget.source != null,
+            );
+            if (!mounted || request != _request) return;
+            setState(() {
+              for (final row in rows) {
+                if (_seen.add(row['bookUrl'])) _items.add((source, row));
+              }
+            });
+          } catch (error) {
+            if (mounted && request == _request) _errors.add("${source['bookSourceName']}  $error");
+          }
+        }
+      }
+
+      await Future.wait(List.generate(sources.length.clamp(1, 4), (_) => worker()));
+    } catch (error) {
+      if (mounted && request == _request) _errors.add('$error');
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _details(Map source, Map row) async {
+    try {
+      final saved = await widget.library.book(row['bookUrl']);
+      if (!mounted) return;
+      if (saved != null) return widget.read(row['bookUrl']);
+      final future = onlineDetails(source, row);
+      final book = await showModalBottomSheet<Map>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: FutureBuilder<Map>(
+            future: future,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final data = snapshot.requireData;
+              return ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(data['name'], style: Theme.of(context).textTheme.titleLarge),
+                  Text("${data['author']}  ${data['originName']}"),
+                  const SizedBox(height: 12),
+                  Text(data['intro'] ?? ''),
+                  FilledButton(onPressed: () => Navigator.pop(context, data), child: const Text('加入书架并阅读')),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+      if (book == null || !mounted) return;
+      final entries = await onlineDirectory(source, book);
+      if (!mounted) return;
+      await widget.library.onlineBook(book, entries, source['lastUpdateTime']);
+      if (mounted) await widget.read(book['bookUrl']);
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: widget.source == null
+          ? TextFormField(
+              initialValue: _term,
+              autofocus: _term.isEmpty,
+              decoration: const InputDecoration(hintText: '搜索网络书籍'),
+              textInputAction: TextInputAction.search,
+              onFieldSubmitted: _search,
+            )
+          : Text(widget.title?.isNotEmpty == true ? widget.title! : widget.source!['bookSourceName']),
+    ),
+    body: Column(
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        if (!_loading && _errors.isNotEmpty)
+          ListTile(
+            title: Text('${_errors.length} 个来源读取失败'),
+            subtitle: Text(_errors.first, maxLines: 2),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) =>
+                  AlertDialog(content: SingleChildScrollView(child: SelectableText(_errors.join('\n')))),
+            ),
+          ),
+        if (_items.isEmpty && !_loading && _errors.isEmpty)
+          Expanded(child: Center(child: Text(_page == 0 ? '请输入书名或作者' : '暂无结果')))
+        else
+          Expanded(
+            child: ListView.builder(
+              itemCount: _items.length + 1,
+              itemBuilder: (context, i) {
+                if (i == _items.length)
+                  return _loading || _items.isEmpty
+                      ? const SizedBox.shrink()
+                      : TextButton(onPressed: () => _search(_term, more: true), child: const Text('下一页'));
+                final (source, row) = _items[i];
+                return ListTile(
+                  title: Text(row['name']),
+                  subtitle: Text("${row['author']}  ${row['originName']}\n${row['latestChapterTitle']}"),
+                  onTap: () => _details(source, row),
+                );
+              },
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Articles extends StatefulWidget {
+  const _Articles({required this.db, required this.source, required this.category, required this.path});
+  final Library db;
+  final Map source;
+  final String category, path;
+  @override
+  State<_Articles> createState() => _ArticlesState();
+}
+
+class _ArticlesState extends State<_Articles> {
+  String get origin => widget.source['sourceUrl'];
+  List<Map> _rows = [];
+  String? _error;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool refresh = false}) async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      var items = await widget.db.articles(origin, widget.category);
+      if (!mounted) return;
+      if (refresh || items.isEmpty) {
+        final result = await subscribe(widget.source, widget.category, widget.path);
+        if (!mounted) return;
+        await widget.db.saveArticles(widget.source, widget.category, result);
+        items = await widget.db.articles(origin, widget.category);
+      }
+      if (mounted) setState(() => _rows = items);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _article(Map item) async {
+    try {
+      final row = await widget.db.article(origin, item['link']);
+      if (row == null) throw const FormatException('文章已变更');
+      if (!mounted) return;
+      await _openWeb(context, widget.db, row['title'], row['link'], article: row);
+      if (mounted) await _load();
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.category.isEmpty ? widget.source['sourceName'] : widget.category),
+      actions: [IconButton(tooltip: '刷新', onPressed: () => _load(refresh: true), icon: const Icon(Icons.refresh))],
+    ),
+    body: Column(
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        if (_error != null)
+          ListTile(title: Text(_error!), trailing: const Icon(Icons.refresh), onTap: () => _load(refresh: true)),
+        if (!_loading && _rows.isEmpty && _error == null)
+          const Expanded(child: Center(child: Text('暂无文章')))
+        else
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => _load(refresh: true),
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: _rows.length,
+                itemBuilder: (context, i) {
+                  final row = _rows[i];
+                  return ListTile(
+                    title: Text(
+                      row['title'],
+                      style: row['read'] == true ? TextStyle(color: Theme.of(context).hintColor) : null,
+                    ),
+                    subtitle: Text(row['date']),
+                    onTap: () => _article(row),
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _FeedArchive extends StatefulWidget {
+  const _FeedArchive({required this.db, required this.history});
+  final Library db;
+  final bool history;
+  @override
+  State<_FeedArchive> createState() => _FeedArchiveState();
+}
+
+class _FeedArchiveState extends State<_FeedArchive> {
+  late Future<List<Map>> _rows = _load();
+
+  Future<List<Map>> _load() async {
+    if (widget.history) return widget.db.rssHistory();
+    final groups = await widget.db.favorites();
+    return [
+      for (final entry in groups.entries)
+        for (final row in entry.value as List) <String, dynamic>{...row, 'group': entry.key},
+    ];
+  }
+
+  Future<void> _open(Map row) async {
+    try {
+      final article = widget.history ? null : await widget.db.favorite(row['origin'], row['link']);
+      if (!mounted) return;
+      final String link = row['record'] ?? row['link'];
+      await _openWeb(context, widget.db, row['title'] ?? link, link, article: article);
+      if (mounted) setState(() => _rows = _load());
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Future<void> _clear() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('确定清空浏览记录？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('清空')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.db.clearRssHistory();
+      if (mounted) setState(() => _rows = _load());
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.history ? '浏览记录' : '收藏夹'),
+      actions: [
+        if (widget.history) IconButton(tooltip: '清空', onPressed: _clear, icon: const Icon(Icons.delete_outline)),
+      ],
+    ),
+    body: FutureBuilder<List<Map>>(
+      future: _rows,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final rows = snapshot.requireData;
+        if (rows.isEmpty) return const Center(child: Text('暂无记录'));
+        return ListView.builder(
+          itemCount: rows.length,
+          itemBuilder: (context, i) {
+            final row = rows[i];
+            return ListTile(
+              title: Text(row['title'] ?? row['record']),
+              subtitle: Text(row['group'] ?? row['record']),
+              onTap: () => _open(row),
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
+Future<void> _openWeb(BuildContext context, Library db, String title, String url, {Map? article}) async {
+  final uri = sourceUri(url);
+  final saved = article == null ? null : await db.favorite(article['origin'], url);
+  if (!context.mounted) return;
+  await db.readArticle(url, title);
+  if (context.mounted)
+    await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, starred: saved != null));
+}
+
+class _WebPage extends StatefulWidget {
+  const _WebPage({
+    required this.db,
+    required this.uri,
+    required this.title,
+    required this.article,
+    required this.starred,
+  });
+  final Library db;
+  final Uri uri;
+  final String title;
+  final Map? article;
+  final bool starred;
+  @override
+  State<_WebPage> createState() => _WebPageState();
+}
+
+class _WebPageState extends State<_WebPage> {
+  WebViewController? _controller;
+  late bool _starred = widget.starred;
+  bool _saving = false, _canBack = false;
+  late final String _body = widget.article?['content'] ?? widget.article?['description'] ?? '';
+  String? _error;
+  int _progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_body.isEmpty) _web(widget.uri);
+  }
+
+  Future<void> _web(Uri uri) async {
+    try {
+      final web = WebViewController();
+      await web.setJavaScriptMode(JavaScriptMode.disabled);
+      await web.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (request) {
+            try {
+              sourceUri(request.url);
+              return NavigationDecision.navigate;
+            } on FormatException {
+              return NavigationDecision.prevent;
+            }
+          },
+          onProgress: (value) {
+            if (mounted) setState(() => _progress = value);
+          },
+          onPageFinished: (_) async {
+            final back = await web.canGoBack();
+            if (mounted) setState(() => _canBack = back);
+          },
+          onWebResourceError: (error) {
+            if (mounted && error.isForMainFrame == true) setState(() => _error = error.description);
+          },
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _controller = web;
+        _error = null;
+      });
+      await web.loadRequest(uri);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  Future<void> _star() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      if (_starred) {
+        await widget.db.removeFavorite(widget.article!);
+      } else {
+        await widget.db.starArticle(widget.article!['origin'], widget.article!['link']);
+      }
+      if (mounted) setState(() => _starred = !_starred);
+    } catch (error) {
+      if (mounted) _message(context, error);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final web = _controller;
+    return PopScope(
+      canPop: !_canBack,
+      onPopInvokedWithResult: (done, _) {
+        if (!done && web != null) web.goBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.title),
+          actions: [
+            if (widget.article != null)
+              IconButton(
+                tooltip: _starred ? '取消收藏' : '收藏',
+                onPressed: _saving ? null : _star,
+                icon: Icon(_starred ? Icons.star : Icons.star_border),
+              ),
+            if (web == null && _body.isNotEmpty)
+              IconButton(
+                tooltip: '阅读原文',
+                onPressed: () => _web(widget.uri),
+                icon: const Icon(Icons.open_in_browser),
+              ),
+            IconButton(
+              tooltip: '复制链接',
+              icon: const Icon(Icons.link),
+              onPressed: () async {
+                final url = await web?.currentUrl();
+                await Clipboard.setData(ClipboardData(text: url ?? widget.uri.toString()));
+              },
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: _error != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error!),
+                      TextButton(onPressed: () => _web(widget.uri), child: const Text('重试')),
+                    ],
+                  ),
+                )
+              : web != null
+              ? Column(
+                  children: [
+                    if (_progress < 100) LinearProgressIndicator(value: _progress / 100),
+                    Expanded(child: WebViewWidget(controller: web)),
+                  ],
+                )
+              : _body.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: SelectionArea(
+                    child: HtmlWidget(
+                      _body,
+                      baseUrl: widget.uri,
+                      factoryBuilder: DocumentFactory.new,
+                      onTapUrl: (url) async {
+                        try {
+                          await _web(sourceUri(url, widget.uri));
+                        } on FormatException catch (error) {
+                          if (context.mounted) _message(context, error);
+                        }
+                        return true;
+                      },
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,417 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:html/dom.dart';
+import 'package:html/parser.dart' as html;
+
+import 'api.dart';
+
+Uri sourceUri(String path, [Uri? base]) {
+  final value = path.trim();
+  final uri = base == null ? Uri.parse(value) : base.resolve(value);
+  if (value.isEmpty || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+    throw const FormatException('只允许 HTTP 或 HTTPS 网页地址');
+  }
+  return uri;
+}
+
+bool publicAddress(InternetAddress address) {
+  if (address.isLoopback || address.isLinkLocal || address.isMulticast) return false;
+  final ip = address.rawAddress;
+  if (address.type == InternetAddressType.IPv6) {
+    if (ip.take(10).every((n) => n == 0) && ip[10] == 255 && ip[11] == 255) {
+      return publicAddress(InternetAddress.fromRawAddress(ip.sublist(12)));
+    }
+    return ip[0] & 0xe0 == 0x20;
+  }
+  return ![0, 10, 127].contains(ip[0]) &&
+      ip[0] < 224 &&
+      !(ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127) &&
+      !(ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) &&
+      !(ip[0] == 192 && ip[1] == 168) &&
+      !(ip[0] == 198 && [18, 19].contains(ip[1]));
+}
+
+Map _map(Object? value) {
+  if (value is Map) return value;
+  if (value == null || value.toString().trim().isEmpty) return const {};
+  return jsonDecode(value as String) as Map;
+}
+
+String _substitute(String raw, String keyword, int page) {
+  final value = raw
+      .replaceAll('{{key}}', Uri.encodeQueryComponent(keyword))
+      .replaceAll('{{page}}', '$page')
+      .replaceAll('{{page-1}}', '${page - 1}');
+  if (value.startsWith('@js:') || value.contains('<js>') || value.contains('{{')) {
+    throw const FormatException('该书源需要脚本解析');
+  }
+  return value;
+}
+
+Future<(Uri, String)> sourceDocument(String path, {Map source = const {}, int page = 1, String key = ''}) async {
+  final parts = path.indexOf(RegExp(r',\s*\{'));
+  final address = parts == -1 ? path : path.substring(0, parts);
+  final options = parts == -1 ? const {} : _map(path.substring(parts + 1));
+  final String? base = source['bookSourceUrl'] ?? source['sourceUrl'];
+  final url = sourceUri(_substitute(address, key, page), base == null ? null : Uri.tryParse(base));
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  client.findProxy = (_) => 'DIRECT';
+  // Connect to the checked address. A second DNS lookup could select a private host.
+  client.connectionFactory = (uri, _, _) async {
+    final addresses = await InternetAddress.lookup(uri.host);
+    final allowed = addresses.where(publicAddress);
+    if (allowed.isEmpty) throw const SocketException('来源地址不允许访问本地网络');
+    return Socket.startConnect(
+      allowed.firstWhere((a) => a.type == InternetAddressType.IPv4, orElse: () => allowed.first),
+      uri.port,
+    );
+  };
+  Future<(Uri, String)> fetch() async {
+    var target = url;
+    var method = (options['method'] ?? 'GET').toString().toUpperCase();
+    if (!{'GET', 'POST'}.contains(method)) throw const FormatException('请求方法不支持');
+    for (var count = 0; count < 6; count++) {
+      final request = await client.openUrl(method, target);
+      request.followRedirects = false;
+      final headers = {..._map(source['header']), ..._map(options['headers'])};
+      for (final entry in headers.entries) {
+        final name = entry.key.toString().toLowerCase();
+        if (['accept', 'accept-language', 'user-agent', 'content-type'].contains(name)) {
+          request.headers.set(name, entry.value.toString());
+        }
+      }
+      if (method == 'POST') {
+        final body = options['body'] ?? '';
+        request.headers.contentType ??= ContentType('application', 'x-www-form-urlencoded');
+        request.add(utf8.encode(_substitute(body is String ? body : jsonEncode(body), key, page)));
+      }
+      final response = await request.close();
+      if (response.isRedirect) {
+        final next = sourceUri(response.headers.value('location') ?? '', target);
+        if (method == 'POST' && response.statusCode != 303 && target.origin != next.origin) {
+          throw const FormatException('拒绝跨站重发数据');
+        }
+        if (response.statusCode == 303 || response.statusCode == 302) method = 'GET';
+        target = next;
+        await response.drain<void>();
+        continue;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException('HTTP ${response.statusCode}', uri: target);
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response) {
+        if (bytes.length + chunk.length > 16 << 20) throw const FormatException('响应过大');
+        bytes.add(chunk);
+      }
+      final charset = options['charset'] ?? response.headers.contentType?.charset ?? '';
+      final data = bytes.takeBytes();
+      return (target, await _decode(data, charset));
+    }
+    throw const FormatException('重定向过多');
+  }
+
+  try {
+    return await fetch().timeout(const Duration(seconds: 35));
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<String> _decode(Uint8List data, String charset) => Isolate.run(() {
+  if (charset.isEmpty || charset.toLowerCase().replaceAll('-', '') == 'utf8') {
+    try {
+      return utf8.decode(data);
+    } on FormatException {
+      if (charset.isNotEmpty) rethrow;
+    }
+  }
+  return decodeSource(charset, data);
+});
+
+Map<String, String> sourceCategories(Map source, bool rss) {
+  final String value = (source[rss ? 'sortUrl' : 'exploreUrl'] ?? '').trim();
+  if (value.isEmpty) return {};
+  if (value.startsWith('[')) {
+    return {
+      for (final row in jsonDecode(value) as List)
+        if (row['url'] != null && row['title'] != null) row['title']: row['url'],
+    };
+  }
+  final categories = <String, String>{};
+  for (final item in value.split(RegExp(r'&&|\r?\n'))) {
+    final split = item.indexOf('::');
+    if (split > 0) categories[item.substring(0, split).trim()] = item.substring(split + 2).trim();
+  }
+  return categories;
+}
+
+List<dynamic> _jsonPath(dynamic root, String rule) {
+  var values = [root];
+  var path = rule.replaceFirst(RegExp(r'^\$'), '');
+  final step = RegExp(r'''^(?:\.?([\w\-*\u0080-\uffff]+)|\[['"]?([^\]'"]+)['"]?\])''');
+  while (path.isNotEmpty) {
+    final match = step.matchAsPrefix(path);
+    if (match == null) throw FormatException('无法解析 JSON 路径 $rule');
+    final field = match[1] ?? match[2]!;
+    final next = [];
+    for (final value in values) {
+      if (field == '*') {
+        if (value is List) next.addAll(value);
+        if (value is Map) next.addAll(value.values);
+      } else if (value is Map && value.containsKey(field)) {
+        next.add(value[field]);
+      } else if (value is List) {
+        final index = int.tryParse(field);
+        if (index != null && index >= 0 && index < value.length) next.add(value[index]);
+      }
+    }
+    path = path.substring(match.end);
+    values = next;
+  }
+  return values;
+}
+
+List<dynamic> _select(dynamic root, String path) {
+  path = path.trim().replaceFirst(RegExp(r'^@(css|json):', caseSensitive: false), '');
+  if (path.isEmpty) return [root];
+  if (root is! Element && root is! Document) return _jsonPath(root, path);
+  var rows = [root];
+  for (var selector in path.split('@')) {
+    if (selector.isEmpty) continue;
+    final index = RegExp(r'\.(-?\d+)$').firstMatch(selector);
+    if (index != null) selector = selector.substring(0, index.start);
+    selector = selector
+        .replaceFirst(RegExp(r'^class\.'), '.')
+        .replaceFirst(RegExp(r'^id\.'), '#')
+        .replaceFirst(RegExp(r'^tag\.'), '');
+    final next = <Element>[];
+    for (final node in rows) {
+      final matches = selector == 'children'
+          ? node.children as List<Element>
+          : node.querySelectorAll(selector) as List<Element>;
+      if (index == null) {
+        next.addAll(matches);
+      } else {
+        var at = int.parse(index[1]!);
+        if (at < 0) at += matches.length;
+        if (at >= 0 && at < matches.length) next.add(matches[at]);
+      }
+    }
+    rows = next;
+  }
+  return rows;
+}
+
+String _text(Element node) {
+  final buffer = StringBuffer();
+  void visit(Node child) {
+    if (child is Text) buffer.write(child.data);
+    if (child is! Element || ['script', 'style', 'noscript'].contains(child.localName)) return;
+    if (child.localName == 'br') buffer.writeln();
+    for (final inner in child.nodes) {
+      visit(inner);
+    }
+    if (['p', 'div', 'li', 'h1', 'h2', 'h3'].contains(child.localName)) buffer.writeln();
+  }
+
+  visit(node);
+  return buffer.toString().trim();
+}
+
+String sourceField(dynamic row, String? expression) {
+  if (expression == null || expression.isEmpty) return '';
+  final sections = expression.split('##');
+  for (var path in sections.first.split('||')) {
+    if (path.contains('@js:') || path.contains('<js>') || path.contains('{{')) {
+      throw const FormatException('该规则需要脚本解析');
+    }
+    final dom = row is Element || row is Document;
+    var field = 'text';
+    if (dom) {
+      path = path.replaceFirst(RegExp(r'^@css:', caseSensitive: false), '');
+      final i = path.lastIndexOf('@');
+      if (i >= 0 || ['text', 'textNodes', 'ownText', 'html', 'all', 'href', 'src', 'title'].contains(path)) {
+        field = path.substring(i + 1);
+        path = i == -1 ? '' : path.substring(0, i);
+      }
+    }
+    final values = <String>[];
+    for (final item in _select(row, path)) {
+      if (item == null) continue;
+      if (item is! Element) {
+        values.add(item is Document ? _text(item.body!) : item.toString());
+        continue;
+      }
+      values.add(switch (field) {
+        'text' => _text(item),
+        'textNodes' || 'ownText' => item.nodes.whereType<Text>().map((n) => n.data.trim()).join('\n'),
+        'html' => item.innerHtml,
+        'all' => item.outerHtml,
+        _ => item.attributes[field] ?? '',
+      });
+    }
+    var value = values.join('\n').trim();
+    if (sections.length > 1 && sections[1].isNotEmpty) {
+      final replacement = sections.length > 2 ? sections[2] : '';
+      value = value.replaceAllMapped(
+        RegExp(sections[1]),
+        (match) => replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (id) => match.group(int.parse(id[1]!)) ?? ''),
+      );
+    }
+    if (value.isNotEmpty) return value.trim();
+  }
+  return '';
+}
+
+dynamic _document(String body) {
+  final value = body.trimLeft();
+  return value.startsWith('{') || value.startsWith('[') ? jsonDecode(value) : html.parse(body);
+}
+
+List<Map> sourceRows(String body, Uri base, Map rules, String list, Map<String, String> fields) {
+  final String expression = rules[list] ?? '';
+  if (expression.isEmpty) throw FormatException('未设置 $list 规则');
+  final path = expression.replaceFirst(RegExp(r'^[-+]'), '');
+  final rows = _select(_document(body), path);
+  return [
+    for (final row in expression.startsWith('-') ? rows.reversed : rows)
+      <String, dynamic>{
+        for (final entry in fields.entries) entry.key: _field(row, rules[entry.value], base, entry.key),
+      },
+  ];
+}
+
+String _field(dynamic row, String? rule, Uri base, String key) {
+  final value = sourceField(row, rule);
+  if (value.isEmpty || !{'bookUrl', 'coverUrl', 'tocUrl', 'url', 'link', 'image'}.contains(key)) return value;
+  return sourceUri(value, base).toString();
+}
+
+Future<List<Map>> onlineResults(
+  Map source,
+  String path, {
+  String key = '',
+  int page = 1,
+  bool explore = false,
+}) async {
+  final (base, body) = await sourceDocument(path, source: source, key: key, page: page);
+  final rules = _map(source[explore ? 'ruleExplore' : 'ruleSearch']);
+  return Isolate.run(() {
+    final rows = sourceRows(body, base, rules, 'bookList', const {
+      'name': 'name',
+      'author': 'author',
+      'bookUrl': 'bookUrl',
+      'coverUrl': 'coverUrl',
+      'intro': 'intro',
+      'latestChapterTitle': 'lastChapter',
+      'kind': 'kind',
+    });
+    return [
+      for (final row in rows)
+        if (row['name'].isNotEmpty && row['bookUrl'].isNotEmpty)
+          {...row, 'origin': source['bookSourceUrl'], 'originName': source['bookSourceName']},
+    ];
+  });
+}
+
+Future<Map> onlineDetails(Map source, Map book) async {
+  final rules = _map(source['ruleBookInfo']);
+  final (base, body) = await sourceDocument(book['bookUrl'], source: source);
+  return Isolate.run(() {
+    final root = _document(body);
+    final row = _select(root, rules['init'] ?? '').firstOrNull ?? root;
+    final result = {...book};
+    for (final key in ['name', 'author', 'intro', 'coverUrl', 'tocUrl', 'kind']) {
+      final value = _field(row, rules[key], base, key);
+      if (value.isNotEmpty) result[key] = value;
+    }
+    result['tocUrl'] ??= base.toString();
+    return result;
+  });
+}
+
+Future<List<Map>> onlineDirectory(Map source, Map book) async {
+  final rules = _map(source['ruleToc']);
+  final seen = <String>{};
+  final chapters = <Map>[];
+  String path = book['tocUrl'];
+  while (path.isNotEmpty) {
+    if (!seen.add(path) || seen.length > 100) throw const FormatException('目录翻页重复或过多');
+    final (base, body) = await sourceDocument(path, source: source, page: seen.length);
+    final (rows, next) = await Isolate.run(() {
+      final rows = sourceRows(body, base, rules, 'chapterList', const {
+        'title': 'chapterName',
+        'url': 'chapterUrl',
+        'volume': 'isVolume',
+        'vip': 'isVip',
+        'pay': 'isPay',
+      });
+      final next = rules['nextTocUrl'] == null ? '' : _field(_document(body), rules['nextTocUrl'], base, 'url');
+      return (rows, next);
+    });
+    for (final item in rows) {
+      for (final flag in ['volume', 'vip', 'pay']) {
+        item[flag] = !['', '0', 'false'].contains(item[flag]);
+      }
+      if (item['volume'] && item['url'].isEmpty) item['url'] = '$base#volume-${chapters.length}';
+      if (item['url'].isNotEmpty && item['title'].isNotEmpty) chapters.add(item);
+    }
+    path = next;
+  }
+  if (chapters.isEmpty) throw const FormatException('未找到章节');
+  return chapters;
+}
+
+Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async {
+  final rules = _map(source['ruleContent']);
+  final seen = <String>{};
+  final text = <String>[];
+  String path = chapter['url'];
+  while (path.isNotEmpty && path != nextChapter) {
+    if (!seen.add(path) || seen.length > 50) throw const FormatException('正文翻页重复或过多');
+    final (base, body) = await sourceDocument(path, source: source, page: seen.length);
+    final (content, next) = await Isolate.run(() {
+      final root = _document(body);
+      final value = sourceField(root, rules['content']);
+      final plain = value.contains(RegExp(r'<(?:p|br|div)\b', caseSensitive: false))
+          ? _text(html.parse(value).body!)
+          : value;
+      return (plain, _field(root, rules['nextContentUrl'], base, 'url'));
+    });
+    if (content.isEmpty) throw const FormatException('未找到正文');
+    text.add(content);
+    path = next;
+  }
+  return text.join('\n');
+}
+
+Future<List<Map>> subscribe(Map source, String category, String path) async {
+  final (base, body) = await sourceDocument(path, source: source);
+  return Isolate.run(() {
+    final rows = (source['ruleArticles'] ?? '').isEmpty
+        ? parseFeed(body)
+        : sourceRows(body, base, source, 'ruleArticles', const {
+            'title': 'ruleTitle',
+            'pubDate': 'rulePubDate',
+            'description': 'ruleDescription',
+            'image': 'ruleImage',
+            'link': 'ruleLink',
+          });
+    return [
+      for (final row in rows)
+        if ((row['link'] ?? '').isNotEmpty)
+          {
+            ...row,
+            'link': sourceUri(row['link'], base).toString(),
+            'group': source['sourceGroup'] ?? '',
+            'origin': source['sourceUrl'],
+            'sort': category,
+            'read': false,
+          },
+    ];
+  });
+}

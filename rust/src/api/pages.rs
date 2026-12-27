@@ -91,6 +91,45 @@ pub(crate) fn finish_page(
     Some(())
 }
 
+// Return the first line of each page using Flutter's shaped line boxes.
+pub(super) fn measured_pages(bytes: &[u8]) -> Option<String> {
+    let (height, lines): (i32, Vec<[f32; 2]>) = serde_json::from_slice(bytes).ok()?;
+    if height <= 0 {
+        return None;
+    }
+    let mut result = vec![0];
+    let mut top = 0.;
+    let mut previous = 0.;
+    for (index, [start, end]) in lines.into_iter().enumerate() {
+        if start < previous || end < start {
+            return None;
+        }
+        let count = index - result.last()?;
+        if page_break(
+            end - top,
+            height,
+            false,
+            [0; 3],
+            [count.try_into().ok()?, 0],
+        )[0] == 3
+        {
+            result.push(index);
+            top = start;
+        }
+        previous = start;
+    }
+    serde_json::to_string(&result).ok()
+}
+
+#[test]
+fn measured_lines_do_not_split_tall_glyphs_or_emit_empty_pages() {
+    assert_eq!(
+        measured_pages(b"[21,[[0,11],[11,21],[21,52],[52,63]]]").as_deref(),
+        Some("[0,2,3]")
+    );
+    assert!(measured_pages(b"[10,[[2,4],[1,7]]]").is_none());
+}
+
 // Action (stay, reset empty page, right column, publish), next x, left column size.
 pub(crate) fn page_break(
     requested: f32,

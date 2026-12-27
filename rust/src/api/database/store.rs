@@ -6,10 +6,13 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::thread::{self, ThreadId};
 
+mod application;
 mod articles;
 mod bookshelf;
 pub(crate) use bookshelf::ShelfQuery;
 mod details;
+mod local;
+mod online;
 mod reader;
 mod replacements;
 mod rules;
@@ -273,7 +276,7 @@ impl Store {
                     book_name: r.get("bookName")?,
                     read_time: r.get("readTime")?,
                     last_read: r.get("lastRead")?,
-                    date: String::new(),
+                    date: r.get::<_, Option<String>>("localDate")?.unwrap_or_default(),
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;

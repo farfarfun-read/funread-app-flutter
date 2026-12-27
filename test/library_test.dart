@@ -1,0 +1,135 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_reader.dart';
+import 'package:funread_app_flutter/source_reader.dart';
+
+void main() {
+  Future<Library> open(Directory directory) async {
+    final db = await Library.open(directory.path, 'zh_CN');
+    addTearDown(db.close);
+    return db;
+  }
+
+  Future<Directory> root() async {
+    final temp = await Directory.systemTemp.createTemp('fr-reader-');
+    addTearDown(() => temp.delete(recursive: true));
+    return temp;
+  }
+
+  test('a private book reopens at the same UTF-16 offset and rejects stale writes', () async {
+    final folder = await root();
+    final path = '${folder.path}/books/tmp/book.txt';
+    final file = await File(path).create(recursive: true);
+    await file.writeAsString('第一章\n😀雪\n第二章\n海');
+    final db = await open(folder);
+    final url = await db.importLocal(path, '《山海》作者：甲.txt');
+    final chapters = await db.directory(url);
+    expect(chapters.map((r) => r['title']), ['第一章', '第二章']);
+    final chapter = chapters.first;
+    expect(await db.localChapter(chapter), '第一章\n😀雪\n');
+    final book = (await db.book(url))!;
+    final time = DateTime.now().millisecondsSinceEpoch;
+    await db.progress(book, chapter, 6, time);
+    await db.bookmark(chapter, 6, '雪', '笔记');
+    await expectLater(db.progress(book, chapters.last, 0, time - 1), throwsFormatException);
+    await expectLater(db.reader('clearRecords', url), throwsArgumentError);
+    await db.close();
+    final reopened = await open(folder);
+    final state = await reopened.reader('text', url);
+    expect([state['index'], state['position']], [0, 6]);
+    expect((await reopened.marks(book)).single['content'], '笔记');
+    await reopened.removeBook(book);
+    expect(await reopened.directory(url), isEmpty);
+    await expectLater(reopened.progress(book, chapter, 0, time + 1), throwsFormatException);
+  });
+
+  test('feed changes invalidate pending refreshes, not saved articles', () async {
+    final db = await open(await root());
+    const origin = 'https://example.org/rss';
+    const link = 'https://example.org/post';
+    final rows = [
+      {'sourceUrl': origin, 'sourceName': '示例'},
+    ];
+    expect(await db.importSources(true, false, rows), 1);
+    expect(await db.importSources(true, false, rows), 0);
+    final source = await db.source(true, origin);
+    final articles = [
+      {'origin': origin, 'link': link, 'title': '标题', 'sort': '', 'group': '文', 'read': false},
+    ];
+    await db.saveArticles(source, '', articles);
+    await db.starArticle(origin, link);
+    await db.readArticle(link, '标题');
+    expect((await db.articles(origin, '')).single['read'], true);
+    await db.removeSource(true, source);
+    await expectLater(db.saveArticles(source, '', articles), throwsFormatException);
+    expect(await db.articles(origin, ''), isEmpty);
+    expect((await db.favorite(origin, link))!['title'], '标题');
+    expect((await db.rssHistory()).single['record'], link);
+  });
+
+  test('JSON and HTML source fields retain order and resolve relative links', () {
+    final base = Uri.parse('https://example.org/index/');
+    final feeds = sourceRows(
+      '{"items":[{"title":"文章","page_url":"../post"}]}',
+      base,
+      {'list': r'$.items[*]', 'name': r'$.title', 'url': r'$.page_url'},
+      'list',
+      {'title': 'name', 'link': 'url'},
+    );
+    expect(feeds.single, {'title': '文章', 'link': 'https://example.org/post'});
+    final rows = sourceRows(
+      '<ul><li><a href="1"> 甲 </a></li><li><a href="/2">乙</a></li></ul>',
+      base,
+      {'list': '-li', 'name': 'a@text', 'path': 'a@href'},
+      'list',
+      {'name': 'name', 'url': 'path'},
+    );
+    expect(rows.first, {'name': '乙', 'url': 'https://example.org/2'});
+    expect(rows.last['url'], 'https://example.org/index/1');
+    expect(sourceField({'v': '修订 第12章'}, r'$.v##修订 ##'), '第12章');
+  });
+
+  test('source requests reject local schemes, credentials and private addresses', () {
+    for (final url in [
+      'file:///etc/hosts',
+      'content://book/1',
+      'javascript:alert(1)',
+      'https://user:pass@example.org',
+    ]) {
+      expect(() => sourceUri(url), throwsFormatException);
+    }
+    for (final ip in [
+      '127.0.0.1',
+      '10.0.0.1',
+      '169.254.169.254',
+      '192.168.1.1',
+      '::1',
+      '::ffff:127.0.0.1',
+      'fd00::1',
+    ]) {
+      expect(publicAddress(InternetAddress(ip)), isFalse);
+    }
+    expect(publicAddress(InternetAddress('1.1.1.1')), isTrue);
+  });
+
+  testWidgets('reflow preserves full text and surrogate pairs', (_) async {
+    final text = List.filled(10, '甲😀乙\r\n第二行\n').join();
+    for (final width in [110.0, 200.0]) {
+      final offsets = pageOffsets(
+        text,
+        Size(width, 64),
+        const TextStyle(fontSize: 16, height: 1.5),
+        TextScaler.noScaling,
+        TextDirection.ltr,
+      );
+      expect(offsets.length, greaterThan(1));
+      expect(offsets.first, 0);
+      for (final start in offsets) {
+        expect(text.codeUnitAt(start) & 0xfc00, isNot(0xdc00));
+      }
+    }
+  });
+}

@@ -30,9 +30,6 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
   Set<String> _loading = {};
   bool _failed = false;
 
-  Color color(String key) => Color(_config![key] as int);
-  String label(String key) => _config!['labels'][key] as String;
-
   @override
   void initState() {
     super.initState();
@@ -98,8 +95,6 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
     }
   }
 
-  Future<void> _tab(int id) => _invoke('tab', {'id': id, 'count': (_state!['items'] as List).length});
-
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
@@ -117,8 +112,6 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
     }
   }
 
-  double _drag = 0;
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -127,7 +120,42 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
           ? IconButton(onPressed: _configure, icon: const Icon(Icons.refresh))
           : const CircularProgressIndicator());
     }
-    final data = _state!;
+    return ShelfView(config: _config!, data: _state!, scroll: _scroll, loading: _loading,
+      onNextPage: widget.onNextPage, invoke: _invoke, cover: (item) => ReaderCover.row(_channel, _config!, item));
+  }
+}
+
+class ShelfView extends StatefulWidget {
+  const ShelfView({super.key, required this.config, required this.data, required this.scroll, required this.loading,
+    this.onNextPage, required this.invoke, required this.cover});
+
+  final Map config;
+  final Map data;
+  final ScrollController scroll;
+  final Set<String> loading;
+  final VoidCallback? onNextPage;
+  final Future<void> Function(String method, [Object? value]) invoke;
+  final Widget Function(Map item) cover;
+
+  @override
+  State<ShelfView> createState() => _ShelfViewState();
+}
+
+class _ShelfViewState extends State<ShelfView> {
+  Map get config => widget.config;
+  Map get data => widget.data;
+  ScrollController get scroll => widget.scroll;
+  Set<String> get loading => widget.loading;
+  VoidCallback? get onNextPage => widget.onNextPage;
+  Future<void> invoke(String method, [Object? value]) => widget.invoke(method, value);
+  Widget cover(Map item) => widget.cover(item);
+  Color color(String key) => Color(config[key] as int);
+  String label(String key) => config['labels'][key] as String;
+  Future<void> tab(int id) => invoke('tab', {'id': id, 'count': (data['items'] as List).length});
+  double _drag = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final items = data['items'] as List;
     final layout = data['layout'] as int;
     final tabs = data['tabs'] as List;
@@ -137,10 +165,10 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
             child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(color: color('secondary')))))
         : _list(items, layout);
     if (items.isNotEmpty && data['fast'] == true) {
-      body = Scrollbar(controller: _scroll, interactive: true, child: body);
+      body = Scrollbar(controller: scroll, interactive: true, child: body);
     }
     if (items.isNotEmpty && data['refresh'] == true) {
-      body = RefreshIndicator(color: color('accent'), onRefresh: () => _invoke('refresh'), child: body);
+      body = RefreshIndicator(color: color('accent'), onRefresh: () => invoke('refresh'), child: body);
     }
     if (tabs.length > 1) {
       body = GestureDetector(
@@ -153,17 +181,17 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
           final direction = speed.abs() >= 400 ? speed : _drag;
           final index = (data['position'] as int) + (direction < 0 ? 1 : -1);
           if (index == tabs.length) {
-            widget.onNextPage?.call();
+            onNextPage?.call();
           } else if (index >= 0 && index < tabs.length) {
-            _tab(tabs[index]['id']);
+            tab(tabs[index]['id']);
           }
         },
         child: body,
       );
     }
-    final actions = Map<int, String>.from(_config!['actions']);
+    final actions = Map<int, String>.from(config['actions']);
     return ReaderTheme(
-      config: _config!,
+      config: config,
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
@@ -171,11 +199,11 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
           titleSpacing: tabs.isEmpty ? 16 : 0,
           title: _title(data, tabs),
           actions: [
-            IconButton(tooltip: label('search'), icon: ImageIcon(MemoryImage(_config!['icon'])),
-              onPressed: () => _invoke('item', _config!['search'])),
+            IconButton(tooltip: label('search'), icon: config['icon'] == null ? const Icon(Icons.search) : ImageIcon(MemoryImage(config['icon'])),
+              onPressed: () => invoke('item', config['search'])),
             PopupMenuButton<int>(
               tooltip: label('more'),
-              onSelected: (id) => _invoke('item', id),
+              onSelected: (id) => invoke('item', id),
               itemBuilder: (_) => [
                 for (final action in actions.entries)
                   PopupMenuItem(value: action.key, child: Text(action.value)),
@@ -207,12 +235,12 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
         indicatorColor: color('accent'),
         labelColor: selected,
         unselectedLabelColor: dark ? Colors.white70 : Colors.black54,
-        onTap: (index) => _tab(tabs[index]['id']),
+        onTap: (index) => tab(tabs[index]['id']),
         tabs: [
           for (final tab in tabs)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onLongPress: () => _invoke('editFolder', tab['id']),
+              onLongPress: () => invoke('editFolder', tab['id']),
               child: Tab(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 100),
                 child: Text(tab['name'], maxLines: 1, overflow: TextOverflow.ellipsis))),
             ),
@@ -228,14 +256,14 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
       final id = folder ?? item['key'];
       return InkWell(
         key: ValueKey(id),
-        onTap: () => folder == null ? _invoke('read', {'group': _state!['group'], 'key': id}) : _invoke('folder', id),
-        onLongPress: () => folder == null ? _invoke('info', {'group': _state!['group'], 'key': id}) : _invoke('editFolder', id),
+        onTap: () => folder == null ? invoke('read', {'group': data['group'], 'key': id}) : invoke('folder', id),
+        onLongPress: () => folder == null ? invoke('info', {'group': data['group'], 'key': id}) : invoke('editFolder', id),
         child: layout == 0 ? _row(item) : _grid(item),
       );
     }
     if (layout == 0) {
       return ListView.builder(
-        padding: EdgeInsets.zero, controller: _scroll, physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.zero, controller: scroll, physics: const AlwaysScrollableScrollPhysics(),
         itemCount: items.length, itemBuilder: tile,
       );
     }
@@ -243,7 +271,7 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
       final columns = layout + 2;
       final width = constraints.maxWidth / columns;
       return GridView.builder(
-        padding: EdgeInsets.zero, controller: _scroll, physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.zero, controller: scroll, physics: const AlwaysScrollableScrollPhysics(),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
           mainAxisExtent: (width - 20).clamp(0, width) * 1.4 + 26 + MediaQuery.textScalerOf(context).scale(40),
@@ -254,11 +282,11 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
   }
 
   Widget _cover(Map item) => Semantics(
-    image: true, label: label('cover'), child: ReaderCover.row(_channel, _config!, item),
+    image: true, label: label('cover'), child: cover(item),
   );
 
   Widget _badge(Map item) {
-    if (item['online'] == true && _loading.contains(item['key'])) {
+    if (item['online'] == true && loading.contains(item['key'])) {
       return SizedBox.square(dimension: 20, child: CircularProgressIndicator(color: color('accent'), strokeWidth: 1));
     }
     final unread = item['unread'] ?? 0;

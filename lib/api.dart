@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+
+part 'library.dart';
 
 @Native<Bool Function(Uint32)>(symbol: 'funread_color_light', isLeaf: true)
 external bool colorLight(int argb);
@@ -32,6 +36,12 @@ String? scanCode(Uint8List bytes, int width, int height, int stride, {required b
     malloc.free(data);
   }
 }
+
+List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
+String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));
+
+List<int> measuredPages(int height, List<List<double>> lines) =>
+    _process<List>(23, jsonEncode([height, lines])).cast<int>();
 
 Map? storedRule((int, bool, String) request) =>
     _process<List>(14, jsonEncode([request.$1, request.$2, request.$3])).firstOrNull as Map?;
