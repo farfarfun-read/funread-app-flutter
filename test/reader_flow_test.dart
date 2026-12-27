@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_audio.dart';
@@ -10,6 +11,7 @@ import 'package:funread_app_flutter/library_manga.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
+import 'package:funread_app_flutter/reading_settings.dart';
 
 class _Books extends Fake implements Library {
   final bookInfo = <String, dynamic>{
@@ -292,6 +294,24 @@ void main() {
     expect(styles.single['animation'], 2);
     expect(_pages(tester).mode, 2);
     expect(_pages(tester).style.fontSize, 21);
+  });
+
+  testWidgets('a captured Android page key navigates and persists its original code', (tester) async {
+    final db = _Books();
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(db, style: styles.add));
+    await tester.pumpAndSettle();
+    await _menu(tester, '阅读设置');
+    final add = find.byTooltip('添加下一页按键');
+    await tester.scrollUntilVisible(add, 200, scrollable: find.descendant(of: find.byType(ReadingPanel), matching: find.byType(Scrollable)).first);
+    await _tap(tester, add);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('应用'));
+    expect(styles.single['nextKeyCodes'], '30');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (1, 0));
   });
 
   testWidgets('chapter seek previews until release and asks once before moving', (tester) async {

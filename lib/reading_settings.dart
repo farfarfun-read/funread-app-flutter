@@ -38,6 +38,16 @@ const _papers = [
   {'name': '夜间', 'background': 0xff171a21, 'color': 0xffbec5d0},
 ];
 
+const _reservedKeys = {3, 4, 26, 67, 111};
+
+Set<int> pageKeyCodes(Object? value) {
+  if (value is! String || value.length > 1024) return {};
+  return {
+    for (final code in value.split(',').map(int.tryParse).whereType<int>())
+      if (kAndroidToLogicalKey.containsKey(code) && !_reservedKeys.contains(code)) code,
+  };
+}
+
 Map readingSettings(Map data) {
   final taps = data['taps'];
   final styles = data['styles'];
@@ -60,6 +70,8 @@ Map readingSettings(Map data) {
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    for (final key in ['prevKeyCodes', 'nextKeyCodes'])
+      if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
@@ -167,6 +179,35 @@ class _ReadingPanelState extends State<ReadingPanel> {
   late final Map _draft = {...widget.style, 'size': widget.size.toInt()};
   late final List<Map> _styles = List<Map>.of(_draft['styles'] ?? _papers);
   String get _key => widget.dark && _draft['share'] != true ? 'night' : 'day';
+  Future<void> _bindKey(String field, String title) async {
+    final code = await showDialog<int>(
+      context: context,
+      builder: (dialog) => Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          final entry = kAndroidToLogicalKey.entries.where((pair) => pair.value == event.logicalKey).firstOrNull;
+          if (entry == null || _reservedKeys.contains(entry.key)) return KeyEventResult.ignored;
+          Navigator.pop(dialog, entry.key);
+          return KeyEventResult.handled;
+        },
+        child: AlertDialog(
+          title: Text('按下用于$title的按键'),
+          content: const Text('可使用键盘或翻页器，返回键取消。'),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消'))],
+        ),
+      ),
+    );
+    if (!mounted || code == null) return;
+    setState(() {
+      for (final key in ['prevKeyCodes', 'nextKeyCodes']) {
+        final codes = pageKeyCodes(_draft[key])..remove(code);
+        if (key == field) codes.add(code);
+        _draft[key] = codes.join(',');
+      }
+    });
+  }
+
   Future<void> _action(String key, Object? value) async {
     try {
       if (key == 'add' || key == 'edit') {
@@ -345,6 +386,25 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 title: Text(title),
                 value: _draft[key] ?? fallback,
                 onChanged: (v) => _action(key, v),
+              ),
+            for (final (field, title) in [('prevKeyCodes', '上一页'), ('nextKeyCodes', '下一页')])
+              ListTile(
+                title: Text('$title按键'),
+                trailing: IconButton(
+                  tooltip: '添加$title按键',
+                  icon: const Icon(Icons.add),
+                  onPressed: () => _bindKey(field, title),
+                ),
+                subtitle: Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final code in pageKeyCodes(_draft[field]))
+                      InputChip(
+                        label: Text('${kAndroidToLogicalKey[code]!.keyLabel} ($code)'),
+                        onDeleted: () => _action(field, (pageKeyCodes(_draft[field])..remove(code)).join(',')),
+                      ),
+                  ],
+                ),
               ),
           ],
         ),

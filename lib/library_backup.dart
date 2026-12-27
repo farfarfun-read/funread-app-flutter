@@ -30,7 +30,7 @@ Map<String, dynamic> androidPreferences(String xml) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when name == 'defaultHomePage' || name == 'progressBarBehavior':
+      case 'string' when const ['defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -54,6 +54,8 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'prevKeyCodes': 'prevKeyCodes',
+  'nextKeyCodes': 'nextKeyCodes',
   'volume': 'volumeKeyPage',
   'volumeKeyPageOnPlay': 'volumeKeyPageOnPlay',
   'keyPageOnLongPress': 'keyPageOnLongPress',

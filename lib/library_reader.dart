@@ -1077,6 +1077,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           (LogicalKeyboardKey.arrowRight, 1),
           (LogicalKeyboardKey.pageUp, -1),
           (LogicalKeyboardKey.pageDown, 1),
+          for (final code in pageKeyCodes(_style['nextKeyCodes'])) (kAndroidToLogicalKey[code]!, 1),
+          for (final code in pageKeyCodes(_style['prevKeyCodes'])) (kAndroidToLogicalKey[code]!, -1),
         ])
           SingleActivator(key, includeRepeats: repeat): () => _turn(delta),
       },

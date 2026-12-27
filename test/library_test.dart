@@ -342,6 +342,7 @@ void main() {
         <boolean name="showDiscovery" value="false"/>
         <string name="defaultHomePage">rss</string>
         <string name="progressBarBehavior">chapter</string>
+        <string name="prevKeyCodes">29,4,111,67,29,0,99999</string>
         <string name="webDavPassword">secret</string>
         <int name="bookGroupStyle" value="1"/>
         <int name="bookshelfLayout" value="999"/>
@@ -355,6 +356,7 @@ void main() {
     expect(settings['showDiscovery'], false);
     expect(settings['defaultHomePage'], 'rss');
     expect(settings['readingStyle']['progressBarBehavior'], 'chapter');
+    expect(settings['readingStyle']['prevKeyCodes'], '29');
     expect(settings['folders'], true);
     expect(settings.keys, isNot(contains('layout')));
     expect(settings.keys, isNot(contains('privacy')));

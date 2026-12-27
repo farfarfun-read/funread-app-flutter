@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 
@@ -25,18 +27,30 @@ class _LibraryPdfState extends State<LibraryPdf> {
     _controller = PdfControllerPinch(
       document: PdfDocument.openFile(widget.book['bookUrl']),
       initialPage: _page + 1,
-    );
+    )..addListener(_pageChanged);
     if (widget.chapter != null) _save(_page);
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_pageChanged);
     _controller.dispose();
     super.dispose();
   }
 
   void _report(Object error) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+  }
+
+  void _pageChanged() {
+    // pdfx 2.11.1 emits onPageChanged before recalculating visible areas for this transform.
+    scheduleMicrotask(() {
+      if (!mounted || _controller.pagesCount == null) return;
+      final index = _controller.page - 1;
+      if (index == _page) return;
+      setState(() => _page = index);
+      _save(index);
+    });
   }
 
   void _save(int index) {
@@ -81,11 +95,6 @@ class _LibraryPdfState extends State<LibraryPdf> {
             child: PdfViewPinch(
               controller: _controller,
               onDocumentError: _report,
-              onPageChanged: (value) {
-                if (!mounted || value == _page + 1) return;
-                setState(() => _page = value - 1);
-                _save(_page);
-              },
             ),
           ),
           Text('${_page + 1} / ${widget.book['totalChapterNum']}'),
