@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
+import 'source_session.dart';
 import 'api.dart';
 
 Uri sourceUri(String path, [Uri? base]) {
@@ -247,6 +248,10 @@ Future<(Uri, Uint8List, String)> _request(
           request.headers.set(name, entry.value.toString());
         }
       }
+      if (!script && !speech && target.origin == url.origin) {
+        final cookie = await sourceCookie(source, target);
+        if (cookie != null) request.headers.set(HttpHeaders.cookieHeader, cookie);
+      }
       if (method == 'POST') {
         final body = options['body'] ?? '';
         request.headers.contentType ??= ContentType('application', 'x-www-form-urlencoded');
@@ -255,6 +260,11 @@ Future<(Uri, Uint8List, String)> _request(
       final response = await request.close();
       if (response.isRedirect) {
         final next = sourceUri(response.headers.value('location') ?? '', target);
+        if (next.origin != target.origin &&
+            canUseSession(source, target) &&
+            request.headers.value(HttpHeaders.cookieHeader) != null) {
+          throw const FormatException('登录请求不可跨站跳转');
+        }
         if (script && next.origin != url.origin) throw const FormatException('脚本请求不可跨站跳转');
         if (speech && next.origin != url.origin) throw const FormatException('在线朗读服务不可跨站跳转');
         if (method == 'POST' && response.statusCode != 303 && target.origin != next.origin) {

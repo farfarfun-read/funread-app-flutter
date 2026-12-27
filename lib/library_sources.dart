@@ -13,6 +13,8 @@ import 'qr_actions.dart';
 import 'reader_form.dart';
 import 'favorites.dart';
 import 'check_source.dart';
+import 'source_login.dart';
+import 'source_session.dart';
 import 'source_fields.dart';
 import 'library_web.dart' show webSource;
 import 'source_debug.dart';
@@ -381,7 +383,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   }
 
   Future<void> _debug(Map row) async {
-    row = await db.runtimeSource(row);
+    row = await db.runtimeSource(row, session: false);
     final isFeed = rss;
     Map<String, String> choices = {};
     try {
@@ -443,6 +445,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               for (final text in [
                 '编辑',
                 '编辑 JSON',
+                '登录',
+                '清除登录',
                 '设置变量',
                 '分组',
                 '置顶',
@@ -462,6 +466,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       switch (action) {
         case '编辑':
           await _editor(row);
+        case '登录':
+          await showSourceLogin(context, row);
+        case '清除登录':
+          await saveSession(row, null);
+          if (mounted) _message(context, '已清除当前来源的登录凭据');
         case '设置变量':
           await _form(row, true);
         case '编辑 JSON':

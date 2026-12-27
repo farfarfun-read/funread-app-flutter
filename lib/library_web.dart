@@ -188,12 +188,14 @@ class LibraryWeb {
         await db.importSources(rss, true, rows);
         return batch ? rows : '';
       case '/deleteBookSources' || '/deleteRssSources':
+        final selected = <Map>[];
         for (final row in data as List) {
           final original = await db.source(rss, row[rss ? 'sourceUrl' : 'bookSourceUrl']);
           if (original['lastUpdateTime'] != row['lastUpdateTime']) throw const FormatException('来源已变更，请刷新');
-          guard();
-          await db.removeSource(rss, original);
+          selected.add(original);
         }
+        guard();
+        await db.changeSources(rss, selected, '删除');
         return '';
       case '/getReplaceRules':
         return jsonEncode(await db.replacements());
