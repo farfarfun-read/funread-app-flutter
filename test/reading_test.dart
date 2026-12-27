@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
+import 'package:funread_app_flutter/reading_settings.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('bundled reader tables cover contextual characters and exclusions via FFI', () async {
+    final traditional = await ReadingText.create('干部 干杯 发型 发现 㓆', {'converter': 2});
+    expect(traditional.text, '幹部 乾杯 髮型 發現 𠗣');
+    final simplified = await ReadingText.create('書 機車 槃 𠗣', {'converter': 1});
+    expect(simplified.text, '书 機車 槃 㓆');
+  });
+
   testWidgets('curl, vertical scrolling and a tap below the last line keep the page index', (tester) async {
     final pages = <int>[];
     final taps = <Offset>[];

@@ -8,6 +8,9 @@ Future<void> main(List<String> args) async {
     final code = input.config.code;
     final environment = <String, String>{};
     if (code.targetOS == OS.android) {
+      environment['FUNREAD_ARCHIVE_JNI_DIR'] = input.packageRoot
+          .resolve('build/app/archiveCodecs/jni')
+          .toFilePath();
       // native_toolchain_rust sets bindgen's sysroot but NDK 30 also requires a versioned target.
       final target = switch (code.targetArchitecture) {
         Architecture.arm => 'armv7-linux-androideabi',
@@ -23,6 +26,7 @@ Future<void> main(List<String> args) async {
     }
     await RustBuilder(
       assetName: 'api.dart',
+      cratePath: '../funread-app-api',
       extraCargoBuildArgs: const ['--locked'],
       extraCargoEnvironmentVariables: environment,
     ).run(input: input, output: output);

@@ -713,8 +713,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             if (speed.abs() > 50) _turn(speed < 0 ? 1 : -1);
           },
           child: Semantics(
-            onIncrease: () => _turn(1),
-            onDecrease: () => _turn(-1),
+            container: true,
+            explicitChildNodes: true,
+            label: _chapter['title'],
+            value: '${_page + 1} / ${_starts.length}',
+            increasedValue: _page + 1 < _starts.length ? '${_page + 2} / ${_starts.length}' : '下一章',
+            decreasedValue: _page > 0 ? '$_page / ${_starts.length}' : '上一章',
+            onIncrease: _page + 1 < _starts.length || _index + 1 < _chapters.length ? () => _turn(1) : null,
+            onDecrease: _page > 0 || _index > 0 ? () => _turn(-1) : null,
             child: ReadingPages(
               key: ValueKey((_index, _layout, _style['animation'])),
               text: _text!,
@@ -738,7 +744,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           Positioned(
             bottom: -24,
             right: 0,
-            child: Text('${_page + 1} / ${_starts.length}', style: TextStyle(color: Color(_paper['color']))),
+            child: ExcludeSemantics(
+              child: Text('${_page + 1} / ${_starts.length}', style: TextStyle(color: Color(_paper['color']))),
+            ),
           ),
       ],
     );
@@ -805,11 +813,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       left: 20,
                       right: 20,
                       top: 8,
-                      child: Text(
-                        _chapter['title'],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Color(_paper['color'])),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          _chapter['title'],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Color(_paper['color'])),
+                        ),
                       ),
                     ),
                   if (!_menu && _images.isNotEmpty)
