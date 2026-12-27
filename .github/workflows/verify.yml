@@ -266,6 +266,8 @@ jobs:
                          b"Lcom/google/android/material/snackbar/Snackbar;",
                          b"Lcom/farfarfun/funread/databinding/",
                          b"Lcom/farfarfun/funread/ui/book/read/MangaMenu;",
+                         b"Lcom/farfarfun/funread/ui/book/read/ReadControls;",
+                         b"Lcom/farfarfun/funread/ui/book/read/SearchMenu$Panel;",
                          b"Landroidx/appcompat/app/AppCompatActivity;",
                          b"Landroidx/appcompat/widget/Toolbar;",
                          b"Landroidx/cardview/widget/CardView;",

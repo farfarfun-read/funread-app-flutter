@@ -9,18 +9,6 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <com.farfarfun.funread.ui.book.read.ReadMenu
-        android:id="@+id/read_menu"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
-
-    <com.farfarfun.funread.ui.book.read.SearchMenu
-        android:id="@+id/search_menu"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone" />
-
     <View
         android:id="@+id/navigation_bar"
         android:layout_width="match_parent"

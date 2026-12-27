@@ -8,14 +8,8 @@ import com.farfarfun.funread.help.book.isLocalTxt
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.content.Context
 import android.graphics.Color
-import android.util.AttributeSet
-import android.graphics.Rect
-import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
-import android.widget.FrameLayout
-import androidx.core.view.isVisible
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
@@ -31,25 +25,22 @@ import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.browser.WebViewActivity
 import com.farfarfun.funread.utils.ColorUtils
-import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.putPrefBoolean
 import com.farfarfun.funread.utils.startActivity
 
-class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
-    private val callBack get() = activity as ReadBookActivity
-    private val fragments get() = callBack.supportFragmentManager
-    private val panel get() = fragments.findFragmentById(id) as? ReadControls
+class ReadMenu(internal val context: ReadBookActivity) {
+    internal var visible = false
+        private set
 
     private fun show() {
-        if (panel == null && !fragments.isStateSaved) {
-            fragments.beginTransaction().add(id, ReadControls()).commitNow()
-        } else upSeekBar()
+        visible = true
+        context.readerSurface?.updateControls()
     }
 
     fun upSeekBar() {
-        if (isAttachedToWindow && isVisible) panel?.refresh()
+        if (visible) context.readerSurface?.updateMenu()
     }
 
     private var davBook: Book? = null
@@ -60,7 +51,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         davBook = null
         val book = ReadBook.book ?: return
         if (!ReadBook.inBookshelf) return
-        davCheck = callBack.lifecycleScope.launch {
+        davCheck = context.lifecycleScope.launch {
             if (withContext(IO) { AppWebDav.isOk } && ReadBook.book === book) {
                 davBook = book
                 upSeekBar()
@@ -79,9 +70,8 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     }
 
     var canShowMenu = false
-    val barVisible get() = isVisible && popup == null
+    val barVisible get() = visible && popup == null
     private var popup: Map<String, Any>? = null
-    private val popupBounds = Rect()
     private var onChoice: ((Int) -> Unit)? = null
     private var onHold: (() -> Unit)? = null
     private val imageBack = object : OnBackPressedCallback(true) {
@@ -94,8 +84,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     ) {
         if (barVisible || items.isEmpty()) return
         imageBack.remove()
-        if (hold == null) callBack.onBackPressedDispatcher.addCallback(callBack, imageBack)
-        popupBounds.setEmpty()
+        if (hold == null) context.onBackPressedDispatcher.addCallback(context, imageBack)
         revision++
         popup = mapOf(
             "revision" to revision, "items" to items, "x" to x, "y" to y, "above" to above,
@@ -105,7 +94,6 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         )
         onChoice = select
         onHold = hold
-        isVisible = true
         show()
     }
 
@@ -122,26 +110,15 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         popup = null
         onChoice = null
         onHold = null
-        isVisible = false
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (popup != null && event.actionMasked == MotionEvent.ACTION_DOWN &&
-            !popupBounds.contains(event.x.toInt(), event.y.toInt())) {
-            if (onHold != null) return false
-            dismissPopup(image = true)
-            return true
-        }
-        return super.dispatchTouchEvent(event)
+        visible = false
+        context.readerSurface?.updateControls()
     }
 
     internal fun popupCommand(args: List<*>) {
         val current = popup ?: return
         if (args.firstOrNull() != revision) return
         when (args.getOrNull(1)) {
-            "bounds" -> if (args.size == 6 && args.drop(2).all { it is Int }) {
-                popupBounds.set(args[2] as Int, args[3] as Int, args[4] as Int, args[5] as Int)
-            }
+            "dismiss" -> dismissPopup(image = true)
             "hold" -> onHold?.invoke()
             "choose" -> {
                 val index = args.getOrNull(2) as? Int ?: return
@@ -170,7 +147,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     }
 
     private fun applyBrightness(value: Int) {
-        val window = activity?.window ?: return
+        val window = context.window
         val brightness = NativeCore.readerBrightness(brightnessVisible, automatic, value)
         window.attributes = window.attributes.apply { screenBrightness = brightness }
     }
@@ -225,11 +202,10 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         revision++
         animate = anim
         closing = false
-        callBack.onMenuShow()
+        context.onMenuShow()
         refreshToolbar()
-        isVisible = true
-        callBack.upSystemUiVisibility()
         show()
+        context.upSystemUiVisibility()
     }
 
     fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode, onMenuOutEnd: (() -> Unit)? = null) {
@@ -237,19 +213,20 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         revision++
         animate = anim
         closing = true
-        callBack.onMenuHide()
+        context.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
         if (anim) upSeekBar() else hide()
     }
 
     private fun hide() {
-        visibility = INVISIBLE
+        visible = false
+        context.readerSurface?.updateControls()
         canShowMenu = false
         closing = false
         val done = onMenuOutEnd
         onMenuOutEnd = null
         done?.invoke()
-        callBack.upSystemUiVisibility()
+        context.upSystemUiVisibility()
     }
 
     private fun openChapterUrl() {
@@ -273,11 +250,11 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     private fun selectAction(id: String) {
         if (id !in commands()) return upSeekBar()
         when (id) {
-            "login" -> callBack.showLogin()
-            "chapter_pay" -> callBack.payAction()
-            "edit_source" -> callBack.openSourceEditActivity()
-            "disable_source" -> callBack.disableSource()
-            else -> callBack.runReaderCommand(id)
+            "login" -> context.showLogin()
+            "chapter_pay" -> context.payAction()
+            "edit_source" -> context.openSourceEditActivity()
+            "disable_source" -> context.disableSource()
+            else -> context.runReaderCommand(id)
         }
         upSeekBar()
     }
@@ -291,12 +268,12 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         }
         when (action) {
             "shown" -> if (value == revision) {
-                callBack.upSystemUiVisibility()
-                if (!LocalConfig.readMenuHelpVersionIsLast) callBack.showHelp()
+                context.upSystemUiVisibility()
+                if (!LocalConfig.readMenuHelpVersionIsLast) context.showHelp()
             }
             "action" -> selectAction(argument as? String ?: return)
-            "back" -> callBack.finishAfterTransition()
-            "info" -> callBack.openBookInfoActivity()
+            "back" -> context.finishAfterTransition()
+            "info" -> context.openBookInfoActivity()
             "chapter" -> openChapterUrl()
             "browser" -> if (!ReadBook.isLocalBook) confirmBrowser()
             "automatic" -> {
@@ -316,20 +293,20 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
             }
             "seek" -> finishSeek(argument as? List<*> ?: return)
             "dismiss" -> runMenuOut()
-            "search" -> runMenuOut { callBack.openSearchActivity(null) }
-            "auto" -> runMenuOut { callBack.autoPage() }
-            "replace" -> callBack.openReplaceRule()
+            "search" -> runMenuOut { context.openSearchActivity(null) }
+            "auto" -> runMenuOut { context.autoPage() }
+            "replace" -> context.openReplaceRule()
             "night" -> {
                 AppConfig.isNightTheme = !AppConfig.isNightTheme
                 ThemeConfig.applyDayNight(context)
             }
             "previous" -> if (seekState()[0] != 0) ReadBook.moveToPrevChapter(upContent = true, toLast = false)
             "next" -> if (seekState()[1] != 0) ReadBook.moveToNextChapter(true)
-            "catalog" -> runMenuOut { callBack.openChapterList() }
-            "aloud" -> runMenuOut { callBack.onClickReadAloud() }
-            "aloudSettings" -> runMenuOut { callBack.showReadAloudDialog() }
-            "style" -> runMenuOut { callBack.showReadStyle() }
-            "settings" -> runMenuOut { callBack.showMoreSetting() }
+            "catalog" -> runMenuOut { context.openChapterList() }
+            "aloud" -> runMenuOut { context.onClickReadAloud() }
+            "aloudSettings" -> runMenuOut { context.showReadAloudDialog() }
+            "style" -> runMenuOut { context.showReadStyle() }
+            "settings" -> runMenuOut { context.showMoreSetting() }
         }
     }
 
@@ -349,7 +326,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         when (state[4]) {
             1 -> ReadBook.skipToPage(position)
             2 -> ReadBook.book?.let { confirmChapter(it.bookUrl, ReadBook.simulatedChapterSize, position) }
-            3 -> callBack.skipToChapter(position)
+            3 -> context.skipToChapter(position)
             else -> upSeekBar()
         }
     }
@@ -359,7 +336,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         if (bookUrl == null || bookUrl != ReadBook.book?.bookUrl || count != ReadBook.simulatedChapterSize ||
             state[4] != 3 || position !in 0..state[2]) return upSeekBar()
         confirmedBook = bookUrl
-        callBack.skipToChapter(position)
+        context.skipToChapter(position)
     }
 
     fun setAutoPage(autoPage: Boolean) {

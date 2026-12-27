@@ -51,8 +51,8 @@ abstract class BaseReadBookActivity :
 
     override val viewModel by viewModels<ReadBookViewModel>()
     protected val readView by screenView<ReadView>(R.id.read_view)
-    protected val readMenu by screenView<ReadMenu>(R.id.read_menu)
-    protected val searchMenu by screenView<SearchMenu>(R.id.search_menu)
+    internal abstract val readMenu: ReadMenu
+    internal abstract val searchMenu: SearchMenu
     protected val readerNavigation by screenView<View>(R.id.navigation_bar)
 
     protected val menuLayoutIsVisible

@@ -18,6 +18,13 @@ import com.farfarfun.funread.ui.book.read.ReadMenu
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import org.junit.Assert.assertEquals
 
+// The v1.3.1 APK owns the menu as a view. The Flutter reader owns its state directly.
+private fun ReadBookActivity.refreshReadingProgress() {
+    val original: Any? = findViewById<View>(R.id.read_menu)
+    val menu = if (original == null) readMenu else original as ReadMenu
+    menu.upSeekBar()
+}
+
 internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
@@ -102,7 +109,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         check(prefs.edit().putString(progress, "chapter").commit())
         scenario.onActivity { activity ->
             ReadBook.simulatedChapterSize = 5
-            checkNotNull(activity.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar()
+            activity.refreshReadingProgress()
         }
         for (back in listOf(false, true)) {
             tapReaderSlider(0.5f)
@@ -123,7 +130,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         check(restore.commit())
         instrumentation.runOnMainSync { ReadBook.simulatedChapterSize = chapters }
         if (scenario.state != androidx.lifecycle.Lifecycle.State.DESTROYED) {
-            scenario.onActivity { checkNotNull(it.findViewById<ReadMenu>(R.id.read_menu)).upSeekBar() }
+            scenario.onActivity { it.refreshReadingProgress() }
         }
     }
 }

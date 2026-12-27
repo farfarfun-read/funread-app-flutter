@@ -23,10 +23,10 @@ void main() {
       await tester.pumpAndSettle();
     }
     await show(1, false);
-    final bounds = calls.last;
-    expect(bounds.take(2), [1, 'bounds']);
-    expect(bounds[3], 0);
-    expect(bounds[4], closeTo(tester.view.physicalSize.width, 1));
+    final card = find.descendant(of: find.byType(ReaderActions), matching: find.byType(Material));
+    final bounds = tester.getRect(card.first);
+    expect(bounds.top, 0);
+    expect(bounds.right, closeTo(tester.view.physicalSize.width / tester.view.devicePixelRatio, 1));
     expect(find.text('搜索'), findsNothing);
     await tester.longPress(find.text('朗读'));
     await tester.pumpAndSettle();
@@ -40,6 +40,15 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
     expect(find.text('朗读'), findsOneWidget);
+    await tester.pumpWidget(const MaterialApp(home: ReaderActions(
+      channel: channel, more: '更多', data: {
+        'items': ['保存'], 'image': true, 'x': 0, 'y': 0, 'revision': 3,
+        'card': 0xffffffff, 'color': 0xff000000,
+      })));
+    await tester.tap(find.text('保存'));
+    expect(calls.last, [3, 'choose', 0]);
+    await tester.tapAt(const Offset(200, 300));
+    expect(calls.last, [3, 'dismiss']);
     await show(2, true);
     expect(find.byTooltip('更多'), findsNothing);
     expect(find.text('朗读'), findsOneWidget);

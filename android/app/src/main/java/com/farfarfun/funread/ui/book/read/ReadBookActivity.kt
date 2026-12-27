@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Looper
-import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -95,9 +94,7 @@ import com.farfarfun.funread.utils.dismissDialogFragment
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.hexString
-import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.launch
-import com.farfarfun.funread.utils.navigationBarGravity
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.observeEventSticky
 import com.farfarfun.funread.utils.postEvent
@@ -123,7 +120,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     ReadView.CallBack,
     TextActionCallback,
     PageView.CallBack,
-    SearchMenu.CallBack,
     ReadAloudDialog.CallBack,
     ChangeChapterSourceDialog.CallBack,
     ReadBook.CallBack,
@@ -211,7 +207,9 @@ class ReadBookActivity : BaseReadBookActivity(),
     override val isInitFinish: Boolean get() = viewModel.isInitFinish
     override val isScroll: Boolean get() = readView.isScroll
     private val isAutoPage get() = readView.isAutoPage
-    override var isShowingSearchResult = false
+    override val readMenu by lazy(LazyThreadSafetyMode.NONE) { ReadMenu(this) }
+    override val searchMenu = SearchMenu(this)
+    var isShowingSearchResult = false
     override var isSelectingSearchResult = false
         set(value) {
             field = value && isShowingSearchResult
@@ -578,6 +576,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean {
         val surface = supportFragmentManager.findFragmentById(R.id.read_view)
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) (surface as? ReaderSurface)?.updateControls()
         return surface?.view?.dispatchTouchEvent(event) == true
     }
 
@@ -929,10 +928,6 @@ class ReadBookActivity : BaseReadBookActivity(),
         showDialogFragment<MoreConfigDialog>()
     }
 
-    override fun showSearchSetting() {
-        showDialogFragment<MoreConfigDialog>()
-    }
-
     /**
      * 更新状态栏,导航栏
      */
@@ -942,11 +937,10 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     // 退出全文搜索
-    override fun exitSearchMenu() {
+    internal fun exitSearchMenu() {
         if (isShowingSearchResult) {
             isShowingSearchResult = false
-            searchMenu.invalidate()
-            searchMenu.invisible()
+            searchMenu.hide()
             ReadBook.clearSearchResult()
             readView.cancelSelect(true)
         }
@@ -1067,10 +1061,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
             popupAction.dismiss()
         }
-        val navigationBarHeight =
-            if (!ReadBookConfig.hideNavigationBar && navigationBarGravity == Gravity.BOTTOM)
-                readerNavigation.height else 0
-        popupAction.showImage(readView, screenRoot.height + navigationBarHeight, x.toInt(), y.toInt())
+        popupAction.showImage(x.toInt(), y.toInt())
     }
 
     /**
@@ -1137,7 +1128,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     /* 全文搜索跳转 */
-    override fun navigateToSearch(searchResult: SearchResult, index: Int) {
+    internal fun navigateToSearch(searchResult: SearchResult, index: Int) {
         viewModel.searchResultIndex = index
         skipToSearch(searchResult)
     }

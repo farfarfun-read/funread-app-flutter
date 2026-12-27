@@ -1624,7 +1624,14 @@ class UpgradeParityTest {
                 }
                 val results = listOf(SearchResult(query = "甲"), SearchResult(query = "雪"))
                 it.onActivity { activity ->
-                    val menu = checkNotNull(activity.findViewById<SearchMenu>(R.id.search_menu))
+                    val menu = if (phase == "upgrade") {
+                        check(activity.findViewById<android.view.View>(R.id.search_menu) == null)
+                        check(activity.findViewById<android.view.View>(R.id.read_menu) == null)
+                        activity.searchMenu
+                    } else {
+                        val original: Any = checkNotNull(activity.findViewById<android.view.View>(R.id.search_menu))
+                        original as SearchMenu
+                    }
                     activity.isShowingSearchResult = true
                     menu.upSearchResultList(results)
                     menu.updateSearchResultIndex(-1)

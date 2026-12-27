@@ -37,7 +37,7 @@ def hasReleaseSigning = releaseStoreFile != null && !releaseStoreFile.isEmpty()
 def archiveCodecs = configurations.create("archiveCodecs") {
     transitive = false
 }
-def codecDir = layout.buildDirectory.dir("archiveCodecs")
+def codecDir = layout.buildDirectory.dir("archiveCodecs").get().asFile
 def unpackCodecs = tasks.register("unpackArchiveCodecs", Sync) {
     from({ zipTree(archiveCodecs.singleFile) }) {
         include 'jni/arm64-v8a/*.so', 'jni/armeabi-v7a/*.so', 'jni/x86_64/*.so'
@@ -154,7 +154,7 @@ android {
     }
 
     sourceSets {
-        main.jniLibs.srcDir(codecDir.map { it.dir("jni") })
+        main.jniLibs.srcDir(new File(codecDir, "jni"))
         // The same test APK supplies identical cover samples to both installed apps.
         androidTest.assets.srcDirs("schemas", "../../assets")
     }

@@ -46,8 +46,6 @@ import 'replace_edit.dart';
 import 'restore_ignore.dart';
 import 'rule_subscriptions.dart';
 import 'rss_history.dart';
-import 'reader_menu.dart';
-import 'reader_search.dart';
 import 'reader_surface.dart';
 import 'reader_choice.dart';
 import 'export_section.dart';
@@ -153,8 +151,6 @@ class FunRead extends StatelessWidget {
       "/readerChoice" => const ReaderChoicePanel(),
       "/readerPrompt" => const ConfirmationPanel('readerPrompt'),
       "/readerSurface" => const ReaderSurface(),
-      "/readerMenu" => const ReaderMenuPanel(),
-      "/readerSearch" => const ReaderSearchPanel(),
       "/search" => const SearchScreen(),
       "/searchContent" => const SearchContentScreen(),
       "/info" => const BookInfoScreen(),

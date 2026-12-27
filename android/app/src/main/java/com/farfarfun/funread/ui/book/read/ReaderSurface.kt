@@ -33,10 +33,16 @@ import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.isContentScheme
 import io.flutter.embedding.android.TransparencyMode
+import com.farfarfun.funread.base.readerChannel
+import androidx.lifecycle.lifecycleScope
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+internal val ReadBookActivity.readerSurface: ReaderSurface?
+    get() = supportFragmentManager.findFragmentById(R.id.read_view) as? ReaderSurface
 
 internal fun ReadBookActivity.installReaderSurface() {
     if (supportFragmentManager.findFragmentById(R.id.read_view) == null) {
@@ -49,6 +55,9 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override val labels = emptyMap<String, Int>()
     override fun shouldAttachEngineToActivity() = false
     override fun getTransparencyMode() = TransparencyMode.transparent
+    private val host get() = requireActivity() as ReadBookActivity
+    private var menuChannel: MethodChannel? = null
+    private var searchChannel: MethodChannel? = null
     private var reader: ReadView? = null
     private var beforeDraw: ViewTreeObserver.OnPreDrawListener? = null
     private var background: Bitmap? = null
@@ -68,6 +77,21 @@ class ReaderSurface : ReaderPane("readerSurface") {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val reader = checkNotNull(requireActivity().findViewById<ReadView>(R.id.read_view))
+        val engine = checkNotNull(flutterEngine)
+        val scope = viewLifecycleOwner.lifecycleScope
+        val menu = host.readMenu
+        val search = host.searchMenu
+        menuChannel = host.readerChannel(engine, scope, "readerMenu", readMenuLabels, menu::settings) { call ->
+            when (call.method) {
+                "popup" -> (call.arguments as? List<*>)?.let(menu::popupCommand)
+                "opened" -> capturePickerBack(null)
+                "closed" -> releasePickerBack()
+                else -> menu.onReadAction(call.method, call.arguments)
+            }
+        }
+        searchChannel = host.readerChannel(engine, scope, "readerSearch", search.labels, search::settings) {
+            search.action(it)
+        }
         val text = reader.curPage
         this.reader = reader
         val listener = ViewTreeObserver.OnPreDrawListener {
@@ -83,6 +107,10 @@ class ReaderSurface : ReaderPane("readerSurface") {
             beforeDraw?.let { owner.viewTreeObserver.removeOnPreDrawListener(it) }
             owner.curPage.surface = null
         }
+        menuChannel?.setMethodCallHandler(null)
+        searchChannel?.setMethodCallHandler(null)
+        menuChannel = null
+        searchChannel = null
         reader = null
         beforeDraw = null
         background = null
@@ -95,6 +123,24 @@ class ReaderSurface : ReaderPane("readerSurface") {
         super.onDestroyView()
     }
 
+    internal fun updateControls() {
+        if (!ready) return
+        val capture = reader?.curPage?.longScreenshot == true
+        val menu = host.readMenu.visible && !capture
+        val search = host.searchMenu.visible && !capture
+        channel.invokeMethod("controls", listOf(menu, search))
+        if (menu) updateMenu()
+        if (search) updateSearch()
+    }
+
+    internal fun updateMenu() {
+        if (ready) menuChannel?.invokeMethod("state", host.readMenu.state())
+    }
+
+    internal fun updateSearch() {
+        if (ready) searchChannel?.invokeMethod("state", host.searchMenu.state())
+    }
+
     internal fun notice(message: String?) {
         if (ready) channel.invokeMethod("notice", message) else pendingNotice = message
     }
@@ -105,6 +151,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 lastFrame = null
                 layoutIds.clear()
                 ready = true
+                updateControls()
                 pendingNotice?.let { notice(it) }
                 pendingNotice = null
                 reader?.invalidate()

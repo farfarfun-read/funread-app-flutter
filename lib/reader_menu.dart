@@ -20,14 +20,8 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
   @override
   void initState() {
     super.initState();
-    final binding = WidgetsBinding.instance;
-    binding.deferFirstFrame();
-    _config = _load().whenComplete(binding.allowFirstFrame);
+    _config = _load();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'dismissPicker' && mounted) {
-        final navigator = Navigator.of(context);
-        if (navigator.canPop()) navigator.pop();
-      }
       if (call.method == 'state') setState(() => _state.addAll(call.arguments as Map));
     });
   }

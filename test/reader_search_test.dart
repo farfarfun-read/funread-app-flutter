@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/reader_surface.dart';
 import 'package:funread_app_flutter/reader_search.dart';
 
 void main() {
@@ -23,9 +24,18 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const surface = MethodChannel('funread/readerSurface');
+    messenger.setMockMethodCallHandler(surface, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(surface, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 288, height: 480, child: ReaderSearchPanel()))));
-    await tester.pumpAndSettle();
+      width: 288, height: 480, child: ReaderSurface()))));
+    Future<void> show(bool visible) async {
+      await messenger.handlePlatformMessage(surface.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('controls', [false, visible])), (_) {});
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(ReaderSearchPanel), findsNothing);
+    await show(true);
     expect(calls.removeLast(), 'shown');
     expect(find.textContaining('开篇'), findsOneWidget);
     final title = '${'𠮷😀' * 30}终';
@@ -63,5 +73,8 @@ void main() {
     expect(calls, ['dismiss', 'hidden', 'previous', 'next']);
     await send({'count': 0});
     expect(find.byType(Image), findsNothing);
+    await show(false);
+    expect(find.byType(ReaderSearchPanel), findsNothing);
+    expect(find.byType(ReaderSurface), findsOneWidget);
   });
 }

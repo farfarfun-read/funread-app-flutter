@@ -1,13 +1,12 @@
 package com.farfarfun.funread.ui.book.read
 
-import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.getPrefBoolean
 
 class TextActionMenu(private val host: ReadBookActivity, callBack: TextActionCallback) {
     private val actions by lazy { TextActions(host, callBack) }
-    private val menu get() = checkNotNull(host.findViewById<ReadMenu>(R.id.read_menu))
+    private val menu get() = host.readMenu
     private val expanded get() = host.getPrefBoolean(PreferKey.expandTextMenu)
 
     fun upMenu() = menu.updateExpansion(expanded)

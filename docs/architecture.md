@@ -765,3 +765,7 @@ Rust 打开 EPUB 时建立阅读顺序和路径索引，索引与 ZIP 句柄一�
 Gradle Wrapper 固定 9.9.4 并检查官方发行包哈希。应用和脚本模块使用 Android Gradle Plugin 9.3.1 内置的 Kotlin 支持，Parcelize 固定 2.4.21，Java 和 Kotlin 字节码目标均为 17。Flutter 3.47.7 的构建插件读取 BaseExtension，故使用 android.newDsl=false。应用使用插件自带的 D8。固定参照 APK 的 D8 版本只在 Actions 参照任务内配置。
 
 Flutter 弹窗使用同一个 FragmentContainerView 创建和恢复子面板。表单保留软键盘与边距，提示框使用固定初始高度，正文底部的更多设置复用阅读菜单的底部窗口。墨水屏边框随视图生命周期更新。
+
+### 正文与搜索操作
+
+正文、搜索、选区和阅读菜单共用 ReaderSurface 的 Flutter 引擎和绘制区域。搜索条隐藏后只有结果箭头接收点击。图片操作弹窗在 Flutter 内拦截外部点击，文本操作允许外部触摸传给正文，长截图期间隐藏操作层。宿主维护书籍状态、亮度与系统返回键。独立通道的回调随阅读视图一起释放。

@@ -12,7 +12,6 @@ class ReaderActions extends StatefulWidget {
 }
 
 class _ReaderActionsState extends State<ReaderActions> {
-  final _card = GlobalKey();
   bool _more = false;
 
   void _send(String action, [List<int> args = const []]) {
@@ -28,14 +27,6 @@ class _ReaderActionsState extends State<ReaderActions> {
     final color = Color(data['color']);
     final scale = MediaQuery.devicePixelRatioOf(context);
     final anchor = Offset(data['x'] / scale, data['y'] / scale);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final box = _card.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached) return;
-      final rect = box.localToGlobal(Offset.zero, ancestor: context.findRenderObject()) & box.size;
-      _send('bounds', [(rect.left * scale).floor(), (rect.top * scale).floor(),
-        (rect.right * scale).ceil(), (rect.bottom * scale).ceil()]);
-    });
-
     Widget item(int i) => Semantics(button: true, child: InkWell(
       onTap: () => _send('choose', [i]),
       onLongPress: data['image'] == true ? null : () => _send('hold'),
@@ -48,9 +39,9 @@ class _ReaderActionsState extends State<ReaderActions> {
       icon: Icon(more ? Icons.arrow_back : Icons.more_vert, color: color),
       onPressed: () => setState(() => _more = !_more),
     );
-    return CustomSingleChildLayout(
+    final card = CustomSingleChildLayout(
       delegate: _Placement(anchor, data['above'] == true),
-      child: Material(key: _card, color: Color(data['card']), borderRadius: BorderRadius.circular(14),
+      child: Material(color: Color(data['card']), borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias, child: SingleChildScrollView(
           padding: const EdgeInsets.all(5),
           child: more ? Column(mainAxisSize: MainAxisSize.min, children: [
@@ -63,6 +54,11 @@ class _ReaderActionsState extends State<ReaderActions> {
           ]),
         )),
     );
+    if (data['image'] != true) return card;
+    return Stack(fit: StackFit.expand, children: [
+      Listener(behavior: HitTestBehavior.opaque, onPointerDown: (_) => _send('dismiss')),
+      card,
+    ]);
   }
 }
 

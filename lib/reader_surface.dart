@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'reader_curl.dart';
+import 'reader_menu.dart';
+import 'reader_search.dart';
 import 'reader_pages.dart';
 import 'reader_input.dart';
 import 'reader_decor.dart';
@@ -29,6 +31,8 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
   int _imageRevision = 0;
   bool _painted = false;
   bool _loadingNumbers = false;
+  bool _menu = false;
+  bool _search = false;
   bool _showingNotice = false;
 
   late final _release = AnimationController(vsync: this);
@@ -197,6 +201,19 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       if (kDebugMode && call.method == 'curlFrames') {
         return [for (final sample in call.arguments as List) curlGeometry(sample)];
       }
+      if (call.method == 'controls') {
+        final flags = call.arguments as List;
+        setState(() {
+          _menu = flags[0] == true;
+          _search = flags[1] == true;
+        });
+        return null;
+      }
+      if (call.method == 'dismissPicker') {
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) navigator.pop();
+        return null;
+      }
       if (call.method == 'notice') {
         final message = call.arguments as String?;
         final messenger = ScaffoldMessenger.of(context);
@@ -338,13 +355,17 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
-      body: data == null ? const SizedBox.expand() : CustomPaint(
-        painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
-        child: Stack(fit: StackFit.expand, children: [
-          if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale, onDrag: _move),
-          for (final handle in data['handles'] ?? const []) _handle(handle, scale),
-        ]),
-      ),
+      body: Stack(fit: StackFit.expand, children: [
+        if (data != null) CustomPaint(
+          painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
+          child: Stack(fit: StackFit.expand, children: [
+            if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale, onDrag: _move),
+            for (final handle in data['handles'] ?? const []) _handle(handle, scale),
+          ]),
+        ),
+        if (_menu) const ReaderMenuPanel(),
+        if (_search) const ReaderSearchPanel(),
+      ]),
     );
   }
 }

@@ -20,7 +20,7 @@ subprojects {
 // reads it on the camera thread. Snapshot the reference in the build directory.
 project(':camera_android') { camera ->
     camera.plugins.withId('com.android.library') {
-        def patched = camera.layout.buildDirectory.dir('cameraSources')
+        def patched = camera.layout.buildDirectory.dir('cameraSources').get().asFile
         def prepare = camera.tasks.register('prepareCameraSources', Sync) {
             from 'src/main/java'
             into patched

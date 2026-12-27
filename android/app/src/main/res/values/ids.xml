@@ -3,6 +3,8 @@
 
     <item name="audio_panel" type="id" />
     <item name="fl_fragment" type="id" />
+    <item name="read_menu" type="id" />
+    <item name="search_menu" type="id" />
     <item name="manga_menu" type="id" />
     <item name="dialog_flutter_content" type="id" />
     <item name="source_fields" type="id" />

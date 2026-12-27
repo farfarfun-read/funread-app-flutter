@@ -879,3 +879,6 @@
 | EPUB 章节定位及 URL 编码 | Rust 持有 EPUB 路径索引，按章节提供文件列表。书源和 EPUB 的 UTF-8 百分号编码共用 Rust 入口。修正 Clippy 分块调用 | 新增缺失路径、跨文件片段、特殊字符和孤立代理项对照。非 UTF-8 仍由平台字符集处理。主题与书源 JNI 等待合批验证 |
 | [d3789e59 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52059380173) | 核心和 Android 宿主测试通过，Gradle 4 分 31 秒，三架构调试包 166535819 字节。独立浏览器从缓存准备字体用时 2 秒 | 设备与浏览器回放另计。Gradle 8.14.9 和 AGP 8.13.2 出现版本寿命警告 |
 | Gradle 9 与 Flutter 弹窗 | 更新 Wrapper、脚本和发行包校验值，迁移到 AGP 内置 Kotlin，删除应用对 D8 的单独覆盖。32 处面板挂载共用恢复逻辑，删除 7 份布局及重复的设置弹窗基类 | 加入阅读设置面板唯一性检查。Gradle 9.9.4 超出 Flutter 3.47.7 模板和 Kotlin 2.4.21 公布的测试范围，待 Actions 验证 |
+| [d3789e59 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52059380173) | 独立浏览器和设备 10/12 组通过，含阅读、导入、来源和设置 | 弹窗组为 photoZoom。设备浏览器在原版 APK 回放 RSS 时连续三次收到关闭后的数据帧，未执行后续 Vue 搜索。仅对原版这一特定错误增加短暂退避和至多两次重试，继续保存每次错误证据 |
+| [bef02397 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52060659479) | 核心通过，Gradle 9.9.4 启动成功 | AGP 9 拒绝将 Provider 直接交给 SourceSet。宿主和设备未验证。改为传入构建目录下的实际文件路径，保留解压和相机源码准备任务依赖 |
+| 正文合并绘制 | 移除两个原生菜单视图、两个独立 Flutter 入口和两份 Fragment。正文同一个引擎显示搜索栏和菜单。图片弹窗外点击与搜索箭头触摸由 Flutter 处理 | 增加操作面板收起、边界点击、复用正文容器和 DEX 检查。对照 APK 的原菜单只在测试中访问。待合批验证 |

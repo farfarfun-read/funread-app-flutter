@@ -216,12 +216,14 @@ def exercise(origin, fixture):
                 evidence = json.dumps([sent, received, socket_errors, thrown, faults], ensure_ascii=False, indent=2)
                 (out / f"{client}-{name}-failure-{attempt}.json").write_text(evidence)
                 # The stock APK dispatches each frame independently, including close.
-                if (phase == "original" and attempt < 3 and
+                if (phase == "original" and attempt < 5 and
                         (not faults or (not flutter and faults == ["Event"] and thrown == [ws.url])) and
                         sent == [dict(tag=address, key=key)] and
                         all("Data frame received after close" in error for error in socket_errors)):
                     faults.clear()
                     print("Original APK sent data after closing", client, name, attempt)
+                    # Let the reference server finish closing its shared debug callback.
+                    page.wait_for_timeout(200 * attempt)
                     return debug(client, book_mode, attempt + 1)
                 raise AssertionError(evidence)
             (out / f"{client}-{name}.json").write_text(json.dumps([sent, received], ensure_ascii=False, indent=2))
