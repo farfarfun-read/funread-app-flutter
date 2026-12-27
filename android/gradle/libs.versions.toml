@@ -53,8 +53,6 @@ room = "2.7.1"
 
 activity-ktx = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
 
-androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.9.1" }
-
 androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
 
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }

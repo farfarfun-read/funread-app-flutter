@@ -26,9 +26,7 @@ abstract class MangaSettingsDialog : BaseDialogFragment() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, panel()).commitNow()
-        }
+        attachPanel { panel() }
     }
 }
 

@@ -292,7 +292,7 @@ jobs:
         if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
         with:
           path: ${{ runner.temp }}/reference.apk
-          key: original-v2-${{ runner.os }}-${{ hashFiles('.github/scripts/reference.sh', 'android/settings.gradle') }}
+          key: original-v2-${{ runner.os }}-${{ hashFiles('.github/scripts/reference.sh') }}
       - name: Prepare original v1.3.1 and check all three debug certificates
         if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
         id: original

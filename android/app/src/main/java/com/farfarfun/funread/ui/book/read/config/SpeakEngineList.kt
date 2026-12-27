@@ -22,10 +22,7 @@ abstract class SpeakEngineList : BaseDialogFragment() {
     protected abstract fun chooseHttp(httpTTS: HttpTTS)
 
     protected fun attachList() {
-        val container = R.id.dialog_flutter_content
-        adapter = childFragmentManager.findFragmentById(container) as? Panel ?: Panel().also {
-            childFragmentManager.beginTransaction().add(container, it).commitNow()
-        }
+        adapter = attachPanel { Panel() }
     }
 
     protected fun upTts(tts: String) {

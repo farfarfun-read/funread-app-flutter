@@ -21,9 +21,7 @@ abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Groups()).commitNow()
-        }
+        attachPanel { Groups() }
     }
 
     private suspend fun edit(group: String? = null) {

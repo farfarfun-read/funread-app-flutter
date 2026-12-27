@@ -47,9 +47,7 @@ abstract class ReaderBottomDialog(private val height: Int) : BaseDialogFragment(
             return
         }
         view.setBackgroundColor(bottomBackground)
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, panel()).commitNow()
-        }
+        attachPanel { panel() }
     }
 
     protected fun updateSpeechRate() {

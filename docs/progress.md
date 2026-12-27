@@ -877,3 +877,5 @@
 | 配色、主题导入导出和书源规则 | 删除独立的 ThemeStore 派生设置和多次 JNI 解析。Rust 合并主题名，处理不支持硬链接的导出目录，统一解析书源指令。网页构建和回放共享字体与许可缓存，限制软件下载等待时间 | 增加同名主题、异常字符、导出冲突、写入中断、规则前缀和多次变量写入用例，待合批验证。脚本和文件选择仍使用平台能力 |
 | [1c326219 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52058763324) | Rust 349 项和 Flutter 193 项通过。Clippy 要求使用固定长度分块。字体下载 3 秒，解压前缺少缓存父目录 | Android 编译和设备回放未执行。改为显式创建目录，字体检查通过后立即保存缓存 |
 | EPUB 章节定位及 URL 编码 | Rust 持有 EPUB 路径索引，按章节提供文件列表。书源和 EPUB 的 UTF-8 百分号编码共用 Rust 入口。修正 Clippy 分块调用 | 新增缺失路径、跨文件片段、特殊字符和孤立代理项对照。非 UTF-8 仍由平台字符集处理。主题与书源 JNI 等待合批验证 |
+| [d3789e59 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52059380173) | 核心和 Android 宿主测试通过，Gradle 4 分 31 秒，三架构调试包 166535819 字节。独立浏览器从缓存准备字体用时 2 秒 | 设备与浏览器回放另计。Gradle 8.14.9 和 AGP 8.13.2 出现版本寿命警告 |
+| Gradle 9 与 Flutter 弹窗 | 更新 Wrapper、脚本和发行包校验值，迁移到 AGP 内置 Kotlin，删除应用对 D8 的单独覆盖。32 处面板挂载共用恢复逻辑，删除 7 份布局及重复的设置弹窗基类 | 加入阅读设置面板唯一性检查。Gradle 9.9.4 超出 Flutter 3.47.7 模板和 Kotlin 2.4.21 公布的测试范围，待 Actions 验证 |

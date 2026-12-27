@@ -30,9 +30,7 @@ class ChangeCoverDialog() : BaseDialogFragment() {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         model.initData(arguments)
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Covers()).commitNow()
-        }
+        attachPanel { Covers() }
     }
 
     class Covers : ReaderPane("changeCover") {

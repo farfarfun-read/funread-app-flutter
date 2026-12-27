@@ -1,6 +1,5 @@
 plugins {
     id "com.android.application"
-    id "org.jetbrains.kotlin.android"
     id "org.jetbrains.kotlin.plugin.parcelize"
     id 'dev.flutter.flutter-gradle-plugin'
 }
@@ -51,16 +50,17 @@ tasks.configureEach { task ->
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
 android {
     compileSdk = compile_sdk_version
     ndkVersion = '28.2.13676358'
 
     namespace = 'com.farfarfun.funread'
-    kotlin {
-        jvmToolchain {
-            languageVersion.set(JavaLanguageVersion.of(17))
-        }
-    }
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -113,8 +113,7 @@ android {
             minifyEnabled false
         }
     }
-    //noinspection GrDeprecatedAPIUsage
-    flavorDimensions = ['mode']
+    flavorDimensions += 'mode'
     productFlavors {
         app {
             dimension "mode"
@@ -157,7 +156,7 @@ android {
     sourceSets {
         main.jniLibs.srcDir(codecDir.map { it.dir("jni") })
         // The same test APK supplies identical cover samples to both installed apps.
-        androidTest.assets.srcDirs += files("schemas", "../../assets")
+        androidTest.assets.srcDirs("schemas", "../../assets")
     }
     lint {
         checkDependencies = true

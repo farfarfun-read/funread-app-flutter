@@ -24,9 +24,7 @@ class SourcePickerDialog : BaseDialogFragment() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     interface Callback {

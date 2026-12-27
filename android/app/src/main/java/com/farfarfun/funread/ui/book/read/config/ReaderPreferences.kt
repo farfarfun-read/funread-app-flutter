@@ -25,7 +25,7 @@ import com.farfarfun.funread.utils.postEvent
 import io.flutter.plugin.common.MethodCall
 import com.farfarfun.funread.base.settingsLayout
 
-open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnSharedPreferenceChangeListener {
+class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnSharedPreferenceChangeListener {
     override fun shouldAttachEngineToActivity() = false
     override val labels = emptyMap<String, Int>()
     private val prefs get() = requireContext().defaultSharedPreferences

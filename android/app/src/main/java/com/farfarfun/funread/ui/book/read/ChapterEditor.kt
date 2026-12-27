@@ -9,15 +9,6 @@ import com.farfarfun.funread.base.drawableBytes
 import io.flutter.plugin.common.MethodCall
 
 class ChapterEditor : ReaderPane("chapterEditor") {
-    companion object {
-        fun attach(dialog: ContentEditDialog): ChapterEditor {
-            val manager = dialog.childFragmentManager
-            return manager.findFragmentById(R.id.dialog_flutter_content) as? ChapterEditor ?: ChapterEditor().also {
-                manager.beginTransaction().add(R.id.dialog_flutter_content, it).commitNow()
-            }
-        }
-    }
-
     override fun shouldAttachEngineToActivity() = false
     private val host get() = requireParentFragment() as ContentEditDialog
     override val labels = mapOf(

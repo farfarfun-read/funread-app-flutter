@@ -1716,6 +1716,10 @@ class UpgradeParityTest {
                     val keepLight = context.getString(R.string.keep_light)
                     val labels = context.resources.getStringArray(R.array.screen_time_out)
                     expectVisible(context.getString(R.string.screen_direction), keepLight, labels[0])
+                    if (phase == "upgrade") it.onActivity {
+                        val pane = more.childFragmentManager.fragments.single()
+                        check(pane.id == R.id.dialog_flutter_content && pane.isResumed)
+                    }
                     screenshot("readerSettings")
                     clickLabel(keepLight)
                     expectVisible(labels[1])

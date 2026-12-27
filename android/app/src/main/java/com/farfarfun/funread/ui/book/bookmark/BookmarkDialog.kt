@@ -35,9 +35,7 @@ class BookmarkDialog() : BaseDialogFragment(adaptationSoftKeyboard = true) {
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         if (bookmark == null) {
             dismiss()
-        } else if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Editor()).commitNow()
-        }
+        } else attachPanel { Editor() }
     }
 
     class Editor : ReaderPane("bookmarkEditor") {

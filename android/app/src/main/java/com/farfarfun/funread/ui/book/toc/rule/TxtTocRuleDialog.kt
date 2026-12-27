@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.book.toc.rule
 
 import android.os.Bundle
 import android.view.View
-import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.StoredRulesPane
 import com.farfarfun.funread.utils.setLayout
@@ -21,9 +20,7 @@ class TxtTocRuleDialog() : BaseDialogFragment() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Rules()).commitNow()
-        }
+        attachPanel { Rules() }
     }
 
     internal fun acceptRule(rule: String) {

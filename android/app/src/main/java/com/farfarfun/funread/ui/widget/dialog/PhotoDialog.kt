@@ -27,7 +27,7 @@ import com.farfarfun.funread.utils.setLayout
 /**
  * 显示图片
  */
-class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
+class PhotoDialog() : BaseDialogFragment(paneId = R.id.photo_view) {
 
     constructor(src: String, sourceOrigin: String? = null) : this() {
         arguments = Bundle().apply {
@@ -42,9 +42,7 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.photo_view) == null) {
-            childFragmentManager.beginTransaction().add(R.id.photo_view, PhotoPanel()).commitNow()
-        }
+        attachPanel { PhotoPanel() }
     }
 
     class PhotoPanel : ReaderPane("photo") {

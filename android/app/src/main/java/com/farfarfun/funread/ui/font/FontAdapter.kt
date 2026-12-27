@@ -18,11 +18,7 @@ import java.io.ByteArrayOutputStream
 class FontAdapter : ReaderPane("fonts") {
     companion object {
         fun attach(dialog: FontSelectDialog, current: String): FontAdapter {
-            val manager = dialog.childFragmentManager
-            val panel = manager.findFragmentById(R.id.dialog_flutter_content) as? FontAdapter
-                ?: FontAdapter().also {
-                    manager.beginTransaction().add(R.id.dialog_flutter_content, it).commitNow()
-                }
+            val panel = dialog.attachPanel { FontAdapter() }
             panel.current = fontName(current)
             return panel
         }

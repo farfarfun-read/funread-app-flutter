@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <item name="tag1" type="id" />
-
     <item name="audio_panel" type="id" />
     <item name="fl_fragment" type="id" />
     <item name="manga_menu" type="id" />
+    <item name="dialog_flutter_content" type="id" />
+    <item name="source_fields" type="id" />
+    <item name="photo_view" type="id" />
     <item name="arrange_books" type="id" />
     <item name="book_edit_body" type="id" />
     <item name="book_info_body" type="id" />

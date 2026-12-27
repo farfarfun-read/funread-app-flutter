@@ -1,16 +1,17 @@
 plugins {
     id "com.android.library"
-    id "org.jetbrains.kotlin.android"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
 }
 
 android {
     compileSdk = compile_sdk_version
     namespace = 'com.script'
-    kotlin {
-        jvmToolchain {
-            languageVersion.set(JavaLanguageVersion.of(17))
-        }
-    }
+
     defaultConfig {
         minSdk 24
 

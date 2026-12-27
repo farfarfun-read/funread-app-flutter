@@ -6,14 +6,12 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
 
-abstract class ShelfLinkPrompt : BaseDialogFragment(R.layout.flutter_shelf_link) {
+abstract class ShelfLinkPrompt : BaseDialogFragment(frameHeightDp = 169) {
     private var loading = true
-    private val panel get() = childFragmentManager.findFragmentById(R.id.shelf_link) as? Panel
+    private val panel get() = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as? Panel
 
     protected fun showPrompt() {
-        if (panel == null) {
-            childFragmentManager.beginTransaction().add(R.id.shelf_link, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     protected fun updateLoading(value: Boolean) {
@@ -33,7 +31,7 @@ abstract class ShelfLinkPrompt : BaseDialogFragment(R.layout.flutter_shelf_link)
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
-                "height" -> host.requireView().findViewById<android.view.View>(R.id.shelf_link).run {
+                "height" -> host.requireView().findViewById<android.view.View>(R.id.dialog_flutter_content).run {
                     layoutParams = layoutParams.also { it.height = (call.arguments as Int).dpToPx() }
                 }
                 "cancel" -> if (host.dialog?.isShowing == true) host.dismiss()

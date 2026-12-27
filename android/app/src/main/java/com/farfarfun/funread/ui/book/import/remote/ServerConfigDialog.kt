@@ -28,9 +28,7 @@ class ServerConfigDialog() : BaseDialogFragment(adaptationSoftKeyboard = true) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Editor()).commitNow()
-        }
+        attachPanel { Editor() }
     }
 
     class Editor : ReaderPane("ruleEdit") {

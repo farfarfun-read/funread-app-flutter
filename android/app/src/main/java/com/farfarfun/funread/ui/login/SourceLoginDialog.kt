@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
-class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
+class SourceLoginDialog : BaseDialogFragment(adaptationSoftKeyboard = true, insetDp = 16) {
 
     internal var rows = emptyList<RowUi>()
         private set
@@ -55,7 +55,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
             dismissAllowingStateLoss()
             return
         }
-        LoginFields.attach(this)
+        attachPanel { LoginFields() }
     }
 
     internal fun menu(key: String) {

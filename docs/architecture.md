@@ -759,3 +759,9 @@ Flutter 展示书架、书籍详情、缓存、本地和远程导入、书源与
 ### EPUB 阅读会话
 
 Rust 打开 EPUB 时建立阅读顺序和路径索引，索引与 ZIP 句柄一同释放。章节读取只向宿主传递本章涉及的路径。下一章位于另一文件的片段中时，当前章也需要读取该文件。宿主用 Jsoup 修复 XHTML 并按片段标识截取内容。图片路径和书源查询参数使用各自的转义字符集，Rust 以 UTF-16 输入保留原始字符边界。
+
+### Android 构建与弹窗
+
+Gradle Wrapper 固定 9.9.4 并检查官方发行包哈希。应用和脚本模块使用 Android Gradle Plugin 9.3.1 内置的 Kotlin 支持，Parcelize 固定 2.4.21，Java 和 Kotlin 字节码目标均为 17。Flutter 3.47.7 的构建插件读取 BaseExtension，故使用 android.newDsl=false。应用使用插件自带的 D8。固定参照 APK 的 D8 版本只在 Actions 参照任务内配置。
+
+Flutter 弹窗使用同一个 FragmentContainerView 创建和恢复子面板。表单保留软键盘与边距，提示框使用固定初始高度，正文底部的更多设置复用阅读菜单的底部窗口。墨水屏边框随视图生命周期更新。

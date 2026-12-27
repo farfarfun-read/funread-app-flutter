@@ -53,9 +53,7 @@ class FilePickerDialog : BaseDialogFragment() {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         model.initData(arguments)
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     private fun setResultData(path: String) {

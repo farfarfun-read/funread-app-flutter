@@ -35,9 +35,7 @@ class TipConfigDialog : BaseDialogFragment() {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         if (ReadBookConfig.config.titleMode !in 0..2) ReadBookConfig.config.titleMode = 0
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     class Panel : ReaderPane("tips") {

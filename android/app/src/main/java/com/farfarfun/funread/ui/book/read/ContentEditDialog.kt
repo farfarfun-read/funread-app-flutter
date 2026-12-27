@@ -30,7 +30,7 @@ class ContentEditDialog : BaseDialogFragment() {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         chapterTitle = viewModel.edit?.chapter?.getDisplayTitle() ?: ReadBook.curTextChapter?.title.orEmpty()
-        editor = ChapterEditor.attach(this)
+        editor = attachPanel { ChapterEditor() }
         viewModel.loading.observe(viewLifecycleOwner) { editor.loading(this, it) }
         viewModel.contentChanged.observe(viewLifecycleOwner) {
             viewModel.content?.let { text -> editor.display(text, if (it) 0 else ReadBook.durChapterPos) }

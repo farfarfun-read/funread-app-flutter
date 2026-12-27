@@ -12,20 +12,17 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
-abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) {
+abstract class VerificationPrompt : SourcePrompt(230) {
     protected abstract fun submit(code: String)
     private lateinit var path: String
     private var origin: String? = null
     private lateinit var preview: () -> Unit
-    private val panel get() = childFragmentManager.findFragmentById(R.id.verification_panel) as? Panel
 
     protected fun showPrompt(path: String, origin: String?, preview: () -> Unit) {
         this.path = path
         this.origin = origin
         this.preview = preview
-        if (panel == null) {
-            childFragmentManager.beginTransaction().add(R.id.verification_panel, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     class Panel : ReaderPane("verification") {
@@ -44,7 +41,7 @@ abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) 
                 "image" -> {
                     ready = true
                     val context = requireContext()
-                    val width = checkNotNull(host.requireView().findViewById<android.view.View>(R.id.verification_panel)).width.takeIf { it > 0 }
+                    val width = checkNotNull(host.requireView().findViewById<android.view.View>(R.id.dialog_flutter_content)).width.takeIf { it > 0 }
                         ?: resources.displayMetrics.widthPixels
                     val path = host.path
                     val origin = host.origin

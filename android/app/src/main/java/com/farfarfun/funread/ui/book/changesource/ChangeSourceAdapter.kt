@@ -16,9 +16,7 @@ class ChangeSourceAdapter(private val host: SourceDialog) {
     private val panel get() = host.childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as? Results
 
     fun attach() {
-        if (panel == null) {
-            host.childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Results()).commitNow()
-        }
+        host.attachPanel { Results() }
     }
 
     fun updatePanel() { panel?.updatePanel() }

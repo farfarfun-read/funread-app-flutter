@@ -5,15 +5,13 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
 
-abstract class OpenUrlPrompt : SourcePrompt(R.layout.flutter_open_url) {
+abstract class OpenUrlPrompt : SourcePrompt(200) {
     protected abstract fun confirm()
     private lateinit var message: String
 
     protected fun showPrompt(message: String) {
         this.message = message
-        if (childFragmentManager.findFragmentById(R.id.prompt) == null) {
-            childFragmentManager.beginTransaction().add(R.id.prompt, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     class Panel : ReaderPane("openUrl") {
@@ -29,7 +27,7 @@ abstract class OpenUrlPrompt : SourcePrompt(R.layout.flutter_open_url) {
             when (call.method) {
                 "menu" -> if (call.arguments == true) capturePickerBack(host.dialog) else releasePickerBack()
                 "item" -> host.sourceAction(call.arguments as Int)
-                "height" -> checkNotNull(dialog.requireView().findViewById<android.view.View>(R.id.prompt)).run {
+                "height" -> checkNotNull(dialog.requireView().findViewById<android.view.View>(R.id.dialog_flutter_content)).run {
                     val limit = (resources.configuration.screenHeightDp - 56).coerceAtLeast(152)
                     val requested = (call.arguments as Int).coerceAtMost(limit).dpToPx()
                     layoutParams = layoutParams.also { it.height = requested }

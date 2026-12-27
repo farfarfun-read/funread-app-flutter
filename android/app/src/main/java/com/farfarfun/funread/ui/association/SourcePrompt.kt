@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.association
 
 import android.os.Bundle
 import android.view.ViewGroup
-import androidx.annotation.LayoutRes
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.SourceRegistry
@@ -17,7 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-abstract class SourcePrompt(@LayoutRes layout: Int) : BaseDialogFragment(layout) {
+abstract class SourcePrompt(heightDp: Int) : BaseDialogFragment(frameHeightDp = heightDp) {
     internal val sourceName get() = arguments?.getString("sourceName").orEmpty()
     internal val deleteMessage get() = getString(R.string.sure_del) + "\n" + sourceName
     private val key get() = arguments?.getString("sourceOrigin").orEmpty()

@@ -41,9 +41,7 @@ class BgTextConfigDialog : ReaderBackgroundDialog() {
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         (activity as ReadBookActivity).bottomDialog++
         view.setBackgroundColor(bottomBackground)
-        if (panel == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
-        }
+        attachPanel { Panel() }
     }
 
     override fun importNetConfigAlert() {

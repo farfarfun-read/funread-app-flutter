@@ -13,7 +13,9 @@ import com.farfarfun.funread.ui.widget.text.EditEntity
 import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
 
-abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts, true) {
+abstract class HttpTtsForm : BaseDialogFragment(
+    adaptationSoftKeyboard = true, frameHeightDp = ViewGroup.LayoutParams.MATCH_PARENT, insetDp = 16
+) {
     private lateinit var panel: Fields
     private val draft by viewModels<Draft>()
 
@@ -24,9 +26,7 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
     protected abstract fun menuAction(id: Int)
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        panel = childFragmentManager.findFragmentById(R.id.source_fields) as? Fields ?: Fields().also {
-            childFragmentManager.beginTransaction().add(R.id.source_fields, it).commitNow()
-        }
+        panel = attachPanel { Fields() }
         if (draft.rows.isEmpty()) initView(HttpTTS(concurrentRate = ""))
         else panel.editEntities = draft.rows
     }
@@ -68,7 +68,7 @@ abstract class HttpTtsForm : BaseDialogFragment(R.layout.dialog_flutter_http_tts
                 else -> return super.handle(call)
             }
             val root = host.requireView()
-            val body = root.findViewById<View>(R.id.source_fields)
+            val body = root.findViewById<View>(R.id.dialog_flutter_content)
             val available = root.height - root.paddingTop - root.paddingBottom
             val size = (call.arguments as Int).dpToPx()
             val height = if (size in 1..available) size else ViewGroup.LayoutParams.MATCH_PARENT

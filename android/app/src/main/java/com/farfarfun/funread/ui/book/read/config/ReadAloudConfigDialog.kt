@@ -2,13 +2,11 @@ package com.farfarfun.funread.ui.book.read.config
 
 import android.content.SharedPreferences
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import kotlinx.coroutines.launch
-import com.farfarfun.funread.base.BasePrefDialogFragment
+import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
@@ -27,7 +25,7 @@ import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 import com.farfarfun.funread.base.settingsLayout
 
-class ReadAloudConfigDialog : BasePrefDialogFragment() {
+class ReadAloudConfigDialog : BaseDialogFragment() {
     override fun onStart() {
         super.onStart()
         dialog?.window?.setBackgroundDrawableResource(R.color.transparent)
@@ -38,14 +36,9 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         setLayout(0.9f, height.coerceAtMost(requireActivity().windowManager.windowSize.heightPixels))
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?) =
-        inflater.inflate(R.layout.dialog_flutter_content, container, false)
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        if (childFragmentManager.findFragmentById(view.id) == null) {
-            childFragmentManager.beginTransaction().add(view.id, Panel()).commitNow()
-        }
+    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        attachPanel { Panel() }
     }
 
     class Panel : ReaderPane("aloudConfig"), SpeakEngineDialog.CallBack,

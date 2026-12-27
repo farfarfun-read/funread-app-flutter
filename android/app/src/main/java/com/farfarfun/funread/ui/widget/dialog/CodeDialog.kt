@@ -29,9 +29,7 @@ class CodeDialog() : BaseDialogFragment() {
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         if (code == null) {
             dismissAllowingStateLoss()
-        } else if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Editor()).commitNow()
-        }
+        } else attachPanel { Editor() }
     }
 
     class Editor : ReaderPane("codeEditor") {

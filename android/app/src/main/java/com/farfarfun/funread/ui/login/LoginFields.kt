@@ -8,15 +8,6 @@ import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
 class LoginFields : ReaderPane("sourceLogin") {
-    companion object {
-        fun attach(dialog: SourceLoginDialog): LoginFields {
-            val manager = dialog.childFragmentManager
-            return manager.findFragmentById(R.id.login_fields) as? LoginFields ?: LoginFields().also {
-                manager.beginTransaction().add(R.id.login_fields, it).commitNow()
-            }
-        }
-    }
-
     private val host get() = requireParentFragment() as SourceLoginDialog
     override fun getTransparencyMode() = TransparencyMode.transparent
     override fun shouldAttachEngineToActivity() = false

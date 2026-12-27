@@ -6,7 +6,12 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import androidx.annotation.LayoutRes
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import androidx.annotation.IdRes
+import androidx.fragment.app.FragmentContainerView
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
@@ -25,9 +30,28 @@ import kotlin.coroutines.CoroutineContext
 
 
 abstract class BaseDialogFragment(
-    @LayoutRes layoutID: Int = R.layout.dialog_flutter_content,
-    private val adaptationSoftKeyboard: Boolean = false
-) : DialogFragment(layoutID) {
+    private val adaptationSoftKeyboard: Boolean = false,
+    @IdRes internal val paneId: Int = R.id.dialog_flutter_content,
+    private val frameHeightDp: Int? = null,
+    private val insetDp: Int = 0
+) : DialogFragment() {
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
+        val pane = FragmentContainerView(inflater.context).apply { id = paneId }
+        val root = if (frameHeightDp == null) pane else FrameLayout(inflater.context).apply {
+            val height = if (frameHeightDp == MATCH_PARENT) MATCH_PARENT else frameHeightDp.dpToPx()
+            addView(pane, FrameLayout.LayoutParams(MATCH_PARENT, height, Gravity.CENTER))
+        }
+        val inset = insetDp.dpToPx()
+        root.setPadding(inset, inset, inset, inset)
+        return root
+    }
+
+    internal inline fun <reified T : ReaderPane> attachPanel(create: () -> T): T {
+        val manager = childFragmentManager
+        manager.findFragmentById(paneId)?.let { return it as T }
+        return create().also { manager.beginTransaction().add(paneId, it).commitNow() }
+    }
 
     private var onDismissListener: OnDismissListener? = null
 
@@ -49,20 +73,6 @@ abstract class BaseDialogFragment(
                 it.attributes = attr
                 it.decorView.setBackgroundKeepPadding(R.color.transparent)
             }
-            // 修改gravity的时机一般在子类的onStart方法中, 因此需要在onStart之后执行.
-            lifecycle.addObserver(LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START) {
-                    when (dialog?.window?.attributes?.gravity) {
-                        Gravity.TOP -> view?.setBackgroundResource(R.drawable.bg_eink_border_bottom)
-                        Gravity.BOTTOM -> view?.setBackgroundResource(R.drawable.bg_eink_border_top)
-                        else -> {
-                            val padding = 2.dpToPx();
-                            view?.setPadding(padding, padding, padding, padding)
-                            view?.setBackgroundResource(R.drawable.bg_eink_border_dialog)
-                        }
-                    }
-                }
-            })
         }
     }
 
@@ -72,6 +82,22 @@ abstract class BaseDialogFragment(
             view.setOnClickListener { dismiss() }
         } else if (!AppConfig.isEInkMode) {
             view.setBackgroundColor(ThemeConfig.palette.background)
+        }
+        if (!adaptationSoftKeyboard) {
+            // Subclasses set the window gravity in onStart.
+            viewLifecycleOwner.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START && AppConfig.isEInkMode) {
+                    when (dialog?.window?.attributes?.gravity) {
+                        Gravity.TOP -> view.setBackgroundResource(R.drawable.bg_eink_border_bottom)
+                        Gravity.BOTTOM -> view.setBackgroundResource(R.drawable.bg_eink_border_top)
+                        else -> {
+                            val padding = 2.dpToPx()
+                            view.setPadding(padding, padding, padding, padding)
+                            view.setBackgroundResource(R.drawable.bg_eink_border_dialog)
+                        }
+                    }
+                }
+            })
         }
         onFragmentCreated(view, savedInstanceState)
         observeLiveBus()

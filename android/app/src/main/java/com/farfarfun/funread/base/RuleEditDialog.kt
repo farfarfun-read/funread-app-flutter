@@ -26,9 +26,7 @@ abstract class RuleEditDialog(private val toc: Boolean) : BaseDialogFragment(ada
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Editor()).commitNow()
-        }
+        attachPanel { Editor() }
     }
 
     class Editor : ReaderPane("ruleEdit") {

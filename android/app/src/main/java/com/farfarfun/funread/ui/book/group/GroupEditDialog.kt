@@ -24,9 +24,7 @@ class GroupEditDialog() : GroupEditHost() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (editor == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Editor()).commitNow()
-        }
+        attachPanel { Editor() }
     }
 
     override fun showCover(path: String) {

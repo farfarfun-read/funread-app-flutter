@@ -25,9 +25,7 @@ class EffectiveReplacesDialog : EffectiveReplacesHost() {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         rules = activeRules()
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Rules()).commitNow()
-        }
+        attachPanel { Rules() }
     }
 
     class Rules : ReaderPane("effectiveRules") {

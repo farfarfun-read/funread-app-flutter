@@ -32,9 +32,7 @@ class ClickActionConfigDialog : BaseDialogFragment() {
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         (activity as ReadBookActivity).bottomDialog++
         view.setBackgroundColor(requireContext().getColor(R.color.translucent))
-        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
-            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Grid()).commitNow()
-        }
+        attachPanel { Grid() }
     }
 
     class Grid : ReaderPane("tapGrid") {
