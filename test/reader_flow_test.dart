@@ -84,6 +84,13 @@ class _Books extends Fake implements Library {
 
 class _OnlineBooks extends _Books {
   final reads = <int>[];
+  List? range;
+  @override
+  Future<List?> downloadRange(String url) async => range;
+  @override
+  Future<void> saveDownloadRange(String url, String first, String last) async {
+    range = [first, last];
+  }
 
   @override
   Future<Set<int>> cachedPages(String url) async => {0};
@@ -235,6 +242,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(_pages(tester).text, db.bodies[1]);
     expect(db.saved.last, (1, 3));
+  });
+
+  testWidgets('interrupted downloads restore the chapter range without starting a request', (tester) async {
+    final db = _OnlineBooks()..range = ['b', 'b']..pending = (Completer<void>()..complete());
+    db.bookInfo['origin'] = 'remote';
+    await tester.pumpWidget(MaterialApp(home: OfflineBook(library: db, book: db.bookInfo)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('范围 2 – 2'), findsOneWidget);
+    expect(db.reads, isEmpty);
+    await _tap(tester, find.text('下载缺失'));
+    await tester.pumpAndSettle();
+    expect(db.reads, [1]);
+    expect(db.range, ['b', 'b']);
   });
 
   for (final cancel in [false, true]) {

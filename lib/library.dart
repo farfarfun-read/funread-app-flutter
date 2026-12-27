@@ -298,6 +298,9 @@ class Library {
         url, filename, DateTime.now().millisecondsSinceEpoch, pages,
         if (previous != null) [previous['bookUrl'], previous['name'], previous['author']],
       ]);
+  Future<List?> downloadRange(String url) async => await _call('downloadRange', [url]);
+  Future<void> saveDownloadRange(String url, String first, String last) =>
+      _call('saveDownloadRange', [url, first, last]);
   Future<Set<int>> cachedPages(String url) async => Set<int>.from(await _call('cachedPages', [url]));
   Future<String?> chapterEdit(Map row) async =>
       await _call('chapterEdit', [row['bookUrl'], row['index'], row['url']]);

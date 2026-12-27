@@ -278,7 +278,9 @@ String loginPost(Map source, String address) {
     final type = headers['Content-Type'] ?? headers['content-type'] ??
         (body is Map ? 'application/json' : 'application/x-www-form-urlencoded');
     if (headers.length > 1 || headers.keys.any((k) => k.toLowerCase() != 'content-type') ||
-        !['application/json', 'application/x-www-form-urlencoded'].contains(type)) throw invalid;
+        !['application/json', 'application/x-www-form-urlencoded'].contains(type)) {
+      throw invalid;
+    }
     return '$target,${jsonEncode({'method': 'POST', 'body': body, 'headers': {'Content-Type': type}})}';
   } catch (_) {
     throw invalid;

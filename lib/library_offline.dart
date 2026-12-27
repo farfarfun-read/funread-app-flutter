@@ -126,6 +126,7 @@ class _Download extends ChangeNotifier {
     final media = (book['type'] as int) & 96 != 0;
     Map? source;
     try {
+      await db.saveDownloadRange(key.$2, chapters[first]['url'], chapters[last]['url']);
       for (var i = first; live && i <= last; i++) {
         final row = chapters[i];
         if (row['isVolume'] == 1 || (!refresh && cached.contains(row['index']))) continue;
@@ -189,7 +190,7 @@ class _OfflineBookState extends State<OfflineBook> {
   List<Map> _chapters = [];
   Set<int> _cached = {};
   String? _error;
-  bool _busy = false;
+  bool _busy = false, _resume = false;
   int _request = 0, _first = 0, _last = 0, _at = 0;
   final _matches = <(int, int, String, String)>[];
   final _scroll = ScrollController();
@@ -249,12 +250,22 @@ class _OfflineBookState extends State<OfflineBook> {
           : media
           ? (await savedMedia(db, url)).keys.toSet()
           : await db.cachedPages(url);
+      final range = local ? null : await db.downloadRange(url);
       if (!mounted) return;
       if (entries.isEmpty) throw const FormatException('目录为空');
       setState(() {
         _chapters = entries;
         _last = entries.length - 1;
         _cached = cached;
+        if (range case [String start, String end]) {
+          final first = entries.indexWhere((row) => row['url'] == start);
+          final last = entries.indexWhere((row) => row['url'] == end);
+          if (first >= 0 && last >= first && Iterable.generate(last - first + 1, (i) => i + first).any((i) => !_available(i))) {
+            _first = first;
+            _last = last;
+            _resume = true;
+          }
+        }
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -296,6 +307,7 @@ class _OfflineBookState extends State<OfflineBook> {
     });
     try {
       if (action == '下载缺失' || action == '重新下载') {
+        _resume = false;
         final task = _Download(db, widget.book, _chapters, _cached, _first, _last);
         _attach(task);
         unawaited(task.run(action == '重新下载'));
@@ -314,6 +326,7 @@ class _OfflineBookState extends State<OfflineBook> {
         );
         if (yes != true || !mounted) return;
         await db.clearText(url);
+        _resume = false;
         if (media) await cleanMedia(db);
         if (!mounted || generation != _request) return;
         _cached = media ? <int>{} : await db.cachedPages(url);
@@ -373,6 +386,7 @@ class _OfflineBookState extends State<OfflineBook> {
     child: Column(
       children: [
         Text('已离线 ${count - missing}/$count    范围 ${_first + 1} – ${_last + 1}'),
+        if (_resume) const Text('已恢复上次范围，点击“下载缺失”继续'),
         if (count > 1)
           RangeSlider(
             max: (count - 1).toDouble(),
@@ -382,6 +396,7 @@ class _OfflineBookState extends State<OfflineBook> {
                 ? null
                 : (range) => setState(() {
                     _matches.clear();
+                    _resume = false;
                     _first = range.start.round();
                     _last = range.end.round();
                   }),
