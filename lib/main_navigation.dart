@@ -24,7 +24,7 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-  int selected = 0;
+  late int selected = widget.controller.initialPage;
 
   @override
   void didUpdateWidget(MainNavigation oldWidget) {

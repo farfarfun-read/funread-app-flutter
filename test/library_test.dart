@@ -295,6 +295,40 @@ void main() {
     expect(portableSettings({'night': true, 'password': 'secret', 'fontSize': 1000}), {'night': true});
   });
 
+  test('numeric document URIs distinguish EPUB and archive headers from plain text', () {
+    expect(sharedExtension('PK\x03\x04'.codeUnits), 'zip');
+    expect(sharedExtension(('PK\x03\x04'.padRight(30, '\x00') + 'mimetypeapplication/epub+zip').codeUnits), 'epub');
+    expect(sharedExtension('7z\xbc\xaf\x27\x1c'.codeUnits), '7z');
+    expect(sharedExtension('Rar!\x1a\x07'.codeUnits), 'rar');
+    expect(sharedExtension('%PDF-1.7'.codeUnits), 'pdf');
+    expect(sharedExtension('PK'.codeUnits), 'txt');
+  });
+
+  test('Android preferences preserve supported options without importing secrets or consent', () {
+    final settings = androidPreferences("""
+      <map>
+        <boolean name="privacy" value="true"/>
+        <boolean name="showDiscovery" value="false"/>
+        <string name="defaultHomePage">rss</string>
+        <string name="webDavPassword">secret</string>
+        <int name="bookGroupStyle" value="1"/>
+        <int name="bookshelfLayout" value="999"/>
+        <int name="clickActionBottomRight" value="13"/>
+        <int name="chineseConverterType" value="2"/>
+        <boolean name="ttsFollowSys" value="false"/>
+      </map>
+    """);
+    expect(settings['showDiscovery'], false);
+    expect(settings['defaultHomePage'], 'rss');
+    expect(settings['folders'], true);
+    expect(settings.keys, isNot(contains('layout')));
+    expect(settings.keys, isNot(contains('privacy')));
+    expect(jsonEncode(settings), isNot(contains('secret')));
+    expect(settings['readingStyle']['taps'].last, 13);
+    expect(settings['readingStyle']['converter'], 2);
+    expect(settings['readingStyle']['ttsFollowSys'], false);
+  });
+
   test('automatic sync isolates the selected URL and rejects ambiguous progress files', () {
     final first = {'bookUrl': 'one', 'name': '月', 'author': '甲'};
     final second = {...first, 'bookUrl': 'two'};

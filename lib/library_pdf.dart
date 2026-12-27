@@ -58,7 +58,7 @@ class _LibraryPdfState extends State<LibraryPdf> {
         _report('已添加书签');
       } else {
         final value = await chooseChapter(context, widget.db, widget.book, pages, _page);
-        if (mounted && value != null) _controller.jumpToPage(value.$1 + 1);
+        if (mounted && value != null) _controller.jumpToPage(value.$1);
       }
     } catch (error) {
       _report(error);

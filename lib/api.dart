@@ -48,7 +48,14 @@ String decodeSource(String charset, List<int> data) => _process<String>(25, json
 Future<List?> renderChapter(String text, int mode, int indent, [String? data]) =>
     Isolate.run(()=>_process<List?>(35,jsonEncode([text,mode,indent,data])));
 
-List<int> defaultTaps()=>[for(final cell in _process<List>(17,'[]'))cell[1]];
+List<int> defaultTaps([Map preferences = const {}]) => [
+  for (final cell in _process<List>(17, '[]'))
+    switch (preferences[cell[0]]) {
+      7 => 5,
+      final int value when value <= 4 || value == 10 || value == 13 => value,
+      _ => cell[1],
+    },
+];
 int tapAction(double x,double y,double width,double height,List<int> cells,bool playing)=>
     _process<int>(36,jsonEncode([x,y,width,height,cells,playing]));
 

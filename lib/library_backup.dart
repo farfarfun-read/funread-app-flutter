@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:xml/xml.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
@@ -14,9 +15,52 @@ import 'restore_ignore.dart';
 import 'reading_settings.dart';
 import 'api.dart';
 
+const homePages = ['bookshelf', 'explore', 'rss', 'my'];
+
+Map<String, dynamic> androidPreferences(String xml) {
+  final root = XmlDocument.parse(xml).rootElement;
+  if (root.name.local != 'map') throw const FormatException('旧版偏好格式无效');
+  final values = <String, Object?>{};
+  for (final node in root.childElements) {
+    final name = node.getAttribute('name');
+    if (name == null) continue;
+    final value = node.getAttribute('value') ?? '';
+    switch (node.name.local) {
+      case 'boolean':
+        values[name] = bool.tryParse(value);
+      case 'int':
+        values[name] = int.tryParse(value);
+      case 'string' when name == 'defaultHomePage':
+        values[name] = node.innerText;
+    }
+  }
+  return portableSettings({
+    for (final key in ['defaultToRead', 'showDiscovery', 'showRss', 'defaultHomePage']) key: values[key],
+    'record': values['enableReadRecord'],
+    'unread': values['showUnread'],
+    'time': values['showLastUpdateTime'] ?? false,
+    'fast': values['showBookshelfFastScroller'] ?? false,
+    'layout': values['bookshelfLayout'],
+    'sort': values['bookshelfSort'],
+    'folders': values['bookGroupStyle'] == 1,
+    'dayTitle': values['welcomeShowText'],
+    'dayLogo': values['welcomeShowIcon'],
+    'nightTitle': values['welcomeShowTextDark'],
+    'nightLogo': values['welcomeShowIconDark'],
+    'readingStyle': {
+      'volume': values['volumeKeyPage'] ?? true,
+      'converter': values['chineseConverterType'],
+      'ttsFollowSys': values['ttsFollowSys'],
+      'ttsSpeechRate': values['ttsSpeechRate'],
+      'taps': defaultTaps(values),
+    },
+  });
+}
+
 Map<String, dynamic> portableSettings(Map values) => {
   for (final key in [
     'folders',
+    'fast',
     'night',
     'unread',
     'time',
@@ -30,6 +74,7 @@ Map<String, dynamic> portableSettings(Map values) => {
     'nightLogo',
   ])
     if (values[key] is bool) key: values[key],
+  if (homePages.contains(values['defaultHomePage'])) 'defaultHomePage': values['defaultHomePage'],
   for (final entry in const {'sort': 5, 'layout': 3, 'recordSort': 2, 'mangaFlags': 511}.entries)
     if (values[entry.key] case final int value when value >= 0 && value <= entry.value) entry.key: value,
   if (values['mangaFooter'] case final String data) 'mangaFooter': mangaFooterJson(mangaFlags(data)),

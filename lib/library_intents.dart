@@ -24,6 +24,19 @@ int? themeColor(dynamic value) {
   return int.parse(value.substring(1), radix: 16) | 0xff000000;
 }
 
+String sharedExtension(List<int> bytes) {
+  final header = String.fromCharCodes(bytes);
+  if (header.startsWith('PK\x03\x04')) {
+    return header.length >= 30 && header.startsWith('mimetypeapplication/epub+zip', 30) ? 'epub' : 'zip';
+  }
+  if (header.startsWith('Rar!\x1a\x07')) return 'rar';
+  if (header.startsWith('7z\xbc\xaf\x27\x1c')) return '7z';
+  if (header.startsWith('%PDF-')) return 'pdf';
+  if (header.length >= 60 && header.startsWith('BOOKMOBI', 60)) return 'mobi';
+  if (header.startsWith('\x89\x9b\x9a\xde')) return 'umd';
+  return 'txt';
+}
+
 extension _Incoming on _LibraryHomeState {
   Future<bool> _listen() async {
     if (!Platform.isAndroid) return false;
@@ -63,7 +76,7 @@ extension _Incoming on _LibraryHomeState {
       throw const FormatException('只允许打开系统分享的外部文件');
     }
     var name = uri.pathSegments.lastOrNull?.split('/').last ?? '';
-    if (!name.contains('.')) name = '书籍.txt';
+    if (!name.contains('.')) name = '书籍';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -72,7 +85,7 @@ extension _Incoming on _LibraryHomeState {
         content: TextFormField(
           initialValue: name,
           onChanged: (value) => name = value.trim(),
-          decoration: const InputDecoration(labelText: '文件名（含扩展名）', helperText: '请确认文件来自可信应用'),
+          decoration: const InputDecoration(labelText: '文件名（无扩展名时自动识别）', helperText: '请确认文件来自可信应用'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
@@ -92,9 +105,27 @@ extension _Incoming on _LibraryHomeState {
 
     if (name.toLowerCase().endsWith('.json')) {
       await _importJson(await contents().transform(utf8.decoder).join());
-    } else {
-      final url = await importPrivateBook(db, _directory, name, (path) => contents().pipe(File(path).openWrite()));
-      if (mounted) await _read(url);
+      return;
+    }
+    final stage = await _directory.createTemp();
+    try {
+      final file = File('${stage.path}/shared');
+      await contents().pipe(file.openWrite());
+      if (!name.contains('.')) {
+        final header = await file.openRead(0, 96).expand((chunk) => chunk).toList();
+        name = '$name.${sharedExtension(header)}';
+      }
+      Future<void> move(String path) async {
+        await file.rename(path);
+      }
+      if (archiveExtensions.contains(name.split('.').last.toLowerCase())) {
+        await _importArchive(move);
+      } else {
+        final url = await importPrivateBook(db, _directory, name, move);
+        if (mounted) await _read(url);
+      }
+    } finally {
+      await stage.delete(recursive: true);
     }
   }
 

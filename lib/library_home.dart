@@ -58,7 +58,15 @@ class _LibraryHomeState extends State<LibraryHome> {
   final _covers = <(String, String), Future<Uint8List>>{};
   bool _handling = false;
   Library? _library;
-  final _pages = PageController();
+  List<String> get _visiblePages => [
+    'bookshelf',
+    if (_options['showDiscovery'] != false) 'explore',
+    if (_options['showRss'] != false) 'rss',
+    'my',
+  ];
+  late final _pages = PageController(
+    initialPage: _visiblePages.indexOf(_options['defaultHomePage'] ?? 'bookshelf').clamp(0, 3),
+  );
   final _scroll = ScrollController();
   StreamSubscription<Set<String>>? _changes;
   late Directory _directory;
@@ -125,7 +133,18 @@ class _LibraryHomeState extends State<LibraryHome> {
           : locale.languageCode;
       _labels = jsonDecode(await rootBundle.loadString('assets/strings/$language.json'));
       _settings = File('${support.path}/preferences.json');
-      if (await _settings.exists()) _options = jsonDecode(await _settings.readAsString());
+      if (await _settings.exists()) {
+        _options = jsonDecode(await _settings.readAsString());
+      } else if (Platform.isAndroid) {
+        final root = support.parent;
+        final package = root.path.split('/').last;
+        final legacy = File('${root.path}/shared_prefs/${package}_preferences.xml');
+        try {
+          if (await legacy.exists()) _options = androidPreferences(await legacy.readAsString());
+        } catch (error) {
+          _report('无法导入旧版偏好，已保留原文件  $error');
+        }
+      }
       if (!mounted) return;
       final image = File('${support.path}/welcome-$_period');
       final custom = await image.exists();
@@ -234,7 +253,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         'group': _group,
         'sort': _groupSort(groups),
         'folders': _folders,
-        'showTime': _options['time'] != false,
+        'showTime': _options['time'] == true,
         'showUnread': _options['unread'] != false,
       });
       if (!mounted || request != _request) return;
@@ -253,12 +272,12 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
-  Future<void> _importArchive(XFile file) async {
+  Future<void> _importArchive(Future<void> Function(String) save) async {
     final parent = await Directory('${_directory.path}/books').create(recursive: true);
     final temp = await parent.createTemp();
     try {
       final path = '${temp.path}/archive';
-      await file.saveTo(path);
+      await save(path);
       final entries = await db.unpack(path);
       if (entries.isEmpty) throw const FormatException('压缩包内没有可导入的电子书');
       if (!mounted || !await _confirm('导入压缩包内的 ${entries.length} 本书？')) return;
@@ -290,7 +309,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         if (!mounted) return;
         try {
           if (archiveExtensions.contains(file.name.split('.').last.toLowerCase())) {
-            await _importArchive(file);
+            await _importArchive(file.saveTo);
           } else {
             await importPrivateBook(db, _directory, file.name, file.saveTo);
           }
@@ -604,7 +623,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     data: {
       'items': _items,
       'layout': _layout,
-      'fast': true,
+      'fast': _options['fast'] == true,
       'refresh': _groups.where((g) => g['groupId'] == _group).firstOrNull?['enableRefresh'] != 0,
       'group': _group,
       'folderTitle': _folders && !_root
@@ -1017,6 +1036,19 @@ class _LibraryHomeState extends State<LibraryHome> {
               ),
           ],
         ),
+        ListTile(
+          title: Text(_label('default_home_page', '默认主页')),
+          trailing: DropdownButton<String>(
+            value: _options['defaultHomePage'] ?? 'bookshelf',
+            items: [
+              for (final key in homePages)
+                DropdownMenuItem(value: key, child: Text(_label(key == 'explore' ? 'discovery' : key, key))),
+            ],
+            onChanged: (key) {
+              if (key != null) _save('defaultHomePage', key);
+            },
+          ),
+        ),
         for (final (key, label) in [
           ('showDiscovery', _label('show_discovery', '显示发现')),
           ('showRss', _label('show_rss', '显示订阅')),
@@ -1026,10 +1058,14 @@ class _LibraryHomeState extends State<LibraryHome> {
             value: _options[key] != false,
             onChanged: (value) => _save(key, value),
           ),
-        for (final setting in const {'unread': '显示未读章节数', 'time': '显示更新时间'}.entries)
+        for (final setting in {
+          'unread': _label('show_unread', '显示未读章节数'),
+          'time': _label('show_last_update_time', '显示更新时间'),
+          'fast': _label('show_bookshelf_fast_scroller', '显示快速滚动条'),
+        }.entries)
           SwitchListTile(
             title: Text(setting.value),
-            value: _options[setting.key] != false,
+            value: _options[setting.key] ?? (setting.key == 'unread'),
             onChanged: (v) async {
               await _save(setting.key, v);
               if (mounted) await _reload();
@@ -1103,8 +1139,9 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
     if (_items == null) return const Material(child: Center(child: CircularProgressIndicator()));
     final theme = _colors;
-    final discovery = _options['showDiscovery'] != false;
-    final rss = _options['showRss'] != false;
+    final visible = _visiblePages;
+    final discovery = visible.contains('explore');
+    final rss = visible.contains('rss');
     return ReaderTheme(
       config: theme,
       child: MainNavigation(

@@ -373,7 +373,10 @@ def shelf_menu():
     locate("^书名$", tap=True)
     locate(labels["more_options"], tap=True)
     locate("新建分组", tap=True)
-    locate("分组名称")
+    locate("^新建分组$")
+    # Android omits the floating label on a focused, empty Flutter text field.
+    assert any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
+               for n in ElementTree.parse(OUT / "last.xml").iter("node"))
     shell("input", "text", "MyShelf")
     locate("确定", tap=True)
     # Empty groups are hidden from the tab bar. Add the UMD before selecting the tab.

@@ -69,7 +69,8 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
     final lines = painter.computeLineMetrics();
     if (lines.isEmpty) return [0];
     final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), [
-      for (final line in lines) [line.baseline - line.ascent, line.baseline + line.descent],
+      // Android rounds baselines to pixels, so a fallback glyph can start just above zero.
+      for (final line in lines) [(line.baseline - line.ascent).clamp(0.0, double.infinity), line.baseline + line.descent],
     ]);
     final offsets = [0];
     for (final index in starts.skip(1)) {
