@@ -293,6 +293,7 @@ Future<void> syncSavedBook(Library db, String url, {required bool opening, bool 
 }
 
 class Dav {
+  static final _strongTag = RegExp(r'^"[\x21\x23-\x7e\x80-\xff]*"$');
   Dav(String url, String username, String password)
     : root = Uri.parse(url.endsWith('/') ? url : '$url/'),
       _authorization = 'Basic ${base64Encode(utf8.encode('$username:$password'))}' {
@@ -414,7 +415,7 @@ class Dav {
         'name': name,
         'icon': folder ? 'folder' : 'file',
         'enabled': folder || bookExtensions.contains(name.split('.').last.toLowerCase()),
-        'deletable': !folder && RegExp(r'^"[^"\r\n]*"$').hasMatch(tag),
+        'deletable': !folder && _strongTag.hasMatch(tag),
       });
     }
     rows.sort(
@@ -465,7 +466,7 @@ class Dav {
       if (downloadOnly && remote == null) return;
       final plan = await db.syncProgress(book, remote);
       if (!downloadOnly && plan.first == 'upload') {
-        if (remote != null && (tag == null || tag.startsWith('W/'))) {
+        if (remote != null && (tag == null || !_strongTag.hasMatch(tag))) {
           throw const FormatException('服务端未返回有效的 ETag，已保留远端进度');
         }
         final String body = plan[1];
