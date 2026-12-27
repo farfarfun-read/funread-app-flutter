@@ -568,6 +568,14 @@ void main() {
     </multistatus>''', []);
     expect(entries.map((r) => r['name']), ['a.txt', 'b.pdf']);
     expect(entries.map((r) => r['deletable']), [true, false]);
+    expect(dav.backupNames('''<multistatus xmlns="DAV:">
+      <response><href>/reader/backup.zip</href></response>
+      <response><href>/reader/backup2026-01-02-手机.zip</href></response>
+      <response><href>/reader/FunRead-123.zip</href></response>
+      <response><href>/reader/sub/backup.zip</href></response>
+      <response><href>/other/backup.zip</href></response>
+    </multistatus>'''), ['backup2026-01-02-手机.zip', 'backup.zip', 'FunRead-123.zip']);
+    expect(androidSettings({}), isEmpty);
   });
 
   test('offline media stays private and collecting a deleted chapter retains other files', () async {

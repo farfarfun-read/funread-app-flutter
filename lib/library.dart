@@ -84,6 +84,7 @@ class Library {
   Future<List<Map>> books() => _read('books');
   Future<List<Map>> groups({bool all = false}) => _read(all ? 'manageGroups' : 'groups');
   Future<List<Map>> search(String text) => _read('find', [text, text]);
+  Future<bool> hasDirectory(String url) async => await _call('hasDirectory', [url]);
   Future<List<Map>> directory(String url, [String query = '']) =>
       query.isEmpty ? _read('chapters', [url]) : _read('chapterSearch', [url, query]);
   Future<Map?> lastRead() async => (await _read('lastRead')).firstOrNull;

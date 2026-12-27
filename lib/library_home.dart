@@ -335,6 +335,12 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
+  Future<void> _updateDirectory(Map book) async {
+    final source = await db.runtimeSource(await db.source(false, book['origin']));
+    final chapters = await onlineDirectory(source, book);
+    await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
+  }
+
   Future<void> _read(String url, {int? chapter, int? position}) async {
     if (!mounted) return;
     if (_reading) return;
@@ -345,6 +351,11 @@ class _LibraryHomeState extends State<LibraryHome> {
       final book = await db.book(url);
       if (book == null) throw const FormatException('书籍已删除');
       if (!mounted) return;
+      if (book['origin'] != 'loc_book' && !await db.hasDirectory(url)) {
+        if (!mounted) return;
+        await _updateDirectory(book);
+        if (!mounted) return;
+      }
       final int type = book['type'];
       final Widget page;
       if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
@@ -461,9 +472,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         );
         if (mounted && choice != null) await _read(url, chapter: choice.$1, position: choice.$2);
       case '更新目录':
-        final source = await db.runtimeSource(await db.source(false, book['origin']));
-        final chapters = await onlineDirectory(source, book);
-        await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
+        await _updateDirectory(book);
         _report('目录已更新');
       case '移出书架':
         if (await _confirm('确定将《${book['name']}》移出书架？')) await db.removeBook(book);

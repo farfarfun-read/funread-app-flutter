@@ -34,6 +34,11 @@ Map<String, dynamic> androidPreferences(String xml) {
         values[name] = node.innerText;
     }
   }
+  return androidSettings(values);
+}
+
+Map<String, dynamic> androidSettings(Map values) {
+  if (values.isEmpty) return {};
   return portableSettings({
     for (final key in ['defaultToRead', 'showDiscovery', 'showRss', 'defaultHomePage']) key: values[key],
     'record': values['enableReadRecord'],
@@ -253,10 +258,14 @@ class Dav {
 
   Future<List<String>> backups() async {
     final (xml, _) = await _send('PROPFIND', '');
+    return backupNames(xml!);
+  }
+
+  List<String> backupNames(String xml) {
+    final pattern = RegExp(r'^(?:FunRead-[0-9]+|backup(?:\d{4}-\d{2}-\d{2}(?:-.+)?)?)\.zip$');
     final files = [
-      for (final row in davEntries(xml!))
-        if (row['directory'] == false && RegExp(r'^FunRead-[0-9]+\.zip$').hasMatch(row['name']))
-          row['name'] as String,
+      for (final row in children(xml, const []))
+        if (row['directory'] == false && pattern.hasMatch(row['name'])) row['name'] as String,
     ];
     files.sort((a, b) => b.compareTo(a));
     return files;
@@ -391,8 +400,8 @@ class _BackupScreenState extends State<BackupScreen> {
           title: Text(restore ? '合并备份？' : '创建备份？'),
           content: Text(
             restore
-                ? '只导入未占用的记录，保留现有书籍，跳过已勾选的忽略项。备份可包含书源脚本，请仅恢复可信文件。'
-                : '包含本地电子书、书源规则与请求头、订阅、收藏、书签、阅读记录和显示设置。备份文件未加密，请妥善保管。',
+                ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，账号密码需重新填写。备份可包含书源脚本，请仅恢复可信文件。'
+                : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、阅读记录和显示设置。备份文件未加密，请妥善保管。',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -444,7 +453,13 @@ class _BackupScreenState extends State<BackupScreen> {
         file.path,
         exclude: [for (final index in _ignored) ..._groups.values.elementAt(index)],
       );
-      if (mounted) await widget.onSettings(portableSettings(result['settings'] as Map));
+      final settings = result['settings'] as Map;
+      final skipped = result['androidLocalSkipped'];
+      if (mounted) await widget.onSettings(skipped == null ? portableSettings(settings) : androidSettings(settings));
+      if (skipped != null) {
+        return '原版备份已合并，新增 ${result['books']} 本网络书籍，打开时加载目录。'
+            '跳过 $skipped 本本地书籍，请重新导入原文件。未导入账号、搜索历史和自定义主题资源。';
+      }
       return '恢复完成，新增 ${result['books']} 本书';
     } finally {
       await stage.delete(recursive: true);
