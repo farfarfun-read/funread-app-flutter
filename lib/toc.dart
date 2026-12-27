@@ -1,149 +1,181 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'bookmarks.dart';
-import 'chapters.dart';
-import 'reader_theme.dart';
 
 class TocScreen extends StatefulWidget {
-  const TocScreen({super.key});
-
+  const TocScreen({
+    super.key,
+    required this.entries,
+    required this.index,
+    required this.load,
+    required this.write,
+    required this.export,
+  });
+  final List<Map> entries;
+  final int index;
+  final Future<List> Function() load;
+  final BookmarkWrite write;
+  final Future<void> Function(List, bool) export;
   @override
   State<TocScreen> createState() => _TocScreenState();
 }
 
 class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMixin {
-  static const _channel = MethodChannel('funread/toc');
-  late final _tabs = TabController(length: 2, vsync: this);
-  final _query = TextEditingController();
-  final _focus = FocusNode();
-  bool _bookmarks = false;
-  bool _searching = false;
-  Map? _config;
-  Map _settings = {};
-  String? _error;
-
+  late final tabs = TabController(length: 2, vsync: this);
+  late final scroll = ScrollController(initialScrollOffset: widget.index * 56.0);
+  String query = '';
+  bool searching = false, marks = false, reverse = false, words = false;
   @override
   void initState() {
     super.initState();
-    _tabs.addListener(() {
-      if (_bookmarks == (_tabs.index == 1)) return;
-      if (_searching) _closeSearch();
-      setState(() => _bookmarks = _tabs.index == 1);
+    tabs.addListener(() {
+      if (marks == (tabs.index == 1)) return;
+      setState(() {
+        marks = tabs.index == 1;
+        query = '';
+        searching = false;
+      });
     });
-    _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'settings') setState(() => _settings = call.arguments);
-    });
-    _load();
   }
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
-    _tabs.dispose();
-    _query.dispose();
-    _focus.dispose();
+    tabs.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    try {
-      final config = await _channel.invokeMapMethod('config');
-      final settings = await _channel.invokeMapMethod('ready');
-      if (!mounted) return;
-      setState(() {
-        _config = config;
-        _settings = settings!;
-        _error = null;
-      });
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
+  void jump(int index) {
+    if (scroll.hasClients) scroll.jumpTo((index * 56.0).clamp(0.0, scroll.position.maxScrollExtent));
+  }
+
+  Future<void> action(String value) async {
+    switch (value) {
+      case '导出 JSON' || '导出 Markdown':
+        try {
+          await widget.export(await widget.load(), value == '导出 Markdown');
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        }
+      case '倒序':
+        setState(() => reverse = !reverse);
+        jump(0);
+      case '字数':
+        setState(() => words = !words);
+      case '顶部':
+        jump(0);
+      case '底部':
+        jump(widget.entries.length);
     }
   }
 
-  Future<void> _action(String action, [Object? data]) async {
-    try {
-      final settings = await _channel.invokeMapMethod(action, data);
-      if (mounted && settings != null && (action == 'words' || action == 'replace')) {
-        setState(() => _settings = settings);
-      }
-    } on PlatformException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? e.code)));
-    }
-  }
-
-  void _search(String query) => _action('search', {'query': query, 'bookmarks': _bookmarks});
-
-  void _closeSearch() {
-    if (_query.text.isNotEmpty) _search('');
-    _query.clear();
-    setState(() => _searching = false);
-  }
+  void reset() => setState(() {
+    query = '';
+    searching = false;
+  });
 
   @override
   Widget build(BuildContext context) {
-    final config = _config;
-    if (_error != null) {
-      return Material(child: Center(child: IconButton(
-        icon: const Icon(Icons.refresh), tooltip: _error, onPressed: _load,
-      )));
-    }
-    if (config == null) return const SizedBox.shrink();
-    final labels = config['labels'];
-    final actions = [
-      if (_bookmarks) ...['export', 'markdown'] else ...[
-        if (_settings['localTxt'] == true) ...['rule', 'split'],
-        'reverse', 'replace', 'words',
-      ],
-      'log',
-    ];
-    final foreground = readerBrightness(Color(config['primary'])) == Brightness.dark
-        ? Colors.white : Colors.black87;
-    return ReaderTheme(config: config, child: PopScope(
-      canPop: !_searching,
+    final hits = widget.entries.indexed.where((e) => e.$2['title'].toString().contains(query)).toList();
+    final rows = reverse ? hits.reversed.toList() : hits;
+    final current = rows.indexWhere((e) => e.$1 == widget.index);
+    return PopScope(
+      canPop: !searching,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _searching) _closeSearch();
+        if (!popped) reset();
       },
       child: Scaffold(
-        backgroundColor: Color(config['background']),
         appBar: AppBar(
-          leadingWidth: 48, titleSpacing: 0,
-          leading: BackButton(onPressed: _searching ? _closeSearch : () => _action('back')),
-          title: _searching
-              ? ReaderSearchField(config: config, controller: _query, focusNode: _focus,
-                  hint: labels['search'], onChanged: _search)
+          leading: BackButton(onPressed: searching ? reset : () => Navigator.pop(context)),
+          titleSpacing: 0,
+          title: searching
+              ? TextField(
+                  autofocus: true,
+                  style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor),
+                  onChanged: (value) {
+                    jump(0);
+                    setState(() => query = value);
+                  },
+                )
               : TabBar(
-                  controller: _tabs, labelColor: foreground, unselectedLabelColor: foreground.withValues(alpha: .7),
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  indicatorColor: Color(config['accent']), indicatorSize: TabBarIndicatorSize.label,
-                  tabs: [for (final key in ['chapters', 'bookmarks']) Tab(
-                    child: Text(labels[key], maxLines: 1, overflow: TextOverflow.ellipsis),
-                  )],
+                  controller: tabs,
+                  labelPadding: EdgeInsets.zero,
+                  tabs: const [
+                    Tab(text: '目录'),
+                    Tab(text: '书签'),
+                  ],
                 ),
           actions: [
-            if (!_searching) IconButton(
-              icon: const Icon(Icons.search), tooltip: labels['search'],
-              onPressed: () {
-                setState(() => _searching = true);
-                _focus.requestFocus();
-              },
-            ),
+            if (!searching)
+              IconButton(
+                tooltip: '搜索',
+                icon: const Icon(Icons.search),
+                onPressed: () => setState(() => searching = true),
+              ),
             PopupMenuButton<String>(
-              tooltip: labels['more'], onSelected: _action,
+              tooltip: '更多',
+              onSelected: action,
               itemBuilder: (_) => [
-                for (final key in actions)
-                  if (_settings[key] is bool)
-                    CheckedPopupMenuItem(value: key, checked: _settings[key], child: Text(labels[key]))
+                for (final value in marks ? ['导出 JSON', '导出 Markdown'] : ['顶部', '底部', '倒序', '字数'])
+                  if (value == '倒序' || value == '字数')
+                    CheckedPopupMenuItem(
+                      value: value,
+                      checked: value == '字数' ? words : reverse,
+                      child: Text(value),
+                    )
                   else
-                    PopupMenuItem(value: key, child: Text(labels[key])),
+                    PopupMenuItem(value: value, child: Text(value)),
               ],
             ),
           ],
         ),
-        body: TabBarView(controller: _tabs, children: const [
-          ChapterListScreen(), BookmarksScreen(singleBook: true),
-        ]),
+        body: TabBarView(
+          controller: tabs,
+          children: [
+            Column(
+              children: [
+                Expanded(
+                  child: ListView.builder(
+                    controller: scroll,
+                    itemExtent: 56,
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) {
+                      final (index, row) = rows[i];
+                      return ListTile(
+                        title: Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                        selected: index == widget.index,
+                        trailing: words && row['wordCount'] != null ? Text('${row['wordCount']}') : null,
+                        onTap: () => Navigator.pop(context, (index, 0)),
+                      );
+                    },
+                  ),
+                ),
+                if (current >= 0)
+                  TextButton(
+                    onPressed: () => jump(current),
+                    child: Text(
+                      "${rows[current].$2['title']}(${current + 1}/${rows.length})",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+            ),
+            BookmarksScreen(
+              singleBook: true,
+              query: marks ? query : '',
+              load: widget.load,
+              write: widget.write,
+              export: widget.export,
+              open: (mark) async {
+                final index = widget.entries.indexWhere((row) => row['index'] == mark['chapterIndex']);
+                if (index < 0) throw const FormatException('书签所在章节已变更');
+                Navigator.pop(context, (index, mark['chapterPos'] as int));
+              },
+            ),
+          ],
+        ),
       ),
-    ));
+    );
   }
 }

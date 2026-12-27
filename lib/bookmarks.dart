@@ -1,245 +1,187 @@
-import 'package:flutter/foundation.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'reader_theme.dart';
 
-class BookmarksScreen extends StatefulWidget {
-  const BookmarksScreen({super.key, this.singleBook = false});
-  final bool singleBook;
+typedef BookmarkWrite = Future<void> Function(String, Map<String, dynamic>);
+BookmarkWrite bookmarkWriter(Library db) =>
+    (action, data) => action == 'delete'
+    ? db.removeMark(data['time'])
+    : db.editMark(data['time'], data['bookText'], data['content']);
 
+Future<void> shareBookmarks(List rows, bool markdown) async {
+  final json = jsonEncode(rows);
+  final file = XFile.fromData(
+    utf8.encode(markdown ? bookmarkMarkdown(json) : json),
+    mimeType: markdown ? 'text/markdown' : 'application/json',
+  );
+  await SharePlus.instance.share(
+    ShareParams(files: [file], fileNameOverrides: [markdown ? 'bookmarks.md' : 'bookmarks.json'], title: '导出书签'),
+  );
+}
+
+class BookmarksScreen extends StatefulWidget {
+  const BookmarksScreen({
+    super.key,
+    required this.load,
+    required this.open,
+    required this.write,
+    required this.export,
+    this.singleBook = false,
+    this.query = '',
+  });
+  final Future<List> Function() load;
+  final Future<void> Function(Map) open;
+  final BookmarkWrite write;
+  final Future<void> Function(List, bool) export;
+  final bool singleBook;
+  final String query;
   @override
   State<BookmarksScreen> createState() => _BookmarksScreenState();
 }
 
 class _BookmarksScreenState extends State<BookmarksScreen> {
-  late final _channel = MethodChannel(widget.singleBook ? 'funread/chapterBookmarks' : 'funread/bookmarks');
-  final _scroll = ScrollController();
-  List<Map<String, dynamic>> _items = [];
-  Map<dynamic, dynamic>? _config;
-  List<dynamic>? _groups;
-  bool _failed = false;
-  int _generation = 0;
-
-  String label(String key) => _config!['labels'][key] as String;
-  Color color(String key) => Color(_config![key] as int);
-
-  @override
-  void initState() {
-    super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'list') _showMarks(call.arguments);
-      if (call.method == 'changed') await _load();
-    });
-    _load();
+  late Future<List> groups = _load();
+  Future<List> _load() async {
+    final items = await widget.load();
+    return widget.singleBook
+        ? [
+            {'entries': items},
+          ]
+        : items;
   }
 
-  @override
-  void dispose() {
-    _channel.setMethodCallHandler(null);
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final generation = ++_generation;
+  Future<void> _act(Future<void> Function() change) async {
     try {
-      _config ??= (await _channel.invokeMapMethod('config'))!;
-      if (widget.singleBook) {
-        final state = await _channel.invokeMapMethod('ready');
-        if (mounted) _showMarks(state!);
-        return;
-      }
-      final store = await _channel.invokeMethod<int>('store');
-      if (!mounted || generation != _generation) return;
-      final groups = await compute(bookmarkSections, store!);
-      if (!mounted || _generation != generation) return;
-      setState(() {
-        _groups = groups;
-        _failed = false;
-      });
-    } on Exception {
-      if (mounted && _generation == generation) setState(() => _failed = true);
+      await change();
+      if (mounted) setState(() => groups = _load());
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
-  }
-
-  void _showMarks(Map state) {
-    final list = [for (final mark in state['items']) Map<String, dynamic>.from(mark)];
-    setState(() {
-      _items = list;
-      _failed = false;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || _items != list) return;
-      final scale = MediaQuery.textScalerOf(context);
-      double offset = 0;
-      for (final mark in list.take(state['start'])) {
-        offset += 24 + 1 / MediaQuery.devicePixelRatioOf(context) + scale.scale(14) * 1.38;
-        for (final field in ['bookText', 'content']) {
-          if (mark[field] != '') offset += 8 + scale.scale(12) * 1.38;
-        }
-      }
-      _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
-    });
-  }
-
-  Future<void> _export(bool markdown) async {
-    try {
-      await _channel.invokeMethod<void>('export', markdown);
-    } on Exception catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-      }
-    }
-  }
-
-  Future<void> _edit(Map<String, dynamic> item) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _BookmarkDialog(
-        item: item,
-        label: label,
-        write: (action, data) => _channel.invokeMethod<void>(action, data),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_failed) {
-      return Scaffold(body: Center(child: IconButton(
-        icon: const Icon(Icons.refresh),
-        tooltip: MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
-        onPressed: _load,
-      )));
-    }
-    if (widget.singleBook && _config != null) {
-      return ReaderTheme(config: _config!, child: Material(color: color('background'),
-        child: SafeArea(top: false, child: ListView.builder(
-          controller: _scroll, itemCount: _items.length,
-          itemBuilder: (_, i) => Column(children: [
-            _entry(_items[i]), const ReaderDivider(),
-          ]),
-        )),
-      ));
-    }
-    if (_groups == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    final background = color('background');
-    return ReaderTheme(
-      config: _config!,
-      child: Scaffold(
-        backgroundColor: background,
-        appBar: AppBar(
-          leading: const BackButton(onPressed: SystemNavigator.pop),
-          title: Text(label('title')),
-          actions: [
-            SizedBox(width: 40, child: PopupMenuButton<bool>(
-              onSelected: _export,
-              itemBuilder: (_) => [
-                PopupMenuItem(value: false, child: Text(label('export'))),
-                PopupMenuItem(value: true, child: Text(label('markdown'))),
-              ],
-            )),
-          ],
-        ),
-        body: SafeArea(top: false, child: CustomScrollView(
-          slivers: [
-            for (final section in _groups!)
-              SliverMainAxisGroup(slivers: [
-                PinnedHeaderSliver(child: Container(
-                  color: background,
-                  height: 32,
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.only(left: 16),
-                  child: Text(section['title'], maxLines: 1, overflow: TextOverflow.clip,
-                      style: TextStyle(color: color('accent'), fontSize: 16)),
-                )),
-                SliverList.builder(
-                  itemCount: section['entries'].length,
-                  itemBuilder: (_, i) => _entry(section['entries'][i]),
-                ),
-              ]),
-          ],
-        )),
-      ),
-    );
   }
 
   Widget _entry(Map<String, dynamic> entry) {
-    Widget line(String key, double size) => Padding(
+    Widget line(String field, double size) => Padding(
       padding: const EdgeInsets.all(4),
-      child: Text(entry[key], maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: size, color: color('secondary'), height: 1.38)),
+      child: Text(
+        entry[field],
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: size, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.38),
+      ),
+    );
+    void edit() => _act(
+      () => showDialog<void>(
+        context: context,
+        builder: (_) => BookmarkEditorPanel(item: entry, write: widget.write),
+      ),
     );
     return InkWell(
-      onTap: widget.singleBook
-          ? () => _channel.invokeMethod('open', entry['time']) : () => _edit(entry),
-      onLongPress: widget.singleBook ? () => _edit(entry) : null,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          line('chapterName', 14),
-          if (entry['bookText'] != '') line('bookText', 12),
-          if (entry['content'] != '') line('content', 12),
-        ]),
+      onTap: () => _act(() => widget.open(entry)),
+      onLongPress: edit,
+      child: Row(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  line('chapterName', 14),
+                  if (entry['bookText'] != '') line('bookText', 12),
+                  if (entry['content'] != '') line('content', 12),
+                ],
+              ),
+            ),
+          ),
+          IconButton(tooltip: '编辑书签', onPressed: edit, icon: const Icon(Icons.edit_outlined)),
+        ],
       ),
     );
   }
-}
-
-class BookmarkEditorPanel extends StatefulWidget {
-  const BookmarkEditorPanel({super.key});
 
   @override
-  State<BookmarkEditorPanel> createState() => _BookmarkEditorPanelState();
-}
-
-class _BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
-  static const _channel = MethodChannel('funread/bookmarkEditor');
-  late Future<Map<String, dynamic>?> _config;
-
-  @override
-  void initState() {
-    super.initState();
-    final binding = WidgetsBinding.instance;
-    binding.deferFirstFrame();
-    _config = _channel.invokeMapMethod<String, dynamic>('config').whenComplete(binding.allowFirstFrame);
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _config,
-    builder: (context, result) {
-      if (result.hasError) {
-        return Center(child: Material(child: TextButton(
-          onPressed: () => setState(() => _config = _channel.invokeMapMethod('config')),
-          child: Text(result.error.toString()),
-        )));
-      }
-      final config = result.data;
-      if (config == null) return const SizedBox.shrink();
-      return ReaderTheme(config: config, child: _BookmarkDialog(
-        item: config, label: (key) => config['labels'][key], embedded: true,
-        write: (action, data) => _channel.invokeMethod<void>(action, data),
-      ));
+  Widget build(BuildContext context) => FutureBuilder<List>(
+    future: groups,
+    builder: (context, snapshot) {
+      final sections = snapshot.data ?? const [];
+      final rows = [for (final section in sections) ...section['entries'] as List];
+      final content = snapshot.hasError
+          ? Center(
+              child: TextButton(
+                onPressed: () => setState(() => groups = _load()),
+                child: Text('${snapshot.error}，点击重试'),
+              ),
+            )
+          : !snapshot.hasData
+          ? const Center(child: CircularProgressIndicator())
+          : rows.isEmpty
+          ? const Center(child: Text('暂无书签'))
+          : CustomScrollView(
+              slivers: [
+                for (final section in sections) ...[
+                  if (!widget.singleBook)
+                    PinnedHeaderSliver(
+                      child: Container(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        height: 32,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.only(left: 16),
+                        child: Text(section['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  SliverList.builder(
+                    itemCount: section['entries'].length,
+                    itemBuilder: (_, i) {
+                      final Map<String, dynamic> entry = section['entries'][i];
+                      if (widget.query.isNotEmpty &&
+                          ![
+                            'chapterName',
+                            'bookText',
+                            'content',
+                          ].any((k) => entry[k].toString().contains(widget.query)))
+                        return const SizedBox.shrink();
+                      return Column(children: [_entry(entry), const ReaderDivider()]);
+                    },
+                  ),
+                ],
+              ],
+            );
+      if (widget.singleBook) return content;
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('全部书签'),
+          actions: [
+            PopupMenuButton<bool>(
+              enabled: rows.isNotEmpty,
+              onSelected: (md) => _act(() => widget.export(rows, md)),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('导出 JSON')),
+                PopupMenuItem(value: true, child: Text('导出 Markdown')),
+              ],
+            ),
+          ],
+        ),
+        body: SafeArea(child: content),
+      );
     },
   );
 }
 
-class _BookmarkDialog extends StatefulWidget {
-  const _BookmarkDialog({required this.item, required this.label, required this.write, this.embedded = false});
+class BookmarkEditorPanel extends StatefulWidget {
+  const BookmarkEditorPanel({required this.item, required this.write});
 
   final Map<String, dynamic> item;
-  final bool embedded;
-  final String Function(String) label;
   final Future<void> Function(String, Map<String, dynamic>) write;
 
   @override
-  State<_BookmarkDialog> createState() => _BookmarkDialogState();
+  State<BookmarkEditorPanel> createState() => BookmarkEditorPanelState();
 }
 
-class _BookmarkDialogState extends State<_BookmarkDialog> {
+class BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
   late String _text = widget.item['bookText'];
   late String _note = widget.item['content'];
   bool _saving = false;
@@ -249,16 +191,12 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await widget.write(action, {
-        'time': widget.item['time'],
-        'bookText': _text,
-        'content': _note,
-      });
-      if (mounted && !widget.embedded) Navigator.pop(context);
-    } on PlatformException catch (e) {
+      await widget.write(action, {'time': widget.item['time'], 'bookText': _text, 'content': _note});
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message ?? e.code;
+          _error = '$e';
           _saving = false;
         });
       }
@@ -267,51 +205,59 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final label = widget.label;
+    String label(String id) =>
+        const {"bookmark": "书签", "content": "内容", "note": "备注", "delete": "删除", "ok": "确认", "cancel": "取消"}[id]!;
     void cancel() {
       if (_saving) return;
-      if (widget.embedded) {
-        _submit('cancel');
-      } else {
-        Navigator.pop(context);
-      }
+      Navigator.pop(context);
     }
+
     final dialog = Dialog(
       insetPadding: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        AppBar(title: Text(label('bookmark')), primary: false, automaticallyImplyLeading: false),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(
-          alignment: AlignmentDirectional.centerStart, child: Text(widget.item['chapterName']))),
-        Flexible(child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            TextFormField(
-              initialValue: _text, maxLines: null,
-              decoration: InputDecoration(labelText: label('content')),
-              onChanged: (value) => _text = value,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppBar(title: Text(label('bookmark')), primary: false, automaticallyImplyLeading: false),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(alignment: AlignmentDirectional.centerStart, child: Text(widget.item['chapterName'])),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    initialValue: _text,
+                    maxLines: null,
+                    decoration: InputDecoration(labelText: label('content')),
+                    onChanged: (value) => _text = value,
+                  ),
+                  TextFormField(
+                    initialValue: _note,
+                    maxLines: null,
+                    decoration: InputDecoration(labelText: label('note')),
+                    onChanged: (value) => _note = value,
+                  ),
+                  if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
+              ),
             ),
-            TextFormField(
-              initialValue: _note, maxLines: null,
-              decoration: InputDecoration(labelText: label('note')),
-              onChanged: (value) => _note = value,
-            ),
-            if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ]),
-        )),
-        Row(children: [
-          if (widget.item['canDelete'] != false)
-            TextButton(onPressed: _saving ? null : () => _submit('delete'), child: Text(label('delete'))),
-          const Spacer(),
-          TextButton(onPressed: _saving ? null : cancel, child: Text(label('cancel'))),
-          TextButton(onPressed: _saving ? null : () => _submit('save'), child: Text(label('ok'))),
-        ]),
-      ]),
+          ),
+          Row(
+            children: [
+              if (widget.item['canDelete'] != false)
+                TextButton(onPressed: _saving ? null : () => _submit('delete'), child: Text(label('delete'))),
+              const Spacer(),
+              TextButton(onPressed: _saving ? null : cancel, child: Text(label('cancel'))),
+              TextButton(onPressed: _saving ? null : () => _submit('save'), child: Text(label('ok'))),
+            ],
+          ),
+        ],
+      ),
     );
-    if (!widget.embedded) return dialog;
-    return Stack(children: [
-      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: cancel)),
-      dialog,
-    ]);
+    return dialog;
   }
 }

@@ -13,6 +13,8 @@ import 'package:receive_intent/receive_intent.dart';
 import 'package:uri_content/uri_content.dart';
 
 import 'api.dart';
+import 'bookmarks.dart';
+import 'records.dart';
 import 'edit_book.dart';
 import 'library_backup.dart';
 import 'library_audio.dart';
@@ -624,85 +626,53 @@ class _LibraryHomeState extends State<LibraryHome> {
   }
 
   Future<void> _records({bool bookmarks = false}) async {
-    var sort = _options['recordSort'] as int? ?? 0;
-    Future<List> load() async {
-      if (!bookmarks) return (await db.records(sort, ''))['rows'];
-      final sections = await db.allBookmarks();
-      return [for (final section in sections) ...section['entries']];
+    Future<void> open(String title, [Map? mark]) async {
+      final book = await db.named(title, mark?['bookAuthor']);
+      if (book == null) throw FormatException('书架中未找到《$title》');
+      if (mounted) await _read(book['bookUrl'], chapter: mark?['chapterIndex'], position: mark?['chapterPos']);
     }
 
-    var items = load();
+    final page = bookmarks
+        ? BookmarksScreen(
+            load: db.allBookmarks,
+            open: (row) => open(row['bookName'], row),
+            write: bookmarkWriter(db),
+            export: shareBookmarks,
+          )
+        : RecordsScreen(
+            config: {
+              ..._colors,
+              'sort': _options['recordSort'] ?? 0,
+              'enabled': _options['record'] != false,
+              'labels': const {
+                'total': '总阅读时间',
+                'time': '阅读时长',
+                'date': '最后阅读时间',
+                'sort': '排序',
+                'byName': '名称排序',
+                'byTime': '阅读时长排序',
+                'byDate': '阅读时间排序',
+                'search': '搜索',
+                'clear': '清除',
+                'yes': '是',
+                'no': '否',
+                'delete': '删除',
+                'confirm': '是否确认删除？',
+                'confirmName': '是否确认删除 %s？',
+                'enable': '开启记录',
+                'retry': '重试',
+              },
+            },
+            load: db.records,
+            open: open,
+            remove: (name) => name == null ? db.clearRecords() : db.removeRecord(name),
+            onSort: (value) => _save('recordSort', value),
+            enable: (value) => _save('record', value),
+          );
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (route) => StatefulBuilder(
-          builder: (context, refresh) => Scaffold(
-            appBar: AppBar(
-              title: Text(bookmarks ? '全部书签' : '阅读记录'),
-              actions: [
-                if (!bookmarks)
-                  PopupMenuButton<int>(
-                    onSelected: (value) {
-                      sort = value;
-                      _save('recordSort', value);
-                      refresh(() => items = load());
-                    },
-                    itemBuilder: (_) => [
-                      for (final (i, title) in ['名称排序', '阅读时长排序', '阅读时间排序'].indexed)
-                        PopupMenuItem(value: i, child: Text(title)),
-                    ],
-                  ),
-              ],
-            ),
-            body: FutureBuilder<List>(
-              future: items,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
-                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-                final rows = snapshot.requireData;
-                if (rows.isEmpty) return const Center(child: Text('暂无记录'));
-                return ListView.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (context, index) {
-                    final item = rows[index];
-                    final String title = item[bookmarks ? 'bookName' : 'name'];
-                    return ListTile(
-                      title: Text(title),
-                      subtitle: Text(
-                        bookmarks
-                            ? "${item['chapterName']}\n${item['bookText']}"
-                            : "${item['date']}  ${item['time']}",
-                      ),
-                      onTap: () async {
-                        final book = await db.named(title, item['bookAuthor']);
-                        if (!mounted || !route.mounted) return;
-                        if (book == null) {
-                          _report('书架中未找到《$title》');
-                          return;
-                        }
-                        await _read(book['bookUrl'], chapter: item['chapterIndex'], position: item['chapterPos']);
-                        if (route.mounted) refresh(() => items = load());
-                      },
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        tooltip: '删除',
-                        onPressed: () async {
-                          if (!await _confirm('删除《$title》的${bookmarks ? '书签' : '阅读记录'}？')) return;
-                          if (bookmarks) {
-                            await db.removeMark(item['time']);
-                          } else {
-                            await db.removeRecord(title);
-                          }
-                          if (route.mounted) refresh(() => items = load());
-                        },
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ),
+        builder: (_) => ReaderTheme(config: _colors, child: page),
       ),
     );
   }

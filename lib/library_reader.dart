@@ -10,6 +10,7 @@ import 'photo.dart';
 import 'reading_settings.dart';
 import 'tap_grid.dart';
 import 'api.dart';
+import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
 import 'source_reader.dart';
@@ -528,37 +529,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text!.substring(_starts[_page], _page + 1 < _starts.length ? _starts[_page + 1] : _text!.length);
 
   Future<void> _mark() async {
-    var note = '';
     final chapter = _chapter;
     final position = _display.original(_starts[_page]);
     final text = _pageText.trim();
-    final accepted = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('添加书签'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(text, maxLines: 4, overflow: TextOverflow.ellipsis),
-            TextField(
-              decoration: const InputDecoration(labelText: '笔记'),
-              onChanged: (s) => note = s,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('保存')),
-        ],
+      builder: (_) => BookmarkEditorPanel(
+        item: {'chapterName': chapter['title'], 'content': '', 'bookText': text, 'canDelete': false},
+        write: (_, row) async {
+          await db.bookmark(chapter, position, row['bookText'], row['content']);
+          if (mounted) _message('书签已保存');
+        },
       ),
     );
-    if (accepted != true || !mounted) return;
-    try {
-      await db.bookmark(chapter, position, text, note);
-      _message('书签已保存');
-    } catch (error) {
-      _message('$error');
-    }
   }
 
   Future<void> _contents() async {
