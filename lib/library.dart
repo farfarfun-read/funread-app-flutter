@@ -147,6 +147,42 @@ class Library {
   Future<Map?> article(String origin, String link) async => (await _read('article', [origin, link])).firstOrNull;
   Future<List<Map>> servers() => _read('servers');
   Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
+  Future<List<String>> filtered(Map book, List<String> text, {bool title = false}) async =>
+      List<String>.from(await _call('filteredText', [book['name'], book['origin'], title, text]));
+
+  Future<List<Map>> readingDirectory(Map book) async {
+    final entries = await directory(book['bookUrl']);
+    final titles = await filtered(book, [for (final entry in entries) entry['title']], title: true);
+    for (final (index, entry) in entries.indexed) {
+      entry['title'] = titles[index];
+    }
+    return entries;
+  }
+
+  Future<String> previewRule(Map draft, String text) async => await _call('previewReplacement', [draft, text]);
+  Future<void> saveReplacement(Map? original, Map draft) => _call('saveReplacement', [original, draft]);
+  Future<void> changeReplacements(List<Map> rows, bool? enabled) =>
+      _call(enabled == null ? 'deleteReplacements' : 'enableReplacements', [rows, enabled]);
+  Future<void> moveReplacement(Map rule, bool top) => _call('moveReplacements', [
+    [rule],
+    top,
+    0,
+  ]);
+
+  Future<void> saveRule(bool toc, Map? base, Map row) => toc
+      ? _call('saveToc', [
+          base == null ? null : int.parse(base['id']),
+          {...row, 'id': base == null ? DateTime.now().millisecondsSinceEpoch : int.parse(base['id'])},
+        ])
+      : _call('saveDict', [base?['name'], row]);
+  Future<void> changeRule(bool toc, Map row, bool? enabled) => _call(toc ? 'txtTocRules' : 'dictRules', [
+    {
+      'action': enabled == null ? 'delete' : 'enable',
+      'ids': [row['id']],
+      if (enabled != null) 'enabled': enabled,
+    },
+  ]);
+  Future<void> editKey(Map edit) => _call('keyboard', [edit]);
   Future<List> replacements() async => await _call('replacements');
   Future<List> searchSources(String groups) async => await _call('searchSources', groups);
   Future<void> saveQuery(String term) => _call('recordQuery', [term, DateTime.now().millisecondsSinceEpoch]);

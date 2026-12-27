@@ -8,6 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'api.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
+import 'source_reader.dart';
 import 'library_offline.dart';
 
 class LibraryReader extends StatefulWidget {
@@ -149,7 +150,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
     try {
       final state = await db.reader('text', widget.url);
-      final entries = await db.directory(widget.url);
+      final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
       _book = state['book'];
       _source = state['source'];
@@ -167,6 +168,47 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           _loading = false;
         });
       }
+    }
+  }
+
+  Future<void> _dictionary(String word) async {
+    try {
+      final rules = (await db.rules('dictRules')).where((r) => r['enabled'] == true).toList();
+      if (!mounted) return;
+      if (rules.isEmpty) {
+        _message('请在规则管理中启用词典');
+        return;
+      }
+      final selected = await showDialog<Map>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: Text('查询「$word」'),
+          children: [
+            for (final rule in rules)
+              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, rule), child: Text(rule['name'])),
+          ],
+        ),
+      );
+      if (!mounted || selected == null) return;
+      final result = dictionaryLookup(selected, word);
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: Text(word),
+          content: FutureBuilder<String>(
+            future: result,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Text('${snapshot.error}');
+              if (!snapshot.hasData) return const LinearProgressIndicator();
+              return SelectableText(snapshot.requireData.isEmpty ? '未找到释义' : snapshot.requireData);
+            },
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('关闭'))],
+        ),
+      );
+    } catch (error) {
+      _message('$error');
     }
   }
 
@@ -373,7 +415,28 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             builder: (_) => SafeArea(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
-                child: SelectableText(_pageText, style: style),
+                child: SelectableText(
+                  _pageText,
+                  style: style,
+                  contextMenuBuilder: (context, editable) {
+                    final selection = editable.textEditingValue;
+                    final word = selection.selection.textInside(selection.text).trim();
+                    return AdaptiveTextSelectionToolbar.buttonItems(
+                      anchors: editable.contextMenuAnchors,
+                      buttonItems: [
+                        ...editable.contextMenuButtonItems,
+                        if (word.isNotEmpty && word.length <= 128)
+                          ContextMenuButtonItem(
+                            label: '查词',
+                            onPressed: () {
+                              editable.hideToolbar();
+                              _dictionary(word);
+                            },
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),

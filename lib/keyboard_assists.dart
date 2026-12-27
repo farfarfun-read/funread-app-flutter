@@ -137,9 +137,9 @@ Future<List<Map>> keyboardKeys(int store) async {
 }
 
 class KeyboardBar extends StatelessWidget {
-  const KeyboardBar({super.key, required this.channel, required this.rows, required this.insert});
+  const KeyboardBar({super.key, required this.help, required this.rows, required this.insert});
 
-  final MethodChannel channel;
+  final VoidCallback help;
   final Future<List<Map>>? rows;
   final ValueChanged<String> insert;
 
@@ -166,7 +166,7 @@ class KeyboardBar extends StatelessWidget {
               child: InkWell(borderRadius: BorderRadius.circular(16),
                 onTap: () {
                   if (help) {
-                    channel.invokeMethod<void>('keyboardHelp');
+                    this.help();
                   } else {
                     final value = rows[index - 1]['value'] as String;
                     if (value.trim().isNotEmpty) insert(value);

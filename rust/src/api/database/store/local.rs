@@ -46,12 +46,22 @@ impl Directory {
         }
     }
 
-    fn text(path: &Path) -> Result<Self> {
+    fn text(path: &Path, patterns: &[String]) -> Result<Self> {
         static HEADING: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(
             r"(?i)^(?:序章|楔子|终章|尾声|番外|前言|后记|第\s{0,4}[0-9０-９〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+\s{0,4}[卷章节回话部篇集]|chapter\s+\d+)"
         ).unwrap()
         });
+        let custom: Vec<_> = patterns
+            .iter()
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                fancy_regex::RegexBuilder::new(p)
+                    .backtrack_limit(100_000)
+                    .delegate_size_limit(2 << 20)
+                    .build()
+            })
+            .collect::<std::result::Result<_, _>>()?;
         let mut file = BufReader::new(File::open(path)?);
         let mut prefix = Vec::new();
         file.by_ref().take(8192).read_to_end(&mut prefix)?;
@@ -103,7 +113,10 @@ impl Directory {
                         let raw = std::str::from_utf8(&title)?;
                         let text = raw.trim();
                         if !text.is_empty() {
-                            if HEADING.is_match(text) && text.chars().count() <= 100 {
+                            if text.chars().count() <= 100
+                                && (HEADING.is_match(text)
+                                    || custom.iter().any(|r| r.is_match(raw).unwrap_or(false)))
+                            {
                                 let from = offset - title.len() as u64 - u64::from(byte == b'\n');
                                 if headings.is_empty() && !beginning && from > 0 {
                                     headings.push((0, "前言".to_owned()));
@@ -172,10 +185,10 @@ impl Directory {
         })
     }
 
-    fn read(path: &Path, filename: &str) -> Result<Self> {
+    fn read(path: &Path, filename: &str, patterns: &[String]) -> Result<Self> {
         let reader = || File::open(path).map(BufReader::new);
         let mut directory = match extension(path).as_str() {
-            "txt" | "md" => Self::text(path)?,
+            "txt" | "md" => Self::text(path, patterns)?,
             "umd" => {
                 let book = Umd::read(reader()?)?;
                 let meta = serde_json::to_value(&book)?;
@@ -373,12 +386,21 @@ impl Store {
         Ok(())
     }
 
+    pub(crate) fn toc_patterns(&self) -> Result<Vec<String>> {
+        Ok(self
+            .db
+            .prepare_cached(&self.catalog.queries["TxtTocRule.enabled"])?
+            .query_map([], |row| row.get("rule"))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     pub(crate) fn prepare_import(
         url: String,
         filename: String,
         now: i64,
+        patterns: &[String],
     ) -> Result<impl FnOnce(&mut Store) -> Result<String>> {
-        let dir = Directory::read(Path::new(&url), &filename)?;
+        let dir = Directory::read(Path::new(&url), &filename, patterns)?;
         Ok(move |store| {
             store.import_target(&url)?;
             store.begin()?;
@@ -440,6 +462,16 @@ impl Store {
         self.managed(&url)?;
         Ok(move || {
             let path = Path::new(&url);
+            let custom: Vec<_> = patterns
+                .iter()
+                .filter(|p| !p.is_empty())
+                .map(|p| {
+                    fancy_regex::RegexBuilder::new(p)
+                        .backtrack_limit(100_000)
+                        .delegate_size_limit(2 << 20)
+                        .build()
+                })
+                .collect::<std::result::Result<_, _>>()?;
             let mut file = BufReader::new(File::open(path)?);
             let text = match extension(path).as_str() {
                 "txt" | "md" => {
@@ -493,7 +525,7 @@ fn picker_import_preserves_offsets_and_commits_only_complete_books() -> Result<(
     let url = path.to_str().unwrap();
     let original = "第一章 山\n一段文字😀\r\n第二章 水\n完。";
     fs::write(&path, original)?;
-    let commit = Store::prepare_import(url.into(), "山水.txt".into(), 100)?;
+    let commit = Store::prepare_import(url.into(), "山水.txt".into(), 100, &[])?;
     commit(&mut db)?;
     assert!(db.import_target(url).is_err());
     assert!(db.chapter_file(url.into(), 0, "stale").is_err());
@@ -513,7 +545,7 @@ fn unbroken_utf8_lines_rejoin_at_scalar_boundaries() -> Result<()> {
     let path = root.path().join("book.txt");
     let text = "山".repeat(180000);
     fs::write(&path, &text)?;
-    let book = Directory::text(&path)?;
+    let book = Directory::text(&path, &[])?;
     let mut cursor = 0;
     for chapter in book.chapters {
         let (start, end) = chapter.bytes.unwrap();

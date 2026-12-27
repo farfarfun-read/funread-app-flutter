@@ -98,6 +98,10 @@ fn export_text(id: i64, input: &str) -> Result<String> {
         writeln!(file, "{}  {}", task.title, task.author)?;
         None
     };
+    let filter = committed(id)?
+        .get(&id)
+        .ok_or("书库已关闭")?
+        .text_filter(&task.title, &task.origin)?;
     for (index, key, title, volume) in task.entries {
         let body = if volume && task.origin != "loc_book" {
             String::new()
@@ -115,6 +119,8 @@ fn export_text(id: i64, input: &str) -> Result<String> {
                 .cached_text(&task.url, index, &key)?
                 .ok_or("请先完成章节缓存")?
         };
+        let body = filter(body, false)?;
+        let title = filter(title, true)?;
         let body = if body
             .lines()
             .next()
@@ -177,13 +183,33 @@ pub(crate) fn library(input: &[u8]) -> String {
             let id = register(db)?;
             return Ok(format!("[{id},[]]"));
         }
+        if action == "previewReplacement" {
+            return Ok(format!("[{},[]]", Store::preview_replacement(args.get())?));
+        }
+        if action == "filteredText" {
+            let (name, origin, title, text): (String, String, bool, Vec<String>) =
+                serde_json::from_str(args.get())?;
+            let filter = committed(id)?
+                .get(&id)
+                .ok_or("书库已关闭")?
+                .text_filter(&name, &origin)?;
+            let values = text
+                .into_iter()
+                .map(|s| filter(s, title))
+                .collect::<Result<Vec<_>>>()?;
+            return Ok(format!("[{},[]]", serde_json::to_string(&values)?));
+        }
         if action == "importLocal" {
             let (url, filename, time): (String, String, i64) = serde_json::from_str(args.get())?;
             committed(id)?
                 .get(&id)
                 .ok_or("Closed database")?
                 .import_target(&url)?;
-            let commit = Store::prepare_import(url, filename, time)?;
+            let patterns = committed(id)?
+                .get(&id)
+                .ok_or("书库已关闭")?
+                .toc_patterns()?;
+            let commit = Store::prepare_import(url, filename, time, &patterns)?;
             return commit(committed(id)?.get_mut(&id).ok_or("Closed database")?);
         }
         if action == "backup" {

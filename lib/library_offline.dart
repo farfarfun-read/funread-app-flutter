@@ -14,6 +14,18 @@ Future<String> chapterText(
   int index, {
   bool refresh = false,
 }) async {
+  final text = await _chapterSource(db, book, source, chapters, index, refresh);
+  return (await db.filtered(book, [text])).single;
+}
+
+Future<String> _chapterSource(
+  Library db,
+  Map book,
+  Map? source,
+  List<Map> chapters,
+  int index,
+  bool refresh,
+) async {
   final row = chapters[index];
   if (book['origin'] == 'loc_book') return db.localChapter(row);
   if (row['isVolume'] == 1) return '';

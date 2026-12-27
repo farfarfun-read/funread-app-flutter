@@ -78,6 +78,12 @@ impl Store {
             if row.name.is_empty() {
                 return Err("名称不能为空".into());
             }
+            if row.rule.len() > 8192 || row.rule.is_empty() {
+                return Err("目录规则为空或过长".into());
+            }
+            fancy_regex::RegexBuilder::new(&row.rule)
+                .delegate_size_limit(2 << 20)
+                .build()?;
             if original.is_some_and(|id| id != row.id) {
                 return Err("目录规则编号不一致".into());
             }

@@ -14,6 +14,7 @@ import 'library_audio.dart';
 import 'library_manga.dart';
 import 'library_offline.dart';
 import 'library_reader.dart';
+import 'library_rules.dart';
 import 'library_sources.dart';
 import 'reader_cover.dart';
 import 'reader_theme.dart';
@@ -144,6 +145,21 @@ class _LibraryHomeState extends State<LibraryHome> {
         await db.importSources(true, false, (jsonDecode(data) as List).cast<Map>());
         if (!mounted) return;
         await _save('defaultFeeds', true);
+        if (!mounted) return;
+      }
+      if (_options['defaultDict'] != true) {
+        final existing = await db.rules('dictRules');
+        if (existing.isEmpty) {
+          for (final (name, url, selector) in const [
+            ('海词中文', 'https://hanyu.dict.cn/{{key}}', '#cy@text'),
+            ('海词英文', 'https://apii.dict.cn/mini.php?q={{key}}', 'body@text'),
+            ('百度汉语', 'https://dict.baidu.com/s?wd={{key}}', '#poem-list-items@text'),
+          ]) {
+            await db.saveRule(false, null, {'name': name, 'urlRule': url, 'showRule': selector});
+          }
+        }
+        if (!mounted) return;
+        await _save('defaultDict', true);
         if (!mounted) return;
       }
       _changes = db.changes.listen((tables) {
@@ -674,6 +690,19 @@ class _LibraryHomeState extends State<LibraryHome> {
           leading: const Icon(Icons.bookmarks_outlined),
           title: const Text('全部书签'),
           onTap: () => _records(bookmarks: true),
+        ),
+        ListTile(
+          leading: const Icon(Icons.rule),
+          title: const Text('规则管理'),
+          onTap: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ReaderTheme(
+                config: _colors,
+                child: LibraryRules(library: db, colors: _colors),
+              ),
+            ),
+          ),
         ),
         ListTile(leading: const Icon(Icons.cloud_sync_outlined), title: const Text('备份与恢复'), onTap: _backup),
         ListTile(leading: const Icon(Icons.history), title: const Text('阅读记录'), onTap: () => _records()),

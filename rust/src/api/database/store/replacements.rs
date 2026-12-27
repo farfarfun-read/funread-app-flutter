@@ -24,6 +24,84 @@ struct Replacement {
     timeout_millisecond: i64,
 }
 
+fn compile(pattern: &str) -> Result<fancy_regex::Regex> {
+    if pattern.is_empty() || pattern.len() > 8192 {
+        return Err("规则为空或过长".into());
+    }
+    Ok(fancy_regex::RegexBuilder::new(pattern)
+        .backtrack_limit(100_000)
+        .delegate_size_limit(2 << 20)
+        .build()?)
+}
+
+impl Replacement {
+    fn apply(&self, text: &str) -> Result<String> {
+        const LIMIT: usize = 16 << 20;
+        if self.pattern.is_empty() || self.replacement.len() > 65536 {
+            return Err("替换内容或规则无效".into());
+        }
+        let mut output = String::new();
+        let mut append = |part: &str| -> Result<()> {
+            if part.len() > LIMIT - output.len() {
+                return Err("替换结果过长".into());
+            }
+            output.push_str(part);
+            Ok(())
+        };
+        let mut end = 0;
+        if self.is_regex {
+            use std::time::{Duration, Instant};
+            let pattern = compile(&self.pattern)?;
+            let start = Instant::now();
+            let timeout = if self.timeout_millisecond > 0 {
+                self.timeout_millisecond.min(3000)
+            } else {
+                3000
+            };
+            static GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+                regex::Regex::new(r"\\(.)|\$(?:([0-9]+)|\{(\w+)\})").unwrap()
+            });
+            let refs: Vec<_> = GROUP.captures_iter(&self.replacement).collect();
+            for matched in pattern.captures_iter(text) {
+                let matched = matched?;
+                if start.elapsed() > Duration::from_millis(timeout as u64) {
+                    return Err("替换规则执行超时".into());
+                }
+                let span = matched.get(0).ok_or("匹配失败")?;
+                append(&text[end..span.start()])?;
+                let mut from = 0;
+                for token in &refs {
+                    let field = token.get(0).unwrap();
+                    append(&self.replacement[from..field.start()])?;
+                    if let Some(literal) = token.get(1) {
+                        append(literal.as_str())?;
+                    } else {
+                        let value = if let Some(id) = token.get(2) {
+                            matched.get(id.as_str().parse()?)
+                        } else {
+                            matched.name(&token[3])
+                        };
+                        if let Some(value) = value {
+                            append(value.as_str())?;
+                        }
+                    }
+                    from = field.end();
+                }
+                append(&self.replacement[from..])?;
+                end = span.end();
+            }
+        } else {
+            for (offset, value) in text.match_indices(&self.pattern) {
+                append(&text[end..offset])?;
+                append(&self.replacement)?;
+                end = offset + value.len();
+            }
+        }
+        append(&text[end..])?;
+        Ok(output)
+    }
+}
+
 fn same(a: &Option<String>, b: &Option<String>) -> bool {
     a.as_deref().unwrap_or_default() == b.as_deref().unwrap_or_default()
 }
@@ -88,6 +166,37 @@ fn export(rows: &[Replacement]) -> Result<Vec<u8>> {
 }
 
 impl Store {
+    pub(crate) fn text_filter(
+        &self,
+        name: &str,
+        origin: &str,
+    ) -> Result<impl Fn(String, bool) -> Result<String> + use<>> {
+        let rules = self
+            .db
+            .prepare_cached(&self.catalog.queries["ReplaceRule.findEnabledByScope"])?
+            .query_map((name, origin, name, origin), Replacement::read)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(move |mut text, title| {
+            for rule in &rules {
+                if if title {
+                    rule.scope_title
+                } else {
+                    rule.scope_content
+                } {
+                    text = rule.apply(&text).map_err(|e| {
+                        format!("替换规则「{}」执行失败，请修改或停用。{e}", rule.name)
+                    })?;
+                }
+            }
+            Ok(text)
+        })
+    }
+
+    pub(crate) fn preview_replacement(input: &str) -> Result<String> {
+        let (rule, text): (Replacement, String) = serde_json::from_str(input)?;
+        Ok(serde_json::to_string(&rule.apply(&text)?)?)
+    }
+
     pub(super) fn all_replacements(&self) -> Result<Vec<u8>> {
         let mut stmt = self
             .db
@@ -161,6 +270,7 @@ impl Store {
                 if draft.pattern.is_empty() {
                     return Err("替换规则为空".into());
                 }
+                draft.apply("")?;
                 let query = match (base, self.read_replacement(draft.id)?) {
                     (Some(base), Some(current)) => {
                         draft.merge(&base, current)?;

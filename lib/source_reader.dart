@@ -425,6 +425,14 @@ String _field(dynamic row, String? rule, Uri base, String key, [_Rules? scope]) 
   return sourceUri(value, base).toString();
 }
 
+Future<String> dictionaryLookup(Map rule, String word) async {
+  final (base, body) = await sourceDocument(rule['urlRule'], key: word, template: true);
+  return Isolate.run(() {
+    final value = _value(_document(body), rule['showRule'], _Rules(const {}, base));
+    return value.contains('<') ? _text(html.parse(value).body!) : value;
+  });
+}
+
 Future<List<Map>> onlineResults(
   Map source,
   String path, {

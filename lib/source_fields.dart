@@ -183,7 +183,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           )),
         ]))),
       Expanded(child: fields),
-      KeyboardBar(channel: _channel, rows: _keys, insert: _insert),
+      KeyboardBar(help: () => _channel.invokeMethod<void>('keyboardHelp'), rows: _keys, insert: _insert),
     ]);
   }
 

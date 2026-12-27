@@ -66,6 +66,43 @@ void main() {
     await expectLater(reopened.progress(book, chapter, 0, time + 1), throwsFormatException);
   });
 
+  test('scoped edits change chapter rendering without rewriting raw text or other books', () async {
+    final folder = await root();
+    final db = await open(folder);
+    await db.saveRule(true, null, {'name': '节', 'rule': r'^【\d+】'});
+    final path = '${folder.path}/books/n/book.txt';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('【1】风\n海\n【2】雨\n雪');
+    await db.importLocal(path, '山水.txt');
+    final book = (await db.book(path))!;
+    final chapters = await db.directory(path);
+    expect(chapters, hasLength(2));
+    final draft = {
+      'id': 4,
+      'name': '雨雪',
+      'pattern': '(雨|雪)',
+      'replacement': r'$1！',
+      'scope': book['name'],
+      'isRegex': true,
+      'isEnabled': true,
+      'scopeTitle': true,
+      'scopeContent': true,
+      'timeoutMillisecond': 1000,
+      'order': 0,
+    };
+    await db.saveReplacement(null, draft);
+    expect((await db.readingDirectory(book)).last['title'], '【2】雨！');
+    expect(await db.filtered(book, ['雪']), ['雪！']);
+    expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
+    expect(await db.localChapter(chapters.last), '【2】雨\n雪');
+    final rule = (await db.replacements()).single;
+    await db.changeReplacements([rule], false);
+    expect(await db.filtered(book, ['雪']), ['雪']);
+    await expectLater(db.saveReplacement(rule, {...draft, 'pattern': '('}), throwsFormatException);
+    await db.changeReplacements([rule], null);
+    expect(await db.replacements(), isEmpty);
+  });
+
   test('archives relocate private copies and repeated restore does not overwrite progress', () async {
     final sourceDir = await root(), targetDir = await root();
     final source = await open(sourceDir), target = await open(targetDir);

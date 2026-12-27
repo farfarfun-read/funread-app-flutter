@@ -40,7 +40,6 @@ import 'reader_color.dart';
 import 'keyboard_assists.dart';
 import 'reader_layout.dart';
 import 'records.dart';
-import 'replace_edit.dart';
 import 'restore_ignore.dart';
 import 'rule_subscriptions.dart';
 import 'rss_history.dart';
@@ -112,7 +111,6 @@ class FunRead extends StatelessWidget {
       "/urlOption" => const UrlOptionPanel(),
       "/dict" => const DictPanel(),
       "/ruleEdit" => const RuleEditPanel(),
-      "/replaceEdit" => const ReplaceEditPanel(),
       "/effectiveRules" => const EffectiveRulesPanel(),
       "/importRows" => const ImportRowsPanel(),
       "/openUrl" => const ConfirmationPanel('openUrl'),
