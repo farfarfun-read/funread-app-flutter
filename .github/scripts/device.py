@@ -1,10 +1,10 @@
 """Exercise the installed Flutter app and Rust server without a second APK."""
 from http.client import HTTPResponse
-import io
 import json
 from pathlib import Path
 import re
 import subprocess
+from threading import Timer
 import time
 import traceback
 from urllib.parse import urlencode
@@ -96,15 +96,27 @@ def web(address, path, token=None, payload=None, mime="application/json"):
         headers.extend([f"Content-Length: {len(payload)}", f"Content-Type: {mime}"])
     message = ("\r\n".join(headers) + "\r\n\r\n").encode() + (payload or b"")
     # Run the client on the emulator itself. The service binds only to its private address.
-    raw = adb("shell", "-T", "toybox", "nc", "-w", "10", host, port, data=message)
+    # Keep stdin open through the response. Toybox nc half-closes the socket on EOF,
+    # which can cancel an in-flight HTTP request before the server writes its reply.
+    with subprocess.Popen(["adb", "shell", "-T", "toybox", "nc", "-w", "10", host, port],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as client:
+        class Socket:
+            def makefile(self, *args):
+                return client.stdout
 
-    class Buffer:
-        def makefile(self, *args):
-            return io.BytesIO(raw)
-
-    resp = HTTPResponse(Buffer())
-    resp.begin()
-    return resp.status, resp.headers, resp.read()
+        deadline = Timer(30, client.kill)
+        deadline.start()
+        try:
+            client.stdin.write(message)
+            client.stdin.flush()
+            with HTTPResponse(Socket()) as response:
+                response.begin()
+                result = response.status, response.headers, response.read()
+                print(verb, path.split("?")[0] or "/", response.status, flush=True)
+                return result
+        finally:
+            deadline.cancel()
+            client.kill()
 
 
 def paired_session():
