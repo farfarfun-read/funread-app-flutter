@@ -3,8 +3,9 @@ package com.farfarfun.funread.model.localBook
 import android.graphics.BitmapFactory
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.HtmlFormatter
-import com.farfarfun.funread.utils.encodeURI
+import com.farfarfun.funread.utils.encodeQueryText
 import com.farfarfun.funread.utils.isXml
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -18,28 +19,17 @@ import java.io.IOException
 class EpubFile(book: Book) : NativeDocument(book, "EPUB") {
     companion object : BaseLocalBookParse(::EpubFile)
 
-    private val contents by lazy {
-        val urls = info.getJSONArray("contents")
-        List(urls.length()) { urls.getString(it) }
-    }
-
     private fun html(path: String) = resource(path)?.decodeToString() ?: throw IOException("无法读取 $path")
 
-    private val positions by lazy {
-        buildMap<String, Int> {
-            for (index in contents.indices.reversed()) put(contents[index], index)
-        }
-    }
-
     override fun getContent(chapter: BookChapter): String? {
-        val start = positions[chapter.url.substringBeforeLast("#")] ?: return null
-        val next = positions[chapter.getVariable("nextUrl").substringBeforeLast("#")] ?: -1
-        val range = epubResources(contents.size, start, next, !chapter.endFragmentId.isNullOrBlank())
+        val next = chapter.getVariable("nextUrl").substringBeforeLast("#")
+        val paths = NativeCore.epubPaths(id, chapter.url.substringBeforeLast("#"), next,
+            !chapter.endFragmentId.isNullOrBlank()) ?: return null
         val elements = Elements()
-        for (index in range[0] until range[1]) {
-            val firstId = chapter.startFragmentId.takeIf { index == start }
-            val lastId = chapter.endFragmentId.takeIf { index == next }
-            elements.add(getBody(contents[index], firstId, lastId))
+        paths.forEachIndexed { index, path ->
+            val firstId = chapter.startFragmentId.takeIf { index == 0 }
+            val lastId = chapter.endFragmentId.takeIf { path == next }
+            elements.add(getBody(path, firstId, lastId))
         }
         //title标签中的内容不需要显示在正文中，去除
         elements.select("title").remove()
@@ -124,10 +114,12 @@ class EpubFile(book: Book) : NativeDocument(book, "EPUB") {
             it.tagName("img", Parser.NamespaceHtml)
             it.attr("src", it.attr("xlink:href"))
         }
-        bodyElement.select("img").forEach {
-            val src = it.attr("src").trim().encodeURI()
-            val href = path.encodeURI()
-            val resolvedHref = URLDecoder.decode(URI(href).resolve(src).toString().replace("+", "%2B"), "UTF-8")
+        val images = bodyElement.select("img")
+        if (images.isEmpty()) return bodyElement
+        val href = URI(path.encodeQueryText(epub = true))
+        images.forEach {
+            val src = it.attr("src").trim().encodeQueryText(epub = true)
+            val resolvedHref = URLDecoder.decode(href.resolve(src).toString().replace("+", "%2B"), "UTF-8")
             it.attr("src", resolvedHref)
         }
         return bodyElement

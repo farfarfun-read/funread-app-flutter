@@ -19,7 +19,6 @@ import com.farfarfun.funread.model.localBook.EpubFile
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.localBook.ParsedDocument
 import com.farfarfun.funread.model.localBook.TextFile
-import com.farfarfun.funread.model.localBook.epubResources
 import com.farfarfun.funread.model.localBook.linkDocument
 import com.farfarfun.funread.model.localBook.pdfPages
 import com.farfarfun.funread.model.localBook.readTextBytes
@@ -228,6 +227,9 @@ private fun checkEpub(root: File) {
             val first = checkNotNull(epub.getContent(chapters.first()))
             check("上半部分" in first && "下半部分" !in first && "Book/a+1.png" in first)
             check("下半部分" in checkNotNull(epub.getContent(chapters.last())))
+            check(epub.getContent(BookChapter(url = "Book/missing.xhtml")) == null)
+            val all = checkNotNull(epub.getContent(BookChapter(url = "Book/Text/雪+1.xhtml")))
+            check("上半部分" in all && "下半部分" in all)
             assertEquals("picture", epub.getImage("Book/a+1.png")?.use { it.readBytes().decodeToString() })
         }
     } finally {
@@ -236,8 +238,6 @@ private fun checkEpub(root: File) {
 }
 
 private fun checkDocumentRanges() {
-    check(epubResources(5, 1, 3, true).contentEquals(intArrayOf(1, 4)))
-    check(epubResources(5, 1, 1, true).contentEquals(intArrayOf(1, 2)))
     check(pdfPages(11, 1, 10).contentEquals(intArrayOf(10, 11)))
     check(pdfPages(12, Int.MAX_VALUE, 10) == null)
     check(validUmdDirectory(intArrayOf(0, 0, 2), 3, 6, 6))

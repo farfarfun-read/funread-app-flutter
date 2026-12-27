@@ -38,20 +38,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pdfPages(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_epubResources(
-    env: JNIEnv,
-    _object: JObject,
-    count: jint,
-    first: jint,
-    next: jint,
-    fragment: jboolean,
-) -> jintArray {
-    epub_resources(count, first, next, fragment != 0)
-        .and_then(|range| output_ints(&env, &range))
-        .unwrap_or(ptr::null_mut())
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_validUmdDirectory(
     env: JNIEnv,
     _object: JObject,

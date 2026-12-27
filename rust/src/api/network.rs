@@ -1,6 +1,6 @@
 use super::imports::http_url;
 use crate::encoding::{Encoding, base64_decode, base64_encode, encode, query_value};
-pub(crate) use crate::encoding::{encoded_field, escape};
+pub(crate) use crate::encoding::{encoded_field, escape, query_text};
 
 pub(crate) fn cronet_library(arch: &str, version: &str) -> Option<[String; 3]> {
     let abi = match arch {
@@ -221,7 +221,6 @@ pub(crate) fn convert(bytes: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
         0 => encode(&bytes, Encoding::Form),
         1 => encode(&bytes, Encoding::Hex),
         3 | 4 => form_fields(&bytes, mode == 3),
-        5 => encode(&bytes, Encoding::Query),
         16..=31 => base64_encode(&bytes, mode),
         32..=47 => base64_decode(bytes, mode)?,
         _ => return None,
@@ -323,8 +322,20 @@ mod tests {
 
     #[test]
     fn source_queries_keep_plus_percent_and_delimiters() {
-        let query = "x=a+b %2F&y=雪".as_bytes();
-        assert_eq!(encode(query, Encoding::Query), b"x=a+b%20%2F&y=%E9%9B%AA");
+        let query: Vec<_> = "x=a+b %2F&y=雪'#😀".encode_utf16().collect();
+        assert_eq!(
+            query_text(&query, false),
+            "x=a+b%20%2F&y=%E9%9B%AA%27%23%F0%9F%98%80"
+        );
+        assert_eq!(
+            query_text(&query, true),
+            "x=a+b%20%252F&y=%E9%9B%AA'%23%F0%9F%98%80"
+        );
+        assert_eq!(
+            query_text(&[0xd83d, 65, 0xde00, 0xd800], true),
+            "A%F0%9F%98%80"
+        );
+        assert_eq!(query_text(&[0xdc00, 0xd800, 32], false), "%3F%3F%20");
     }
 
     #[test]

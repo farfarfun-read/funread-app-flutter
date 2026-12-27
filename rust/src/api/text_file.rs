@@ -39,25 +39,6 @@ pub(crate) fn valid_umd(offsets: &[i32], titles: i32, size: i32, end: i32) -> bo
             .all(|at| (0..=end).contains(at) && at % 2 == 0)
 }
 
-pub(crate) fn epub_resources(
-    count: i32,
-    start: i32,
-    next: i32,
-    fragment: bool,
-) -> Option<[i32; 2]> {
-    if !(0..count).contains(&start) || !(-1..count).contains(&next) {
-        return None;
-    }
-    let end = if next < 0 {
-        count
-    } else if next <= start {
-        start + 1
-    } else {
-        next + i32::from(fragment)
-    };
-    Some([start, end])
-}
-
 // Signed identifiers preserve href equality without copying the strings across JNI.
 // Negative identifiers mark volume headings. Keep original reading order even after reversal.
 pub(crate) fn document_links(ids: &[i32], mobi: bool) -> Option<Vec<i32>> {
@@ -202,11 +183,6 @@ mod tests {
         assert!(!valid_umd(&[0, 6, 2], 3, 8, 8));
         assert!(!valid_umd(&[0, 3], 2, 8, 8));
         assert!(!valid_umd(&[0, 4], 2, 6, 8));
-        assert_eq!(epub_resources(4, 1, 1, true), Some([1, 2]));
-        assert_eq!(epub_resources(4, 1, 2, true), Some([1, 3]));
-        assert_eq!(epub_resources(4, 1, 2, false), Some([1, 2]));
-        assert_eq!(epub_resources(4, 1, -1, false), Some([1, 4]));
-        assert_eq!(epub_resources(4, 4, -1, false), None);
         let ids = [-1, 1, 2];
         assert_eq!(document_links(&ids, true).unwrap(), [1, 1, 2, 0, -1, 0]);
         assert_eq!(document_links(&ids, false).unwrap(), [2, 0, 2, 0, -1, 0]);

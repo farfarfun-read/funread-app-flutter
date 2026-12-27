@@ -136,6 +136,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_documentBytes
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_epubPaths(
+    mut env: JNIEnv,
+    _object: JObject,
+    id: jlong,
+    path: JString,
+    next: JString,
+    fragment: jboolean,
+) -> jni::sys::jobjectArray {
+    let result = (|| {
+        let path = value(&mut env, &path)?;
+        let next = value(&mut env, &next)?;
+        let session = session(id)?;
+        let doc = session.lock().ok()?;
+        let Document::Epub(book) = &*doc else {
+            return None;
+        };
+        let paths = book.chapter_paths(&path, &next, fragment != 0)?;
+        let rows = paths.iter().map(|s| s.encode_utf16().collect()).collect();
+        drop(doc);
+        crate::html::strings(&mut env, rows)
+    })();
+    result.map_or(ptr::null_mut(), |a| a.into_raw())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_createEpub(
     mut env: JNIEnv,
     _object: JObject,

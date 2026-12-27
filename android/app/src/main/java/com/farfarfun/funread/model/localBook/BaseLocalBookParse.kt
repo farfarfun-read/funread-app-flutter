@@ -52,7 +52,7 @@ abstract class ParsedDocument(var book: Book) : Closeable {
 }
 
 abstract class NativeDocument(book: Book, format: String) : ParsedDocument(book) {
-    private val id = LocalBook.getBookDescriptor(book).use { descriptor ->
+    protected val id = LocalBook.getBookDescriptor(book).use { descriptor ->
         NativeCore.openDocument(descriptor.fd, format, com.farfarfun.funread.constant.AppPattern.unicodeSpaces).also {
             check(it != 0L) { "无法读取 $format 书籍" }
         }

@@ -219,6 +219,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formRanges(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryText(
+    env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    epub: jboolean,
+) -> jbyteArray {
+    escaped_bytes(env, input, |text| query_text(text, epub != 0))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_escapeFields(
     env: JNIEnv,
     _object: JObject,

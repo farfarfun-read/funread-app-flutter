@@ -6,7 +6,6 @@ import android.icu.text.Collator
 import android.icu.util.ULocale
 import android.net.Uri
 import android.text.Editable
-import cn.hutool.core.net.URLEncodeUtil
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import java.io.File
@@ -107,7 +106,8 @@ fun String.isChinese(): Boolean {
     return m.find()
 }
 
-fun String.encodeURI(): String = URLEncodeUtil.encodeQuery(this)
+internal fun String.encodeQueryText(epub: Boolean) =
+    checkNotNull(NativeCore.queryText(toCharArray(), epub)).toString(Charsets.US_ASCII)
 
 fun String.normalizeFileName(): String {
     return checkNotNull(NativeCore.normalizeFileName(toCharArray())).concatToString()

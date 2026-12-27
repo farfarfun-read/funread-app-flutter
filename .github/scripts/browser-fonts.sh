@@ -3,6 +3,7 @@ set -euo pipefail
 root="$HOME/.cache/funread-noto"
 share="$root/usr/share"
 if [[ "$1" != true ]]; then
+  mkdir -p "$root"
   cd "$(mktemp -d)"
   packages=(fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono)
   if ! timeout 60s apt-get download "${packages[@]}"; then

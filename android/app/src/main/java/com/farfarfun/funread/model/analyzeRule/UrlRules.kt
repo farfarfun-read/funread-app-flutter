@@ -4,6 +4,7 @@ import cn.hutool.core.codec.PercentCodec
 import cn.hutool.core.net.RFC3986
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.utils.encodeQueryText
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
 import java.net.URLEncoder
@@ -48,11 +49,8 @@ internal fun encodeSourceParams(params: String, encoding: String?, query: Boolea
     }
     val charset = if (encoding.isNullOrEmpty()) Charsets.UTF_8 else charset(encoding)
     if (charset == Charsets.UTF_8) {
-        val mode = when {
-            query -> NativeCore.SOURCE_QUERY
-            encoding.isNullOrEmpty() -> NativeCore.FORM_FIELDS
-            else -> NativeCore.FORM_FIELDS_UTF8
-        }
+        if (query) return params.encodeQueryText(epub = false)
+        val mode = if (encoding.isNullOrEmpty()) NativeCore.FORM_FIELDS else NativeCore.FORM_FIELDS_UTF8
         return checkNotNull(NativeCore.convert(params.toByteArray(), mode)).toString(Charsets.US_ASCII)
     }
     if (query) {

@@ -379,7 +379,7 @@ pub(crate) fn prepare_rule(
     let body = input.get(skip..)?;
     let mut puts = put_ranges(body);
     let mut text = body.to_vec();
-    for range in puts.chunks_exact_mut(2) {
+    for range in puts.as_chunks_mut::<2>().0 {
         let pattern = &body[range[0] as usize..range[1] as usize];
         // A removal can join two fragments into another copy of a later directive.
         text = super::content::replace_literal(&text, pattern, &[])?;

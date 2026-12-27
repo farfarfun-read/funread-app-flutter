@@ -6,17 +6,15 @@ use std::fmt::Write;
 pub(crate) enum Encoding {
     Hex,
     Form,
-    Query,
 }
 
 pub(crate) fn encode(bytes: &[u8], mode: Encoding) -> Vec<u8> {
     let digits = match mode {
         Encoding::Hex => b"0123456789abcdef",
-        _ => b"0123456789ABCDEF",
+        Encoding::Form => b"0123456789ABCDEF",
     };
     let safe: &[u8] = match mode {
         Encoding::Form => b"*-._",
-        Encoding::Query => b"!$%&()*+,-./:;=?@[\\]^_`{|}~",
         Encoding::Hex => b"",
     };
     let mut output = Vec::with_capacity(bytes.len());
@@ -115,12 +113,47 @@ pub(crate) fn unescape_component(input: &str) -> Option<String> {
     (output.len() < input.len()).then(|| String::from_utf8_lossy(&output).into_owned())
 }
 
+const SOURCE_SAFE: &[u8] = b"!$&()*+,-./:;=?@[\\]^_`{|}~";
+const EPUB_SAFE: &[u8] = b"!$&'()*+,-./:;=?@_~";
+
+pub(crate) fn query_text(input: &[u16], epub: bool) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut high = None;
+    let safe = if epub { EPUB_SAFE } else { SOURCE_SAFE };
+    for &unit in input {
+        if let Ok(byte) = u8::try_from(unit)
+            && (byte.is_ascii_alphanumeric() || safe.contains(&byte) || (!epub && byte == b'%'))
+        {
+            output.push(byte as char);
+            continue;
+        }
+        // The original writer only sees escaped characters and is flushed, never closed.
+        if let Some(first) = high.take() {
+            if (0xdc00..=0xdfff).contains(&unit) {
+                let pair = [first, unit];
+                let c = char::decode_utf16(pair).next().unwrap().unwrap();
+                push_encoded(&mut output, c);
+                continue;
+            }
+            output.push_str("%3F");
+        }
+        if (0xd800..=0xdbff).contains(&unit) {
+            high = Some(unit);
+        } else {
+            push_encoded(&mut output, char::from_u32(u32::from(unit)).unwrap_or('?'));
+        }
+    }
+    output
+}
+
+fn push_encoded(output: &mut String, c: char) {
+    for &byte in c.encode_utf8(&mut [0; 4]).as_bytes() {
+        output.push_str(percent_encoding::percent_encode_byte(byte));
+    }
+}
+
 pub(crate) fn encoded_field(mut field: &[u8], query: bool) -> bool {
-    let safe: &[u8] = if query {
-        b"!$&()*+,-./:;=?@[\\]^_`{|}~"
-    } else {
-        b"*-._"
-    };
+    let safe: &[u8] = if query { SOURCE_SAFE } else { b"*-._" };
     while let Some((&byte, rest)) = field.split_first() {
         if byte.is_ascii_alphanumeric() || safe.contains(&byte) {
             field = rest;

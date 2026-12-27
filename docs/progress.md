@@ -875,3 +875,5 @@
 | Flutter 页面容器、漫画菜单与主题 | 删除 26 份原生布局、ViewBinding 代码生成和 AppCompat 依赖。漫画操作栏、页码和滤镜勾选由 Flutter 在同一帧刷新，取消单独的漫画菜单通道 | 增加日夜资源隔离、菜单关闭和上一章操作验证，检查 APK 内没有旧绑定、AppCompat 工具栏和漫画视图，待合批验证 |
 | [f26557c4 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52056883925) | Rust 346 项、Flutter 193 项、Android 宿主及打包通过。Gradle 4 分 48 秒，三架构调试包 166524895 字节。设备通过 11/12 组 | 弹窗组仍有 photoZoom 图像差异。独立浏览器下载 Noto CJK 时达到 10 分钟任务时限，未执行页面比较 |
 | 配色、主题导入导出和书源规则 | 删除独立的 ThemeStore 派生设置和多次 JNI 解析。Rust 合并主题名，处理不支持硬链接的导出目录，统一解析书源指令。网页构建和回放共享字体与许可缓存，限制软件下载等待时间 | 增加同名主题、异常字符、导出冲突、写入中断、规则前缀和多次变量写入用例，待合批验证。脚本和文件选择仍使用平台能力 |
+| [1c326219 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52058763324) | Rust 349 项和 Flutter 193 项通过。Clippy 要求使用固定长度分块。字体下载 3 秒，解压前缺少缓存父目录 | Android 编译和设备回放未执行。改为显式创建目录，字体检查通过后立即保存缓存 |
+| EPUB 章节定位及 URL 编码 | Rust 持有 EPUB 路径索引，按章节提供文件列表。书源和 EPUB 的 UTF-8 百分号编码共用 Rust 入口。修正 Clippy 分块调用 | 新增缺失路径、跨文件片段、特殊字符和孤立代理项对照。非 UTF-8 仍由平台字符集处理。主题与书源 JNI 等待合批验证 |

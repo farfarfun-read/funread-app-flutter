@@ -20,7 +20,6 @@ internal object NativeCore {
     const val HEX = 1
     const val FORM_FIELDS = 3
     const val FORM_FIELDS_UTF8 = 4
-    const val SOURCE_QUERY = 5
     const val BASE64_ENCODE = 16
     const val BASE64_DECODE = 32
 
@@ -120,6 +119,7 @@ internal object NativeCore {
     external fun decodeHex(input: CharArray, error: IntArray): ByteArray?
     external fun convert(input: ByteArray, mode: Int): ByteArray?
     external fun escape(input: CharArray): ByteArray?
+    external fun queryText(input: CharArray, epub: Boolean): ByteArray?
     external fun escapeFields(input: CharArray): ByteArray?
     external fun formRanges(input: CharArray): IntArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
@@ -337,7 +337,7 @@ internal object NativeCore {
     external fun closeDocument(id: Long, metadata: ByteArray?): Boolean
     external fun createEpub(path: String): Long
     external fun writeEpub(id: Long, name: String, data: ByteArray?, file: String?, title: String?, volume: Boolean): Boolean
-    external fun epubResources(count: Int, start: Int, next: Int, fragment: Boolean): IntArray?
+    external fun epubPaths(id: Long, path: String, next: String, fragment: Boolean): Array<String>?
     external fun validUmdDirectory(offsets: IntArray, count: Int, size: Int, end: Int): Boolean
     external fun documentLinks(ids: IntArray, mobi: Boolean): IntArray?
     external fun umdText(bytes: ByteArray, start: Int, end: Int, body: Boolean): CharArray?

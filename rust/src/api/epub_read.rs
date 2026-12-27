@@ -13,7 +13,10 @@ pub(crate) struct Epub<R: Read + Seek> {
     author: String,
     description: String,
     cover: Option<String>,
+    #[serde(skip)]
     contents: Vec<String>,
+    #[serde(skip)]
+    positions: HashMap<String, usize>,
     rows: Vec<Row>,
 }
 
@@ -309,13 +312,16 @@ impl<R: Read + Seek> Epub<R> {
             .flatten()
             .find_map(|link| navigation(&link, &xml(&mut archive, &link)?, &files))
             .unwrap_or_default();
-        let mut seen = HashSet::new();
+        let mut positions = HashMap::new();
         let contents: Vec<_> = front
             .into_iter()
             .chain(spine.iter().cloned())
             .chain(rows.iter().map(|r| href(&r.url).to_owned()))
             .chain(guide)
-            .filter(|url| seen.insert(url.clone()))
+            .filter(|url| {
+                let index = positions.len();
+                *positions.entry(url.clone()).or_insert(index) == index
+            })
             .collect();
         let untitled = |url| Row {
             url,
@@ -341,8 +347,24 @@ impl<R: Read + Seek> Epub<R> {
             description: field("description"),
             cover,
             contents,
+            positions,
             rows,
         })
+    }
+
+    pub(crate) fn chapter_paths(
+        &self,
+        path: &str,
+        next: &str,
+        fragment: bool,
+    ) -> Option<&[String]> {
+        let first = *self.positions.get(path)?;
+        let end = match self.positions.get(next) {
+            None => self.contents.len(),
+            Some(&index) if index <= first => first + 1,
+            Some(&index) => index + usize::from(fragment),
+        };
+        self.contents.get(first..end)
     }
 
     pub fn resource(&mut self, name: &str) -> Option<Vec<u8>> {
@@ -396,6 +418,23 @@ mod tests {
         assert_eq!(book.title, "雪 & 书");
         assert_eq!(book.author, "Last, First");
         assert_eq!(book.contents, ["OPS/intro.xhtml", "OPS/Text/a+ 雪.xhtml"]);
+        let first = "OPS/intro.xhtml";
+        let last = "OPS/Text/a+ 雪.xhtml";
+        assert_eq!(book.chapter_paths(first, last, false).unwrap(), [first]);
+        assert_eq!(
+            book.chapter_paths(first, last, true).unwrap(),
+            [first, last]
+        );
+        assert_eq!(book.chapter_paths(first, first, true).unwrap(), [first]);
+        assert_eq!(book.chapter_paths(last, first, true).unwrap(), [last]);
+        assert_eq!(book.chapter_paths(first, "", false).unwrap(), [first, last]);
+        assert!(book.chapter_paths("missing", "", false).is_none());
+        assert!(
+            serde_json::to_value(&book)
+                .unwrap()
+                .get("contents")
+                .is_none()
+        );
         assert_eq!(book.rows.len(), 3);
         assert!(book.rows[1].volume);
         assert_eq!(book.rows[1].title.as_deref(), Some("卷 一"));

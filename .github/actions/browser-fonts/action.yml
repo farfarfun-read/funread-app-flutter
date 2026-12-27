@@ -6,10 +6,15 @@ runs:
     - id: image
       shell: bash
       run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v5
+    - uses: actions/cache/restore@v5
       id: fonts
       with:
         path: ~/.cache/funread-noto
         key: noto-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/browser-fonts.sh') }}
     - shell: bash
       run: bash .github/scripts/browser-fonts.sh "${{ steps.fonts.outputs.cache-hit }}"
+    - uses: actions/cache/save@v5
+      if: steps.fonts.outputs.cache-hit != 'true'
+      with:
+        path: ~/.cache/funread-noto
+        key: ${{ steps.fonts.outputs.cache-primary-key }}

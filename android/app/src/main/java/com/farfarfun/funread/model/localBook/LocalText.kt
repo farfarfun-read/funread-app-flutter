@@ -22,9 +22,6 @@ internal fun fileCredits(stem: String): Pair<String, String>? {
 
 internal fun pdfPages(count: Int, chapter: Int, size: Int) = NativeCore.pdfPages(count, chapter, size)
 
-internal fun epubResources(count: Int, start: Int, next: Int, fragment: Boolean) =
-    checkNotNull(NativeCore.epubResources(count, start, next, fragment))
-
 internal fun validUmdDirectory(offsets: IntArray, count: Int, size: Int, end: Int) =
     NativeCore.validUmdDirectory(offsets, count, size, end)
 
