@@ -37,14 +37,20 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def locate(value, *, tap=False, scroll=False, slide=False):
-    until = time.monotonic() + 30
+def locate(value, *, tap=False, scroll=False, slide=False, timeout=30):
+    until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
     while time.monotonic() < until:
-        shell("uiautomator", "dump", "/sdcard/window.xml")
+        # A splash window can hold focus before Android exposes an accessibility root.
+        # A failed dump leaves either no XML or the previous screen on disk.
+        report = shell("uiautomator", "dump", "/sdcard/window.xml")
+        if "dumped to" not in report:
+            time.sleep(.5)
+            continue
         raw = adb("exec-out", "cat", "/sdcard/window.xml")
         (OUT / "last.xml").write_bytes(raw)
-        for node in ElementTree.fromstring(raw).iter("node"):
+        tree = ElementTree.fromstring(raw)
+        for node in tree.iter("node"):
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
             found = pattern.search(label.strip())
             if found:
@@ -58,7 +64,7 @@ def locate(value, *, tap=False, scroll=False, slide=False):
             if scroll:
                 shell("input", "swipe", width // 2, height * 2 // 3, width // 2, height // 3, 400)
             elif slide:
-                for node in ElementTree.fromstring(raw).iter("node"):
+                for node in tree.iter("node"):
                     if "词典" in node.get("content-desc", ""):
                         _, top, _, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
                         y = (top + bottom) // 2
@@ -174,7 +180,7 @@ def run():
     print("Installed", APK.name, "primaryCpuAbi", abi[1], flush=True)
     shell("pm", "clear", APP)
     launch()
-    locate(labels["privacy_policy"])
+    locate(labels["privacy_policy"], timeout=60)
     screen("privacy")
     locate("^" + labels["agree"] + "$", tap=True)
     locate(labels["bookshelf"])
@@ -227,7 +233,7 @@ def run():
     back()
     shell("am", "force-stop", APP)
     launch()
-    locate("UMD")
+    locate("UMD", timeout=60)
     screen("reopened")
     assert not failures, failures
     assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
