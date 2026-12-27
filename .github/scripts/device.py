@@ -574,16 +574,27 @@ def offline_audio():
     assert adb("shell", "-T", "run-as", APP, "tee", db, data=data) == data
     launch()
     locate("OfflineAudio", tap=True, scroll=True)
-    locate("OfflineTrack")
-    locate("02:00")
-    locate("暂停")
-    # Send the OS media button while the app is in the background.
-    shell("input", "keyevent", "HOME")
-    shell("cmd", "media_session", "dispatch", "pause")
-    time.sleep(1)
-    launch()
-    locate("^播放$")
-    locate(r"01:[0-5]\d")
+    def pause_background():
+        # The active slider emits accessibility events faster than uiautomator can wait for idle.
+        for _ in range(30):
+            sessions = shell("dumpsys", "media_session")
+            if APP in sessions and re.search(r"state=PlaybackState .*?state=(?:PLAYING|3\b)", sessions):
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError("No playing media session: " + sessions[:3000])
+        shell("input", "keyevent", "HOME")
+        time.sleep(1)
+        shell("cmd", "media_session", "dispatch", "pause")
+        time.sleep(1)
+        launch()
+        locate("OfflineTrack")
+        locate("02:00")
+        locate("^播放$")
+        return int(locate(r"01:([0-5]\d)")[1])
+
+    paused = pause_background()
+    assert paused >= 5, paused
     screen("offline-audio-paused")
     locate("更多选项", tap=True)
     locate("停止播放", tap=True)
@@ -591,8 +602,8 @@ def offline_audio():
     shell("am", "force-stop", APP)
     launch()
     locate("OfflineAudio", tap=True, scroll=True)
-    locate("暂停", tap=True)
-    locate(r"01:[0-5]\d")
+    resumed = pause_background()
+    assert resumed >= paused, (paused, resumed)
     screen("offline-audio-resumed")
     locate("更多选项", tap=True)
     locate("停止播放", tap=True)
