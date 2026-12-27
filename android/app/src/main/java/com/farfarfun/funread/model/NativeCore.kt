@@ -192,9 +192,8 @@ internal object NativeCore {
     // previous, next, maximum, position, release (0 ignore, 1 page, 2 confirm, 3 chapter).
     external fun readerSeek(mode: String, chapter: Int, chapters: Int, page: Int, pages: Int,
         confirmed: Boolean): IntArray?
-    external fun readerToolbar(local: Boolean, txt: Boolean, epub: Boolean, shelf: Boolean,
-        dav: Boolean, addition: Boolean): Int
-    external fun readerSourceActions(login: Boolean, vip: Boolean, paid: Boolean): Int
+    external fun readerCommands(local: Boolean, txt: Boolean, epub: Boolean, shelf: Boolean,
+        dav: Boolean, addition: Boolean, login: Boolean, vip: Boolean, paid: Boolean): Array<String>?
     external fun sliderLimits(panel: String): IntArray?
     external fun numberBounds(key: String): IntArray?
     external fun webServicePort(port: Int): Int

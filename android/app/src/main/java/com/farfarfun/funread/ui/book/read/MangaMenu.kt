@@ -3,7 +3,7 @@ package com.farfarfun.funread.ui.book.read
 import android.content.Context
 import android.graphics.Color
 import android.util.AttributeSet
-import android.view.Menu
+import android.annotation.SuppressLint
 import android.widget.FrameLayout
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.drawableBytes
@@ -18,13 +18,33 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
     private val host get() = activity as ReadMangaActivity
     internal var showing = false
         private set
-    internal fun prepareToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu) = Unit
-    private val actions by lazy { context.commands(R.menu.book_manga) }
+    internal companion object {
+        val labels = mapOf(
+            "change_source" to R.string.change_origin,
+            "refresh" to R.string.refresh,
+            "catalog" to R.string.chapter_list,
+            "pre_manga_number" to R.string.pre_download,
+            "disable_manga_scale" to R.string.disable_manga_scale,
+            "disable_click_scroll" to R.string.disable_manga_click_scroll,
+            "enable_auto_page" to R.string.enable_auto_page_scroll,
+            "enable_auto_scroll" to R.string.enable_auto_scroll,
+            "manga_auto_page_speed" to R.string.manga_auto_page_speed,
+            "enable_horizontal_scroll" to R.string.enable_manga_horizontal_scroll,
+            "disable_horizontal_page_snap" to R.string.disable_horizontal_page_snap,
+            "disable_manga_page_anim" to R.string.disable_manga_page_anim,
+            "manga_footer_config" to R.string.manga_footer_config,
+            "manga_color_filter" to R.string.manga_color_filter,
+            "hide_manga_title" to R.string.hide_manga_title,
+            "epaper_manga" to R.string.manga_epaper,
+            "epaper_manga_setting" to R.string.manga_epaper_stting,
+            "gray_manga" to R.string.enable_manga_gray
+        )
+    }
 
     private val icons = mapOf(
-        R.id.menu_change_source to R.drawable.ic_exchange,
-        R.id.menu_refresh to R.drawable.ic_refresh_black_24dp,
-        R.id.menu_catalog to R.drawable.ic_toc
+        "change_source" to R.drawable.ic_exchange,
+        "refresh" to R.drawable.ic_refresh_black_24dp,
+        "catalog" to R.drawable.ic_toc
     )
     private var seekMax = 100
     private var seekPosition = 0
@@ -34,23 +54,25 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
     var canShowMenu = false
 
     internal fun appearance() = mapOf(
-        "icons" to icons.mapKeys { it.key.toString() }.mapValues { context.drawableBytes(it.value) },
+        "icons" to icons.mapValues { context.drawableBytes(it.value) },
         "ink" to AppConfig.isEInkMode,
         "background" to if (AppConfig.isEInkMode) Color.WHITE else context.bottomBackground,
         "content" to context.getString(R.string.content),
         "more" to context.getString(R.string.more_menu)
     )
 
+    @SuppressLint("StringFormatMatches")
     internal fun state(): Map<String, Any> = mapOf(
         "manga" to true, "previous" to (ReadManga.durChapterIndex > 0), "next" to ReadManga.hasNextChapter,
         "max" to seekMax, "position" to seekPosition,
         "title" to ReadManga.book?.name.orEmpty(),
         "revision" to revision, "animate" to animate, "closing" to closing,
-        "actions" to actions.mapNotNull {
-            if (!host.controls.visible(it.id)) null else it.copy(
-                title = host.mangaTitle(it.id) ?: it.title, checked = host.controls.checked(it.id)
-            ).data()
-        }
+        "actions" to labels.keys.filter(host.controls::visible),
+        "checks" to labels.keys.associateWith(host.controls::checked),
+        "titles" to mapOf(
+            "pre_manga_number" to context.getString(R.string.pre_download_m, host.controls.prefetch),
+            "manga_auto_page_speed" to context.getString(R.string.manga_auto_page_speed, host.controls.speed)
+        )
     )
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
@@ -88,7 +110,8 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
         refresh()
     }
 
-    internal fun onReadAction(action: String, index: Int?) {
+    internal fun onReadAction(action: String, argument: Any?) {
+        val index = argument as? Int
         if (!showing) return
         if (closing) {
             if (action == "hidden" && index == revision) hide()
@@ -104,16 +127,7 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
                 seekPosition = index
                 host.skipToPage(index)
             }
-            "action" -> {
-                if (index == null || actions.none { it.id == index } || !host.controls.visible(index)) return
-                host.runMangaCommand(index)
-            }
+            "action" -> if (argument is String && argument in labels) host.runMangaCommand(argument)
         }
-    }
-
-    interface CallBack {
-        fun openBookInfoActivity()
-        fun upSystemUiVisibility(menuIsVisible: Boolean)
-        fun skipToPage(index: Int)
     }
 }

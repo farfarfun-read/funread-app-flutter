@@ -13,8 +13,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.Menu
-import android.view.MenuItem
 import android.view.MotionEvent
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,7 +123,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     ReadView.CallBack,
     TextActionCallback,
     PageView.CallBack,
-    ReadMenu.CallBack,
     SearchMenu.CallBack,
     ReadAloudDialog.CallBack,
     ChangeChapterSourceDialog.CallBack,
@@ -384,47 +381,25 @@ class ReadBookActivity : BaseReadBookActivity(),
         networkChangedListener.unRegister()
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        binding.readMenu.prepareToolbar(menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (menu.findItem(R.id.menu_change_source) != null) binding.readMenu.refreshToolbar(menu)
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_same_title_removed)?.isChecked =
-            ReadBook.curTextChapter?.sameTitleRemoved == true
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        runReaderCommand(item.itemId)
-        binding.readMenu.refreshChecks()
-        return super.onCompatOptionsItemSelected(item)
-    }
-
-    internal fun runReaderCommand(id: Int) {
+    internal fun runReaderCommand(id: String) {
         when (id) {
-            R.id.menu_change_source,
-            R.id.menu_book_change_source -> {
+            "change_source",
+            "book_change_source" -> {
                 binding.readMenu.runMenuOut()
                 ReadBook.book?.let {
                     showDialogFragment(ChangeBookSourceDialog(it.name, it.author))
                 }
             }
 
-            R.id.menu_chapter_change_source -> viewModel.currentChapter { book, chapter ->
+            "chapter_change_source" -> viewModel.currentChapter { book, chapter ->
                 binding.readMenu.runMenuOut()
                 showDialogFragment(
                     ChangeChapterSourceDialog(book.name, book.author, chapter.index, chapter.title)
                 )
             }
 
-            R.id.menu_refresh,
-            R.id.menu_refresh_dur -> {
+            "refresh",
+            "refresh_dur" -> {
                 if (ReadBook.bookSource == null) {
                     upContent()
                 } else {
@@ -436,7 +411,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
 
-            R.id.menu_refresh_after -> {
+            "refresh_after" -> {
                 if (ReadBook.bookSource == null) {
                     upContent()
                 } else {
@@ -448,7 +423,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
 
-            R.id.menu_refresh_all -> {
+            "refresh_all" -> {
                 if (ReadBook.bookSource == null) {
                     upContent()
                 } else {
@@ -458,42 +433,42 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
 
-            R.id.menu_download -> showDownloadDialog()
-            R.id.menu_add_bookmark -> addBookmark()
-            R.id.menu_simulated_reading -> showSimulatedReading()
-            R.id.menu_edit_content -> showDialogFragment(ContentEditDialog())
-            R.id.menu_update_toc -> ReadBook.book?.let(::loadChapterList)
+            "download" -> showDownloadDialog()
+            "add_bookmark" -> addBookmark()
+            "simulated_reading" -> showSimulatedReading()
+            "edit_content" -> showDialogFragment(ContentEditDialog())
+            "update_toc" -> ReadBook.book?.let(::loadChapterList)
 
-            R.id.menu_enable_replace -> changeReplaceRuleState()
-            R.id.menu_re_segment -> ReadBook.book?.let {
+            "enable_replace" -> changeReplaceRuleState()
+            "re_segment" -> ReadBook.book?.let {
                 it.setReSegment(!it.getReSegment())
                 it.saveReaderOptions()
                 ReadBook.loadContent(false)
             }
 
-            R.id.menu_del_ruby_tag, R.id.menu_del_h_tag -> ReadBook.book?.let {
-                val tag = if (id == R.id.menu_del_ruby_tag) Book.rubyTag else Book.hTag
+            "del_ruby_tag", "del_h_tag" -> ReadBook.book?.let {
+                val tag = if (id == "del_ruby_tag") Book.rubyTag else Book.hTag
                 if (it.getDelTag(tag)) it.removeDelTag(tag) else it.addDelTag(tag)
                 it.saveReaderOptions()
                 refreshContentAll(it)
             }
 
-            R.id.menu_page_anim -> showPageAnimConfig {
+            "page_anim" -> showPageAnimConfig {
                 binding.readView.upPageAnim()
                 ReadBook.loadContent(false)
             }
 
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            R.id.menu_toc_regex -> showDialogFragment(
+            "log" -> showDialogFragment<AppLogDialog>()
+            "toc_regex" -> showDialogFragment(
                 TxtTocRuleDialog(ReadBook.book?.tocUrl)
             )
 
-            R.id.menu_reverse_content -> ReadBook.book?.let {
+            "reverse_content" -> ReadBook.book?.let {
                 viewModel.reverseContent(it)
             }
 
-            R.id.menu_set_charset -> showCharsetConfig()
-            R.id.menu_image_style -> ReadBook.book?.let { book ->
+            "set_charset" -> showCharsetConfig()
+            "image_style" -> ReadBook.book?.let { book ->
                 chooseOption(R.string.image_style, readerImageStyles) { index ->
                     if (ReadBook.book !== book) return@chooseOption
                     val style = readerImageStyles.getOrNull(index) ?: return@chooseOption
@@ -502,21 +477,21 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
 
-            R.id.menu_get_progress -> ReadBook.book?.let {
+            "get_progress" -> ReadBook.book?.let {
                 viewModel.syncBookProgress(it) { progress ->
                     sureSyncProgress(progress)
                 }
             }
 
-            R.id.menu_cover_progress -> ReadBook.book?.let {
+            "cover_progress" -> ReadBook.book?.let {
                 ReadBook.uploadProgress(true) { toastOnUi(R.string.upload_book_success) }
             }
 
-            R.id.menu_same_title_removed -> viewModel.reverseRemoveSameTitle()
+            "same_title_removed" -> viewModel.reverseRemoveSameTitle()
 
-            R.id.menu_effective_replaces -> showDialogFragment<EffectiveReplacesDialog>()
+            "effective_replaces" -> showDialogFragment<EffectiveReplacesDialog>()
 
-            R.id.menu_help -> showHelp()
+            "help" -> showHelp()
         }
     }
 
@@ -722,7 +697,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun upMenuView() {
         handler.post {
             binding.readMenu.refreshToolbar()
-            binding.readMenu.upBookView()
+            binding.readMenu.upSeekBar()
         }
     }
 
@@ -851,14 +826,14 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 显示朗读菜单
      */
-    override fun showReadAloudDialog() {
+    fun showReadAloudDialog() {
         showDialogFragment<ReadAloudDialog>()
     }
 
     /**
      * 自动翻页
      */
-    override fun autoPage() {
+    fun autoPage() {
         ReadAloud.stop(this)
         if (isAutoPage) {
             autoPageStop()
@@ -878,7 +853,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    override fun openSourceEditActivity() {
+    fun openSourceEditActivity() {
         ReadBook.bookSource?.let {
             viewModel.editingSource = it.bookSourceUrl
             sourceEditActivity.launch {
@@ -887,7 +862,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    override fun openBookInfoActivity() {
+    fun openBookInfoActivity() {
         ReadBook.book?.let {
             viewModel.infoBook = it.bookUrl
             bookInfoActivity.launch {
@@ -900,7 +875,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 替换
      */
-    override fun openReplaceRule() {
+    fun openReplaceRule() {
         viewModel.replaceBook = ReadBook.book?.bookUrl
         replaceActivity.launch(Intent(this, ReplaceRuleActivity::class.java))
     }
@@ -936,21 +911,21 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 禁用书源
      */
-    override fun disableSource() {
+    fun disableSource() {
         viewModel.disableSource()
     }
 
     /**
      * 显示阅读样式配置
      */
-    override fun showReadStyle() {
+    fun showReadStyle() {
         showDialogFragment<ReadStyleDialog>()
     }
 
     /**
      * 显示更多设置
      */
-    override fun showMoreSetting() {
+    fun showMoreSetting() {
         showDialogFragment<MoreConfigDialog>()
     }
 
@@ -990,7 +965,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    override fun showLogin() {
+    fun showLogin() {
         ReadBook.bookSource?.let {
             startActivity<SourceLoginActivity> {
                 putExtra("type", "bookSource")
@@ -999,7 +974,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    override fun payAction() {
+    fun payAction() {
         if (ReadBook.book?.isLocal != false) return
         viewModel.currentChapter { book, chapter ->
             val source = ReadBook.bookSource ?: return@currentChapter
@@ -1053,7 +1028,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    override fun showHelp() {
+    fun showHelp() {
         showHelp("readMenuHelp")
     }
 
@@ -1156,7 +1131,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     /* 进度条跳转到指定章节 */
-    override fun skipToChapter(index: Int) {
+    fun skipToChapter(index: Int) {
         ReadBook.saveCurrentBookProgress() //退出章节跳转恢复此时进度
         viewModel.openChapter(index)
     }
@@ -1240,7 +1215,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             it.setUseReplaceRule(!it.getUseReplaceRule())
             it.saveReaderOptions()
             ReadBook.saveRead()
-            binding.readMenu.refreshChecks()
+            binding.readMenu.upSeekBar()
             viewModel.replaceRuleChanged()
         }
     }
@@ -1342,7 +1317,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             readMenu.upBrightnessState()
         }
         observeEvent<Boolean>(EventBus.UPDATE_READ_ACTION_BAR) {
-            readMenu.reset()
+            readMenu.upBrightnessState()
         }
         observeEvent<Boolean>(EventBus.UP_SEEK_BAR) {
             readMenu.upSeekBar()

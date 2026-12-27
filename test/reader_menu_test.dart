@@ -17,11 +17,9 @@ void main() {
         return {'manga': true, 'background': 0xffffffff, 'primary': 0xff222222,
           'divider': 0xff888888, 'title': 'Offline comic', 'content': 'Content',
           'revision': 1, 'closing': false, 'animate': false,
-          'actions': [
-            {'id': 100, 'title': 'Gray', 'checked': true},
-            {'id': 200, 'title': 'Speed'},
-          ], 'icons': <String, Object>{}, 'text': 0xff222222, 'accent': 0xff00aaff,
-          'max': 3, 'position': 1, 'previous': true, 'next': true, 'labels': {'previous': 'Prior', 'next': 'Next'}};
+          'actions': ['gray_manga', 'manga_auto_page_speed'], 'checks': {'gray_manga': true},
+          'titles': {'manga_auto_page_speed': 'Speed 7'}, 'icons': <String, Object>{}, 'text': 0xff222222, 'accent': 0xff00aaff,
+          'max': 3, 'position': 1, 'previous': true, 'next': true, 'labels': {'gray_manga': 'Gray', 'previous': 'Prior', 'next': 'Next'}};
       }
       calls.add(call);
       return null;
@@ -33,13 +31,14 @@ void main() {
     expect(calls, isEmpty);
     expect(tester.getSize(find.byType(SingleChildScrollView)).height, 59);
     await tester.tap(find.text('Offline comic'));
-    await tester.tap(find.byType(PopupMenuButton<int>));
+    await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
+    expect(find.text('Speed 7'), findsOneWidget);
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
     await tester.tap(find.text('Gray'));
     await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), ['info', 'opened', 'closed', 'action']);
-    expect(calls.last.arguments, 100);
+    expect(calls.last.arguments, 'gray_manga');
     expect(find.byType(ImageIcon), findsNothing);
     calls.clear();
     await tester.tap(find.text('Prior'));
@@ -50,11 +49,11 @@ void main() {
     slider.onChanged!(1.7);
     slider.onChanged!(2.2);
     await tester.pump();
-    expect(calls.map((call) => call.method), ['previous', 'next', 'seekStart', 'seekTo']);
+    expect(calls.map((call) => call.method), ['previous', 'next', 'seekTo']);
     expect(calls.last.arguments, 2);
     slider.onChangeEnd!(2.2);
     await tester.pumpAndSettle();
-    expect(calls.last.method, 'seek');
+    expect(calls.last.method, 'seekTo');
     expect(tester.widget<Slider>(find.byType(Slider)).value, 2);
     await tester.tapAt(const Offset(400, 300));
     await tester.pump();
@@ -84,14 +83,15 @@ void main() {
           'primary': 0xff222222, 'divider': 0xff888888, 'revision': 7, 'animate': true,
           'closing': false, 'title': 'Book', 'content': 'Content', 'more': 'More',
           'addition': true, 'chapter': 'First', 'url': 'https://example.com', 'source': 'Source',
-          'sourceActions': [{'id': 3, 'title': 'Login'}],
-          'actions': [{'id': 1, 'title': 'Refresh', 'children': [{'id': 2, 'title': 'Refresh all'}]}],
+          'actions': ['refresh', 'refresh_all', 'login', 'enable_replace'],
+          'checks': {'enable_replace': false}, 'seekContext': [7, 'book', 0, 'a', 'page', 3],
           'brightnessVisible': true, 'brightness': 100, 'automatic': true, 'disabled': 0xff888888,
           'floating': 0xff222222, 'pressed': 0xff111111, 'auto': false, 'night': false,
           'max': 12, 'position': 0, 'previous': false, 'next': true,
-          'labels': {for (final key in [...floating, 'stop', 'automatic', 'side']) key: key, 'previous': '上一章', 'next': '下一章',
+          'labels': {'refresh': 'Refresh', 'refresh_all': 'Refresh all', 'login': 'Login',
+            'enable_replace': 'Replace text', for (final key in [...floating, 'stop', 'automatic', 'side']) key: key, 'previous': '上一章', 'next': '下一章',
             'catalog': '目录', 'aloud': '朗读', 'style': '界面', 'settings': '设置'},
-          'icons': {for (final action in [...actions, ...floating, 'stop', 'day', 'automatic', 'side', '1']) action: icon}};
+          'icons': {for (final action in [...actions, ...floating, 'stop', 'day', 'automatic', 'side', 'refresh']) action: icon}};
       }
       calls.add(call);
       return null;
@@ -114,14 +114,23 @@ void main() {
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), ['chapter', 'browser', 'opened', 'closed', 'action']);
-    expect(calls.last.arguments, 3);
+    expect(calls.last.arguments, 'login');
     calls.clear();
     await tester.longPress(find.byType(ImageIcon).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Refresh all'));
     await tester.pumpAndSettle();
     expect(calls.map((call) => call.method), ['opened', 'closed', 'action']);
-    expect(calls.last.arguments, 2);
+    expect(calls.last.arguments, 'refresh_all');
+    calls.clear();
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Refresh all'), findsNothing);
+    expect(find.text('Login'), findsNothing);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+    await tester.tap(find.text('Replace text'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, 'enable_replace');
     calls.clear();
     final brightness = find.byType(Slider).first;
     expect(tester.widget<Slider>(brightness).onChanged, isNull);
@@ -151,11 +160,15 @@ void main() {
     final slider = find.byType(Slider).last;
     final touch = await tester.startGesture(tester.getCenter(slider));
     await tester.pump();
-    expect(calls.map((call) => call.method), ['next', 'seekStart']);
+    expect(calls.map((call) => call.method), ['next']);
+    await messenger.handlePlatformMessage(channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('state',
+        {'seekContext': [7, 'other', 0, 'a', 'page', 3]})), (_) {});
+    await tester.pump();
     await touch.up();
     await tester.pumpAndSettle();
     expect(calls.last.method, 'seek');
-    expect(calls.last.arguments, 6);
+    expect(calls.last.arguments, [[7, 'book', 0, 'a', 'page', 3], 6]);
     await messenger.handlePlatformMessage(channel.name,
       const StandardMethodCodec().encodeMethodCall(const MethodCall('state',
         {'previous': true, 'next': false, 'max': 2, 'position': 1, 'auto': true, 'night': true})), (_) {});

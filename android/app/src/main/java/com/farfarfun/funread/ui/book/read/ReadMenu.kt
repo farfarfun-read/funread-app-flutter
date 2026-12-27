@@ -13,7 +13,6 @@ import android.graphics.Color
 import android.util.AttributeSet
 import android.graphics.Rect
 import android.view.MotionEvent
-import android.view.Menu
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import android.widget.FrameLayout
@@ -41,20 +40,23 @@ import com.farfarfun.funread.utils.startActivity
 
 class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
     private val callBack get() = activity as ReadBookActivity
-    private val controls = ReadControls(this)
-    internal fun prepareToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu) = Unit
-    private val toolbar by lazy { context.commands(R.menu.book_read) }
-    private val source by lazy { context.commands(R.menu.book_read_source) }
-    private val longPress by lazy {
-        mapOf(
-            R.id.menu_change_source to context.commands(R.menu.book_read_change_source),
-            R.id.menu_refresh to context.commands(R.menu.book_read_refresh)
-        )
+    private val fragments get() = callBack.supportFragmentManager
+    private val panel get() = fragments.findFragmentById(id) as? ReadControls
+
+    private fun show() {
+        if (panel == null && !fragments.isStateSaved) {
+            fragments.beginTransaction().add(id, ReadControls()).commitNow()
+        } else upSeekBar()
     }
+
+    fun upSeekBar() {
+        if (isAttachedToWindow && isVisible) panel?.refresh()
+    }
+
     private var davBook: Book? = null
     private var davCheck: kotlinx.coroutines.Job? = null
 
-    internal fun refreshToolbar(@Suppress("UNUSED_PARAMETER") menu: Menu? = null) {
+    internal fun refreshToolbar() {
         davCheck?.cancel()
         davBook = null
         val book = ReadBook.book ?: return
@@ -62,53 +64,19 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         davCheck = callBack.lifecycleScope.launch {
             if (withContext(IO) { AppWebDav.isOk } && ReadBook.book === book) {
                 davBook = book
-                controls.update()
+                upSeekBar()
             }
         }
     }
 
-    internal fun refreshChecks() = controls.update()
-
-    private fun commands(sourceOnly: Boolean): List<ReaderCommand> {
+    private fun commands(): List<String> {
         val book = ReadBook.book ?: return emptyList()
         val chapter = ReadBook.curTextChapter
-        val flags = NativeCore.readerToolbar(ReadBook.isLocalBook, book.isLocalTxt, book.isEpub,
-            ReadBook.inBookshelf, davBook === book, AppConfig.showReadTitleBarAddition)
-        if (sourceOnly) {
-            if (flags and 16 == 0) return emptyList()
-            val available = NativeCore.readerSourceActions(!ReadBook.bookSource?.loginUrl.isNullOrEmpty(),
-                chapter?.isVip == true, chapter?.isPay == true)
-            return source.filter {
-                when (it.id) {
-                    R.id.menu_login -> available and 1 != 0
-                    R.id.menu_chapter_pay -> available and 2 != 0
-                    else -> true
-                }
-            }
-        }
-        return toolbar.mapNotNull { command ->
-            val visible = when (command.group) {
-                R.id.menu_group_on_line -> flags and 1 != 0
-                R.id.menu_group_local -> flags and 1 == 0
-                R.id.menu_group_text -> flags and 2 != 0
-                R.id.menu_group_epub -> flags and 4 != 0
-                else -> when (command.id) {
-                    R.id.menu_reverse_content -> flags and 1 != 0
-                    R.id.menu_get_progress, R.id.menu_cover_progress -> flags and 8 != 0
-                    else -> command.visible
-                }
-            }
-            if (!visible) return@mapNotNull null
-            val checked = when (command.id) {
-                R.id.menu_enable_replace -> book.getUseReplaceRule()
-                R.id.menu_same_title_removed -> chapter?.sameTitleRemoved == true
-                R.id.menu_re_segment -> book.getReSegment()
-                R.id.menu_del_ruby_tag -> book.getDelTag(Book.rubyTag)
-                R.id.menu_del_h_tag -> book.getDelTag(Book.hTag)
-                else -> null
-            }
-            command.copy(checked = checked, children = longPress[command.id].orEmpty().filter { it.visible })
-        }
+        return checkNotNull(NativeCore.readerCommands(
+            ReadBook.isLocalBook, book.isLocalTxt, book.isEpub, ReadBook.inBookshelf,
+            davBook === book, AppConfig.showReadTitleBarAddition, !ReadBook.bookSource?.loginUrl.isNullOrEmpty(),
+            chapter?.isVip == true, chapter?.isPay == true
+        )).asList()
     }
 
     var canShowMenu = false
@@ -139,14 +107,14 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         onChoice = select
         onHold = hold
         isVisible = true
-        controls.show()
+        show()
     }
 
     internal fun updateExpansion(expanded: Boolean) {
         val current = popup ?: return
         if (onHold == null) return
         popup = current + ("expanded" to expanded)
-        controls.update()
+        upSeekBar()
     }
 
     internal fun dismissPopup(image: Boolean) {
@@ -187,22 +155,13 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
     private var animate = false
     private var closing = false
     private var onMenuOutEnd: (() -> Unit)? = null
-    private var confirmSkipToChapter = false
-    internal var previousEnabled = false
-        private set
-    internal var nextEnabled = false
-        private set
-    internal var seekMax = 100
-        private set
-    internal var seekPosition = 0
-        private set
-    internal var autoPageActive = false
-        private set
+    private var confirmedBook: String? = null
+    private var autoPageActive = false
     private val immersive get() = AppConfig.readBarStyleFollowPage && ReadBookConfig.durConfig.curBgType() == 0
     val menuBgColor get() = if (immersive) {
         runCatching { Color.parseColor(ReadBookConfig.durConfig.curBgStr()) }.getOrDefault(context.bottomBackground)
     } else context.bottomBackground
-    internal val menuTextColor get() = if (immersive) ReadBookConfig.durConfig.curTextColor()
+    private val menuTextColor get() = if (immersive) ReadBookConfig.durConfig.curTextColor()
         else context.getPrimaryTextColor(ColorUtils.isColorLight(menuBgColor))
     private val brightnessVisible get() = context.getPrefBoolean(PreferKey.showBrightnessView, true)
     private val automatic get() = context.getPrefBoolean("brightnessAuto", true)
@@ -219,28 +178,41 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
 
     fun upBrightnessState() {
         applyBrightness(AppConfig.readBrightness)
-        controls.update()
+        upSeekBar()
     }
 
-    fun reset() = upBrightnessState()
-    fun refreshMenuColorFilter() = controls.update()
-
     internal fun state(): Map<String, Any> {
+        val more = context.getString(R.string.more_menu)
+        popup?.let { return mapOf("popup" to it, "more" to more) }
+        val book = ReadBook.book
+        val seek = seekState()
+        val background = menuBgColor
         val chapter = ReadBook.curTextChapter
         val local = ReadBook.isLocalBook
         val bookSource = ReadBook.bookSource
         return mapOf(
-            "popup" to (popup ?: emptyMap<String, Any>()),
+            "popup" to emptyMap<String, Any>(),
             "revision" to revision, "animate" to animate, "closing" to closing,
-            "title" to ReadBook.book?.name.orEmpty(), "actions" to commands(false).map { it.data() },
-            "content" to context.getString(R.string.content), "more" to context.getString(R.string.more_menu),
-            "primary" to if (immersive) menuBgColor else context.primaryColor,
+            "title" to book?.name.orEmpty(), "actions" to commands(),
+            "checks" to mapOf(
+                "enable_replace" to (book?.getUseReplaceRule() == true),
+                "same_title_removed" to (chapter?.sameTitleRemoved == true),
+                "re_segment" to (book?.getReSegment() == true),
+                "del_ruby_tag" to (book?.getDelTag(Book.rubyTag) == true),
+                "del_h_tag" to (book?.getDelTag(Book.hTag) == true)
+            ),
+            "content" to context.getString(R.string.content), "more" to more,
+            "floating" to background, "pressed" to ColorUtils.darkenColor(background),
+            "night" to AppConfig.isNightTheme, "auto" to autoPageActive, "ink" to AppConfig.isEInkMode,
+            "background" to if (AppConfig.isEInkMode) Color.WHITE else background,
+            "text" to menuTextColor, "previous" to (seek[0] != 0), "next" to (seek[1] != 0),
+            "max" to seek[2], "position" to seek[3], "seekContext" to seekContext(),
+            "primary" to if (immersive) background else context.primaryColor,
             "titleText" to if (immersive) menuTextColor else context.getPrimaryTextColor(ColorUtils.isColorLight(context.primaryColor)),
             "addition" to AppConfig.showReadTitleBarAddition,
             "chapter" to chapter?.title.orEmpty(),
             "url" to if (local) "" else chapter?.chapter?.getAbsoluteURL().orEmpty(),
             "source" to if (local) "" else (bookSource?.bookSourceName ?: context.getString(R.string.book_source)),
-            "sourceActions" to commands(true).map { it.data() },
             "brightnessVisible" to brightnessVisible, "automatic" to automatic,
             "brightness" to AppConfig.readBrightness.coerceIn(0, 255),
             "right" to AppConfig.brightnessVwPos, "disabled" to context.buttonDisabledColor
@@ -256,10 +228,9 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         closing = false
         callBack.onMenuShow()
         refreshToolbar()
-        upBookView()
         isVisible = true
         callBack.upSystemUiVisibility()
-        controls.show()
+        show()
     }
 
     fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode, onMenuOutEnd: (() -> Unit)? = null) {
@@ -269,7 +240,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         closing = true
         callBack.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
-        if (anim) controls.update() else hide()
+        if (anim) upSeekBar() else hide()
     }
 
     private fun hide() {
@@ -300,20 +271,20 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         }
     }
 
-    private fun selectAction(id: Int) {
-        if (commands(false).none { it.id == id || it.children.any { child -> child.id == id } } &&
-            commands(true).none { it.id == id }) return
+    private fun selectAction(id: String) {
+        if (id !in commands()) return upSeekBar()
         when (id) {
-            R.id.menu_login -> callBack.showLogin()
-            R.id.menu_chapter_pay -> callBack.payAction()
-            R.id.menu_edit_source -> callBack.openSourceEditActivity()
-            R.id.menu_disable_source -> callBack.disableSource()
+            "login" -> callBack.showLogin()
+            "chapter_pay" -> callBack.payAction()
+            "edit_source" -> callBack.openSourceEditActivity()
+            "disable_source" -> callBack.disableSource()
             else -> callBack.runReaderCommand(id)
         }
-        controls.update()
+        upSeekBar()
     }
 
-    internal fun onReadAction(action: String, value: Int?) {
+    internal fun onReadAction(action: String, argument: Any?) {
+        val value = argument as? Int
         if (!barVisible) return
         if (closing) {
             if (action == "hidden" && value == revision) hide()
@@ -324,7 +295,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
                 callBack.upSystemUiVisibility()
                 if (!LocalConfig.readMenuHelpVersionIsLast) callBack.showHelp()
             }
-            "action" -> selectAction(value ?: return)
+            "action" -> selectAction(argument as? String ?: return)
             "back" -> callBack.supportFinishAfterTransition()
             "info" -> callBack.openBookInfoActivity()
             "chapter" -> openChapterUrl()
@@ -337,14 +308,14 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
                 applyBrightness(value)
                 if (action == "saveBrightness") {
                     AppConfig.readBrightness = value
-                    controls.update()
+                    upSeekBar()
                 }
             }
             "side" -> {
                 AppConfig.brightnessVwPos = !AppConfig.brightnessVwPos
-                controls.update()
+                upSeekBar()
             }
-            "seek" -> finishSeek(value ?: return)
+            "seek" -> finishSeek(argument as? List<*> ?: return)
             "dismiss" -> runMenuOut()
             "search" -> runMenuOut { callBack.openSearchActivity(null) }
             "auto" -> runMenuOut { callBack.autoPage() }
@@ -353,8 +324,8 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
                 AppConfig.isNightTheme = !AppConfig.isNightTheme
                 ThemeConfig.applyDayNight(context)
             }
-            "previous" -> if (previousEnabled) ReadBook.moveToPrevChapter(upContent = true, toLast = false)
-            "next" -> if (nextEnabled) ReadBook.moveToNextChapter(true)
+            "previous" -> if (seekState()[0] != 0) ReadBook.moveToPrevChapter(upContent = true, toLast = false)
+            "next" -> if (seekState()[1] != 0) ReadBook.moveToNextChapter(true)
             "catalog" -> runMenuOut { callBack.openChapterList() }
             "aloud" -> runMenuOut { callBack.onClickReadAloud() }
             "aloudSettings" -> runMenuOut { callBack.showReadAloudDialog() }
@@ -363,67 +334,37 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         }
     }
 
-    private fun seekState(confirmed: Boolean = confirmSkipToChapter) = checkNotNull(
+    private fun seekContext() = listOf(revision, ReadBook.book?.bookUrl, ReadBook.durChapterIndex,
+        ReadBook.curTextChapter?.chapter?.url, AppConfig.progressBarBehavior, ReadBook.simulatedChapterSize)
+
+    private fun seekState(confirmed: Boolean = confirmedBook != null && confirmedBook == ReadBook.book?.bookUrl) = checkNotNull(
         NativeCore.readerSeek(AppConfig.progressBarBehavior.orEmpty(), ReadBook.durChapterIndex,
             ReadBook.simulatedChapterSize, ReadBook.durPageIndex,
             ReadBook.curTextChapter?.pageSize ?: -1, confirmed)
     )
 
-    private fun finishSeek(position: Int) {
+    private fun finishSeek(args: List<*>) {
+        val position = args.getOrNull(1) as? Int ?: return upSeekBar()
         val state = seekState()
-        if (position !in 0..state[2]) return upSeekBar()
-        seekPosition = position
+        if (args.firstOrNull() != seekContext() || position !in 0..state[2]) return upSeekBar()
         when (state[4]) {
             1 -> ReadBook.skipToPage(position)
-            2 -> ReadBook.book?.let { confirmChapter(it.bookUrl, position) }
+            2 -> ReadBook.book?.let { confirmChapter(it.bookUrl, ReadBook.simulatedChapterSize, position) }
             3 -> callBack.skipToChapter(position)
             else -> upSeekBar()
         }
     }
 
-    internal fun acceptChapter(bookUrl: String?, position: Int) {
+    internal fun acceptChapter(bookUrl: String?, count: Int, position: Int) {
         val state = seekState(confirmed = true)
-        if (bookUrl == null || bookUrl != ReadBook.book?.bookUrl ||
+        if (bookUrl == null || bookUrl != ReadBook.book?.bookUrl || count != ReadBook.simulatedChapterSize ||
             state[4] != 3 || position !in 0..state[2]) return upSeekBar()
-        confirmSkipToChapter = true
+        confirmedBook = bookUrl
         callBack.skipToChapter(position)
-    }
-
-    fun upBookView() = upSeekBar()
-
-    fun upSeekBar() {
-        val state = seekState()
-        previousEnabled = state[0] != 0
-        nextEnabled = state[1] != 0
-        seekMax = state[2]
-        seekPosition = state[3]
-        controls.update()
     }
 
     fun setAutoPage(autoPage: Boolean) {
         autoPageActive = autoPage
-        controls.update()
+        upSeekBar()
     }
-
-    interface CallBack {
-        fun autoPage()
-        fun openReplaceRule()
-        fun openChapterList()
-        fun openSearchActivity(searchWord: String?)
-        fun openSourceEditActivity()
-        fun openBookInfoActivity()
-        fun showReadStyle()
-        fun showMoreSetting()
-        fun showReadAloudDialog()
-        fun upSystemUiVisibility()
-        fun onClickReadAloud()
-        fun showHelp()
-        fun showLogin()
-        fun payAction()
-        fun disableSource()
-        fun skipToChapter(index: Int)
-        fun onMenuShow()
-        fun onMenuHide()
-    }
-
 }

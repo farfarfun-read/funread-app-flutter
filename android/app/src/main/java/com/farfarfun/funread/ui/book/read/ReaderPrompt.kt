@@ -12,10 +12,11 @@ internal fun View.confirmBrowser() {
     activity?.showDialogFragment<ReaderPrompt>()
 }
 
-internal fun ReadMenu.confirmChapter(bookUrl: String, position: Int) {
+internal fun ReadMenu.confirmChapter(bookUrl: String, count: Int, position: Int) {
     activity?.showDialogFragment<ReaderPrompt> {
         putBoolean("chapter", true)
         putString("bookUrl", bookUrl)
+        putInt("count", count)
         putInt("position", position)
     }
 }
@@ -38,7 +39,7 @@ class ReaderPrompt : ConfirmationDialog() {
         if (chapter) {
             if (yes) {
                 val args = requireArguments()
-                menu.acceptChapter(args.getString("bookUrl"), args.getInt("position", -1))
+                menu.acceptChapter(args.getString("bookUrl"), args.getInt("count"), args.getInt("position", -1))
             } else menu.upSeekBar()
         } else {
             AppConfig.readUrlInBrowser = yes

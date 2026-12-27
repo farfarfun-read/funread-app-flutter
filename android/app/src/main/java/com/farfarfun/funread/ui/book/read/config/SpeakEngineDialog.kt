@@ -67,15 +67,15 @@ class SpeakEngineDialog : SpeakEngineList() {
 
     override fun menuAction(id: Int) {
         when (id) {
-            R.id.menu_add -> showDialogFragment<HttpTtsEditDialog>()
-            R.id.menu_default -> viewModel.importDefault()
-            R.id.menu_import_local -> importDocResult.launch {
+            R.string.add -> showDialogFragment<HttpTtsEditDialog>()
+            R.string.import_default_rule -> viewModel.importDefault()
+            R.string.import_local -> importDocResult.launch {
                 mode = HandleFileContract.FILE
                 allowExtensions = arrayOf("txt", "json")
             }
 
-            R.id.menu_import_onLine -> importAlert()
-            R.id.menu_export -> viewModel.export { bytes ->
+            R.string.import_on_line -> importAlert()
+            R.string.export -> viewModel.export { bytes ->
                 if (!isAdded) return@export
                 exportDirResult.launch {
                     mode = HandleFileContract.EXPORT

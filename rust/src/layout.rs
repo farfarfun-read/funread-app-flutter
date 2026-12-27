@@ -40,8 +40,8 @@ pub extern "C" fn funread_line_style(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerToolbar(
-    _env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerCommands(
+    mut env: JNIEnv,
     _object: JObject,
     local: jboolean,
     txt: jboolean,
@@ -49,15 +49,16 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerToolbar
     shelf: jboolean,
     dav: jboolean,
     addition: jboolean,
-) -> jint {
-    reader_settings::toolbar(
-        local != 0,
-        txt != 0,
-        epub != 0,
-        shelf != 0,
-        dav != 0,
-        addition != 0,
-    )
+    login: jboolean,
+    vip: jboolean,
+    paid: jboolean,
+) -> jni::sys::jobjectArray {
+    let flags = [local, txt, epub, shelf, dav, addition, login, vip, paid].map(|v| v != 0);
+    let rows = reader_settings::commands(flags)
+        .into_iter()
+        .map(|id| id.encode_utf16().collect())
+        .collect();
+    crate::html::strings(&mut env, rows).map_or(ptr::null_mut(), |array| array.into_raw())
 }
 
 #[unsafe(no_mangle)]
@@ -569,17 +570,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerBrightn
     value: jint,
 ) -> jfloat {
     reader_settings::brightness(visible != 0, automatic != 0, value)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerSourceActions(
-    _env: JNIEnv,
-    _object: JObject,
-    login: jboolean,
-    vip: jboolean,
-    paid: jboolean,
-) -> jint {
-    reader_settings::source_actions(login != 0, vip != 0, paid != 0)
 }
 
 #[unsafe(no_mangle)]

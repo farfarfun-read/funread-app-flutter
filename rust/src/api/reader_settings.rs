@@ -29,23 +29,59 @@ pub(crate) fn brightness(visible: bool, automatic: bool, value: i32) -> f32 {
     }
 }
 
-pub(crate) fn source_actions(login: bool, vip: bool, paid: bool) -> i32 {
-    i32::from(login) | (i32::from(login && vip && !paid) << 1)
-}
-
-pub(crate) fn toolbar(
-    local: bool,
-    txt: bool,
-    epub: bool,
-    shelf: bool,
-    dav: bool,
-    addition: bool,
-) -> i32 {
-    i32::from(!local)
-        | (i32::from(local && txt) << 1)
-        | (i32::from(epub) << 2)
-        | (i32::from(shelf && dav) << 3)
-        | (i32::from(!local && addition) << 4)
+pub(crate) fn commands(flags: [bool; 9]) -> Vec<&'static str> {
+    let [local, txt, epub, shelf, dav, addition, login, vip, paid] = flags;
+    let mut items = Vec::new();
+    if local {
+        if txt {
+            items.push("toc_regex");
+        }
+        items.push("set_charset");
+    } else {
+        items.extend([
+            "change_source",
+            "refresh",
+            "download",
+            "chapter_change_source",
+            "book_change_source",
+            "refresh_dur",
+            "refresh_after",
+            "refresh_all",
+        ]);
+    }
+    items.extend(["add_bookmark", "edit_content", "page_anim"]);
+    if shelf && dav {
+        items.extend(["get_progress", "cover_progress"]);
+    }
+    if !local {
+        items.push("reverse_content");
+    }
+    items.extend([
+        "simulated_reading",
+        "enable_replace",
+        "same_title_removed",
+        "re_segment",
+    ]);
+    if epub {
+        items.extend(["del_ruby_tag", "del_h_tag"]);
+    }
+    items.extend([
+        "image_style",
+        "update_toc",
+        "effective_replaces",
+        "log",
+        "help",
+    ]);
+    if !local && addition {
+        if login {
+            items.push("login");
+            if vip && !paid {
+                items.push("chapter_pay");
+            }
+        }
+        items.extend(["edit_source", "disable_source"]);
+    }
+    items
 }
 
 // Changes without a live action are picked up by the next gesture or command.
@@ -88,23 +124,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn toolbar_limits_source_text_and_sync_to_their_book_types() {
-        assert_eq!(toolbar(false, true, false, false, true, true), 17);
-        assert_eq!(toolbar(true, true, false, true, false, true), 2);
-        assert_eq!(toolbar(true, false, true, true, true, true), 12);
-        assert_eq!(toolbar(false, false, false, true, true, false), 9);
+    fn reader_commands_gate_children_and_source_actions() {
+        for bits in 0..512 {
+            let flags = std::array::from_fn(|i| bits & (1 << i) != 0);
+            let [local, txt, epub, shelf, dav, addition, login, vip, paid] = flags;
+            let menu = commands(flags);
+            let source = !local && addition;
+            for name in [
+                "change_source",
+                "book_change_source",
+                "chapter_change_source",
+                "download",
+                "refresh",
+                "refresh_dur",
+                "refresh_after",
+                "refresh_all",
+                "reverse_content",
+            ] {
+                assert_eq!(menu.contains(&name), !local);
+            }
+            assert_eq!(menu.contains(&"set_charset"), local);
+            assert_eq!(menu.contains(&"toc_regex"), local && txt);
+            assert_eq!(menu.contains(&"del_ruby_tag"), epub);
+            assert_eq!(menu.contains(&"del_h_tag"), epub);
+            assert_eq!(menu.contains(&"get_progress"), shelf && dav);
+            assert_eq!(menu.contains(&"cover_progress"), shelf && dav);
+            assert_eq!(menu.contains(&"login"), source && login);
+            assert_eq!(
+                menu.contains(&"chapter_pay"),
+                source && login && vip && !paid
+            );
+            assert_eq!(menu.contains(&"edit_source"), source);
+            assert_eq!(menu.contains(&"disable_source"), source);
+        }
     }
 
     #[test]
-    fn hidden_brightness_defers_to_the_system_and_paid_chapters_hide_payment() {
+    fn hidden_brightness_defers_to_the_system() {
         assert_eq!(brightness(false, false, 100), -1.0);
         assert_eq!(brightness(true, true, 100), -1.0);
         assert_eq!(brightness(true, false, -1), -1.0);
         assert_eq!(brightness(true, false, 0), 1.0 / 255.0);
         assert_eq!(brightness(true, false, 512), 1.0);
-        assert_eq!(source_actions(false, true, false), 0);
-        assert_eq!(source_actions(true, true, true), 1);
-        assert_eq!(source_actions(true, true, false), 3);
     }
 
     #[test]

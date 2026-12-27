@@ -198,16 +198,16 @@ class ProgressParityTest {
                 val expected = if (!first || second || value == -1) -1f else value.coerceAtLeast(1) / 255f
                 assertEquals(expected, NativeCore.readerBrightness(first, second, value), 0f)
             }
-            val toolbar = NativeCore.readerToolbar(first, true, second, first, second, true)
-            assertEquals(!first, toolbar and 1 != 0)
-            assertEquals(first, toolbar and 2 != 0)
-            assertEquals(second, toolbar and 4 != 0)
-            assertEquals(first && second, toolbar and 8 != 0)
-            assertEquals(!first, toolbar and 16 != 0)
             for (paid in listOf(false, true)) {
-                val flags = NativeCore.readerSourceActions(first, second, paid)
-                assertEquals(first, flags and 1 != 0)
-                assertEquals(first && second && !paid, flags and 2 != 0)
+                val menu = checkNotNull(NativeCore.readerCommands(first, true, second, first, second,
+                    true, true, second, paid)).toList()
+                assertEquals(!first, "change_source" in menu)
+                assertEquals(first, "toc_regex" in menu)
+                assertEquals(second, "del_ruby_tag" in menu)
+                assertEquals(first && second, "get_progress" in menu)
+                assertEquals(!first, "login" in menu)
+                assertEquals(!first && second && !paid, "chapter_pay" in menu)
+                assertEquals(menu.distinct(), menu)
             }
         }
     }

@@ -17,6 +17,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
   late final Future<Map?> _config;
   final _state = <Object?, Object?>{};
   int? _drag;
+  List? _seekContext;
 
   @override
   void initState() {
@@ -134,7 +135,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
                 child: Slider(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   value: position.toDouble(), max: max.toDouble(),
-                  onChangeStart: (_) => _channel.invokeMethod<void>('seekStart'),
+                  onChangeStart: (_) => _seekContext = data['seekContext'] as List?,
                   onChanged: (value) {
                     final index = value.round();
                     if (manga && index != (_drag ?? position)) _channel.invokeMethod<void>('seekTo', index);
@@ -145,7 +146,8 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
                       _drag = null;
                       _state['position'] = value.round();
                     });
-                    _channel.invokeMethod<void>('seek', value.round());
+                    if (!manga) _channel.invokeMethod<void>('seek', [_seekContext, value.round()]);
+                    _seekContext = null;
                   },
                 ),
               )),

@@ -34,8 +34,11 @@ private fun flag(key: String, default: Boolean = false) =
 private fun number(key: String, default: Int = 0) =
     Preference({ appCtx.getPrefInt(key, default) }, { appCtx.putPrefInt(key, it) })
 
-private fun string(key: String, default: String? = null) =
-    Preference({ appCtx.getPrefString(key, default) }, { appCtx.putPrefString(key, it) })
+private fun string(key: String) =
+    Preference({ appCtx.getPrefString(key) }, { appCtx.putPrefString(key, it) })
+
+private fun text(key: String) =
+    Preference({ appCtx.getPrefString(key).orEmpty() }, { appCtx.putPrefString(key, it) })
 
 @Suppress("MemberVisibilityCanBePrivate", "ConstPropertyName")
 object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
@@ -137,7 +140,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     var bookExportFileName by string(PreferKey.bookExportFileName)
 
     // 保存 自定义导出章节模式 文件名js表达式
-    var episodeExportFileName by string(PreferKey.episodeExportFileName, "")
+    var episodeExportFileName by text(PreferKey.episodeExportFileName)
     var bookImportFileName by string(PreferKey.bookImportFileName)
 
     var backupPath: String?
@@ -391,11 +394,11 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     var mangaAutoPageSpeed by number(PreferKey.mangaAutoPageSpeed, 3)
 
     //漫画页脚配置
-    var mangaFooterConfig by string(PreferKey.mangaFooterConfig, "")
+    var mangaFooterConfig by text(PreferKey.mangaFooterConfig)
 
     //漫画水平滚动
     var enableMangaHorizontalScroll by flag(PreferKey.enableMangaHorizontalScroll)
-    var mangaColorFilter by string(PreferKey.mangaColorFilter, "")
+    var mangaColorFilter by text(PreferKey.mangaColorFilter)
 
     //禁用漫画内标题
     var hideMangaTitle by flag(PreferKey.hideMangaTitle)

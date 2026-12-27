@@ -19,9 +19,9 @@ void main() {
           'text': 0xff101010, 'accent': 0xff008855, 'divider': 0xff888888,
           'title': 'Offline comic', 'content': 'Content', 'more': 'More',
           'revision': 1, 'closing': false, 'animate': false,
-          'actions': [{'id': 1, 'title': 'Gray'}], 'icons': <String, Object>{},
+          'actions': ['gray_manga'], 'checks': {'gray_manga': false}, 'icons': <String, Object>{},
           'max': 3, 'position': 1, 'previous': true, 'next': true,
-          'labels': {'previous': 'Prior', 'next': 'Next'},
+          'labels': {'gray_manga': 'Gray', 'previous': 'Prior', 'next': 'Next'},
         };
       });
       addTearDown(() => messenger.setMockMethodCallHandler(menu, null));

@@ -53,7 +53,7 @@ class ExportSectionDialog : ReaderListDialog(fullWidth = true, height = 444) {
         )
 
         override fun settings() = mapOf(
-            "filename" to AppConfig.episodeExportFileName.orEmpty(),
+            "filename" to AppConfig.episodeExportFileName,
             "checkFill" to ContextCompat.getColor(requireContext(), R.color.background_menu),
             "checkBorder" to ContextCompat.getColor(requireContext(), R.color.transparent30)
         )

@@ -16,7 +16,18 @@ class ReaderMenuOverlay extends StatelessWidget {
     final revision = data['revision'] as int;
     final duration = data['animate'] == true ? (closing ? 180 : 220) : 0;
     final icons = data['icons'] as Map;
-    final actions = (data['actions'] as List).cast<Map>();
+    final actions = (data['actions'] as List).cast<String>();
+    final labels = data['labels'] as Map;
+    final checks = data['checks'] as Map;
+    String title(String id) => data['titles']?[id] ?? labels[id];
+    const nested = {
+      'change_source': ['chapter_change_source', 'book_change_source'],
+      'refresh': ['refresh_dur', 'refresh_after', 'refresh_all'],
+    };
+    const source = {'login', 'chapter_pay', 'edit_source', 'disable_source'};
+    final sourceActions = actions.where(source.contains);
+    final overflow = actions.where((id) => !icons.containsKey(id) && !source.contains(id)
+        && !nested.values.any((children) => children.contains(id)));
     final ink = data['ink'] == true;
     final primary = ink ? Colors.white : Color(data['primary']);
     final dark = !ink && readerBrightness(primary) == Brightness.dark;
@@ -26,21 +37,21 @@ class ReaderMenuOverlay extends StatelessWidget {
     final divider = BorderSide(color: Color(data['divider']));
     final insets = MediaQuery.viewPaddingOf(context);
 
-    void select(int id) => channel.invokeMethod<void>('action', id);
+    void select(String id) => channel.invokeMethod<void>('action', id);
 
     void opened() => channel.invokeMethod<void>('opened');
     void closed() => channel.invokeMethod<void>('closed');
 
-    List<PopupMenuEntry<int>> entries(Iterable<Map> items) => [
-      for (final item in items)
-        PopupMenuItem<int>(value: item['id'], child: Row(children: [
-          Expanded(child: Text(item['title'])),
-          if (item.containsKey('checked'))
-            IgnorePointer(child: Checkbox(value: item['checked'], onChanged: (_) {})),
+    List<PopupMenuEntry<String>> entries(Iterable<String> items) => [
+      for (final id in items)
+        PopupMenuItem<String>(value: id, child: Row(children: [
+          Expanded(child: Text(title(id))),
+          if (checks[id] case final bool checked)
+            IgnorePointer(child: Checkbox(value: checked, onChanged: (_) {})),
         ])),
     ];
 
-    Widget popup(Iterable<Map> items, {Widget? child}) => PopupMenuButton<int>(
+    Widget popup(Iterable<String> items, {Widget? child}) => PopupMenuButton<String>(
       tooltip: child == null ? data['more'] : data['source'],
       onOpened: opened, onCanceled: closed,
       onSelected: (id) {
@@ -51,34 +62,33 @@ class ReaderMenuOverlay extends StatelessWidget {
       child: child,
     );
 
-    Widget action(Map item) {
-      final children = item['children'] as List?;
-      final icon = ImageIcon(MemoryImage(icons[item['id'].toString()]), color: text);
+    Widget action(String id) {
+      final children = nested[id]?.where(actions.contains);
+      final icon = ImageIcon(MemoryImage(icons[id]), color: text);
       if (children == null || children.isEmpty) {
-        return IconButton(tooltip: item['title'], onPressed: () => select(item['id']), icon: icon);
+        return IconButton(tooltip: title(id), onPressed: () => select(id), icon: icon);
       }
-      return Builder(builder: (anchor) => Semantics(button: true, label: item['title'],
+      return Builder(builder: (anchor) => Semantics(button: true, label: title(id),
         child: InkWell(
-          onTap: () => select(item['id']),
+          onTap: () => select(id),
           onLongPress: () async {
             final box = anchor.findRenderObject() as RenderBox;
             final overlay = Navigator.of(anchor).overlay!.context.findRenderObject() as RenderBox;
             final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
             opened();
-            int? id;
+            String? selected;
             try {
-              id = await showMenu<int>(context: anchor, items: entries(children.cast<Map>()),
+              selected = await showMenu<String>(context: anchor, items: entries(children),
                 position: RelativeRect.fromRect(rect, Offset.zero & overlay.size));
             } finally {
               closed();
             }
-            if (id != null && anchor.mounted) select(id);
+            if (selected != null && anchor.mounted) select(selected);
           },
           child: SizedBox.square(dimension: 48, child: Center(child: icon)),
         )));
     }
 
-    final overflow = actions.where((item) => !icons.containsKey(item['id'].toString()));
     final top = Material(
       color: primary,
       elevation: ink ? 0 : (data['elevation'] as num?)?.toDouble() ?? 0,
@@ -99,7 +109,7 @@ class ReaderMenuOverlay extends StatelessWidget {
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: text))),
             )),
             for (final item in actions)
-              if (icons.containsKey(item['id'].toString()))
+              if (icons.containsKey(item))
                 action(item),
             if (overflow.isNotEmpty) popup(overflow),
           ]),
@@ -116,8 +126,8 @@ class ReaderMenuOverlay extends StatelessWidget {
                       style: TextStyle(color: text, fontSize: 14, height: 19 / 14))),
                 ),
           ])),
-          if ((data['source'] as String).isNotEmpty)
-            popup((data['sourceActions'] as List).cast<Map>(), child: Container(
+          if ((data['source'] as String).isNotEmpty && sourceActions.isNotEmpty)
+            popup(sourceActions, child: Container(
               constraints: const BoxConstraints(maxWidth: 120),
               margin: const EdgeInsets.all(1), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
               decoration: BoxDecoration(color: Color(data['accent']), borderRadius: BorderRadius.circular(2)),

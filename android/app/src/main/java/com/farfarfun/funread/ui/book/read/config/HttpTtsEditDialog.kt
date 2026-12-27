@@ -47,10 +47,10 @@ class HttpTtsEditDialog() : HttpTtsForm() {
         if (!viewModel.ready) return
         val current = view ?: return
         when (id) {
-            R.id.menu_save -> viewModel.save(dataFromView()) {
+            R.string.action_save -> viewModel.save(dataFromView()) {
                 if (view === current) toastOnUi("保存成功")
             }
-            R.id.menu_login -> dataFromView().let { httpTts ->
+            R.string.login -> dataFromView().let { httpTts ->
                 if (httpTts.loginUrl.isNullOrBlank()) {
                     toastOnUi("登录url不能为空")
                 } else {
@@ -63,16 +63,16 @@ class HttpTtsEditDialog() : HttpTtsForm() {
                     }
                 }
             }
-            R.id.menu_show_login_header -> loginHeader(viewModel.original, remove = false)
-            R.id.menu_del_login_header -> loginHeader(viewModel.original, remove = true)
-            R.id.menu_copy_source -> dataFromView().let {
+            R.string.show_login_header -> loginHeader(viewModel.original, remove = false)
+            R.string.del_login_header -> loginHeader(viewModel.original, remove = true)
+            R.string.copy_source -> dataFromView().let {
                 context?.sendToClip(GSON.toJson(it))
             }
-            R.id.menu_paste_source -> viewModel.importFromClip {
+            R.string.paste_source -> viewModel.importFromClip {
                 if (view === current) initView(it)
             }
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            R.id.menu_help -> showHelp("httpTTSHelp")
+            R.string.log -> showDialogFragment<AppLogDialog>()
+            R.string.help -> showHelp("httpTTSHelp")
         }
     }
 

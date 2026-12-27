@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.manga
 
-import android.annotation.SuppressLint
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.finishReader
 import com.farfarfun.funread.api.mangaPageKey
@@ -10,8 +9,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.Menu
-import android.view.MenuItem
 import android.view.WindowManager
 import androidx.activity.viewModels
 import android.app.Dialog
@@ -37,7 +34,6 @@ import com.farfarfun.funread.ui.book.manga.config.MangaEpaperDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterSettingDialog
 import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
-import com.farfarfun.funread.ui.book.read.MangaMenu
 import com.farfarfun.funread.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import com.farfarfun.funread.ui.book.toc.TocActivityResult
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
@@ -52,7 +48,7 @@ import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 
 class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewModel>(),
-    ReadManga.Callback, ChangeBookSourceDialog.CallBack, MangaMenu.CallBack,
+    ReadManga.Callback, ChangeBookSourceDialog.CallBack,
     MangaColorFilterDialog.Callback, MangaEpaperDialog.Callback {
 
     private var footer = AppConfig.mangaFooterConfig
@@ -271,23 +267,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         updateWindowBrightness(brightness)
     }
 
-    @SuppressLint("StringFormatMatches")
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        binding.mangaMenu.prepareToolbar(menu)
-        updateMotion()
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    /**
-     * 菜单
-     */
-    @SuppressLint("StringFormatMatches", "NotifyDataSetChanged")
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        runMangaCommand(item.itemId)
-        return super.onCompatOptionsItemSelected(item)
-    }
-
-    internal fun runMangaCommand(id: Int) {
+    internal fun runMangaCommand(id: String) {
         if (!controls.visible(id)) return
         when (controls.toggle(id)) {
             MangaOption.NoScale -> mangaStatus.setDisableMangaScale(AppConfig.disableMangaScale)
@@ -304,30 +284,30 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         binding.mangaMenu.refresh()
     }
 
-    private fun openMangaCommand(id: Int) {
+    private fun openMangaCommand(id: String) {
         when (id) {
-            R.id.menu_change_source -> {
+            "change_source" -> {
                 binding.mangaMenu.runMenuOut()
                 ReadManga.book?.let {
                     showDialogFragment(ChangeBookSourceDialog(it.name, it.author))
                 }
             }
 
-            R.id.menu_catalog -> {
+            "catalog" -> {
                 ReadManga.book?.let {
                     viewModel.tocBook = it.bookUrl
                     tocActivity.launch(it.bookUrl)
                 }
             }
 
-            R.id.menu_refresh -> {
+            "refresh" -> {
                 startLoading()
                 ReadManga.book?.let {
                     viewModel.refreshContentDur(it)
                 }
             }
 
-            R.id.menu_pre_manga_number -> {
+            "pre_manga_number" -> {
                 showNumberPickerDialog(
                     0,
                     getString(R.string.pre_download),
@@ -339,7 +319,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 }
             }
 
-            R.id.menu_manga_auto_page_speed -> {
+            "manga_auto_page_speed" -> {
                 showNumberPickerDialog(
                     1, getString(R.string.setting_manga_auto_page_speed),
                     controls.speed
@@ -349,22 +329,22 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 }
             }
 
-            R.id.menu_manga_footer_config -> {
+            "manga_footer_config" -> {
                 showDialogFragment(MangaFooterSettingDialog())
             }
 
-            R.id.menu_manga_color_filter -> {
+            "manga_color_filter" -> {
                 binding.mangaMenu.runMenuOut()
                 showDialogFragment(MangaColorFilterDialog())
             }
 
-            R.id.menu_epaper_manga_setting -> {
+            "epaper_manga_setting" -> {
                 showDialogFragment(MangaEpaperDialog())
             }
         }
     }
 
-    override fun openBookInfoActivity() {
+    fun openBookInfoActivity() {
         ReadManga.book?.let {
             viewModel.infoBook = it.bookUrl
             bookInfoActivity.launch {
@@ -374,7 +354,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
     }
 
-    override fun upSystemUiVisibility(menuIsVisible: Boolean) {
+    fun upSystemUiVisibility(menuIsVisible: Boolean) {
         toggleSystemBar(menuIsVisible)
         menuVisible = menuIsVisible
         updateMotion()
@@ -403,13 +383,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             }
         }
         return super.dispatchKeyEvent(event)
-    }
-
-    @SuppressLint("StringFormatMatches")
-    internal fun mangaTitle(id: Int) = when (id) {
-        R.id.menu_pre_manga_number -> getString(R.string.pre_download_m, controls.prefetch)
-        R.id.menu_manga_auto_page_speed -> getString(R.string.manga_auto_page_speed, controls.speed)
-        else -> null
     }
 
     private fun upLayoutInDisplayCutoutMode() {
@@ -458,7 +431,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         window.decorView.postInvalidate()
     }
 
-    override fun skipToPage(index: Int) {
+    fun skipToPage(index: Int) {
         val item = mangaStatus.seek(ReadManga.durChapterIndex, index) ?: return
         pageChanged(item)
     }

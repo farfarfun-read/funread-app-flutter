@@ -88,13 +88,13 @@ class MangaStatus : ReaderPane("mangaStatus") {
         super.configureFlutterEngine(flutterEngine)
         menuChannel = requireContext().readerChannel(
             flutterEngine, lifecycleScope, "readerMenu",
-            mapOf("previous" to R.string.previous_chapter, "next" to R.string.next_chapter),
+            MangaMenu.labels + mapOf("previous" to R.string.previous_chapter, "next" to R.string.next_chapter),
             { menu.state() + menu.appearance() }
         ) { call ->
             when (call.method) {
                 "opened" -> capturePickerBack(null)
                 "closed" -> releasePickerBack()
-                else -> menu.onReadAction(call.method, call.arguments as? Int)
+                else -> menu.onReadAction(call.method, call.arguments)
             }
         }
     }
