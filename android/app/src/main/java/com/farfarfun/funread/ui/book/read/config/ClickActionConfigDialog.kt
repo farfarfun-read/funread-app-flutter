@@ -11,7 +11,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
-import com.farfarfun.funread.utils.getCompatColor
 
 /**
  * 点击区域设置
@@ -32,7 +31,7 @@ class ClickActionConfigDialog : BaseDialogFragment() {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         (activity as ReadBookActivity).bottomDialog++
-        view.setBackgroundColor(getCompatColor(R.color.translucent))
+        view.setBackgroundColor(requireContext().getColor(R.color.translucent))
         if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
             childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Grid()).commitNow()
         }
@@ -46,7 +45,7 @@ class ClickActionConfigDialog : BaseDialogFragment() {
             "close" to R.string.close, "select" to R.string.select_action)
 
         override fun settings() = mapOf(
-            "card" to getCompatColor(R.color.translucent),
+            "card" to requireContext().getColor(R.color.translucent),
             "cells" to AppConfig.clickActions,
             "actions" to listOf(
                 R.string.non_action, R.string.menu, R.string.next_page,

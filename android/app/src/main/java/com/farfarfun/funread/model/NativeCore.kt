@@ -8,6 +8,9 @@ internal interface LayoutHost {
     fun page(text: String, images: Array<String>, data: IntArray)
 }
 
+@androidx.annotation.Keep
+internal class RuleTemplate(val mode: Int, val text: String, val params: IntArray, val puts: IntArray)
+
 internal object NativeCore {
     init {
         System.loadLibrary("funread_core")
@@ -30,6 +33,7 @@ internal object NativeCore {
     external fun officialReleaseOrder(variants: Array<String>, times: LongArray): IntArray?
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
     external fun styleAssets(json: CharArray, root: String, folder: String): ByteArray?
+    external fun themeOrder(saved: Int, names: Array<String>): IntArray?
     external fun themePalette(colors: IntArray, night: Boolean, ink: Boolean, fallback: Int): IntArray?
     external fun themeBackgroundAllowed(argb: Int, night: Boolean): Boolean
     external fun colorLight(argb: Int): Boolean
@@ -147,13 +151,11 @@ internal object NativeCore {
     external fun urlOptions(input: CharArray, unicode: Boolean): IntArray?
     external fun cookieRanges(input: CharArray): IntArray?
 
-    external fun rulePrefix(input: CharArray, json: Boolean): Int
+    external fun prepareRule(input: CharArray, mode: Int, json: Boolean, unicodeDigits: Boolean): RuleTemplate?
     external fun innerRules(rule: CharArray, json: Boolean, resolve: (CharArray) -> CharArray): CharArray?
-    external fun putRanges(input: CharArray): IntArray?
     external fun replacementFields(input: CharArray): IntArray?
     external fun renderRule(input: CharArray, params: IntArray, captures: Boolean,
         resolve: java.util.function.IntFunction<CharArray>): CharArray?
-    external fun ruleParams(input: CharArray, unicodeDigits: Boolean): IntArray?
     external fun pageUrl(input: CharArray, page: Int, extraBreaks: Boolean): CharArray?
     external fun selectorSpecs(rule: CharArray): IntArray?
     external fun selectorText(values: Array<CharArray>): CharArray?

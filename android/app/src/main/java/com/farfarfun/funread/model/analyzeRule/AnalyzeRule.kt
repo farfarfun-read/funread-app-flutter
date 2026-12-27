@@ -15,6 +15,8 @@ import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.JsExtensions
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.help.source.getShareScope
+import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.model.webBook.uniqueByUrl
@@ -264,26 +266,6 @@ class AnalyzeRule(
     }
 
     /**
-     * 分离put规则
-     */
-    private fun splitPutRule(ruleStr: String, putMap: HashMap<String, String>): String {
-        var vRuleStr = ruleStr
-        if ('@' !in ruleStr) return ruleStr
-        fun applyPut(start: Int, end: Int) {
-            vRuleStr = vRuleStr.replace(ruleStr.substring(start, end), "")
-            val putJsonStr = ruleStr.substring(start + 5, end)
-            decodeRuleMap(putJsonStr) {
-                if (!loggedNonStandardJSON) {
-                    Debug.log("≡@put 规则 JSON 格式不规范，请改为规范格式")
-                    loggedNonStandardJSON = true
-                }
-            }?.let { putMap.putAll(it) }
-        }
-        forEachPut(ruleStr, ::applyPut)
-        return vRuleStr
-    }
-
-    /**
      * 正则替换
      */
     private fun replaceRegex(result: String, rule: SourceRule): String {
@@ -359,39 +341,32 @@ class AnalyzeRule(
      */
     inner class SourceRule internal constructor(
         ruleStr: String,
-        internal var mode: Mode = Mode.Default
+        initialMode: Mode = Mode.Default
     ) {
-        internal var rule: String
+        private val prepared = checkNotNull(
+            NativeCore.prepareRule(ruleStr.toCharArray(), initialMode.ordinal, isJSON, AppPattern.unicodeDigits)
+        )
+        internal val mode = Mode.entries[prepared.mode]
+        internal var rule = prepared.text
         internal var replaceRegex = ""
         internal var replacement = ""
         internal var replaceFirst = false
         internal val putMap = HashMap<String, String>()
-        private val params: IntArray
-        private val template: String
 
         init {
-            val prefix = if (mode == Mode.Js || mode == Mode.Regex) 0 else rulePrefix(ruleStr, isJSON)
-            mode = when (prefix) {
-                1, 2 -> Mode.Default
-                3, 6 -> Mode.XPath
-                4, 5 -> Mode.Json
-                else -> mode
+            val puts = prepared.puts
+            for (i in puts.indices step 2) {
+                decodeRuleMap(ruleStr.substring(puts[i] + 5, puts[i + 1])) {
+                    if (!loggedNonStandardJSON) {
+                        Debug.log("≡@put 规则 JSON 格式不规范，请改为规范格式")
+                        loggedNonStandardJSON = true
+                    }
+                }?.let(putMap::putAll)
             }
-            rule = when (prefix) {
-                2 -> ruleStr.substring(2)
-                3 -> ruleStr.substring(7)
-                4 -> ruleStr.substring(6)
-                else -> ruleStr
-            }
-            //分离put
-            rule = splitPutRule(rule, putMap)
-            template = rule
-            params = parseRuleParams(template)
-            if (params[0] == 1 && mode != Mode.Js) mode = Mode.Regex
         }
 
         fun makeUpRule(result: Any?) {
-            rule = template.renderRule(params, result) { kind, text ->
+            rule = prepared.text.renderRule(prepared.params, result) { kind, text ->
                 when (kind) {
                     -3 -> getString(getOrCreateSingleSourceRule(text))
                     -2 -> get(text)
@@ -407,7 +382,7 @@ class AnalyzeRule(
             if ("##" in rule) splitReplacement() else rule = rule.trim()
         }
 
-        fun getParamSize() = params.size / 3
+        fun getParamSize() = prepared.params.size / 3
     }
 
     enum class Mode {

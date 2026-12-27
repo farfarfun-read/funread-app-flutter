@@ -14,7 +14,7 @@ import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.help.DefaultData
-import com.farfarfun.funread.lib.theme.ThemeStore
+import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.BitmapUtils
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -24,7 +24,6 @@ import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefString
@@ -51,9 +50,20 @@ object ThemeConfig {
         else -> Theme.Light
     }
 
-    fun isDarkTheme(): Boolean {
-        return getTheme() == Theme.Dark
+    internal class Palette(colors: IntArray) {
+        val primary = colors[0]
+        val accent = colors[1]
+        val background = colors[2]
+        val bottom = colors[3]
+        private val darkPrimary = ColorUtils.darkenColor(primary)
+        private val darkBottom = ColorUtils.darkenColor(bottom)
+        fun statusBar(transparent: Boolean) = if (transparent) primary else darkPrimary
+        val navigationBar get() = if (AppConfig.immNavigationBar) bottom else darkBottom
     }
+
+    @Volatile
+    internal lateinit var palette: Palette
+        private set
 
     fun applyDayNight(context: Context) {
         applyTheme(context)
@@ -108,12 +118,10 @@ object ThemeConfig {
 
     @Synchronized
     internal fun importConfigs(configs: List<Config>) {
-        val next = ArrayList(configList)
-        for (config in configs) {
-            require(validateConfig(config)) { "主题颜色格式不对" }
-            val index = next.indexOfFirst { it.themeName == config.themeName }
-            if (index < 0) next.add(config) else next[index] = config
-        }
+        require(configs.all(::validateConfig)) { "主题颜色格式不对" }
+        val rows = configList + configs
+        val order = checkNotNull(NativeCore.themeOrder(configList.size, Array(rows.size) { rows[it].themeName }))
+        val next = order.map(rows::get)
         persist(next)
         configList.clear()
         configList.addAll(next)
@@ -143,7 +151,7 @@ object ThemeConfig {
             R.color.funread_primary, R.color.funread_accent,
             R.color.funread_bg_day, R.color.funread_bottom_bg_day
         )
-        return IntArray(resources.size) { getCompatColor(resources[it]) }
+        return IntArray(resources.size) { getColor(resources[it]) }
     }
 
     private fun Context.saved(night: Boolean, defaults: IntArray): IntArray {
@@ -174,14 +182,9 @@ object ThemeConfig {
         val ink = AppConfig.isEInkMode
         val defaults = defaults(night)
         val colors = if (ink) defaults else saved(night, defaults)
-        val palette = checkNotNull(NativeCore.themePalette(colors, night, ink, defaults[2]))
-        if (palette[4] != 0) putPrefInt(keys(night)[2], defaults[2])
-        ThemeStore.editTheme(this)
-            .primaryColor(palette[0])
-            .accentColor(palette[1])
-            .backgroundColor(palette[2])
-            .bottomBackground(palette[3])
-            .apply()
+        val result = checkNotNull(NativeCore.themePalette(colors, night, ink, defaults[2]))
+        if (result[4] != 0) putPrefInt(keys(night)[2], defaults[2])
+        palette = Palette(result)
     }
 
     fun clearBg() {

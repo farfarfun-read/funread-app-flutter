@@ -5,7 +5,6 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefString
@@ -17,7 +16,7 @@ private class PreferenceCase(val key: String, val default: Any?, val value: Any,
 internal const val syntheticPassword = "fixture-雪-😀"
 
 private fun colorCase(key: String, stored: String, defaultColor: Int, sample: Int): PreferenceCase {
-    val color = fixtureApp.getCompatColor(defaultColor)
+    val color = fixtureApp.getColor(defaultColor)
     return PreferenceCase(key, color, sample) { fixtureApp.getPrefInt(stored, color) }
 }
 

@@ -23,7 +23,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.lib.theme.ThemeStore
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.api.matchesPageKey
 import com.farfarfun.funread.model.ReadBook
@@ -182,7 +182,7 @@ abstract class BaseReadBookActivity :
                 ) {
                     ReadBookConfig.bgMeanColor
                 } else {
-                    ThemeStore.statusBarColor(this, AppConfig.isTransparentStatusBar)
+                    ThemeConfig.palette.statusBar(AppConfig.isTransparentStatusBar)
                 }
             setLightStatusBar(ColorUtils.isColorLight(statusBarColor))
         }

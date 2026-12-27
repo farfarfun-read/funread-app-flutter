@@ -4,6 +4,7 @@ import com.farfarfun.funread.model.analyzeRule.expandRule
 import com.farfarfun.funread.model.analyzeRule.RequestOptions
 import com.farfarfun.funread.model.analyzeRule.requestOptions
 import com.farfarfun.funread.model.analyzeRule.splitRule
+import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.Mode
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.branches
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSonPath
@@ -13,8 +14,6 @@ import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup
 import com.farfarfun.funread.model.analyzeRule.selectElements
 import org.jsoup.Jsoup
 import com.farfarfun.funread.model.analyzeRule.renderRule
-import com.farfarfun.funread.model.analyzeRule.parseRuleParams
-import com.farfarfun.funread.model.analyzeRule.rulePrefix
 import com.farfarfun.funread.model.analyzeRule.resolvePage
 import com.farfarfun.funread.model.debugTarget
 import com.farfarfun.funread.help.source.decodeRuleMap
@@ -46,6 +45,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuleParityTest {
+    private fun prepare(input: String, json: Boolean = false, unicode: Boolean = false, mode: Mode = Mode.Default) =
+        checkNotNull(NativeCore.prepareRule(input.toCharArray(), mode.ordinal, json, unicode))
+
     @Test
     fun cancelledWaitersCannotReleaseAnotherRequest() = runBlocking {
         val key = "https://cancel.invalid/"
@@ -269,7 +271,12 @@ class RuleParityTest {
                     add(matcher.end())
                 }
             }
-            assertEquals(input, expected, NativeCore.putRanges(input.toCharArray())?.toList())
+            val compiled = prepare(input)
+            assertEquals(input, expected, compiled.puts.toList())
+            val stripped = expected.chunked(2).fold(input) { text, (from, to) ->
+                text.replace(input.substring(from, to), "")
+            }
+            assertEquals(input, stripped, compiled.text)
             val parts = input.split("##")
             val fields = checkNotNull(NativeCore.replacementFields(input.toCharArray()))
             assertEquals(input, parts.size > 3, fields.size == 7)
@@ -515,7 +522,7 @@ class RuleParityTest {
                 start = matcher.end()
             }
             literal(input.length)
-            assertEquals(input, expected, NativeCore.ruleParams(input.toCharArray(), false)?.toList())
+            assertEquals(input, expected, prepare(input).params.toList())
         }
     }
 
@@ -523,7 +530,7 @@ class RuleParityTest {
     fun ruleSubstitutionsEvaluateRightToLeftAndPreserveUnboundCaptures() {
         val input = "\$0:\$1:\$2:\$99:@get:{key}{{@CSS:a}}{{$.b}}{{$[1]}}{{//x}}{{1}}"
         val calls = mutableListOf<Pair<Int, String>>()
-        fun render(result: Any?) = input.renderRule(parseRuleParams(input), result) { kind, text ->
+        fun render(result: Any?) = input.renderRule(prepare(input).params, result) { kind, text ->
             calls.add(kind to text)
             calls.size.toString()
         }
@@ -536,7 +543,7 @@ class RuleParityTest {
     @Test
     fun sourceCapturesUseDeviceDigitsOnlyInLiteralSegments() {
         fun parse(input: String, unicode: Boolean = true) =
-            checkNotNull(NativeCore.ruleParams(input.toCharArray(), unicode)).toList()
+            prepare(input, unicode = unicode).params.toList()
         assertEquals(listOf(1, 12, 0, 3, 0, 3, 4), parse("\$１٢3"))
         assertEquals(listOf(0, 0, 0, 4), parse("\$１٢3", false))
         assertEquals(listOf(1, 0, 0, 4, -1, 6, 9, 3, 11, 13), parse("##\$１{{\$𝟙}}\$٣"))
@@ -590,7 +597,11 @@ class RuleParityTest {
                     input.startsWith("/") -> 6
                     else -> 0
                 }
-                assertEquals(input, prefix, rulePrefix(input, json))
+                val compiled = prepare(input, json)
+                val skip = when (prefix) { 2 -> 2; 3 -> 7; 4 -> 6; else -> 0 }
+                val mode = when (prefix) { 3, 6 -> Mode.XPath; 4, 5 -> Mode.Json; else -> Mode.Default }
+                assertEquals(input, input.drop(skip), compiled.text)
+                assertEquals(input, mode.ordinal, compiled.mode)
             }
         }
     }

@@ -12,7 +12,6 @@ import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.windowSize
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
@@ -52,8 +51,8 @@ class PaddingConfigDialog : BaseDialogFragment() {
         override fun settings() = mapOf(
             "values" to ReaderSliders.paddingValues(), "limits" to ReaderSliders.padding,
             "header" to ReadBookConfig.config.showHeaderLine, "footer" to ReadBookConfig.config.showFooterLine,
-            "menu" to requireContext().getCompatColor(R.color.background_menu),
-            "stroke" to requireContext().getCompatColor(R.color.transparent30),
+            "menu" to requireContext().getColor(R.color.background_menu),
+            "stroke" to requireContext().getColor(R.color.transparent30),
             "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
             "plus" to requireContext().drawableBytes(R.drawable.ic_add)
         )

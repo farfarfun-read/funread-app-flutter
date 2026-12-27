@@ -16,7 +16,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.theme.ThemeStore
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.setBackgroundKeepPadding
 import kotlinx.coroutines.CoroutineScope
@@ -71,7 +71,7 @@ abstract class BaseDialogFragment(
         if (adaptationSoftKeyboard) {
             view.setOnClickListener { dismiss() }
         } else if (!AppConfig.isEInkMode) {
-            view.setBackgroundColor(ThemeStore.backgroundColor())
+            view.setBackgroundColor(ThemeConfig.palette.background)
         }
         onFragmentCreated(view, savedInstanceState)
         observeLiveBus()

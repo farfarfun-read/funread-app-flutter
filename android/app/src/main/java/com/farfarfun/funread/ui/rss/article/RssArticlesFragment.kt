@@ -11,7 +11,6 @@ import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.startActivity
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
@@ -35,7 +34,7 @@ class RssArticlesFragment() : ReaderTab() {
 
     override fun settings() = buildMap<String, Any> {
         put("style", host.rssSource?.articleStyle ?: 0)
-        put("read", requireContext().getCompatColor(R.color.tv_text_summary))
+        put("read", requireContext().getColor(R.color.tv_text_summary))
         if (host.isGridLayout) put("placeholder", requireContext().drawableBytes(R.drawable.image_rss_article))
         put("failed", getString(R.string.error_load_msg, "点击查看详情"))
     }

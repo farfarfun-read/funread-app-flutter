@@ -2,15 +2,10 @@ package com.farfarfun.funread.base
 
 import android.content.Context
 import android.os.Bundle
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.theme.ThemeStore
-import com.farfarfun.funread.utils.ColorUtils
-import com.farfarfun.funread.lib.theme.accentColor
-import com.farfarfun.funread.lib.theme.backgroundColor
-import com.farfarfun.funread.lib.theme.primaryColor
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.theme.elevation
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -68,22 +63,21 @@ internal fun Context.readerChannel(
             scope.launch {
                 try {
                     val data = if (call.method == "config") {
+                        val palette = ThemeConfig.palette
                         val strings = mapOf(
                             "delete" to R.string.delete, "retry" to R.string.retry,
                             "ok" to R.string.ok, "cancel" to R.string.cancel
                         ) + labels
                         mapOf(
-                            "background" to backgroundColor, "primary" to primaryColor,
+                            "background" to palette.background, "primary" to palette.primary,
                             // The toolbar context can be dark while the content uses day resources.
-                            "text" to ContextCompat.getColor(this@readerChannel, R.color.primaryText),
-                            "divider" to ContextCompat.getColor(this@readerChannel, R.color.bg_divider_line),
-                            "secondary" to ContextCompat.getColor(this@readerChannel, R.color.secondaryText),
+                            "text" to this@readerChannel.getColor(R.color.primaryText),
+                            "divider" to this@readerChannel.getColor(R.color.bg_divider_line),
+                            "secondary" to this@readerChannel.getColor(R.color.secondaryText),
                             "elevation" to (elevation / resources.displayMetrics.density).toDouble(),
                             "groupIcon" to if ("group" in labels) drawableBytes(R.drawable.ic_groups) else null,
-                            "navigation" to ThemeStore.navigationBarColor(this@readerChannel).let {
-                                if (AppConfig.immNavigationBar) it else ColorUtils.darkenColor(it)
-                            },
-                            "accent" to accentColor,
+                            "navigation" to palette.navigationBar,
+                            "accent" to palette.accent,
                             "labels" to strings.mapValues { getString(it.value) }
                         ) + settings()
                     } else handle(call)

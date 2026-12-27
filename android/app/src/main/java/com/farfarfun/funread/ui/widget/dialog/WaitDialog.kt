@@ -7,7 +7,6 @@ import kotlin.math.ceil
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderWindow
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.plugin.common.MethodCall
 
 class WaitDialog(context: Context) : ReaderWindow(context, "wait") {
@@ -39,7 +38,7 @@ class WaitDialog(context: Context) : ReaderWindow(context, "wait") {
 
     override fun settings() = mapOf(
         "message" to message,
-        "background" to context.getCompatColor(R.color.background)
+        "background" to context.getColor(R.color.background)
     )
 
     override fun handle(call: MethodCall) {

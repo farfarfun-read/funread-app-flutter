@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.cache
 
-import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.base.ReaderListDialog
@@ -54,8 +53,8 @@ class ExportSectionDialog : ReaderListDialog(fullWidth = true, height = 444) {
 
         override fun settings() = mapOf(
             "filename" to AppConfig.episodeExportFileName,
-            "checkFill" to ContextCompat.getColor(requireContext(), R.color.background_menu),
-            "checkBorder" to ContextCompat.getColor(requireContext(), R.color.transparent30)
+            "checkFill" to requireContext().getColor(R.color.background_menu),
+            "checkBorder" to requireContext().getColor(R.color.transparent30)
         )
 
         override suspend fun handle(call: MethodCall): Any? {

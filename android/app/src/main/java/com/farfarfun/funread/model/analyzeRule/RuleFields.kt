@@ -1,16 +1,7 @@
 package com.farfarfun.funread.model.analyzeRule
 
 import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.SourceRule
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
-
-internal inline fun forEachPut(rule: String, apply: (Int, Int) -> Unit) {
-    val ranges = checkNotNull(NativeCore.putRanges(rule.toCharArray()))
-    for (i in ranges.indices step 2) apply(ranges[i], ranges[i + 1])
-}
-
-internal fun parseRuleParams(rule: String) =
-    checkNotNull(NativeCore.ruleParams(rule.toCharArray(), AppPattern.unicodeDigits))
 
 internal fun String.renderRule(params: IntArray, result: Any?, eval: (Int, String) -> String): String {
     if (params.size == 1 || (params.size == 4 && params[1] == 0)) return this

@@ -3,7 +3,6 @@ package com.farfarfun.funread.ui.config
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.showDialogFragment
 import io.flutter.plugin.common.MethodCall
 
@@ -31,7 +30,7 @@ class MaintenanceDialog : ReaderListDialog(height = 164) {
 
         override fun settings() = mapOf(
             "message" to getString(host.action.message),
-            "background" to requireContext().getCompatColor(R.color.background_card)
+            "background" to requireContext().getColor(R.color.background_card)
         )
 
         override suspend fun handle(call: MethodCall): Any? {

@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.book.info
 
 import android.content.res.Configuration
 import android.os.Bundle
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
@@ -118,7 +117,7 @@ class BookInfoActivity : BookInfoHost() {
             "ink" to AppConfig.isEInkMode,
             "backgroundLabel" to getString(R.string.bg_image),
             "landscape" to (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE),
-            "summary" to ContextCompat.getColor(host, R.color.tv_text_summary),
+            "summary" to host.getColor(R.color.tv_text_summary),
             "bottom" to host.bottomBackground,
             "icons" to mapOf(
                 "edit" to R.drawable.ic_edit, "share" to R.drawable.ic_share,

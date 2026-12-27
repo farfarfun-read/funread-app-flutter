@@ -4,7 +4,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.entities.rule.RowUi
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
@@ -32,9 +31,9 @@ class LoginFields : ReaderPane("sourceLogin") {
         return mapOf(
             "title" to getString(R.string.login_source, host.source?.getTag()),
             "check" to context.drawableBytes(R.drawable.ic_check),
-            "background" to context.getCompatColor(R.color.background_card),
-            "button" to context.getCompatColor(R.color.btn_bg_press),
-            "pressed" to context.getCompatColor(R.color.btn_bg_press_2),
+            "background" to context.getColor(R.color.background_card),
+            "button" to context.getColor(R.color.btn_bg_press),
+            "pressed" to context.getColor(R.color.btn_bg_press_2),
             "rows" to host.rows.mapIndexed { index, row ->
             val style = row.style()
             val input = row.type == RowUi.Type.text || row.type == RowUi.Type.password

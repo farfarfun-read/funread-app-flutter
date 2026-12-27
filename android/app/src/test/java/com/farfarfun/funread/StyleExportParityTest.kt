@@ -14,6 +14,20 @@ class StyleExportParityTest {
     val temp = TemporaryFolder()
 
     @Test
+    fun themeNamesMergeInPlaceAndKeepTheLastImportedValue() {
+        val names = arrayOf("雪", "雪", "abc", "a\u0000b", "😀", "abc", "abc", "\uD800", "😀", "雪", "\uD801")
+        for (saved in 0..names.size) {
+            val expected = (0 until saved).toMutableList()
+            for (index in saved until names.size) {
+                val slot = expected.indexOfFirst { names[it] == names[index] }
+                if (slot < 0) expected.add(index) else expected[slot] = index
+            }
+            assertEquals(expected, NativeCore.themeOrder(saved, names)?.toList())
+        }
+        assertNull(NativeCore.themeOrder(names.size + 1, names))
+    }
+
+    @Test
     fun importedFilesUseDevicePathsWithoutMovingBundledImagesOrColors() {
         val root = temp.newFolder("阅读😀")
         val source = temp.newFolder("archive")

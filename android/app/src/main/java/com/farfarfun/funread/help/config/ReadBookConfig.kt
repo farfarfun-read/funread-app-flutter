@@ -24,7 +24,6 @@ import com.farfarfun.funread.utils.externalCache
 import com.farfarfun.funread.utils.externalFiles
 import com.farfarfun.funread.utils.fromJsonArray
 import com.farfarfun.funread.utils.fromJsonObject
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.getMeanColor
 import com.farfarfun.funread.utils.getPrefBoolean
@@ -443,7 +442,7 @@ object ReadBookConfig {
 
         fun curBgDrawable(width: Int, height: Int): Drawable {
             if (width == 0 || height == 0) {
-                return ColorDrawable(appCtx.getCompatColor(R.color.background))
+                return ColorDrawable(appCtx.getColor(R.color.background))
             }
             var bgDrawable: Drawable? = null
             val resources = appCtx.resources
@@ -470,7 +469,7 @@ object ReadBookConfig {
             } catch (e: Exception) {
                 e.printOnDebug()
             }
-            return bgDrawable ?: ColorDrawable(appCtx.getCompatColor(R.color.background))
+            return bgDrawable ?: ColorDrawable(appCtx.getColor(R.color.background))
         }
 
         internal fun pictures() = buildList<File> {

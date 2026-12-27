@@ -7,7 +7,6 @@ import com.farfarfun.funread.base.ReaderWindow
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.hideSoftInput
 import com.farfarfun.funread.utils.setLayout
@@ -27,7 +26,7 @@ class PageKeyDialog(context: Context) : ReaderWindow(context, "pageKeys") {
     }
 
     override fun settings() = mapOf(
-        "button" to context.getCompatColor(R.color.btn_bg_press),
+        "button" to context.getColor(R.color.btn_bg_press),
         "titleColor" to android.widget.TextView(context).currentTextColor,
         "prev" to context.getPrefString(PreferKey.prevKeys).orEmpty(),
         "next" to context.getPrefString(PreferKey.nextKeys).orEmpty()

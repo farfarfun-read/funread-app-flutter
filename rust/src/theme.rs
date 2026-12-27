@@ -6,6 +6,23 @@ use jni::sys::{jboolean, jbyteArray, jint, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_themeOrder(
+    mut env: JNIEnv,
+    _object: JObject,
+    saved: jint,
+    names: jni::objects::JObjectArray,
+) -> jni::sys::jintArray {
+    let result = (|| {
+        let count = env.get_array_length(&names).ok()?;
+        let order = crate::api::theme::theme_order(saved, count, |i| {
+            crate::search::key_at(&mut env, &names, i)
+        })?;
+        crate::output_ints(&env, &order)
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportStyle(
     env: JNIEnv,
     _object: JObject,

@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.file
 
 import androidx.activity.viewModels
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
@@ -13,7 +12,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 internal fun android.content.Context.fileColors() = mapOf(
-    "card" to ContextCompat.getColor(this, R.color.background_card),
+    "card" to this.getColor(R.color.background_card),
 )
 
 class FileManageActivity : ReaderFlutterActivity("fileManager") {

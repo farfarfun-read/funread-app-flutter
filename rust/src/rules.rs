@@ -208,16 +208,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageUrl(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rulePrefix(
-    env: JNIEnv,
-    _object: JObject,
-    input: JCharArray,
-    json: jboolean,
-) -> jint {
-    crate::content::read(&env, &input).map_or(-1, |units| rule_prefix(&units, json != 0))
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_debugTarget(
     env: JNIEnv,
     _object: JObject,
@@ -278,15 +268,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_innerRules(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_putRanges(
-    env: JNIEnv,
-    _object: JObject,
-    input: JCharArray,
-) -> jintArray {
-    ranges(env, input, put_ranges)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replacementFields(
     env: JNIEnv,
     _object: JObject,
@@ -296,15 +277,17 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replacementFi
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prepareRule(
     mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    mode: jint,
+    json: jboolean,
     unicode_digits: jboolean,
-) -> jintArray {
+) -> jni::sys::jobject {
     let result = (|| {
         let units = crate::content::read(&env, &input)?;
-        let offsets = rule_params(&units, |c| {
+        let rule = prepare_rule(&units, mode, json != 0, |c| {
             if unicode_digits == 0 {
                 return Some(-1);
             }
@@ -316,9 +299,25 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
             }
             Some(digit)
         })?;
-        let result = env.new_int_array(offsets.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&result, 0, &offsets).ok()?;
-        Some(result.into_raw())
+        let text = java_text(&mut env, &rule.text)?;
+        let params = env.new_int_array(rule.params.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&params, 0, &rule.params).ok()?;
+        let puts = env.new_int_array(rule.puts.len().try_into().ok()?).ok()?;
+        env.set_int_array_region(&puts, 0, &rule.puts).ok()?;
+        Some(
+            env.new_object(
+                "com/farfarfun/funread/model/RuleTemplate",
+                "(ILjava/lang/String;[I[I)V",
+                &[
+                    JValue::Int(rule.mode),
+                    JValue::Object(&text),
+                    JValue::Object(&params),
+                    JValue::Object(&puts),
+                ],
+            )
+            .ok()?
+            .into_raw(),
+        )
     })();
     result.unwrap_or(ptr::null_mut())
 }

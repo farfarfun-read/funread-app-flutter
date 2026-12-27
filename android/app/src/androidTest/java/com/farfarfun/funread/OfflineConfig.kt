@@ -75,6 +75,16 @@ internal fun themesFixture(capture: (String) -> Unit) {
         assertEquals(androidx.core.graphics.ColorUtils.calculateLuminance(color) >= 0.5,
             com.farfarfun.funread.utils.ColorUtils.isColorLight(color))
     }
+    if (args.getString("fixture") == "clean" || args.getString("phase") == "upgrade") {
+        val colors = intArrayOf(0xff2368bc.toInt(), -1, -2, -3)
+        val palette = ThemeConfig.Palette(colors)
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(colors[0], hsv)
+        hsv[2] *= 0.9f
+        assertEquals(android.graphics.Color.HSVToColor(hsv), palette.statusBar(false))
+        assertEquals(colors[0], palette.statusBar(true))
+        assertEquals(colors.drop(1), listOf(palette.accent, palette.background, palette.bottom))
+    }
     val file = java.io.File(ThemeConfig.configFilePath)
     val bytes = if (file.exists()) file.readBytes() else null
     val previous = ThemeConfig.configList.toList()

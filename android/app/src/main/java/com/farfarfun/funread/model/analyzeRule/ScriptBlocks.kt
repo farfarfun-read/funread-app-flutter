@@ -27,7 +27,4 @@ internal inline fun String.evaluateUrl(evaluate: (String, String) -> String): St
     return result
 }
 
-internal fun rulePrefix(rule: String, json: Boolean) =
-    NativeCore.rulePrefix(rule.take(7).toCharArray(), json).also { check(it >= 0) }
-
 internal fun inlineVariable(length: Int) = NativeCore.inlineVariable(length)

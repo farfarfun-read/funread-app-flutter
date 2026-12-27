@@ -14,7 +14,6 @@ import android.util.AttributeSet
 import android.graphics.Rect
 import android.view.MotionEvent
 import androidx.activity.OnBackPressedCallback
-import androidx.core.content.ContextCompat
 import android.widget.FrameLayout
 import androidx.core.view.isVisible
 import com.farfarfun.funread.R
@@ -101,8 +100,8 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
         popup = mapOf(
             "revision" to revision, "items" to items, "x" to x, "y" to y, "above" to above,
             "expanded" to expanded, "image" to (hold == null),
-            "card" to ContextCompat.getColor(context, R.color.background_card),
-            "color" to ContextCompat.getColor(context, R.color.primaryText)
+            "card" to context.getColor(R.color.background_card),
+            "color" to context.getColor(R.color.primaryText)
         )
         onChoice = select
         onHold = hold

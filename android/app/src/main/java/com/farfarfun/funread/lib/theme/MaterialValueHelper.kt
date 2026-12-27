@@ -1,14 +1,12 @@
-@file:Suppress("unused")
-
 package com.farfarfun.funread.lib.theme
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import androidx.annotation.ColorInt
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.farfarfun.funread.R
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.dpToPx
 
@@ -16,103 +14,38 @@ import com.farfarfun.funread.utils.dpToPx
  * @author Karim Abou Zeid (kabouzeid)
  */
 @ColorInt
-fun Context.getPrimaryTextColor(dark: Boolean): Int {
-    return if (dark) {
-        ContextCompat.getColor(this, R.color.md_light_primary_text)
-    } else {
-        ContextCompat.getColor(this, R.color.md_dark_primary_text)
-    }
-}
+fun Context.getPrimaryTextColor(dark: Boolean) =
+    getColor(if (dark) R.color.md_light_primary_text else R.color.md_dark_primary_text)
 
 @ColorInt
-fun Context.getSecondaryTextColor(dark: Boolean): Int {
-    return if (dark) {
-        ContextCompat.getColor(this, R.color.md_light_secondary)
-    } else {
-        ContextCompat.getColor(this, R.color.md_dark_secondary)
-    }
-}
+fun Context.getSecondaryTextColor(dark: Boolean) =
+    getColor(if (dark) R.color.md_light_secondary else R.color.md_dark_secondary)
 
 @ColorInt
-fun Context.getPrimaryDisabledTextColor(dark: Boolean): Int {
-    return if (dark) {
-        ContextCompat.getColor(this, R.color.md_light_disabled)
-    } else {
-        ContextCompat.getColor(this, R.color.md_dark_disabled)
-    }
-}
+fun Context.getPrimaryDisabledTextColor(dark: Boolean) =
+    getColor(if (dark) R.color.md_light_disabled else R.color.md_dark_disabled)
 
-val Context.primaryColor: Int
-    get() = ThemeStore.primaryColor(this)
-
-val Context.primaryColorDark: Int
-    get() = ThemeStore.primaryColorDark(this)
-
-val Context.accentColor: Int
-    get() = ThemeStore.accentColor(this)
-
-val Context.backgroundColor: Int
-    get() = ThemeStore.backgroundColor(this)
-
-val Context.bottomBackground: Int
-    get() = ThemeStore.bottomBackground(this)
-
-val Context.primaryTextColor: Int
-    get() = getPrimaryTextColor(isDarkTheme)
-
-val Context.secondaryTextColor: Int
-    get() = getSecondaryTextColor(isDarkTheme)
-
-val Context.primaryDisabledTextColor: Int
-    get() = getPrimaryDisabledTextColor(isDarkTheme)
-
-val Fragment.primaryColor: Int
-    get() = ThemeStore.primaryColor(requireContext())
-
-val Fragment.primaryColorDark: Int
-    get() = ThemeStore.primaryColorDark(requireContext())
-
-val Fragment.accentColor: Int
-    get() = ThemeStore.accentColor(requireContext())
-
-val Fragment.backgroundColor: Int
-    get() = ThemeStore.backgroundColor(requireContext())
-
-val Fragment.bottomBackground: Int
-    get() = ThemeStore.bottomBackground(requireContext())
-
-val Fragment.primaryTextColor: Int
-    get() = requireContext().getPrimaryTextColor(isDarkTheme)
-
-val Fragment.secondaryTextColor: Int
-    get() = requireContext().getSecondaryTextColor(isDarkTheme)
-
-val Fragment.primaryDisabledTextColor: Int
-    get() = requireContext().getPrimaryDisabledTextColor(isDarkTheme)
-
-val Context.buttonDisabledColor: Int
-    get() = if (isDarkTheme) {
-        ContextCompat.getColor(this, R.color.md_light_disabled)
-    } else {
-        ContextCompat.getColor(this, R.color.md_dark_disabled)
-    }
-
-val Context.isDarkTheme: Boolean
-    get() = ColorUtils.isColorLight(ThemeStore.primaryColor(this))
-
-val Fragment.isDarkTheme: Boolean
-    get() = requireContext().isDarkTheme
+val Context.primaryColor get() = ThemeConfig.palette.primary
+val Context.accentColor get() = ThemeConfig.palette.accent
+val Context.backgroundColor get() = ThemeConfig.palette.background
+val Context.bottomBackground get() = ThemeConfig.palette.bottom
+val Fragment.bottomBackground get() = ThemeConfig.palette.bottom
+val Context.primaryTextColor get() = getPrimaryTextColor(ColorUtils.isColorLight(primaryColor))
+val Fragment.primaryTextColor get() = requireContext().primaryTextColor
+val Context.buttonDisabledColor get() = getPrimaryDisabledTextColor(ColorUtils.isColorLight(primaryColor))
 
 val Context.elevation: Float
     get() {
-        return if (AppConfig.elevation < 0) {
-            ThemeUtils.resolveFloat(
-                this,
-                android.R.attr.elevation,
-                resources.getDimension(R.dimen.toolbar_elevation)
-            )
-        } else {
-            AppConfig.elevation.toFloat().dpToPx()
+        val value = AppConfig.elevation
+        if (value >= 0) return value.toFloat().dpToPx()
+        val fallback = resources.getDimension(R.dimen.toolbar_elevation)
+        val attrs = theme.obtainStyledAttributes(intArrayOf(android.R.attr.elevation))
+        return try {
+            attrs.getFloat(0, fallback)
+        } catch (_: Exception) {
+            fallback
+        } finally {
+            attrs.recycle()
         }
     }
 

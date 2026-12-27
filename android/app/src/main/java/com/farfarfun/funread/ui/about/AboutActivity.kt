@@ -6,7 +6,6 @@ import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.settingsLayout
 import com.farfarfun.funread.constant.AppConst.appInfo
 import com.farfarfun.funread.lib.theme.primaryTextColor
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.share
 import io.flutter.plugin.common.MethodCall
@@ -24,10 +23,10 @@ class AboutActivity : ReaderFlutterActivity("about") {
 
     override fun settings() = mapOf(
         "menuColor" to primaryTextColor,
-        "summary" to getCompatColor(R.color.tv_text_summary),
+        "summary" to getColor(R.color.tv_text_summary),
         "version" to appInfo.versionName.trim(), "checking" to checking,
-        "rows" to settingsLayout("about").map { it.row(this) }, "card" to getCompatColor(R.color.background_card),
-        "pill" to getCompatColor(R.color.transparent10), "icon" to drawableBytes(R.mipmap.ic_launcher),
+        "rows" to settingsLayout("about").map { it.row(this) }, "card" to getColor(R.color.background_card),
+        "pill" to getColor(R.color.transparent10), "icon" to drawableBytes(R.mipmap.ic_launcher),
         "share" to drawableBytes(R.drawable.ic_share), "scoring" to drawableBytes(R.drawable.ic_scoring),
         "update" to drawableBytes(R.drawable.ic_update)
     )

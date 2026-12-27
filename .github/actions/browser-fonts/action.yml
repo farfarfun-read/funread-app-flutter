@@ -1,0 +1,15 @@
+name: Browser fonts
+description: Reuse the same Ubuntu Noto fonts and copyright files for Chrome and the offline bundle
+runs:
+  using: composite
+  steps:
+    - id: image
+      shell: bash
+      run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v5
+      id: fonts
+      with:
+        path: ~/.cache/funread-noto
+        key: noto-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/browser-fonts.sh') }}
+    - shell: bash
+      run: bash .github/scripts/browser-fonts.sh "${{ steps.fonts.outputs.cache-hit }}"

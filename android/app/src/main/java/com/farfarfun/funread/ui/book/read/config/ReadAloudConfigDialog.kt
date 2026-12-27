@@ -20,7 +20,6 @@ import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
@@ -89,7 +88,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             }
             ready = true
             val context = requireContext()
-            return mapOf("items" to rows, "summary" to context.getCompatColor(R.color.tv_text_summary),
+            return mapOf("items" to rows, "summary" to context.getColor(R.color.tv_text_summary),
                 "night" to AppConfig.isNightTheme)
         }
 

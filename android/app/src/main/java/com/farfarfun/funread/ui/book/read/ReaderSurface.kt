@@ -21,7 +21,7 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.lib.theme.ThemeStore
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.TurnPage
 import com.farfarfun.funread.ui.book.read.page.PageView
@@ -287,7 +287,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "wordSpacing" to (Build.VERSION.SDK_INT >= 26 && wordSpacingWorking),
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
-            "color" to ReadBookConfig.textColor, "accent" to ThemeStore.accentColor,
+            "color" to ReadBookConfig.textColor, "accent" to ThemeConfig.palette.accent,
             "antiAlias" to AppConfig.useAntiAlias, "selection" to text.selectionColor, "stroke" to 1.dpToPx(),
             "font" to if (font.isEmpty()) 0 else fontId, "system" to AppConfig.systemTypefaces,
             "halfSpacing" to (Build.VERSION.SDK_INT >= 35)

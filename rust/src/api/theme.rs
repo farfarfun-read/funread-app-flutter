@@ -1,7 +1,7 @@
 use super::maintenance::scoped_path;
 use serde_json::{Map, Value};
 use std::fs::File;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Seek};
 use std::path::Path;
 
 pub(crate) fn background_allowed(argb: u32, night: bool) -> bool {
@@ -40,6 +40,38 @@ fn background_checks_the_day_night_luminance_boundary() {
     assert!(!background_allowed(0xffbbbbbb, false));
     assert!(!background_allowed(0xffbcbcbc, true));
     assert!(background_allowed(0xffbcbcbc, false));
+}
+
+// Imports replace the first matching row and retain the order of newly added names.
+pub(crate) fn theme_order(
+    saved: i32,
+    count: i32,
+    mut name: impl FnMut(i32) -> Option<Vec<u8>>,
+) -> Option<Vec<i32>> {
+    if !(0..=count).contains(&saved) {
+        return None;
+    }
+    let mut positions = std::collections::HashMap::new();
+    let mut order: Vec<i32> = (0..saved).collect();
+    for i in 0..count {
+        if i < saved {
+            positions.entry(name(i)?).or_insert(i as usize);
+        } else {
+            let index = *positions.entry(name(i)?).or_insert_with(|| {
+                order.push(i);
+                order.len() - 1
+            });
+            order[index] = i;
+        }
+    }
+    Some(order)
+}
+
+#[test]
+fn a_bad_name_aborts_the_whole_theme_import() {
+    assert_eq!(theme_order(-1, 2, |_| Some(vec![])), None);
+    assert_eq!(theme_order(2, 1, |_| Some(vec![])), None);
+    assert_eq!(theme_order(1, 3, |i| (i < 2).then_some(vec![])), None);
 }
 
 // v1.3.1 exports the selected style's indent, divider color, page mode and background.
@@ -140,13 +172,73 @@ pub(crate) fn style_assets(json: &str, root: &Path, folder: &Path) -> io::Result
         pending.push((staged, target));
     }
     for (staged, target) in pending {
-        if let Err(error) = staged.persist_noclobber(target)
-            && error.error.kind() != ErrorKind::AlreadyExists
-        {
-            return Err(error.error);
+        if let Err(error) = staged.persist_noclobber(&target) {
+            // Emulated Android storage can reject both RENAME_NOREPLACE and hard links.
+            if error.error.kind() == ErrorKind::Unsupported
+                || (cfg!(target_os = "android") && error.error.raw_os_error() == Some(1))
+            {
+                let mut input = error.file;
+                input.as_file_mut().rewind()?;
+                copy_new_asset(input.as_file_mut(), &target)?;
+            } else if error.error.kind() != ErrorKind::AlreadyExists
+                || !target.symlink_metadata()?.is_file()
+            {
+                return Err(error.error);
+            }
         }
     }
     Ok(serde_json::to_vec(&paths)?)
+}
+
+fn copy_new_asset(input: &mut impl io::Read, target: &Path) -> io::Result<()> {
+    let mut output = match File::create_new(target) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::AlreadyExists && target.symlink_metadata()?.is_file() => {
+            return Ok(());
+        }
+        Err(e) => return Err(e),
+    };
+    io::copy(input, &mut output)
+        .and_then(|_| output.sync_all())
+        .inspect_err(|_| {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let identity = |meta: std::fs::Metadata| (meta.dev(), meta.ino());
+                if let Ok(created) = output.metadata()
+                    && target
+                        .symlink_metadata()
+                        .is_ok_and(|current| identity(current) == identity(created))
+                {
+                    let _ = std::fs::remove_file(target);
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                drop(output);
+                let _ = std::fs::remove_file(target);
+            }
+        })
+}
+
+#[test]
+fn exclusive_asset_copy_keeps_conflicts_and_cleans_failed_writes() -> io::Result<()> {
+    use std::io::Read;
+    let root = tempfile::tempdir()?;
+    let target = root.path().join("字体.ttf");
+    copy_new_asset(&mut b"device".as_slice(), &target)?;
+    copy_new_asset(&mut b"other".as_slice(), &target)?;
+    assert_eq!(std::fs::read(&target)?, b"device");
+    std::fs::remove_file(&target)?;
+    struct Fault;
+    impl Read for Fault {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(ErrorKind::InvalidData.into())
+        }
+    }
+    assert!(copy_new_asset(&mut b"start".as_slice().chain(Fault), &target).is_err());
+    assert!(!target.try_exists()?);
+    Ok(())
 }
 
 #[test]

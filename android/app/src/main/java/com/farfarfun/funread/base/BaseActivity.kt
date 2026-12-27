@@ -19,9 +19,7 @@ import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
-import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.lib.theme.backgroundColor
-import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.applyBackgroundTint
 import com.farfarfun.funread.utils.disableAutoFill
 import com.farfarfun.funread.utils.fullScreen
@@ -106,19 +104,14 @@ abstract class BaseActivity(
             fullScreen()
         }
         val isTransparentStatusBar = AppConfig.isTransparentStatusBar
-        val statusBarColor = ThemeStore.statusBarColor(this, isTransparentStatusBar)
+        val statusBarColor = ThemeConfig.palette.statusBar(isTransparentStatusBar)
         setStatusBarColorAuto(statusBarColor, isTransparentStatusBar)
         if (lightStatusIcons) setLightStatusBar(false)
         upNavigationBarColor()
     }
 
     open fun upNavigationBarColor() {
-        if (AppConfig.immNavigationBar) {
-            setNavigationBarColorAuto(ThemeStore.navigationBarColor(this))
-        } else {
-            val nbColor = ColorUtils.darkenColor(ThemeStore.navigationBarColor(this))
-            setNavigationBarColorAuto(nbColor)
-        }
+        setNavigationBarColorAuto(ThemeConfig.palette.navigationBar)
     }
 
     open fun observeLiveBus() {

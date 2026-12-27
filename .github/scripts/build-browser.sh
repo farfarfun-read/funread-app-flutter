@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true ]]
-bash .github/scripts/browser-fonts.sh
 cd browser
 python3 -m pip install fonttools
 mkdir -p fonts
 npm ci --prefix art --no-fund --no-audit --ignore-scripts
 art=art/node_modules/@element-plus/icons-svg
-python3 - "$art" <<'PY'
+python3 - "$art" "$NOTO_SHARE" <<'PY'
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -49,7 +48,7 @@ assert TTFont("fonts/WebIcons.ttf").getBestCmap() == cmap
 missing = set(map(ord, "⌃⌘⌥⇧"))
 for family in ["NotoSansSymbols", "NotoSansSymbols2"]:
     name = f"{family}-Regular.ttf"
-    path = f"/usr/share/fonts/truetype/noto/{name}"
+    path = f"{sys.argv[2]}/fonts/truetype/noto/{name}"
     missing.difference_update(TTFont(path).getBestCmap())
     copyfile(path, f"fonts/{name}")
 assert not missing, missing
@@ -60,10 +59,10 @@ icons.flavor = None
 icons.save("fonts/ReaderIcons.ttf")
 for family in ["Sans", "Serif"]:
     name = f"Noto{family}CJKsc-Regular"
-    fonts = TTCollection(f"/usr/share/fonts/opentype/noto/Noto{family}CJK-Regular.ttc").fonts
+    fonts = TTCollection(f"{sys.argv[2]}/fonts/opentype/noto/Noto{family}CJK-Regular.ttc").fonts
     next(f for f in fonts if f["name"].getDebugName(6) == name).save(f"fonts/{name}.otf")
 PY
-cp /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
+cp "$NOTO_SHARE"/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
 flutter pub get --enforce-lockfile
 flutter analyze --no-pub
 flutter build web --release --no-pub --no-web-resources-cdn --base-href /flutter/
@@ -95,6 +94,6 @@ for name in ("skwasm", "skwasm_heavy", "wimp", "webparagraph/canvaskit"):
 PY
 node build_help.cjs
 cp "$art/LICENSE" build/web/COPYRIGHT-ElementPlus-Icons.txt
-cp /usr/share/doc/fonts-noto-cjk/copyright build/web/COPYRIGHT-CJK.txt
-cp /usr/share/doc/fonts-noto-color-emoji/copyright build/web/COPYRIGHT-Emoji.txt
-cp /usr/share/doc/fonts-noto-core/copyright build/web/COPYRIGHT-Symbols.txt
+cp "$NOTO_SHARE"/doc/fonts-noto-cjk/copyright build/web/COPYRIGHT-CJK.txt
+cp "$NOTO_SHARE"/doc/fonts-noto-color-emoji/copyright build/web/COPYRIGHT-Emoji.txt
+cp "$NOTO_SHARE"/doc/fonts-noto-core/copyright build/web/COPYRIGHT-Symbols.txt

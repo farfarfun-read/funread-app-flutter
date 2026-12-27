@@ -6,7 +6,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.utils.findFragmentActivity
-import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.plugin.common.MethodCall
 
 class NumberPickerDialog(context: Context) {
@@ -56,7 +55,7 @@ class NumberPickerDialog(context: Context) {
         override fun settings() = mapOf(
             "min" to args.getInt("min"), "max" to args.getInt("max"), "value" to args.getInt("value"),
             "title" to args.getString("title").orEmpty(), "neutral" to args.getString("neutral").orEmpty(),
-            "background" to requireContext().getCompatColor(R.color.background_card)
+            "background" to requireContext().getColor(R.color.background_card)
         )
 
         override suspend fun handle(call: MethodCall): Any? {

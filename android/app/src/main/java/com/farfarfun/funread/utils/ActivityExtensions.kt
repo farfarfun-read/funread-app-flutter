@@ -99,7 +99,7 @@ fun Activity.setStatusBarColorAuto(
     isTransparent: Boolean
 ) {
     val isLightBar = ColorUtils.isColorLight(color)
-    window.statusBarColor = if (isTransparent) Color.TRANSPARENT else getCompatColor(R.color.status_bar_bag)
+    window.statusBarColor = if (isTransparent) Color.TRANSPARENT else getColor(R.color.status_bar_bag)
     setLightStatusBar(isLightBar)
 }
 

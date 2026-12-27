@@ -10,7 +10,6 @@ import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
 import android.widget.FrameLayout
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.PageSelection
@@ -34,7 +33,6 @@ import com.farfarfun.funread.ui.book.read.page.provider.TextPageFactory
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
@@ -71,7 +69,7 @@ class PageView(context: Context) : View(context) {
     val headerHeight get() = tipFrame[0]
 
     var selectAble = AppConfig.textSelectAble
-    internal val selectionColor by lazy { context.getCompatColor(R.color.btn_bg_press_2) }
+    internal val selectionColor by lazy { context.getColor(R.color.btn_bg_press_2) }
     internal var surface: TextureView? = null
     private val callBack = activity as CallBack
     private val visibleRect = ChapterProvider.visibleRect
@@ -150,7 +148,7 @@ class PageView(context: Context) : View(context) {
     internal fun decor(neighbor: TurnPage?): Map<String, Any> {
         val margins = layoutParams as FrameLayout.LayoutParams
         val divider = when (val value = ReadBookConfig.config.tipDividerColor) {
-            -1 -> ContextCompat.getColor(context, R.color.divider)
+            -1 -> context.getColor(R.color.divider)
             0 -> ReadBookConfig.textColor
             else -> value
         }

@@ -10,7 +10,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,7 +74,7 @@ class FontAdapter : ReaderPane("fonts") {
         val metrics = resources.displayMetrics
         if (width !in 1..metrics.widthPixels) return null
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = context.getCompatColor(R.color.primaryText)
+            color = context.getColor(R.color.primaryText)
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, metrics)
         }
         return withContext(Dispatchers.IO) {

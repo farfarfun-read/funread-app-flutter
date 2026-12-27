@@ -98,7 +98,7 @@ pub(crate) fn page_url(input: &[u16], page: usize, extra_breaks: bool) -> Option
     Some(output)
 }
 
-pub(crate) fn rule_prefix(units: &[u16], json: bool) -> i32 {
+fn rule_prefix(units: &[u16], json: bool) -> i32 {
     let mut prefix = [0; 7];
     for (dest, &unit) in prefix.iter_mut().zip(units) {
         *dest = if unit == 383 {
@@ -325,7 +325,7 @@ pub(crate) fn inner_rules(
     Some(output)
 }
 
-pub(crate) fn put_ranges(input: &[u16]) -> Vec<i32> {
+fn put_ranges(input: &[u16]) -> Vec<i32> {
     let mut result = Vec::new();
     let mut i = 0;
     while i + 6 < input.len() {
@@ -347,6 +347,74 @@ pub(crate) fn put_ranges(input: &[u16]) -> Vec<i32> {
         }
     }
     result
+}
+
+pub(crate) struct RuleTemplate {
+    pub mode: i32,
+    pub text: Vec<u16>,
+    pub params: Vec<i32>,
+    pub puts: Vec<i32>,
+}
+
+// Mode numbers follow AnalyzeRule.Mode. Offsets for @put refer to the unmodified input.
+pub(crate) fn prepare_rule(
+    input: &[u16],
+    mode: i32,
+    json: bool,
+    digit: impl FnMut(char) -> Option<i32>,
+) -> Option<RuleTemplate> {
+    let (mut mode, skip) = match mode {
+        3 | 4 => (mode, 0),
+        0..=2 => match rule_prefix(input, json) {
+            1 => (2, 0),
+            2 => (2, 2),
+            3 => (0, 7),
+            4 => (1, 6),
+            5 => (1, 0),
+            6 => (0, 0),
+            _ => (mode, 0),
+        },
+        _ => return None,
+    };
+    let body = input.get(skip..)?;
+    let mut puts = put_ranges(body);
+    let mut text = body.to_vec();
+    for range in puts.chunks_exact_mut(2) {
+        let pattern = &body[range[0] as usize..range[1] as usize];
+        // A removal can join two fragments into another copy of a later directive.
+        text = super::content::replace_literal(&text, pattern, &[])?;
+        for offset in range {
+            *offset += skip as i32;
+        }
+    }
+    let params = rule_params(&text, digit)?;
+    if mode != 3 && params[0] == 1 {
+        mode = 4;
+    }
+    Some(RuleTemplate {
+        mode,
+        text,
+        params,
+        puts,
+    })
+}
+
+#[test]
+fn put_and_replacement_offsets_use_different_stages_of_the_rule() {
+    let input: Vec<u16> = "@json:a@pu@put:{x:1}t:{a:b}@put:{a:b}$1"
+        .encode_utf16()
+        .collect();
+    let prepared = prepare_rule(&input, 2, false, |_| Some(-1)).unwrap();
+    assert_eq!(String::from_utf16(&prepared.text).unwrap(), "a$1");
+    assert_eq!(prepared.mode, 4);
+    assert_eq!(
+        &input[prepared.puts[0] as usize..prepared.puts[1] as usize],
+        "@put:{x:1}".encode_utf16().collect::<Vec<_>>()
+    );
+    let script = prepare_rule(&input, 3, true, |_| Some(-1)).unwrap();
+    assert_eq!(script.mode, 3);
+    assert_eq!(String::from_utf16(&script.text).unwrap(), "@json:a$1");
+    assert!(prepare_rule(&input, -1, false, |_| Some(-1)).is_none());
 }
 
 pub(crate) fn replacement_fields(input: &[u16]) -> Vec<i32> {
@@ -381,10 +449,7 @@ pub(crate) fn replacement_fields(input: &[u16]) -> Vec<i32> {
 }
 
 // First flag selects regex mode. Each triple stores type, start and exclusive end.
-pub(crate) fn rule_params(
-    input: &[u16],
-    mut digit: impl FnMut(char) -> Option<i32>,
-) -> Option<Vec<i32>> {
+fn rule_params(input: &[u16], mut digit: impl FnMut(char) -> Option<i32>) -> Option<Vec<i32>> {
     let mut out = vec![0];
     let mut literal = 0;
     let mut first_eval = true;
