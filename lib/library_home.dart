@@ -26,6 +26,7 @@ import 'library_web.dart';
 import 'qr_actions.dart';
 import 'reader_cover.dart';
 import 'reader_theme.dart';
+import 'rule_subscriptions.dart';
 import 'shelf.dart';
 import 'source_reader.dart';
 import 'welcome.dart';
@@ -800,6 +801,33 @@ class _LibraryHomeState extends State<LibraryHome> {
           leading: const Icon(Icons.bookmarks_outlined),
           title: const Text('全部书签'),
           onTap: () => _records(bookmarks: true),
+        ),
+        ListTile(
+          leading: const Icon(Icons.subscriptions_outlined),
+          title: const Text('规则订阅'),
+          onTap: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => RuleSubscriptionsScreen(
+                colors: _colors,
+                load: () => db.rules('ruleSubs'),
+                changes: db.changes,
+                move: db.moveSubscription,
+                save: (row, name, url, type) async {
+                  if (name.trim().isEmpty) throw const FormatException('请填写名称');
+                  sourceUri(url);
+                  await db.saveSubscription(row, name, url, type);
+                },
+                delete: (row) async {
+                  if (await _confirm('删除规则订阅「${row['name']}」？已导入的规则会保留。')) await db.deleteSubscription(row);
+                },
+                open: (row) async {
+                  final (_, data) = await sourceDocument(row['url']);
+                  await _importJson(data, expected: ['bookSource', 'rssSource', 'replaceRule'][row['type']]);
+                },
+              ),
+            ),
+          ),
         ),
         ListTile(
           leading: const Icon(Icons.rule),

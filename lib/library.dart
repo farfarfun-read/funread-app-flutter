@@ -98,6 +98,20 @@ class Library {
     return rows.single;
   }
 
+  Future<void> saveSubscription(Map? row, String name, String url, int type) => _call('saveSubscription', [
+    row,
+    name.trim(),
+    url.trim(),
+    type,
+    DateTime.now().millisecondsSinceEpoch,
+    '该地址已订阅',
+  ]);
+  Future<void> deleteSubscription(Map row) => _call('deleteSubscription', [row]);
+  Future<void> moveSubscription(List<int> ids, int id, int target) => _call('moveSubscription', [ids, id, target]);
+  Future<void> moveSource(bool rss, Map row, bool top) => _call(rss ? 'moveRss' : 'moveBooks', [
+    [_sourceSnapshot(rss, row)],
+    top,
+  ]);
   Future<List<Map>> speechEngines() => _read('speechEngines');
 
   Future<int> importRules(String kind, List<Map> rows) async => await _call('importRules', [

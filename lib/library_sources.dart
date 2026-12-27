@@ -193,6 +193,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               ListTile(title: Text(item['name']), subtitle: Text(item['key'])),
               for (final text in [
                 '编辑',
+                '置顶',
+                '置底',
                 '调试',
                 '复制',
                 row['enabled'] == 1 ? '禁用' : '启用',
@@ -214,6 +216,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             multiline: true,
           );
           if (value != null) await _import(value, original: item['key']);
+        case '置顶':
+        case '置底':
+          await db.moveSource(rss, row, action == '置顶');
         case '调试':
           final isFeed = rss;
           Map<String, String> choices = {};

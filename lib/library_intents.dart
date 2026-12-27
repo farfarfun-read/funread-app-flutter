@@ -168,7 +168,7 @@ extension _Incoming on _LibraryHomeState {
     }
   }
 
-  Future<void> _importJson(String text) async {
+  Future<void> _importJson(String text, {String? expected}) async {
     if (!mounted) return;
     final data = jsonDecode(text);
     final rows = (data is List ? data : [data]).cast<Map>();
@@ -176,6 +176,7 @@ extension _Incoming on _LibraryHomeState {
     final kinds = rows.map((row) => importKind(row.keys.cast<String>().toList())).toSet();
     if (kinds.length != 1 || kinds.single.isEmpty) throw const FormatException('配置类型无效或混合了不同类型');
     final kind = kinds.single;
+    if (expected != null && expected != kind) throw const FormatException('下载内容与所选订阅类型不一致');
     if (!await _confirm(
           '将导入 ${rows.length} 项 $kind，已有来源将保留。来源中可能包含脚本，请确认可信。\n\n${rows.take(5).map((r) => r['bookSourceName'] ?? r['sourceName'] ?? r['themeName'] ?? r['name'] ?? '').join('\n')}',
         ) ||

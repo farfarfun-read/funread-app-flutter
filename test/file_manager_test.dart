@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,50 +7,69 @@ import 'package:funread_app_flutter/file_manager.dart';
 
 void main() {
   testWidgets('manual input keeps spaces and cancel does not submit a directory', (tester) async {
-    const channel = MethodChannel('funread/fileActions');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'title': '手动输入', 'manual': true, 'items': [],
-          'labels': {'hint': '路径', 'ok': '确定', 'cancel': '取消'},
-          'accent': 0xff0000ff, 'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
-      }
-      calls.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: Center(
-      child: SizedBox(width: 304, height: 150, child: FileActionsPanel()))));
+    final calls = <Object?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 304,
+            height: 150,
+            child: FileActionsPanel(
+              config: const {
+                'title': '手动输入',
+                'manual': true,
+                'items': [],
+                'labels': {'hint': '路径', 'ok': '确定', 'cancel': '取消'},
+                'accent': 0xff0000ff,
+                'card': 0xffffffff,
+                'primary': 0xff000000,
+                'background': 0xffffffff,
+                'text': 0xff000000,
+              },
+              onResult: calls.add,
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(TextField)).width, 264);
     const path = '/storage/emulated/0/书 目录 ';
     await tester.enterText(find.byType(TextField), path);
     await tester.tap(find.text('确定'));
     await tester.pump();
-    expect(calls.single.method, 'confirm');
-    expect(calls.single.arguments, path);
+    expect(calls.single, path);
     await tester.tap(find.text('取消'));
     await tester.pump();
-    expect(calls.last.method, 'cancel');
-    expect(calls.last.arguments, isNull);
+    expect(calls.last, isNull);
   });
 
   testWidgets('file action titles keep their original indices even when duplicated', (tester) async {
-    const channel = MethodChannel('funread/fileActions');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final selected = <int>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'title': '选择文件', 'items': ['系统', '应用', '系统'],
-          'accent': 0xff0000ff, 'card': 0xffffffff, 'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000};
-      }
-      selected.add(call.arguments as int);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: Material(child: Center(
-      child: SizedBox(width: 320, height: 206, child: FileActionsPanel())))));
+    final selected = <Object?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: Center(
+            child: SizedBox(
+              width: 320,
+              height: 206,
+              child: FileActionsPanel(
+                config: const {
+                  'title': '选择文件',
+                  'items': ['系统', '应用', '系统'],
+                  'accent': 0xff0000ff,
+                  'card': 0xffffffff,
+                  'primary': 0xff000000,
+                  'background': 0xffffffff,
+                  'text': 0xff000000,
+                },
+                onResult: selected.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('选择文件'), findsOneWidget);
     expect(find.text('系统'), findsNWidgets(2));
@@ -60,34 +79,46 @@ void main() {
   });
 
   testWidgets('picker skips disabled files and forgets the selection on navigation', (tester) async {
-    const channel = MethodChannel('funread/filePicker');
-    final messenger = tester.binding.defaultBinaryMessenger;
+    final updates = StreamController<Map>.broadcast();
+    addTearDown(updates.close);
     final calls = <MethodCall>[];
-    final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'create': pixel, 'title': '选择文件',
-          'labels': {'create': '新建', 'ok': '确定', 'cancel': '取消'}, 'card': 0xffffffff,
-          'primary': 0xff000000, 'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xa6000000, 'disabled': 0xff888888,
-          'accent': 0xff4455ff};
-      }
-      calls.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: FileManagerScreen(picker: true)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FileManagerScreen(
+          picker: true,
+          updates: updates.stream,
+          config: const {
+            'title': '选择文件',
+            'labels': {'create': '新建', 'ok': '确定', 'cancel': '取消'},
+            'card': 0xffffffff,
+            'primary': 0xff000000,
+            'background': 0xffffffff,
+            'text': 0xff000000,
+            'secondary': 0xa6000000,
+            'disabled': 0xff888888,
+            'accent': 0xff4455ff,
+          },
+          action: (name, data) async {
+            calls.add(MethodCall(name, data));
+            return null;
+          },
+        ),
+      ),
+    );
     await tester.pump();
     Future<void> send(int revision) async {
-      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall('rows', {
-        'revision': revision, 'path': [], 'items': [
+      updates.add({
+        'revision': revision,
+        'path': [],
+        'items': [
           {'icon': 'folder', 'name': '目录'},
           {'icon': 'file', 'name': 'book.txt', 'enabled': true},
           {'icon': 'file', 'name': 'book.zip', 'enabled': false},
         ],
-      })), null);
+      });
       await tester.pumpAndSettle();
     }
+
     await send(1);
     await tester.tap(find.text('book.txt'));
     await tester.pumpAndSettle();
@@ -120,28 +151,40 @@ void main() {
   });
 
   testWidgets('filter retains original row identity across open, delete and path navigation', (tester) async {
-    const channel = MethodChannel('funread/fileManager');
-    final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'hint': '筛选',
-          'labels': {'clear': '清空', 'delete': '删除'}, 'card': 0xffffffff, 'primary': 0xff000000,
-          'background': 0xffffffff, 'text': 0xff000000};
-      }
+    Future<Map?> action(String name, Map data) async {
+      final call = MethodCall(name, data);
       calls.add(call);
       if (call.method == 'open') return null;
-      return {'revision': calls.length, 'path': ['文件夹'], 'items': [
-        {'icon': 'up', 'name': '文件夹'},
-        {'icon': 'folder', 'name': '目录'},
-        {'icon': 'file', 'name': '10.txt'},
-        if (call.method != 'delete') {'icon': 'file', 'name': '2.txt'},
-      ]};
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      return {
+        'revision': calls.length,
+        'path': ['文件夹'],
+        'items': [
+          {'icon': 'up', 'name': '文件夹'},
+          {'icon': 'folder', 'name': '目录'},
+          {'icon': 'file', 'name': '10.txt'},
+          if (call.method != 'delete') {'icon': 'file', 'name': '2.txt'},
+        ],
+      };
+    }
+
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(const MaterialApp(home: FileManagerScreen()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FileManagerScreen(
+          action: action,
+          config: const {
+            'hint': '筛选',
+            'labels': {'clear': '清空', 'delete': '删除'},
+            'card': 0xffffffff,
+            'primary': 0xff000000,
+            'background': 0xffffffff,
+            'text': 0xff000000,
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('10.txt')).dy, lessThan(tester.getTopLeft(find.text('2.txt')).dy));
     await tester.enterText(find.byType(TextField), '2');

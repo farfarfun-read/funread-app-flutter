@@ -396,6 +396,24 @@ void main() {
     expect(sourceScript('java.base64Decode(java.base64Encode(result))', {'result': '雪😀'}), '雪😀');
   });
 
+  test('remote files never escape the account directory and conditional deletion needs strong tags', () {
+    final dav = Dav('https://example.org/reader/', 'user', 'pass');
+    addTearDown(dav.close);
+    expect(dav.path(['书 架', 'a+b.txt']), '%E4%B9%A6%20%E6%9E%B6/a%2Bb.txt');
+    for (final invalid in ['..', 'a/b', 'a\\b', '%2F', 'https://evil.invalid']) {
+      expect(() => dav.path([invalid]), throwsFormatException);
+    }
+    final entries = dav.children('''<multistatus xmlns="DAV:">
+      <response><href>/reader/</href></response>
+      <response><href>/reader/../secret.txt</href></response>
+      <response><href>https://other.org/reader/wrong.txt</href></response>
+      <response><href>/reader/a.txt</href><getetag>"a"</getetag></response>
+      <response><href>/reader/b.pdf</href><getetag>W/"b"</getetag></response>
+    </multistatus>''', []);
+    expect(entries.map((r) => r['name']), ['a.txt', 'b.pdf']);
+    expect(entries.map((r) => r['deletable']), [true, false]);
+  });
+
   test('script requests stay inside the source and replay only supplied content', () async {
     const source = {'bookSourceUrl': 'https://example.org/base'};
     expect(scriptUri('/a', source).toString(), 'https://example.org/a');

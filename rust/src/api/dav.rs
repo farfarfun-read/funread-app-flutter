@@ -8,6 +8,8 @@ struct Entry {
     name: String,
     directory: bool,
     size: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    etag: Option<String>,
     modified: String,
 }
 
@@ -37,6 +39,9 @@ fn entry(response: Node<'_, '_>) -> Option<Entry> {
         name,
         directory,
         size: text("getcontentlength").parse().unwrap_or(0),
+        etag: tag("getetag")
+            .and_then(|n| n.text())
+            .map(|s| s.trim().to_owned()),
         modified: text("getlastmodified").to_owned(),
     })
 }

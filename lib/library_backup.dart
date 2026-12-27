@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
+import 'file_manager.dart';
+import 'library_offline.dart';
 import 'reading_settings.dart';
 import 'api.dart';
 
@@ -52,6 +54,7 @@ class Dav {
     String path, {
     String? text,
     File? upload,
+    XFile? selected,
     File? download,
     String? revision,
     bool create = false,
@@ -67,8 +70,12 @@ class Dav {
       request.headers.set('Depth', '1');
       request.headers.contentType = ContentType('application', 'xml', charset: 'utf-8');
       request.write(
-        '<propfind xmlns="DAV:"><prop><displayname/><resourcetype/><getcontentlength/><getlastmodified/></prop></propfind>',
+        '<propfind xmlns="DAV:"><prop><displayname/><resourcetype/><getcontentlength/><getlastmodified/><getetag/></prop></propfind>',
       );
+    } else if (selected != null) {
+      request.contentLength = await selected.length();
+      request.headers.contentType = ContentType.binary;
+      await request.addStream(selected.openRead());
     } else if (upload != null) {
       request.contentLength = await upload.length();
       request.headers.contentType = ContentType('application', 'zip');
@@ -110,6 +117,53 @@ class Dav {
       await sink?.close();
     }
     return (utf8.decode(bytes), tag);
+  }
+
+  String path(List<String> names, {bool directory = false}) {
+    for (final name in names) {
+      if (name.isEmpty ||
+          name == '.' ||
+          name == '..' ||
+          name.length > 512 ||
+          RegExp(r'[/\\\x00-\x1f]|%[0-9a-fA-F]{2}').hasMatch(name)) {
+        throw const FormatException('无效的远程文件名');
+      }
+    }
+    return names.map(Uri.encodeComponent).join('/') + (directory && names.isNotEmpty ? '/' : '');
+  }
+
+  List<Map> children(String xml, List<String> names) {
+    final prefix = Uri.decodeComponent(root.resolve(path(names, directory: true)).path);
+    final rows = <Map>[];
+    for (final entry in davEntries(xml)) {
+      String link = entry['href'];
+      if (link.startsWith(root.origin + '/')) link = link.substring(root.origin.length);
+      if (!link.startsWith(prefix)) continue;
+      final name = link.substring(prefix.length).replaceFirst(RegExp(r'/$'), '');
+      if (name.isEmpty) continue;
+      try {
+        path([name]);
+      } on FormatException {
+        continue;
+      }
+      final bool folder = entry['directory'];
+      final String tag = entry['etag'] ?? '';
+      rows.add({
+        ...entry,
+        'name': name,
+        'icon': folder ? 'folder' : 'file',
+        'enabled': folder || bookExtensions.contains(name.split('.').last.toLowerCase()),
+        'deletable': !folder && RegExp(r'^"[^"\r\n]*"$').hasMatch(tag),
+      });
+    }
+    rows.sort(
+      (a, b) => a['directory'] == b['directory']
+          ? (a['name'] as String).compareTo(b['name'])
+          : a['directory']
+          ? -1
+          : 1,
+    );
+    return rows;
   }
 
   Future<List<String>> backups() async {
@@ -275,6 +329,95 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
+  Future<void> _browse(Dav dav) async {
+    var names = <String>[];
+    var items = <Map>[];
+    var revision = 0;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Future<bool> confirm(String message, String label) async =>
+        await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            content: Text(message),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(label)),
+            ],
+          ),
+        ) ==
+        true;
+    Future<Map?> action(String action, Map data) async {
+      if (action != 'load' && data['revision'] != revision) throw const FormatException('目录已变化，请重试');
+      final next = [...names];
+      final int? index = data['index'];
+      final row = index == null || action == 'path' ? null : items[index];
+      switch (action) {
+        case 'path':
+          next.length = index!;
+        case 'open':
+          if (row!['icon'] == 'up') {
+            next.removeLast();
+          } else if (row['directory']) {
+            next.add(row['name']);
+          } else {
+            final String name = row['name'];
+            final uri = dav.path([...names, name]);
+            if (!mounted || !await confirm('$name\n${row['size']} 字节', '下载并加入书架') || !mounted) return null;
+            await importPrivateBook(widget.library, widget.directory, name, (path) async {
+              await dav._send('GET', uri, download: File(path), revision: row['deletable'] ? row['etag'] : null);
+            });
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已加入书架  $name')));
+            return null;
+          }
+        case 'create':
+          await dav._send('MKCOL', dav.path([...names, data['name']], directory: true));
+        case 'upload':
+          final file = await openFile(
+            acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: bookExtensions)],
+          );
+          if (file == null) return null;
+          if (!bookExtensions.contains(file.name.split('.').last.toLowerCase()) || await file.length() > 8 << 30)
+            throw const FormatException('文件类型或大小不支持');
+          await dav._send('PUT', dav.path([...names, file.name]), selected: file, create: true);
+        case 'delete':
+          if (row!['deletable'] != true || !mounted) return null;
+          if (!await confirm("从 WebDAV 永久删除「${row['name']}」？", '删除') || !mounted) return null;
+          await dav._send('DELETE', dav.path([...names, row['name']]), revision: row['etag']);
+      }
+      final (xml, _) = await dav._send('PROPFIND', dav.path(next, directory: true));
+      final children = dav.children(xml!, next);
+      items = [
+        if (next.isNotEmpty) {'icon': 'up', 'name': '..'},
+        ...children,
+      ];
+      names = next;
+      return {'path': names, 'revision': ++revision, 'items': items};
+    }
+
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FileManagerScreen(
+          action: action,
+          config: {
+            'hint': '筛选远程文件',
+            'upload': true,
+            'create': true,
+            'primary': theme.primaryColor.toARGB32(),
+            'background': colors.surface.toARGB32(),
+            'card': colors.surface.toARGB32(),
+            'disabled': theme.disabledColor.toARGB32(),
+            'accent': colors.primary.toARGB32(),
+            'text': colors.onSurface.toARGB32(),
+            'secondary': colors.onSurfaceVariant.toARGB32(),
+            'labels': const {'clear': '清空', 'delete': '删除', 'create': '新建文件夹', 'cancel': '取消', 'ok': '确定'},
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _run(String action) async {
     if (_busy) return;
     setState(() {
@@ -286,6 +429,9 @@ class _BackupScreenState extends State<BackupScreen> {
       final address = _address.text.trim(), user = _user.text.trim(), password = _password.text;
       final dav = _dav = remote ? Dav(address, user, password) : null;
       switch (action) {
+        case '远程书库':
+          await _browse(dav!);
+          _status = '';
         case '保存账号':
           await dav!.backups();
           await _storage.write(key: _key, value: jsonEncode([address, user, password]));
@@ -368,7 +514,7 @@ class _BackupScreenState extends State<BackupScreen> {
             Wrap(
               spacing: 8,
               children: [
-                for (final action in ['保存账号', '忘记账号', '同步阅读进度', '远程备份', '远程恢复'])
+                for (final action in ['保存账号', '忘记账号', '远程书库', '同步阅读进度', '远程备份', '远程恢复'])
                   TextButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
               ],
             ),
