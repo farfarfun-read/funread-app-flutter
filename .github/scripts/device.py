@@ -222,7 +222,13 @@ def paired_session(check):
     locate("局域网 Web 服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
     code = r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})"
-    address, token = locate(code).groups()
+    address, token = locate(code, scroll=True).groups()
+    locate("离开此页后继续运行", tap=True, scroll=True)
+    back()
+    locate("服务运行中", scroll=True)
+    assert web(address, "getBookshelf", token)[0] == 200
+    locate("局域网 Web 服务", tap=True, scroll=True)
+    assert locate(code, scroll=True).groups() == (address, token)
     assert web(address, "getBookshelf")[0] == 403
     assert web(address, "saveReadConfig", payload=b"{}")[0] == 403
     assert web(address, "getBookshelf", "invalid")[0] == 403
@@ -327,7 +333,7 @@ def paired_session(check):
     check("pages.pdf", pdf)
     locate("关闭服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
-    new_address, new_token = locate(code).groups()
+    new_address, new_token = locate(code, scroll=True).groups()
     assert new_token != token
     assert web(new_address, "getBookshelf", token)[0] == 403
     assert web(new_address, "getBookshelf", new_token)[0] == 200

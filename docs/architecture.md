@@ -23,7 +23,7 @@ flowchart LR
 | 书籍、章节、进度和规则 | API 的 `src/api/database/store` | 本机私有 SQLite，重启后重新打开，按已提交记录恢复 |
 | 书库会话 | API 的 `src/database.rs` | 进程内注册表，Flutter 只持有会话编号，关闭后重新打开 |
 | 阅读页、选区、布局 | Flutter 阅读页 | 页面生命周期，重新排版从原文 UTF-16 位置定位 |
-| 局域网授权和连接 | API 的 `src/lan.rs` 和 `src/lan_bridge.rs` | 服务会话内有效，用户主动开启，离开服务页面时关闭 |
+| 局域网授权和连接 | API 的 `src/lan.rs` 和 `src/lan_bridge.rs` | 服务会话内有效，用户主动开启，默认离开服务页面时关闭。可单次选择继续运行，返回“我的”管理，主界面销毁时关闭 |
 | 文件解析器和图像缓冲区 | Core | 单次调用或解析器实例，随 Rust 所有权释放 |
 
 ### 导入一本本地电子书

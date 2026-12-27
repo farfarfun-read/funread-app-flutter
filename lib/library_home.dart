@@ -74,6 +74,7 @@ class _LibraryHomeState extends State<LibraryHome> {
   final _covers = <(String, String), Future<Uint8List>>{};
   bool _handling = false;
   Library? _library;
+  LibraryWeb? _web;
   List<String> get _visiblePages => [
     'bookshelf',
     if (_options['showDiscovery'] != false) 'explore',
@@ -118,6 +119,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     _request++;
     _intents?.cancel();
     _changes?.cancel();
+    _web?.stop();
     _library?.close();
     _scroll.dispose();
     _pages.dispose();
@@ -876,6 +878,10 @@ class _LibraryHomeState extends State<LibraryHome> {
   }
 
   Future<void> _backup() async {
+    if (_web != null) {
+      _report('请先关闭局域网 Web 服务，再备份或恢复');
+      return;
+    }
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -1018,12 +1024,18 @@ class _LibraryHomeState extends State<LibraryHome> {
         ListTile(
           leading: const Icon(Icons.wifi),
           title: const Text('局域网 Web 服务'),
+          subtitle: _web == null ? null : const Text('服务运行中，点击管理'),
           onTap: () => Navigator.push<void>(
             context,
             MaterialPageRoute(
               builder: (_) => ReaderTheme(
                 config: _colors,
-                child: WebPanel(db: db, directory: _directory),
+                child: WebPanel(
+                  db: db,
+                  directory: _directory,
+                  running: _web,
+                  onKeep: (service) => setState(() => _web = service),
+                ),
               ),
             ),
           ),
@@ -1209,7 +1221,10 @@ class _LibraryHomeState extends State<LibraryHome> {
             BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
           if (rss)
             BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
-          BottomNavigationBarItem(icon: const Icon(Icons.person_outline), label: _label('my', '我的')),
+          BottomNavigationBarItem(
+            icon: Badge(isLabelVisible: _web != null, child: const Icon(Icons.person_outline)),
+            label: _label('my', '我的'),
+          ),
         ],
       ),
     );

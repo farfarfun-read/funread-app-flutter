@@ -42,10 +42,12 @@ class LibraryWeb {
     return List.generate(8, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
+  late String address;
   bool _running = false;
   Future<void> start(String address, int port) async {
     final cache = await Directory('${directory.path}/uploads').create(recursive: true);
     await webService(token, 'start', [address, port, cache.path]);
+    this.address = 'http://$address:$port/';
     _running = true;
     unawaited(_serve());
   }
@@ -315,7 +317,15 @@ class _PairCode extends CustomPainter {
 }
 
 class WebPanel extends StatefulWidget {
-  const WebPanel({super.key, required this.db, required this.directory});
+  const WebPanel({
+    super.key,
+    required this.db,
+    required this.directory,
+    required this.running,
+    required this.onKeep,
+  });
+  final LibraryWeb? running;
+  final ValueChanged<LibraryWeb?> onKeep;
   final Library db;
   final Directory directory;
   @override
@@ -323,13 +333,15 @@ class WebPanel extends StatefulWidget {
 }
 
 class _WebPanelState extends State<WebPanel> {
-  LibraryWeb? _service;
-  String? _address, _error;
+  late LibraryWeb? _service = widget.running;
+  late bool _keep = widget.running != null;
+  String? get _address => _service?.address;
+  String? _error;
   bool _busy = false;
   String _port = '1122';
   @override
   void dispose() {
-    _service?.stop();
+    if (!_keep) _service?.stop();
     super.dispose();
   }
 
@@ -340,6 +352,8 @@ class _WebPanelState extends State<WebPanel> {
     });
     try {
       if (_service != null) {
+        if (_keep) widget.onKeep(null);
+        _keep = false;
         await _service!.stop();
         _service = null;
       } else {
@@ -358,7 +372,6 @@ class _WebPanelState extends State<WebPanel> {
           await service.stop();
           return;
         }
-        _address = 'http://$ip:$port/';
         _service = service;
       }
     } catch (error) {
@@ -374,7 +387,7 @@ class _WebPanelState extends State<WebPanel> {
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const Text('仅在可信网络开启。使用 HTTP 明文传输，持连接码的设备可以读写书架、阅读进度和来源（包括来源内的请求头与脚本）。退出此页自动关闭。'),
+        const Text('仅在可信网络开启。使用 HTTP 明文传输，持连接码的设备可以读写书架、阅读进度和来源（包括来源内的请求头与脚本）。默认退出此页自动关闭。'),
         if (_service == null)
           TextFormField(
             initialValue: _port,
@@ -384,7 +397,15 @@ class _WebPanelState extends State<WebPanel> {
             onChanged: (value) => _port = value,
           ),
         if (_service != null) ...[
-          const SizedBox(height: 18),
+          SwitchListTile(
+            title: const Text('离开此页后继续运行'),
+            subtitle: const Text('本次有效。可从“我的”返回关闭服务。'),
+            value: _keep,
+            onChanged: _busy ? null : (value) {
+              setState(() => _keep = value);
+              widget.onKeep(value ? _service : null);
+            },
+          ),
           Center(
             child: Semantics(
               image: true,
