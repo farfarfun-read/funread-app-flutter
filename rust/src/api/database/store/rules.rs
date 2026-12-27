@@ -5,6 +5,32 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 impl Store {
+    pub(super) fn rule_list(&self, toc: bool) -> Result<String> {
+        let key = if toc {
+            "TxtTocRule.all"
+        } else {
+            "DictRule.all"
+        };
+        let mut stmt = self.db.prepare_cached(&self.catalog.queries[key])?;
+        let rows = stmt.query_map([], |r| {
+            let name: String = r.get("name")?;
+            Ok(if toc {
+                serde_json::json!({
+                    "id": r.get::<_, i64>("id")?.to_string(), "name": name,
+                    "order": r.get::<_, i32>("serialNumber")?, "enabled": r.get::<_, bool>("enable")?,
+                    "rule": r.get::<_, String>("rule")?, "example": r.get::<_, Option<String>>("example")?,
+                })
+            } else {
+                serde_json::json!({
+                    "id": name, "name": name, "order": r.get::<_, i32>("sortNumber")?,
+                    "enabled": r.get::<_, bool>("enabled")?, "showRule": r.get::<_, String>("showRule")?,
+                    "urlRule": r.get::<_, String>("urlRule")?,
+                })
+            })
+        })?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::to_string(&rows)?)
+    }
+
     fn edge(&self, table: &str, top: bool) -> Result<i32> {
         let name = if top { "minOrder" } else { "maxOrder" };
         let sql = &self.catalog.queries[&format!("{table}.{name}")];
@@ -142,6 +168,62 @@ impl Store {
 
     pub(super) fn rules(&self, key: &str, input: &[u8]) -> Result<Vec<u8>> {
         match key {
+            "dictRules" | "txtTocRules" => {
+                #[derive(serde::Deserialize)]
+                #[serde(tag = "action", rename_all = "camelCase")]
+                enum Edit {
+                    Enable { ids: Vec<String>, enabled: bool },
+                    Delete { ids: Vec<String> },
+                    Move { orders: HashMap<String, i32> },
+                    Top { id: i64 },
+                    Bottom { id: i64 },
+                }
+                let (action,): (Edit,) = serde_json::from_slice(input)?;
+                let toc = key == "txtTocRules";
+                let table = if toc { "TxtTocRule" } else { "DictRule" };
+                let id = |s: String| -> Result<rusqlite::types::Value> {
+                    Ok(if toc {
+                        s.parse::<i64>()?.into()
+                    } else {
+                        s.into()
+                    })
+                };
+                match action {
+                    Edit::Enable { ids, enabled } => {
+                        let mut stmt = self
+                            .db
+                            .prepare_cached(&self.catalog.queries[&format!("{table}.enable")])?;
+                        for s in ids {
+                            stmt.execute((enabled, id(s)?))?;
+                        }
+                    }
+                    Edit::Delete { ids } => {
+                        let mut stmt = self
+                            .db
+                            .prepare_cached(&self.catalog.queries[&format!("{key}.delete")])?;
+                        for s in ids {
+                            stmt.execute([id(s)?])?;
+                        }
+                    }
+                    Edit::Move { orders } => {
+                        let changes = orders
+                            .into_iter()
+                            .map(|(s, order)| Ok((id(s)?, order)))
+                            .collect::<Result<Vec<_>>>()?;
+                        self.update_orders(table, changes)?;
+                    }
+                    Edit::Top { id } | Edit::Bottom { id } if toc => {
+                        self.move_rules(
+                            table,
+                            vec![id],
+                            &[0],
+                            matches!(action, Edit::Top { .. }),
+                            1,
+                        )?;
+                    }
+                    _ => return Err("Invalid rule list action".into()),
+                }
+            }
             "normalizeSources" => self.normalize_sources()?,
             "pinDiscovery" => {
                 let (url,): (String,) = serde_json::from_slice(input)?;
@@ -161,33 +243,19 @@ impl Store {
                 };
                 return self.move_rules(table, ids, &orders, top, 0);
             }
-            "moveToc" | "moveReplacements" => {
+            "moveReplacements" => {
                 let (ids, top, mode): (Vec<i64>, bool, i32) = serde_json::from_slice(input)?;
-                let table = if key == "moveToc" {
-                    "TxtTocRule"
-                } else {
-                    "ReplaceRule"
-                };
                 let orders = vec![0; ids.len()];
-                return self.move_rules(table, ids, &orders, top, mode);
+                return self.move_rules("ReplaceRule", ids, &orders, top, mode);
             }
             "orderBooks" => {
                 let (changes,): (Vec<(String, i32)>,) = serde_json::from_slice(input)?;
                 self.update_orders("BookSource", changes)?;
             }
-            "orderRss" | "orderDict" => {
+            "orderRss" => {
                 let (changes, renumber): (Vec<(String, i32)>, bool) =
                     serde_json::from_slice(input)?;
-                let (table, id) = if key == "orderRss" {
-                    ("RssSource", "sourceUrl")
-                } else {
-                    ("DictRule", "name")
-                };
-                self.reorder(table, id, changes, renumber)?;
-            }
-            "orderToc" => {
-                let (changes, renumber): (Vec<(i64, i32)>, bool) = serde_json::from_slice(input)?;
-                self.reorder("TxtTocRule", "id", changes, renumber)?;
+                self.reorder("RssSource", "sourceUrl", changes, renumber)?;
             }
             "orderReplacements" => {
                 let (changes, renumber): (Vec<(i64, i32, i32)>, bool) =
@@ -216,6 +284,46 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rule_list_keeps_signed_ids_and_edits_only_requested_fields() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch("INSERT INTO dictRules VALUES ('雪','u','s',1,-3);
+            INSERT INTO txtTocRules VALUES (-9223372036854775808,'A','RE',null,15,1),(2,'A','^B','B',7,0)")?;
+        let read = |s: &Store, key| -> Result<serde_json::Value> {
+            Ok(serde_json::from_str(&s.view(key)?)?)
+        };
+        assert_eq!(read(&s, "txtTocRules")?[1]["id"], "-9223372036854775808");
+        s.call("begin", "", &[])?;
+        s.call(
+            "rules",
+            "dictRules",
+            r#"[{"action":"enable","ids":["雪"],"enabled":false}]"#.as_bytes(),
+        )?;
+        s.call(
+            "rules",
+            "txtTocRules",
+            br#"[{"action":"move","orders":{"-9223372036854775808":3}}]"#,
+        )?;
+        s.call("commit", "", &[])?;
+        let dict = read(&s, "dictRules")?;
+        assert_eq!(dict[0]["enabled"], false);
+        assert_eq!(dict[0]["urlRule"], "u");
+        assert_eq!(read(&s, "txtTocRules")?[0]["rule"], "RE");
+        s.call("begin", "", &[])?;
+        s.call("rules", "txtTocRules", br#"[{"action":"top","id":2}]"#)?;
+        s.call(
+            "rules",
+            "txtTocRules",
+            br#"[{"action":"delete","ids":["-9223372036854775808"]}]"#,
+        )?;
+        s.call("commit", "", &[])?;
+        let toc = read(&s, "txtTocRules")?;
+        assert_eq!(toc.as_array().unwrap().len(), 1);
+        assert_eq!(toc[0]["example"], "B");
+        assert!(toc[0]["order"].as_i64().unwrap() < 3);
+        Ok(())
+    }
 
     #[test]
     fn source_moves_sync_search_but_discovery_pin_only_moves_the_source() -> Result<()> {

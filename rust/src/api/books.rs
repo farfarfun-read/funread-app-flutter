@@ -5,7 +5,7 @@ const IMAGE: i32 = 64;
 const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
 
-const TEMPORARY: i32 = 1 << 10;
+pub(crate) const TEMPORARY: i32 = 1 << 10;
 const MEDIA_AND_LOCAL: i32 = TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL;
 
 #[derive(Debug, PartialEq)]

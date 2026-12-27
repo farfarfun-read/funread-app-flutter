@@ -6,11 +6,6 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.TxtTocRule
 import java.util.regex.Pattern
 
-internal fun dictionaryRules() = appDb.dictRuleDao.flowAll()
-internal fun tocRules() = appDb.txtTocRuleDao.observeAll()
-internal fun deleteDictionaryRules(rows: Array<out DictRule>) = appDb.dictRuleDao.delete(*rows)
-internal fun deleteTocRules(rows: Array<out TxtTocRule>) = appDb.txtTocRuleDao.delete(*rows)
-
 internal fun dictionaryRule(name: String) = appDb.dictRuleDao.getByName(name)
 internal fun tocRule(id: Long) = appDb.txtTocRuleDao.get(id)
 

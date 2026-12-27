@@ -303,6 +303,42 @@ fn has_tie(segment: &[i32]) -> bool {
     segment.windows(2).any(|pair| pair[0] == pair[1])
 }
 
+pub(crate) fn drag(bytes: &[u8]) -> Option<String> {
+    let (mut orders, from, to, dir, books, picker, filtered): (
+        Vec<i32>,
+        usize,
+        usize,
+        i32,
+        bool,
+        bool,
+        bool,
+    ) = serde_json::from_slice(bytes).ok()?;
+    if from == to || from.max(to) >= orders.len() || !(-1..=1).contains(&dir) {
+        return None;
+    }
+    if filtered && let Some(changes) = filtered_tie_orders(&orders, from, to) {
+        return serde_json::to_string(&(true, changes)).ok();
+    }
+    if picker {
+        for (i, order) in orders.iter_mut().enumerate() {
+            *order = i32::try_from(i + 1).ok()?;
+        }
+    }
+    let original = orders.clone();
+    if books {
+        move_books(&mut orders, from, to)?;
+    } else {
+        move_orders(&mut orders, from, to, dir)?;
+    }
+    let mut changes = Vec::new();
+    for (i, order) in orders.into_iter().enumerate() {
+        if picker || original[i] != order {
+            changes.extend([i32::try_from(i).ok()?, order]);
+        }
+    }
+    serde_json::to_string(&(false, changes)).ok()
+}
+
 // The RSS and replacement managers renumber the entire DAO on the first tie.
 // Return the visible (index, order) overrides from unequal adjacent swaps.
 // None means ordinary drag. An empty override list still triggers renumbering.

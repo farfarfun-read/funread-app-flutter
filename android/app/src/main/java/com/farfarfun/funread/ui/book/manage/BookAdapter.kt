@@ -9,7 +9,7 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.plugin.common.MethodCall
 
-class BookAdapter : RuleListPane<Book>(false, batchMenu = R.menu.bookshelf_menage_sel,
+class BookAdapter : RuleListPane<Book>(batchMenu = R.menu.bookshelf_menage_sel,
     ruleMenu = R.menu.bookshelf_manage, searchHint = R.string.screen) {
     companion object {
         fun attach(activity: BookshelfManageHost, binding: ActivityArrangeBookBinding): BookAdapter {

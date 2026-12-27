@@ -1,58 +1,20 @@
 package com.farfarfun.funread.ui.book.toc.rule
 
+import android.os.Bundle
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.RuleListPane
-import com.farfarfun.funread.data.entities.TxtTocRule
-import io.flutter.plugin.common.MethodCall
+import com.farfarfun.funread.base.BaseActivity
+import com.farfarfun.funread.base.StoredRulesPane
+import com.farfarfun.funread.databinding.ActivityTxtTocRuleBinding
+import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class TxtTocRuleActivity : TxtTocRuleHost() {
-    private val panel get() = supportFragmentManager.findFragmentById(R.id.toc_rule_body) as? Rules
-    override val selection get() = panel?.selection.orEmpty()
+class TxtTocRuleActivity : BaseActivity<ActivityTxtTocRuleBinding>() {
+    override val binding by viewBinding(ActivityTxtTocRuleBinding::inflate)
 
-    override fun initView() {
-        if (panel == null) {
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        if (supportFragmentManager.findFragmentById(R.id.toc_rule_body) == null) {
             supportFragmentManager.beginTransaction().add(R.id.toc_rule_body, Rules()).commitNow()
         }
     }
 
-    override fun displayRules(rows: List<TxtTocRule>) {
-        panel?.display(rows)
-    }
-
-    override fun selectAll(selectAll: Boolean) {
-        panel?.selectAll(selectAll)
-    }
-
-    override fun revertSelection() = selectAll(false)
-
-    class Rules : RuleListPane<TxtTocRule>(toc = true, batchMenu = R.menu.txt_toc_rule_sel, ruleMenu = R.menu.txt_toc_rule) {
-        init {
-            requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
-        }
-
-        private val host get() = requireActivity() as TxtTocRuleActivity
-        override fun id(row: TxtTocRule) = row.id.toString()
-        override fun order(row: TxtTocRule) = row.serialNumber
-        override fun fields(row: TxtTocRule) = mapOf(
-            "name" to row.name, "enabled" to row.enable, "example" to row.example
-        )
-
-        override fun reorder(changes: Map<TxtTocRule, Int>) {
-            host.reorder(changes)
-        }
-
-        override fun action(row: TxtTocRule, call: MethodCall) {
-            when (call.method) {
-                "edit" -> host.edit(row)
-                "delete" -> host.del(row)
-                "top" -> host.toTop(row)
-                "bottom" -> host.toBottom(row)
-                "enable" -> {
-                    val enabled = requireNotNull(call.argument<Boolean>("enabled"))
-                    host.enable(row, enabled)
-                }
-                else -> error("Unknown rule action")
-            }
-        }
-    }
+    class Rules : StoredRulesPane(toc = true)
 }

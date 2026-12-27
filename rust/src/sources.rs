@@ -182,8 +182,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceDragDir
     source_drag_direction(mode, ascending != 0, by_domain != 0)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_filteredTieOrders(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_filteredTieOrders(
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,
@@ -271,8 +272,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceOrder(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_moveOrders(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_moveOrders(
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,

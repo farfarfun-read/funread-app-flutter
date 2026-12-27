@@ -4,7 +4,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.api.sameRules
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.model.filteredTieOrders
 import io.flutter.plugin.common.MethodCall
 
 class RssSourceActivity : RssSourceHost() {
@@ -40,7 +39,7 @@ class RssSourceActivity : RssSourceHost() {
         panel?.selectInterval()
     }
 
-    class Sources : RuleListPane<RssSource>(toc = false, batchMenu = R.menu.rss_source_sel,
+    class Sources : RuleListPane<RssSource>(batchMenu = R.menu.rss_source_sel,
         ruleMenu = R.menu.rss_source, searchHint = R.string.search_rss_source) {
         private val host get() = requireActivity() as RssSourceActivity
         override fun filter(value: String) = host.upSourceFlow(value)
@@ -50,10 +49,7 @@ class RssSourceActivity : RssSourceHost() {
             "name" to row.getDisplayNameGroup(), "enabled" to row.enabled, "manual" to true
         )
 
-        override fun move(from: Int, to: Int) {
-            val moved = filteredTieOrders(rows, from, to, ::order)
-            if (moved == null) super.move(from, to) else host.viewModel.upOrder(moved)
-        }
+        override val renumber: (Map<RssSource, Int>) -> Unit = { host.viewModel.upOrder(it) }
 
         override fun reorder(changes: Map<RssSource, Int>) {
             host.reorder(changes)

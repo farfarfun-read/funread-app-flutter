@@ -27,6 +27,11 @@ import java.io.IOException
 import java.io.InputStream
 
 internal fun checkShelfGroups() {
+    val start = java.time.LocalDate.now().minusDays(2)
+    val config = Book.ReadConfig(readSimulating = true, startDate = start, dailyChapters = 2)
+    val date = org.json.JSONObject(Book.Converters().readConfigToString(config)).getJSONObject("startDate")
+    check(date.getInt("year") == start.year && date.getInt("month") == start.monthValue &&
+        date.getInt("day") == start.dayOfMonth) { date.toString() }
     checkEditorCover()
     val groups = appDb.bookGroupDao
     val books = appDb.bookDao

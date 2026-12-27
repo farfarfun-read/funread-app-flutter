@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/rule_list.dart';
+
+import 'store.dart';
 
 Future<void> waitForList(WidgetTester tester) async {
   for (var i = 0; i < 100 && find.byType(ReorderableListView).evaluate().isEmpty; i++) {
@@ -12,7 +15,97 @@ Future<void> waitForList(WidgetTester tester) async {
   }
 }
 
+Map snapshot(List<Map> rows, {bool picker = false}) => {
+  'revision': 5, 'direction': 0, 'books': false, 'picker': picker, 'filtered': false,
+  'rows': [for (final (i, row) in rows.indexed) {...row, 'order': i * 10}],
+};
+
 void main() {
+  test('drag handles source direction, filtered ties, books and pickers', () {
+    final rows = [
+      for (final (i, value) in [10, 8, 8, -5].indexed) {'id': 'id$i', 'order': value},
+    ];
+    final data = snapshot([]);
+    expect(ruleMove({...data, 'direction': -1}, rows, 2, 0)['orders'],
+        {'id0': -1, 'id1': -2, 'id2': 0, 'id3': -3});
+    expect(ruleMove({...data, 'filtered': true}, rows, 1, 2),
+        {'revision': 5, 'direction': 0, 'renumber': true, 'orders': {}});
+    expect(ruleMove({...data, 'filtered': true}, rows, 1, 3)['orders'], {'id3': 8, 'id1': -5});
+    expect(ruleMove({...data, 'books': true}, rows, 1, 2)['orders'],
+        {'id0': 1, 'id1': 2, 'id2': 3, 'id3': 4});
+    expect(ruleMove({...data, 'picker': true}, rows, 1, 2)['orders'],
+        {'id0': 1, 'id1': 3, 'id2': 2, 'id3': 4});
+  });
+
+  test('the two rule views export their native fields without losing signed IDs', () {
+    final store = testStore('txtTocRules', [
+      [-9223372036854775808, '雪', '^A', null, 3, true],
+      [42, '雪', '^B', 'B', -2, false],
+    ]);
+    final rows = storedRules((store, 'txtTocRules'));
+    expect(rows.first['id'], '42');
+    expect(jsonDecode(utf8.decode(exportRules(rows, true))), [
+      {'id': 42, 'name': '雪', 'rule': '^B', 'example': 'B', 'serialNumber': -2, 'enable': false},
+      {'id': -9223372036854775808, 'name': '雪', 'rule': '^A', 'serialNumber': 3, 'enable': true},
+    ]);
+    final dict = testStore('dictRules', [['雪', 'u', 'r', true, 2]]);
+    expect(jsonDecode(utf8.decode(exportRules(storedRules((dict, 'dictRules')), false))), [
+      {'name': '雪', 'urlRule': 'u', 'showRule': 'r', 'enabled': true, 'sortNumber': 2},
+    ]);
+  });
+
+  for (final picker in [false, true]) {
+    testWidgets('stored rules preserve database identity and selection (picker $picker)', (tester) async {
+      const channel = MethodChannel('funread/rules');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final store = testStore('txtTocRules', [
+        [1, 'First', 'same', null, 1, true], [2, 'Second', 'same', null, 2, true],
+        [3, 'Next', 'other', null, 3, false],
+      ]);
+      final pixel = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'config') {
+          return {
+            'background': 0xffffffff, 'primary': 0xff111111, 'accent': 0xff007744, 'text': 0xff222222,
+            'bottom': 0xffffffff, 'bottomText': 0xff444444, 'disabled': 0xff555555, 'elevation': 1,
+            'edit': pixel, 'delete': pixel, 'secondary': 0xff444444, 'toc': true, 'picker': picker,
+            'ruleTitle': 'TXT', 'addRule': 0, 'overflow': 'Options', 'ruleActions': {0: 'New'}, 'menu': {},
+            'stored': 'txtTocRules', 'hasRegex': true, 'regex': 'same',
+            'labels': {'all': r'All %1$d/%2$d', 'clearAll': r'Clear %1$d/%2$d', 'edit': 'Edit',
+              'delete': 'Delete', 'more': 'More', 'ok': 'OK', 'cancel': 'Cancel', 'enable': 'Enabled',
+              'inverse': 'Inverse', 'main': 'Remove'},
+          };
+        }
+        if (call.method == 'store') return store;
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
+      await waitForList(tester);
+      await tester.pumpAndSettle();
+      if (picker) {
+        expect(calls.single.arguments, {'name': 'Second'});
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        expect(calls.last.arguments, {'rule': 'other'});
+      } else {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+        expect(find.text('All 1/3'), findsOneWidget);
+        await tester.tap(find.text('Inverse'));
+        await tester.pumpAndSettle();
+        expect(find.text('All 2/3'), findsOneWidget);
+        await tester.tap(find.text('Remove'));
+        expect(calls.last.arguments, {'change': {'action': 'delete', 'ids': ['1', '2']}});
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('source filter handles typed, dynamic and built-in groups', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -36,7 +129,7 @@ void main() {
       }
       if (call.method == 'ready') {
         await notify('groups', ['雪:南']);
-        return [];
+        return snapshot([]);
       }
       calls.add(call);
       return null;
@@ -93,7 +186,7 @@ void main() {
           'menu': {23: '启用所选', 41: '停用所选'},
         };
       }
-      if (call.method == 'ready') return [];
+      if (call.method == 'ready') return snapshot([]);
       calls.add(call);
       return null;
     });
@@ -143,10 +236,10 @@ void main() {
           };
         }
         if (call.method == 'ready') {
-          return [
+          return snapshot([
             {'id': '1', 'name': '雪', 'enabled': false, 'selected': false},
             {'id': id, 'name': '雪', 'enabled': true, 'selected': false},
-          ];
+          ], picker: true);
         }
         calls.add(call);
         return null;
@@ -164,7 +257,7 @@ void main() {
       expect(calls.last.arguments, {'id': '1'});
       tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(1, 0);
       await tester.pumpAndSettle();
-      expect(calls.last.arguments, {'id': id, 'target': '1'});
+      expect(calls.last.arguments, {'revision': 5, 'direction': 0, 'renumber': false, 'orders': {'1': 2, id: 1}});
       expect(find.text('Cancel'), select ? findsOneWidget : findsNothing);
       await tester.tap(find.byTooltip('New group'));
       expect(calls.last.method, 'ruleAction');
@@ -187,9 +280,9 @@ void main() {
         };
       }
       if (call.method == 'ready') {
-        return [
+        return snapshot([
           for (final key in ['a', 'b']) {'name': 'Source (雪)', 'id': key, 'selected': false},
-        ];
+        ]);
       }
       calls.add(call);
       return null;
@@ -233,11 +326,11 @@ void main() {
         };
       }
       if (call.method == 'ready') {
-        return [
+        return snapshot([
           for (final key in ['first', 'second'])
             {'name': '同名', 'author': key, 'id': key, 'origin': 'CI', 'selected': false,
               'openTitle': key == 'first', 'groups': key == 'first' ? 'A,B' : '', 'drag': true},
-        ];
+        ]);
       }
       calls.add(call);
       return null;
@@ -296,25 +389,25 @@ void main() {
         }
         if (call.method == 'ready') {
           if (source) {
-            return [
+            return snapshot([
               {'id': 'a', 'name': 'Same', 'enabled': true, 'selected': false, 'manual': true,
                 'drag': false, 'host': 'same.org', 'explore': true, 'login': true},
               {'id': 'b', 'name': 'Same', 'enabled': false, 'selected': false, 'manual': false,
                 'drag': false, 'login': false},
               {'id': 'rss', 'name': 'Feed', 'enabled': true, 'selected': false, 'manual': true},
-            ];
+            ]);
           }
           if (toc) {
-            return [
+            return snapshot([
               {'id': '-8', 'name': 'Same', 'enabled': true, 'selected': false, 'example': '第一章'},
               {'id': '9223372036854775807', 'name': 'Same', 'enabled': true, 'selected': false},
-            ];
+            ]);
           }
-          return [
+          return snapshot([
             {'id': '雪', 'name': '雪', 'enabled': true, 'selected': false},
             {'id': 'Rain', 'name': 'Rain', 'enabled': false, 'selected': true},
             {'id': 'Wind', 'name': 'Wind', 'enabled': true, 'selected': false},
-          ];
+          ]);
         }
         calls.add(call);
         return null;
@@ -374,11 +467,11 @@ void main() {
         await tester.tap(find.byTooltip('More').last);
         await tester.pumpAndSettle();
         final before = calls.length;
-        await update('rows', [
+        await update('rows', snapshot([
           {'id': 'a', 'name': 'New', 'selected': false, 'enabled': false, 'manual': true},
           {'id': 'b', 'name': 'Other', 'selected': false, 'enabled': true, 'manual': true},
           {'id': 'rss', 'name': 'Changed', 'selected': false, 'enabled': true, 'manual': true},
-        ]);
+        ]));
         list.onReorderItem!(2, 0);
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
@@ -449,7 +542,7 @@ void main() {
       tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 2);
       await tester.pumpAndSettle();
       expect(calls.last.method, 'move');
-      expect(calls.last.arguments, {'id': '雪', 'target': 'Wind'});
+      expect(calls.last.arguments, {'revision': 5, 'direction': 0, 'renumber': false, 'orders': {'雪': 20, 'Rain': 0, 'Wind': 10}});
     });
   }
 }

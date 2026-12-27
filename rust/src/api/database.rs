@@ -15,7 +15,7 @@ const DATABASE_OPEN: [&str; 5] = [
 ];
 
 mod store;
-pub(crate) use store::Store;
+pub(crate) use store::{ShelfQuery, Store};
 
 struct Catalog {
     version: i32,

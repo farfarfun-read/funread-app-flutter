@@ -4,7 +4,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.api.sameContent
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.model.filteredTieOrders
 import io.flutter.plugin.common.MethodCall
 
 class ReplaceRuleActivity : ReplaceRuleHost() {
@@ -36,7 +35,7 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
 
     override fun revertSelection() = selectAll(false)
 
-    class Rules : RuleListPane<ReplaceRule>(toc = false, batchMenu = R.menu.replace_rule_sel,
+    class Rules : RuleListPane<ReplaceRule>(batchMenu = R.menu.replace_rule_sel,
         ruleMenu = R.menu.replace_rule, searchHint = R.string.replace_purify_search) {
         private val host get() = requireActivity() as ReplaceRuleActivity
         override fun filter(value: String) = host.observeReplaceRuleData(value)
@@ -46,10 +45,7 @@ class ReplaceRuleActivity : ReplaceRuleHost() {
             "name" to row.getDisplayNameGroup(), "enabled" to row.isEnabled, "manual" to true, "compact" to true
         )
 
-        override fun move(from: Int, to: Int) {
-            val moved = filteredTieOrders(rows, from, to, ::order)
-            if (moved == null) super.move(from, to) else host.renumberRules(moved)
-        }
+        override val renumber: (Map<ReplaceRule, Int>) -> Unit = { host.renumberRules(it) }
 
         override fun reorder(changes: Map<ReplaceRule, Int>) {
             host.reorder(changes)

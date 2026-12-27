@@ -6,7 +6,7 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.databinding.DialogSourcePickerBinding
 import io.flutter.plugin.common.MethodCall
 
-class SourcePickerRows : RuleListPane<BookSourcePart>(toc = false, picker = true,
+class SourcePickerRows : RuleListPane<BookSourcePart>(picker = true,
     ruleMenu = R.menu.source_picker, searchHint = R.string.search_book_source) {
     companion object {
         fun attach(dialog: SourcePickerDialog, binding: DialogSourcePickerBinding): SourcePickerRows {

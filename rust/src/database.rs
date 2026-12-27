@@ -1,4 +1,4 @@
-use crate::api::database::Store;
+use crate::api::database::{ShelfQuery, Store};
 use jni::{
     JNIEnv, JavaVM,
     objects::{GlobalRef, JByteArray, JObject, JString, JValue},
@@ -36,10 +36,11 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     enum Request<'a> {
         List(i64, &'a str),
         Records(i64, i32, String),
+        Shelf(i64, ShelfQuery),
     }
     let request: Request<'_> = serde_json::from_slice(input)?;
     let id = match request {
-        Request::List(id, _) | Request::Records(id, ..) => id,
+        Request::List(id, _) | Request::Records(id, ..) | Request::Shelf(id, _) => id,
     };
     let stores = STORES.lock().map_err(|_| "Database lock failed")?;
     let stores = COMMITTED
@@ -52,6 +53,20 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     let mut env = VM.get().map(JavaVM::attach_current_thread).transpose()?;
     let result = match request {
         Request::List(_, page) => db.view(page),
+        Request::Shelf(_, request) => db.shelf_rows(&request).and_then(|rows| {
+            drop(stores);
+            if request.collated()
+                && let Some(env) = &mut env
+            {
+                return env.with_local_frame(8, |env| -> Result<String> {
+                    let collator = chinese_collator(env)?;
+                    request.render(&rows, |s| {
+                        Ok(env.with_local_frame(5, |env| sort_key(env, &collator, s))?)
+                    })
+                });
+            }
+            request.render(&rows, |s| Ok(s.as_bytes().to_vec()))
+        }),
         Request::Records(_, sort, search) => db.records(&search, sort).and_then(|mut query| {
             drop(stores);
             if let Some(env) = &mut env {
@@ -69,6 +84,37 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     result
 }
 
+fn chinese_collator<'a>(env: &mut JNIEnv<'a>) -> jni::errors::Result<JObject<'a>> {
+    let locale = env
+        .get_static_field(
+            "android/icu/util/ULocale",
+            "SIMPLIFIED_CHINESE",
+            "Landroid/icu/util/ULocale;",
+        )?
+        .l()?;
+    env.call_static_method(
+        "android/icu/text/Collator",
+        "getInstance",
+        "(Landroid/icu/util/ULocale;)Landroid/icu/text/Collator;",
+        &[JValue::Object(&locale)],
+    )?
+    .l()
+}
+
+fn sort_key(env: &mut JNIEnv, collator: &JObject, value: &str) -> jni::errors::Result<Vec<u8>> {
+    let name = env.new_string(value)?;
+    let key = env
+        .call_method(
+            collator,
+            "getCollationKey",
+            "(Ljava/lang/String;)Landroid/icu/text/CollationKey;",
+            &[JValue::Object(&name)],
+        )?
+        .l()?;
+    let bytes = env.call_method(key, "toByteArray", "()[B", &[])?.l()?;
+    env.convert_byte_array(JByteArray::from(bytes))
+}
+
 // Use the device calendar and Chinese ICU keys without moving the full list through the platform channel.
 fn localize_records(
     env: &mut JNIEnv,
@@ -83,22 +129,7 @@ fn localize_records(
     let collator = if matches!(query.sort, 1 | 2) {
         None
     } else {
-        let locale = env
-            .get_static_field(
-                "android/icu/util/ULocale",
-                "SIMPLIFIED_CHINESE",
-                "Landroid/icu/util/ULocale;",
-            )?
-            .l()?;
-        Some(
-            env.call_static_method(
-                "android/icu/text/Collator",
-                "getInstance",
-                "(Landroid/icu/util/ULocale;)Landroid/icu/text/Collator;",
-                &[JValue::Object(&locale)],
-            )?
-            .l()?,
-        )
+        Some(chinese_collator(env)?)
     };
     let mut rows = Vec::with_capacity(query.records.len());
     for mut record in query.records.drain(..) {
@@ -117,17 +148,7 @@ fn localize_records(
                 record.date = env.get_string(&JString::from(text))?.into();
             }
             if let Some(collator) = &collator {
-                let name = env.new_string(&record.book_name)?;
-                let key = env
-                    .call_method(
-                        collator,
-                        "getCollationKey",
-                        "(Ljava/lang/String;)Landroid/icu/text/CollationKey;",
-                        &[JValue::Object(&name)],
-                    )?
-                    .l()?;
-                let bytes = env.call_method(key, "toByteArray", "()[B", &[])?.l()?;
-                return env.convert_byte_array(JByteArray::from(bytes));
+                return sort_key(env, collator, &record.book_name);
             }
             Ok(Vec::new())
         })?;

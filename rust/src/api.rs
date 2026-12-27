@@ -75,6 +75,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
         13 => return rule_json::editor_data(bytes),
+        15 => return sources::drag(bytes),
         _ => return None,
     }
     .ok()

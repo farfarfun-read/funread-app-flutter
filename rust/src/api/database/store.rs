@@ -6,6 +6,8 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::thread::{self, ThreadId};
 
+mod bookshelf;
+pub(crate) use bookshelf::ShelfQuery;
 mod rules;
 mod shelf;
 
@@ -267,6 +269,7 @@ impl Store {
         match page {
             "bookmarks" => crate::api::bookmarks::stored(query("Bookmark.all")?),
             "favorites" => crate::api::favorites::stored(query("RssStar.list")?),
+            "dictRules" | "txtTocRules" => self.rule_list(page == "txtTocRules"),
             _ => Err("Unknown database view".into()),
         }
     }

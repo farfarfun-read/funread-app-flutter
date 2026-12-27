@@ -1644,12 +1644,12 @@ class ReaderScreensTest {
                     frame.recycle()
                 }
                 check(dark >= 30) { "Dictionary label is accessible but invisible: $dark dark pixels" }
-                scenario.onActivity { it.selectAll(true) }
                 val size = dao.all.size
+                clickLabel(context.getString(R.string.select_all_count, 0, size))
                 expectVisible(context.getString(R.string.select_cancel_count, size, size))
                 dao.insert(second)
                 expectVisible(second.name, context.getString(R.string.select_all_count, size, size + 1))
-                scenario.onActivity { it.revertSelection() }
+                clickLabel(context.getString(R.string.revert_selection))
                 expectVisible(context.getString(R.string.select_all_count, 1, size + 1))
             }
         } finally {

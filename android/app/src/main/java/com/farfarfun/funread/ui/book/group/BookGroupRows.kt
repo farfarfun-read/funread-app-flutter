@@ -6,7 +6,7 @@ import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.BookGroup
 import io.flutter.plugin.common.MethodCall
 
-class BookGroupRows : RuleListPane<BookGroup>(toc = false, picker = true) {
+class BookGroupRows : RuleListPane<BookGroup>(picker = true) {
     companion object {
         fun layout(select: Boolean) = R.layout.dialog_book_group_picker
 

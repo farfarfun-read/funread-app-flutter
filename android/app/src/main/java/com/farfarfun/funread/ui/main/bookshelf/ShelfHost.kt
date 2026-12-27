@@ -21,7 +21,8 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.help.book.isLocal
+import com.farfarfun.funread.help.book.isNotShelf
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.ui.about.AppLogDialog
@@ -42,15 +43,13 @@ import com.farfarfun.funread.utils.readText
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
-import com.farfarfun.funread.utils.toTimeAgo
 import com.farfarfun.funread.utils.toastOnUi
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -85,7 +84,7 @@ class ShelfHost : ReaderTab() {
         when (item.itemId) {
             R.id.menu_remote -> startActivity<RemoteBookActivity>()
             R.id.menu_search -> startActivity<SearchActivity>()
-            R.id.menu_update_toc -> activityViewModel.upToc(books)
+            R.id.menu_update_toc -> withBooks(activityViewModel::upToc)
             R.id.menu_bookshelf_layout -> configBookshelf()
             R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
             R.id.menu_add_local -> startActivity<ImportBookActivity>()
@@ -98,11 +97,12 @@ class ShelfHost : ReaderTab() {
                 putExtra("groupId", groupId)
             }
 
-            R.id.menu_export_bookshelf -> viewModel.exportBookshelf(books) { file ->
-                exportResult.launch {
-                    mode = HandleFileContract.EXPORT
-                    fileData =
-                        HandleFileContract.FileData("bookshelf.json", file, "application/json")
+            R.id.menu_export_bookshelf -> withBooks { books ->
+                viewModel.exportBookshelf(books) { file ->
+                    exportResult.launch {
+                        mode = HandleFileContract.EXPORT
+                        fileData = HandleFileContract.FileData("bookshelf.json", file, "application/json")
+                    }
                 }
             }
 
@@ -166,6 +166,7 @@ class ShelfHost : ReaderTab() {
     }
 
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
+        "store" -> withContext(Dispatchers.IO) { appDb.readHandle() }
         "artwork" -> requireContext().coverSettings(128)
         "preview" -> preview(call)
         "item" -> actions().findItem(call.arguments as Int)?.takeIf { it.isVisible && it.isEnabled }
@@ -174,27 +175,28 @@ class ShelfHost : ReaderTab() {
     }
 
     private var groups = emptyList<BookGroup>()
-    private var dataJob: Job? = null
     private var selected = 0
     private val group get() = groups.firstOrNull { it.groupId == groupId }
 
     private var groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
-    private var books = emptyList<Book>()
+    private val sort get() = group?.getRealBookSort() ?: AppConfig.bookshelfSort
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel.addBookProgressLiveData.observe(this) { count ->
             if (count < 0) waitDialog.dismiss() else waitDialog.setText("添加中... ($count)")
         }
-        observeEvent<String>(EventBus.UP_BOOKSHELF) { key ->
-            if (books.any { it.bookUrl == key }) publish()
+        observeEvent<String>(EventBus.UP_BOOKSHELF) {
+            channel.invokeMethod("loading", activityViewModel.updating)
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                visibleShelfGroups().collect { upGroup(it) }
+                visibleShelfGroups().conflate().collect {
+                    upGroup(it)
+                    delay(100)
+                }
             }
         }
-        upSort()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -211,7 +213,6 @@ class ShelfHost : ReaderTab() {
         folders = next
         selected = 0
         groupId = if (folders) BookGroup.IdRoot else BookGroup.IdAll
-        books = emptyList()
         upGroup(groups)
     }
 
@@ -228,12 +229,12 @@ class ShelfHost : ReaderTab() {
         }
     }
 
-    private fun selectTab(id: Long) {
+    private fun selectTab(id: Long, count: Int) {
         if (folders) return
         val index = groups.indexOfFirst { it.groupId == id }
         if (index < 0) return
         if (id == groupId) {
-            toastOnUi("${groups[index].groupName}(${books.size})")
+            toastOnUi("${groups[index].groupName}($count)")
             return
         }
         selected = index
@@ -242,26 +243,25 @@ class ShelfHost : ReaderTab() {
     }
 
     private fun selectGroup(id: Long) {
-        if (id != groupId) books = emptyList()
         groupId = id
         publish()
-        upSort()
     }
 
-    fun upSort() {
+    private fun withBooks(action: (List<Book>) -> Unit) {
         val id = groupId
-        val sort = group?.getRealBookSort() ?: AppConfig.bookshelfSort
-        dataJob?.cancel()
-        dataJob = lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                shelfBooks(id, sort, allowAuthor = !folders).catch {
-                    AppLog.put("书架更新出错", it)
-                }.flowOn(Dispatchers.Default).conflate().collect {
-                    books = it
-                    publish()
-                    delay(100)
+        val order = sort
+        val allowAuthor = !folders
+        lifecycleScope.launch {
+            val books = try {
+                withContext(Dispatchers.IO) { shelfBooks(id, order, allowAuthor).first() }
+            } catch (e: Exception) {
+                if (isActive) {
+                    AppLog.put("书架更新出错", e)
+                    toastOnUi(e.localizedMessage ?: e.toString())
                 }
+                return@launch
             }
+            if (groupId == id) action(books)
         }
     }
 
@@ -273,26 +273,13 @@ class ShelfHost : ReaderTab() {
 
     private fun snapshot(): Map<String, Any> {
         val root = folders && groupId == BookGroup.IdRoot
-        val items = mutableListOf<Map<String, Any?>>()
-        if (root) groups.forEach {
-            items.add(mapOf("folder" to it.groupId, "name" to it.groupName, "cover" to it.cover))
-        }
-        val showTime = showUpdateTime()
-        val showUnread = AppConfig.showUnread
-        for (book in books) {
-            val online = !book.isLocal
-            items.add(mapOf(
-                "key" to book.bookUrl, "name" to book.name, "author" to book.author,
-                "cover" to book.getDisplayCover(), "origin" to book.origin,
-                "current" to book.durChapterTitle, "latest" to book.latestChapterTitle,
-                "loading" to (online && activityViewModel.isUpdate(book.bookUrl)),
-                "unread" to if (showUnread) book.getUnreadChapterNum() else 0,
-                "highlight" to (book.lastCheckCount > 0),
-                "time" to if (online && showTime) book.latestChapterTime.toTimeAgo() else null
-            ))
-        }
         return mapOf(
-            "items" to items, "group" to groupId,
+            "folders" to folders,
+            "folderRows" to if (root) groups.map {
+                mapOf("folder" to it.groupId, "name" to it.groupName, "cover" to it.cover)
+            } else emptyList(),
+            "group" to groupId, "sort" to sort, "loading" to activityViewModel.updating,
+            "showTime" to showUpdateTime(), "showUnread" to AppConfig.showUnread,
             "tabs" to if (folders) emptyList() else groups.map { mapOf("id" to it.groupId, "name" to it.groupName) },
             "folderTitle" to if (folders) group?.groupName.orEmpty() else "",
             "refresh" to (group?.enableRefresh ?: true),
@@ -311,18 +298,19 @@ class ShelfHost : ReaderTab() {
             if (!folders || groupId != BookGroup.IdRoot || groups.none { it.groupId == folder && it.cover == path }) return null
             ""
         } else {
-            val key = call.argument<String>("key")
+            val key = call.argument<String>("key") ?: return null
             val source = call.argument<String>("origin")
-            books.firstOrNull { it.bookUrl == key && it.origin == source && it.getDisplayCover() == path }?.origin
-                ?: return null
+            val book = withContext(Dispatchers.IO) { appDb.bookDao.getBook(key) } ?: return null
+            if (book.isNotShelf || book.origin != source || book.getDisplayCover() != path) return null
+            book.origin
         }
         return requireContext().readerImage(origin, path, 128, 179)
     }
 
-    private fun action(call: MethodCall) {
+    private suspend fun action(call: MethodCall) {
         when (call.method) {
-            "refresh" -> if (group?.enableRefresh != false) activityViewModel.upToc(books)
-            "tab" -> selectTab((call.arguments as Number).toLong())
+            "refresh" -> if (group?.enableRefresh != false) withBooks(activityViewModel::upToc)
+            "tab" -> selectTab(requireNotNull(call.argument<Number>("id")).toLong(), requireNotNull(call.argument<Int>("count")))
             "folder", "editFolder" -> {
                 val id = (call.arguments as Number).toLong()
                 val target = groups.firstOrNull { it.groupId == id } ?: return
@@ -330,7 +318,11 @@ class ShelfHost : ReaderTab() {
                 else if (folders && groupId == BookGroup.IdRoot) selectGroup(id)
             }
             "read", "info" -> {
-                val book = books.firstOrNull { it.bookUrl == call.arguments } ?: return
+                val key = call.argument<String>("key") ?: return
+                val id = call.argument<Number>("group")?.toLong() ?: return
+                if (id != groupId) return
+                val book = withContext(Dispatchers.IO) { appDb.bookDao.getBook(key) } ?: return
+                if (book.isNotShelf || id != groupId) return
                 if (call.method == "read") startActivityForBook(book) else startActivity<BookInfoActivity> {
                     putExtra("name", book.name)
                     putExtra("author", book.author)

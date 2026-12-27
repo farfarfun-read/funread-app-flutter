@@ -1,12 +1,31 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 import 'selection_bar.dart';
 
 const _channel = MethodChannel('funread/rules');
+
+Uint8List exportRules(List<Map> rows, bool toc) {
+  final result = [
+    for (final row in rows)
+      if (toc) {
+        'id': int.parse(row['id']), 'name': row['name'], 'rule': row['rule'],
+        if (row['example'] != null) 'example': row['example'],
+        'serialNumber': row['order'], 'enable': row['enabled'],
+      } else {
+        'name': row['name'], 'urlRule': row['urlRule'], 'showRule': row['showRule'],
+        'enabled': row['enabled'], 'sortNumber': row['order'],
+      },
+  ];
+  return utf8.encode(const JsonEncoder.withIndent('  ').convert(result)
+      .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029'));
+}
 
 class RuleListScreen extends StatefulWidget {
   const RuleListScreen({super.key});
@@ -25,7 +44,12 @@ class _RuleListState extends State<RuleListScreen> {
   final _tiles = <String, GlobalKey>{};
   Map? _config;
   Map? _selection;
+  int _revision = 0;
+  bool _reloading = false;
+  bool _dirty = false;
+  String? _chosen;
   final _viewport = GlobalKey();
+  late Map _snapshot;
   List<Map> _rows = [];
   List<Map>? _dragRows;
   String? _error;
@@ -46,8 +70,9 @@ class _RuleListState extends State<RuleListScreen> {
       if (call.method == 'groups') setState(() => _groups = List<String>.from(call.arguments));
       if (call.method == 'filter') _setQuery(call.arguments);
       if (call.method == 'groupButtons') setState(() => _groupButtons = List<bool>.from(call.arguments));
+      if (call.method == 'reload') await _reload();
       if (call.method == 'bar') setState(() => _selection = call.arguments);
-      if (call.method == 'rows') _display(List<Map>.from(call.arguments));
+      if (call.method == 'rows') _display(call.arguments);
       if (call.method == 'selected') {
         final selected = Set<String>.from(call.arguments);
         setState(() {
@@ -71,7 +96,9 @@ class _RuleListState extends State<RuleListScreen> {
     _load().whenComplete(binding.allowFirstFrame);
   }
 
-  void _display(List<Map> rows) {
+  void _display(Map snapshot) {
+    _snapshot = snapshot;
+    final rows = List<Map>.from(snapshot['rows']);
     if (!mounted) return;
     _edge?.cancel();
     _first = _last = -1;
@@ -90,11 +117,16 @@ class _RuleListState extends State<RuleListScreen> {
           if (config[key] != null) precacheImage(MemoryImage(config[key]), context),
       ]);
       if (!mounted) return;
-      final rows = await _channel.invokeListMethod<Map>('ready');
-      if (!mounted) return;
-      _config = config;
-      _error = null;
-      _display(rows!.toList());
+      if (config['stored'] != null) {
+        _config = config;
+        await _reload();
+      } else {
+        final rows = await _channel.invokeMethod<Map>('ready');
+        if (!mounted) return;
+        _config = config;
+        _error = null;
+        _display(rows!);
+      }
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? e.code);
     }
@@ -109,8 +141,117 @@ class _RuleListState extends State<RuleListScreen> {
     super.dispose();
   }
 
+  Future<void> _reload() async {
+    _dirty = true;
+    if (_reloading) return;
+    _reloading = true;
+    try {
+      while (mounted && _dirty) {
+        _dirty = false;
+        final config = _config!;
+        final store = await _channel.invokeMethod<int>('store');
+        final rows = await compute(storedRules, (store!, config['stored'] as String));
+        if (!mounted || _dirty) continue;
+        final picker = config['picker'] == true;
+        final selected = {for (final row in _rows) if (row['selected']) row['id']};
+        if (picker && _chosen == null && config['hasRegex'] == true) {
+          _chosen = rows.where((row) => row['rule'] == config['regex']).lastOrNull?['id'];
+        }
+        for (final row in rows) {
+          row['selected'] = picker ? row['id'] == _chosen : selected.contains(row['id']);
+        }
+        _error = null;
+        _display({'rows': rows, 'revision': ++_revision, 'direction': 0, 'books': false,
+          'filtered': false, 'picker': picker});
+        _selectionChanged();
+      }
+    } on Exception catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      _reloading = false;
+    }
+  }
+
+  void _selectionChanged() {
+    final config = _config!;
+    final selected = _rows.where((row) => row['selected'] == true);
+    if (config['picker'] == true) {
+      _send('chosen', {'name': selected.firstOrNull?['name']});
+      return;
+    }
+    final count = selected.length;
+    final all = count > 0 && count == _rows.length;
+    final format = config['labels'][all ? 'clearAll' : 'all'] as String;
+    _selection = {
+      'revision': ++_revision, 'all': all, 'enabled': count > 0,
+      'count': format.replaceAll(r'%1$d', '$count').replaceAll(r'%2$d', '${_rows.length}'),
+    };
+  }
+
+  void _batch(int revision, {String? action, int? item}) {
+    if (_config!['stored'] == null) {
+      _send('batch', {'revision': revision, if (action != null) 'action': action, if (item != null) 'item': item});
+      return;
+    }
+    if (_selection?['revision'] != revision) return;
+    if (action == 'all' || action == 'inverse') {
+      setState(() {
+        for (final row in _rows) {
+          row['selected'] = action == 'all' ? !_selection!['all'] : !row['selected'];
+        }
+        _selectionChanged();
+      });
+      return;
+    }
+    final rows = _rows.where((row) => row['selected'] == true).toList();
+    if (rows.isEmpty) return;
+    if (item == 2) {
+      _send('export', {'data': exportRules(rows, _config!['toc'])});
+      return;
+    }
+    _send('change', {
+      'change': {
+        'action': action == 'main' ? 'delete' : 'enable',
+        'ids': [for (final row in rows) row['id']],
+        if (item != null) 'enabled': item == 0,
+      },
+    });
+  }
+
   Future<void> _send(String method, Map data) async {
     try {
+      if (_config?['stored'] != null) {
+        if (method == 'choose') {
+          _chosen = data['id'];
+          setState(() {
+            for (final row in _rows) {
+              row['selected'] = row['id'] == _chosen;
+            }
+            _selectionChanged();
+          });
+          return;
+        }
+        if (method == 'acceptRule') {
+          final row = _rows.where((row) => row['id'] == _chosen).firstOrNull;
+          if (row == null) return;
+          data = {'rule': row['rule']};
+        } else if (method == 'move') {
+          data = {'change': {'action': 'move', 'orders': data['orders']}};
+          method = 'change';
+        } else if (const {'top', 'bottom', 'enable', 'delete'}.contains(method)) {
+          final row = _rows.where((row) => row['id'] == data['id']).firstOrNull;
+          if (row == null) return;
+          data = {
+            if (method == 'delete') 'name': row['name'],
+            'change': {
+              'action': method,
+              if (method == 'top' || method == 'bottom') 'id': int.parse(row['id']) else 'ids': [row['id']],
+              if (method == 'enable') 'enabled': data['enabled'],
+            },
+          };
+          method = 'change';
+        }
+      }
       await _channel.invokeMethod<void>(method, data);
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? e.code);
@@ -122,15 +263,31 @@ class _RuleListState extends State<RuleListScreen> {
     _dragRows = null;
     if (before != null && !identical(before, _rows)) return;
     if (from == to || from < 0 || to < 0 || from >= _rows.length || to >= _rows.length ||
-        _rows[from]['drag'] == false) {
+        _snapshot['direction'] == null || _rows[from]['drag'] == false) {
       return;
     }
-    _send('move', {'id': _rows[from]['id'], 'target': _rows[to]['id']});
+    final move = ruleMove(_snapshot, _rows, from, to);
+    _send('move', move);
     // The source managers can reject a stale reorder. Wait for their persisted order.
-    if (!_rows[from].containsKey('manual')) setState(() => _rows.insert(to, _rows.removeAt(from)));
+    if (!_rows[from].containsKey('manual')) {
+      final orders = move['orders'] as Map;
+      for (final row in _rows) {
+        row['order'] = orders[row['id']] ?? row['order'];
+      }
+      setState(() => _rows.insert(to, _rows.removeAt(from)));
+    }
   }
 
   void _select(Iterable<Map> rows, bool checked) {
+    if (_config!['stored'] != null) {
+      setState(() {
+        for (final row in rows) {
+          row['selected'] = checked;
+        }
+        _selectionChanged();
+      });
+      return;
+    }
     _send('select', {'ids': rows.map((row) => row['id']).toList(), 'checked': checked});
   }
 
@@ -479,8 +636,8 @@ class _RuleListState extends State<RuleListScreen> {
           child: SingleChildScrollView(primary: false, child: SelectionBar(
             config: config, selection: bar, mainLabel: config['labels']['main'],
             menu: Map<int, String>.from(config['menu']),
-            send: (action) => _send('batch', {'revision': bar['revision'], 'action': action}),
-            onMenu: (item, opened) => _send('batch', {'revision': opened, 'item': item}),
+            send: (action) => _batch(bar['revision'], action: action),
+            onMenu: (item, opened) => _batch(opened, item: item),
           )),
         ),
       ]),

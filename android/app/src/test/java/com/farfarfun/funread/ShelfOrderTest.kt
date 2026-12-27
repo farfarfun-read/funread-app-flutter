@@ -179,7 +179,7 @@ class ShelfOrderTest {
                 java.util.Collections.swap(shown, position, next)
                 position = next
             }
-            assertArrayEquals(expected, NativeCore.moveOrders(orders, from, to, books = true))
+            assertArrayEquals(expected, RowReference.moveOrders(orders, from, to, books = true))
         }
     }
 

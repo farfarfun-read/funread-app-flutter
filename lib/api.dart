@@ -33,10 +33,36 @@ String? scanCode(Uint8List bytes, int width, int height, int stride, {required b
   }
 }
 
+List<Map> storedRules((int, String) request) =>
+    _process<List>(14, jsonEncode([request.$1, request.$2])).cast<Map>();
+
+Map<String, Object> ruleMove(Map snapshot, List<Map> rows, int from, int to) {
+  final result = _process<List>(15, jsonEncode([
+    [for (final row in rows) row['order']], from, to, snapshot['direction'],
+    snapshot['books'], snapshot['picker'], snapshot['filtered'],
+  ]));
+  final changes = result[1] as List;
+  return {
+    'revision': snapshot['revision'], 'direction': snapshot['direction'], 'renumber': result[0],
+    'orders': <String, int>{
+      for (var i = 0; i < changes.length; i += 2) rows[changes[i]]['id']: changes[i + 1],
+    },
+  };
+}
+
 Object? ruleData(String input) => _process<Object?>(13, jsonEncode(input));
 
 Map<String, dynamic> recordPage((int, int, String) request) =>
     _process(14, jsonEncode([request.$1, request.$2, request.$3]));
+List<dynamic> shelfRows((int, Map) request) {
+  final (store, state) = request;
+  final now = DateTime.now();
+  return _process(14, jsonEncode([store, {
+    for (final key in ['group', 'sort', 'folders', 'showTime', 'showUnread']) key: state[key],
+    'now': now.millisecondsSinceEpoch, 'today': [now.year, now.month, now.day],
+  }]));
+}
+
 List<dynamic> bookmarkSections(int store) => _process(14, jsonEncode([store, 'bookmarks']));
 String bookmarkMarkdown(String json) => _process(2, json);
 Map<String, dynamic> favoriteGroups(int store) => _process(14, jsonEncode([store, 'favorites']));

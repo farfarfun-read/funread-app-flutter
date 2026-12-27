@@ -2,12 +2,10 @@ package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.TxtTocRule
-import kotlinx.coroutines.flow.Flow
 
 interface TxtTocRuleDao {
     val database: AppDatabase
 
-    fun observeAll(): Flow<List<TxtTocRule>> = database.observe("txtTocRules") { database.rows("TxtTocRule.observeAll", read = Row::readTxtTocRule) }
 
     val all: List<TxtTocRule> get() = database.rows("TxtTocRule.all", read = Row::readTxtTocRule)
 

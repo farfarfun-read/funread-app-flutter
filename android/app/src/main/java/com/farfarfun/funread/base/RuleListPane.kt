@@ -6,20 +6,21 @@ import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.R
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.widget.SelectionActions
 import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CompletableDeferred
 
 abstract class RuleListPane<T>(
-    private val toc: Boolean, private val picker: Boolean = false,
+    private val picker: Boolean = false,
     private val batchMenu: Int = 0, private val ruleMenu: Int = 0, private val searchHint: Int = 0
 ) : ReaderPane("rules") {
     var rows = emptyList<T>()
         private set
     protected open val dragDirection: Int? get() = 0
     protected open val bookOrder = false
+    protected open val renumber: ((Map<T, Int>) -> Unit)? = null
+    private var listRevision = 0L
     protected val selected = mutableSetOf<String>()
     private val initialRows = CompletableDeferred<Unit>()
     protected var ready = false
@@ -70,26 +71,20 @@ abstract class RuleListPane<T>(
     protected fun ruleSettings(): Map<String, Any> {
         if (ruleMenu == 0) return emptyMap()
         val overflow = getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
-        if (searchHint != 0) {
-            val group = header.findItem(R.id.menu_group) ?: header.findItem(R.id.menu_book_group)
-                ?: return mapOf(
-                "hint" to getString(searchHint), "overflow" to overflow, "ruleActions" to header.actions()
-            )
-            val sort = header.findItem(R.id.action_sort)
-            val sorting = if (sort == null) emptyMap() else mapOf(
-                "sortLabel" to sort.title.toString(), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),
-                "sortActions" to checkNotNull(sort.subMenu).actions()
-            )
-            return sorting + mapOf(
-                "hint" to getString(searchHint), "overflow" to overflow,
-                "checkable" to checkableActions(),
-                "groupLabel" to group.title.toString(), "groupActions" to checkNotNull(group.subMenu).actions(),
-                "ruleActions" to (header.actions() - group.itemId - R.id.action_sort)
-            )
-        }
-        return mapOf(
-            "ruleTitle" to getString(if (toc) R.string.txt_toc_rule else R.string.dict_rule),
-            "overflow" to overflow, "addRule" to R.id.menu_add, "ruleActions" to header.actions()
+        val group = header.findItem(R.id.menu_group) ?: header.findItem(R.id.menu_book_group)
+            ?: return mapOf(
+            "hint" to getString(searchHint), "overflow" to overflow, "ruleActions" to header.actions()
+        )
+        val sort = header.findItem(R.id.action_sort)
+        val sorting = if (sort == null) emptyMap() else mapOf(
+            "sortLabel" to sort.title.toString(), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),
+            "sortActions" to checkNotNull(sort.subMenu).actions()
+        )
+        return sorting + mapOf(
+            "hint" to getString(searchHint), "overflow" to overflow,
+            "checkable" to checkableActions(),
+            "groupLabel" to group.title.toString(), "groupActions" to checkNotNull(group.subMenu).actions(),
+            "ruleActions" to (header.actions() - group.itemId - R.id.action_sort)
         )
     }
 
@@ -110,15 +105,18 @@ abstract class RuleListPane<T>(
     }
 
     override fun settings() = batchSettings() + ruleSettings() + mapOf(
-        "toc" to toc,
         "picker" to picker,
         "edit" to requireContext().drawableBytes(R.drawable.ic_edit),
         "delete" to requireContext().drawableBytes(if (picker) R.drawable.ic_clear_all else R.drawable.ic_outline_delete)
     )
 
-    private fun snapshot() = rows.map {
-        mapOf("id" to id(it), "selected" to (id(it) in selected)) + fields(it)
-    }
+    private fun snapshot() = mapOf(
+        "revision" to listRevision, "direction" to dragDirection, "books" to bookOrder,
+        "picker" to picker, "filtered" to (renumber != null),
+        "rows" to rows.map {
+            mapOf("id" to id(it), "order" to order(it), "selected" to (id(it) in selected)) + fields(it)
+        }
+    )
 
     fun display(rules: List<T>, sameEntry: ((T, T) -> Boolean)? = null) {
         if (sameEntry != null) {
@@ -156,6 +154,7 @@ abstract class RuleListPane<T>(
     protected fun refresh(full: Boolean = false) {
         val checked = selection
         revision++
+        if (full) listRevision++
         if (!ready) return
         if (batchMenu != 0) sendBar(checked.size)
         if (full) channel.invokeMethod("rows", snapshot())
@@ -189,15 +188,15 @@ abstract class RuleListPane<T>(
         }
     }
 
-    protected open fun move(from: Int, to: Int) {
+    private fun move(call: MethodCall) {
         val direction = dragDirection ?: return
-        // The reading picker rewrites all serial numbers, while management preserves gaps.
-        val orders = IntArray(rows.size) { if (picker) it + 1 else order(rows[it]) }
-        val moved = checkNotNull(NativeCore.moveOrders(orders, from, to, direction, books = bookOrder))
-        val changes = rows.mapIndexedNotNull { i, row ->
-            if (!picker && orders[i] == moved[i]) null else row to moved[i]
-        }.toMap()
-        if (changes.isNotEmpty()) reorder(changes)
+        if (call.argument<Number>("revision")?.toLong() != listRevision ||
+            call.argument<Int>("direction") != direction) return
+        val orders = call.argument<Map<String, Int>>("orders") ?: return
+        val changes = rows.mapNotNull { row -> orders[id(row)]?.let { row to it } }.toMap()
+        if (changes.size != orders.size) return
+        if (call.argument<Boolean>("renumber") == true) renumber?.invoke(changes)
+        else if (changes.isNotEmpty()) reorder(changes)
     }
 
     override suspend fun handle(call: MethodCall): Any? {
@@ -230,6 +229,7 @@ abstract class RuleListPane<T>(
                 }
             }
             "back" -> if (ruleMenu != 0 && !picker) requireActivity().finish()
+            "move" -> move(call)
             "batch" -> batch(call)
             "select" -> {
                 val ids = requireNotNull(call.argument<List<String>>("ids")).toSet()
@@ -241,14 +241,7 @@ abstract class RuleListPane<T>(
             else -> {
                 val key = call.argument<String>("id")
                 val index = rows.indexOfFirst { id(it) == key }
-                if (index < 0) return null
-                if (call.method == "move") {
-                    val target = call.argument<String>("target")
-                    val to = rows.indexOfFirst { id(it) == target }
-                    if (to >= 0 && to != index) move(index, to)
-                } else {
-                    action(rows[index], call)
-                }
+                if (index >= 0) action(rows[index], call)
             }
         }
         return null

@@ -34,6 +34,7 @@ internal class ShelfQueue {
     private val active = mutableSetOf<String>()
     val size get() = waiting.size + active.size
 
+    val updating get() = active.toList()
     fun running(key: String) = key in active
 
     fun add(books: List<Book>) {
@@ -68,7 +69,7 @@ internal class ShelfRefresh(
     private var workers = IO
     val pending get() = queue.size
 
-    fun isUpdating(key: String) = queue.running(key)
+    val updating get() = queue.updating
 
     fun request(books: List<Book>?) {
         scope.launch {

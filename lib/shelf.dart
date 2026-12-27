@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 import 'reader_cover.dart';
 
@@ -21,6 +25,9 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
   final _scroll = ScrollController();
   Map? _config;
   Map? _state;
+  Map? _pending;
+  bool _reading = false;
+  Set<String> _loading = {};
   bool _failed = false;
 
   Color color(String key) => Color(_config![key] as int);
@@ -33,10 +40,11 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
       if (call.method == 'artwork') {
         if (_config != null) setState(() => _config!['artwork'] = call.arguments);
       } else if (call.method == 'update') {
-        final data = call.arguments as Map;
-        final changed = _state?['group'] != data['group'];
-        setState(() => _state = data);
-        if (changed && _scroll.hasClients) _scroll.jumpTo(0);
+        _pending = call.arguments as Map;
+        _loading = Set<String>.from(_pending!['loading']);
+        unawaited(_reload());
+      } else if (call.method == 'loading') {
+        setState(() => _loading = Set<String>.from(call.arguments));
       } else if (call.method == 'top' && _scroll.hasClients) {
         if (_state?['eInk'] == true) {
           _scroll.jumpTo(0);
@@ -52,14 +60,45 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
     try {
       final data = await coverListConfig(_channel);
       if (!mounted) return;
-      setState(() {
-        _config = data;
-        _state ??= data['shelf'];
-      });
+      _config = data;
+      if (_pending == null) {
+        _pending = data['shelf'];
+        _loading = Set<String>.from(_pending!['loading']);
+      }
+      await _reload();
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
     }
   }
+
+  Future<void> _reload() async {
+    if (_reading || _config == null) return;
+    _reading = true;
+    try {
+      while (mounted && _pending != null) {
+        final data = _pending!;
+        _pending = null;
+        final store = await _channel.invokeMethod<int>('store');
+        if (!mounted || _pending != null) continue;
+        final rows = await compute(shelfRows, (store!, data));
+        if (!mounted || (_pending != null && _pending!['group'] != data['group'])) continue;
+        final changed = _state?['group'] != data['group'];
+        data['items'] = [...data['folderRows'], ...rows];
+        setState(() {
+          _failed = false;
+          _state = data;
+        });
+        if (changed && _scroll.hasClients) _scroll.jumpTo(0);
+      }
+    } on Exception {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      _reading = false;
+      if (mounted && _pending != null) unawaited(_reload());
+    }
+  }
+
+  Future<void> _tab(int id) => _invoke('tab', {'id': id, 'count': (_state!['items'] as List).length});
 
   @override
   void dispose() {
@@ -83,7 +122,7 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_config == null) {
+    if (_state == null || _failed) {
       return Center(child: _failed
           ? IconButton(onPressed: _configure, icon: const Icon(Icons.refresh))
           : const CircularProgressIndicator());
@@ -116,7 +155,7 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
           if (index == tabs.length) {
             widget.onNextPage?.call();
           } else if (index >= 0 && index < tabs.length) {
-            _invoke('tab', tabs[index]['id']);
+            _tab(tabs[index]['id']);
           }
         },
         child: body,
@@ -168,7 +207,7 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
         indicatorColor: color('accent'),
         labelColor: selected,
         unselectedLabelColor: dark ? Colors.white70 : Colors.black54,
-        onTap: (index) => _invoke('tab', tabs[index]['id']),
+        onTap: (index) => _tab(tabs[index]['id']),
         tabs: [
           for (final tab in tabs)
             GestureDetector(
@@ -189,8 +228,8 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
       final id = folder ?? item['key'];
       return InkWell(
         key: ValueKey(id),
-        onTap: () => _invoke(folder == null ? 'read' : 'folder', id),
-        onLongPress: () => _invoke(folder == null ? 'info' : 'editFolder', id),
+        onTap: () => folder == null ? _invoke('read', {'group': _state!['group'], 'key': id}) : _invoke('folder', id),
+        onLongPress: () => folder == null ? _invoke('info', {'group': _state!['group'], 'key': id}) : _invoke('editFolder', id),
         child: layout == 0 ? _row(item) : _grid(item),
       );
     }
@@ -219,7 +258,7 @@ class _ShelfScreenState extends State<ShelfScreen> with AutomaticKeepAliveClient
   );
 
   Widget _badge(Map item) {
-    if (item['loading'] == true) {
+    if (item['online'] == true && _loading.contains(item['key'])) {
       return SizedBox.square(dimension: 20, child: CircularProgressIndicator(color: color('accent'), strokeWidth: 1));
     }
     final unread = item['unread'] ?? 0;

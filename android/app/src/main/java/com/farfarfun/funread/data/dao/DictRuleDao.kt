@@ -2,7 +2,6 @@ package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.DictRule
-import kotlinx.coroutines.flow.Flow
 
 
 interface DictRuleDao {
@@ -12,7 +11,6 @@ interface DictRuleDao {
 
     val enabled: List<DictRule> get() = database.rows("DictRule.enabled", read = Row::readDictRule)
 
-    fun flowAll(): Flow<List<DictRule>> = database.observe("dictRules") { database.rows("DictRule.flowAll", read = Row::readDictRule) }
 
     fun getByName(name: String): DictRule? = database.first("DictRule.getByName", name, read = Row::readDictRule)
 

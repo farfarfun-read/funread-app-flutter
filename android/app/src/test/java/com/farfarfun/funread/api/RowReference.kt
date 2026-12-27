@@ -9,6 +9,10 @@ internal object RowReference {
 
     external fun unusedGroup(used: Long): Long
     external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?
+    external fun filteredTieOrders(orders: IntArray, from: Int, to: Int): IntArray?
+    external fun moveOrders(
+        orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
+    ): IntArray?
     external fun renumberOrders(overrides: IntArray): IntArray?
     external fun finishPage(
         data: IntArray, start: Int, length: Int, number: Int, step: Float,

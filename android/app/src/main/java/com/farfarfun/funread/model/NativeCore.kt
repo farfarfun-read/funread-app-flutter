@@ -154,9 +154,6 @@ internal object NativeCore {
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int, imageClasses: CharArray): String?
     external fun debugTarget(input: CharArray): Int
     external fun rssDebugStep(empty: Boolean, articles: Boolean, description: Boolean, content: Boolean): Int
-    external fun moveOrders(
-        orders: IntArray, from: Int, to: Int, sourceDirection: Int = 0, books: Boolean = false
-    ): IntArray?
     external fun openLayout(
         width: Int, window: Int, padding: Int, paddingTop: Int, double: Boolean, pageHeight: Int,
         bottom: Int, indent: Int, indentWidth: Float,
@@ -427,7 +424,6 @@ internal object NativeCore {
     external fun candidateDepth(info: Boolean, toc: Boolean, words: Boolean): Int
     external fun candidateChapter(text: CharArray): Int
     external fun sourceDragDirection(mode: Int, ascending: Boolean, byDomain: Boolean): Int
-    external fun filteredTieOrders(orders: IntArray, from: Int, to: Int): IntArray?
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?

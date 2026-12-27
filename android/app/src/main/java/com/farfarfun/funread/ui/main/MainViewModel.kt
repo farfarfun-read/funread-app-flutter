@@ -25,7 +25,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         execute { removeTemporaryBooks() }
     }
 
-    fun isUpdate(bookUrl: String) = refresh.isUpdating(bookUrl)
+    val updating get() = refresh.updating
 
     fun upAllBookToc() = refresh.request(null)
 

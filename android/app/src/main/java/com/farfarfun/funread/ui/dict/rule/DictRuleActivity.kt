@@ -1,54 +1,20 @@
 package com.farfarfun.funread.ui.dict.rule
 
+import android.os.Bundle
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.RuleListPane
-import com.farfarfun.funread.data.entities.DictRule
-import io.flutter.plugin.common.MethodCall
+import com.farfarfun.funread.base.BaseActivity
+import com.farfarfun.funread.base.StoredRulesPane
+import com.farfarfun.funread.databinding.ActivityDictRuleBinding
+import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class DictRuleActivity : DictRuleHost() {
-    private val panel get() = supportFragmentManager.findFragmentById(R.id.dict_rule_body) as? Rules
-    override val selection get() = panel?.selection.orEmpty()
+class DictRuleActivity : BaseActivity<ActivityDictRuleBinding>() {
+    override val binding by viewBinding(ActivityDictRuleBinding::inflate)
 
-    override fun initRules() {
-        if (panel == null) {
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        if (supportFragmentManager.findFragmentById(R.id.dict_rule_body) == null) {
             supportFragmentManager.beginTransaction().add(R.id.dict_rule_body, Rules()).commitNow()
         }
     }
 
-    override fun displayRules(rows: List<DictRule>) {
-        panel?.display(rows)
-    }
-
-    override fun selectAll(selectAll: Boolean) {
-        panel?.selectAll(selectAll)
-    }
-
-    override fun revertSelection() = selectAll(false)
-
-    class Rules : RuleListPane<DictRule>(toc = false, batchMenu = R.menu.dict_rule_sel, ruleMenu = R.menu.dict_rule) {
-        init {
-            // Present the toolbar and list together once the Flutter surface has a frame.
-            requireArguments().putBoolean(ARG_SHOULD_DELAY_FIRST_ANDROID_VIEW_DRAW, true)
-        }
-
-        private val host get() = requireActivity() as DictRuleActivity
-        override fun id(row: DictRule) = row.name
-        override fun order(row: DictRule) = row.sortNumber
-        override fun fields(row: DictRule) = mapOf(
-            "name" to row.name, "enabled" to row.enabled
-        )
-
-        override fun reorder(changes: Map<DictRule, Int>) {
-            host.reorder(changes)
-        }
-
-        override fun action(row: DictRule, call: MethodCall) {
-            when (call.method) {
-                "edit" -> host.edit(row)
-                "delete" -> host.delete(row)
-                "enable" -> host.enable(row, requireNotNull(call.argument<Boolean>("enabled")))
-                else -> error("Unknown rule action")
-            }
-        }
-    }
+    class Rules : StoredRulesPane(toc = false)
 }

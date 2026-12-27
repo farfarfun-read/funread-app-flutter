@@ -24,10 +24,6 @@ import com.farfarfun.funread.api.reorderReplaceRules
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.api.saveDictionaryRule
 import com.farfarfun.funread.api.saveTocRule
-import com.farfarfun.funread.api.enableDictRules
-import com.farfarfun.funread.api.reorderDictRules
-import com.farfarfun.funread.api.enableTxtTocRules
-import com.farfarfun.funread.api.reorderTxtTocRules
 import com.farfarfun.funread.data.entities.TxtTocRule
 import android.app.Activity
 import android.content.Intent
@@ -132,7 +128,7 @@ class UpgradeParityTest {
         val scanRow = when (name) {
             "auto", "playback", "audio" -> 548
             "edit", "edited" -> 106
-            "backupSettings" -> 52
+            "backupSettings", "rssEdit", "sourceEdit" -> 52
             "bookGroups" -> 98
             "tocPicker" -> 130 // Picker toolbar, between the first rule and its example underneath.
             "speechEngines" -> 202
@@ -143,8 +139,8 @@ class UpgradeParityTest {
             val deadline = SystemClock.elapsedRealtime() + 5000
             while (SystemClock.elapsedRealtime() < deadline) {
                 val y = bitmap.height * scanRow / 640
-                val ready = if (name == "tocPicker" || name == "bookGroups" || name == "backupSettings") {
-                    // Wait for the dialog title to reach the compositor.
+                val ready = if (name == "tocPicker" || name == "bookGroups" || scanRow == 52) {
+                    // Wait for the title to reach the compositor.
                     val left = bitmap.width * 48 / 320
                     val right = bitmap.width * 186 / 320
                     val background = bitmap.getPixel(bitmap.width * 42 / 320, y)
@@ -621,8 +617,8 @@ class UpgradeParityTest {
         check(dict.getByName(row.name) == null)
         try {
             dict.insert(row.copy(urlRule = "edited"))
-            enableDictRules(listOf(row), false)
-            reorderDictRules(mapOf(row to 12))
+            appDb.changeRules("dictRules", mapOf("action" to "enable", "ids" to listOf(row.name), "enabled" to false))
+            appDb.changeRules("dictRules", mapOf("action" to "move", "orders" to mapOf(row.name to 12)))
             val current = checkNotNull(dict.getByName(row.name))
             check(!current.enabled && current.sortNumber == 12 && current.urlRule == "edited")
             val other = DictRule(name = "CI occupied dictionary")
@@ -639,7 +635,7 @@ class UpgradeParityTest {
                 dict.delete(other)
             }
             dict.delete(current)
-            enableDictRules(listOf(row), true)
+            appDb.changeRules("dictRules", mapOf("action" to "enable", "ids" to listOf(row.name), "enabled" to true))
             check(dict.getByName(row.name) == null)
         } finally {
             dict.delete(row)
@@ -650,8 +646,8 @@ class UpgradeParityTest {
         check(dao.get(stale.id) == null)
         try {
             dao.insert(stale.copy(name = "edited"))
-            enableTxtTocRules(listOf(stale), false)
-            reorderTxtTocRules(mapOf(stale to 42))
+            appDb.changeRules("txtTocRules", mapOf("action" to "enable", "ids" to listOf(stale.id.toString()), "enabled" to false))
+            appDb.changeRules("txtTocRules", mapOf("action" to "move", "orders" to mapOf(stale.id.toString() to 42)))
             val saved = checkNotNull(dao.get(stale.id))
             check(saved.name == "edited" && !saved.enable && saved.serialNumber == 42)
             check(runCatching { saveTocRule(stale.id, stale.copy(rule = "[")) }.isFailure)
@@ -660,7 +656,7 @@ class UpgradeParityTest {
             check(dao.get(stale.id)?.serialNumber == 42 && dao.get(stale.id)?.enable == false)
             dao.delete(saved)
             check(runCatching { saveTocRule(stale.id, stale) }.isFailure)
-            enableTxtTocRules(listOf(stale), true)
+            appDb.changeRules("txtTocRules", mapOf("action" to "enable", "ids" to listOf(stale.id.toString()), "enabled" to true))
             check(dao.get(stale.id) == null)
         } finally {
             dao.delete(stale)

@@ -2,10 +2,8 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
-import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.ReplaceRule
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.data.entities.TxtTocRule
 
 internal enum class OrderMode { Source, Selection, ReplaceBatch }
 
@@ -31,23 +29,11 @@ internal fun moveRssSources(sources: Array<out RssSource>, top: Boolean) {
     }
 }
 
-internal fun moveTocRules(rules: Array<out TxtTocRule>, top: Boolean) {
-    appDb.changeRules("moveToc", rules.map { it.id }, top, OrderMode.Selection.ordinal)
-}
-
 internal fun moveReplaceRules(rules: List<ReplaceRule>, top: Boolean, mode: OrderMode) {
     appDb.runInTransaction {
         appDb.changeRules("moveReplacements", currentReplacementSelection(rules).map { it.id }, top, mode.ordinal)
     }
     ContentRules.invalidate()
-}
-
-internal fun enableTxtTocRules(rows: List<TxtTocRule>, enabled: Boolean) {
-    appDb.batch("TxtTocRule.enable", rows.toTypedArray()) { arrayOf<Any?>(enabled, it.id) }
-}
-
-internal fun reorderTxtTocRules(changes: Map<TxtTocRule, Int>, renumber: Boolean = false) {
-    appDb.changeRules("orderToc", changes.map { (row, order) -> arrayOf<Any?>(row.id, order) }, renumber)
 }
 
 internal fun enableReplaceRules(rows: List<ReplaceRule>, enabled: Boolean) {
@@ -78,12 +64,4 @@ internal fun reorderRssSources(changes: Map<RssSource, Int>, renumber: Boolean =
             arrayOf<Any?>(row.sourceUrl, entry.value)
         }, renumber)
     }
-}
-
-internal fun enableDictRules(rows: List<DictRule>, enabled: Boolean) {
-    appDb.batch("DictRule.enable", rows.toTypedArray()) { arrayOf<Any?>(enabled, it.name) }
-}
-
-internal fun reorderDictRules(changes: Map<DictRule, Int>, renumber: Boolean = false) {
-    appDb.changeRules("orderDict", changes.map { (row, order) -> arrayOf<Any?>(row.name, order) }, renumber)
 }

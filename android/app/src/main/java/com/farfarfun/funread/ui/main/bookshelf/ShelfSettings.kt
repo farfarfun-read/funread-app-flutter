@@ -45,8 +45,7 @@ class ShelfSettingsDialog : ReaderFormDialog() {
             }
             closed = true
             dialog.dismissAllowingStateLoss()
-            if (effects and 4 != 0) shelf.upSort()
-            if (effects and 8 != 0) shelf.publish()
+            if (effects and 12 != 0) shelf.publish()
             if (effects and 16 != 0) shelf.activityViewModel.postUpBooksLiveData(true)
             if (effects and 1 != 0) postEvent(EventBus.RECREATE, "")
             if (effects and 2 != 0) postEvent(EventBus.NOTIFY_MAIN, false)
