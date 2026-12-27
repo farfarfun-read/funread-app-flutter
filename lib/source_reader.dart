@@ -63,8 +63,8 @@ Future<T> evaluateSource<T>(Map source, T Function(Map source) evaluate) async {
         throw const FormatException('脚本请求次数或时间超限');
       }
       final target = scriptUri(request.address, source);
-      final (_, bytes, charset) = await _request(target.toString(), source: source, script: true);
-      final response = await _decode(bytes, charset);
+      final reply = await _request(target.toString(), source: source, script: true);
+      final response = await _decode(reply.data, reply.charset);
       remaining -= response.length;
       if (remaining < 0) throw const FormatException('脚本响应过大');
       replies[request.address] = response;
@@ -164,6 +164,43 @@ String sourceUrlRule(String template, Map source, String keyword, int page) {
   return _Rules(source, base).run(template, null, url: true, key: keyword, page: page);
 }
 
+void checkSourceLogin(Map source, Uri base, String body, int status, String message, String? contentType) {
+  final String check = source['loginCheckJs'] ?? '';
+  if (check.trim().isEmpty) return;
+  // Keep headers, cookies and account data outside the rule VM.
+  const response = r'''
+    globalThis.result = ((data) => Object.freeze({
+      body: () => data.body,
+      url: () => baseUrl,
+      code: () => data.status,
+      message: () => data.message,
+      isSuccessful: () => data.status >= 200 && data.status < 300,
+      headers: () => ({get: name => String(name).toLowerCase() === 'content-type' ? data.contentType : null}),
+      toJSON: () => true,
+    }))(result);
+  ''';
+  try {
+    final allowed = sourceScript(
+      check,
+      {
+        'baseUrl': base.toString(),
+        'source': {
+          for (final key in ['bookSourceUrl', 'bookSourceName', 'sourceUrl', 'sourceName'])
+            if (source[key] != null) key: source[key],
+          'variable': source[#variable] ?? '',
+        },
+        'result': {'body': body, 'status': status, 'message': message, 'contentType': contentType},
+      },
+      library: '$response\n${source['jsLib'] ?? ''}',
+    );
+    if (allowed != true) throw const FormatException('来源未确认登录状态，请检查登录信息');
+  } on ScriptRequest {
+    throw const FormatException('登录检查需要额外请求，请先在来源中登录');
+  } on FormatException {
+    throw const FormatException('登录检查未通过，请检查来源登录状态或登录规则');
+  }
+}
+
 Future<(Uri, String)> sourceDocument(
   String path, {
   Map source = const {},
@@ -173,8 +210,13 @@ Future<(Uri, String)> sourceDocument(
 }) async {
   // Only imported source rules are programs. Follow-up links and media URLs are always data.
   final target = template ? await evaluateSource(source, (input) => sourceUrlRule(path, input, key, page)) : path;
-  final (base, data, charset) = await _request(target, source: source, optionsAllowed: template);
-  return (base, await _decode(data, charset));
+  final reply = await _request(target, source: source, optionsAllowed: template);
+  final body = await _decode(reply.data, reply.charset);
+  if ((source['loginCheckJs'] as String?)?.trim().isNotEmpty == true) {
+    final (:base, :status, :message, :contentType, data: _, charset: _) = reply;
+    await Isolate.run(() => checkSourceLogin(source, base, body, status, message, contentType));
+  }
+  return (reply.base, body);
 }
 
 String speechRequest(Map engine, String text, int rate) {
@@ -194,7 +236,7 @@ String speechRequest(Map engine, String text, int rate) {
 
 Future<Uint8List> onlineSpeech(Map engine, String text, int rate, void Function(void Function()) cancel) async {
   final url = await Isolate.run(() => speechRequest(engine, text, rate));
-  final (_, data, _) = await _request(url, source: engine, optionsAllowed: true, cancel: cancel, speech: true);
+  final data = (await _request(url, source: engine, optionsAllowed: true, cancel: cancel, speech: true)).data;
   if (data.isEmpty) throw const FormatException('未收到语音数据');
   return data;
 }
@@ -205,7 +247,7 @@ Future<Uint8List> sourceImage(
   void Function(int percent)? progress,
   void Function(void Function())? cancel,
 }) async {
-  final (_, bytes, _) = await _request(path, source: source, progress: progress, cancel: cancel);
+  final bytes = (await _request(path, source: source, progress: progress, cancel: cancel)).data;
   return bytes;
 }
 
@@ -219,7 +261,9 @@ Future<void> downloadMedia(
   await _request(url, source: source, output: output, audio: audio, cancel: cancel);
 }
 
-Future<(Uri, Uint8List, String)> _request(
+typedef _Response = ({Uri base, Uint8List data, String charset, int status, String message, String? contentType});
+
+Future<_Response> _request(
   String path, {
   required Map source,
   File? output,
@@ -283,7 +327,7 @@ Future<(Uri, Uint8List, String)> _request(
     client.close(force: true);
   }
 
-  Future<(Uri, Uint8List, String)> fetch() async {
+  Future<_Response> fetch() async {
     if (rate.isNotEmpty && rate != '0') {
       while (!closed) {
         final slot = _plan({'action': 'rate', 'key': rateKey, 'rule': rate});
@@ -337,6 +381,14 @@ Future<(Uri, Uint8List, String)> _request(
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('HTTP ${response.statusCode}', uri: target);
       }
+      _Response reply(Uint8List bytes, String charset) => (
+        base: target,
+        data: bytes,
+        charset: charset,
+        status: response.statusCode,
+        message: response.reasonPhrase,
+        contentType: response.headers.contentType?.toString(),
+      );
       if (output != null) {
         final type = response.headers.contentType?.mimeType ?? '';
         if (type.startsWith('text/') || type == 'application/json') throw const FormatException('未收到媒体文件');
@@ -352,7 +404,7 @@ Future<(Uri, Uint8List, String)> _request(
         } finally {
           await file.close();
         }
-        return (target, Uint8List(0), '');
+        return reply(Uint8List(0), '');
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
@@ -364,7 +416,7 @@ Future<(Uri, Uint8List, String)> _request(
       }
       final charset = options['charset'] ?? response.headers.contentType?.charset ?? '';
       final data = bytes.takeBytes();
-      return (target, data, charset as String);
+      return reply(data, charset as String);
     }
     throw const FormatException('重定向过多');
   }

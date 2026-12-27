@@ -19,6 +19,7 @@ import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
 import 'source_reader.dart';
+import 'source_login.dart';
 import 'library_offline.dart';
 
 Iterable<(int, String)> narrationSegments(String text, int position, {List<int> pages = const []}) sync* {
@@ -1049,6 +1050,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           : () => _load(_index, position: _position, last: _lastPage, matches: _matches),
                       child: const Text('重试'),
                     ),
+                    if (_source case final Map source)
+                      TextButton(
+                        onPressed: () async {
+                          try {
+                            await showSourceLogin(context, source);
+                          } catch (error) {
+                            _message('$error');
+                          }
+                        },
+                        child: const Text('登录书源'),
+                      ),
                     if (_chapters.isNotEmpty) TextButton(onPressed: _contents, child: const Text('目录')),
                   ],
                 ),

@@ -286,12 +286,13 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
   final origin = loginOrigin(source);
   if (![true, 1].contains(source['enabledCookieJar'])) throw const FormatException('请先在来源编辑页启用 Cookie');
   final String login = (source['loginUrl'] ?? '').trim();
-  final uri = login.isEmpty ? origin : origin.resolve(login);
+  final scripted = login.contains(RegExp(r'[@<]js', caseSensitive: false));
+  final uri = login.isEmpty || scripted ? origin : origin.resolve(login);
   final web =
       uri.scheme == 'https' &&
       uri.userInfo.isEmpty &&
       uri.origin == origin.origin &&
-      !login.contains(RegExp(r'[@<]js', caseSensitive: false));
+      !scripted;
   final method = await showDialog<String>(
     context: context,
     builder: (dialog) => AlertDialog(

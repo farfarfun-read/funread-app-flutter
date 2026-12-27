@@ -646,6 +646,23 @@ void main() {
     expect(await other.exists(), isTrue);
   });
 
+  test('login checks see the final response without receiving account data', () {
+    final base = Uri.parse('https://example.org/a');
+    void check(String script) => checkSourceLogin(
+      {'loginCheckJs': script, 'header': 'private'}, base, '已登录', 203, 'OK', 'text/html',
+    );
+    check('''
+      if (result.body() !== "已登录" || result.code() !== 203 || !result.isSuccessful() ||
+          result.url() !== "https://example.org/a" || result.message() !== "OK" ||
+          result.headers().get("Content-Type") !== "text/html" ||
+          result.headers().get("Set-Cookie") !== null || source.header) throw Error();
+      result
+    ''');
+    expect(() => check('false'), throwsFormatException);
+    expect(() => check('source.login()'), throwsFormatException);
+    expect(() => check("java.ajax('/login')"), throwsFormatException);
+  });
+
   test('rule variables share one row without executing saved text or leaking across rows', () {
     final rows = sourceRows(
       '{"items":[{"n":"{{throw 1}}"},{"n":"乙"}]}',
