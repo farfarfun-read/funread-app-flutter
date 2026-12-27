@@ -9,8 +9,13 @@ import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.plugin.common.MethodCall
 
-class BookAdapter : RuleListPane<Book>(batchMenu = R.menu.bookshelf_menage_sel,
-    ruleMenu = R.menu.bookshelf_manage, searchHint = R.string.screen) {
+class BookAdapter : RuleListPane<Book>(searchHint = R.string.screen) {
+    override val batchActions = listOf(R.string.delete, R.string.allow_update, R.string.disable_update,
+        R.string.add_to_group, R.string.change_source_batch, R.string.clear_cache, R.string.check_selected_interval)
+    override val checkable = listOf(R.string.open_book_info_by_click_title)
+    override val listActions = listOf(R.string.export_all_use_book_source) + checkable
+    override fun checkedActions() = if (AppConfig.openBookInfoByClickTitle) checkable else emptyList()
+
     companion object {
         fun attach(activity: BookshelfManageHost, binding: ActivityArrangeBookBinding): BookAdapter {
             val manager = activity.supportFragmentManager
@@ -40,7 +45,6 @@ class BookAdapter : RuleListPane<Book>(batchMenu = R.menu.bookshelf_menage_sel,
     override fun filter(value: String) = host.filterBooks(value)
 
     override fun settings(): Map<String, Any> {
-        header.findItem(R.id.menu_open_book_info_by_click_title).isChecked = AppConfig.openBookInfoByClickTitle
         return batchSettings() + ruleSettings() + ("books" to true)
     }
 

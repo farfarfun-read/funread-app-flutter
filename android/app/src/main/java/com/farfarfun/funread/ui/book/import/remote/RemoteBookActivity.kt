@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.book.import.remote
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.view.MenuItem
 import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -11,9 +10,8 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.model.remote.RemoteBook
 import com.farfarfun.funread.ui.about.AppLogDialog
-import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
+import com.farfarfun.funread.ui.book.import.ImportHost
 import com.farfarfun.funread.ui.book.import.finishImport
-import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import kotlinx.coroutines.launch
@@ -22,9 +20,8 @@ import java.io.File
 /**
  * 展示远程书籍
  */
-class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
+class RemoteBookActivity : ImportHost<RemoteBookViewModel>(),
     RemoteBookAdapter.CallBack,
-    SelectionActions,
     ServersDialog.Callback {
 
     override val viewModel by viewModels<RemoteBookViewModel>()
@@ -32,7 +29,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
 
     override val localFiles = false
     override val sortItem get() = if (viewModel.sortKey == RemoteBookSort.Name)
-        R.id.menu_sort_name else R.id.menu_sort_time
+        R.string.sort_by_name else R.string.sort_by_lastUpdateTime
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         onBackPressedDispatcher.addCallback(this) {
@@ -46,10 +43,10 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
                 return@launch
             }
             initView()
-            viewModel.loading.observe(this@RemoteBookActivity) { showLoading(it) }
+            viewModel.loading.observe(this@RemoteBookActivity) { adapter.showLoading(it) }
             launch {
                 viewModel.dataFlow.collect { sortedRemoteBooks ->
-                    showEmpty(sortedRemoteBooks.isEmpty())
+                    adapter.showEmpty(sortedRemoteBooks.isEmpty())
                     adapter.setItems(sortedRemoteBooks)
                 }
             }
@@ -83,24 +80,21 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         }
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_refresh -> reloadServer()
-            R.id.menu_server_config -> showDialogFragment<ServersDialog>()
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            R.id.menu_help -> showHelp("webDavBookHelp")
-            R.id.menu_sort_name -> {
-                item.isChecked = true
+    override fun runFileAction(id: Int) {
+        when (id) {
+            R.string.refresh -> reloadServer()
+            R.string.server_config -> showDialogFragment<ServersDialog>()
+            R.string.log -> showDialogFragment<AppLogDialog>()
+            R.string.help -> showHelp("webDavBookHelp")
+            R.string.sort_by_name -> {
                 sortCheck(RemoteBookSort.Name)
                 viewModel.refresh()
             }
-            R.id.menu_sort_time -> {
-                item.isChecked = true
+            R.string.sort_by_lastUpdateTime -> {
                 sortCheck(RemoteBookSort.Default)
                 viewModel.refresh()
             }
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -131,7 +125,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         viewModel.dirList.forEach {
             path = path + it.filename + File.separator
         }
-        showPath(path, viewModel.dirList.isNotEmpty())
+        adapter.showPath(path, viewModel.dirList.isNotEmpty())
         adapter.selected.clear()
         adapter.clearItems()
         viewModel.loadRemoteBookList(viewModel.dirList.lastOrNull()?.path)
@@ -142,16 +136,12 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
         upPath()
     }
 
-    override fun upCountView() {
-        showCount(adapter.selected.size, adapter.checkableCount)
-    }
-
     override fun onDialogDismiss(tag: String) = reloadServer()
 
     private fun reloadServer() {
         adapter.selected.clear()
         adapter.clearItems()
-        showPath("", false)
+        adapter.showPath("", false)
         viewModel.initData {
             upPath()
         }

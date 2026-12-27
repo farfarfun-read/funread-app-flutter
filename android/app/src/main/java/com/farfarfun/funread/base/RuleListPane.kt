@@ -1,6 +1,5 @@
 package com.farfarfun.funread.base
 
-import androidx.appcompat.widget.PopupMenu
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
@@ -13,7 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 
 abstract class RuleListPane<T>(
     private val picker: Boolean = false,
-    private val batchMenu: Int = 0, private val ruleMenu: Int = 0, private val searchHint: Int = 0
+    private val searchHint: Int = 0
 ) : ReaderPane("rules") {
     var rows = emptyList<T>()
         private set
@@ -36,21 +35,12 @@ abstract class RuleListPane<T>(
 
     override fun getRenderMode() = RenderMode.surface
     override fun shouldAttachEngineToActivity() = !picker
-    private fun inflateActions(id: Int) =
-        PopupMenu(requireContext(), requireActivity().window.decorView).apply { inflate(id) }.menu
-
-    private val menu by lazy { inflateActions(batchMenu) }
-    protected val header by lazy { inflateActions(ruleMenu) }
-
-    private fun android.view.Menu.actions() = (0 until size()).map { getItem(it) }
-        .filter { it.isVisible }.associate { it.itemId to it.title.toString() }
-
-    private fun checkableActions() = header.actions().keys.filter { header.findItem(it).isCheckable }
-
-    private fun checkedActions(): List<Int> {
-        val sort = header.findItem(R.id.action_sort)?.subMenu
-        return (checkableActions() + sort?.actions()?.keys.orEmpty()).filter { header.findItem(it).isChecked }
-    }
+    protected open val batchActions: List<Int> = emptyList()
+    protected open val listActions: List<Int> = emptyList()
+    protected open val groupActions = listOf(R.string.group_manage)
+    protected open val sortActions: List<Int> = emptyList()
+    protected open val checkable: List<Int> = emptyList()
+    protected open fun checkedActions(): List<Int> = emptyList()
 
     private var groupNames = emptyList<String>()
     private var query = ""
@@ -68,22 +58,18 @@ abstract class RuleListPane<T>(
     protected open fun filter(value: String) = Unit
 
     protected fun ruleSettings(): Map<String, Any> {
-        if (ruleMenu == 0) return emptyMap()
-        val overflow = getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
-        val group = header.findItem(R.id.menu_group) ?: header.findItem(R.id.menu_book_group)
-            ?: return mapOf(
-            "hint" to getString(searchHint), "overflow" to overflow, "ruleActions" to header.actions()
-        )
-        val sort = header.findItem(R.id.action_sort)
-        val sorting = if (sort == null) emptyMap() else mapOf(
-            "sortLabel" to sort.title.toString(), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),
-            "sortActions" to checkNotNull(sort.subMenu).actions()
+        if (searchHint == 0) return emptyMap()
+        val sorting = if (sortActions.isEmpty()) emptyMap() else mapOf(
+            "sortLabel" to getString(R.string.sort), "sortIcon" to requireContext().drawableBytes(R.drawable.ic_sort),
+            "sortActions" to sortActions.associateWith { getString(it) }
         )
         return sorting + mapOf(
-            "hint" to getString(searchHint), "overflow" to overflow,
-            "checkable" to checkableActions(),
-            "groupLabel" to group.title.toString(), "groupActions" to checkNotNull(group.subMenu).actions(),
-            "ruleActions" to (header.actions() - group.itemId - R.id.action_sort)
+            "hint" to getString(searchHint),
+            "overflow" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description),
+            "checkable" to checkable,
+            "groupLabel" to getString(if (bookOrder) R.string.group else R.string.menu_action_group),
+            "groupActions" to groupActions.associateWith { getString(it) },
+            "ruleActions" to listActions.associateWith { getString(it) }
         )
     }
 
@@ -95,12 +81,12 @@ abstract class RuleListPane<T>(
     ) + if (searchHint == 0) emptyMap() else mapOf("clear" to R.string.clear, "group" to R.string.group)
 
     protected fun batchSettings(): Map<String, Any> = with(requireContext()) {
-        if (batchMenu == 0) return emptyMap()
+        if (batchActions.isEmpty()) return emptyMap()
         val light = ColorUtils.isColorLight(bottomBackground)
         mapOf(
             "bottom" to bottomBackground, "bottomText" to getPrimaryTextColor(light),
             "disabled" to getPrimaryDisabledTextColor(light),
-            "menu" to menu.actions()
+            "menu" to batchActions.associateWith { getString(it) }
         )
     }
 
@@ -152,16 +138,14 @@ abstract class RuleListPane<T>(
     }
 
     private fun batch(call: MethodCall) {
-        if (batchMenu == 0 || call.argument<Number>("revision")?.toLong() != listRevision) return
+        if (batchActions.isEmpty() || call.argument<Number>("revision")?.toLong() != listRevision) return
         if (selection.isEmpty()) return
         val host = requireActivity() as SelectionActions
         when (call.argument<String>("action")) {
             "main" -> host.onClickSelectBarMainAction()
             null -> {
-                val item = menu.findItem(requireNotNull(call.argument<Int>("item"))) ?: return
-                if (item.isVisible && item.isEnabled) {
-                    (host as PopupMenu.OnMenuItemClickListener).onMenuItemClick(item)
-                }
+                val item = call.argument<Int>("item") ?: return
+                if (item in batchActions) host.runBatchAction(item)
             }
         }
     }
@@ -194,13 +178,12 @@ abstract class RuleListPane<T>(
                 filter(query)
             }
             "ruleAction" -> {
-                if (ruleMenu == 0) return null
-                val item = header.findItem(requireNotNull(call.argument<Int>("item"))) ?: return null
-                if (!item.isVisible || !item.isEnabled || item.hasSubMenu()) return null
-                (requireActivity() as BaseActivity<*>).onCompatOptionsItemSelected(item)
-                if (item.isCheckable) channel.invokeMethod("checked", checkedActions())
+                val item = call.argument<Int>("item") ?: return null
+                if (searchHint == 0 || item !in listActions && item !in groupActions && item !in sortActions) return null
+                (requireActivity() as SelectionActions).runListAction(item)
+                if (item in checkable || item in sortActions) channel.invokeMethod("checked", checkedActions())
             }
-            "back" -> if (ruleMenu != 0 && !picker) requireActivity().finish()
+            "back" -> if (searchHint != 0 && !picker) requireActivity().finish()
             "move" -> move(call)
             "batch" -> batch(call)
             "select" -> {

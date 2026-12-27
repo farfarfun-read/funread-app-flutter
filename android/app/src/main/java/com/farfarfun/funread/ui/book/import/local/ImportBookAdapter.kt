@@ -22,7 +22,6 @@ class ImportBookAdapter : BookFileRows<ImportBook>() {
 
     interface CallBack {
         fun nextDoc(fileDoc: FileDoc)
-        fun upCountView()
         fun startRead(fileDoc: FileDoc)
     }
 

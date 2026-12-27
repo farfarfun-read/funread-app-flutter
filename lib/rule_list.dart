@@ -27,7 +27,7 @@ class _RuleListState extends State<RuleListScreen> {
   List<String> _groups = [];
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
-  String? _checking;
+  String? _checkMessage;
   Map? _config;
   Map? _selection;
   int _revision = 0;
@@ -59,7 +59,7 @@ class _RuleListState extends State<RuleListScreen> {
     });
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
-      if (call.method == 'checking') setState(() => _checking = call.arguments);
+      if (call.method == 'checking') setState(() => _checkMessage = call.arguments);
       if (call.method == 'hint') setState(() => _hint = call.arguments);
       if (call.method == 'shelfGroups') setState(() => _shelfGroups = Map<String, String>.from(call.arguments));
       if (call.method == 'checked') setState(() => _checked = Set<int>.from(call.arguments));
@@ -721,8 +721,8 @@ class _RuleListState extends State<RuleListScreen> {
             )),
           ),
         ]),
-        if (_checking != null) Positioned(bottom: 0, left: 0, right: 0, child: ReaderNotice(
-          message: _checking!, label: config['labels']['cancel'],
+        if (_checkMessage != null) Positioned(bottom: 0, left: 0, right: 0, child: ReaderNotice(
+          message: _checkMessage!, label: config['labels']['cancel'],
           accept: () => _channel.invokeMethod<void>('stopCheck'),
         )),
       ]),

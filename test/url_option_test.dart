@@ -32,7 +32,7 @@ void main() {
       ('[]', '[]'),
       (null, null),
     ]) {
-      final options = jsonDecode(urlOptionText({if (input != null) 'body': input})) as Map;
+      final options = jsonDecode(urlOptionText({'body': ?input})) as Map;
       final body = options['body'];
       expect(body is String || body == null ? body : const JsonEncoder.withIndent('  ').convert(body),
           expected, reason: input);

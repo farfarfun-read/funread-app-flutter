@@ -5,11 +5,10 @@ import com.farfarfun.funread.api.ReaderTarget
 import com.farfarfun.funread.api.readerTarget
 import com.farfarfun.funread.utils.readerIntent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.base.actionRow
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppPattern.FileKind
@@ -138,31 +137,31 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
         if (savedInstanceState == null || viewModel.bookData.value == null) viewModel.initData(intent)
     }
 
-    protected fun prepareBookActions(menu: Menu) {
-        menu.findItem(R.id.menu_edit)?.isVisible = viewModel.inBookshelf
-        menu.findItem(R.id.menu_can_update)?.isChecked =
-            viewModel.bookData.value?.canUpdate ?: true
-        menu.findItem(R.id.menu_split_long_chapter)?.isChecked =
-            viewModel.bookData.value?.getSplitLongChapter() ?: true
-        menu.findItem(R.id.menu_login)?.isVisible =
-            !viewModel.bookSource?.loginUrl.isNullOrBlank()
-        menu.findItem(R.id.menu_set_source_variable)?.isVisible =
-            viewModel.bookSource != null
-        menu.findItem(R.id.menu_set_book_variable)?.isVisible =
-            viewModel.bookSource != null
-        menu.findItem(R.id.menu_can_update)?.isVisible =
-            viewModel.bookSource != null
-        menu.findItem(R.id.menu_split_long_chapter)?.isVisible =
-            viewModel.bookData.value?.isLocalTxt ?: false
-        menu.findItem(R.id.menu_upload)?.isVisible =
-            viewModel.bookData.value?.isLocal ?: false
-        menu.findItem(R.id.menu_delete_alert)?.isChecked =
-            LocalConfig.bookInfoDeleteAlert
+    internal fun bookActions() = buildList {
+        val current = viewModel.bookData.value
+        if (viewModel.inBookshelf) add(actionRow(R.string.edit))
+        add(actionRow(R.string.share))
+        if (current?.isLocal == true) add(actionRow(R.string.upload_to_remote))
+        add(actionRow(R.string.refresh))
+        if (!viewModel.bookSource?.loginUrl.isNullOrBlank()) add(actionRow(R.string.login))
+        add(actionRow(R.string.to_top))
+        if (viewModel.bookSource != null) {
+            add(actionRow(R.string.set_source_variable))
+            add(actionRow(R.string.set_book_variable))
+        }
+        add(actionRow(R.string.copy_book_url))
+        add(actionRow(R.string.copy_toc_url))
+        if (viewModel.bookSource != null) add(actionRow(R.string.allow_update, current?.canUpdate ?: true))
+        if (current?.isLocalTxt == true) add(actionRow(R.string.split_long_chapter, current.getSplitLongChapter()))
+        add(actionRow(R.string.delete_alert, LocalConfig.bookInfoDeleteAlert))
+        add(actionRow(R.string.clear_cache))
+        add(actionRow(R.string.log))
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_edit -> {
+    internal fun runBookAction(id: Int) {
+        if (bookActions().none { it["id"] == id }) return
+        when (id) {
+            R.string.edit -> {
                 viewModel.getBook()?.let {
                     infoEditResult.launch {
                         putExtra("bookUrl", it.bookUrl)
@@ -170,7 +169,7 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                 }
             }
 
-            R.id.menu_share_it -> {
+            R.string.share -> {
                 viewModel.getBook()?.let {
                     val bookJson = GSON.toJson(it)
                     val shareStr = "${it.bookUrl}#$bookJson"
@@ -178,29 +177,29 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                 }
             }
 
-            R.id.menu_refresh -> {
+            R.string.refresh -> {
                 refreshBook()
             }
 
-            R.id.menu_login -> viewModel.bookSource?.let {
+            R.string.login -> viewModel.bookSource?.let {
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "bookSource")
                     putExtra("key", it.bookSourceUrl)
                 }
             }
 
-            R.id.menu_top -> viewModel.topBook()
-            R.id.menu_set_source_variable -> setSourceVariable()
-            R.id.menu_set_book_variable -> setBookVariable()
-            R.id.menu_copy_book_url -> viewModel.getBook()?.bookUrl?.let {
+            R.string.to_top -> viewModel.topBook()
+            R.string.set_source_variable -> setSourceVariable()
+            R.string.set_book_variable -> setBookVariable()
+            R.string.copy_book_url -> viewModel.getBook()?.bookUrl?.let {
                 sendToClip(it)
             }
 
-            R.id.menu_copy_toc_url -> viewModel.getBook()?.tocUrl?.let {
+            R.string.copy_toc_url -> viewModel.getBook()?.tocUrl?.let {
                 sendToClip(it)
             }
 
-            R.id.menu_can_update -> {
+            R.string.allow_update -> {
                 viewModel.getBook()?.let {
                     val enabled = !it.canUpdate
                     it.canUpdate = enabled
@@ -208,19 +207,17 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                 }
             }
 
-            R.id.menu_clear_cache -> viewModel.clearCache()
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            R.id.menu_split_long_chapter -> {
+            R.string.clear_cache -> viewModel.clearCache()
+            R.string.log -> showDialogFragment<AppLogDialog>()
+            R.string.split_long_chapter -> viewModel.getBook()?.let {
+                val enabled = !it.getSplitLongChapter()
                 upLoading(true)
-                viewModel.getBook()?.let {
-                    viewModel.splitLongChapter(it, !item.isChecked)
-                }
-                item.isChecked = !item.isChecked
-                if (!item.isChecked) longToastOnUi(R.string.need_more_time_load_content)
+                viewModel.splitLongChapter(it, enabled)
+                if (!enabled) longToastOnUi(R.string.need_more_time_load_content)
             }
 
-            R.id.menu_delete_alert -> LocalConfig.bookInfoDeleteAlert = !item.isChecked
-            R.id.menu_upload -> {
+            R.string.delete_alert -> LocalConfig.bookInfoDeleteAlert = !LocalConfig.bookInfoDeleteAlert
+            R.string.upload_to_remote -> {
                 viewModel.getBook()?.let { book ->
                     book.getRemoteUrl()?.let {
                         readerConfirmation(R.string.draw, getString(R.string.sure_upload),
@@ -231,7 +228,6 @@ abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
                 }
             }
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     override fun observeLiveBus() {

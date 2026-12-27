@@ -1,9 +1,7 @@
 package com.farfarfun.funread.ui.rss.source.manage
 
 import android.os.Bundle
-import android.view.MenuItem
 import androidx.activity.viewModels
-import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
@@ -39,7 +37,6 @@ import kotlinx.coroutines.launch
  * 订阅源管理
  */
 abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourceViewModel>(),
-    PopupMenu.OnMenuItemClickListener,
     SelectionActions {
 
     override val binding by viewBinding(ActivityRssSourceBinding::inflate)
@@ -75,51 +72,32 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
         upSourceFlow()
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_add -> startActivity<RssSourceEditActivity>()
-            R.id.menu_import_local -> importDoc.launch {
+    override fun runListAction(id: Int) {
+        when (id) {
+            R.string.add_rss_source -> startActivity<RssSourceEditActivity>()
+            R.string.import_local -> importDoc.launch {
                 mode = HandleFileContract.FILE
                 allowExtensions = arrayOf("txt", "json")
             }
 
-            R.id.menu_import_onLine -> showImportDialog()
-            R.id.menu_import_qr -> qrCodeResult.launch()
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
-            R.id.menu_import_default -> viewModel.importDefault()
-            R.id.menu_enabled_group -> {
-                setFilter(getString(R.string.enabled))
-            }
-
-            R.id.menu_disabled_group -> {
-                setFilter(getString(R.string.disabled))
-            }
-
-            R.id.menu_group_login -> {
-                setFilter(getString(R.string.need_login))
-            }
-
-            R.id.menu_group_null -> {
-                setFilter(getString(R.string.no_group))
-            }
-
-            R.id.menu_help -> showHelp("SourceMRssHelp")
-            else -> if (item.groupId == R.id.source_group) {
-                setFilter("group:${item.title}")
-            }
+            R.string.import_on_line -> showImportDialog()
+            R.string.import_by_qr_code -> qrCodeResult.launch()
+            R.string.group_manage -> showDialogFragment<GroupManageDialog>()
+            R.string.import_default_rule -> viewModel.importDefault()
+            R.string.enabled, R.string.disabled, R.string.need_login, R.string.no_group -> setFilter(getString(id))
+            R.string.help -> showHelp("SourceMRssHelp")
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-            R.id.menu_enable_selection -> viewModel.enable(selection, true)
-            R.id.menu_disable_selection -> viewModel.enable(selection, false)
-            R.id.menu_add_group -> selectionAddToGroups()
-            R.id.menu_remove_group -> selectionRemoveFromGroups()
-            R.id.menu_top_sel -> viewModel.topSource(*selection.toTypedArray())
-            R.id.menu_bottom_sel -> viewModel.bottomSource(*selection.toTypedArray())
-            R.id.menu_export_selection -> viewModel.saveToFile(selection) { file ->
+    override fun runBatchAction(id: Int) {
+        when (id) {
+            R.string.enable_selection -> viewModel.enable(selection, true)
+            R.string.disable_selection -> viewModel.enable(selection, false)
+            R.string.add_group -> selectionAddToGroups()
+            R.string.remove_group -> selectionRemoveFromGroups()
+            R.string.selection_to_top -> viewModel.topSource(*selection.toTypedArray())
+            R.string.selection_to_bottom -> viewModel.bottomSource(*selection.toTypedArray())
+            R.string.export_selection -> viewModel.saveToFile(selection) { file ->
                 exportResult.launch {
                     mode = HandleFileContract.EXPORT
                     fileData = HandleFileContract.FileData(
@@ -128,13 +106,12 @@ abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourc
                 }
             }
 
-            R.id.menu_share_source -> viewModel.saveToFile(selection) {
+            R.string.share_selected_source -> viewModel.saveToFile(selection) {
                 share(it)
             }
 
-            R.id.menu_check_selected_interval -> checkSelectedInterval()
+            R.string.check_selected_interval -> checkSelectedInterval()
         }
-        return true
     }
 
     private fun initGroupFlow() {

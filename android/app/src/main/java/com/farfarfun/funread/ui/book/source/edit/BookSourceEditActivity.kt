@@ -2,8 +2,6 @@ package com.farfarfun.funread.ui.book.source.edit
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import com.farfarfun.funread.base.SourceFields
 import com.farfarfun.funread.base.SourceEditor
 import com.farfarfun.funread.api.SourceOptions
@@ -98,63 +96,51 @@ class BookSourceEditActivity :
         }
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.source_edit, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
+    override val hasLogin get() = sourceEntities.any { it.key == "loginUrl" && !it.value.isNullOrBlank() }
+    override val autoComplete get() = viewModel.autoComplete
 
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        prepareEditorMenu(menu)
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun prepareEditorMenu(menu: Menu) {
-        menu.findItem(R.id.menu_login)?.isVisible = sourceEntities.any { it.key == "loginUrl" && !it.value.isNullOrBlank() }
-        menu.findItem(R.id.menu_auto_complete)?.isChecked = viewModel.autoComplete
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_save -> viewModel.save(getSource()) {
+    override fun runEditorAction(id: Int) {
+        if (id == R.string.login && !hasLogin) return
+        when (id) {
+            R.string.action_save -> viewModel.save(getSource()) {
                 setResult(RESULT_OK, Intent().putExtra("origin", it.bookSourceUrl))
                 finish()
             }
 
-            R.id.menu_debug_source -> viewModel.save(getSource()) { source ->
+            R.string.debug_source -> viewModel.save(getSource()) { source ->
                 startActivity<BookSourceDebugActivity> {
                     putExtra("key", source.bookSourceUrl)
                 }
             }
 
-            R.id.menu_clear_cookie -> viewModel.clearCookie(getSource().bookSourceUrl)
-            R.id.menu_auto_complete -> viewModel.autoComplete = !viewModel.autoComplete
-            R.id.menu_copy_source -> sendToClip(GSON.toJson(getSource()))
-            R.id.menu_paste_source -> viewModel.pasteSource { upSourceView(it) }
-            R.id.menu_qr_code_camera -> qrCodeResult.launch()
-            R.id.menu_share_str -> share(GSON.toJson(getSource()))
-            R.id.menu_share_qr -> shareWithQr(
+            R.string.cookie -> viewModel.clearCookie(getSource().bookSourceUrl)
+            R.string.auto_complete -> viewModel.autoComplete = !viewModel.autoComplete
+            R.string.copy_source -> sendToClip(GSON.toJson(getSource()))
+            R.string.paste_source -> viewModel.pasteSource { upSourceView(it) }
+            R.string.import_by_qr_code -> qrCodeResult.launch()
+            R.string.str_share -> share(GSON.toJson(getSource()))
+            R.string.qr_share -> shareWithQr(
                 GSON.toJson(getSource()),
                 getString(R.string.share_book_source),
                 highCorrection = false
             )
 
-            R.id.menu_help -> showHelp("ruleHelp")
-            R.id.menu_login -> viewModel.save(getSource()) { source ->
+            R.string.help -> showHelp("ruleHelp")
+            R.string.login -> viewModel.save(getSource()) { source ->
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "bookSource")
                     putExtra("key", source.bookSourceUrl)
                 }
             }
 
-            R.id.menu_set_source_variable -> setSourceVariable()
-            R.id.menu_search -> viewModel.save(getSource()) { source ->
+            R.string.set_source_variable -> setSourceVariable()
+            R.string.search -> viewModel.save(getSource()) { source ->
                 startActivity<SearchActivity> {
                     putExtra("searchScope", SearchScope(source).toString())
                 }
             }
 
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     private fun initView() {

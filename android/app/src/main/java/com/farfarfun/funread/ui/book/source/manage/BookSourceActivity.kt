@@ -48,8 +48,25 @@ class BookSourceActivity : BookSourceHost() {
         panel?.selectInterval()
     }
 
-    class Sources : RuleListPane<BookSourcePart>(batchMenu = R.menu.book_source_sel,
-        ruleMenu = R.menu.book_source, searchHint = R.string.search_book_source) {
+    class Sources : RuleListPane<BookSourcePart>(searchHint = R.string.search_book_source) {
+        override val batchActions = listOf(
+            R.string.enable_selection, R.string.disable_selection, R.string.add_group, R.string.remove_group,
+            R.string.enable_explore, R.string.disable_explore,
+            R.string.selection_to_top, R.string.selection_to_bottom, R.string.export_selection,
+            R.string.share_selected_source, R.string.check_select_source, R.string.check_selected_interval
+        )
+        override val checkable = listOf(R.string.group_sources_by_domain)
+        override val sortActions = listOf(R.string.sort_desc) + sourceSorts.keys
+        override val groupActions = super.groupActions + listOf(R.string.enabled, R.string.disabled,
+            R.string.need_login, R.string.no_group, R.string.enabled_explore, R.string.disabled_explore)
+        override val listActions = listOf(R.string.add_book_source, R.string.import_local, R.string.import_on_line,
+            R.string.import_by_qr_code, R.string.group_sources_by_domain, R.string.help)
+        override fun checkedActions() = buildList {
+            add(sourceSorts.entries.single { it.value == host.sort }.key)
+            if (!host.sortAscending) add(R.string.sort_desc)
+            if (host.groupSourcesByDomain) add(R.string.group_sources_by_domain)
+        }
+
         override fun filter(value: String) = host.upBookSource(value)
         private val host get() = requireActivity() as BookSourceActivity
         private val headers = hashMapOf<String, String>()

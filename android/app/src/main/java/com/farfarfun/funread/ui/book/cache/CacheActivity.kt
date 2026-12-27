@@ -1,11 +1,9 @@
 package com.farfarfun.funread.ui.book.cache
 
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import androidx.activity.viewModels
-import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.base.actionRow
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.base.VMBaseActivity
@@ -32,15 +30,11 @@ import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.applyOpenTint
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.utils.enableCustomExport
 import com.farfarfun.funread.utils.flowWithLifecycleAndDatabaseChange
-import com.farfarfun.funread.utils.iconItemOnLongClick
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.observeEvent
-import com.farfarfun.funread.utils.setIconCompat
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startService
 import com.farfarfun.funread.utils.toastOnUi
@@ -56,8 +50,7 @@ import kotlinx.coroutines.withContext
 /**
  * cache/download 缓存界面
  */
-class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>(),
-    PopupMenu.OnMenuItemClickListener {
+class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>() {
 
     override val binding by viewBinding(ActivityCacheBookBinding::inflate)
     override val viewModel by viewModels<CacheViewModel>()
@@ -66,7 +59,6 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
     private val exportTypes = arrayListOf("txt", "epub")
     internal val adapter: CacheAdapter by lazy { CacheAdapter(this) }
     private var booksFlowJob: Job? = null
-    private var menu: Menu? = null
     internal val groupList: ArrayList<BookGroup> = arrayListOf()
     internal var groupId: Long = -1
         private set
@@ -115,88 +107,38 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         initBookData()
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        if (!adapter.nativeToolbar) return false
-        menuInflater.inflate(R.menu.book_cache, menu)
-        menu.iconItemOnLongClick(R.id.menu_download) {
-            PopupMenu(this, it).apply {
-                inflate(R.menu.book_cache_download)
-                this.menu.applyOpenTint(this@CacheActivity)
-                setOnMenuItemClickListener(this@CacheActivity)
-            }.show()
-        }
-        return super.onCompatCreateOptionsMenu(menu)
-    }
+    internal fun exportActions() = listOf(
+        actionRow(R.string.export_all),
+        actionRow(R.string.replace_purify, AppConfig.exportUseReplace),
+        actionRow(R.string.custom_export_section, AppConfig.enableCustomExport),
+        actionRow(R.string.export_to_web_dav, AppConfig.exportToWebDav),
+        actionRow(R.string.export_no_chapter_name, AppConfig.exportNoChapterName),
+        actionRow(R.string.export_pics_file, AppConfig.exportPictureFile),
+        actionRow(R.string.parallel_export_book, AppConfig.parallelExportBook),
+        actionRow(R.string.export_folder), actionRow(R.string.export_file_name),
+        actionRow(R.string.export_type, title = "${getString(R.string.export_type)}(${getTypeName()})"),
+        actionRow(R.string.export_charset, title = "${getString(R.string.export_charset)}(${AppConfig.exportCharset})"),
+        actionRow(R.string.log)
+    )
 
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        this.menu = menu
-        upMenu()
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        prepareCacheMenu(menu)
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    internal fun prepareCacheMenu(menu: Menu) {
-        menu.findItem(R.id.menu_enable_replace)?.isChecked = AppConfig.exportUseReplace
-        // 菜单打开时读取状态[enableCustomExport]
-        menu.findItem(R.id.menu_enable_custom_export)?.isChecked = AppConfig.enableCustomExport
-        menu.findItem(R.id.menu_export_no_chapter_name)?.isChecked = AppConfig.exportNoChapterName
-        menu.findItem(R.id.menu_export_web_dav)?.isChecked = AppConfig.exportToWebDav
-        menu.findItem(R.id.menu_export_pics_file)?.isChecked = AppConfig.exportPictureFile
-        menu.findItem(R.id.menu_parallel_export)?.isChecked = AppConfig.parallelExportBook
-        menu.findItem(R.id.menu_export_type)?.title =
-            "${getString(R.string.export_type)}(${getTypeName()})"
-        menu.findItem(R.id.menu_export_charset)?.title =
-            "${getString(R.string.export_charset)}(${AppConfig.exportCharset})"
-    }
-
-    private fun upMenu() {
-        adapter.toolbar(subtitle)
-        menu?.findItem(R.id.menu_book_group)?.subMenu?.let { subMenu ->
-            subMenu.removeGroup(R.id.menu_group)
-            groupList.forEach { bookGroup ->
-                subMenu.add(R.id.menu_group, bookGroup.order, Menu.NONE, bookGroup.groupName)
-            }
-        }
-    }
-
-    /**
-     * 菜单按下回调
-     */
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_download, R.id.menu_download_after, R.id.menu_download_all -> {
-                download(item.itemId == R.id.menu_download_all)
-            }
-
-            R.id.menu_export_all -> exportAll()
-            R.id.menu_enable_replace -> AppConfig.exportUseReplace = !item.isChecked
-            // 更改菜单状态[enableCustomExport]
-            R.id.menu_enable_custom_export -> AppConfig.enableCustomExport = !item.isChecked
-            R.id.menu_export_no_chapter_name -> AppConfig.exportNoChapterName = !item.isChecked
-            R.id.menu_export_web_dav -> AppConfig.exportToWebDav = !item.isChecked
-            R.id.menu_export_pics_file -> AppConfig.exportPictureFile = !item.isChecked
-            R.id.menu_parallel_export -> AppConfig.parallelExportBook = !item.isChecked
-            R.id.menu_export_folder -> {
+    internal fun runExportAction(id: Int) {
+        when (id) {
+            R.string.export_all -> exportAll()
+            R.string.replace_purify -> AppConfig.exportUseReplace = !AppConfig.exportUseReplace
+            R.string.custom_export_section -> AppConfig.enableCustomExport = !AppConfig.enableCustomExport
+            R.string.export_no_chapter_name -> AppConfig.exportNoChapterName = !AppConfig.exportNoChapterName
+            R.string.export_to_web_dav -> AppConfig.exportToWebDav = !AppConfig.exportToWebDav
+            R.string.export_pics_file -> AppConfig.exportPictureFile = !AppConfig.exportPictureFile
+            R.string.parallel_export_book -> AppConfig.parallelExportBook = !AppConfig.parallelExportBook
+            R.string.export_folder -> {
                 selectExportFolder(null, only = true)
             }
 
-            R.id.menu_export_file_name -> alertExportFileName()
-            R.id.menu_export_type -> chooseOption(R.string.export_type, exportTypes) { AppConfig.exportType = it }
-            R.id.menu_export_charset -> showCharsetConfig()
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
-            else -> if (item.groupId == R.id.menu_group) {
-                groupList.firstOrNull { it.order == item.itemId }?.let { changeGroup(it.groupId) }
-            }
+            R.string.export_file_name -> alertExportFileName()
+            R.string.export_type -> chooseOption(R.string.export_type, exportTypes) { AppConfig.exportType = it }
+            R.string.export_charset -> showCharsetConfig()
+            R.string.log -> showDialogFragment<AppLogDialog>()
         }
-        return super.onCompatOptionsItemSelected(item)
-    }
-
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        return onCompatOptionsItemSelected(item)
     }
 
     internal fun changeGroup(id: Long) {
@@ -252,7 +194,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                 groupList.clear()
                 groupList.addAll(it)
                 adapter.refresh()
-                upMenu()
+                adapter.toolbar(subtitle)
             }
         }
     }
@@ -280,19 +222,6 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         }
         observeEvent<String>(EventBus.UP_DOWNLOAD_STATE) {
             adapter.toolbar(subtitle)
-            if (!CacheBook.isRun) {
-                menu?.findItem(R.id.menu_download)?.let { item ->
-                    item.setIconCompat(R.drawable.ic_play_24dp)
-                    item.setTitle(R.string.download_start)
-                }
-                menu?.applyTint(this)
-            } else {
-                menu?.findItem(R.id.menu_download)?.let { item ->
-                    item.setIconCompat(R.drawable.ic_stop_black_24dp)
-                    item.setTitle(R.string.stop)
-                }
-                menu?.applyTint(this)
-            }
         }
         observeEvent<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT) { (book, chapter) ->
             viewModel.contentSaved(book.bookUrl, chapter.url)

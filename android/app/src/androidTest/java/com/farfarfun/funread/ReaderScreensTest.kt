@@ -1003,14 +1003,19 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
     val type = prefs.all[PreferKey.exportType] as? Int
     fun select(id: Int) {
         scenario.onActivity { activity ->
-            val menu = android.widget.PopupMenu(activity, activity.window.decorView).menu
-            activity.onOptionsItemSelected(menu.add(0, id, 0, ""))
+            if (!activity.originalMenu(context.resources.getResourceEntryName(id))) {
+                val rows = activity.exportActions()
+                assertEquals(12, rows.map { it["id"] }.distinct().size)
+                assertEquals(6, rows.count { it["checkable"] == true })
+                check(rows.any { it["id"] == id && it["title"].toString().isNotBlank() })
+                activity.runExportAction(id)
+            }
         }
     }
     try {
         AppConfig.exportType = 0
         for (index in listOf(1, 0)) {
-            select(R.id.menu_export_type)
+            select(R.string.export_type)
             expectVisible("txt", "epub")
             if (index == 1) capture("exportType")
             clickLabel(if (index == 1) "epub" else "txt")
@@ -1021,7 +1026,7 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
         val value = " name + '雪😀' + author "
         AppConfig.bookExportFileName = initial
         for (save in listOf(false, true)) {
-            select(R.id.menu_export_file_name)
+            select(R.string.export_file_name)
             expectVisible(initial, "Variable: name, author.")
             if (!save) capture("exportName")
             changeField(initial, value)
@@ -1031,7 +1036,7 @@ private fun exportOptionsFixture(scenario: ActivityScenario<CacheActivity>, capt
         }
         AppConfig.exportCharset = "UTF-8"
         for (save in listOf(false, true)) {
-            select(R.id.menu_export_charset)
+            select(R.string.export_charset)
             expectVisible("UTF-8", context.getString(R.string.set_charset))
             if (!save) capture("exportCharset")
             changeField("UTF-8", "ISO-8859-1")

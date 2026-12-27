@@ -13,7 +13,7 @@ void main() {
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'login': true, 'progress': 0, 'dimensions': [0, 56, 288], 'elevation': 4.0,
+        return {'login': true, 'progress': 0, 'dimensions': [0, (56 * tester.view.devicePixelRatio).round(), 288], 'elevation': 4.0,
           'primary': 0xff003344, 'title': '登录 雪😀', 'labels': {'ok': 'OK'},
           'check': base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
@@ -37,7 +37,7 @@ void main() {
     final actions = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'progress': 0, 'dimensions': [0, 56, 272], 'elevation': 4.0,
+        return {'progress': 0, 'dimensions': [0, (56 * tester.view.devicePixelRatio).round(), 272], 'elevation': 4.0,
           'primary': 0xff003344, 'title': 'Loading', 'subtitle': 'CI Web', 'labels': {'ok': 'OK'},
           'check': base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
@@ -69,7 +69,7 @@ void main() {
     final actions = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'progress': 20, 'dimensions': [24, 56, 320], 'elevation': 4.0,
+        return {'progress': 20, 'dimensions': [(24 * tester.view.devicePixelRatio).round(), (56 * tester.view.devicePixelRatio).round(), 320], 'elevation': 4.0,
           'primary': 0xff003344, 'accent': 0xff440055, 'title': 'Loading', 'star': '',
           'labels': {'refresh': 'Reload', 'more': 'More'},
           'refresh': base64Decode(
@@ -117,7 +117,7 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'progress': 0, 'dimensions': [0, 56, 224], 'elevation': 4.0,
+        return {'progress': 0, 'dimensions': [0, (56 * tester.view.devicePixelRatio).round(), 224], 'elevation': 4.0,
           'primary': 0xff003344, 'title': '文章', 'star': '',
           'labels': {'refresh': '刷新', 'save': '收藏', 'saved': '已收藏'},
           'refresh': icon, 'save': icon, 'saved': icon};

@@ -43,11 +43,6 @@ object AppConst {
 
     const val imagePathKey = "imagePath"
 
-    val menuViewNames = arrayOf(
-        "com.android.internal.view.menu.ListMenuItemView",
-        "androidx.appcompat.view.menu.ListMenuItemView"
-    )
-
     val sysElevation = appCtx.resources
         .getDimension(R.dimen.toolbar_elevation)
         .toInt()

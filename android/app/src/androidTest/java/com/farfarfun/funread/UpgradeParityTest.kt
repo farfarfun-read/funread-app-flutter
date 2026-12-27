@@ -1391,14 +1391,7 @@ class UpgradeParityTest {
             }
             scenario.onActivity { activity ->
                 auto.dismissNow()
-                if (phase == "upgrade") {
-                    activity.runReaderCommand("image_style")
-                } else {
-                    val id = activity.resources.getIdentifier("menu_image_style", "id", activity.packageName)
-                    check(id != 0)
-                    val menu = android.widget.PopupMenu(activity, activity.window.decorView).menu
-                    activity.onOptionsItemSelected(menu.add(0, id, 0, ""))
-                }
+                if (!activity.originalMenu("image_style")) activity.runReaderCommand("image_style")
             }
             expectVisible(Book.imgStyleDefault, Book.imgStyleFull, Book.imgStyleText, Book.imgStyleSingle)
             screenshot("imageStyle")

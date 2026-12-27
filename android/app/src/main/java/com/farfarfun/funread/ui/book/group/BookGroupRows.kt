@@ -24,7 +24,7 @@ class BookGroupRows : RuleListPane<BookGroup>(picker = true) {
     override fun settings() = mapOf(
         "picker" to true, "groupSelect" to host.select,
         "ruleTitle" to getString(if (host.select) R.string.group_select else R.string.group_manage),
-        "addRule" to R.id.menu_add, "ruleActions" to mapOf(R.id.menu_add to getString(R.string.add_group))
+        "addRule" to R.string.add_group, "ruleActions" to mapOf(R.string.add_group to getString(R.string.add_group))
     )
 
     fun buttons(add: Boolean, ok: Boolean) {
@@ -34,7 +34,7 @@ class BookGroupRows : RuleListPane<BookGroup>(picker = true) {
 
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
         "ready" -> super.handle(call).also { channel.invokeMethod("groupButtons", buttons) }
-        "ruleAction" -> if (call.argument<Int>("item") == R.id.menu_add) host.addGroup() else null
+        "ruleAction" -> if (call.argument<Int>("item") == R.string.add_group) host.addGroup() else null
         "cancelRule" -> host.cancelGroup()
         "acceptRule" -> host.acceptGroup(this)
         else -> super.handle(call)

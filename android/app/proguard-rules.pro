@@ -72,13 +72,6 @@ cn.hutool.core.util.**{*;}
 -keepnames class com.farfarfun.funread.AppKt
 -keepnames class com.farfarfun.funread.utils.EventBusExtensionsKt
 
-# MenuExtensions applyOpenTint
--keepnames class androidx.appcompat.view.menu.SubMenuBuilder
--keep class androidx.appcompat.view.menu.MenuBuilder {
-    *** setOptionalIconsVisible(...);
-    *** getNonActionItems();
-}
-
 # JsoupXpath
 -keep,allowobfuscation class * implements org.seimicrawler.xpath.core.AxisSelector{*;}
 -keep,allowobfuscation class * implements org.seimicrawler.xpath.core.NodeTest{*;}

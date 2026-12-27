@@ -2,7 +2,6 @@ package com.farfarfun.funread.base
 
 import com.farfarfun.funread.api.SourceOptions
 import android.content.Context
-import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.R
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardPane
@@ -51,12 +50,6 @@ open class SourceFields : KeyboardPane("sourceFields") {
         tab = 0
     }
 
-    private fun editorMenu(editor: SourceEditor) =
-        PopupMenu(requireContext(), requireActivity().window.decorView).apply {
-            inflate(R.menu.source_edit)
-            editor.prepareEditorMenu(menu)
-        }.menu
-
     private fun editorSettings(editor: SourceEditor) = with(requireContext()) {
         mapOf(
             "title" to getString(if (editor.rssEditor) R.string.rss_source_edit else R.string.edit_book_source),
@@ -66,7 +59,7 @@ open class SourceFields : KeyboardPane("sourceFields") {
                 getString(R.string.auto_save_cookie)),
             "types" to if (editor.rssEditor) emptyList() else resources.getStringArray(R.array.book_type).toList(),
             "typeLabel" to getString(R.string.book_type),
-            "save" to R.id.menu_save, "debug" to R.id.menu_debug_source,
+            "save" to R.string.action_save, "debug" to R.string.debug_source,
             "saveLabel" to getString(R.string.action_save), "debugLabel" to getString(R.string.debug_source),
             "saveIcon" to drawableBytes(R.drawable.ic_save), "debugIcon" to drawableBytes(R.drawable.ic_bug_report),
             "more" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
@@ -123,16 +116,18 @@ open class SourceFields : KeyboardPane("sourceFields") {
             when (call.method) {
                 "keyboardHelp" -> return keyboardHelp()
                 "back" -> return requireActivity().finish()
-                "menu" -> {
-                    val menu = editorMenu(host)
-                    return (0 until menu.size()).map { menu.getItem(it) }
-                        .filter { it.isVisible && it.itemId != R.id.menu_save && it.itemId != R.id.menu_debug_source }
-                        .map { mapOf("id" to it.itemId, "title" to it.title.toString(),
-                            "checkable" to it.isCheckable, "checked" to it.isChecked) }
+                "menu" -> return with(requireContext()) {
+                    listOfNotNull(
+                        if (host.hasLogin) actionRow(R.string.login) else null,
+                        actionRow(R.string.search), actionRow(R.string.cookie),
+                        actionRow(R.string.auto_complete, host.autoComplete),
+                        actionRow(R.string.copy_source), actionRow(R.string.paste_source),
+                        actionRow(R.string.set_source_variable), actionRow(R.string.import_by_qr_code),
+                        actionRow(R.string.qr_share), actionRow(R.string.str_share), actionRow(R.string.help)
+                    )
                 }
                 "item" -> {
-                    val item = editorMenu(host).findItem(call.arguments as? Int ?: return null) ?: return null
-                    if (item.isVisible && item.isEnabled) (host as BaseActivity<*>).onCompatOptionsItemSelected(item)
+                    host.runEditorAction(call.arguments as? Int ?: return null)
                     return null
                 }
                 "tab" -> {

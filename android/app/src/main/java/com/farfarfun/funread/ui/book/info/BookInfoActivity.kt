@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.book.info
 
 import android.content.res.Configuration
 import android.os.Bundle
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
@@ -104,19 +103,6 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
     class Details : ReaderPane("info") {
         private val host get() = requireActivity() as BookInfoActivity
         private var ready = false
-        private val actions by lazy {
-            PopupMenu(host, host.window.decorView).apply { inflate(R.menu.book_info) }.menu
-        }
-
-        private fun menu() = actions.also { host.prepareBookActions(it) }
-
-        private fun items(): List<Map<String, Any>> {
-            val menu = menu()
-            return (0 until menu.size()).map { menu.getItem(it) }.filter { it.isVisible && it.isEnabled }.map {
-                mapOf("id" to it.itemId, "title" to it.title.toString(),
-                    "checkable" to it.isCheckable, "checked" to it.isChecked)
-            }
-        }
         override val labels = mapOf(
             "title" to R.string.book_info, "edit" to R.string.edit, "share" to R.string.share,
             "overflow" to androidx.appcompat.R.string.abc_action_menu_overflow_description,
@@ -131,7 +117,7 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
 
 
         override fun settings() = mapOf(
-            "edit" to R.id.menu_edit, "share" to R.id.menu_share_it,
+            "edit" to R.string.edit, "share" to R.string.share,
             "ink" to AppConfig.isEInkMode,
             "backgroundLabel" to getString(R.string.bg_image),
             "landscape" to (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE),
@@ -159,11 +145,8 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
             }
             when (call.method) {
                 "back" -> host.finish()
-                "menu" -> return items()
-                "item" -> {
-                    val item = menu().findItem(call.arguments as? Int ?: return null) ?: return null
-                    if (item.isVisible && item.isEnabled) host.onCompatOptionsItemSelected(item)
-                }
+                "menu" -> return host.bookActions()
+                "item" -> host.runBookAction(call.arguments as? Int ?: return null)
                 else -> host.detailAction(call.method)
             }
             return null

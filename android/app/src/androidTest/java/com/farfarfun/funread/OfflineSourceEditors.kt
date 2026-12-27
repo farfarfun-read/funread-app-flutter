@@ -8,7 +8,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.PopupMenu
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
-import com.farfarfun.funread.base.BaseActivity
+import com.farfarfun.funread.base.SourceEditor
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.Book
@@ -22,10 +22,24 @@ import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
 import org.junit.Assert.assertEquals
 
+internal fun Activity.originalMenu(name: String, batch: Boolean = false): Boolean {
+    if (InstrumentationRegistry.getArguments().getString("phase") !in listOf("original", "repeat", "warm")) return false
+    val id = resources.getIdentifier("menu_" + name, "id", packageName)
+    check(id != 0) { name }
+    val item = PopupMenu(this, window.decorView).menu.add(0, id, 0, "")
+    if (batch) (this as androidx.appcompat.widget.PopupMenu.OnMenuItemClickListener).onMenuItemClick(item)
+    else onOptionsItemSelected(item)
+    return true
+}
+
 private fun ActivityScenario<Activity>.variableMenu(id: Int) {
     onActivity { activity ->
-        val menu = PopupMenu(activity, activity.window.decorView).menu
-        (activity as BaseActivity<*>).onCompatOptionsItemSelected(menu.add(0, id, 0, ""))
+        if (activity.originalMenu(activity.resources.getResourceEntryName(id))) return@onActivity
+        if (activity is BookInfoActivity) {
+            val actions = activity.bookActions().map { it["id"] }
+            check(id in actions && R.string.upload_to_remote !in actions)
+            activity.runBookAction(id)
+        } else (activity as SourceEditor).runEditorAction(id)
     }
 }
 
@@ -46,7 +60,7 @@ private fun bookVariables(source: BookSource, sameUrl: Boolean, capture: (String
         val hint = """book.getVariable("custom")"""
         ActivityScenario.launch<Activity>(intent).use { scenario ->
             expectVisible(book.name, source.bookSourceName)
-            scenario.variableMenu(R.id.menu_set_book_variable)
+            scenario.variableMenu(R.string.set_book_variable)
             expectVisible(hint, "Initial book", save)
             capture("bookVariable")
             changeFieldAndWait("Initial book", "Book 雪😀")
@@ -60,7 +74,7 @@ private fun bookVariables(source: BookSource, sameUrl: Boolean, capture: (String
             }
             assertEquals("Book 雪😀", books.getBook(url)?.getCustomVariable())
             assertEquals("Book value", source.getVariable())
-            scenario.variableMenu(R.id.menu_set_source_variable)
+            scenario.variableMenu(R.string.set_source_variable)
             expectVisible("source.getVariable()", "Book value", save)
             changeFieldAndWait("Book value", "Changed source")
             clickLabel(save)
@@ -138,7 +152,7 @@ internal fun sourceEditorsFixture(
                 expectVisible(name, url)
                 capture(if (feed) "rssEdit" else "sourceEdit")
                 fun openVariable(expected: String) {
-                    scenario.variableMenu(R.id.menu_set_source_variable)
+                    scenario.variableMenu(R.string.set_source_variable)
                     expectVisible(expected, "source.getVariable()", context.getString(R.string.variable_comment))
                 }
                 val initial = if (feed) "RSS value" else "Book value"

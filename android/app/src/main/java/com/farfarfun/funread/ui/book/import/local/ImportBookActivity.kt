@@ -3,10 +3,8 @@ package com.farfarfun.funread.ui.book.import.local
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
-import android.view.MenuItem
 import androidx.activity.addCallback
 import androidx.activity.viewModels
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
@@ -15,10 +13,9 @@ import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.permission.requestStorage
-import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
+import com.farfarfun.funread.ui.book.import.ImportHost
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isUri
@@ -30,10 +27,8 @@ import java.io.File
 /**
  * 导入本地书籍界面
  */
-class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
-    PopupMenu.OnMenuItemClickListener,
-    ImportBookAdapter.CallBack,
-    SelectionActions {
+class ImportBookActivity : ImportHost<ImportBookViewModel>(),
+    ImportBookAdapter.CallBack {
 
     override val viewModel by viewModels<ImportBookViewModel>()
     private lateinit var adapter: ImportBookAdapter
@@ -49,9 +44,9 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     override val localFiles = true
     override val sortItem get() = when (viewModel.sort) {
-        1 -> R.id.menu_sort_size
-        2 -> R.id.menu_sort_time
-        else -> R.id.menu_sort_name
+        1 -> R.string.sort_by_size
+        2 -> R.string.sort_by_time
+        else -> R.string.sort_by_name
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -69,23 +64,15 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         }
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_select_folder -> selectFolder.launch()
-            R.id.menu_scan_folder -> scanFolder()
-            R.id.menu_import_file_name -> alertImportFileName()
-            R.id.menu_sort_name -> upSort(0)
-            R.id.menu_sort_size -> upSort(1)
-            R.id.menu_sort_time -> upSort(2)
+    override fun runFileAction(id: Int) {
+        when (id) {
+            R.string.select_folder -> selectFolder.launch()
+            R.string.scan_folder -> scanFolder()
+            R.string.import_file_name -> alertImportFileName()
+            R.string.sort_by_name -> upSort(0)
+            R.string.sort_by_size -> upSort(1)
+            R.string.sort_by_time -> upSort(2)
         }
-        return super.onCompatOptionsItemSelected(item)
-    }
-
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-            R.id.menu_del_selection -> deleteSelected()
-        }
-        return false
     }
 
     internal fun deleteSelected() {
@@ -109,7 +96,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun initData() {
-        viewModel.loading.observe(this) { showLoading(it) }
+        viewModel.loading.observe(this) { adapter.showLoading(it) }
         lifecycleScope.launch {
             viewModel.dataFlow.collect { docs -> adapter.setItems(docs) }
         }
@@ -123,14 +110,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
             viewModel.clearFolder()
             adapter.selected.clear()
             adapter.clearItems()
-            showPath("", false)
+            adapter.showPath("", false)
         }
         if (viewModel.rootDoc != null && !changedFolder) {
             upPath()
         } else {
             val lastPath = AppConfig.importBookPath
             if (lastPath.isNullOrBlank()) {
-                showEmpty(true)
+                adapter.showEmpty(true)
                 selectFolder.launch()
             } else {
                 val rootUri = if (lastPath.isUri()) {
@@ -154,7 +141,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                 viewModel.rootDoc = it
                 upPath()
             }.onFailure {
-                showEmpty(true)
+                adapter.showEmpty(true)
                 selectFolder.launch()
             }
         }
@@ -162,13 +149,13 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     private fun initRootPath(path: String) {
         val revision = rootRevision
-        showEmpty(true)
+        adapter.showEmpty(true)
         requestStorage {
             if (revision != rootRevision || isFinishing || isDestroyed) return@requestStorage
             kotlin.runCatching {
                 val file = File(path)
                 if (!file.isDirectory) {
-                    showEmpty(true)
+                    adapter.showEmpty(true)
                     selectFolder.launch()
                 } else {
                     viewModel.subDocs.clear()
@@ -176,7 +163,7 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
                     upPath()
                 }
             }.onFailure {
-                showEmpty(true)
+                adapter.showEmpty(true)
                 selectFolder.launch()
             }
         }
@@ -196,14 +183,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun upDocs(rootDoc: FileDoc) {
-        showEmpty(false)
+        adapter.showEmpty(false)
         var path = rootDoc.name + File.separator
         var lastDoc = rootDoc
         for (doc in viewModel.subDocs) {
             lastDoc = doc
             path = path + doc.name + File.separator
         }
-        showPath(path, viewModel.subDocs.isNotEmpty())
+        adapter.showPath(path, viewModel.subDocs.isNotEmpty())
         adapter.selected.clear()
         adapter.clearItems()
         viewModel.loadDoc(lastDoc)
@@ -247,10 +234,6 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
 
     override fun onSearchTextChange(newText: String?) {
         viewModel.updateCallBackFlow(newText)
-    }
-
-    override fun upCountView() {
-        showCount(adapter.selected.size, adapter.checkableCount)
     }
 
     override fun startRead(fileDoc: FileDoc) = openShelfFile(fileDoc.name, fileDoc)

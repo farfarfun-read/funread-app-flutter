@@ -3,13 +3,14 @@ package com.farfarfun.funread.base
 import com.farfarfun.funread.api.DraftFields
 import com.farfarfun.funread.ui.widget.text.EditEntity
 import android.content.Context
-import android.view.Menu
 import com.farfarfun.funread.R
 
 interface SourceEditor {
     val rssEditor: Boolean
     fun selectEditorTab(index: Int)
-    fun prepareEditorMenu(menu: Menu)
+    val hasLogin: Boolean
+    val autoComplete: Boolean
+    fun runEditorAction(id: Int)
 }
 
 internal fun Context.sourceTabs(rss: Boolean) = if (rss) {

@@ -2,8 +2,6 @@ package com.farfarfun.funread.ui.rss.source.edit
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import com.farfarfun.funread.base.SourceFields
 import com.farfarfun.funread.base.SourceEditor
 import com.farfarfun.funread.api.SourceOptions
@@ -105,56 +103,44 @@ class RssSourceEditActivity :
         viewModel.cancelImport()
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.source_edit, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
+    override val hasLogin get() = !viewModel.source?.loginUrl.isNullOrBlank()
+    override val autoComplete get() = viewModel.autoComplete
 
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        prepareEditorMenu(menu)
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    override fun prepareEditorMenu(menu: Menu) {
-        menu.findItem(R.id.menu_login)?.isVisible = !viewModel.source?.loginUrl.isNullOrBlank()
-        menu.findItem(R.id.menu_auto_complete)?.isChecked = viewModel.autoComplete
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_save -> saveSource {
+    override fun runEditorAction(id: Int) {
+        if (id == R.string.login && !hasLogin) return
+        when (id) {
+            R.string.action_save -> saveSource {
                 finish()
             }
 
-            R.id.menu_debug_source -> saveSource { source ->
+            R.string.debug_source -> saveSource { source ->
                 startActivity<RssSourceDebugActivity> {
                     putExtra("key", source.sourceUrl)
                 }
             }
 
-            R.id.menu_login -> saveSource {
+            R.string.login -> saveSource {
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "rssSource")
                     putExtra("key", it.sourceUrl)
                 }
             }
 
-            R.id.menu_set_source_variable -> setSourceVariable()
-            R.id.menu_clear_cookie -> viewModel.clearCookie(getRssSource().sourceUrl)
-            R.id.menu_auto_complete -> viewModel.autoComplete = !viewModel.autoComplete
-            R.id.menu_copy_source -> sendToClip(GSON.toJson(getRssSource()))
-            R.id.menu_qr_code_camera -> qrCodeResult.launch()
-            R.id.menu_paste_source -> viewModel.pasteSource { upSourceView(it) }
-            R.id.menu_share_str -> share(GSON.toJson(getRssSource()))
-            R.id.menu_share_qr -> shareWithQr(
+            R.string.set_source_variable -> setSourceVariable()
+            R.string.cookie -> viewModel.clearCookie(getRssSource().sourceUrl)
+            R.string.auto_complete -> viewModel.autoComplete = !viewModel.autoComplete
+            R.string.copy_source -> sendToClip(GSON.toJson(getRssSource()))
+            R.string.import_by_qr_code -> qrCodeResult.launch()
+            R.string.paste_source -> viewModel.pasteSource { upSourceView(it) }
+            R.string.str_share -> share(GSON.toJson(getRssSource()))
+            R.string.qr_share -> shareWithQr(
                 GSON.toJson(getRssSource()),
                 getString(R.string.share_rss_source),
                 highCorrection = false
             )
 
-            R.id.menu_help -> showHelp("ruleHelp")
+            R.string.help -> showHelp("ruleHelp")
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     private fun initView() {

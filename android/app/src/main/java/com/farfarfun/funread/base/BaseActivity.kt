@@ -5,18 +5,12 @@ import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Bundle
-import android.util.AttributeSet
-import android.view.Menu
-import android.view.MenuItem
 import android.view.MotionEvent
-import android.view.View
-import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.viewbinding.ViewBinding
 import com.farfarfun.funread.R
-import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.help.config.AppConfig
@@ -26,8 +20,6 @@ import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.lib.theme.primaryColor
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.applyBackgroundTint
-import com.farfarfun.funread.utils.applyOpenTint
-import com.farfarfun.funread.utils.applyTint
 import com.farfarfun.funread.utils.disableAutoFill
 import com.farfarfun.funread.utils.fullScreen
 import com.farfarfun.funread.utils.hideSoftInput
@@ -52,18 +44,6 @@ abstract class BaseActivity<VB : ViewBinding>(
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppContextWrapper.wrap(newBase))
-    }
-
-    override fun onCreateView(
-        parent: View?,
-        name: String,
-        context: Context,
-        attrs: AttributeSet
-    ): View? {
-        if (AppConst.menuViewNames.contains(name) && parent?.parent is FrameLayout) {
-            (parent.parent as View).setBackgroundColor(backgroundColor)
-        }
-        return super.onCreateView(parent, name, context, attrs)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,29 +72,6 @@ abstract class BaseActivity<VB : ViewBinding>(
     }
 
     abstract fun onActivityCreated(savedInstanceState: Bundle?)
-
-    final override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        val bool = onCompatCreateOptionsMenu(menu)
-        menu.applyTint(this, toolBarTheme)
-        return bool
-    }
-
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.applyOpenTint(this)
-        return super.onMenuOpened(featureId, menu)
-    }
-
-    open fun onCompatCreateOptionsMenu(menu: Menu) = super.onCreateOptionsMenu(menu)
-
-    final override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            supportFinishAfterTransition()
-            return true
-        }
-        return onCompatOptionsItemSelected(item)
-    }
-
-    open fun onCompatOptionsItemSelected(item: MenuItem) = super.onOptionsItemSelected(item)
 
     open fun initTheme() {
         when (theme) {

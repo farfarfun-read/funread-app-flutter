@@ -1,7 +1,7 @@
 package com.farfarfun.funread.ui.book.import
 
-import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.FragmentActivity
+import com.farfarfun.funread.base.actionLabels
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
@@ -11,7 +11,6 @@ import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
 import com.farfarfun.funread.ui.book.import.local.ImportBookActivity
-import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.ConvertUtils
 import io.flutter.plugin.common.MethodCall
@@ -27,9 +26,6 @@ internal inline fun <reified T : BookFileRows<*>> attachFiles(
 
 abstract class BookFileRows<T> : ReaderPane("importFiles") {
     private val host get() = requireActivity() as ImportHost<*>
-    private val menu by lazy {
-        PopupMenu(host, host.window.decorView).apply { inflate(host.menuResource) }.menu
-    }
     private var path = ""
     private var parentEnabled = true
     private var empty = false
@@ -58,14 +54,11 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
         ))
     }
 
-    private fun android.view.Menu.items() = (0 until size()).map { getItem(it) }
-        .filter { it.isVisible && it.isEnabled }.associate { it.itemId to it.title.toString() }
-
     private var rows = emptyList<T>()
     private var revision = 0
     private var ready = false
     val selected = hashSetOf<T>()
-    val checkableCount get() = rows.count { !folder(it) && !shelved(it) }
+    private val checkableCount get() = rows.count { !folder(it) && !shelved(it) }
     override val labels = mapOf(
         "inverse" to R.string.revert_selection, "add" to R.string.add_to_bookshelf,
         "more" to R.string.more_menu, "parent" to R.string.go_back, "clear" to R.string.clear,
@@ -74,14 +67,17 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
     override fun settings() = with(requireContext()) {
         val light = ColorUtils.isColorLight(bottomBackground)
         val local = host.localFiles
-        val action = if (local) R.id.menu_select_folder else R.id.menu_refresh
-        val sort = checkNotNull(menu.findItem(R.id.menu_sort).subMenu)
+        val action = if (local) R.string.select_folder else R.string.refresh
+        val sort = if (local) actionLabels(R.string.sort_by_name, R.string.sort_by_size, R.string.sort_by_time)
+            else actionLabels(R.string.sort_by_name, R.string.sort_by_lastUpdateTime)
+        val more = if (local) actionLabels(R.string.scan_folder, R.string.import_file_name)
+            else actionLabels(R.string.server_config, R.string.help, R.string.log)
         mapOf(
             "hint" to host.searchHint, "primaryAction" to action,
-            "actionLabel" to menu.findItem(action).title.toString(),
+            "actionLabel" to getString(action),
             "actionIcon" to drawableBytes(if (local) R.drawable.ic_folder_open else R.drawable.ic_refresh_black_24dp),
             "sortIcon" to drawableBytes(if (local) R.drawable.ic_sort else R.drawable.ic_baseline_sort_24),
-            "sortActions" to sort.items(), "actions" to (menu.items() - action - R.id.menu_sort),
+            "sortActions" to sort, "actions" to more,
             "empty" to getString(if (local) R.string.empty_msg_import_book else R.string.empty),
             "folder" to drawableBytes(R.drawable.ic_folder), "book" to drawableBytes(R.drawable.ic_book_has),
             "local" to local, "bottom" to bottomBackground,
@@ -169,11 +165,8 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
                 return host.onSearchTextChange(call.arguments as? String ?: return null)
             }
             "item" -> {
-                val item = menu.findItem(call.arguments as? Int ?: return null) ?: return null
-                if (item.isEnabled && item.isVisible && !item.hasSubMenu()) {
-                    host.onCompatOptionsItemSelected(item)
-                    sendState()
-                }
+                host.runFileAction(call.arguments as? Int ?: return null)
+                sendState()
                 return null
             }
         }
@@ -181,7 +174,7 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
         when (call.method) {
             "all" -> selectAll(requireNotNull(call.argument<Boolean>("value")))
             "inverse" -> if (selected.isNotEmpty()) revertSelection()
-            "add" -> if (selected.isNotEmpty()) (activity as SelectionActions).onClickSelectBarMainAction()
+            "add" -> if (selected.isNotEmpty()) host.onClickSelectBarMainAction()
             "delete" -> (activity as? ImportBookActivity)?.deleteSelected()
             "hold", "tap" -> {
                 val item = rows.getOrNull(call.argument<Int>("index") ?: return null) ?: return null

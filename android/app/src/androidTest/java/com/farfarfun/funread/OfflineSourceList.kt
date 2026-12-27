@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.SystemClock
-import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.children
@@ -92,8 +91,7 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             count(2)
             val originalChoice = LocalConfig.deleteBookOriginal
             scenario.onActivity { activity ->
-                val menu = PopupMenu(activity, activity.window.decorView).menu
-                activity.onMenuItemClick(menu.add(0, R.id.menu_del_selection, 0, ""))
+                if (!activity.originalMenu("del_selection", batch = true)) activity.runBatchAction(R.string.delete)
             }
             expectVisible(context.getString(R.string.sure_del), context.getString(R.string.delete_book_file))
             clickLabel(context.getString(R.string.delete_book_file))
@@ -356,15 +354,13 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
             filter("group:雪", 2, 2)
             filter("CI-", 2, 3)
             scenario.onActivity { activity ->
-                val menu = PopupMenu(activity, activity.window.decorView).menu
-                activity.onMenuItemClick(menu.add(0, R.id.menu_check_selected_interval, 0, ""))
+                if (!activity.originalMenu("check_selected_interval", batch = true)) activity.runBatchAction(R.string.check_selected_interval)
             }
             expectVisible(context.getString(R.string.select_cancel_count, 3, 3))
             clickLabel(context.getString(R.string.revert_selection))
             expectVisible(context.getString(R.string.select_all_count, 0, 3))
             scenario.onActivity { activity ->
-                val menu = PopupMenu(activity, activity.window.decorView).menu
-                activity.onCompatOptionsItemSelected(menu.add(0, R.id.menu_group_sources_by_domain, 0, ""))
+                if (!activity.originalMenu("group_sources_by_domain")) activity.runListAction(R.string.group_sources_by_domain)
             }
             expectVisible("alpha.invalid", "beta.invalid", "校验成功")
             capture("sourceList")

@@ -6,10 +6,8 @@ import com.farfarfun.funread.api.sourceDragDirection
 import com.farfarfun.funread.api.sameSourceEntry
 
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.WindowManager
 import androidx.activity.viewModels
-import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -57,11 +55,17 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+internal val sourceSorts = mapOf(
+    R.string.sort_manual to BookSourceSort.Default, R.string.sort_auto to BookSourceSort.Weight,
+    R.string.sort_by_name to BookSourceSort.Name, R.string.sort_by_url to BookSourceSort.Url,
+    R.string.sort_by_lastUpdateTime to BookSourceSort.Update, R.string.sort_by_respondTime to BookSourceSort.Respond,
+    R.string.is_enabled to BookSourceSort.Enable
+)
+
 /**
  * 书源管理界面
  */
 abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSourceViewModel>(),
-    PopupMenu.OnMenuItemClickListener,
     SelectionActions {
     override val binding by viewBinding(ActivityBookSourceBinding::inflate)
     override val viewModel by viewModels<BookSourceViewModel>()
@@ -113,102 +117,34 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         }
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_add_book_source -> startActivity<BookSourceEditActivity>()
-            R.id.menu_import_qr -> qrResult.launch()
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
-            R.id.menu_import_local -> importDoc.launch {
+    override fun runListAction(id: Int) {
+        when (id) {
+            R.string.add_book_source -> startActivity<BookSourceEditActivity>()
+            R.string.import_by_qr_code -> qrResult.launch()
+            R.string.group_manage -> showDialogFragment<GroupManageDialog>()
+            R.string.import_local -> importDoc.launch {
                 mode = HandleFileContract.FILE
                 allowExtensions = arrayOf("txt", "json")
             }
 
-            R.id.menu_import_onLine -> showImportDialog()
+            R.string.import_on_line -> showImportDialog()
 
-            R.id.menu_sort_desc -> {
+            R.string.sort_desc -> {
                 sortAscending = !sortAscending
-                item.isChecked = !sortAscending
                 upBookSource(query)
             }
-
-            R.id.menu_sort_manual -> {
-                item.isChecked = true
-                sort = BookSourceSort.Default
+            in sourceSorts -> {
+                sort = sourceSorts.getValue(id)
                 upBookSource(query)
             }
-
-            R.id.menu_sort_auto -> {
-                item.isChecked = true
-                sort = BookSourceSort.Weight
+            R.string.enabled, R.string.disabled, R.string.need_login, R.string.no_group,
+            R.string.enabled_explore, R.string.disabled_explore -> setFilter(getString(id))
+            R.string.group_sources_by_domain -> {
+                groupSourcesByDomain = !groupSourcesByDomain
                 upBookSource(query)
             }
-
-            R.id.menu_sort_name -> {
-                item.isChecked = true
-                sort = BookSourceSort.Name
-                upBookSource(query)
-            }
-
-            R.id.menu_sort_url -> {
-                item.isChecked = true
-                sort = BookSourceSort.Url
-                upBookSource(query)
-            }
-
-            R.id.menu_sort_time -> {
-                item.isChecked = true
-                sort = BookSourceSort.Update
-                upBookSource(query)
-            }
-
-            R.id.menu_sort_respondTime -> {
-                item.isChecked = true
-                sort = BookSourceSort.Respond
-                upBookSource(query)
-            }
-
-            R.id.menu_sort_enable -> {
-                item.isChecked = true
-                sort = BookSourceSort.Enable
-                upBookSource(query)
-            }
-
-            R.id.menu_enabled_group -> {
-                setFilter(getString(R.string.enabled))
-            }
-
-            R.id.menu_disabled_group -> {
-                setFilter(getString(R.string.disabled))
-            }
-
-            R.id.menu_group_login -> {
-                setFilter(getString(R.string.need_login))
-            }
-
-            R.id.menu_group_null -> {
-                setFilter(getString(R.string.no_group))
-            }
-
-            R.id.menu_enabled_explore_group -> {
-                setFilter(getString(R.string.enabled_explore))
-            }
-
-            R.id.menu_disabled_explore_group -> {
-                setFilter(getString(R.string.disabled_explore))
-            }
-
-            R.id.menu_group_sources_by_domain -> {
-                item.isChecked = !item.isChecked
-                groupSourcesByDomain = item.isChecked
-                upBookSource(query)
-            }
-
-            R.id.menu_help -> showHelp("SourceMBookHelp")
+            R.string.help -> showHelp("SourceMBookHelp")
         }
-        if (item.groupId == R.id.source_group) {
-            setFilter("group:${item.title}")
-        }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     protected fun upBookSource(searchKey: String = "") {
@@ -259,18 +195,18 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         confirmRemoval { viewModel.del(targets) }
     }
 
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-            R.id.menu_enable_selection -> viewModel.enable(true, selection)
-            R.id.menu_disable_selection -> viewModel.enable(false, selection)
-            R.id.menu_enable_explore -> viewModel.enableExplore(true, selection)
-            R.id.menu_disable_explore -> viewModel.enableExplore(false, selection)
-            R.id.menu_check_source -> checkSource()
-            R.id.menu_top_sel -> viewModel.topSource(*selection.toTypedArray())
-            R.id.menu_bottom_sel -> viewModel.bottomSource(*selection.toTypedArray())
-            R.id.menu_add_group -> selectionAddToGroups()
-            R.id.menu_remove_group -> selectionRemoveFromGroups()
-            R.id.menu_export_selection -> viewModel.saveToFile(
+    override fun runBatchAction(id: Int) {
+        when (id) {
+            R.string.enable_selection -> viewModel.enable(true, selection)
+            R.string.disable_selection -> viewModel.enable(false, selection)
+            R.string.enable_explore -> viewModel.enableExplore(true, selection)
+            R.string.disable_explore -> viewModel.enableExplore(false, selection)
+            R.string.check_select_source -> checkSource()
+            R.string.selection_to_top -> viewModel.topSource(*selection.toTypedArray())
+            R.string.selection_to_bottom -> viewModel.bottomSource(*selection.toTypedArray())
+            R.string.add_group -> selectionAddToGroups()
+            R.string.remove_group -> selectionRemoveFromGroups()
+            R.string.export_selection -> viewModel.saveToFile(
                 selection, sources.size,
                 query,
                 sortAscending,
@@ -286,7 +222,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
                 }
             }
 
-            R.id.menu_share_source -> viewModel.saveToFile(
+            R.string.share_selected_source -> viewModel.saveToFile(
                 selection, sources.size,
                 query,
                 sortAscending,
@@ -295,9 +231,8 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
                 share(it)
             }
 
-            R.id.menu_check_selected_interval -> checkSelectedInterval()
+            R.string.check_selected_interval -> checkSelectedInterval()
         }
-        return true
     }
 
     private fun checkSource() {

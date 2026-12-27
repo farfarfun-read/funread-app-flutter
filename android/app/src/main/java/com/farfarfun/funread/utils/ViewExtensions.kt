@@ -2,7 +2,6 @@
 
 package com.farfarfun.funread.utils
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.view.MotionEvent
@@ -19,15 +18,12 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.view.menu.MenuPopupHelper
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.get
 import androidx.core.view.marginBottom
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
-import java.lang.reflect.Field
 
 
 internal tailrec fun getCompatActivity(context: Context?): AppCompatActivity? {
@@ -137,17 +133,6 @@ fun RadioGroup.checkByIndex(index: Int) {
 fun TextView.setTextIfNotEqual(charSequence: CharSequence?) {
     if (text != charSequence) {
         text = charSequence
-    }
-}
-
-@SuppressLint("RestrictedApi")
-fun PopupMenu.show(x: Int, y: Int) {
-    kotlin.runCatching {
-        val field: Field = this.javaClass.getDeclaredField("mPopup")
-        field.isAccessible = true
-        (field.get(this) as MenuPopupHelper).show(x, y)
-    }.onFailure {
-        it.printOnDebug()
     }
 }
 

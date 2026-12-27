@@ -23,7 +23,6 @@ class RemoteBookAdapter : BookFileRows<RemoteBook>() {
 
     interface CallBack {
         fun openDir(remoteBook: RemoteBook)
-        fun upCountView()
         fun startRead(remoteBook: RemoteBook)
         fun addToBookShelfAgain(remoteBook: RemoteBook)
     }

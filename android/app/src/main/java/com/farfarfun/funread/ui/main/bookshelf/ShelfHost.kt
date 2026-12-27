@@ -1,13 +1,12 @@
 package com.farfarfun.funread.ui.main.bookshelf
 
 import android.os.Bundle
-import android.view.MenuItem
-import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.farfarfun.funread.base.actionLabels
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.restoreAllGroup
 import com.farfarfun.funread.api.shelfBooks
@@ -80,24 +79,24 @@ class ShelfHost : ReaderTab() {
         }
     }
 
-    private fun selectItem(item: MenuItem) {
-        when (item.itemId) {
-            R.id.menu_remote -> startActivity<RemoteBookActivity>()
-            R.id.menu_search -> startActivity<SearchActivity>()
-            R.id.menu_update_toc -> withBooks(activityViewModel::upToc)
-            R.id.menu_bookshelf_layout -> configBookshelf()
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
-            R.id.menu_add_local -> startActivity<ImportBookActivity>()
-            R.id.menu_add_url -> showAddBookByUrlAlert()
-            R.id.menu_bookshelf_manage -> startActivity<BookshelfManageActivity> {
+    private fun selectItem(id: Int) {
+        when (id) {
+            R.string.add_remote_book -> startActivity<RemoteBookActivity>()
+            R.string.search -> startActivity<SearchActivity>()
+            R.string.update_toc -> withBooks(activityViewModel::upToc)
+            R.string.bookshelf_layout -> configBookshelf()
+            R.string.group_manage -> showDialogFragment<GroupManageDialog>()
+            R.string.book_local -> startActivity<ImportBookActivity>()
+            R.string.add_url -> showAddBookByUrlAlert()
+            R.string.bookshelf_management -> startActivity<BookshelfManageActivity> {
                 putExtra("groupId", groupId)
             }
 
-            R.id.menu_download -> startActivity<CacheActivity> {
+            R.string.cache_export -> startActivity<CacheActivity> {
                 putExtra("groupId", groupId)
             }
 
-            R.id.menu_export_bookshelf -> withBooks { books ->
+            R.string.export_bookshelf -> withBooks { books ->
                 viewModel.exportBookshelf(books) { file ->
                     exportResult.launch {
                         mode = HandleFileContract.EXPORT
@@ -106,8 +105,8 @@ class ShelfHost : ReaderTab() {
                 }
             }
 
-            R.id.menu_import_bookshelf -> importBookshelfAlert(groupId)
-            R.id.menu_log -> showDialogFragment<AppLogDialog>()
+            R.string.import_bookshelf -> importBookshelfAlert(groupId)
+            R.string.log -> showDialogFragment<AppLogDialog>()
         }
     }
 
@@ -134,21 +133,16 @@ class ShelfHost : ReaderTab() {
         "empty" to R.string.bookshelf_empty, "cover" to R.string.img_cover, "title" to R.string.bookshelf,
         "search" to R.string.search, "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description
     )
-    private fun actions() =
-        PopupMenu(requireContext(), requireActivity().window.decorView).apply {
-            inflate(R.menu.main_bookshelf)
-        }.menu
 
-    override fun settings(): Map<String, Any> {
-        val actions = actions()
-        return mapOf(
-            "shelf" to snapshot(), "search" to R.id.menu_search,
-            "icon" to requireContext().drawableBytes(R.drawable.ic_search),
-            "actions" to (0 until actions.size()).map { actions.getItem(it) }
-                .filter { it.isVisible && it.itemId != R.id.menu_search }
-                .associate { it.itemId to it.title.toString() }
+    override fun settings() = mapOf(
+        "shelf" to snapshot(), "search" to R.string.search,
+        "icon" to requireContext().drawableBytes(R.drawable.ic_search),
+        "actions" to requireContext().actionLabels(
+            R.string.update_toc, R.string.book_local, R.string.add_remote_book, R.string.add_url,
+            R.string.bookshelf_management, R.string.cache_export, R.string.group_manage,
+            R.string.bookshelf_layout, R.string.export_bookshelf, R.string.import_bookshelf, R.string.log
         )
-    }
+    )
 
     private fun coverState() = Triple(BookCover.defaultDrawable, AppConfig.useDefaultCover,
         BookCover.drawBookName to BookCover.drawBookAuthor)
@@ -169,8 +163,7 @@ class ShelfHost : ReaderTab() {
         "store" -> withContext(Dispatchers.IO) { appDb.readHandle() }
         "artwork" -> requireContext().coverSettings(128)
         "preview" -> preview(call)
-        "item" -> actions().findItem(call.arguments as Int)?.takeIf { it.isVisible && it.isEnabled }
-            ?.let(::selectItem)
+        "item" -> (call.arguments as? Int)?.let(::selectItem)
         else -> action(call)
     }
 

@@ -36,7 +36,8 @@ abstract class ImportHost<VM : ViewModel> :
     internal abstract val localFiles: Boolean
     internal abstract val sortItem: Int
     internal abstract fun goBackDir(): Boolean
-    internal val menuResource get() = if (localFiles) R.menu.import_book else R.menu.book_remote
+    internal abstract fun runFileAction(id: Int)
+    internal abstract fun onClickSelectBarMainAction()
     internal val searchHint get() = getString(R.string.screen) + " • " +
         getString(if (localFiles) R.string.local_book else R.string.remote_book)
 

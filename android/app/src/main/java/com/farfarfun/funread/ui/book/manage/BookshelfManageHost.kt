@@ -1,9 +1,7 @@
 package com.farfarfun.funread.ui.book.manage
 
 import android.os.Bundle
-import android.view.MenuItem
 import androidx.activity.viewModels
-import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
@@ -41,7 +39,6 @@ import kotlinx.coroutines.launch
  */
 abstract class BookshelfManageHost :
     VMBaseActivity<ActivityArrangeBookBinding, BookshelfManageViewModel>(),
-    PopupMenu.OnMenuItemClickListener,
     SelectionActions,
     SourcePickerDialog.Callback,
     GroupSelectDialog.CallBack {
@@ -158,16 +155,15 @@ abstract class BookshelfManageHost :
         books?.let { adapter.setItems(it.shelfFilter(query)) }
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
-            R.id.menu_open_book_info_by_click_title -> {
-                item.isChecked = !item.isChecked
-                AppConfig.openBookInfoByClickTitle = item.isChecked
+    override fun runListAction(id: Int) {
+        when (id) {
+            R.string.group_manage -> showDialogFragment<GroupManageDialog>()
+            R.string.open_book_info_by_click_title -> {
+                AppConfig.openBookInfoByClickTitle = !AppConfig.openBookInfoByClickTitle
                 adapter.redraw()
             }
 
-            R.id.menu_export_all_use_book_source -> viewModel.saveAllUseBookSourceToFile { file ->
+            R.string.export_all_use_book_source -> viewModel.saveAllUseBookSourceToFile { file ->
                 exportDir.launch {
                     mode = HandleFileContract.EXPORT
                     fileData = HandleFileContract.FileData(
@@ -178,28 +174,23 @@ abstract class BookshelfManageHost :
                 }
             }
 
-            else -> if (item.groupId == R.id.menu_group) {
-                groupList.firstOrNull { it.groupName == item.title.toString() }?.let(::switchGroup)
-            }
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-            R.id.menu_del_selection -> alertDelSelection()
-            R.id.menu_update_enable ->
+    override fun runBatchAction(id: Int) {
+        when (id) {
+            R.string.delete -> alertDelSelection()
+            R.string.allow_update ->
                 viewModel.upCanUpdate(adapter.selection, true)
 
-            R.id.menu_update_disable ->
+            R.string.disable_update ->
                 viewModel.upCanUpdate(adapter.selection, false)
 
-            R.id.menu_add_to_group -> selectGroup(addToGroupRequestCode, 0)
-            R.id.menu_change_source -> showDialogFragment<SourcePickerDialog>()
-            R.id.menu_clear_cache -> viewModel.clearCache(adapter.selection)
-            R.id.menu_check_selected_interval -> adapter.checkSelectedInterval()
+            R.string.add_to_group -> selectGroup(addToGroupRequestCode, 0)
+            R.string.change_source_batch -> showDialogFragment<SourcePickerDialog>()
+            R.string.clear_cache -> viewModel.clearCache(adapter.selection)
+            R.string.check_selected_interval -> adapter.checkSelectedInterval()
         }
-        return false
     }
 
     private fun alertDelSelection() {
