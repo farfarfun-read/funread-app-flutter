@@ -1,8 +1,48 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_manga.dart';
+import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/library_reader.dart';
+import 'package:funread_app_flutter/manga_pages.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
-import 'package:funread_app_flutter/library_reader.dart';
+
+// The library dispatches SQLite work to real isolates outside the widget test clock.
+Future<void> _waitFor(WidgetTester tester, Finder target) async {
+  for (var i = 0; i < 200 && target.evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(target, findsOneWidget);
+}
+
+Future<Library> _library(WidgetTester tester, [String? path]) async {
+  if (path == null) {
+    final folder = (await tester.runAsync(() => Directory.systemTemp.createTemp('funread-reader-')))!;
+    addTearDown(() => folder.delete(recursive: true));
+    path = folder.path;
+  }
+  final root = path;
+  final db = (await tester.runAsync(() => Library.open(root, 'zh_CN')))!;
+  addTearDown(db.close);
+  return db;
+}
+
+Future<void> _waitForProgress(WidgetTester tester, Library db, String url, (int, int) expected) async {
+  (int, int)? actual;
+  for (var i = 0; i < 100; i++) {
+    await tester.pump();
+    final book = (await tester.runAsync(() => db.book(url)))!;
+    actual = (book['durChapterIndex'] as int, book['durChapterPos'] as int);
+    if (actual == expected) break;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  }
+  expect(actual, expected);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +52,145 @@ void main() {
     expect(traditional.text, '幹部 乾杯 髮型 發現 𠗣');
     final simplified = await ReadingText.create('書 機車 槃 𠗣', {'converter': 1});
     expect(simplified.text, '书 機車 槃 㓆');
+  });
+
+  testWidgets('a search offset survives reflow and reopening the Rust library with conversion disabled', (
+    tester,
+  ) async {
+    final db = await _library(tester);
+    final folder = Directory(db.directoryPath);
+    final body = '第二章\n${List.filled(36, '㓆😀山\n').join()}雪';
+    final url = (await tester.runAsync(
+      () => importPrivateBook(db, folder, '《山海》作者：甲.txt', (path) async {
+        await File(path).writeAsString('第一章\n风\n$body');
+      }),
+    ))!;
+    final pages = find.byType(ReadingPages);
+    Future<void> show(Library library, Map style) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LibraryReader(
+            library: library,
+            url: url,
+            recordTime: false,
+            fontSize: 20,
+            style: style,
+            dark: false,
+            onFontSize: (_) {},
+            onStyle: (_) {},
+          ),
+        ),
+      );
+      await _waitFor(tester, pages);
+      await tester.pumpAndSettle();
+    }
+
+    await show(db, {'converter': 2, 'indent': 2});
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('搜索正文与离线管理'));
+    await _waitFor(tester, find.byType(TextField));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await _waitFor(tester, find.text('找到 1 处'));
+    await tester.tap(find.text('第二章'));
+    await _waitFor(tester, find.byTooltip('关闭搜索'));
+    await tester.pumpAndSettle();
+    final displayed = tester.widget<ReadingPages>(pages);
+    expect(displayed.page, greaterThan(0));
+    expect(displayed.text, contains('𠗣😀山'));
+    expect(displayed.highlight!.textInside(displayed.text), '雪');
+    expect(displayed.highlight!.start, greaterThan(body.indexOf('雪')));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final offset = body.indexOf('雪');
+    await _waitForProgress(tester, db, url, (1, offset));
+    await tester.runAsync(db.close);
+    final reopened = await _library(tester, folder.path);
+    final state = (await tester.runAsync(() => reopened.reader('text', url)))!;
+    expect((state['index'], state['position']), (1, offset));
+    await show(reopened, {});
+    final restored = tester.widget<ReadingPages>(pages);
+    expect(restored.text, body);
+    expect(restored.page, restored.starts.lastIndexWhere((start) => start <= offset));
+    expect(restored.highlight, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a cached manga restores its image, slider and page bookmarks after deleting the source', (
+    tester,
+  ) async {
+    final db = await _library(tester);
+    const origin = 'https://example.org';
+    const url = '$origin/book';
+    await tester.runAsync(() async {
+      await db.importSources(false, false, [
+        {'bookSourceUrl': origin, 'bookSourceName': '漫画', 'bookSourceType': 2},
+      ]);
+      final source = await db.source(false, origin);
+      await db.onlineBook(
+        {'origin': origin, 'bookUrl': url, 'tocUrl': 'contents', 'name': '山海', 'author': '甲'},
+        [
+          {'title': '第一话', 'url': '$origin/1', 'volume': false, 'vip': false, 'pay': false},
+        ],
+        source['lastUpdateTime'],
+      );
+      final chapter = (await db.directory(url)).single;
+      const id = '00000000-1111-2222-3333-444444444444';
+      final image = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      );
+      final directory = await Directory('${db.directoryPath}/media/$id').create(recursive: true);
+      for (final page in [0, 1]) {
+        await File('${directory.path}/$page').writeAsBytes(image);
+      }
+      await db.cacheMedia(source, chapter, jsonEncode([id, 2, false]));
+      await db.progress((await db.book(url))!, chapter, 1, DateTime.now().millisecondsSinceEpoch);
+      await db.removeSource(false, source);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LibraryManga(
+          library: db,
+          url: url,
+          flags: 16 | 128,
+          settings: const {},
+          save: (_, _) {},
+          onFlags: (_) {},
+        ),
+      ),
+    );
+    final pages = find.byType(MangaPages);
+    await _waitFor(tester, pages);
+    final view = tester.widget<MangaPages>(pages);
+    expect(view.rows[view.rows.indexOf(view.state['current'])]['last'], isTrue);
+    await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null).first);
+    await tester.tap(pages);
+    await tester.pump();
+    await tester.tap(find.byTooltip('添加书签'));
+    await _waitFor(tester, find.text('书签已保存'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 500));
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(slider.value, 1);
+    slider.onChanged!(0);
+    slider.onChangeEnd!(0);
+    await tester.pump();
+    final first = tester.widget<MangaPages>(pages);
+    expect(first.rows[first.rows.indexOf(first.state['current'])]['last'], isFalse);
+    await _waitForProgress(tester, db, url, (0, 0));
+    await tester.tap(find.byTooltip('目录'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('书签'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await _waitFor(tester, find.text('第 2 页'));
+    await tester.tap(find.text('第 2 页'));
+    await _waitForProgress(tester, db, url, (0, 1));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('curl, vertical scrolling and a tap below the last line keep the page index', (tester) async {

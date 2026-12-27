@@ -1,0 +1,333 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/source_reader.dart';
+import 'package:funread_app_flutter/source_session.dart';
+
+// Keep the real resolver, address filter, TLS handshake and HTTP client in the test.
+// The only allowed TCP destination is the loopback fixture.
+const _origin = 'https://1.1.1.1';
+
+final class _FixtureSockets extends IOOverrides {
+  _FixtureSockets(this.port);
+  final int port;
+
+  @override
+  Future<ConnectionTask<Socket>> socketStartConnect(host, int port, {sourceAddress, int sourcePort = 0}) {
+    if (host is! InternetAddress || host.address != '1.1.1.1' || port != 443) {
+      throw StateError('Unexpected destination $host:$port');
+    }
+    return super.socketStartConnect(InternetAddress.loopbackIPv4, this.port);
+  }
+}
+
+final class _RealHttp extends HttpOverrides {}
+
+Future<Library> _library() async {
+  final directory = await Directory.systemTemp.createTemp('fr-sources-');
+  addTearDown(() => directory.delete(recursive: true));
+  final db = await Library.open(directory.path, 'zh_CN');
+  addTearDown(db.close);
+  return db;
+}
+
+const _source = {
+  'bookSourceName': '测试书源',
+  'bookSourceUrl': _origin,
+  'enabledCookieJar': true,
+  'header': {'Cookie': 'forged=1', 'Authorization': 'forged'},
+  'searchUrl': '/search?q={{key}}&p={{page}}',
+  'ruleSearch': {
+    'checkKeyWord': '雪&月',
+    'bookList': r'$.hits[*]',
+    'bookUrl': r'$.url',
+    'name': r'$.title',
+    'author': r'$.author',
+  },
+  'exploreUrl': '推荐::/explore',
+  'ruleExplore': {'bookList': 'a', 'bookUrl': 'href', 'name': 'text'},
+  'ruleBookInfo': {'init': 'main', 'intro': 'p@text', 'tocUrl': 'a@href', 'coverUrl': 'img@src'},
+  'ruleToc': {
+    'chapterList': '-li',
+    'chapterName': 'text',
+    'chapterUrl': 'a@href',
+    'isVolume': 'b@text',
+    'nextTocUrl': '.next@href',
+  },
+  'ruleContent': {'content': 'p@text@js:title + result', 'nextContentUrl': '.next@href', 'replaceRegex': '##广告##'},
+};
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late HttpServer server;
+  final requests = <({Uri uri, String method, String? cookie, String? authorization, String body})>[];
+  final routes = <String, String>{
+    '/explore': '<a href="/book">雪月</a>',
+    '/novel/index': '<main><a href="toc">章节</a><img src="../cover.png"><p>介绍</p></main>',
+    '/novel/toc': '<li><a href="/two">乙</a></li><a class="next" href="page2">下页</a>',
+    '/novel/page2': '<li><a href="/two">重复</a></li><li><a href="/one">甲</a></li><li><b>上卷</b></li>',
+    '/one': '<p>广告起</p><a class="next" href="/part2">下页</a>',
+    '/part2': '<p>终</p><a class="next" href="/two">下章</a>',
+    '/two': '<p>禁止串章</p>',
+    '/script': '脚本回包',
+    '/images': '<main><img src="/a"></main><a href="i/2"></a><a href="i/3"></a>',
+    '/i/2': '<main><img src="b"></main><a href="/two"></a>',
+    '/i/3': '<main><img src="c"></main>',
+    '/cycle1': '<p>一</p><a class="next" href="cycle2"></a>',
+    '/cycle2': '<p>二</p><a class="next" href="cycle1"></a>',
+    '/feed':
+        '<ul><li><a href="article">标题</a><img src="/cover"><em>摘要</em></li></ul>'
+        '<a class="next" href="more">下一页</a>',
+    '/more':
+        '<ul><li><a href="article">重复标题</a></li><li><a href="second">第二篇</a></li></ul>'
+        '<a class="next" href="feed">返回</a>',
+    '/article': '<main>新闻正文</main>',
+    '/rss':
+        '<rss version="2.0"><channel><title>摘录</title><item><title>文章</title>'
+        '<link>$_origin/article</link><description>摘要</description></item></channel></rss>',
+    '/dict': '{"meaning":"<p>雪花</p>"}',
+  };
+  setUpAll(() async {
+    final directory = await Directory.systemTemp.createTemp('fr-source-tls-');
+    addTearDown(() => directory.delete(recursive: true));
+    final key = '${directory.path}/key.pem';
+    final cert = '${directory.path}/cert.pem';
+    final generated = await Process.run('openssl', [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=1.1.1.1',
+      '-addext',
+      'subjectAltName=IP:1.1.1.1,DNS:1.1.1.1',
+      '-keyout',
+      key,
+      '-out',
+      cert,
+    ]);
+    expect(generated.exitCode, 0, reason: generated.stderr.toString());
+    SecurityContext.defaultContext.setTrustedCertificates(cert);
+    server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      SecurityContext()
+        ..useCertificateChain(cert)
+        ..usePrivateKey(key),
+    );
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      final uri = request.uri;
+      requests.add((
+        uri: uri,
+        method: request.method,
+        cookie: request.headers.value('cookie'),
+        authorization: request.headers.value('authorization'),
+        body: await utf8.decoder.bind(request).join(),
+      ));
+      final response = request.response;
+      response.headers.contentType = ContentType.html;
+      switch (uri.path) {
+        case '/search':
+          response.write(
+            jsonEncode({
+              'hits': [
+                {'url': '/book', 'title': uri.queryParameters['q'], 'author': uri.queryParameters['p']},
+              ],
+            }),
+          );
+        case '/book':
+          response.statusCode = 302;
+          response.headers.set('location', '/novel/index');
+        case '/cross':
+          response.statusCode = 307;
+          response.headers.set('location', 'https://1.0.0.1/private');
+        default:
+          final body = routes[uri.path];
+          if (body == null) {
+            response.statusCode = 404;
+          } else {
+            response.write(body);
+          }
+      }
+      await response.close();
+    });
+  });
+  setUp(() {
+    requests.clear();
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+  Future<void> connect(Future<void> Function() run) => HttpOverrides.runWithHttpOverrides(
+    () => IOOverrides.runWithIOOverrides(run, _FixtureSockets(server.port)),
+    _RealHttp(),
+  );
+
+  test(
+    'search, discovery, redirects, reverse TOC, chapter cache and replacement rules work together',
+    () => connect(() async {
+      final db = await _library();
+      await db.importSources(false, false, [_source]);
+      final source = await db.runtimeSource(await db.source(false, _origin));
+      await saveSession(source, 'session=test');
+      final result = (await onlineResults(source, source['searchUrl'], key: '雪&月', page: 2)).single;
+      expect([result['name'], result['author'], result['bookUrl']], ['雪&月', '2', '$_origin/book']);
+      expect(requests.single.cookie, 'session=test');
+      expect(requests.single.authorization, isNull);
+      final book = await onlineDetails(source, result);
+      expect(
+        [book['intro'], book['tocUrl'], book['coverUrl']],
+        ['介绍', '$_origin/novel/toc', '$_origin/cover.png'],
+      );
+      final rows = await onlineDirectory(source, book);
+      expect(rows.map((row) => row['title']), ['上卷', '甲', '乙']);
+      expect(rows.first['volume'], isTrue);
+      await db.onlineBook(book, rows, source['lastUpdateTime']);
+      final saved = (await db.book(book['bookUrl']))!;
+      final chapters = await db.directory(book['bookUrl']);
+      expect(await chapterText(db, saved, source, chapters, 1), '甲起\n甲终');
+      expect(await db.cachedText(chapters[1]), '甲起\n甲终');
+      await db.importRules('replaceRule', [
+        {'name': '净化', 'pattern': '起', 'replacement': '始', 'isRegex': false},
+      ]);
+      expect(await chapterText(db, saved, null, chapters, 1), '甲始\n甲终');
+      const checks = {'search': true, 'discover': true, 'info': true, 'chapters': true, 'content': true};
+      await checkSource(source, false, checks, () => true);
+      final log = await debugSource(source, false, '雪&月').toList();
+      expect(log.last, '甲起\n甲终');
+      expect(requests.map((r) => r.uri.path), contains('/explore'));
+      expect(requests.map((r) => r.uri.path), isNot(contains('/two')));
+      expect(requests.every((r) => r.cookie == 'session=test'), isTrue);
+    }),
+  );
+
+  test(
+    'session isolation, POST options and redirects hold through the HTTPS client',
+    () => connect(() async {
+      final source = {..._source, #session: true, 'lastUpdateTime': 1};
+      await saveSession(source, 'id=x');
+      await sourceDocument('/script,{"method":"POST","body":"key=1"}', source: source, template: true);
+      expect((requests.single.method, requests.single.body, requests.single.cookie), ('POST', 'key=1', 'id=x'));
+      await expectLater(sourceDocument('/cross', source: source), throwsFormatException);
+      await expectLater(
+        sourceDocument('/cross,{"method":"POST","body":"key=1"}', template: true, source: _source),
+        throwsFormatException,
+      );
+      final value = await evaluateSource(
+        source,
+        (input) => sourceUrlRule("@js:java.ajax('/script')", input, '', 1),
+      );
+      expect(value, '脚本回包');
+      expect(requests.last.cookie, isNull);
+      await sourceDocument('/script', source: {...source, 'lastUpdateTime': 2});
+      expect(requests.last.cookie, isNull);
+      await saveSession(source, null);
+      await sourceDocument('/script', source: source);
+      expect(requests.last.cookie, isNull);
+      await expectLater(sourceDocument('https://127.0.0.1/'), throwsA(isA<SocketException>()));
+    }),
+  );
+
+  test(
+    'indexed media pages keep order and cyclic chapter links are bounded',
+    () => connect(() async {
+      final source = {
+        ..._source,
+        'ruleContent': {'content': 'main@html', 'nextContentUrl': 'a@href'},
+      };
+      final images = await onlineMedia(
+        source,
+        {'url': '$_origin/images'},
+        audio: false,
+        nextChapter: '$_origin/two',
+      );
+      expect(images, ['$_origin/a', '$_origin/i/b', '$_origin/i/c']);
+      await expectLater(
+        onlineChapter(_source, {'url': '$_origin/cycle1', 'title': '章'}, null),
+        throwsFormatException,
+      );
+      expect(requests.map((r) => r.uri.path), ['/images', '/i/2', '/i/3', '/cycle1', '/cycle2']);
+    }),
+  );
+
+  test(
+    'cancelling a queued request leaves the active source reservation intact',
+    () => connect(() async {
+      const key = '$_origin/limited';
+      const slot = {'action': 'rate', 'key': key, 'rule': '30000'};
+      expect(sourcePolicy(slot)['release'], isTrue);
+      try {
+        late void Function() cancel;
+        final image = sourceImage('/cover', {
+          'bookSourceUrl': key,
+          'concurrentRate': '30000',
+        }, cancel: (stop) => cancel = stop);
+        final cancelled = expectLater(image, throwsA(isA<HttpException>()));
+        cancel();
+        await cancelled;
+        expect(sourcePolicy(slot)['delay'], 30000);
+        expect(requests, isEmpty);
+      } finally {
+        sourcePolicy({'action': 'rate', 'key': key});
+      }
+    }),
+  );
+
+  test(
+    'feed and article rules resolve links, persist favorites and return dictionary text',
+    () => connect(() async {
+      final db = await _library();
+      const feed = '$_origin/feed';
+      await db.importSources(true, false, [
+        {
+          'sourceName': '订阅',
+          'sourceUrl': feed,
+          'ruleArticles': 'li',
+          'ruleTitle': 'a@text',
+          'ruleLink': 'a@href',
+          'ruleImage': 'img@src',
+          'ruleDescription': 'em@text',
+          'ruleNextPage': '.next@href',
+          'ruleContent': 'main@text@js:rssArticle.title + result',
+        },
+      ]);
+      final source = await db.runtimeSource(await db.source(true, feed));
+      final page = await subscriptionPage(source, '新闻', feed);
+      expect(page.items.single['image'], '$_origin/cover');
+      expect(page.items.single['description'], '摘要');
+      expect(page.next, '$_origin/more');
+      final cursor = await db.saveArticles(source, '新闻', page.items, paged: true, next: page.next);
+      final more = await subscriptionPage(source, '新闻', cursor.last, previous: [page.url]);
+      expect(more.next, isNull);
+      await db.saveArticles(source, '新闻', more.items, paged: true, after: cursor.first);
+      expect((await db.articles(feed, '新闻')).map((row) => row['title']), ['标题', '第二篇']);
+      const link = '$_origin/article';
+      final article = (await db.article(feed, link))!;
+      final body = await articleText(source, article);
+      expect(body, '标题新闻正文');
+      await db.articleContent(source, link, body);
+      await db.readArticle(link, article['title']);
+      await db.starArticle(feed, link);
+      expect((await db.articles(feed, '新闻')).first['read'], isTrue);
+      expect((await db.favorite(feed, link))!['content'], body);
+      await checkSource(source, true, {}, () => true);
+      final numbered = {...source, 'ruleNextPage': 'PAGE'};
+      final first = await subscriptionPage(numbered, '新闻', '/feed?p={{page}}');
+      expect(requests.last.uri.queryParameters['p'], '1');
+      await subscriptionPage(numbered, '新闻', first.next!, previous: [first.url]);
+      expect(requests.last.uri.queryParameters['p'], '2');
+      expect((await subscribe({'sourceUrl': '$_origin/rss'}, '', '$_origin/rss')).single['title'], '文章');
+      expect(
+        await dictionaryLookup({'urlRule': '$_origin/dict?q={{key}}', 'showRule': r'$.meaning'}, '雪&月'),
+        '雪花',
+      );
+      expect(requests.last.uri.queryParameters['q'], '雪&月');
+    }),
+  );
+}

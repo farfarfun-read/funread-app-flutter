@@ -92,8 +92,11 @@ String _uuid() {
   ].join();
 }
 
+typedef BookMatches = ({String query, List<(int, int)> hits, int selected});
+
 class OfflineBook extends StatefulWidget {
-  const OfflineBook({super.key, required this.library, required this.book});
+  const OfflineBook({super.key, required this.library, required this.book, this.onMatches});
+  final ValueChanged<BookMatches>? onMatches;
   final Library library;
   final Map book;
   @override
@@ -111,7 +114,9 @@ class _OfflineBookState extends State<OfflineBook> {
   String? _error;
   bool _busy = false;
   int _request = 0, _first = 0, _last = 0, _at = 0;
-  final _matches = <(int, int, String)>[];
+  final _matches = <(int, int, String, String)>[];
+  final _scroll = ScrollController();
+  String _query = '';
   final _failed = <int, String>{};
   final _search = TextEditingController();
 
@@ -125,6 +130,7 @@ class _OfflineBookState extends State<OfflineBook> {
   void dispose() {
     _request++;
     _cancelDownload?.call();
+    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -157,12 +163,26 @@ class _OfflineBookState extends State<OfflineBook> {
     setState(() => _busy = false);
   }
 
+  void _select(int result, Map row, int offset) {
+    if (_matches.isNotEmpty && widget.onMatches != null) {
+      widget.onMatches!((
+        query: _query,
+        hits: [for (final hit in _matches) (_chapters[hit.$1]['index'] as int, hit.$2)],
+        selected: result,
+      ));
+    }
+    Navigator.pop(context, (row['index'] as int, offset));
+  }
+
   Future<void> _run(String action) async {
     if (_busy) return;
     final keyword = _search.text.trim();
     if (action == '搜索' && keyword.isEmpty) return;
     final generation = ++_request;
+    FocusScope.of(context).unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
+      _query = action == '搜索' ? keyword : '';
       _busy = true;
       _failed.clear();
       _matches.clear();
@@ -203,6 +223,7 @@ class _OfflineBookState extends State<OfflineBook> {
               db,
               source!,
               _chapters[i],
+              nextChapter: i + 1 < _chapters.length ? _chapters[i + 1]['url'] : null,
               audio: (widget.book['type'] as int) & 32 != 0,
               live: () => mounted && generation == _request,
               cancel: (f) => _cancelDownload = f,
@@ -217,8 +238,10 @@ class _OfflineBookState extends State<OfflineBook> {
           if (!local) _cached.add(_chapters[i]['index']);
           if (action == '搜索') {
             for (final hit in keyword.allMatches(text)) {
-              final start = max(0, hit.start - 18), end = min(text.length, hit.end + 38);
-              _matches.add((i, hit.start, text.substring(start, end).replaceAll('\n', ' ')));
+              var start = max(0, hit.start - 18), end = min(text.length, hit.end + 38);
+              if (start > 0 && text.codeUnitAt(start) & 0xfc00 == 0xdc00) start--;
+              if (end < text.length && text.codeUnitAt(end) & 0xfc00 == 0xdc00) end++;
+              _matches.add((i, hit.start, text.substring(start, hit.start), text.substring(hit.end, end)));
               if (_matches.length >= 1000) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('只显示前 1000 条，请缩小章节范围')));
                 return;
@@ -253,6 +276,81 @@ class _OfflineBookState extends State<OfflineBook> {
     }
   }
 
+  Widget _controls(int count, int missing) => SingleChildScrollView(
+    primary: false,
+    child: Column(
+      children: [
+        Text('已离线 ${count - missing}/$count    范围 ${_first + 1} – ${_last + 1}'),
+        if (count > 1)
+          RangeSlider(
+            max: (count - 1).toDouble(),
+            divisions: count - 1,
+            values: RangeValues(_first.toDouble(), _last.toDouble()),
+            onChanged: _busy
+                ? null
+                : (range) => setState(() {
+                    _matches.clear();
+                    _first = range.start.round();
+                    _last = range.end.round();
+                  }),
+          ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final label in [
+              if (!local) ...['下载缺失', '重新下载'],
+              if (!media) ...['TXT', 'EPUB'],
+            ])
+              TextButton(
+                onPressed: _busy ? null : () => _run(label),
+                child: Text(['TXT', 'EPUB'].contains(label) ? '导出 $label' : label),
+              ),
+          ],
+        ),
+        if (!media && missing > 0) const Text('导出会下载缺失的章节，搜索只查已离线内容。'),
+        if (!media)
+          TextField(
+            controller: _search,
+            enabled: !_busy,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) {
+              if (_matches.isNotEmpty) setState(_matches.clear);
+            },
+            onSubmitted: (_) => _run('搜索'),
+            decoration: InputDecoration(
+              hintText: '搜索正文',
+              suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () => _run('搜索')),
+            ),
+          ),
+        if (_busy)
+          Row(
+            children: [
+              Expanded(child: LinearProgressIndicator(value: (_at - _first) / (_last - _first + 1))),
+              TextButton(onPressed: _cancel, child: const Text('停止')),
+            ],
+          ),
+        if (_failed.isNotEmpty)
+          ListTile(title: Text('${_failed.length} 章失败'), subtitle: Text(_failed.values.first, maxLines: 2)),
+        if (_matches.isNotEmpty)
+          Row(
+            children: [
+              Expanded(child: Text('找到 ${_matches.length} 处')),
+              IconButton(
+                tooltip: '首条结果',
+                onPressed: () => _scroll.jumpTo(0),
+                icon: const Icon(Icons.vertical_align_top),
+              ),
+              IconButton(
+                tooltip: '末条结果',
+                onPressed: () => _scroll.jumpTo(_scroll.position.maxScrollExtent),
+                icon: const Icon(Icons.vertical_align_bottom),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final count = _chapters.length;
@@ -276,80 +374,55 @@ class _OfflineBookState extends State<OfflineBook> {
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    Text('已离线 ${count - missing}/$count    范围 ${_first + 1} – ${_last + 1}'),
-                    if (count > 1)
-                      RangeSlider(
-                        max: (count - 1).toDouble(),
-                        divisions: count - 1,
-                        values: RangeValues(_first.toDouble(), _last.toDouble()),
-                        onChanged: _busy
-                            ? null
-                            : (range) => setState(() {
-                                _first = range.start.round();
-                                _last = range.end.round();
-                              }),
+                child: LayoutBuilder(
+                  builder: (context, bounds) => Column(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: bounds.maxHeight * .8),
+                        child: _controls(count, missing),
                       ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final label in [
-                          if (!local) ...['下载缺失', '重新下载'],
-                          if (!media) ...['TXT', 'EPUB'],
-                        ])
-                          TextButton(
-                            onPressed: _busy ? null : () => _run(label),
-                            child: Text(['TXT', 'EPUB'].contains(label) ? '导出 $label' : label),
-                          ),
-                      ],
-                    ),
-                    if (!media && missing > 0) const Text('导出会下载缺失的章节，搜索只查已离线内容。'),
-                    if (!media)
-                      TextField(
-                        controller: _search,
-                        enabled: !_busy,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) => _run('搜索'),
-                        decoration: InputDecoration(
-                          hintText: '搜索正文',
-                          suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () => _run('搜索')),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: _scroll,
+                          itemCount: _matches.isEmpty ? count : _matches.length,
+                          itemBuilder: (context, i) {
+                            final (index, offset, before, after) = _matches.isEmpty ? (i, 0, '', '') : _matches[i];
+                            final row = _chapters[index];
+                            return ListTile(
+                              title: Text(row['title']),
+                              subtitle: _matches.isEmpty
+                                  ? null
+                                  : Text.rich(
+                                      TextSpan(
+                                        children: [
+                                          TextSpan(text: before.replaceAll('\n', ' ')),
+                                          TextSpan(
+                                            text: _query,
+                                            style: TextStyle(
+                                              color: Theme.of(context).colorScheme.primary,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          TextSpan(text: after.replaceAll('\n', ' ')),
+                                        ],
+                                      ),
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                              leading: Icon(
+                                _failed.containsKey(index)
+                                    ? Icons.error_outline
+                                    : _available(index)
+                                    ? Icons.offline_pin
+                                    : Icons.cloud_outlined,
+                              ),
+                              onTap: _busy ? null : () => _select(i, row, offset),
+                            );
+                          },
                         ),
                       ),
-                    if (_busy)
-                      Row(
-                        children: [
-                          Expanded(child: LinearProgressIndicator(value: (_at - _first) / (_last - _first + 1))),
-                          TextButton(onPressed: _cancel, child: const Text('停止')),
-                        ],
-                      ),
-                    if (_failed.isNotEmpty)
-                      ListTile(
-                        title: Text('${_failed.length} 章失败'),
-                        subtitle: Text(_failed.values.first, maxLines: 2),
-                      ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: _matches.isEmpty ? count : _matches.length,
-                        itemBuilder: (context, i) {
-                          final (index, offset, excerpt) = _matches.isEmpty ? (i, 0, '') : _matches[i];
-                          final row = _chapters[index];
-                          return ListTile(
-                            title: Text(row['title']),
-                            subtitle: excerpt.isEmpty ? null : Text(excerpt),
-                            leading: Icon(
-                              _failed.containsKey(index)
-                                  ? Icons.error_outline
-                                  : _available(index)
-                                  ? Icons.offline_pin
-                                  : Icons.cloud_outlined,
-                            ),
-                            onTap: _busy ? null : () => Navigator.pop(context, (row['index'] as int, offset)),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -398,10 +471,11 @@ Future<void> cacheMediaChapter(
   Map source,
   Map chapter, {
   required bool audio,
+  String? nextChapter,
   required bool Function() live,
   required void Function(void Function()) cancel,
 }) async {
-  final links = await onlineMedia(source, chapter, audio: audio);
+  final links = await onlineMedia(source, chapter, audio: audio, nextChapter: nextChapter);
   final targets = audio ? [links.first] : [for (final int i in mangaChapter(links, false, false, 0)[3]) links[i]];
   if (targets.isEmpty || targets.length > 4000) throw const FormatException('媒体数量超出范围');
   final id = _uuid();

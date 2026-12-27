@@ -18,6 +18,7 @@ APP = {
 OUT = Path("build/device")
 OUT.mkdir(exist_ok=True, parents=True)
 labels = json.loads(Path("assets/strings/en.json").read_text())
+FIXTURES = Path("build/fixtures")
 
 
 def adb(*args, data=None, timeout=20):
@@ -37,7 +38,7 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def locate(value, *, tap=False, scroll=False, slide=False, timeout=30):
+def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=30):
     until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
     while time.monotonic() < until:
@@ -54,9 +55,13 @@ def locate(value, *, tap=False, scroll=False, slide=False, timeout=30):
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
             found = pattern.search(label.strip())
             if found:
-                if tap:
+                if tap or hold:
                     x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                    shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+                    center = (x + right) // 2, (y + bottom) // 2
+                    if hold:
+                        shell("input", "swipe", *center, *center, 750)
+                    else:
+                        shell("input", "tap", *center)
                     time.sleep(.5)
                 return found
         if scroll or slide:
@@ -109,12 +114,14 @@ def back():
     time.sleep(.5)
 
 
-def web(address, path, token=None, payload=None, mime="application/json"):
+def web(address, path, token=None, payload=None, mime="application/json", *, origin=None):
     host, port = address.split(":")
     verb = "GET" if payload is None else "POST"
     headers = [f"{verb} /{path} HTTP/1.1", f"Host: {address}", "Connection: close"]
     if token:
         headers.append(f"Cookie: funread={token}")
+    if origin:
+        headers.append(f"Origin: {origin}")
     if payload is not None:
         headers.extend([f"Content-Length: {len(payload)}", f"Content-Type: {mime}"])
     message = ("\r\n".join(headers) + "\r\n\r\n").encode() + (payload or b"")
@@ -142,31 +149,328 @@ def web(address, path, token=None, payload=None, mime="application/json"):
             client.kill()
 
 
-def paired_session():
+def browser_settings(api):
+    config = {"fontSize": 23, "font": "雪😀"}
+    api("saveReadConfig", config)
+    api("saveReadConfig", ["invalid"], reject=True)
+    assert json.loads(api("getReadConfig")) == config
+    api("saveReadConfig", None)
+    api("getReadConfig", reject=True)
+
+
+def web_sources(api, kind):
+    url = f"https://{kind.lower()}.example.invalid/feed"
+    key, label = ("sourceUrl", "sourceName") if kind == "Rss" else ("bookSourceUrl", "bookSourceName")
+    source = kind + "Source"
+    lookup = "get" + source + "?" + urlencode({"url": url})
+    row = {key: url, label: "测试来源", "enabled": False}
+    if kind == "Book":
+        row["ruleSearch"] = {"name": "h2@text"}
+    else:
+        row["ruleTitle"] = "h2@text"
+    api("save" + source, row)
+    saved = api(lookup)
+    assert all(saved.get(field) == value for field, value in row.items()), saved
+    changed = {**row, label: "修改后的来源"}
+    api("save" + source + "s", [changed, {key: "", label: "无效"}], reject=True)
+    assert api(lookup)[label] == row[label]
+    api("save" + source + "s", [changed])
+    latest = api(lookup)
+    assert latest[label] == changed[label]
+    api("delete" + source + "s", [{**latest, "lastUpdateTime": -1}], reject=True)
+    assert any(r[key] == url for r in api("get" + source + "s"))
+    api("delete" + source + "s", [latest])
+    assert not any(r[key] == url for r in api("get" + source + "s"))
+
+
+def replacement_rules(api, book, query):
+    draft = {"id": 9712, "name": "测试替换", "pattern": "(雪)", "replacement": "$1花",
+             "scope": book["name"], "isRegex": True, "isEnabled": True, "scopeTitle": True,
+             "scopeContent": True, "timeoutMillisecond": 1000, "order": 0}
+    assert api("testReplaceRule", {"rule": draft, "text": "雪😀"}) == "雪花😀"
+    api("saveReplaceRule", draft)
+    try:
+        api("saveReplaceRule", {**draft, "pattern": "("}, reject=True)
+        assert "雪花" in api("getChapterList?" + query)[0]["title"]
+        assert "雪花" in api("getBookContent?" + query + "&index=2")
+    finally:
+        rules = json.loads(api("getReplaceRules"))
+        api("deleteReplaceRule", next(r for r in rules if r["id"] == draft["id"]))
+    assert "雪花" not in api("getChapterList?" + query)[0]["title"]
+    assert not any(r["id"] == draft["id"] for r in json.loads(api("getReplaceRules")))
+
+
+def progress(api, book, query):
+    rows = api("refreshToc?" + query)
+    assert [r["title"] for r in rows] == ["第一章 开篇", "第二章 雪"], rows
+    change = {"name": book["name"], "author": book["author"], "durChapterIndex": 1,
+              "durChapterTitle": rows[1]["title"], "durChapterPos": 4,
+              "durChapterTime": book["durChapterTime"] + 1}
+    api("saveBookProgress", change)
+    api("saveBookProgress", {**change, "durChapterTitle": "旧章名", "durChapterPos": 0}, reject=True)
+    api("saveBookProgress", {**change, "durChapterTime": change["durChapterTime"] + 3600000}, reject=True)
+    saved = next(b for b in api("getBookshelf") if b["bookUrl"] == book["bookUrl"])
+    assert all(saved.get(key) == value for key, value in change.items()), saved
+
+
+def paired_session(check):
     locate("局域网 Web 服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
-    pair = locate(r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})")
-    address, token = pair.groups()
+    code = r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})"
+    address, token = locate(code).groups()
     assert web(address, "getBookshelf")[0] == 403
+    assert web(address, "saveReadConfig", payload=b"{}")[0] == 403
+    assert web(address, "getBookshelf", "invalid")[0] == 403
+    status, headers, html = web(address, "?pair=invalid")
+    assert status == 200 and b'name="pair"' in html and not headers.get("Set-Cookie")
     status, headers, _ = web(address, "?pair=" + token)
-    assert status == 303 and "HttpOnly" in headers["Set-Cookie"]
+    assert status == 303 and headers["Location"] == "/"
+    assert headers["Set-Cookie"] == f"funread={token}; Path=/; HttpOnly; SameSite=Strict"
+    assert headers["Cache-Control"] == "no-store" and headers["Referrer-Policy"] == "no-referrer"
+    assert web(address, "getBookshelf", token, origin="https://other.example.invalid")[0] == 403
     status, _, html = web(address, "", token)
     assert status == 200 and b"flutter_bootstrap.js" in html
-    book = Path("build/fixtures/ci.umd").read_bytes()
-    upload = (b'--book\r\nContent-Disposition: form-data; name="fileName"\r\n\r\nci.umd\r\n'
-              b'--book\r\nContent-Disposition: form-data; name="fileData"; filename="ci.umd"\r\n'
-              b'Content-Type: application/octet-stream\r\n\r\n' + book + b'\r\n--book--\r\n')
-    status, _, content = web(address, "addLocalBook", token, upload, "multipart/form-data; boundary=book")
-    assert status == 200 and json.loads(content)["isSuccess"], content
-    books = json.loads(web(address, "getBookshelf", token)[2])["data"]
+
+    def api(path, body=..., *, reject=False, mime="application/json"):
+        if body is ...:
+            payload = None
+        elif isinstance(body, bytes):
+            payload = body
+        else:
+            payload = json.dumps(body, ensure_ascii=False).encode()
+        status, _, raw = web(address, path, token, payload, mime)
+        assert status == 200, (path, status)
+        result = json.loads(raw)
+        if reject:
+            assert result["isSuccess"] is False and result["errorMsg"], (path, raw[:150])
+            return
+        assert result["isSuccess"] is True, (path, raw[:150])
+        return result["data"]
+
+    def upload(name, data, *, reject=False):
+        print("Uploading", name, "expect rejection" if reject else "", flush=True)
+        parts = (b'--book\r\nContent-Disposition: form-data; name="fileName"\r\n\r\n' + name.encode() +
+                 b'\r\n--book\r\nContent-Disposition: form-data; name="fileData"; filename="upload"\r\n'
+                 b'Content-Type: application/octet-stream\r\n\r\n' + data + b'\r\n--book--\r\n')
+        result = api("addLocalBook", parts, mime="multipart/form-data; boundary=book", reject=reject)
+        if not reject:
+            assert result is True
+
+    umd = (FIXTURES / "ci.umd").read_bytes()
+    upload("ci.umd", umd)
+    books = api("getBookshelf")
     assert len(books) == 1 and "UMD" in books[0]["name"], books
     query = urlencode({"url": books[0]["bookUrl"]})
-    rows = json.loads(web(address, "getChapterList?" + query, token)[2])["data"]
+    rows = api("getChapterList?" + query)
     assert len(rows) == 3 and "雪" in rows[0]["title"], rows
-    page = json.loads(web(address, "getBookContent?" + query + "&index=0", token)[2])["data"]
-    assert "甲😀乙" in page
+    assert "甲😀乙" in api("getBookContent?" + query + "&index=0")
+
+    def invalid_uploads():
+        api("getBookContent?" + query + "&index=3", reject=True)
+        for name, data in [("../escape.txt", b"book"), ("bad.bin", b"bad"), ("empty.txt", b""),
+                           ("bad.epub", b"broken"), ("bad.mobi", b"broken"), ("bad.umd", umd[:10]),
+                           ("ci.umd", umd)]:
+            upload(name, data, reject=True)
+        assert [b["bookUrl"] for b in api("getBookshelf")] == [books[0]["bookUrl"]]
+        assert "结束" in api("getBookContent?" + query + "&index=2")
+
+    def local_book(name, data, expected):
+        upload(name, data)
+        book, = [b for b in api("getBookshelf") if b["originName"] == name]
+        key = urlencode({"url": book["bookUrl"]})
+        try:
+            chapters = api("getChapterList?" + key)
+            assert len(chapters) == len(expected), chapters
+            for i, marker in enumerate(expected):
+                page = api(f"getBookContent?{key}&index={i}")
+                assert marker in page and "hidden-" not in page, (marker, page[:150])
+                assert not any(s in page for s in expected if s != marker), page[:150]
+            if name == "ci.epub":
+                assert book["name"] == "雪 & 书"
+                assert [c["title"] for c in chapters] == ["初雪", "晴天"]
+                status, _, image = web(address, "cover?" + key, token)
+                assert status == 200 and image == (FIXTURES / "cover.png").read_bytes()
+            if name == "utf8.txt":
+                progress(api, book, key)
+        finally:
+            latest = next(b for b in api("getBookshelf") if b["bookUrl"] == book["bookUrl"])
+            api("deleteBook", latest)
+            api("getChapterList?" + key, reject=True)
+
+    def pdf():
+        upload("pages.pdf", (FIXTURES / "pages.pdf").read_bytes())
+        book, = [b for b in api("getBookshelf") if b["originName"] == "pages.pdf"]
+        pages = api("getChapterList?" + urlencode({"url": book["bookUrl"]}))
+        assert [p["title"] for p in pages] == ["第 1 页", "第 2 页"], pages
+
+    # Network failures are independent. Collect all results before leaving the paired session.
+    check("settings", browser_settings, api)
+    for kind in ("Book", "Rss"):
+        check(kind + "-sources", web_sources, api, kind)
+    check("bad-uploads", invalid_uploads)
+    check("replacement-rules", replacement_rules, api, books[0], query)
+    text = "第一章 开篇\r\n起点😀\r\n第二章 雪\r\n终点"
+    for name, encoding in (("utf8.txt", "utf-8"), ("little.txt", "utf-16le"), ("big.md", "utf-16be")):
+        check(name, local_book, name, ("\ufeff" + text).encode(encoding), ["起点😀", "终点"])
+    for name, fixture, expected in (
+        ("ci.epub", "ci.epub", ["落雪😀", "春光明媚"]),
+        ("ci.mobi", "ci.mobi", ["起点😀", "终点"]),
+        ("ci.azw", "ci.mobi", ["起点😀", "终点"]),
+        ("ci.azw3", "ci.azw3", ["插入的片段😀"]),
+    ):
+        check(name, local_book, name, (FIXTURES / fixture).read_bytes(), expected)
+    check("pages.pdf", pdf)
+    locate("关闭服务", tap=True, scroll=True)
+    locate("开启服务", tap=True)
+    new_address, new_token = locate(code).groups()
+    assert new_token != token
+    assert web(new_address, "getBookshelf", token)[0] == 403
+    assert web(new_address, "getBookshelf", new_token)[0] == 200
     locate("关闭服务", tap=True, scroll=True)
     back()
+
+
+def pdf_reader():
+    def rendered(index, color):
+        locate(fr"{index}\s*/\s*2")
+        # A page label alone appears before the native renderer finishes.
+        until = time.monotonic() + 20
+        while time.monotonic() < until:
+            # API 35 screencap writes a 16-byte header followed by aligned RGBA pixels.
+            frame = adb("exec-out", "screencap")
+            if sum(frame[i:i+4] == color for i in range(16, len(frame), 16)) > 500:
+                screen(f"pdf-{index}")
+                return
+            time.sleep(.5)
+        raise AssertionError(f"PDF page {index} was not painted")
+
+    locate(r"\bpages\b", tap=True)
+    rendered(1, b"\xff\x00\x00\xff")
+    locate("目录", tap=True)
+    locate("第 2 页", tap=True)
+    rendered(2, b"\x00\x00\xff\xff")
+    locate("添加书签", tap=True)
+    back()
+    locate(r"\bpages\b", tap=True)
+    rendered(2, b"\x00\x00\xff\xff")
+    back()
+
+
+def offline_book():
+    locate("UMD", hold=True)
+    locate("离线、搜索与导出", tap=True, scroll=True)
+    locate(r"已离线\s*3/3")
+    locate("导出 EPUB")
+    screen("offline")
+    back()
+
+
+def shelf_menu():
+    locate(labels["more_options"], tap=True)
+    locate("书架排序", tap=True)
+    locate("最近阅读或更新")
+    screen("shelf-sort")
+    locate("^书名$", tap=True)
+    locate(labels["more_options"], tap=True)
+    locate("新建分组", tap=True)
+    locate("分组名称")
+    shell("input", "text", "MyShelf")
+    locate("确定", tap=True)
+    # Empty groups are hidden from the tab bar. Add the UMD before selecting the tab.
+    locate("UMD", hold=True)
+    locate("^分组$", tap=True, scroll=True)
+    locate("MyShelf", tap=True)
+    locate("确定", tap=True)
+    locate("MyShelf", tap=True)
+    locate("UMD")
+    screen("shelf-group")
+
+
+def reopen_reader():
+    locate("UMD", tap=True)
+    locate("第一章")
+    screen("read")
+    back()
+    shell("am", "force-stop", APP)
+    launch()
+    locate("UMD", timeout=60)
+    screen("reopened")
+
+
+def shared_link(action):
+    intent = ["am", "start", "-a", "android.intent.action." + action, "-p", APP]
+    target = "https://reader.example.invalid/book"
+    if action == "VIEW":
+        shell(*intent, "-d", "funread://source/bookSource?src=" + target)
+        locate("请确认来源可信")
+        locate("取消", tap=True)
+    else:
+        extra = "TEXT" if action == "SEND" else "PROCESS_TEXT"
+        shell(*intent, "-t", "text/plain", "--es", "android.intent.extra." + extra, target)
+        locate("添加 RSS 订阅")
+        locate("打开网页")
+        back()
+    locate(labels["bookshelf"])
+
+
+def archive_import(name, title):
+    # Exercise Android's real document provider and native unpacker without granting storage access.
+    path = "/sdcard/Download/" + name
+    adb("push", FIXTURES / name, path)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    locate(labels["more_options"], tap=True)
+    locate("^导入本地书籍$", tap=True)
+    filename = "^" + re.escape(name) + "$"
+    try:
+        locate(filename, tap=True, timeout=7)
+    except AssertionError:
+        # The first launch may show Recents before MediaStore has finished indexing.
+        locate("^(Show roots|Open navigation drawer|Show navigation drawer)$", tap=True, timeout=6)
+        locate("^Downloads$", tap=True)
+        locate(filename, tap=True, scroll=True, timeout=12)
+    expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+FormatException"
+    result = locate(expected + "|^(OPEN|SELECT)$", timeout=10)
+    if result.group(1):
+        locate("^(OPEN|SELECT)$", tap=True)
+        locate(expected, timeout=10)
+    screen(name)
+    if title:
+        locate("确定", tap=True)
+        locate(title, tap=True, scroll=True)
+        locate("offline book")
+        screen(title)
+        back()
+    else:
+        # A rejected ZIP must not lead to a confirmation dialog.
+        locate(labels["bookshelf"])
+    shell("rm", path)
+
+
+def shared_archive():
+    # MediaStore grants temporary access to a numeric URI without a filename extension.
+    downloads = "content://media/external_primary/downloads"
+    shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:funread-shared.zip",
+          "--bind", "mime_type:s:application/zip", "--bind", "relative_path:s:Download/")
+    rows = shell("content", "query", "--uri", downloads, "--projection", "_id:_display_name")
+    match = re.search(r"_id=(\d+),\s*_display_name=funread-shared\.zip\b", rows)
+    assert match, rows
+    uri = downloads + "/" + match[1]
+    try:
+        data = (FIXTURES / "shared.zip").read_bytes()
+        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
+        assert adb("exec-out", "content", "read", "--uri", uri) == data
+        shell("am", "start", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
+              "-d", uri, "-t", "application/zip", "-p", APP)
+        locate("导入分享文件")
+        locate("^导入$", tap=True)
+        locate("导入压缩包内的 1 本书")
+        locate("^确定$", tap=True)
+        locate(r"\bpartial\b", tap=True, scroll=True)
+        locate("Shared archive")
+        screen("shared-archive")
+        back()
+    finally:
+        shell("content", "delete", "--uri", uri)
 
 
 def run():
@@ -187,16 +491,23 @@ def run():
     screen("shelf")
     failures = []
 
-    def check(name, action):
+    def check(name, action, *args, relaunch=True):
         print("Checking", name, flush=True)
         try:
-            action()
+            action(*args)
         except Exception:
             failures.append(name)
             traceback.print_exc()
-            screen(f"failure-{name}")
-            shell("am", "force-stop", APP)
-            launch()
+            if relaunch:
+                screen(f"failure-{name}")
+                if (OUT / "last.xml").exists():
+                    raw = (OUT / "last.xml").read_bytes()
+                    (OUT / f"failure-{name}.xml").write_bytes(raw)
+                shell("am", "force-stop", APP)
+                launch()
+
+    def web_check(name, action, *args):
+        check(name, action, *args, relaunch=False)
 
     def profile(title, expected):
         tab("my")
@@ -220,21 +531,29 @@ def run():
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
     check("bookmarks", lambda: profile("全部书签", "暂无书签"))
+    check("themes", profile, "应用主题", "趣读蓝")
+    check("records", profile, labels["read_record"], "总阅读时间")
     check("rules", rules)
     check("subscriptions-editor", lambda: profile("规则订阅", "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
     check("about", lambda: profile("关于 FunRead", "基线 v1.3.1"))
-    check("pair-upload", lambda: (tab("my"), paired_session()))
+    for action in ("SEND", "PROCESS_TEXT", "VIEW"):
+        check(action, shared_link, action)
+    check("pair-upload", lambda: (tab("my"), paired_session(web_check)))
+    if "pair-upload" not in failures:
+        back()
+        check("pdf-reader", pdf_reader)
+        check("pdf-bookmark", profile, "全部书签", "第 2 页")
+        check("offline", offline_book)
+        check("shelf-menu", shelf_menu)
+        check("reader-restart", reopen_reader)
+        if "shelf-menu" not in failures:
+            check("group-restart", lambda: (locate("MyShelf"), locate("^全部", tap=True)))
+    for name, title in (("ci.zip", "zipbook"), ("ci.7z", "sevenbook"), ("ci.rar", "rarbook"),
+                        ("escape.zip", None), ("links.zip", None), ("crc.zip", None)):
+        check(name, archive_import, name, title)
+    check("shared-archive", shared_archive)
     assert "pair-upload" not in failures, failures
-    back()
-    locate("UMD", tap=True)
-    locate("第一章")
-    screen("read")
-    back()
-    shell("am", "force-stop", APP)
-    launch()
-    locate("UMD", timeout=60)
-    screen("reopened")
     assert not failures, failures
     assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
 

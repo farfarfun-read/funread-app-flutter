@@ -91,6 +91,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late List<int> _taps = List<int>.from(_style['taps'] ?? defaultTaps());
   ReadingText _display = ReadingText('', [], []);
   String _original = '';
+  BookMatches? _matches;
   Timer? _auto;
   String? _fontFamily;
   Map get _paper => readingPaper(_style, widget.dark);
@@ -253,7 +254,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _load(int index, {int position = 0, bool last = false, bool speaking = false}) async {
+  Future<void> _load(
+    int index, {
+    int position = 0,
+    bool last = false,
+    bool speaking = false,
+    BookMatches? matches,
+  }) async {
     if (!speaking && _narration != null) _endSpeech();
     if (index < 0 || index >= _chapters.length) {
       _message(index < 0 ? '已经是第一章' : '已经是最后一章');
@@ -268,6 +275,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _index = index;
       _position = position;
       _lastPage = last;
+      _matches = matches;
       _text = null;
     });
     try {
@@ -279,6 +287,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           : (await db.filtered(_book, [page.first])).single;
       if (!mounted || request != _request) return;
       final String raw = body.isEmpty ? _chapter['title'] : body;
+      if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
+        _matches = null;
+        _message('正文已变更，请重新搜索');
+      }
       final display = await ReadingText.create(raw, _style);
       if (!mounted || request != _request) return;
       setState(() {
@@ -428,6 +440,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final request = ++_speech;
     setState(() {
       _speaking = true;
+      _matches = null;
       _menu = false;
     });
     try {
@@ -531,10 +544,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _search() async {
     if (_narration != null) setState(_endSpeech);
+    if (_auto != null) _automatic();
+    BookMatches? matches;
     final result = await Navigator.push<(int, int)>(
       context,
       MaterialPageRoute(
-        builder: (_) => OfflineBook(library: db, book: _book),
+        builder: (_) => OfflineBook(library: db, book: _book, onMatches: (selection) => matches = selection),
       ),
     );
     if (result == null || !mounted) return;
@@ -543,7 +558,62 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _message('所选章节暂不可阅读');
       return;
     }
-    await _load(index, position: result.$2);
+    final selection = matches;
+    if (selection == null) {
+      await _load(index, position: result.$2);
+      return;
+    }
+    final visible = {for (final row in _chapters) row['index']};
+    final hits = selection.hits.where((hit) => visible.contains(hit.$1)).toList();
+    await _load(
+      index,
+      position: result.$2,
+      matches: (query: selection.query, hits: hits, selected: hits.indexOf(result)),
+    );
+  }
+
+  TextRange? _highlight() {
+    final matches = _matches;
+    if (matches == null) return null;
+    final start = matches.hits[matches.selected].$2;
+    return TextRange(start: _display.rendered(start), end: _display.rendered(start + matches.query.length));
+  }
+
+  Widget _searchControls(BookMatches matches) {
+    void select(int selected) {
+      final hit = matches.hits[selected];
+      final index = _chapters.indexWhere((row) => row['index'] == hit.$1);
+      _load(index, position: hit.$2, matches: (query: matches.query, hits: matches.hits, selected: selected));
+    }
+
+    return SafeArea(
+      top: false,
+      child: Material(
+        elevation: 4,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            Expanded(child: Text(matches.query, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Text('${matches.selected + 1} / ${matches.hits.length}'),
+            IconButton(
+              tooltip: '上一处',
+              onPressed: matches.selected > 0 ? () => select(matches.selected - 1) : null,
+              icon: const Icon(Icons.keyboard_arrow_up),
+            ),
+            IconButton(
+              tooltip: '下一处',
+              onPressed: matches.selected + 1 < matches.hits.length ? () => select(matches.selected + 1) : null,
+              icon: const Icon(Icons.keyboard_arrow_down),
+            ),
+            IconButton(
+              tooltip: '关闭搜索',
+              onPressed: () => setState(() => _matches = null),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _contents() async {
@@ -724,6 +794,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             child: ReadingPages(
               key: ValueKey((_index, _layout, _style['animation'])),
               text: _text!,
+              highlight: _highlight(),
               starts: _starts,
               page: _page,
               mode: _style['animation'] ?? 0,
@@ -767,7 +838,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                     TextButton(
                       onPressed: _chapters.isEmpty
                           ? _open
-                          : () => _load(_index, position: _position, last: _lastPage),
+                          : () => _load(_index, position: _position, last: _lastPage, matches: _matches),
                       child: const Text('重试'),
                     ),
                     if (_chapters.isNotEmpty) TextButton(onPressed: _contents, child: const Text('目录')),
@@ -796,6 +867,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           },
           child: Scaffold(
             backgroundColor: Color(_paper['background']),
+            bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
             body: SafeArea(
               child: Stack(
                 children: [

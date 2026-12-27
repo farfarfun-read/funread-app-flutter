@@ -381,7 +381,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       }
     }
 
-    await Future.wait(List.generate(rows.length.clamp(1, 4), (_) => worker()));
+    final int workers = sourcePolicy({'action': 'batch', 'count': rows.length})['workers'];
+    await Future.wait(List.generate(workers, (_) => worker()));
     if (mounted && token == _generation) setState(() => _checking = false);
   }
 
@@ -783,6 +784,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
           var source = sources[cursor++];
           try {
             source = await widget.library.runtimeSource(source);
+            if (!mounted || request != _request) return;
             final rows = await onlineResults(
               source,
               widget.path ?? source['searchUrl'],
@@ -810,7 +812,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
         }
       }
 
-      await Future.wait(List.generate(sources.length.clamp(1, 4), (_) => worker()));
+      final int workers = sourcePolicy({'action': 'batch', 'count': sources.length})['workers'];
+      await Future.wait(List.generate(workers, (_) => worker()));
     } catch (error) {
       if (mounted && request == _request) _errors.add('$error');
     } finally {
@@ -951,6 +954,10 @@ class _ArticlesState extends State<_Articles> {
   List<Map> _rows = [];
   String? _error;
   bool _loading = false;
+  final _pages = <String>[];
+  String? _next;
+  int? _after;
+  bool _retryMore = false;
 
   @override
   void initState() {
@@ -958,8 +965,9 @@ class _ArticlesState extends State<_Articles> {
     _load();
   }
 
-  Future<void> _load({bool refresh = false}) async {
+  Future<void> _load({bool refresh = false, bool more = false}) async {
     if (_loading) return;
+    if (more && (_next == null || _after == null)) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -967,15 +975,39 @@ class _ArticlesState extends State<_Articles> {
     try {
       var items = await widget.db.articles(origin, widget.category);
       if (!mounted) return;
-      if (refresh || items.isEmpty) {
-        final result = await subscribe(widget.source, widget.category, widget.path);
+      final bool paged = (widget.source['ruleNextPage'] ?? '').trim().isNotEmpty;
+      if (more || refresh || items.isEmpty || (paged && _pages.isEmpty)) {
+        if (_rows.isEmpty && items.isNotEmpty) setState(() => _rows = items);
+        final page = await subscriptionPage(
+          widget.source,
+          widget.category,
+          more ? _next! : widget.path,
+          previous: more ? _pages : const [],
+        );
         if (!mounted) return;
-        await widget.db.saveArticles(widget.source, widget.category, result);
+        final cursor = await widget.db.saveArticles(
+          widget.source,
+          widget.category,
+          page.items,
+          paged: paged,
+          after: more ? _after : null,
+          next: page.next,
+        );
+        if (!mounted) return;
+        if (!more) _pages.clear();
+        _pages.add(page.url);
+        _after = cursor.first;
+        _next = cursor.last;
         items = await widget.db.articles(origin, widget.category);
       }
       if (mounted) setState(() => _rows = items);
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) {
+        setState(() {
+          _error = '$error';
+          _retryMore = more;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -1014,7 +1046,11 @@ class _ArticlesState extends State<_Articles> {
       children: [
         if (_loading) const LinearProgressIndicator(),
         if (_error != null)
-          ListTile(title: Text(_error!), trailing: const Icon(Icons.refresh), onTap: () => _load(refresh: true)),
+          ListTile(
+            title: Text(_error!),
+            trailing: const Icon(Icons.refresh),
+            onTap: () => _load(refresh: !_retryMore, more: _retryMore),
+          ),
         if (!_loading && _rows.isEmpty && _error == null)
           const Expanded(child: Center(child: Text('暂无文章')))
         else
@@ -1023,8 +1059,11 @@ class _ArticlesState extends State<_Articles> {
               onRefresh: () => _load(refresh: true),
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: _rows.length,
+                itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
                 itemBuilder: (context, i) {
+                  if (i == _rows.length) {
+                    return TextButton(onPressed: () => _load(more: true), child: const Text('下一页'));
+                  }
                   final row = _rows[i];
                   return ListTile(
                     title: Text(

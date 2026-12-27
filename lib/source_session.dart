@@ -3,11 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'api.dart';
+
 const _storage = FlutterSecureStorage();
 
 Uri loginOrigin(Map source) {
-  final url = Uri.parse(source['bookSourceUrl'] ?? source['sourceUrl']);
-  if (url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty) {
+  final value = source['bookSourceUrl'] ?? source['sourceUrl'];
+  final url = value is String ? Uri.tryParse(value) : null;
+  if (url == null || url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty) {
     throw const FormatException('登录需要 HTTPS 来源地址');
   }
   return Uri.parse(url.origin);
@@ -50,15 +53,18 @@ Future<void> saveSession(Map source, String? raw) async {
 }
 
 bool canUseSession(Map source, Uri target) {
-  if (target.scheme != 'https' ||
-      target.userInfo.isNotEmpty ||
-      source[#session] != true ||
-      source['lastUpdateTime'] is! int ||
-      ![1, true].contains(source['enabledCookieJar'])) {
+  if (target.scheme != 'https' || target.host.isEmpty || target.userInfo.isNotEmpty) {
     return false;
   }
   try {
-    return loginOrigin(source).origin == target.origin;
+    return sourcePolicy({
+      'action': 'session',
+      'origin': loginOrigin(source).origin,
+      'target': target.origin,
+      'active': source[#session] == true,
+      'enabled': [1, true].contains(source['enabledCookieJar']),
+      'revision': source['lastUpdateTime'],
+    })['allowed'];
   } on FormatException {
     return false;
   }
@@ -68,11 +74,16 @@ Future<String?> sourceCookie(Map source, Uri target) async {
   if (!canUseSession(source, target)) return null;
   final raw = await _storage.read(key: _id(source));
   if (raw == null) return null;
-  final List value = jsonDecode(raw);
-  if (value[0] != target.origin ||
-      value[1] != source['lastUpdateTime'] ||
-      value[2] <= DateTime.now().millisecondsSinceEpoch) {
+  try {
+    if (jsonDecode(raw) case [String origin, int revision, int expiry, String header]) {
+      if (origin == target.origin &&
+          revision == source['lastUpdateTime'] &&
+          expiry > DateTime.now().millisecondsSinceEpoch) {
+        return cookieHeader(header);
+      }
+    }
+  } on FormatException {
     return null;
   }
-  return cookieHeader(value[3]);
+  return null;
 }

@@ -134,11 +134,15 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   void dispose() {
     _generation++;
     WidgetsBinding.instance.removeObserver(this);
+    _cancelDownloads();
+    super.dispose();
+  }
+
+  void _cancelDownloads() {
     for (final cancel in _downloads.values) {
       cancel();
     }
     _downloads.clear();
-    super.dispose();
   }
 
   @override
@@ -155,7 +159,10 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       _book = state['book'];
       _source = state['source'] ?? const {};
       _chapters = chapters;
-      _go(widget.chapter ?? state['index'], widget.position ?? state['position']);
+      final int requested = widget.chapter ?? state['index'];
+      final at = _chapters.indexWhere((entry) => entry['index'] == requested);
+      if (at < 0) throw const FormatException('章节已变更');
+      _go(at, widget.position ?? (requested == _book['durChapterIndex'] ? state['position'] : 0));
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }
@@ -163,6 +170,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   void _go(int index, int position) {
     _generation++;
+    _cancelDownloads();
     _pending.clear();
     _failed.clear();
     _sections.clear();
@@ -183,12 +191,20 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     try {
       final cached = _cache[chapter['index']];
       final offline = cached != null && !cached.audio && cached.chapter == chapter['url'];
-      if (!offline && _source.isEmpty) throw const FormatException('本章未离线，漫画来源已删除');
-      final links = offline
+      final volume = chapter['isVolume'] == 1;
+      if (!volume && !offline && _source.isEmpty) throw const FormatException('本章未离线，漫画来源已删除');
+      final links = volume
+          ? <String>[]
+          : offline
           ? [for (int i = 0; i < cached.count; i++) cached.file(i).path]
-          : await onlineMedia(_source, chapter, audio: false);
+          : await onlineMedia(
+              _source,
+              chapter,
+              audio: false,
+              nextChapter: index + 1 < _chapters.length ? _chapters[index + 1]['url'] : null,
+            );
       if (!mounted || generation != _generation || (index - _index).abs() > 1) return;
-      final result = mangaChapter(links, chapter['isVolume'] == 1, false, initial ? _page : 0);
+      final result = mangaChapter(links, volume, false, initial ? _page : 0);
       final images = [for (final int i in result[3]) links[i]];
       final first = _nextId;
       final size = images.isEmpty ? 1 : images.length + 2;
@@ -237,16 +253,19 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final item = _section(id)?.value;
     if (item == null) return null;
     final String link = item['images'][id - (item['first'] as int) - 1];
+    final generation = _generation;
     try {
       if (item['offline'] == true) return await File(link).readAsBytes();
       return await sourceImage(
         link,
         _source,
-        progress: (value) => _pages.currentState?.progress(token, value),
+        progress: (value) {
+          if (generation == _generation) _pages.currentState?.progress(token, value);
+        },
         cancel: (callback) => _downloads[token] = callback,
       );
     } finally {
-      _downloads.remove(token);
+      if (generation == _generation) _downloads.remove(token);
     }
   }
 
@@ -277,6 +296,17 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   Future<void> _contents() async {
     final choice = await chooseChapter(context, db, _book, _chapters, _index);
     if (mounted && choice != null) _go(choice.$1, choice.$2);
+  }
+
+  Future<void> _bookmark() async {
+    final chapter = _chapters[_index];
+    final page = _page;
+    try {
+      await db.bookmark(chapter, page, '第 ${page + 1} 页', '');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('书签已保存')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   void _option(int option) {
@@ -318,6 +348,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final rows = MangaRows([for (final index in keys) _sections[index]!]);
     final int count = _sections[_index]!['count'];
     final footer = mangaFlags(_footer);
+    if (count == 0) footer['page'] = true;
     final ratio = ((_index + (count == 0 ? 0 : (_page + 1) / count)) * 100 / _chapters.length).clamp(0, 100);
     final state = {
       'flags': _flags,
@@ -475,6 +506,12 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                         Row(
                           children: [
                             IconButton(tooltip: '目录', onPressed: _contents, icon: const Icon(Icons.list)),
+                            if (count > 0)
+                              IconButton(
+                                tooltip: '添加书签',
+                                onPressed: _bookmark,
+                                icon: const Icon(Icons.bookmark_add_outlined),
+                              ),
                             IconButton(
                               tooltip: '上一章',
                               onPressed: _index > 0 ? () => _go(_index - 1, 0) : null,

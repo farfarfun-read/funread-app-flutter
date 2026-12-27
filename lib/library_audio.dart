@@ -38,6 +38,7 @@ class Narration {
   final ValueChanged<int> skip;
   _Player? _owner;
   bool _closed = false;
+  int _request = 0;
   bool playing = false;
   StreamSubscription<void>? _noisy;
   StreamSubscription<AudioInterruptionEvent>? _focus;
@@ -45,11 +46,13 @@ class Narration {
   Future<void> start() async {
     final owner = await _audio();
     if (_closed) return;
-    await owner.stop();
+    final generation = await owner._reset();
     if (_closed) return;
+    if (generation != owner._generation) throw const FormatException('播放内容已切换');
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.speech());
     if (_closed) return;
+    if (generation != owner._generation) throw const FormatException('播放内容已切换');
     _session = session;
     _noisy = session.becomingNoisyEventStream.listen((_) {
       if (playing) pause();
@@ -62,13 +65,11 @@ class Narration {
   }
 
   Future<void> resume() async {
+    final request = ++_request;
     if (_owner == null) await start();
-    if (_closed) return;
+    if (_closed || request != _request) return;
     if (!await _session!.setActive(true)) throw const FormatException('暂时无法获取音频焦点');
-    if (_closed) {
-      await _session!.setActive(false);
-      return;
-    }
+    if (_closed || request != _request) return;
     playing = true;
     _owner?._notify();
   }
@@ -80,6 +81,7 @@ class Narration {
   }
 
   void suspend() {
+    _request++;
     playing = false;
     _owner?._notify();
     _session?.setActive(false);
@@ -97,6 +99,20 @@ class Narration {
     owner.mediaItem.add(null);
     owner.playbackState.add(PlaybackState(processingState: AudioProcessingState.idle, playing: false));
   }
+}
+
+({List<Map> chapters, int index, int offset}) audioQueue(List<Map> rows, Map state, int? position) {
+  if (rows.isEmpty) throw const FormatException('音频目录为空');
+  final chapters = rows.where((row) => row['isVolume'] != 1).toList();
+  if (chapters.isEmpty) throw const FormatException('当前目录没有音频章节');
+  final first = chapters.indexWhere((row) => row['index'] >= state['index']);
+  final index = first < 0 ? chapters.length - 1 : first;
+  final chapter = chapters[index];
+  final selected = chapter['index'] == state['index'];
+  if (selected && state['chapter']?['url'] != chapter['url']) throw const FormatException('音频章节已变更');
+  final resume = chapter['index'] == state['book']['durChapterIndex'];
+  final int offset = selected ? position ?? (resume ? state['position'] : 0) : 0;
+  return (chapters: chapters, index: index, offset: max(0, offset));
 }
 
 class _Player extends BaseAudioHandler {
@@ -199,26 +215,22 @@ class _Player extends BaseAudioHandler {
   Future<void> open(Library db, String url, int? requested, int? position) async {
     narration?.stop();
     if (_ready && _db == db && book!['bookUrl'] == url && requested == null) return;
-    await stop();
-    final generation = ++_generation;
+    final generation = await _reset();
+    if (generation != _generation) return;
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.speech());
     final state = await db.reader('audio', url, active: requested);
     final rows = await db.directory(url);
     if (generation != _generation) return;
-    if (rows.isEmpty) throw const FormatException('音频目录为空');
+    final queue = audioQueue(rows, state, position);
     final cache = await savedMedia(db, url);
     if (generation != _generation) return;
     _cache = cache;
     _db = db;
     book = state['book'];
     source = state['source'];
-    chapters = rows.where((c) => c['isVolume'] != 1).toList();
-    if (chapters.isEmpty) throw const FormatException('当前目录没有音频章节');
-    final first = chapters.indexWhere((row) => row['index'] >= state['index']);
-    final at = first < 0 ? chapters.length - 1 : first;
-    final resume = chapters[at]['index'] == book!['durChapterIndex'];
-    await select(at, offset: position ?? (resume ? state['position'] : 0));
+    chapters = queue.chapters;
+    await select(queue.index, offset: queue.offset);
   }
 
   Future<void> select(int at, {int offset = 0}) async {
@@ -238,7 +250,16 @@ class _Player extends BaseAudioHandler {
       final cached = _cache[item['index']];
       final offline = cached != null && cached.audio && cached.chapter == item['url'];
       if (!offline && source == null) throw const FormatException('本章未离线，音频来源已删除');
-      final uri = offline ? cached.file(0).uri : sourceUri((await onlineMedia(source!, item, audio: true)).first);
+      final uri = offline
+          ? cached.file(0).uri
+          : sourceUri(
+              (await onlineMedia(
+                source!,
+                item,
+                audio: true,
+                nextChapter: index + 1 < chapters.length ? chapters[index + 1]['url'] : null,
+              )).first,
+            );
       if (generation != _generation) return;
       final meta = MediaItem(
         id: uri.toString(),
@@ -289,8 +310,9 @@ class _Player extends BaseAudioHandler {
       return;
     }
     if (!_ready) return;
-    if (player.processingState == ProcessingState.completed) await seek(Duration.zero);
     final generation = _generation;
+    if (player.processingState == ProcessingState.completed) await seek(Duration.zero);
+    if (generation != _generation || !_ready) return;
     unawaited(
       player.play().catchError((Object e) {
         if (generation == _generation) {
@@ -363,17 +385,24 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    await _reset();
+  }
+
+  Future<int> _reset() async {
+    final generation = ++_generation;
     narration?.stop();
-    _generation++;
     _save();
     sleep(0);
     loading = false;
     link = null;
     await player.stop();
     await _writing;
-    mediaItem.add(null);
-    _notify();
-    await super.stop();
+    if (generation == _generation) {
+      mediaItem.add(null);
+      _notify();
+      await super.stop();
+    }
+    return generation;
   }
 }
 
@@ -412,6 +441,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
       if (!mounted) return;
       await service.open(widget.library, widget.url, widget.chapter, widget.position);
       if (!mounted) return;
+      if (service.book?['bookUrl'] != widget.url) throw const FormatException('播放内容已切换');
       final cover = await rootBundle.load('assets/image_cover_default.jpg');
       if (!mounted) return;
       setState(() {

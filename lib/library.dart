@@ -202,13 +202,17 @@ class Library {
     auto ? 'autoRefresh' : 'onlineBook',
     [book, entries, version, previous, DateTime.now().millisecondsSinceEpoch],
   );
-  Future<void> saveArticles(Map source, String sort, List<Map> rows) => _call('subscribe', {
+  Future<List> saveArticles(
+    Map source, String sort, List<Map> rows, {bool paged = false, int? after, String? next}
+  ) async => await _call('subscribe', {
     'origin': source['sourceUrl'],
     'revision': source['lastUpdateTime'],
     'sort': sort,
     'items': rows,
     'now': DateTime.now().millisecondsSinceEpoch,
-    'paged': false,
+    'paged': paged,
+    'after': ?after,
+    'next': ?next,
   });
   Future<void> readArticle(String link, String title) =>
       _call('readArticle', [link, title, DateTime.now().millisecondsSinceEpoch]);

@@ -41,6 +41,7 @@ Map sourceDraft(Map source,List<Map<String,String>> tabs,bool rss,List options,b
  'source':source,'tabs':tabs,'rss':rss,'options':options,'autoComplete':complete,'foldLongS':true,'imageClasses':[],
 }));
 
+Map sourcePolicy(Map input) => _process<Map>(39, jsonEncode(input));
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));
 

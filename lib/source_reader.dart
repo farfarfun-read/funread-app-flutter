@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -21,22 +22,13 @@ Uri sourceUri(String path, [Uri? base]) {
   return uri;
 }
 
-bool publicAddress(InternetAddress address) {
-  if (address.isLoopback || address.isLinkLocal || address.isMulticast) return false;
-  final ip = address.rawAddress;
-  if (address.type == InternetAddressType.IPv6) {
-    if (ip.take(10).every((n) => n == 0) && ip[10] == 255 && ip[11] == 255) {
-      return publicAddress(InternetAddress.fromRawAddress(ip.sublist(12)));
-    }
-    return ip[0] & 0xe0 == 0x20;
-  }
-  return ![0, 10, 127].contains(ip[0]) &&
-      ip[0] < 224 &&
-      !(ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127) &&
-      !(ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) &&
-      !(ip[0] == 192 && ip[1] == 168) &&
-      !(ip[0] == 198 && [18, 19].contains(ip[1]));
+Map _plan(Map input) {
+  final result = sourcePolicy(input);
+  if (result['error'] != null) throw FormatException(result['error']);
+  return result;
 }
+
+bool publicAddress(InternetAddress address) => _plan({'action': 'address', 'address': address.address})['allowed'];
 
 Map _map(Object? value) {
   if (value is Map) return value;
@@ -225,34 +217,80 @@ Future<(Uri, Uint8List, String)> _request(
   final options = parts == -1 ? const {} : _map(path.substring(parts + 1));
   final String? base = source['bookSourceUrl'] ?? source['sourceUrl'];
   final url = sourceUri(address, base == null ? null : Uri.tryParse(base));
+  final kind = script
+      ? 'script'
+      : speech
+      ? 'speech'
+      : audio
+      ? 'audio'
+      : 'document';
+  final plan = _plan({
+    'action': 'request',
+    'kind': kind,
+    'method': (options['method'] ?? 'GET').toString(),
+    'headers': [
+      for (final headers in [_map(source['header']), _map(options['headers'])])
+        for (final entry in headers.entries) [entry.key.toString(), entry.value.toString()],
+    ],
+  });
+  final int limit = plan['limit'];
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   client.findProxy = (_) => 'DIRECT';
   // Connect to the checked address. A second DNS lookup could select a private host.
   client.connectionFactory = (uri, _, _) async {
     final addresses = await InternetAddress.lookup(uri.host);
-    final allowed = addresses.where(publicAddress);
+    final allowed = addresses.where(publicAddress).toList();
     if (allowed.isEmpty) throw const SocketException('来源地址不允许访问本地网络');
-    return Socket.startConnect(
+    final task = await Socket.startConnect(
       allowed.firstWhere((a) => a.type == InternetAddressType.IPv4, orElse: () => allowed.first),
       uri.port,
     );
+    // A custom connectionFactory supplies the final socket, including TLS.
+    // Upgrade the pinned connection with the original hostname for SNI and certificate checks.
+    if (uri.scheme != 'https') return task;
+    return ConnectionTask.fromSocket(
+      task.socket.then((socket) => SecureSocket.secure(socket, host: uri.host)),
+      task.cancel,
+    );
   };
-  cancel?.call(() => client.close(force: true));
+  var closed = false, release = false;
+  final rateKey = base ?? url.origin;
+  final rate = (source['concurrentRate'] ?? '').toString().trim();
+  Completer<void>? waiting;
+  void close() {
+    if (closed) return;
+    closed = true;
+    final pending = waiting;
+    if (pending != null && !pending.isCompleted) pending.complete();
+    client.close(force: true);
+  }
+
   Future<(Uri, Uint8List, String)> fetch() async {
+    if (rate.isNotEmpty && rate != '0') {
+      while (!closed) {
+        final slot = _plan({'action': 'rate', 'key': rateKey, 'rule': rate});
+        final int delay = slot['delay'];
+        if (delay == 0) {
+          release = slot['release'];
+          break;
+        }
+        final pending = waiting = Completer<void>();
+        final timer = Timer(Duration(milliseconds: delay), pending.complete);
+        await pending.future;
+        timer.cancel();
+        waiting = null;
+      }
+    }
+    if (closed) throw const HttpException('请求已取消');
     var target = url;
-    var method = (options['method'] ?? 'GET').toString().toUpperCase();
-    if (!{'GET', 'POST'}.contains(method)) throw const FormatException('请求方法不支持');
-    for (var count = 0; count < 6; count++) {
+    String method = plan['method'];
+    for (var count = 0; count < plan['maxRequests']; count++) {
       final request = await client.openUrl(method, target);
       request.followRedirects = false;
-      final headers = {..._map(source['header']), ..._map(options['headers'])};
-      for (final entry in headers.entries) {
-        final name = entry.key.toString().toLowerCase();
-        if (['accept', 'accept-language', 'user-agent', 'content-type'].contains(name)) {
-          request.headers.set(name, entry.value.toString());
-        }
+      for (final entry in (plan['headers'] as Map).entries) {
+        request.headers.set(entry.key, entry.value);
       }
-      if (!script && !speech && target.origin == url.origin) {
+      if (plan['session'] && target.origin == url.origin) {
         final cookie = await sourceCookie(source, target);
         if (cookie != null) request.headers.set(HttpHeaders.cookieHeader, cookie);
       }
@@ -262,19 +300,18 @@ Future<(Uri, Uint8List, String)> _request(
         request.add(utf8.encode(body is String ? body : jsonEncode(body)));
       }
       final response = await request.close();
-      if (response.isRedirect) {
+      // HttpClientResponse.isRedirect only recognizes 303 after a POST.
+      if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         final next = sourceUri(response.headers.value('location') ?? '', target);
-        if (next.origin != target.origin &&
-            canUseSession(source, target) &&
-            request.headers.value(HttpHeaders.cookieHeader) != null) {
-          throw const FormatException('登录请求不可跨站跳转');
-        }
-        if (script && next.origin != url.origin) throw const FormatException('脚本请求不可跨站跳转');
-        if (speech && next.origin != url.origin) throw const FormatException('在线朗读服务不可跨站跳转');
-        if (method == 'POST' && response.statusCode != 303 && target.origin != next.origin) {
-          throw const FormatException('拒绝跨站重发数据');
-        }
-        if (response.statusCode == 303 || response.statusCode == 302) method = 'GET';
+        method = _plan({
+          'action': 'redirect',
+          'kind': kind,
+          'method': method,
+          'status': response.statusCode,
+          'origin': target.origin,
+          'target': next.origin,
+          'authenticated': request.headers.value(HttpHeaders.cookieHeader) != null,
+        })['method'];
         target = next;
         await response.drain<void>();
         continue;
@@ -285,7 +322,6 @@ Future<(Uri, Uint8List, String)> _request(
       if (output != null) {
         final type = response.headers.contentType?.mimeType ?? '';
         if (type.startsWith('text/') || type == 'application/json') throw const FormatException('未收到媒体文件');
-        final limit = audio ? 512 << 20 : 16 << 20;
         final file = await output.open(mode: FileMode.write);
         var size = 0;
         try {
@@ -302,7 +338,7 @@ Future<(Uri, Uint8List, String)> _request(
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
-        if (bytes.length + chunk.length > (script ? 4 << 20 : 16 << 20)) throw const FormatException('响应过大');
+        if (bytes.length + chunk.length > limit) throw const FormatException('响应过大');
         bytes.add(chunk);
         if (response.contentLength > 0) {
           progress?.call((bytes.length * 100 ~/ response.contentLength).clamp(0, 100));
@@ -316,9 +352,11 @@ Future<(Uri, Uint8List, String)> _request(
   }
 
   try {
-    return await fetch().timeout(Duration(seconds: audio ? 900 : 35));
+    cancel?.call(close);
+    return await fetch().timeout(Duration(seconds: plan['timeout']));
   } finally {
-    client.close(force: true);
+    close();
+    if (release) _plan({'action': 'rate', 'key': rateKey});
   }
 }
 
@@ -634,18 +672,28 @@ List<Map> sourceRows(
   Map source = const {},
   Map? book,
 }) {
-  final context = _Rules(source, base, book: book);
+  return _sourceRows(body, _document(body), _Rules(source, base, book: book), rules, list, fields);
+}
+
+List<Map> _sourceRows(
+  String body,
+  dynamic root,
+  _Rules context,
+  Map rules,
+  String list,
+  Map<String, String> fields,
+) {
   final String expression = rules[list] ?? '';
   if (expression.isEmpty) throw FormatException('未设置 $list 规则');
   final path = expression.replaceFirst(RegExp(r'^[-+]'), '');
-  final root = _document(body);
   final List rows = _script.hasMatch(path)
       ? context.apply(root, path, list: true, body: body)
       : _select(root, path);
   return [
     for (final row in expression.startsWith('-') ? rows.reversed : rows)
       <String, dynamic>{
-        for (final entry in fields.entries) entry.key: _field(row, rules[entry.value], base, entry.key, context),
+        for (final entry in fields.entries)
+          entry.key: _field(row, rules[entry.value], context.base, entry.key, context),
       },
   ];
 }
@@ -703,45 +751,101 @@ Future<Map> onlineDetails(Map source, Map book) async {
       final value = _field(row, rules[key], base, key, scope);
       if (value.isNotEmpty) result[key] = value;
     }
-    result['tocUrl'] ??= base.toString();
+    if ((result['tocUrl'] ?? '').isEmpty) result['tocUrl'] = base.toString();
     return result;
   });
 }
 
+// A next-page rule can yield a single chain or an ordered index of pages.
+// Only follow links from the index itself. Subsequent URLs are data, never templates.
+Future<List<T>> _readPages<T>(
+  Map source,
+  String first,
+  String? nextRule,
+  List<T> Function(String, dynamic, _Rules) extract, {
+  Map? book,
+  Map? chapter,
+  String? nextChapter,
+}) async {
+  final error = chapter == null ? '目录翻页重复或过多' : '正文翻页重复或过多';
+  final result = <T>[];
+  final pages = [first];
+  final seen = <String>{};
+  final resolved = <String>[];
+  var indexed = false;
+  for (var i = 0; i < pages.length; i++) {
+    final path = pages[i];
+    if (path == nextChapter) break;
+    if (!seen.add(path)) throw FormatException(error);
+    final (base, body) = await sourceDocument(path, source: source);
+    if (base.toString() == nextChapter) break;
+    if (base.toString() != path && !seen.add(base.toString())) throw FormatException(error);
+    resolved.add(base.toString());
+    final follow = !indexed && nextRule != null && nextRule.isNotEmpty;
+    final (items, links) = await evaluateSource(source, (input) {
+      final context = _Rules(input, base, book: book, chapter: chapter, nextChapter: nextChapter);
+      final root = _document(body);
+      final items = extract(body, root, context);
+      final next = <String>{};
+      if (follow) {
+        for (final line in const LineSplitter().convert(_value(root, nextRule, context))) {
+          if (line.trim().isEmpty) continue;
+          final url = sourceUri(line, base);
+          if (url == base) continue;
+          next.add(url.toString());
+        }
+      }
+      return (items, next);
+    });
+    result.addAll(items);
+    if (links.isNotEmpty) {
+      final plan = _plan({
+        'action': 'pages',
+        'kind': chapter == null ? 'directory' : 'chapter',
+        'seen': resolved,
+        'links': links.toList(),
+        'nextChapter': ?nextChapter,
+      });
+      indexed = plan['fanOut'];
+      pages.addAll((plan['links'] as List).cast<String>());
+    }
+  }
+  return result;
+}
+
 Future<List<Map>> onlineDirectory(Map source, Map book) async {
   final rules = _map(source['ruleToc']);
-  final seen = <String>{};
-  final chapters = <Map>[];
-  String path = book['tocUrl'];
-  while (path.isNotEmpty) {
-    if (!seen.add(path) || seen.length > 100) throw const FormatException('目录翻页重复或过多');
-    final (base, body) = await sourceDocument(path, source: source, page: seen.length);
-    final (rows, next) = await evaluateSource(source, (source) {
-      final rows = sourceRows(
-        body,
-        base,
-        rules,
-        'chapterList',
-        const {'title': 'chapterName', 'url': 'chapterUrl', 'volume': 'isVolume', 'vip': 'isVip', 'pay': 'isPay'},
-        source: source,
-        book: book,
-      );
-      final next = rules['nextTocUrl'] == null
-          ? ''
-          : _field(_document(body), rules['nextTocUrl'], base, 'url', _Rules(source, base, book: book));
-      return (rows, next);
+  final String list = rules['chapterList'] ?? '';
+  final reverse = list.startsWith('-');
+  final fields = {...rules, 'chapterList': reverse ? list.substring(1) : list};
+  final chapters = await _readPages<Map>(source, book['tocUrl'], rules['nextTocUrl'], (body, root, context) {
+    final rows = _sourceRows(body, root, context, fields, 'chapterList', const {
+      'title': 'chapterName',
+      'url': 'chapterUrl',
+      'volume': 'isVolume',
+      'vip': 'isVip',
+      'pay': 'isPay',
     });
-    for (final item in rows) {
+    for (final (index, item) in rows.indexed) {
       for (final flag in ['volume', 'vip', 'pay']) {
         item[flag] = !['', '0', 'false'].contains(item[flag]);
       }
-      if (item['volume'] && item['url'].isEmpty) item['url'] = '$base#volume-${chapters.length}';
-      if (item['url'].isNotEmpty && item['title'].isNotEmpty) chapters.add(item);
+      if (item['url'].isEmpty) {
+        item['url'] = item['volume']
+            ? context.base.replace(fragment: 'volume-$index').toString()
+            : context.base.toString();
+      }
     }
-    path = next;
-  }
+    return rows.where((item) => item['title'].isNotEmpty).toList();
+  }, book: book);
   if (chapters.isEmpty) throw const FormatException('未找到章节');
-  return chapters;
+  // Match the original directory's last-occurrence ordering across page boundaries.
+  final seen = <String>{};
+  return (reverse ? chapters : chapters.reversed)
+      .where((item) => seen.add(item['url']))
+      .toList()
+      .reversed
+      .toList();
 }
 
 List<String> mediaLinks(String value, Uri base, bool audio) {
@@ -755,42 +859,53 @@ List<String> mediaLinks(String value, Uri base, bool audio) {
   ];
 }
 
-Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio}) async {
+Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio, String? nextChapter}) async {
   final rules = _map(source['ruleContent']);
   final String url = chapter['url'];
-  if (chapter['isVolume'] == 1) return [];
+  if (chapter['isVolume'] == 1 || chapter['volume'] == true) return [];
   if ((rules['content'] ?? '').isEmpty) return [sourceUri(url).toString()];
-  final (base, body) = await sourceDocument(url, source: source);
-  return evaluateSource(source, (source) {
-    final value = _value(_document(body), rules['content'], _Rules(source, base, chapter: chapter));
-    final links = mediaLinks(value, base, audio);
-    if (links.isEmpty) throw FormatException(audio ? '没有可播放的音频' : '没有可阅读的图片');
-    return links;
-  });
+  final links = await _readPages<String>(
+    source,
+    url,
+    rules['nextContentUrl'],
+    (_, root, context) {
+      final value = _value(root, rules['content'], context);
+      return mediaLinks(value, context.base, audio);
+    },
+    chapter: chapter,
+    nextChapter: nextChapter,
+  );
+  if (links.isEmpty) throw FormatException(audio ? '没有可播放的音频' : '没有可阅读的图片');
+  return links;
 }
 
 Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async {
   final rules = _map(source['ruleContent']);
-  final seen = <String>{};
-  final text = <String>[];
-  String path = chapter['url'];
-  while (path.isNotEmpty && path != nextChapter) {
-    if (!seen.add(path) || seen.length > 50) throw const FormatException('正文翻页重复或过多');
-    final (base, body) = await sourceDocument(path, source: source, page: seen.length);
-    final (content, next) = await evaluateSource(source, (source) {
-      final root = _document(body);
-      final context = _Rules(source, base, chapter: chapter, nextChapter: nextChapter);
+  final pages = await _readPages<String>(
+    source,
+    chapter['url'],
+    rules['nextContentUrl'],
+    (_, root, context) {
       final value = _value(root, rules['content'], context);
       final plain = value.contains(RegExp(r'<(?:p|br|div)\b', caseSensitive: false))
           ? _text(html.parse(value).body!)
           : value;
-      return (plain, _field(root, rules['nextContentUrl'], base, 'url', context));
-    });
-    if (content.isEmpty) throw const FormatException('未找到正文');
-    text.add(content);
-    path = next;
-  }
-  return text.join('\n');
+      if (plain.isEmpty) throw const FormatException('未找到正文');
+      return [plain];
+    },
+    chapter: chapter,
+    nextChapter: nextChapter,
+  );
+  if (pages.isEmpty) throw const FormatException('未找到正文');
+  final text = pages.join('\n');
+  final String replace = rules['replaceRegex'] ?? '';
+  if (replace.isEmpty) return text;
+  return evaluateSource(source, (input) {
+    final context = _Rules(input, sourceUri(chapter['url']), chapter: chapter, nextChapter: nextChapter);
+    final filtered = _value(text, replace, context);
+    if (filtered.trim().isEmpty) throw const FormatException('未找到正文');
+    return filtered;
+  });
 }
 
 Future<String> articleText(Map source, Map article) async {
@@ -801,30 +916,70 @@ Future<String> articleText(Map source, Map article) async {
   );
 }
 
-Future<List<Map>> subscribe(Map source, String category, String path) async {
-  final (base, body) = await sourceDocument(path, source: source, template: true);
+Future<List<Map>> subscribe(Map source, String category, String path) async =>
+    (await subscriptionPage(source, category, path)).items;
+
+Future<({List<Map> items, String? next, String url})> subscriptionPage(
+  Map source,
+  String category,
+  String path, {
+  List<String> previous = const [],
+}) async {
+  final String rule = (source['ruleNextPage'] ?? '').trim();
+  final numbered = rule.toUpperCase() == 'PAGE';
+  // PAGE reuses the imported template. Links extracted from documents are always data.
+  final page = previous.length + 1;
+  final (base, body) = await sourceDocument(
+    path,
+    source: source,
+    template: previous.isEmpty || numbered,
+    page: page,
+  );
+  // A POST source can send its page number in the body and keep the same URL.
+  final current = numbered ? base.replace(fragment: 'page=$page').toString() : base.toString();
   return evaluateSource(source, (source) {
-    final rows = (source['ruleArticles'] ?? '').isEmpty
+    final context = _Rules(source, base);
+    final custom = (source['ruleArticles'] ?? '').isNotEmpty;
+    final root = custom || (rule.isNotEmpty && !numbered) ? _document(body) : null;
+    final rows = !custom
         ? parseFeed(body)
-        : sourceRows(body, base, source, 'ruleArticles', const {
+        : _sourceRows(body, root, context, source, 'ruleArticles', const {
             'title': 'ruleTitle',
             'pubDate': 'rulePubDate',
             'description': 'ruleDescription',
             'image': 'ruleImage',
             'link': 'ruleLink',
-          }, source: source);
-    return [
+          });
+    final items = <Map>[
       for (final row in rows)
-        if ((row['link'] ?? '').isNotEmpty)
+        if ((row['link'] ?? '').isNotEmpty && (row['title'] ?? '').trim().isNotEmpty)
           {
             ...row,
             'link': sourceUri(row['link'], base).toString(),
+            if ((row['image'] ?? '').isNotEmpty) 'image': sourceUri(row['image'], base).toString(),
             'group': source['sourceGroup'] ?? '',
             'origin': source['sourceUrl'],
             'sort': category,
             'read': false,
           },
     ];
+    String? next;
+    if (rule.isNotEmpty && items.isNotEmpty) {
+      final plan = _plan({
+        'action': 'pages',
+        'kind': 'feed',
+        'seen': [...previous, current],
+        'links': [
+          if (numbered)
+            path
+          else
+            for (final link in const LineSplitter().convert(_value(root, rule, context)))
+              if (link.trim().isNotEmpty) sourceUri(link, base).toString(),
+        ],
+      });
+      next = (plan['links'] as List).firstOrNull;
+    }
+    return (items: items, next: next, url: current);
   });
 }
 
@@ -869,14 +1024,16 @@ Future<void> checkSource(Map source, bool rss, Map options, bool Function() acti
   final details = await onlineDetails(source, book);
   if (options['chapters'] != true || !active()) return;
   final chapters = await onlineDirectory(source, details);
-  final chapter = chapters.where((c) => c['volume'] != true).firstOrNull;
-  if (chapter == null) throw const FormatException('未找到可读章节');
+  final readable = chapters.where((c) => c['volume'] != true).take(2).toList();
+  if (readable.isEmpty) throw const FormatException('未找到可读章节');
+  final chapter = readable.first;
+  final String? next = readable.length == 2 ? readable.last['url'] : null;
   if (options['content'] != true || !active()) return;
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
-    await onlineMedia(source, chapter, audio: type == 1);
+    await onlineMedia(source, chapter, audio: type == 1, nextChapter: next);
   } else {
-    await onlineChapter(source, chapter, null);
+    await onlineChapter(source, chapter, next);
   }
 }
 
@@ -917,7 +1074,8 @@ Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}
     yield excerpt(data);
     return;
   }
-  String chapter = url;
+  Map row = {'url': url, 'title': '', 'isVolume': 0};
+  String? next;
   if (!body) {
     Map book = {'bookUrl': url, 'tocUrl': url, 'name': '', 'author': '', 'origin': source['bookSourceUrl']};
     if (!direct) {
@@ -941,19 +1099,19 @@ Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}
     for (final entry in entries.take(5)) {
       yield "${entry['title']}\n${entry['url']}";
     }
-    final first = entries.where((c) => c['volume'] != true).firstOrNull;
-    if (first == null) return;
-    chapter = first['url'];
+    final readable = entries.where((c) => c['volume'] != true).take(2).toList();
+    if (readable.isEmpty) return;
+    row = readable.first;
+    if (readable.length == 2) next = readable.last['url'];
   }
-  yield log('正文 $chapter');
-  final row = {'url': chapter, 'title': '', 'isVolume': 0};
+  yield log("正文 ${row['url']}");
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
-    final links = await onlineMedia(source, row, audio: type == 1);
+    final links = await onlineMedia(source, row, audio: type == 1, nextChapter: next);
     yield log('共 ${links.length} 个媒体地址');
     yield links.take(10).join('\n');
   } else {
-    final content = await onlineChapter(source, row, null);
+    final content = await onlineChapter(source, row, next);
     yield log('正文长度 ${content.length}');
     yield excerpt(content);
   }

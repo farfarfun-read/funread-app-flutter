@@ -15,8 +15,10 @@ class ReadingPages extends StatefulWidget {
     required this.onTap,
     required this.lookup,
     required this.mark,
+    this.highlight,
   });
   final String text;
+  final TextRange? highlight;
   final List<int> starts;
   final int page, mode;
   final TextStyle style;
@@ -62,14 +64,34 @@ class _ReadingPagesState extends State<ReadingPages> {
     );
   }
 
+  TextSpan _span(int index) {
+    final text = _body(index);
+    final hit = widget.highlight;
+    if (hit == null) return TextSpan(text: text);
+    final offset = widget.starts[index];
+    final start = (hit.start - offset).clamp(0, text.length);
+    final end = (hit.end - offset).clamp(0, text.length);
+    if (start >= end) return TextSpan(text: text);
+    return TextSpan(
+      children: [
+        TextSpan(text: text.substring(0, start)),
+        TextSpan(
+          text: text.substring(start, end),
+          style: const TextStyle(color: Colors.black, backgroundColor: Color(0xffffdc72)),
+        ),
+        TextSpan(text: text.substring(end)),
+      ],
+    );
+  }
+
   Widget _page(int index) => ClipRect(
     key: ValueKey(index),
     child: Align(
       alignment: Alignment.topLeft,
       child: SizedBox(
         width: double.infinity,
-        child: SelectableText(
-          _body(index),
+        child: SelectableText.rich(
+          _span(index),
           style: widget.style,
           onTap: _tap,
           contextMenuBuilder: (_, editable) {

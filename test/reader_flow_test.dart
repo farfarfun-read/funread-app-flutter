@@ -1,0 +1,335 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_audio.dart';
+import 'package:funread_app_flutter/library_manga.dart';
+import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/library_reader.dart';
+import 'package:funread_app_flutter/reading_pages.dart';
+
+class _Books extends Fake implements Library {
+  final bookInfo = <String, dynamic>{
+    'bookUrl': 'sample.txt',
+    'name': '山海',
+    'author': '甲',
+    'origin': 'loc_book',
+    'type': 0,
+  };
+  final entries = <Map<String, dynamic>>[
+    {'index': 0, 'title': '第一章', 'url': 'a'},
+    {'index': 1, 'title': '第二章', 'url': 'b'},
+    {'index': 2, 'title': '第三章', 'url': 'c'},
+  ];
+  final bodies = ['😀雪正落', '山中有雪，海上有雪', '明月'];
+  final saved = <(int, int)>[];
+  final bookmarks = <Map<String, dynamic>>[];
+  bool fail = false;
+  Completer<void>? pending;
+
+  @override
+  Future<Map> reader(String mode, String url, {int? active}) async {
+    final (index, position) = saved.lastOrNull ?? (0, 0);
+    return {
+      'book': {...bookInfo, 'durChapterIndex': index},
+      'chapter': entries[index],
+      'index': index,
+      'visible': entries.length,
+      'position': position,
+    };
+  }
+
+  @override
+  Future<List<Map>> directory(String url, [String query = '']) async => entries;
+  @override
+  Future<List<Map>> readingDirectory(Map book) async => entries;
+  @override
+  Future<List<String>> filtered(Map book, List<String> text, {bool title = false}) async => text;
+  @override
+  Future<String> localChapter(Map entry) async {
+    if (fail) throw const FormatException('章节暂不可用');
+    if (pending != null) await pending!.future;
+    return bodies[entry['index']];
+  }
+
+  @override
+  Future<List<Map>> rules(String kind) async => [];
+  @override
+  Future<List> mediaList(String url) async => [];
+  @override
+  Future<void> progress(Map book, Map chapter, int offset, int time) async {
+    saved.add((chapter['index'] as int, offset));
+  }
+
+  @override
+  Future<List<Map>> marks(Map book) async => bookmarks;
+  @override
+  Future<void> bookmark(Map chapter, int position, String text, String note) async {
+    bookmarks.add({
+      'chapterIndex': chapter['index'],
+      'chapterPos': position,
+      'chapterName': chapter['title'],
+      'bookText': text,
+      'content': note,
+    });
+  }
+}
+
+Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size}) => MaterialApp(
+  home: LibraryReader(
+    library: db,
+    url: db.bookInfo['bookUrl'],
+    recordTime: false,
+    fontSize: 20,
+    style: const {'seconds': 2},
+    dark: false,
+    onStyle: style ?? (_) {},
+    onFontSize: size ?? (_) {},
+  ),
+);
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _menu(WidgetTester tester, String action) async {
+  await _tap(tester, find.byType(ReadingPages));
+  await _tap(tester, find.byTooltip(action));
+}
+
+ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
+
+void main() {
+  test(
+    'an audio queue skips volume headings and restores only the selected track offset from the database',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('funread-audio-');
+      addTearDown(() => folder.delete(recursive: true));
+      final db = await Library.open(folder.path, 'zh_CN');
+      addTearDown(db.close);
+      const origin = 'https://example.org';
+      const url = 'https://example.org/book';
+      await db.importSources(false, false, [
+        {'bookSourceUrl': origin, 'bookSourceName': '有声', 'bookSourceType': 1},
+      ]);
+      final source = await db.source(false, origin);
+      await db.onlineBook(
+        {'origin': origin, 'bookUrl': url, 'tocUrl': 'contents', 'name': '山海', 'author': '甲'},
+        [
+          for (final (index, title) in ['上卷', '一', '下卷', '二'].indexed)
+            {'title': title, 'url': '$origin/$index', 'volume': index.isEven, 'vip': false, 'pay': false},
+        ],
+        source['lastUpdateTime'],
+      );
+      final rows = await db.directory(url);
+      await db.progress((await db.book(url))!, rows.last, 7321, DateTime.now().millisecondsSinceEpoch);
+      final state = await db.reader('audio', url);
+      final queue = audioQueue(rows, state, null);
+      expect(queue.chapters.map((row) => row['title']), ['一', '二']);
+      expect((queue.index, queue.offset), (1, 7321));
+      final first = await db.reader('audio', url, active: 1);
+      expect(audioQueue(rows, first, null).offset, 0);
+      expect(audioQueue(rows, first, 3421).offset, 3421);
+      final volume = audioQueue(rows, await db.reader('audio', url, active: 2), 88);
+      expect((volume.index, volume.offset), (1, 0));
+      expect(() => audioQueue([rows.first], state, null), throwsFormatException);
+      expect(
+        () => audioQueue(
+          [
+            ...rows.take(3),
+            {...rows.last, 'url': 'different'},
+          ],
+          state,
+          null,
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  testWidgets('full text search highlights the selected hit and restores its original UTF-16 offset', (
+    tester,
+  ) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(db.saved.single, (0, 0));
+    await _menu(tester, '搜索正文与离线管理');
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('找到 3 处'), findsOneWidget);
+    await _tap(tester, find.text('第一章'));
+    expect(db.saved.last, (0, 2));
+    expect(_pages(tester).highlight, const TextRange(start: 2, end: 3));
+    final span = tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!;
+    expect(span.toPlainText(), db.bodies.first);
+    expect(span.children![1].toPlainText(), '雪');
+    expect(span.children![1].style!.backgroundColor, isNotNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.keyboard_arrow_up)).onPressed, isNull);
+    await _tap(tester, find.byTooltip('下一处'));
+    expect(db.saved.last, (1, 3));
+    await _tap(tester, find.byTooltip('下一处'));
+    expect(db.saved.last, (1, 8));
+    expect(
+      tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down)).onPressed,
+      isNull,
+    );
+    await _tap(tester, find.byTooltip('上一处'));
+    expect(db.saved.last, (1, 3));
+    await _tap(tester, find.byTooltip('关闭搜索'));
+    expect(_pages(tester).highlight, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).text, db.bodies[1]);
+    expect(db.saved.last, (1, 3));
+  });
+
+  testWidgets('cancelled search ignores late data and changing the range discards stale hits', (tester) async {
+    final pending = Completer<void>();
+    final db = _Books()..pending = pending;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OfflineBook(library: db, book: db.bookInfo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    await _tap(tester, find.text('停止'));
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('找到'), findsNothing);
+    final slider = find.byType(RangeSlider);
+    tester.widget<RangeSlider>(slider).onChanged!(const RangeValues(1, 2));
+    await tester.pump();
+    await _tap(tester, find.byIcon(Icons.search));
+    expect(find.text('找到 2 处'), findsOneWidget);
+    expect(find.text('第一章'), findsNothing);
+    tester.widget<RangeSlider>(slider).onChanged!(const RangeValues(0, 1));
+    await tester.pump();
+    expect(find.textContaining('找到'), findsNothing);
+    expect(find.text('第一章'), findsOneWidget);
+  });
+
+  testWidgets('selection creates a bookmark and the contents sheet jumps to the selected character', (
+    tester,
+  ) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    _pages(tester).mark(2, '雪');
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, '冬日');
+    await _tap(tester, find.text('确认'));
+    expect(db.bookmarks.single['chapterPos'], 2);
+    expect(db.bookmarks.single['bookText'], '雪');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _menu(tester, '下一章');
+    expect(db.saved.last, (1, 0));
+    await _menu(tester, '目录');
+    await _tap(tester, find.text('书签'));
+    await _tap(tester, find.text('冬日'));
+    expect(db.saved.last, (0, 2));
+    await _menu(tester, '目录');
+    await _tap(tester, find.text('第三章'));
+    expect(db.saved.last, (2, 0));
+    _pages(tester).lookup('明月');
+    await tester.pumpAndSettle();
+    expect(find.text('请在规则管理中启用词典'), findsOneWidget);
+  });
+
+  testWidgets('reader retries the failed chapter and applies size and animation changes', (tester) async {
+    final db = _Books()..fail = true;
+    final styles = <Map>[];
+    final sizes = <double>[];
+    await tester.pumpWidget(_reader(db, style: styles.add, size: sizes.add));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('章节暂不可用'), findsOneWidget);
+    expect(db.saved, isEmpty);
+    db.fail = false;
+    await _tap(tester, find.text('重试'));
+    expect(_pages(tester).text, db.bodies.first);
+    await _menu(tester, '放大');
+    expect(sizes.single, 21);
+    await _tap(tester, find.byTooltip('阅读设置'));
+    await tester.ensureVisible(find.text('滑动'));
+    await _tap(tester, find.text('滑动'));
+    await _tap(tester, find.text('应用'));
+    expect(styles.single['animation'], 2);
+    expect(_pages(tester).mode, 2);
+    expect(_pages(tester).style.fontSize, 21);
+  });
+
+  testWidgets('automatic paging pauses in the background and stops at the last chapter', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await _menu(tester, '自动翻页');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 4));
+    expect(db.saved.last, (0, 0));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (final expected in [1, 2, 2]) {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(db.saved.last, (expected, 0));
+    }
+    await _tap(tester, find.byType(ReadingPages));
+    expect(find.byTooltip('自动翻页'), findsOneWidget);
+  });
+
+  testWidgets('a manga volume heading is readable without image downloads or the original source', (tester) async {
+    final db = _Books();
+    db.entries[1]['isVolume'] = 1;
+    db.saved.add((0, 17));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LibraryManga(
+          library: db,
+          url: 'comic',
+          chapter: 1,
+          flags: 0,
+          settings: const {},
+          save: (_, _) {},
+          onFlags: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第二章'), findsOneWidget);
+    expect(find.textContaining('1/0'), findsNothing);
+    expect(db.saved.last, (1, 0));
+  });
+
+  testWidgets('a manga with a removed source reports unavailable chapters and still offers the directory', (
+    tester,
+  ) async {
+    final db = _Books();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LibraryManga(
+          library: db,
+          url: 'comic',
+          flags: 0,
+          settings: const {},
+          save: (_, _) {},
+          onFlags: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('漫画来源已删除'), findsOneWidget);
+    await _tap(tester, find.text('重试'));
+    await _tap(tester, find.text('目录'));
+    await _tap(tester, find.text('第二章'));
+    expect(find.textContaining('漫画来源已删除'), findsOneWidget);
+    expect(db.saved, isEmpty);
+  });
+}
