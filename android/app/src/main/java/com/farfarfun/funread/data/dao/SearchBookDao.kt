@@ -29,8 +29,6 @@ interface SearchBookDao {
 
     fun clearExpired(time: Long) { database.execute("SearchBook.clearExpired", time) }
 
-    fun upOrder(key: String, value: Int) { database.execute("SearchBook.upOrder", value, key) }
-
     fun update(vararg searchBook: SearchBook) { database.batch("searchBooks.update", searchBook, ::bindSearchBook) }
 
     fun delete(vararg searchBook: SearchBook) { database.batch("searchBooks.delete", searchBook) { arrayOf(it.bookUrl) } }

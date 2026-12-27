@@ -9,41 +9,20 @@ import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.localBook.LocalBook
 
 internal fun setShelfUpdates(urls: List<String>, enabled: Boolean) {
-    val dao = appDb.bookDao
-    appDb.runInTransaction {
-        for (url in urls) {
-            val current = dao.currentType(url) ?: continue
-            dao.setUpdates(url, enabled, updateType(current, enabled))
-        }
-    }
+    appDb.changeShelf("setUpdates", urls, enabled)
 }
 
 internal fun setShelfGroups(urls: List<String>, chosen: Long, append: Boolean) {
-    val dao = appDb.bookDao
-    appDb.runInTransaction {
-        for (url in urls) {
-            val current = dao.currentGroups(url) ?: continue
-            dao.setGroups(url, assignGroups(current, chosen, append))
-        }
-    }
+    appDb.changeShelf("setGroups", urls, chosen, append)
 }
 
 internal fun setShelfGroups(targets: List<Book>, selection: ShelfGroupSelection, append: Boolean) {
-    val dao = appDb.bookDao
-    appDb.runInTransaction {
-        val mask = selection.confirm()
-        for (target in targets) {
-            val current = dao.getBook(target.bookUrl)
-            check(current != null && current.sameSourceBook(target)) { "所选书籍已变更，请重新选择" }
-            dao.setGroups(current.bookUrl, assignGroups(current.group, mask, append))
-        }
-    }
+    val books = targets.map { arrayOf(it.bookUrl, it.origin, it.name, it.author, it.isLocal) }
+    appDb.changeShelf("assignGroups", books, selection.mask, selection.names, append)
 }
 
 internal fun setShelfOrder(changes: Map<String, Int>) {
-    appDb.runInTransaction {
-        changes.forEach { (url, order) -> appDb.bookDao.setOrder(url, order) }
-    }
+    appDb.changeShelf("setOrder", changes)
 }
 
 private inline fun Book.updateActive(change: (Book) -> Unit) {
@@ -105,12 +84,9 @@ internal fun Book.saveTocPosition(chapter: Int, position: Int) {
 }
 
 internal fun Book.moveToShelfTop() {
-    val dao = appDb.bookDao
-    appDb.runInTransaction {
-        order = dao.minOrder - 1
-        durChapterTime = System.currentTimeMillis()
-        dao.setTop(bookUrl, order, durChapterTime)
-    }
+    val time = System.currentTimeMillis()
+    order = appDb.changeShelf("moveTop", bookUrl, time).getInt(0)
+    durChapterTime = time
 }
 
 internal fun removeShelfBooks(targets: List<Book>, deleteOriginal: Boolean) {

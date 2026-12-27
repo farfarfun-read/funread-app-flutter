@@ -17,8 +17,6 @@ interface RuleSubDao {
 
     fun get(id: Long): RuleSub? = database.first("RuleSub.get", id, read = Row::readRuleSub)
 
-    fun upOrder(id: Long, order: Int) { database.execute("RuleSub.upOrder", order, id) }
-
     fun insert(vararg ruleSub: RuleSub) { database.batch("ruleSubs.insert", ruleSub, ::bindRuleSub) }
 
     fun delete(vararg ruleSub: RuleSub) { database.batch("ruleSubs.delete", ruleSub) { arrayOf(it.id) } }

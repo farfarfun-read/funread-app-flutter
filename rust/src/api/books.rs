@@ -121,6 +121,14 @@ pub(crate) fn refresh_type(current: i32, success: bool) -> i32 {
     }
 }
 
+pub(crate) fn is_local(kind: i32, origin: &str) -> bool {
+    if kind == 0 {
+        origin == "loc_book" || origin.starts_with("webDav::")
+    } else {
+        kind & LOCAL != 0
+    }
+}
+
 pub(crate) fn update_type(current: i32, enabled: bool) -> i32 {
     if enabled {
         current

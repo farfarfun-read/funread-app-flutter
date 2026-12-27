@@ -121,6 +121,14 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     internal fun int(key: String, vararg args: Any?) = long(key, *args).toInt()
     internal fun boolean(key: String, vararg args: Any?) = int(key, *args) != 0
 
+    internal fun changeShelf(key: String, vararg args: Any?) = transaction {
+        call("shelf", key, args)
+    }
+
+    internal fun changeRules(key: String, vararg args: Any?) = transaction {
+        call("rules", key, args)
+    }
+
     internal fun execute(key: String, vararg args: Any?): Int = transaction {
         call("write", key, arrayOf(args)).getInt(0)
     }

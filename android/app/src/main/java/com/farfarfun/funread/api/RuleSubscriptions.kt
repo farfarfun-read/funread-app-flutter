@@ -41,8 +41,6 @@ internal fun deleteSubscription(before: RuleSub) {
     appDb.runInTransaction { appDb.ruleSubDao.delete(currentSubscription(before)) }
 }
 
-internal fun reorderSubscriptions(orders: Map<Long, Int>) {
-    appDb.runInTransaction {
-        orders.forEach { (id, order) -> appDb.ruleSubDao.upOrder(id, order) }
-    }
+internal fun moveSubscription(ids: List<Long>, id: Long, target: Long) {
+    appDb.changeRules("moveSubscription", ids, id, target)
 }

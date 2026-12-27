@@ -6,6 +6,9 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::thread::{self, ThreadId};
 
+mod rules;
+mod shelf;
+
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) struct Store {
@@ -241,6 +244,18 @@ impl Store {
                         .prepare(&sql.replace("?*", "?,?"))
                         .map_err(|e| format!("{name}: {e}"))?;
                 }
+            }
+            "shelf" | "rules" => {
+                if self.depth == 0 || self.db.is_autocommit() {
+                    return Err("Missing write transaction".into());
+                }
+                let result = if action == "shelf" {
+                    self.shelf(key, args)
+                } else {
+                    self.rules(key, args)
+                };
+                self.failed |= result.is_err();
+                return result;
             }
             "rows" | "first" | "write" => {
                 let sql = self.catalog.queries.get(key).ok_or("Unknown query")?;

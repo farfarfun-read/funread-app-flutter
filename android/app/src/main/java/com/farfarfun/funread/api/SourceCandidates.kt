@@ -55,7 +55,7 @@ internal fun SearchBook.requireCurrentCandidate() {
 
 internal fun SearchBook.moveCandidate(top: Boolean): Int = appDb.runInTransaction(Callable {
     requireCurrentCandidate()
-    moveBookSources(listOf(origin), intArrayOf(originOrder), top).single()
+    appDb.changeRules("moveBooks", listOf(origin), intArrayOf(originOrder), top).getInt(0)
 })
 
 internal fun SearchBook.removeCandidate(delete: Boolean) {

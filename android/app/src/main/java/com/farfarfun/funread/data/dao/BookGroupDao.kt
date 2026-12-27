@@ -2,7 +2,6 @@ package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.help.book.unusedGroup
 import kotlinx.coroutines.flow.Flow
 
 interface BookGroupDao {
@@ -20,8 +19,6 @@ interface BookGroupDao {
 
     val idsSum: Long get() = database.long("BookGroup.idsSum")
 
-    val maxOrder: Int get() = database.int("BookGroup.maxOrder")
-
     val all: List<BookGroup> get() = database.rows("BookGroup.all", read = Row::readBookGroup)
 
     val canAddGroup: Boolean get() = database.boolean("BookGroup.canAddGroup")
@@ -35,13 +32,4 @@ interface BookGroupDao {
     fun update(vararg bookGroup: BookGroup) { database.batch("book_groups.update", bookGroup, ::bindBookGroup) }
 
     fun delete(vararg bookGroup: BookGroup) { database.batch("book_groups.delete", bookGroup) { arrayOf(it.groupId) } }
-
-    fun isInRules(id: Long): Boolean {
-        if (id < 0) {
-            return true
-        }
-        return id and (id - 1) == 0L
-    }
-
-    fun getUnusedId(): Long = unusedGroup(idsSum)
 }

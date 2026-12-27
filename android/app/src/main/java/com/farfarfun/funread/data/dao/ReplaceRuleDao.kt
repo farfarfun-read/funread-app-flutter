@@ -24,8 +24,6 @@ interface ReplaceRuleDao {
 
     fun flowNoGroup(): Flow<List<ReplaceRule>> = database.observe("replace_rules") { database.rows("ReplaceRule.flowNoGroup", read = Row::readReplaceRule) }
 
-    val minOrder: Int get() = database.int("ReplaceRule.minOrder")
-
     val maxOrder: Int get() = database.int("ReplaceRule.maxOrder")
 
     val all: List<ReplaceRule> get() = database.rows("ReplaceRule.all", read = Row::readReplaceRule)

@@ -45,10 +45,6 @@ interface RssSourceDao {
 
     val allGroupsUnProcessed: List<String> get() = database.rows("RssSource.allGroupsUnProcessed", read = Row::text)
 
-    val minOrder: Int get() = database.int("RssSource.minOrder")
-
-    val maxOrder: Int get() = database.int("RssSource.maxOrder")
-
     fun insert(vararg rssSource: RssSource) { database.batch("rssSources.insert", rssSource, ::bindRssSource) }
 
     fun updateArticleStyle(url: String, style: Int) { database.execute("RssSource.updateArticleStyle", style, url) }

@@ -66,8 +66,6 @@ interface BookSourceDao {
 
     val all: List<BookSource> get() = database.rows("BookSource.all", read = Row::readBookSource)
 
-    val allPart: List<BookSourcePart> get() = database.rows("BookSource.allPart", read = Row::readBookSourcePart)
-
     val allEnabled: List<BookSource> get() = database.rows("BookSource.allEnabled", read = Row::readBookSource)
 
     val allEnabledPart: List<BookSourcePart> get() = database.rows("BookSource.allEnabledPart", read = Row::readBookSourcePart)
@@ -112,49 +110,11 @@ interface BookSourceDao {
         }
     }
 
-    val minOrder: Int get() = database.int("BookSource.minOrder")
-
-    val maxOrder: Int get() = database.int("BookSource.maxOrder")
-
-    val hasDuplicateOrder: Boolean get() = database.boolean("BookSource.hasDuplicateOrder")
-
     fun saveValidation(url: String, groups: String?, notes: String?, elapsed: Long) { database.execute("BookSource.saveValidation", groups, notes, elapsed, url) }
 
     fun enable(bookSourceUrl: String, enable: Boolean) { database.execute("BookSource.enable", enable, bookSourceUrl) }
 
-    fun enable(enable: Boolean, bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
-        for (bs in bookSources) {
-            enable(bs.bookSourceUrl, enable)
-        }
-    }
-
-    fun enableExplore(bookSourceUrl: String, enable: Boolean) { database.execute("BookSource.enableExplore", enable, bookSourceUrl) }
-
-    fun enableExplore(enable: Boolean, bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
-        for (bs in bookSources) {
-            enableExplore(bs.bookSourceUrl, enable)
-        }
-    }
-
-    fun upOrder(bookSourceUrl: String, customOrder: Int) { database.execute("BookSource.upOrder", customOrder, bookSourceUrl) }
-
-    fun upOrder(bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
-        for (bs in bookSources) {
-            upOrder(bs.bookSourceUrl, bs.customOrder)
-        }
-    }
-
-    fun upOrder(bookSource: BookSourcePart) {
-        upOrder(bookSource.bookSourceUrl, bookSource.customOrder)
-    }
-
     fun upGroup(bookSourceUrl: String, bookSourceGroup: String) { database.execute("BookSource.upGroup", bookSourceGroup, bookSourceUrl) }
-
-    fun upGroup(bookSources: List<BookSourcePart>): Unit = database.runInTransaction {
-        for (bs in bookSources) {
-            bs.bookSourceGroup?.let { upGroup(bs.bookSourceUrl, it) }
-        }
-    }
 
     private fun dealGroups(list: List<String>): List<String> {
         val groups = linkedSetOf<String>()

@@ -20,8 +20,6 @@ interface DictRuleDao {
 
     fun enable(name: String, value: Boolean) { database.execute("DictRule.enable", value, name) }
 
-    fun upOrder(name: String, value: Int) { database.execute("DictRule.upOrder", value, name) }
-
     fun edit(original: String, name: String, url: String, show: String) { database.execute("DictRule.edit", name, url, show, original) }
 
     fun delete(vararg dictRule: DictRule) { database.batch("dictRules.delete", dictRule) { arrayOf(it.name) } }

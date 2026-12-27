@@ -27,7 +27,6 @@ internal fun List<Book>.shelfOrder(mode: Int, allowAuthor: Boolean = false): Lis
     return checkNotNull(indices).map { this[it] }
 }
 
-internal fun unusedGroup(used: Long) = NativeCore.unusedGroup(used)
 
 internal fun selectGroup(mask: Long, id: Long, checked: Boolean) =
     NativeCore.selectGroup(mask, id, checked)

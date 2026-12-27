@@ -11,15 +11,3 @@ internal fun <T> filteredTieOrders(rows: List<T>, from: Int, to: Int, getOrder: 
         for (i in changes.indices step 2) put(rows[start + changes[i]], changes[i + 1])
     }
 }
-
-internal fun <T> renumberOrders(rows: List<T>, changes: Map<T, Int>): IntArray {
-    // Resolve filtered overrides by entity key against the full, current SQLite order.
-    val overrides = IntArray(rows.size * 2)
-    rows.forEachIndexed { index, row ->
-        changes[row]?.let {
-            overrides[index * 2] = 1
-            overrides[index * 2 + 1] = it
-        }
-    }
-    return checkNotNull(NativeCore.renumberOrders(overrides))
-}

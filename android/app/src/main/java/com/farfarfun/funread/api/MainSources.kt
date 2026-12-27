@@ -34,11 +34,7 @@ internal fun subscriptionRows(key: String) = with(appDb.rssSourceDao) {
 }
 
 internal fun pinDiscovery(source: BookSourcePart) {
-    val dao = appDb.bookSourceDao
-    appDb.runInTransaction {
-        val order = edgeOrders(intArrayOf(source.customOrder), dao.minOrder, true, OrderMode.Source)
-        dao.upOrder(source.bookSourceUrl, order.single())
-    }
+    appDb.changeRules("pinDiscovery", source.bookSourceUrl)
 }
 
 internal fun deleteDiscovery(source: BookSourcePart) = deleteBookSelection(listOf(source))

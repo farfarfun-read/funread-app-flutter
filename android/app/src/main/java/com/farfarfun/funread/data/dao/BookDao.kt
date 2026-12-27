@@ -11,24 +11,17 @@ import kotlinx.coroutines.flow.map
 interface BookDao {
     val database: AppDatabase
 
-    fun currentType(url: String): Int? = database.nullableInt("Book.currentType", url)
-
     fun currentGroups(url: String): Long? = database.nullableLong("Book.currentGroups", url)
 
     fun setUpdates(url: String, enabled: Boolean, type: Int) { database.execute("Book.setUpdates", enabled, type, url) }
 
     fun setGroups(url: String, groups: Long) { database.execute("Book.setGroups", groups, url) }
 
-    fun setOrder(url: String, value: Int) { database.execute("Book.setOrder", value, url) }
-
-
     fun setCover(url: String, cover: String?) { database.execute("Book.setCover", cover, url) }
 
     fun setBookVariables(url: String, value: String?) { database.execute("Book.setBookVariables", value, url) }
 
     fun setTocPosition(url: String, chapter: Int, pos: Int) { database.execute("Book.setTocPosition", chapter, pos, url) }
-
-    fun setTop(url: String, value: Int, time: Long) { database.execute("Book.setTop", value, time, url) }
 
     fun flowByGroup(groupId: Long): Flow<List<Book>> {
         return when (groupId) {
@@ -135,8 +128,6 @@ interface BookDao {
     fun upProgress(bookUrl: String, pos: Int) { database.execute("Book.upProgress", pos, bookUrl) }
 
     fun upGroup(oldGroupId: Long, newGroupId: Long) { database.execute("Book.upGroup", newGroupId, oldGroupId) }
-
-    fun removeGroup(group: Long) { database.execute("Book.removeGroup", group, group) }
 
     fun deleteNotShelfBook() { database.execute("Book.deleteNotShelfBook") }
 }

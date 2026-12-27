@@ -110,7 +110,7 @@ internal fun deleteRssSelection(rows: List<RssSource>) =
 
 internal fun enableBookSources(rows: List<BookSourcePart>, enabled: Boolean, explore: Boolean = false) {
     withBookSelection(rows) { current ->
-        if (explore) appDb.bookSourceDao.enableExplore(enabled, current)
-        else appDb.bookSourceDao.enable(enabled, current)
+        val key = if (explore) "BookSource.enableExplore" else "BookSource.enable"
+        appDb.batch(key, current.toTypedArray()) { arrayOf(enabled, it.bookSourceUrl) }
     }
 }

@@ -130,16 +130,6 @@ internal object SourceRegistry {
     }
 
     fun adjustSortNumber() {
-        val dao = appDb.bookSourceDao
-        appDb.runInTransaction {
-            if (dao.maxOrder > 99999 || dao.minOrder < -99999 || dao.hasDuplicateOrder) {
-                dao.allPart.forEachIndexed { index, row ->
-                    if (row.customOrder != index) {
-                        dao.upOrder(row.bookSourceUrl, index)
-                        appDb.searchBookDao.upOrder(row.bookSourceUrl, index)
-                    }
-                }
-            }
-        }
+        appDb.changeRules("normalizeSources")
     }
 }

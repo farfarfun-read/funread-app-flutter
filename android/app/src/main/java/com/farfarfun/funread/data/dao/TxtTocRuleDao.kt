@@ -19,15 +19,7 @@ interface TxtTocRuleDao {
 
     fun get(id: Long): TxtTocRule? = database.first("TxtTocRule.get", id, read = Row::readTxtTocRule)
 
-    val minOrder: Int get() = database.int("TxtTocRule.minOrder")
-
-    val maxOrder: Int get() = database.int("TxtTocRule.maxOrder")
-
     fun insert(vararg rule: TxtTocRule) { database.batch("txtTocRules.insert", rule, ::bindTxtTocRule) }
-
-    fun enable(key: Long, value: Boolean) { database.execute("TxtTocRule.enable", value, key) }
-
-    fun upOrder(key: Long, value: Int) { database.execute("TxtTocRule.upOrder", value, key) }
 
     fun update(vararg rule: TxtTocRule) { database.batch("txtTocRules.updateReplace", rule, ::bindTxtTocRule) }
 
