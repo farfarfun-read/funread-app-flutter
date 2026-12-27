@@ -40,19 +40,91 @@ Map _map(Object? value) {
   return jsonDecode(value as String) as Map;
 }
 
-String _substitute(String raw, String keyword, int page) {
-  final value = raw
-      .replaceAll('{{key}}', Uri.encodeQueryComponent(keyword))
-      .replaceAll('{{page}}', '$page')
-      .replaceAll('{{page-1}}', '${page - 1}');
-  if (value.startsWith('@js:') || value.contains('<js>') || value.contains('{{')) {
-    throw const FormatException('该书源需要脚本解析');
+final _script = RegExp(r'@js:|<js>', caseSensitive: false);
+
+class _Rules {
+  _Rules(this.source, this.base, {this.chapter, this.book, this.nextChapter});
+  final Map source;
+  final Uri base;
+  final Map? chapter, book;
+  final String? nextChapter;
+  final _elapsed = Stopwatch();
+
+  dynamic run(String code, dynamic value, {dynamic src, bool url = false, int page = 1, String key = ''}) {
+    if (_elapsed.elapsedMilliseconds > 3000) throw const FormatException('本页书源脚本运行超时');
+    _elapsed.start();
+    try {
+      return sourceScript(
+        code,
+        {
+          'source': {
+            for (final field in ['sourceUrl', 'sourceName', 'bookSourceUrl', 'bookSourceName', 'bookSourceType'])
+              if (source[field] != null) field: source[field],
+          },
+          'result': value,
+          'src': src,
+          'page': page,
+          'key': key,
+          'baseUrl': base.toString(),
+          'chapter': chapter,
+          'title': chapter?['title'],
+          'book': book,
+          'nextChapterUrl': nextChapter,
+        },
+        library: source['jsLib'] ?? '',
+        url: url,
+        page: page,
+      );
+    } finally {
+      _elapsed.stop();
+    }
   }
-  return value;
+
+  dynamic apply(dynamic row, String rule, {required bool list, String? body}) {
+    final original =
+        body ??
+        switch (row) {
+          Element node => node.outerHtml,
+          Document document => document.outerHtml,
+          _ => row,
+        };
+    dynamic result = original;
+    final parts = scriptParts(rule);
+    for (var i = 0; i < parts.length; i += 3) {
+      final code = rule.substring(parts[i + 1], parts[i + 2]);
+      if (parts[i] == 1) {
+        result = run(code, result, src: original);
+      } else {
+        final input = i == 0
+            ? row
+            : result is String
+            ? _document(result)
+            : result;
+        result = list
+            ? [for (final item in _select(input, code)) item is Element ? item.outerHtml : item]
+            : _plainField(input, code);
+      }
+    }
+    return result;
+  }
 }
 
-Future<(Uri, String)> sourceDocument(String path, {Map source = const {}, int page = 1, String key = ''}) async {
-  final (base, data, charset) = await _request(path, source: source, page: page, key: key);
+String sourceUrlRule(String template, Map source, String keyword, int page) {
+  if (!template.contains('{{') && !template.contains('<') && !_script.hasMatch(template)) return template;
+  final base = Uri.parse(source['bookSourceUrl'] ?? source['sourceUrl'] ?? '');
+  return _Rules(source, base).run(template, null, url: true, key: keyword, page: page);
+}
+
+Future<(Uri, String)> sourceDocument(
+  String path, {
+  Map source = const {},
+  int page = 1,
+  String key = '',
+  bool template = false,
+}) async {
+  // Only imported source rules are programs. Follow-up links and media URLs are always data.
+  final target = template ? await Isolate.run(() => sourceUrlRule(path, source, key, page)) : path;
+  final (base, data, charset) = await _request(target, source: source, optionsAllowed: template);
   return (base, await _decode(data, charset));
 }
 
@@ -69,16 +141,15 @@ Future<Uint8List> sourceImage(
 Future<(Uri, Uint8List, String)> _request(
   String path, {
   required Map source,
-  int page = 1,
-  String key = '',
+  bool optionsAllowed = false,
   void Function(int percent)? progress,
   void Function(void Function())? cancel,
 }) async {
-  final parts = path.indexOf(RegExp(r',\s*\{'));
+  final parts = optionsAllowed ? path.indexOf(RegExp(r',\s*\{')) : -1;
   final address = parts == -1 ? path : path.substring(0, parts);
   final options = parts == -1 ? const {} : _map(path.substring(parts + 1));
   final String? base = source['bookSourceUrl'] ?? source['sourceUrl'];
-  final url = sourceUri(_substitute(address, key, page), base == null ? null : Uri.tryParse(base));
+  final url = sourceUri(address, base == null ? null : Uri.tryParse(base));
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   client.findProxy = (_) => 'DIRECT';
   // Connect to the checked address. A second DNS lookup could select a private host.
@@ -109,7 +180,7 @@ Future<(Uri, Uint8List, String)> _request(
       if (method == 'POST') {
         final body = options['body'] ?? '';
         request.headers.contentType ??= ContentType('application', 'x-www-form-urlencoded');
-        request.add(utf8.encode(_substitute(body is String ? body : jsonEncode(body), key, page)));
+        request.add(utf8.encode(body is String ? body : jsonEncode(body)));
       }
       final response = await request.close();
       if (response.isRedirect) {
@@ -158,7 +229,12 @@ Future<String> _decode(Uint8List data, String charset) => Isolate.run(() {
 });
 
 Map<String, String> sourceCategories(Map source, bool rss) {
-  final String value = (source[rss ? 'sortUrl' : 'exploreUrl'] ?? '').trim();
+  String value = (source[rss ? 'sortUrl' : 'exploreUrl'] ?? '').trim();
+  if (value.toLowerCase().startsWith('@js:') || value.toLowerCase().startsWith('<js>')) {
+    final base = Uri.parse(source[rss ? 'sourceUrl' : 'bookSourceUrl']);
+    final items = _Rules(source, base).apply('', value, list: false);
+    value = items is String ? items : jsonEncode(items);
+  }
   if (value.isEmpty) return {};
   if (value.startsWith('[')) {
     return {
@@ -247,13 +323,34 @@ String _text(Element node) {
   return buffer.toString().trim();
 }
 
-String sourceField(dynamic row, String? expression) {
+String sourceField(dynamic row, String? expression) => _value(row, expression, _Rules(const {}, Uri()));
+
+String _value(dynamic row, String? expression, _Rules context) {
+  if (expression == null || expression.isEmpty) return '';
+  if (_script.hasMatch(expression)) {
+    final result = context.apply(row, expression, list: false);
+    if (result == null) return '';
+    return result is List ? result.join('\n') : result.toString();
+  }
+  if (expression.contains('{{')) {
+    return expression.replaceAllMapped(RegExp(r'\{\{(.*?)\}\}', dotAll: true), (m) {
+      final text = m[1]!.trim();
+      if (text.startsWith('@') || text.startsWith(r'$.')) return _plainField(row, text);
+      final raw = row is Element
+          ? row.outerHtml
+          : row is Document
+          ? row.outerHtml
+          : row;
+      return context.run(text, raw)?.toString() ?? '';
+    });
+  }
+  return _plainField(row, expression);
+}
+
+String _plainField(dynamic row, String? expression) {
   if (expression == null || expression.isEmpty) return '';
   final sections = expression.split('##');
   for (var path in sections.first.split('||')) {
-    if (path.contains('@js:') || path.contains('<js>') || path.contains('{{')) {
-      throw const FormatException('该规则需要脚本解析');
-    }
     final dom = row is Element || row is Document;
     var field = 'text';
     if (dom) {
@@ -297,21 +394,33 @@ dynamic _document(String body) {
   return value.startsWith('{') || value.startsWith('[') ? jsonDecode(value) : html.parse(body);
 }
 
-List<Map> sourceRows(String body, Uri base, Map rules, String list, Map<String, String> fields) {
+List<Map> sourceRows(
+  String body,
+  Uri base,
+  Map rules,
+  String list,
+  Map<String, String> fields, {
+  Map source = const {},
+  Map? book,
+}) {
+  final context = _Rules(source, base, book: book);
   final String expression = rules[list] ?? '';
   if (expression.isEmpty) throw FormatException('未设置 $list 规则');
   final path = expression.replaceFirst(RegExp(r'^[-+]'), '');
-  final rows = _select(_document(body), path);
+  final root = _document(body);
+  final List rows = _script.hasMatch(path)
+      ? context.apply(root, path, list: true, body: body)
+      : _select(root, path);
   return [
     for (final row in expression.startsWith('-') ? rows.reversed : rows)
       <String, dynamic>{
-        for (final entry in fields.entries) entry.key: _field(row, rules[entry.value], base, entry.key),
+        for (final entry in fields.entries) entry.key: _field(row, rules[entry.value], base, entry.key, context),
       },
   ];
 }
 
-String _field(dynamic row, String? rule, Uri base, String key) {
-  final value = sourceField(row, rule);
+String _field(dynamic row, String? rule, Uri base, String key, [_Rules? scope]) {
+  final value = _value(row, rule, scope ?? _Rules(const {}, base));
   if (value.isEmpty || !{'bookUrl', 'coverUrl', 'tocUrl', 'url', 'link', 'image'}.contains(key)) return value;
   return sourceUri(value, base).toString();
 }
@@ -323,7 +432,7 @@ Future<List<Map>> onlineResults(
   int page = 1,
   bool explore = false,
 }) async {
-  final (base, body) = await sourceDocument(path, source: source, key: key, page: page);
+  final (base, body) = await sourceDocument(path, source: source, key: key, page: page, template: true);
   final rules = _map(source[explore ? 'ruleExplore' : 'ruleSearch']);
   return Isolate.run(() {
     final rows = sourceRows(body, base, rules, 'bookList', const {
@@ -334,7 +443,7 @@ Future<List<Map>> onlineResults(
       'intro': 'intro',
       'latestChapterTitle': 'lastChapter',
       'kind': 'kind',
-    });
+    }, source: source);
     return [
       for (final row in rows)
         if (row['name'].isNotEmpty && row['bookUrl'].isNotEmpty)
@@ -350,8 +459,9 @@ Future<Map> onlineDetails(Map source, Map book) async {
     final root = _document(body);
     final row = _select(root, rules['init'] ?? '').firstOrNull ?? root;
     final result = {...book};
+    final scope = _Rules(source, base, book: book);
     for (final key in ['name', 'author', 'intro', 'coverUrl', 'tocUrl', 'kind']) {
-      final value = _field(row, rules[key], base, key);
+      final value = _field(row, rules[key], base, key, scope);
       if (value.isNotEmpty) result[key] = value;
     }
     result['tocUrl'] ??= base.toString();
@@ -368,14 +478,18 @@ Future<List<Map>> onlineDirectory(Map source, Map book) async {
     if (!seen.add(path) || seen.length > 100) throw const FormatException('目录翻页重复或过多');
     final (base, body) = await sourceDocument(path, source: source, page: seen.length);
     final (rows, next) = await Isolate.run(() {
-      final rows = sourceRows(body, base, rules, 'chapterList', const {
-        'title': 'chapterName',
-        'url': 'chapterUrl',
-        'volume': 'isVolume',
-        'vip': 'isVip',
-        'pay': 'isPay',
-      });
-      final next = rules['nextTocUrl'] == null ? '' : _field(_document(body), rules['nextTocUrl'], base, 'url');
+      final rows = sourceRows(
+        body,
+        base,
+        rules,
+        'chapterList',
+        const {'title': 'chapterName', 'url': 'chapterUrl', 'volume': 'isVolume', 'vip': 'isVip', 'pay': 'isPay'},
+        source: source,
+        book: book,
+      );
+      final next = rules['nextTocUrl'] == null
+          ? ''
+          : _field(_document(body), rules['nextTocUrl'], base, 'url', _Rules(source, base, book: book));
       return (rows, next);
     });
     for (final item in rows) {
@@ -409,7 +523,7 @@ Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio})
   if ((rules['content'] ?? '').isEmpty) return [sourceUri(url).toString()];
   final (base, body) = await sourceDocument(url, source: source);
   return Isolate.run(() {
-    final value = sourceField(_document(body), rules['content']);
+    final value = _value(_document(body), rules['content'], _Rules(source, base, chapter: chapter));
     final links = mediaLinks(value, base, audio);
     if (links.isEmpty) throw FormatException(audio ? '没有可播放的音频' : '没有可阅读的图片');
     return links;
@@ -426,11 +540,12 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
     final (base, body) = await sourceDocument(path, source: source, page: seen.length);
     final (content, next) = await Isolate.run(() {
       final root = _document(body);
-      final value = sourceField(root, rules['content']);
+      final context = _Rules(source, base, chapter: chapter, nextChapter: nextChapter);
+      final value = _value(root, rules['content'], context);
       final plain = value.contains(RegExp(r'<(?:p|br|div)\b', caseSensitive: false))
           ? _text(html.parse(value).body!)
           : value;
-      return (plain, _field(root, rules['nextContentUrl'], base, 'url'));
+      return (plain, _field(root, rules['nextContentUrl'], base, 'url', context));
     });
     if (content.isEmpty) throw const FormatException('未找到正文');
     text.add(content);
@@ -440,7 +555,7 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
 }
 
 Future<List<Map>> subscribe(Map source, String category, String path) async {
-  final (base, body) = await sourceDocument(path, source: source);
+  final (base, body) = await sourceDocument(path, source: source, template: true);
   return Isolate.run(() {
     final rows = (source['ruleArticles'] ?? '').isEmpty
         ? parseFeed(body)
@@ -450,7 +565,7 @@ Future<List<Map>> subscribe(Map source, String category, String path) async {
             'description': 'ruleDescription',
             'image': 'ruleImage',
             'link': 'ruleLink',
-          });
+          }, source: source);
     return [
       for (final row in rows)
         if ((row['link'] ?? '').isNotEmpty)

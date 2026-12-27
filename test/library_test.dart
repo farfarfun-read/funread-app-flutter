@@ -115,6 +115,26 @@ void main() {
     expect(publicAddress(InternetAddress('1.1.1.1')), isTrue);
   });
 
+  test('script URL expressions, inline libraries and field transformations share the source contract', () {
+    const source = {
+      'bookSourceUrl': 'https://example.org',
+      'jsLib': "function name(value) { return '《'+value+'》'; }",
+    };
+    expect(sourceUrlRule('/search?q={{key}}&p={{page+2}}', source, 'a&b', 3), '/search?q=a%26b&p=5');
+    final rows = sourceRows(
+      '{"items":[{"title":"书"}]}',
+      Uri.parse('https://example.org'),
+      {'list': '@js:JSON.parse(result).items', 'title': r'$.title@js:name(result)'},
+      'list',
+      {'name': 'title'},
+      source: source,
+    );
+    expect(rows.single['name'], '《书》');
+    expect(() => sourceScript('throw new Error("bad")', const {}), throwsFormatException);
+    expect(sourceScript('typeof process', const {}), 'undefined');
+    expect(sourceScript('java.base64Decode(java.base64Encode(result))', {'result': '雪😀'}), '雪😀');
+  });
+
   test('manga keeps nonadjacent repeats and audio stops at the last chapter', () {
     expect(mangaChapter(['a', 'a', 'b', 'a'], false, false, 99), [
       1,

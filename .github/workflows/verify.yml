@@ -164,6 +164,10 @@ jobs:
           for key in ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT; do
             echo "$key=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
           done
+          sysroot="$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          for target in aarch64_linux_android armv7_linux_androideabi x86_64_linux_android; do
+            echo "BINDGEN_EXTRA_CLANG_ARGS_$target=--sysroot=$sysroot -D__ANDROID_API__=24" >> "$GITHUB_ENV"
+          done
       - *rust-dependencies
       - uses: ./.github/actions/browser-fonts
         if: steps.offline.outputs.cache-hit != 'true'

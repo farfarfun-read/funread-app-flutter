@@ -41,6 +41,7 @@ pub(crate) mod records;
 pub(crate) mod reflow;
 pub(crate) mod rule_json;
 pub(crate) mod rules;
+mod script;
 pub(crate) mod search;
 mod segment;
 pub(crate) mod selection;
@@ -77,6 +78,8 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        29 => return Some(script::execute(bytes)),
+        30 => return script::parts(bytes),
         27 => return aloud::utterances(bytes),
         28 => {
             let [mode, index, count, draw]: [i32; 4] = serde_json::from_slice(bytes).ok()?;

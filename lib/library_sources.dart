@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -241,7 +242,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         await _openWeb(context, db, item['name'], item['key']);
         return;
       }
-      final choices = sourceCategories(source, rss);
+      final isFeed = rss;
+      final choices = await Isolate.run(() => sourceCategories(source, isFeed));
+      if (!mounted) return;
       var category = '';
       if (choices.isNotEmpty) {
         final selected = await showModalBottomSheet<String>(

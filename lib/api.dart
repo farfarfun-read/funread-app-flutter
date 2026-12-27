@@ -116,6 +116,16 @@ T _process<T>(int operation, String json) {
 @Native<Int32 Function(Float, Float, Float, Float, Float, Bool)>(symbol: 'funread_manga_tap', isLeaf: true)
 external int mangaTap(double x, double y, double width, double height, double density, bool disabled);
 
+dynamic sourceScript(String code, Map variables, {String library = '', bool url=false, int page=1}) {
+  final result = _process<List>(29,jsonEncode({
+    'script':code,'variables':variables,'library':library,'url':url,'page':page,
+  }));
+  if(result.isEmpty) throw const FormatException('书源脚本执行失败或超出限制');
+  return result.single;
+}
+
+List<int> scriptParts(String text) => _process<List>(30,jsonEncode(text)).cast<int>();
+
 List<int> audioSequence(int mode, int index, int count, int draw) =>
     _process<List>(28,jsonEncode([mode,index,count,draw])).cast<int>();
 
