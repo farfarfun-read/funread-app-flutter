@@ -17,6 +17,7 @@ import 'source_login.dart';
 import 'source_session.dart';
 import 'source_fields.dart';
 import 'library_web.dart' show webSource;
+import 'search_scope.dart';
 import 'source_debug.dart';
 import 'source_reader.dart';
 
@@ -712,6 +713,41 @@ class _OnlineSearchState extends State<OnlineSearch> {
   final _seen = <String>{};
   bool _loading = false;
   int _request = 0, _page = 0;
+  SearchScope _scope = const SearchScope();
+  late final _query = TextEditingController(text: widget.term);
+
+  @override
+  void dispose() {
+    _request++;
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _chooseScope() async {
+    try {
+      final sources = await widget.library.allSources(false);
+      if (!mounted) return;
+      final scope = await showModalBottomSheet<SearchScope>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (route) => FractionallySizedBox(
+          heightFactor: .8,
+          child: SearchScopePanel(
+            scope: _scope,
+            sources: sources.where(const SearchScope().accepts).toList(),
+            finish: (value) => Navigator.pop(route, value),
+          ),
+        ),
+      );
+      if (!mounted || scope == null) return;
+      setState(() => _scope = scope);
+      await _search(_query.text);
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
   late String _term = widget.term;
 
   @override
@@ -738,9 +774,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
       if (widget.source == null && _term.isEmpty) return;
       if (!more && _term.isNotEmpty) await widget.library.saveQuery(_term);
       final sources = widget.source == null
-          ? (await widget.library.allSources(
-              false,
-            )).where((s) => s['enabled'] == 1 && (s['searchUrl'] ?? '').isNotEmpty).toList()
+          ? (await widget.library.allSources(false)).where(_scope.accepts).toList()
           : [widget.source!];
       if (sources.isEmpty) throw const FormatException('请先导入并启用带搜索规则的书源');
       var cursor = 0;
@@ -846,13 +880,23 @@ class _OnlineSearchState extends State<OnlineSearch> {
     appBar: AppBar(
       title: widget.source == null
           ? TextFormField(
-              initialValue: _term,
+              controller: _query,
               autofocus: _term.isEmpty,
               decoration: const InputDecoration(hintText: '搜索网络书籍'),
               textInputAction: TextInputAction.search,
               onFieldSubmitted: _search,
             )
           : Text(widget.title?.isNotEmpty == true ? widget.title! : widget.source!['bookSourceName']),
+      actions: [
+        if (widget.source == null)
+          IconButton(
+            tooltip: '搜索范围',
+            onPressed: _chooseScope,
+            icon: Icon(
+              _scope.url != null || _scope.groups.isNotEmpty ? Icons.filter_alt : Icons.filter_alt_outlined,
+            ),
+          ),
+      ],
     ),
     body: Column(
       children: [
@@ -1016,10 +1060,11 @@ class _FeedArchiveState extends State<_FeedArchive> {
       if (!mounted) return;
       final String link = row['record'] ?? row['link'];
       await openWeb(context, widget.db, row['title'] ?? link, link);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _rows = _load();
         });
+      }
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -1039,10 +1084,11 @@ class _FeedArchiveState extends State<_FeedArchive> {
     if (confirmed != true) return;
     try {
       await widget.db.clearRssHistory();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _rows = _load();
         });
+      }
     } catch (error) {
       if (mounted) _message(context, error);
     }

@@ -12,7 +12,7 @@ import 'photo.dart';
 import 'source_reader.dart';
 
 Map webSource(Map row) {
-  final result = {...row};
+  final result = {...row}..removeWhere((key, _) => key.toString().startsWith('#'));
   for (final key in [
     'enabled',
     'enabledExplore',
@@ -23,6 +23,7 @@ Map webSource(Map row) {
   ]) {
     if (row[key] is int) result[key] = row[key] == 1;
   }
+  if (row['bookSourceUrl'] == null) return result;
   for (final key in ['ruleBookInfo', 'ruleContent', 'ruleExplore', 'ruleSearch', 'ruleToc', 'ruleReview']) {
     final value = row[key];
     if (value is String && value.trimLeft().startsWith('{')) result[key] = jsonDecode(value);

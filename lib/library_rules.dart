@@ -200,10 +200,11 @@ class _LibraryRulesState extends State<LibraryRules> {
         ),
       ),
     );
-    if (mounted)
+    if (mounted) {
       setState(() {
         _rows = _load();
       });
+    }
   }
 
   Future<void> _act(String method, [Map? row, int? index]) async {
@@ -259,10 +260,11 @@ class _LibraryRulesState extends State<LibraryRules> {
             await db.changeRule(tab == 1, row!, enabled);
           }
       }
-      if (mounted && tab == _tab)
+      if (mounted && tab == _tab) {
         setState(() {
           _rows = _load();
         });
+      }
     } catch (error) {
       _message(error);
     }

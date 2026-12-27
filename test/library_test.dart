@@ -332,6 +332,22 @@ void main() {
     });
   }
 
+  test('RSS expressions and private source state stay separate from exported book rules', () {
+    const expression = '{{source.getVariable()}}';
+    expect(
+      webSource({
+        'sourceUrl': 'https://example.org',
+        'ruleContent': expression,
+        '#variable': 'private',
+        '#session': true,
+      }),
+      {'sourceUrl': 'https://example.org', 'ruleContent': expression},
+    );
+    expect(webSource({'bookSourceUrl': 'https://example.org', 'ruleContent': '{"content":"p"}'})['ruleContent'], {
+      'content': 'p',
+    });
+  });
+
   test('feed changes invalidate pending refreshes, not saved articles', () async {
     final db = await open(await root());
     const origin = 'https://example.org/rss';

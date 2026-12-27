@@ -57,10 +57,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Future<void> _act(Future<void> Function() change) async {
     try {
       await change();
-      if (mounted)
+      if (mounted) {
         setState(() {
           groups = _load();
         });
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
