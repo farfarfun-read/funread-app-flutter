@@ -9,6 +9,7 @@ use std::thread::{self, ThreadId};
 mod articles;
 mod bookshelf;
 pub(crate) use bookshelf::ShelfQuery;
+mod reader;
 mod replacements;
 mod rules;
 mod shelf;
@@ -185,28 +186,32 @@ impl Store {
         }
         let mut out = vec![b'['];
         serde_json::to_writer(&mut out, &stmt.column_names().collect::<Vec<_>>())?;
-        let width = stmt.column_count();
         let mut rows = stmt.query(args)?;
         while let Some(row) = rows.next()? {
-            out.extend_from_slice(b",[");
-            for index in 0..width {
-                if index != 0 {
-                    out.push(b',');
-                }
-                match row.get_ref(index)? {
-                    ValueRef::Text(s) => serde_json::to_writer(&mut out, std::str::from_utf8(s)?)?,
-                    ValueRef::Integer(n) => serde_json::to_writer(&mut out, &n)?,
-                    ValueRef::Null => out.extend_from_slice(b"null"),
-                    _ => return Err("Invalid column type".into()),
-                }
-            }
-            out.push(b']');
+            Self::append_row(&mut out, row)?;
             if first {
                 break;
             }
         }
         out.push(b']');
         Ok(out)
+    }
+
+    fn append_row(out: &mut Vec<u8>, row: &rusqlite::Row<'_>) -> Result<()> {
+        out.extend_from_slice(b",[");
+        for index in 0..row.as_ref().column_count() {
+            if index != 0 {
+                out.push(b',');
+            }
+            match row.get_ref(index)? {
+                ValueRef::Text(s) => serde_json::to_writer(&mut *out, std::str::from_utf8(s)?)?,
+                ValueRef::Integer(n) => serde_json::to_writer(&mut *out, &n)?,
+                ValueRef::Null => out.extend_from_slice(b"null"),
+                _ => return Err("Invalid column type".into()),
+            }
+        }
+        out.push(b']');
+        Ok(())
     }
 
     fn write(&self, sql: &str, input: &[u8]) -> Result<Vec<u8>> {
@@ -339,6 +344,8 @@ impl Store {
                         .map_err(|e| format!("{name}: {e}"))?;
                 }
             }
+            "pendingProgress" => return self.pending_progress(args),
+            "reader" => return self.reader(key, args),
             "sources" => return self.filtered_sources(key, args),
             "groups" => return Ok(serde_json::to_vec(&self.source_groups(key)?)?),
             "shelf" | "rules" => {

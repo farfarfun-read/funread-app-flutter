@@ -28,15 +28,11 @@ internal class ChapterCache(private val book: Book, private val chapter: BookCha
     private fun file(suffix: String = "nb") =
         File(File(BookHelp.cachePath, book.getFolderName()), chapter.getFileName(suffix))
 
-    private fun current(): Boolean {
-        if (chapter.bookUrl != book.bookUrl) return false
-        // Online previews may precede the first directory write. A removed local book cannot.
-        val stored = readerChapter(book.bookUrl, chapter.index)
-            ?: return (!book.isLocal || appDb.bookDao.has(book.bookUrl)) &&
-                readerChapterCount(book.bookUrl) == 0
-        return stored.url == chapter.url && stored.title == chapter.title &&
-            (!book.isLocalTxt || (stored.start == chapter.start && stored.end == chapter.end))
-    }
+    // Online previews may precede the first directory write. A removed local book cannot.
+    private fun current() = chapter.bookUrl == book.bookUrl && appDb.boolean(
+        "BookChapter.cacheCurrent", book.bookUrl, chapter.index, chapter.url, chapter.title,
+        book.isLocalTxt, chapter.start, chapter.end, book.isLocal
+    )
 
     fun hasContent(): Boolean {
         if (book.isLocalTxt || chapter.isVolumePlaceholder()) return true

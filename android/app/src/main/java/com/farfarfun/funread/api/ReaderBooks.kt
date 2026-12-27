@@ -1,14 +1,12 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.BookSourceType
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.book.isLocal
-import com.farfarfun.funread.help.book.isNotShelf
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.webBook.WebBook
@@ -18,9 +16,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import java.time.LocalDate
-
-internal fun readerBook(url: String?): Book? =
-    if (url.isNullOrEmpty()) appDb.bookDao.lastReadBook else editedBook(url)
 
 internal suspend fun reloadReaderDirectory(
     previous: Book, request: Book, source: BookSource?, onlyIfEmpty: Boolean, forCache: Boolean = false
@@ -62,24 +57,16 @@ internal suspend fun findReaderSource(previous: Book, type: Int): Pair<Book, Lis
 }.firstOrNull()
 
 internal fun discardTemporaryBook(book: Book) {
-    appDb.runInTransaction {
-        val current = editedBook(book.bookUrl) ?: return@runInTransaction
-        if (current.isNotShelf && current.sameSourceBook(book) &&
-            (current.type and BookType.allBookTypeLocal) == (book.type and BookType.allBookTypeLocal)) {
-            appDb.bookDao.delete(current)
-            if (ReadBook.book === book) ReadBook.book = null
-        }
-    }
+    val removed = appDb.execute(
+        "Book.discardTemporary", book.bookUrl, book.origin, book.name, book.author, book.type, book.isLocal
+    )
+    if (removed == 1 && ReadBook.book === book) ReadBook.book = null
 }
 
 internal fun saveReadingSimulation(book: Book, start: Int, daily: Int, date: LocalDate, enabled: Boolean) {
-    appDb.runInTransaction {
-        val current = checkNotNull(editedBook(book.bookUrl)) { "书籍已删除" }
-        check(current.sameSourceBook(book)) { "书籍已变更" }
-        current.setStartDate(date)
-        current.setDailyChapters(daily)
-        current.setStartChapter(start)
-        current.setReadSimulating(enabled)
-        appDb.bookDao.update(current)
-    }
+    val saved = appDb.execute(
+        "Book.setSimulation", book.bookUrl, book.origin, book.name, book.author, book.isLocal,
+        start, daily, date.year, date.monthValue, date.dayOfMonth, enabled.toString()
+    )
+    check(saved == 1) { if (appDb.bookDao.has(book.bookUrl)) "书籍已变更" else "书籍已删除" }
 }

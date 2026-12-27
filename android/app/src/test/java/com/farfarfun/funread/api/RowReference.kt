@@ -7,6 +7,10 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun progressDownloads(
+        names: Array<CharArray>, modified: LongArray, books: Array<CharArray>,
+        authors: Array<CharArray>, synced: LongArray
+    ): IntArray?
     external fun lanOrigin(origin: String?, host: String?): Boolean
     external fun webHostAllowed(origin: ByteArray, request: ByteArray, numericOnly: Boolean): Boolean
     external fun assetPath(path: CharArray): CharArray?

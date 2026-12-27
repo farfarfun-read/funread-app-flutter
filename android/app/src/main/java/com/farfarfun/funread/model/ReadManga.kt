@@ -3,7 +3,7 @@ package com.farfarfun.funread.model
 import com.farfarfun.funread.api.ReadRecordApi
 import com.farfarfun.funread.api.ReaderRefresh
 import com.farfarfun.funread.api.MangaLoad
-import com.farfarfun.funread.api.MangaBook
+import com.farfarfun.funread.data.ReaderData
 import com.farfarfun.funread.api.MangaDownloads
 import com.farfarfun.funread.api.saveReaderPosition
 import com.farfarfun.funread.api.mangaPosition
@@ -56,13 +56,13 @@ object ReadManga : CoroutineScope by MainScope() {
     val mangaContents get() = buildMangaContent()
     val hasNextChapter get() = durChapterIndex < simulatedChapterSize - 1
 
-    internal fun open(data: MangaBook, shelved: Boolean) {
+    internal fun open(data: ReaderData, shelved: Boolean) {
         book = data.book
         inBookshelf = shelved
         chapterSize = data.count
-        simulatedChapterSize = data.book.simulatedTotalChapterNum(chapterSize)
-        durChapterIndex = data.book.durChapterIndex.coerceIn(0, (chapterSize - 1).coerceAtLeast(0))
-        durChapterPos = data.book.durChapterPos.coerceAtLeast(0)
+        simulatedChapterSize = data.visible
+        durChapterIndex = data.index
+        durChapterPos = data.position
         bookSource = data.source
         rateLimiter = ConcurrentRateLimiter(data.source)
         readStartTime = System.currentTimeMillis()

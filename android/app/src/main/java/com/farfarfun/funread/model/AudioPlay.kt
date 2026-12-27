@@ -10,7 +10,7 @@ import com.farfarfun.funread.api.audioMillis
 import com.farfarfun.funread.api.readerChapter
 import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.api.sameContentSource
-import com.farfarfun.funread.api.AudioBook
+import com.farfarfun.funread.data.ReaderData
 import com.farfarfun.funread.api.saveReaderPosition
 import com.farfarfun.funread.api.saveAudioDuration
 import android.annotation.SuppressLint
@@ -24,7 +24,6 @@ import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.api.AudioTrack
 import com.farfarfun.funread.api.audioSeek
@@ -102,7 +101,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         postEvent(EventBus.PLAY_MODE_CHANGED, playMode)
     }
 
-    internal fun open(data: AudioBook, shelved: Boolean, keepPosition: Boolean) {
+    internal fun open(data: ReaderData, shelved: Boolean, keepPosition: Boolean) {
         val current = book
         val same = current != null && current.sameSourceBook(data.book) &&
             bookSource.sameContentSource(data.source) && durChapterIndex == data.index &&
@@ -114,7 +113,7 @@ object AudioPlay : CoroutineScope by MainScope() {
             revision++
             status = Status.STOP
             durChapterIndex = data.index
-            durChapterPos = data.book.durChapterPos.coerceAtLeast(0)
+            durChapterPos = data.position
             durPlayUrl = ""
             durAudioSize = 0
             postEvent(EventBus.AUDIO_STATE, status)
@@ -126,7 +125,7 @@ object AudioPlay : CoroutineScope by MainScope() {
             durChapter = data.chapter
         }
         chapterSize = data.count
-        simulatedChapterSize = data.book.simulatedTotalChapterNum(chapterSize)
+        simulatedChapterSize = data.visible
         if (!active || durAudioSize == 0) durAudioSize = audioMillis(data.chapter?.end ?: 0L)
         if (!active) durChapterPos = audioSeek(durChapterPos.toLong(), durAudioSize)
         publishChapter()

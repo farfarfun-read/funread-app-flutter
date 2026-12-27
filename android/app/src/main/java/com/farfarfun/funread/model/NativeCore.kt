@@ -358,10 +358,6 @@ internal object NativeCore {
     external fun progressFileName(name: CharArray, author: CharArray): CharArray?
     // -1 means no matching backup, -2 indicates invalid input.
     external fun latestBackup(names: Array<CharArray>, modified: LongArray): Int
-    external fun progressDownloads(
-        names: Array<CharArray>, modified: LongArray, books: Array<CharArray>,
-        authors: Array<CharArray>, synced: LongArray
-    ): IntArray?
     external fun uniqueUrls(urls: Array<String>, fromEnd: Boolean, reverse: Boolean): IntArray?
     external fun cacheGaps(start: Int, end: Int, running: IntArray): IntArray?
     external fun chapterOptions(simulation: Boolean, start: Int, value: Int, total: Int): IntArray?

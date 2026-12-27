@@ -103,6 +103,8 @@ internal fun checkPlaybackControls() {
         runBlocking {
             val opened = openAudioBook(book.bookUrl, null)
             assertEquals(1, opened.count)
+            assertEquals(origin, opened.source?.bookSourceUrl)
+            assertEquals(0, openAudioBook(book.bookUrl, Int.MAX_VALUE).index)
             assertEquals(chapter.url, opened.chapter?.url)
             fun cached() = BookHelp.getContent(book, chapter)
             assertEquals(url, resolveAudioUrl(book, source, chapter) { url })
@@ -130,6 +132,7 @@ internal fun checkPlaybackControls() {
                 ruleContent = ContentRule(payAction = "fixture"))
             sources.insert(textSource)
             val session = checkNotNull(readerSession(text.bookUrl))
+            assertEquals(origin, session.source?.bookSourceUrl)
             assertEquals(11, session.position)
             assertTrue(session.matches(next))
             assertFalse(session.matches(chapter))

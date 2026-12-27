@@ -82,9 +82,7 @@ interface BookDao {
 
     val all: List<Book> get() = database.rows("Book.all", read = Row::readBook)
 
-    fun getByTypeOnLine(type: Int): List<Book> = database.rows("Book.getByTypeOnLine", type, read = Row::readBook)
-
-    val lastReadBook: Book? get() = database.first("Book.lastReadBook", read = Row::readBook)
+    fun hasLastRead() = database.boolean("Book.hasLastRead")
 
     val allBookUrls: List<String> get() = database.rows("Book.allBookUrls", read = Row::text)
 
@@ -113,17 +111,12 @@ interface BookDao {
 
     fun saveReaderProgress(
         url: String, source: String, time: Long, chapter: Int, pos: Int, title: String?, chapterUrl: String?, bookType: Int
-    ): Int = database.execute("Book.saveReaderProgress", time, chapter, pos, title, url, source, bookType, time, pos, chapter, chapterUrl, url, chapter, chapterUrl)
-
-    fun setExternalProgress(
-        url: String, source: String, name: String, author: String, chapter: Int, pos: Int,
-        title: String?, time: Long, synced: Long?
-    ): Int = database.execute("Book.setExternalProgress", chapter, pos, title, time, synced, url, source, name, author, chapter, pos)
+    ): Int = database.execute("Book.saveReaderProgress", time, chapter, pos, title, url, source, bookType, chapterUrl)
 
     fun markProgressSynced(
         url: String, source: String, name: String, author: String, chapter: Int, pos: Int,
         title: String?, time: Long, synced: Long
-    ): Int = database.execute("Book.markProgressSynced", synced, url, source, name, author, title, chapter, pos, time, synced)
+    ): Int = database.execute("Book.markProgressSynced", synced, url, source, name, author, title, chapter, pos, time)
 
     fun upProgress(bookUrl: String, pos: Int) { database.execute("Book.upProgress", pos, bookUrl) }
 

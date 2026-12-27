@@ -5,6 +5,9 @@ import android.content.Context
 import android.icu.text.Collator
 import com.farfarfun.funread.data.dao.*
 import android.icu.util.ULocale
+import com.farfarfun.funread.data.entities.Book
+import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.model.NativeCore
 import com.google.gson.GsonBuilder
@@ -17,12 +20,18 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.json.JSONArray
+import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.Callable
 
 val appDb by lazy { AppDatabase(appCtx, AppDatabase.DATABASE_NAME, true) }
 
 private val json = GsonBuilder().disableHtmlEscaping().create()
+
+internal class ReaderData(
+    val book: Book, val source: BookSource?, val count: Int, val index: Int,
+    val visible: Int, val position: Int, val chapter: BookChapter?
+)
 
 class AppDatabase(context: Context, name: String, private val defaults: Boolean) : AutoCloseable {
     companion object {
@@ -127,9 +136,22 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
         return List(result.length() - 1) { row.decode(result.getJSONArray(it + 1), read) }
     }
 
-    internal fun <T> first(key: String, vararg args: Any?, read: Row.() -> T): T? {
-        val result = call("first", key, args)
-        return result.optJSONArray(1)?.let { Row(result.getJSONArray(0)).decode(it, read) }
+    private fun <T> JSONArray.firstRow(read: Row.() -> T): T? =
+        optJSONArray(1)?.let { Row(getJSONArray(0)).decode(it, read) }
+
+    internal fun <T> first(key: String, vararg args: Any?, read: Row.() -> T): T? =
+        call("first", key, args).firstRow(read)
+
+    internal fun pendingProgress(files: List<Array<out Any>>) =
+        decodeRows(call("pendingProgress", args = files), Row::readBook)
+
+    internal fun reader(mode: String, url: String?, active: Int? = null): ReaderData? {
+        val today = LocalDate.now()
+        val data = call("reader", mode, arrayOf(url.orEmpty(), active, intArrayOf(today.year, today.monthValue, today.dayOfMonth)))
+        if (data.length() == 0) return null
+        return ReaderData(checkNotNull(data.getJSONArray(4).firstRow(Row::readBook)),
+            data.optJSONArray(5)?.firstRow(Row::readBookSource), data.getInt(0), data.getInt(1),
+            data.getInt(2), data.getInt(3), data.optJSONArray(6)?.firstRow(Row::readBookChapter))
     }
 
     private fun scalar(key: String, args: Array<out Any?>) =

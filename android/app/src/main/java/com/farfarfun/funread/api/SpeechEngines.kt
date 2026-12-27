@@ -4,6 +4,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.HttpTTS
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.model.ReadAloud
@@ -109,16 +110,11 @@ internal class SpeechChoice(private val activeBook: () -> Book? = { ReadBook.boo
                 check(expected != null && SpeechEngines.http(selected) == expected) { "朗读引擎已变更，请重新选择" }
             }
             if (before != null) {
-                val stored = editedBook(before.bookUrl)
-                if (stored != null) {
-                    check(stored.sameSourceBook(before) && stored.readConfig?.ttsEngine == before.readConfig?.ttsEngine) {
-                        "本书朗读引擎已变更，请重新选择"
-                    }
-                    if (stored.readConfig?.ttsEngine != next) {
-                        stored.setTtsEngine(next)
-                        appDb.bookDao.update(stored)
-                    }
-                }
+                val old = before.readConfig?.ttsEngine
+                val args = arrayOf(before.bookUrl, before.origin, before.name, before.author, before.isLocal, old)
+                val current = if (old == next) appDb.boolean("Book.checkSpeech", *args)
+                    else appDb.execute("Book.setSpeech", *args, next) == 1
+                check(current || !appDb.bookDao.has(before.bookUrl)) { "本书朗读引擎已变更，请重新选择" }
             }
         }
         if (!bookOnly) AppConfig.ttsEngine = selected

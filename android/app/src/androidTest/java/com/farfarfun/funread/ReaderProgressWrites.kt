@@ -6,7 +6,7 @@ import com.farfarfun.funread.api.markSynced
 import com.farfarfun.funread.api.saveWebProgress
 import com.farfarfun.funread.api.discardTemporaryBook
 import com.farfarfun.funread.api.saveReadingSimulation
-import com.farfarfun.funread.api.readerBook
+import com.farfarfun.funread.api.readerSession
 import com.farfarfun.funread.api.markProgressSynced
 import com.farfarfun.funread.api.readerRefreshDue
 import com.farfarfun.funread.api.saveAudioDuration
@@ -19,6 +19,7 @@ import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.data.entities.ReadRecord
 import com.farfarfun.funread.help.config.AppConfig
+import com.farfarfun.funread.help.getProgressFileName
 import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.model.ReadManga
@@ -67,10 +68,17 @@ internal fun checkReaderProgressWrites() {
         flush()
         check(current().durChapterPos == 83897 && rows.getChapter(key, 0)?.end == 9L)
         val before = current()
+        val file = getProgressFileName(before.name, before.author)
+        check(appDb.pendingProgress(listOf(arrayOf(file, before.syncTime))).isEmpty())
+        check(appDb.pendingProgress(listOf(arrayOf(file, Long.MAX_VALUE))).single().bookUrl == key)
         val remote = BookProgress(before).copy(durChapterPos = 90000, durChapterTitle = "远端", durChapterTime = 2L)
         check(saveWebProgress(remote.copy(durChapterIndex = -1)) == null)
         check(saveWebProgress(remote.copy(durChapterPos = -1)) == null)
         books.setGroups(key, 512L)
+        before.applyDownloadedProgress(remote.copy(author = "other"))
+        before.copy(syncTime = -1L).applyDownloadedProgress(remote)
+        before.copy(durChapterTitle = "stale").applyDownloadedProgress(remote)
+        check(BookProgress(current()) == BookProgress(before))
         before.applyDownloadedProgress(remote)
         check(BookProgress(current()) == remote && current().group == 512L)
         val web = remote.copy(durChapterPos = 0, durChapterTime = 1L, durChapterTitle = null)
@@ -81,9 +89,11 @@ internal fun checkReaderProgressWrites() {
         check(!web.markSynced(key, "old-source", Long.MAX_VALUE))
         check(current().syncTime != Long.MAX_VALUE)
         checkSyncRequests(current())
-        check(readerBook("$key/missing") == null)
+        check(readerSession("$key/missing") == null)
         val day = java.time.LocalDate.of(2026, 12, 26)
         saveReadingSimulation(book, 0, 3, day, true)
+        check(runCatching { saveReadingSimulation(book.copy(origin = "changed"), 4, 5, day, false) }.isFailure)
+        check(current().getReadSimulating() && current().getDailyChapters() == 3)
         check(current().getStartDate() == day && current().getReverseToc())
         check(BookProgress(current()) == web && current().group == 512L)
         val preview = current().copy(type = BookType.audio or BookType.notShelf)

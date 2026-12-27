@@ -330,15 +330,9 @@ pub(crate) fn latest_backup(files: &[DavRow]) -> i32 {
         .map_or(-1, |(i, _)| i as i32)
 }
 
-pub(crate) fn downloads(files: Vec<DavRow>, books: &[DavRow]) -> Vec<i32> {
+pub(crate) fn downloads(files: Vec<DavRow>) -> impl Fn(&[u16], i64) -> bool {
     let files: HashMap<_, _> = files.into_iter().collect();
-    let mut pending = Vec::new();
-    for (i, (key, time)) in books.iter().enumerate() {
-        if files.get(key).is_some_and(|t| t > time) {
-            pending.push(i as i32);
-        }
-    }
-    pending
+    move |key, time| files.get(key).is_some_and(|t| *t > time)
 }
 
 #[cfg(test)]
@@ -461,7 +455,9 @@ mod tests {
         let row = |s: &str, time| (s.encode_utf16().collect::<Vec<_>>(), time);
         let files = vec![row("backup1", 2), row("backup2", 2), row("x.json", 3)];
         assert_eq!(latest_backup(&files), 1);
-        assert_eq!(downloads(files, &[row("x.json", 3), row("x.json", 2)]), [1]);
+        let newer = downloads(files);
+        assert!(!newer(&row("x.json", 3).0, 3));
+        assert!(newer(&row("x.json", 2).0, 2));
         assert_eq!(latest_backup(&[]), -1);
     }
 

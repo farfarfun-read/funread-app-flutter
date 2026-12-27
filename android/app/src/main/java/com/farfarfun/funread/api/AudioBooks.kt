@@ -1,6 +1,7 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.data.ReaderData
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -12,20 +13,19 @@ import com.farfarfun.funread.model.webBook.WebBook
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal class AudioBook(
-    val book: Book, val source: BookSource?, val count: Int, val index: Int, val chapter: BookChapter?
-)
-
-internal fun audioBook(book: Book, source: BookSource?, activeIndex: Int? = null): AudioBook {
-    val count = readerChapterCount(book.bookUrl)
-    val index = (activeIndex ?: book.durChapterIndex).coerceIn(0, (count - 1).coerceAtLeast(0))
-    return AudioBook(book, source, count, index, readerChapter(book.bookUrl, index))
+internal fun audioBook(book: Book, source: BookSource): ReaderData {
+    val current = appDb.reader("audio", book.bookUrl)
+    check(current != null && current.book.isAudio && current.book.sameSourceBook(book) &&
+        current.source.sameContentSource(source)) {
+        "音频书籍或书源已变更"
+    }
+    return current
 }
 
-internal suspend fun openAudioBook(url: String, activeIndex: Int?): AudioBook {
-    val book = checkNotNull(editedBook(url)?.takeIf { it.isAudio }) { "未找到有声书" }
-    val source = editedBookSource(book.origin)
-    val data = audioBook(book, source, activeIndex)
+internal suspend fun openAudioBook(url: String, activeIndex: Int?): ReaderData {
+    val data = checkNotNull(appDb.reader("audio", url, activeIndex)?.takeIf { it.book.isAudio }) { "未找到有声书" }
+    val book = data.book
+    val source = data.source
     if (data.count > 0 || source == null) return data
 
     val draft = book.copy(readConfig = book.readConfig?.copy())

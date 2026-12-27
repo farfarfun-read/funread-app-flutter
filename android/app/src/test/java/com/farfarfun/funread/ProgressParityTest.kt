@@ -1043,14 +1043,14 @@ class ProgressParityTest {
                 val time = map[filename(books[i])]
                 time != null && time > synced[i]
             }
-            val indices = NativeCore.progressDownloads(chars, modified,
+            val indices = RowReference.progressDownloads(chars, modified,
                 Array(books.size) { books[it].substringBefore('_').toCharArray() },
                 Array(books.size) { books[it].substringAfter('_').toCharArray() }, synced)
             assertEquals(pending, indices?.toList())
         }
         assertEquals(-2, NativeCore.latestBackup(emptyArray(), longArrayOf(0)))
-        assertEquals(null, NativeCore.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), emptyArray(), longArrayOf(1)))
-        assertEquals(null, NativeCore.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), arrayOf(charArrayOf()), longArrayOf()))
+        assertEquals(null, RowReference.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), emptyArray(), longArrayOf(1)))
+        assertEquals(null, RowReference.progressDownloads(emptyArray(), longArrayOf(), emptyArray(), arrayOf(charArrayOf()), longArrayOf()))
     }
 
     @Test

@@ -1,7 +1,7 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.ReaderData
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -30,22 +30,24 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-internal class MangaBook(val book: Book, val source: BookSource?, val count: Int)
+internal fun storedManga(book: Book, source: BookSource?): ReaderData {
+    val current = appDb.reader("manga", book.bookUrl)
+    check(current != null && current.book.isImage && current.book.sameSourceBook(book) &&
+        (book.isLocal || current.source.sameContentSource(source))) { "漫画书籍或书源已变更" }
+    return current
+}
 
-internal suspend fun openManga(url: String?): MangaBook {
-    val stored = if (url.isNullOrEmpty()) {
-        appDb.bookDao.getByTypeOnLine(BookType.image).maxByOrNull { it.durChapterTime }
-    } else editedBook(url)
-    val book = checkNotNull(stored?.takeIf { it.isImage }) { "未找到漫画书籍" }
+internal suspend fun openManga(url: String?): ReaderData {
+    val stored = checkNotNull(appDb.reader("manga", url)?.takeIf { it.book.isImage }) { "未找到漫画书籍" }
+    val book = stored.book
+    val source = stored.source
     if (book.isLocal) LocalBook.getBookInputStream(book).close()
-    val source = editedBookSource(book.origin)
-    val count = readerChapterCount(book.bookUrl)
-    if (readerDirectory(book.isLocal, book.isLocalModified(), count, source != null) != ReaderDirectory.RELOAD) {
-        return MangaBook(book, source, count)
+    if (readerDirectory(book.isLocal, book.isLocalModified(), stored.count, source != null) != ReaderDirectory.RELOAD) {
+        return stored
     }
     if (book.isLocal) {
         val updated = reloadLocalDirectory(book, book)
-        return MangaBook(updated, null, updated.totalChapterNum)
+        return storedManga(updated, null)
     }
     checkNotNull(source) { "书源已删除" }
     val draft = book.copy(readConfig = book.readConfig?.copy())
@@ -55,7 +57,7 @@ internal suspend fun openManga(url: String?): MangaBook {
     check(draft.isImage && rows.isNotEmpty()) { "无效的漫画目录" }
     check(editedBookSource(book.origin).sameContentSource(source)) { "漫画书源已变更" }
     replaceDetailChapters(book, draft, rows, onlyIfEmpty = true)
-    return MangaBook(draft, source, rows.size)
+    return storedManga(draft, source)
 }
 
 internal fun refreshMangaChapter(book: Book, index: Int, key: String?) {

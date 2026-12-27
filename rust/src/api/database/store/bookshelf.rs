@@ -2,7 +2,7 @@ use super::{Result, Store};
 use crate::api::{books, chapters, shelf};
 use serde::{Deserialize, Serialize};
 
-type Day = (i32, i32, i32);
+pub(super) type Day = (i32, i32, i32);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,9 +49,9 @@ struct StartDate {
     day: i32,
 }
 
-fn unread(total: i32, current: i32, config: Option<&str>, today: Day) -> i32 {
+pub(super) fn visible(total: i32, actual: i32, config: Option<&str>, today: Day) -> i32 {
     let simulation = config.and_then(|json| serde_json::from_str::<Simulation>(json).ok());
-    let count = if let Some(s) = simulation.filter(|s| s.read_simulating) {
+    if let Some(s) = simulation.filter(|s| s.read_simulating) {
         let first = s
             .start_date
             .filter(|d| (1..=12).contains(&d.month) && (1..=31).contains(&d.day))
@@ -65,9 +65,8 @@ fn unread(total: i32, current: i32, config: Option<&str>, today: Day) -> i32 {
             today,
         )
     } else {
-        total
-    };
-    chapters::unread_chapters(count, current)
+        actual
+    }
 }
 
 fn time_ago(now: i64, latest: i64) -> String {
@@ -117,11 +116,10 @@ impl Store {
             let cover: Option<String> = row.get("customCoverUrl")?;
             let count = if request.show_unread {
                 let config = row.get_ref("readConfig")?.as_str_or_null()?;
-                unread(
-                    row.get("totalChapterNum")?,
+                let total = row.get("totalChapterNum")?;
+                chapters::unread_chapters(
+                    visible(total, total, config, request.today),
                     row.get("durChapterIndex")?,
-                    config,
-                    request.today,
                 )
             } else {
                 0

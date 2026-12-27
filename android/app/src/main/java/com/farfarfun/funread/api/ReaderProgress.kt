@@ -3,19 +3,17 @@ package com.farfarfun.funread.api
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.help.pendingProgress
 import com.farfarfun.funread.lib.webdav.WebDavFile
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.book.ContentProcessor
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import java.util.concurrent.Callable
-
-internal fun readerChapterCount(url: String) = appDb.bookChapterDao.getChapterCount(url)
 
 internal fun readerChapter(url: String, index: Int) = appDb.bookChapterDao.getChapter(url, index)
 
@@ -46,27 +44,24 @@ internal fun Book.saveReaderPosition(index: Int, position: Int, chapterUrl: Stri
     }
 }
 
-private fun Book.writeExternalProgress(progress: BookProgress, synced: Long? = null) =
-    appDb.bookDao.setExternalProgress(bookUrl, origin, progress.name, progress.author, progress.durChapterIndex,
-        progress.durChapterPos, progress.durChapterTitle, progress.durChapterTime, synced) == 1
-
 // Web clients may explicitly rewind, clear the title or write before a TOC exists.
 internal fun saveWebProgress(progress: BookProgress): Book? = appDb.runInTransaction(Callable {
     val book = appDb.bookDao.getBook(progress.name, progress.author) ?: return@Callable null
-    if (!book.writeExternalProgress(progress)) return@Callable null
+    if (appDb.execute("Book.setWebProgress", progress.durChapterIndex, progress.durChapterPos,
+            progress.durChapterTitle, progress.durChapterTime, book.bookUrl, book.origin,
+            progress.name, progress.author) != 1) return@Callable null
     if (ReadBook.book?.sameSourceBook(book) == true) ReadBook.webBookProgress = progress
     book
 })
 
 internal fun Book.applyDownloadedProgress(progress: BookProgress) {
-    appDb.runInTransaction {
-        val current = editedBook(bookUrl) ?: return@runInTransaction
-        if (!current.sameSourceBook(this) || current.syncTime != syncTime ||
-            BookProgress(current) != BookProgress(this)) return@runInTransaction
-        if (progress.actionFor(current, ProgressMode.BATCH) == ProgressAction.APPLY) {
-            current.writeExternalProgress(progress, System.currentTimeMillis())
-        }
-    }
+    if (progress.name != name || progress.author != author ||
+        progress.actionFor(this, ProgressMode.BATCH) != ProgressAction.APPLY) return
+    appDb.execute(
+        "Book.applyDownloadedProgress", progress.durChapterIndex, progress.durChapterPos,
+        progress.durChapterTitle, progress.durChapterTime, System.currentTimeMillis(),
+        bookUrl, origin, name, author, isLocal, syncTime, durChapterIndex, durChapterPos, durChapterTitle, durChapterTime
+    )
 }
 
 internal fun BookProgress.markSynced(url: String, source: String, now: Long) =
@@ -88,24 +83,17 @@ internal fun Book.saveReaderOptions() {
     val source = origin
     globalExecutor.execute {
         runCatching {
-            appDb.runInTransaction {
-                val stored = editedBook(url) ?: return@runInTransaction
-                if (stored.origin != source) return@runInTransaction
-                val merged = stored.config.copy(
-                    pageAnim = options.pageAnim, reSegment = options.reSegment, imageStyle = options.imageStyle,
-                    useReplaceRule = options.useReplaceRule, delTag = options.delTag
-                )
-                if (stored.readConfig != merged) {
-                    stored.readConfig = merged
-                    appDb.bookDao.update(stored)
-                }
-            }
+            appDb.execute(
+                "Book.setReaderOptions", url, source, options.pageAnim, options.reSegment.toString(),
+                options.imageStyle, options.useReplaceRule?.toString(), options.delTag
+            )
         }.onFailure { AppLog.put("保存本书设置失败", it) }
     }
 }
 
 internal suspend fun syncPendingProgress(files: List<WebDavFile>, get: suspend (Book) -> BookProgress?) {
-    for (book in pendingProgress(files, appDb.bookDao.all)) {
+    if (files.isEmpty()) return
+    for (book in appDb.pendingProgress(files.map { arrayOf(it.displayName, it.lastModify) })) {
         currentCoroutineContext().ensureActive()
         val progress = try {
             get(book)

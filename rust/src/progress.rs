@@ -434,8 +434,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_latestBackup(
     dav_rows(&mut env, names, modified, None).map_or(-2, |files| latest_backup(&files))
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressDownloads(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_progressDownloads(
     mut env: JNIEnv,
     _object: JObject,
     names: JObjectArray,
@@ -447,7 +448,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_progressDownl
     let result = (|| {
         let files = dav_rows(&mut env, names, modified, None)?;
         let books = dav_rows(&mut env, books, synced, Some(authors))?;
-        let pending = downloads(files, &books);
+        let newer = downloads(files);
+        let pending: Vec<i32> = books
+            .iter()
+            .enumerate()
+            .filter(|(_, (key, time))| newer(key, *time))
+            .map(|(i, _)| i as i32)
+            .collect();
         let indices = env.new_int_array(pending.len() as i32).ok()?;
         env.set_int_array_region(&indices, 0, &pending).ok()?;
         Some(indices.into_raw())

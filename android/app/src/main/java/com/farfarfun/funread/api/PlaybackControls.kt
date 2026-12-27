@@ -1,10 +1,11 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.help.book.isAudio
-import com.farfarfun.funread.help.book.isImage
+import com.farfarfun.funread.help.book.isLocal
 
 // A URL can be reused in several chapters. Index alone is also insufficient after a TOC refresh.
 internal class AudioTrack(book: Book, chapter: BookChapter, val url: String) {
@@ -29,8 +30,8 @@ internal fun BookSource?.sameContentSource(other: BookSource?): Boolean {
 
 internal fun currentMediaChapter(book: Book, source: BookSource?, chapter: BookChapter): Boolean {
     if (book.bookUrl != chapter.bookUrl || source != null && book.origin != source.bookSourceUrl) return false
-    val stored = editedBook(book.bookUrl) ?: return false
-    return stored.isAudio == book.isAudio && stored.isImage == book.isImage && stored.sameSourceBook(book) &&
-        readerChapter(book.bookUrl, chapter.index)?.url == chapter.url &&
-        (source == null || editedBookSource(book.origin).sameContentSource(source))
+    return appDb.first(
+        "BookChapter.currentMedia", book.bookUrl, book.origin, book.name, book.author, book.type,
+        chapter.index, chapter.url, source != null, book.isLocal
+    ) { source == null || readBookSource().sameContentSource(source) } == true
 }

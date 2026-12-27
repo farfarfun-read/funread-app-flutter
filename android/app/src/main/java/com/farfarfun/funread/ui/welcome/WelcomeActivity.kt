@@ -9,7 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Theme
-import com.farfarfun.funread.api.readerBook
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.theme.backgroundColor
@@ -70,7 +70,7 @@ open class WelcomeActivity : BaseActivity(paneId = R.id.welcome_content) {
         lifecycleScope.launch {
             val openLastRead = if (getPrefBoolean(PreferKey.defaultToRead)) {
                 withContext(Dispatchers.IO) {
-                    readerBook(null) != null
+                    appDb.bookDao.hasLastRead()
                 }
             } else {
                 false

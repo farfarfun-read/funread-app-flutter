@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.book.manga
 
 import android.app.Application
 import android.content.Intent
-import com.farfarfun.funread.api.MangaBook
+import com.farfarfun.funread.api.storedManga
 import com.farfarfun.funread.api.ProgressMode
 import com.farfarfun.funread.api.readerSyncMode
 import com.farfarfun.funread.api.discardTemporaryBook
@@ -79,7 +79,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
             val source = checkNotNull(editedBookSource(book.origin)) { "书源已删除" }
             ensureActive()
             previous.switchSourceTo(book, toc, requireStored = true, batchSource = book.origin)
-            MangaBook(book, source, toc.size)
+            storedManga(book, source)
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
             if (ReadManga.book === previous) ReadManga.loadContent()
