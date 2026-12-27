@@ -16,10 +16,16 @@ class ReadingPages extends StatefulWidget {
     required this.lookup,
     required this.mark,
     this.highlight,
+    this.columns,
+    this.gap = 0,
+    this.align = TextAlign.start,
   });
   final String text;
   final TextRange? highlight;
   final List<int> starts;
+  final List<int>? columns;
+  final double gap;
+  final TextAlign align;
   final int page, mode;
   final TextStyle style;
   final Color paper;
@@ -56,8 +62,15 @@ class _ReadingPagesState extends State<ReadingPages> {
     super.dispose();
   }
 
+  List<int> get _offsets => widget.columns ?? widget.starts;
+
+  List<String> _spread(int page) {
+    if (widget.columns == null) return [_body(page)];
+    return [_body(page * 2), page * 2 + 1 < _offsets.length ? _body(page * 2 + 1) : ''];
+  }
+
   String _body(int index) {
-    final starts = widget.starts;
+    final starts = _offsets;
     return widget.text.substring(
       starts[index],
       index + 1 < starts.length ? starts[index + 1] : widget.text.length,
@@ -68,7 +81,7 @@ class _ReadingPagesState extends State<ReadingPages> {
     final text = _body(index);
     final hit = widget.highlight;
     if (hit == null) return TextSpan(text: text);
-    final offset = widget.starts[index];
+    final offset = _offsets[index];
     final start = (hit.start - offset).clamp(0, text.length);
     final end = (hit.end - offset).clamp(0, text.length);
     if (start >= end) return TextSpan(text: text);
@@ -84,7 +97,20 @@ class _ReadingPagesState extends State<ReadingPages> {
     );
   }
 
-  Widget _page(int index) => ClipRect(
+  Widget _page(int index) {
+    if (widget.columns == null) return _column(index);
+    return Row(
+      key: ValueKey(index),
+      textDirection: TextDirection.ltr,
+      children: [
+        Expanded(child: _column(index * 2)),
+        SizedBox(width: widget.gap),
+        Expanded(child: index * 2 + 1 < _offsets.length ? _column(index * 2 + 1) : const SizedBox()),
+      ],
+    );
+  }
+
+  Widget _column(int index) => ClipRect(
     key: ValueKey(index),
     child: Align(
       alignment: Alignment.topLeft,
@@ -93,6 +119,7 @@ class _ReadingPagesState extends State<ReadingPages> {
         child: SelectableText.rich(
           _span(index),
           style: widget.style,
+          textAlign: widget.align,
           onTap: _tap,
           contextMenuBuilder: (_, editable) {
             final selected = editable.textEditingValue;
@@ -115,7 +142,7 @@ class _ReadingPagesState extends State<ReadingPages> {
                     label: '添加书签',
                     onPressed: () {
                       editable.hideToolbar();
-                      widget.mark(widget.starts[index] + range.start, word);
+                      widget.mark(_offsets[index] + range.start, word);
                     },
                   ),
               ],
@@ -158,8 +185,10 @@ class _ReadingPagesState extends State<ReadingPages> {
         if (widget.mode == 3) {
           return CustomPaint(
             painter: _Turn(
-              _body(from),
-              _body(page),
+              _spread(from),
+              _spread(page),
+              widget.gap,
+              widget.align,
               forward,
               t,
               widget.style,
@@ -208,8 +237,10 @@ class _ReadingPagesState extends State<ReadingPages> {
 }
 
 class _Turn extends CustomPainter {
-  _Turn(this.before, this.after, this.forward, this.fraction, this.style, this.paper, this.scale, this.direction);
-  final String before, after;
+  _Turn(this.before, this.after, this.gap, this.align, this.forward, this.fraction, this.style, this.paper, this.scale, this.direction);
+  final List<String> before, after;
+  final double gap;
+  final TextAlign align;
   final bool forward;
   final double fraction;
   final TextStyle style;
@@ -220,14 +251,18 @@ class _Turn extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    void draw(String value) {
-      final painter = TextPainter(
-        text: TextSpan(text: value, style: style),
-        textScaler: scale,
-        textDirection: direction,
-      )..layout(maxWidth: size.width);
-      painter.paint(canvas, Offset.zero);
-      painter.dispose();
+    void draw(List<String> columns) {
+      final width = columns.length == 1 ? size.width : (size.width - gap) / 2;
+      for (final (index, value) in columns.indexed) {
+        final painter = TextPainter(
+          text: TextSpan(text: value, style: style),
+          textScaler: scale,
+          textDirection: direction,
+          textAlign: align,
+        )..layout(minWidth: width, maxWidth: width);
+        painter.paint(canvas, Offset(index * (width + gap), 0));
+        painter.dispose();
+      }
     }
 
     final t = forward ? fraction : 1 - fraction;

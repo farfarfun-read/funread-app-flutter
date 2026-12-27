@@ -72,11 +72,13 @@ Map readingSettings(Map data) {
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
     for (final key in ['prevKeyCodes', 'nextKeyCodes'])
       if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
+    if (const ['0', '1', '2', '3'].contains(data['doubleHorizontalPage']))
+      'doubleHorizontalPage': data['doubleHorizontalPage'],
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
-      'share', 'ttsFollowSys', 'readAloudByPage',
+      'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
@@ -370,6 +372,17 @@ class _ReadingPanelState extends State<ReadingPanel> {
               preview: (_) async => null,
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
             ),
+            ListTile(
+              title: const Text('双页显示'),
+              trailing: DropdownButton<String>(
+                value: _draft['doubleHorizontalPage'] ?? '0',
+                items: [
+                  for (final (index, title) in ['关闭', '始终', '横屏', '横屏或平板'].indexed)
+                    DropdownMenuItem(value: '$index', child: Text(title)),
+                ],
+                onChanged: (value) => _action('doubleHorizontalPage', value),
+              ),
+            ),
             SwitchListTile(
               title: const Text('进度条按章节跳转'),
               subtitle: const Text('关闭时按当前章节的页码跳转'),
@@ -377,6 +390,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
               onChanged: (v) => _action('progressBarBehavior', v ? 'chapter' : 'page'),
             ),
             for (final (key, title, fallback) in [
+              ('justify', '两端对齐', true),
+              ('underline', '正文下划线', false),
               ('volume', '音量键翻页', true),
               if (_draft['volume'] != false) ('volumeKeyPageOnPlay', '朗读时音量键翻页', true),
               ('keyPageOnLongPress', '长按按键连续翻页', false),

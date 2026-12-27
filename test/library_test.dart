@@ -349,6 +349,8 @@ void main() {
     final db = await open(await root());
     final options = androidSettings({
       'themeMode': '2',
+      'textFullJustify': false,
+      'doubleHorizontalPage': '3',
       'colorPrimaryNight': -1,
       'readStyleSelect': 1,
       'shareLayout': true,
@@ -357,7 +359,7 @@ void main() {
         {'name': '雪', 'bgStr': '#ffffff', 'textColor': '#111111', 'bgStrNight': '#222222', 'textColorNight': '#eeeeee'},
       ],
       'shareReadConfig': {
-        'textSize': 25, 'textBold': 1, 'pageAnim': 0, 'paragraphIndent': '　　',
+        'textSize': 25, 'textBold': 1, 'underline': true, 'pageAnim': 0, 'paragraphIndent': '　　',
         'letterSpacing': 0.04, 'textFont': '/private/font.ttf',
       },
       'themeConfig': [
@@ -377,6 +379,9 @@ void main() {
     expect(restored['fontSize'], 25);
     final style = restored['readingStyle'];
     expect(style['animation'], 5);
+    expect(style['justify'], false);
+    expect(style['underline'], true);
+    expect(style['doubleHorizontalPage'], '3');
     expect(style['indent'], 2);
     expect(style['letters'], 10);
     expect(style['weight'], 1);

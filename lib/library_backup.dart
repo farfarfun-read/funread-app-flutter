@@ -31,7 +31,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
+      case 'string' when const ['doubleHorizontalPage', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -55,6 +55,8 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'doubleHorizontalPage': 'doubleHorizontalPage',
+  'justify': 'textFullJustify',
   'prevKeyCodes': 'prevKeyCodes',
   'nextKeyCodes': 'nextKeyCodes',
   'volume': 'volumeKeyPage',
@@ -117,6 +119,7 @@ Map _androidLayout(Map values) {
   return {
     'size': size,
     'weight': layout['textBold'],
+    'underline': layout['underline'],
     'padding': layout['paddingLeft'],
     'lines': layout['lineSpacingExtra'],
     if (layout['paragraphIndent'] case final String indent when indent.trim().isEmpty) 'indent': indent.length,
@@ -142,6 +145,7 @@ Map androidBackupSettings(Map settings, List defaults) {
     'textColorNight': hex(night['color']),
     'textSize': size,
     'textBold': style['weight'] ?? 0,
+    'underline': style['underline'] == true,
     'letterSpacing': (style['letters'] ?? 0) / (10 * size),
     'lineSpacingExtra': style['lines'] ?? 16,
     'paragraphIndent': '　' * (style['indent'] ?? 0),

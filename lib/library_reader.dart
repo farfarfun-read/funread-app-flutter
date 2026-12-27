@@ -66,6 +66,21 @@ class LibraryReader extends StatefulWidget {
   State<LibraryReader> createState() => _LibraryReaderState();
 }
 
+double? columnGap(Map style, Size size, bool tablet) {
+  final landscape = size.width > size.height;
+  final enabled = switch (style['doubleHorizontalPage']) {
+    '1' => true,
+    '2' => landscape && style['animation'] != 4,
+    '3' => (landscape || tablet) && style['animation'] != 4,
+    _ => false,
+  };
+  final gap = (style['padding'] as int? ?? 20) * 2.0;
+  return enabled && size.width > gap + 96 ? gap : null;
+}
+
+List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
+    doublePage ? [for (var i = 0; i < offsets.length; i += 2) offsets[i]] : offsets;
+
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction) {
   if (text.isEmpty || size.isEmpty) return [0];
@@ -115,7 +130,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool _imagesOnly = false;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
-  (Size, TextStyle, TextScaler, TextDirection)? _layout;
+  (Size, TextStyle, TextScaler, TextDirection, double?)? _layout;
+  List<int>? _columns;
   List<int> _starts = [0];
   int _page = 0;
   int? _started;
@@ -554,7 +570,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ? const <int>[]
             : _layout != null
             ? _starts
-            : pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4);
+            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4), layout.$5 != null);
         for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
           setState(() {
@@ -954,6 +970,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final style = DefaultTextStyle.of(context).style.copyWith(
       color: Color(_paper['color']),
       fontSize: _font,
+      decoration: _style['underline'] == true ? TextDecoration.underline : TextDecoration.none,
       fontFamily: _fontFamily,
       fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
       height: (_style['lines'] ?? 16) / 10,
@@ -961,10 +978,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
-    final layout = (constraints.biggest, style, scaler, direction);
+    final gap = columnGap(_style, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
+    final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
+    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap);
     if (_layout != layout) {
       final initial = _layout == null;
-      _starts = pageOffsets(_text!, constraints.biggest, style, scaler, direction);
+      final offsets = pageOffsets(_text!, layout.$1, style, scaler, direction);
+      _columns = gap == null ? null : offsets;
+      _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
       _page = _lastPage
           ? _starts.length - 1
@@ -1003,6 +1024,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               text: _text!,
               highlight: _highlight(),
               starts: _starts,
+              columns: _columns,
+              gap: gap ?? 0,
+              align: _style['justify'] == false ? TextAlign.start : TextAlign.justify,
               page: _page,
               mode: _style['animation'] ?? 0,
               style: style,

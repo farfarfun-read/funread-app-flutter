@@ -193,6 +193,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('two-column spreads retain UTF-16 offsets, odd final columns and original mode rules', (tester) async {
+    final style = readingSettings({'doubleHorizontalPage': '2', 'padding': 12, 'underline': true, 'justify': false});
+    expect(columnGap(style, const Size(700, 300), false), 24);
+    expect(columnGap(style, const Size(300, 700), false), isNull);
+    expect(columnGap({...style, 'animation': 4}, const Size(700, 300), false), isNull);
+    expect(columnGap({...style, 'doubleHorizontalPage': '3'}, const Size(600, 900), true), 24);
+    expect(columnGap({...style, 'doubleHorizontalPage': '1'}, const Size(300, 700), false), 24);
+    const columns = [0, 3, 4];
+    final starts = spreadOffsets(columns, true);
+    expect(starts, [0, 4]);
+    Widget page(int index) => MaterialApp(
+      home: Scaffold(
+        body: ReadingPages(
+          text: '甲😀乙丙', starts: starts, columns: columns, gap: 24, page: index,
+          mode: 3, style: const TextStyle(fontSize: 20), paper: Colors.white,
+          mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(0));
+    expect(tester.getTopLeft(find.text('乙')).dx, greaterThan(tester.getTopLeft(find.text('甲😀')).dx));
+    await tester.pumpWidget(page(1));
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    expect(find.text('丙'), findsOneWidget);
+    expect(find.byType(SelectableText), findsOneWidget);
+  });
+
   testWidgets('curl, vertical scrolling and a tap below the last line keep the page index', (tester) async {
     final pages = <int>[];
     final taps = <Offset>[];
