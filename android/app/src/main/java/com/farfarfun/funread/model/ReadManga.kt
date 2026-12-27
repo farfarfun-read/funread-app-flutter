@@ -22,10 +22,7 @@ import com.farfarfun.funread.help.book.isSameNameAuthor
 import com.farfarfun.funread.help.book.simulatedTotalChapterNum
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.globalExecutor
-import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
-import com.farfarfun.funread.ui.book.manga.entities.MangaContent
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
@@ -53,7 +50,7 @@ object ReadManga : CoroutineScope by MainScope() {
     var mCallback: Callback? = null
     var preDownloadTask: Job? = null
     var rateLimiter = ConcurrentRateLimiter(null)
-    val mangaContents get() = buildMangaContent()
+    val mangaChapters get() = listOfNotNull(prevMangaChapter, curMangaChapter, nextMangaChapter)
     val hasNextChapter get() = durChapterIndex < simulatedChapterSize - 1
 
     internal fun open(data: ReaderData, shelved: Boolean) {
@@ -131,28 +128,11 @@ object ReadManga : CoroutineScope by MainScope() {
         }
     }
 
-    private fun buildMangaContent(): MangaContent {
-        val items = arrayListOf<BaseMangaPage>()
-        var pos = 0
-        var curFinish = false
-        var nextFinish = false
-        prevMangaChapter?.let {
-            pos += it.pages.size
-            items.addAll(it.pages)
-        }
-        curMangaChapter?.let {
-            curFinish = true
-            items.addAll(it.pages)
-            val hidden = AppConfig.hideMangaTitle
-            val position = mangaPosition(pos, durChapterPos, it.imageCount, hidden)
-            durChapterPos = position[0]
-            pos = position[1]
-        }
-        nextMangaChapter?.let {
-            nextFinish = true
-            items.addAll(it.pages)
-        }
-        return MangaContent(pos, items, curFinish, nextFinish)
+    internal fun mangaStart(): Int {
+        val current = curMangaChapter ?: return nextMangaChapter?.first ?: -1
+        val (page, id) = mangaPosition(current.first, durChapterPos, current.imageCount, current.kind == 0)
+        durChapterPos = page
+        return id
     }
 
     /**
@@ -163,23 +143,22 @@ object ReadManga : CoroutineScope by MainScope() {
     fun moveToPrevChapter(toFirst: Boolean = false) = moveChapter(false, toFirst)
 
     // A delayed list callback can refer to the previous book, even with the same indices.
-    internal fun visiblePage(item: BaseMangaPage): Boolean {
-        val chapter = when (item.chapterIndex - durChapterIndex) {
+    internal fun visiblePage(chapter: MangaChapter, id: Int): Boolean {
+        val index = chapter.chapter.index
+        val expected = when (index - durChapterIndex) {
             -1 -> prevMangaChapter
             0 -> curMangaChapter
             1 -> nextMangaChapter
             else -> null
-        } ?: return false
-        if (chapter.chapter.bookUrl != book?.bookUrl || chapter.chapter.index != item.chapterIndex) return false
-        val hidden = chapter.pages.firstOrNull() is MangaPage
-        val at = if (hidden) item.index else item.index + 1
-        if (chapter.pages.getOrNull(at) !== item) return false
-        if (item.chapterIndex != durChapterIndex) {
-            val page = mangaPosition(0, item.index, chapter.imageCount, hidden)[0]
-            return moveChapter(item.chapterIndex > durChapterIndex, false, page)
         }
-        if (item is MangaPage && durChapterPos != item.index) {
-            durChapterPos = item.index
+        if (expected !== chapter || chapter.chapter.bookUrl != book?.bookUrl || id !in chapter) return false
+        val page = id - chapter.images
+        if (index != durChapterIndex) {
+            val target = mangaPosition(0, page, chapter.imageCount, chapter.kind == 0)[0]
+            return moveChapter(index > durChapterIndex, false, target)
+        }
+        if (page in 0 until chapter.imageCount && durChapterPos != page) {
+            durChapterPos = page
             curPageChanged()
             saveRead(pageChanged = true)
         }

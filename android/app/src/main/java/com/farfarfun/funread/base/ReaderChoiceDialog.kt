@@ -7,6 +7,7 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.R
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.theme.filletBackground
 import com.farfarfun.funread.utils.dpToPx
@@ -40,6 +41,11 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             ))
         }
 
+        // Reader preferences occupy only the bottom of the screen, so the wheel needs its own window.
+        suspend fun number(manager: FragmentManager, title: String, range: IntRange, value: Int): Int? =
+            show(manager, bundleOf("title" to title, "min" to range.first, "max" to range.last,
+                "value" to value.coerceIn(range))) as? Int
+
         suspend fun choose(manager: FragmentManager, title: String, items: List<String>): Int? =
             show(manager, bundleOf("title" to title, "items" to ArrayList(items))) as? Int
 
@@ -70,6 +76,10 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             decorView.clipToOutline = true
         }
         super.onStart()
+        if (requireArguments().containsKey("min")) {
+            setLayout(0.9f, 304.dpToPx())
+            return
+        }
         if (requireArguments().getString("initial") != null) {
             val height = if (requireArguments().getString("message") == null) 150 else 190
             setLayout(0.95f, height.dpToPx())
@@ -96,6 +106,13 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
             } else emptyMap()
 
         override fun settings() = buildMap<String, Any> {
+            val args = host.requireArguments()
+            if (args.containsKey("min")) {
+                put("title", args.getString("title").orEmpty())
+                for (key in listOf("min", "max", "value")) put(key, args.getInt(key))
+                put("background", requireContext().getColor(R.color.background_card))
+                return@buildMap
+            }
             host.requireArguments().getString("initial")?.let { put("initial", it) }
             host.requireArguments().getString("hint")?.let { put("hint", it) }
             host.requireArguments().getString("message")?.let { put("message", it) }
@@ -106,6 +123,16 @@ class ReaderChoiceDialog : ReaderListDialog(fullWidth = true) {
         }
 
         override suspend fun handle(call: MethodCall) {
+            val args = host.requireArguments()
+            if (args.containsKey("min")) {
+                if (call.method == "pick") {
+                    val value = call.arguments as? Int ?: return
+                    if (value !in args.getInt("min")..args.getInt("max")) return
+                    host.selection = value
+                } else if (call.method != "cancel") return
+                host.dismissAllowingStateLoss()
+                return
+            }
             when (call.method) {
                 "save" -> {
                     if (host.requireArguments().getString("initial") == null) return

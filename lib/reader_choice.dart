@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'number_picker.dart';
+
 class ReaderChoicePanel extends StatefulWidget {
   const ReaderChoicePanel({super.key});
 
@@ -24,6 +26,11 @@ class _ChoiceState extends State<ReaderChoicePanel> {
   Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
     final config = snapshot.data;
     if (config == null) return const SizedBox.shrink();
+    if (config.containsKey('min')) {
+      return ReaderNumberPicker(config: config, onResult: (value) {
+        _channel.invokeMethod<void>(value is int ? 'pick' : 'cancel', value);
+      });
+    }
     final color = Color(config['text']);
     final accent = Color(config['accent']);
     final initial = config['initial'] as String?;

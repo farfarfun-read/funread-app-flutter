@@ -18,7 +18,7 @@ import com.farfarfun.funread.api.readerSettingChange
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
-import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
+import com.farfarfun.funread.base.ReaderChoiceDialog
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import com.farfarfun.funread.utils.postEvent
@@ -119,12 +119,8 @@ class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnSharedPref
                 key == "clickRegionalConfig" -> (activity as? ReadBookActivity)?.showClickRegionalConfig()
                 key == PreferKey.pageTouchSlop -> {
                     val bounds = checkNotNull(numberBounds(key))
-                    NumberPickerDialog(requireContext())
-                        .setTitle(getString(R.string.page_touch_slop_dialog_title))
-                        .setMaxValue(bounds.last)
-                        .setMinValue(bounds.first)
-                        .setValue(numberSetting(key))
-                        .show { saveNumberSetting(key, it) }
+                    ReaderChoiceDialog.number(childFragmentManager, getString(R.string.page_touch_slop_dialog_title),
+                        bounds, numberSetting(key))?.let { saveNumberSetting(key, it) }
                 }
             }
         }

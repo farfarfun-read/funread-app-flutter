@@ -10,7 +10,6 @@ import com.farfarfun.funread.help.LauncherIconHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.api.themeBackgroundAllowed
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.postEvent
@@ -74,34 +73,14 @@ class ThemeConfigFragment : SettingsFragment("theme", R.string.theme_setting) {
                 AppConfig.isNightTheme = !AppConfig.isNightTheme
                 ThemeConfig.applyDayNight(requireContext())
             }
-            PreferKey.barElevation -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.bar_elevation))
-                .setMaxValue(32)
-                .setMinValue(0)
-                .setValue(AppConfig.elevation)
-                .setCustomButton((R.string.btn_default_s)) {
-                    AppConfig.elevation = AppConst.sysElevation
-                    recreateActivities()
-                }
-                .show {
-                    AppConfig.elevation = it
-                    recreateActivities()
-                }
-
-            PreferKey.fontScale -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.font_scale))
-                .setMaxValue(16)
-                .setMinValue(8)
-                .setValue(10)
-                .setCustomButton((R.string.btn_default_s)) {
-                    putPrefInt(PreferKey.fontScale, 0)
-                    recreateActivities()
-                }
-                .show {
-                    putPrefInt(PreferKey.fontScale, it)
-                    recreateActivities()
-                }
-
+            PreferKey.barElevation -> pickNumber(R.string.bar_elevation, 0..32, AppConfig.elevation, AppConst.sysElevation) {
+                AppConfig.elevation = it
+                recreateActivities()
+            }
+            PreferKey.fontScale -> pickNumber(R.string.font_scale, 8..16, 10, 0) {
+                putPrefInt(PreferKey.fontScale, it)
+                recreateActivities()
+            }
             "themeList" -> ThemeListDialog().show(childFragmentManager, "themeList")
             PreferKey.bgImage, PreferKey.bgImageN -> channel.invokeMethod("themeOption", mapOf(
                 "key" to key, "selected" to !getPrefString(key).isNullOrEmpty(),

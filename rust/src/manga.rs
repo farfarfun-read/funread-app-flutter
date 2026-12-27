@@ -151,13 +151,20 @@ pub extern "C" fn funread_manga_pan(scale: f32, half: i32, initial_half: i32, of
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPreload(
     env: JNIEnv,
     _object: JObject,
-    position: jint,
+    current: jint,
     previous: jint,
-    count: jint,
+    ranges: JIntArray,
     limit: jint,
 ) -> jintArray {
     let result = (|| {
-        let indices = preload(position, previous, count, limit);
+        let mut slots = [0; 6];
+        let len = env.get_array_length(&ranges).ok()? as usize;
+        let data = slots.get_mut(..len)?;
+        env.get_int_array_region(&ranges, 0, data).ok()?;
+        let (chapters, []) = data.as_chunks::<2>() else {
+            return None;
+        };
+        let indices = preload(current, previous, chapters, limit);
         let output = env.new_int_array(indices.len() as i32).ok()?;
         env.set_int_array_region(&output, 0, &indices).ok()?;
         Some(output.into_raw())

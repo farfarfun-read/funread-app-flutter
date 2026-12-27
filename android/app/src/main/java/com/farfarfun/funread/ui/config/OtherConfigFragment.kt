@@ -19,7 +19,6 @@ import com.farfarfun.funread.api.numberSetting
 import com.farfarfun.funread.api.saveNumberSetting
 import com.farfarfun.funread.receiver.SharedReceiverActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
-import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.postEvent
@@ -61,12 +60,7 @@ class OtherConfigFragment : SettingsFragment("other", R.string.other_setting) {
     override fun action(key: String) {
         numberTitles[key]?.let { title ->
             val bounds = checkNotNull(numberBounds(key))
-            NumberPickerDialog(requireContext())
-                .setTitle(getString(title))
-                .setMaxValue(bounds.last)
-                .setMinValue(bounds.first)
-                .setValue(numberSetting(key))
-                .show { saveNumberSetting(key, it) }
+            pickNumber(title, bounds, numberSetting(key)) { saveNumberSetting(key, it) }
             return
         }
         when (key) {

@@ -1,22 +1,54 @@
-pub(crate) fn preload(position: i32, previous: i32, count: i32, limit: i32) -> Vec<i32> {
-    if !(0..count).contains(&position) {
+// IDs are allocated when a chapter arrives. Only the order of the ranges is reading order.
+pub(crate) fn preload(current: i32, previous: i32, ranges: &[[i32; 2]], limit: i32) -> Vec<i32> {
+    let locate = |id: i32| {
+        ranges
+            .iter()
+            .enumerate()
+            .find_map(|(chapter, &[first, size])| {
+                let page = id.wrapping_sub(first);
+                (0..size).contains(&page).then_some((chapter, page))
+            })
+    };
+    let Some((chapter, page)) = locate(current) else {
         return Vec::new();
-    }
+    };
     let limit = limit.clamp(0, 9999) as usize;
-    if previous > position {
-        (0..position).rev().take(limit).collect()
+    if locate(previous).is_some_and(|pos| pos > (chapter, page)) {
+        ranges[..=chapter]
+            .iter()
+            .enumerate()
+            .rev()
+            .flat_map(|(i, &[first, size])| {
+                let end = if i == chapter { page } else { size };
+                (0..end).rev().map(move |p| first.wrapping_add(p))
+            })
+            .take(limit)
+            .collect()
     } else {
-        (position + 1..count).take(limit).collect()
+        ranges
+            .iter()
+            .enumerate()
+            .skip(chapter)
+            .flat_map(|(i, &[first, size])| {
+                let start = if i == chapter { page + 1 } else { 0 };
+                (start..size).map(move |p| first.wrapping_add(p))
+            })
+            .take(limit)
+            .collect()
     }
 }
 
 #[test]
-fn preload_uses_list_positions_when_the_previous_chapter_arrives_late() {
-    assert_eq!(preload(2, -1, 6, 2), [3, 4]);
-    assert_eq!(preload(2, 4, 6, 5), [1, 0]);
-    assert!(preload(2, 1, 3, 10).is_empty());
-    assert!(preload(0, -1, 3, 0).is_empty());
-    assert!(preload(-1, 3, 5, 10).is_empty());
+fn preload_uses_reading_order_when_the_previous_chapter_arrives_late() {
+    let ranges = [[30, 2], [10, 2], [20, 2]];
+    assert_eq!(preload(10, -1, &ranges, 2), [11, 20]);
+    assert_eq!(preload(10, 20, &ranges, 5), [31, 30]);
+    assert_eq!(preload(10, 31, &ranges, 5), [11, 20, 21]);
+    assert_eq!(preload(20, 21, &ranges, 3), [11, 10, 31]);
+    assert!(preload(21, 20, &ranges, 10).is_empty());
+    assert!(preload(10, -1, &ranges, 0).is_empty());
+    assert!(preload(-1, 10, &ranges, 10).is_empty());
+    assert!(preload(0, 1, &[], 10).is_empty());
 }
 
 pub(crate) fn pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {

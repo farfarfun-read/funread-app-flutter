@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'number_picker.dart';
 import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'reader_menu.dart';
@@ -30,21 +31,26 @@ class _MangaStatusState extends State<MangaStatusPanel> {
   static const _channel = MethodChannel('funread/mangaStatus');
   late final Future<Map?> _config;
   Map? _latest;
-  List? _rows;
+  MangaRows? _rows;
   final _pages = GlobalKey<MangaPagesState>();
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'number') {
+        final config = await _config;
+        if (!mounted || config == null) return null;
+        return showNumberPicker(context, config, call.arguments);
+      }
       if (!mounted) return;
       if (call.method == 'dismissPicker') {
         final navigator = Navigator.of(context);
         if (navigator.canPop()) navigator.pop();
         return;
       }
-      if (call.method == 'rows') {
-        setState(() => _rows = call.arguments as List);
+      if (call.method == 'chapters') {
+        setState(() => _rows = MangaRows(call.arguments as List));
         return;
       }
       if (call.method == 'progress') {
@@ -83,10 +89,10 @@ class _MangaStatusState extends State<MangaStatusPanel> {
       if (!state['loading']) {
         final footer = state['footer'] as Map?;
         final flags = footer == null ? null : mangaFlags(footer['saved']);
-        final rows = _rows ?? config['rows'] as List? ?? const [];
+        final rows = _rows ??= MangaRows(config['chapters'] as List? ?? const []);
         return Material(color: Color(config['paper'] ?? config['background']), child: Stack(
           fit: StackFit.expand, children: [
-            if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows,
+            if (rows.chapters.isNotEmpty) MangaPages(key: _pages, rows: rows,
               state: {...state, ...mangaPresentation(state)}),
             if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
               child: _Footer(state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),

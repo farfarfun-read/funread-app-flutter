@@ -36,7 +36,6 @@ import 'photo.dart';
 import 'page_keys.dart';
 import 'wait.dart';
 import 'welcome.dart';
-import 'number_picker.dart';
 import 'reader_background.dart';
 import 'reader_color.dart';
 import 'keyboard_assists.dart';
@@ -120,7 +119,6 @@ class FunRead extends StatelessWidget {
       "/openUrl" => const ConfirmationPanel('openUrl'),
       "/fonts" => const FontsPanel(),
       "/themes" => const ThemesPanel(),
-      "/numberPicker" => const NumberPickerPanel(),
       "/settings" => const SettingsPanel(),
       "/maintenance" => const ConfirmationPanel('maintenance'),
       "/verification" => const VerificationPanel(),

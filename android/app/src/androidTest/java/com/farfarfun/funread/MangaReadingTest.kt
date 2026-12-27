@@ -20,7 +20,7 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
+import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -127,8 +127,12 @@ class MangaReadingTest {
             capture("mangaView")
             if (phase == "upgrade") {
                 scenario.onActivity {
-                    val previous = checkNotNull(ReadManga.curMangaChapter).pages.filterIsInstance<MangaPage>().first()
-                    check(!ReadManga.visiblePage(previous.copy()))
+                    val current = checkNotNull(ReadManga.curMangaChapter)
+                    val sources = List(current.imageCount) { checkNotNull(current.image(current.images + it)) }
+                    val stale = MangaChapter(current.chapter, current.total, sources, true)
+                    check(!ReadManga.visiblePage(stale, stale.images))
+                    check(!ReadManga.visiblePage(current, stale.images))
+                    check(!ReadManga.visiblePage(current, current.first - 1))
                     assertEquals(1, ReadManga.durChapterPos)
                     it.showLoading()
                     it.loadFail("offline comic retry", false)

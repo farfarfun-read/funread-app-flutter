@@ -8,6 +8,8 @@ import android.window.OnBackInvokedDispatcher
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.R
+import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.engine.FlutterEngine
@@ -51,6 +53,30 @@ abstract class ReaderPane(private val page: String) : FlutterFragment() {
     protected fun releasePickerBack() {
         releasePicker?.invoke()
         releasePicker = null
+    }
+
+    internal fun pickNumber(
+        title: Int, range: IntRange, initial: Int, default: Int? = null, select: (Int) -> Unit
+    ) {
+        if (releasePicker != null) return
+        val host = requireView()
+        val args = mapOf(
+            "min" to range.first, "max" to range.last, "value" to initial.coerceIn(range),
+            "title" to getString(title), "ink" to AppConfig.isEInkMode,
+            "neutral" to if (default == null) "" else getString(R.string.btn_default_s),
+            "background" to requireContext().getColor(R.color.background_card)
+        )
+        capturePickerBack((parentFragment as? androidx.fragment.app.DialogFragment)?.dialog)
+        channel.invokeMethod("number", args, object : MethodChannel.Result {
+            override fun success(result: Any?) {
+                if (view !== host) return
+                releasePickerBack()
+                if (result == "reset" && default != null) select(default)
+                if (result is Int && result in range) select(result)
+            }
+            override fun error(code: String, message: String?, details: Any?) = success(null)
+            override fun notImplemented() = success(null)
+        })
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

@@ -30,7 +30,6 @@ import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.api.speechQueue
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -308,7 +307,18 @@ class ProgressParityTest {
                 before > pos -> (pos - 1 downTo 0).take(limit)
                 else -> (pos + 1..3).take(limit)
             }
-            assertEquals(indices, checkNotNull(NativeCore.mangaPreload(pos, before, 4, limit)).toList())
+            assertEquals(indices, checkNotNull(NativeCore.mangaPreload(pos, before, intArrayOf(0, 4), limit)).toList())
+        }
+    }
+
+    @Test
+    fun mangaPreloadSpansThreeUnorderedChapterIdRanges() {
+        val ids = listOf(25, 26, 27, 10, 11, 15)
+        val ranges = intArrayOf(25, 3, 10, 2, 15, 1)
+        for (id in ids) for (previous in ids + -1) for (limit in listOf(0, 1, 3, 10)) {
+            val pos = ids.indexOf(id)
+            val expected = if (ids.indexOf(previous) > pos) ids.take(pos).asReversed() else ids.drop(pos + 1)
+            assertEquals(expected.take(limit), checkNotNull(NativeCore.mangaPreload(id, previous, ranges, limit)).toList())
         }
     }
 
@@ -696,11 +706,9 @@ class ProgressParityTest {
                 }
                 val ratio = NativeCore.readingRatio(chapter, total, index, count)
                 assertEquals(expected.toBits(), ratio.toBits())
-                val page = MangaPage(chapterIndex = chapter, chapterSize = total, index = index, imageCount = count)
                 var label = if (empty) "0.0%" else format.format(expected)
                 if (count != 0 && label == "100.0%" && (chapter + 1 != total || index + 1 != count)) label = "99.9%"
                 assertEquals(label, readingProgress(chapter, total, index, count, format))
-                assertEquals(page.toString(), label, page.progressLabel(format))
             }
         }
     }

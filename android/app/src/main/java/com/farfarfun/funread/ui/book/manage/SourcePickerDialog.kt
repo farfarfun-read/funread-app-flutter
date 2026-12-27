@@ -9,7 +9,6 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.embedding.android.RenderMode
 import io.flutter.plugin.common.MethodCall
@@ -51,14 +50,9 @@ class SourcePickerDialog : BaseDialogFragment() {
                         }.collect { channel.invokeMethod("update", it) }
                     }
                 }
-                "delay" -> NumberPickerDialog(requireContext())
-                    .setTitle(getString(R.string.change_source_delay))
-                    .setMaxValue(9999)
-                    .setMinValue(0)
-                    .setValue(AppConfig.batchChangeSourceDelay)
-                    .show {
-                        AppConfig.batchChangeSourceDelay = it
-                    }
+                "delay" -> pickNumber(R.string.change_source_delay, 0..9999, AppConfig.batchChangeSourceDelay) {
+                    AppConfig.batchChangeSourceDelay = it
+                }
                 "choose" -> {
                     val key = requireNotNull(call.argument<String>("key"))
                     val revision = call.argument<Number>("revision")?.toLong()

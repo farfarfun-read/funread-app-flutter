@@ -4,16 +4,40 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/manga_pages.dart';
 import 'package:funread_app_flutter/manga_status.dart';
 
 void main() {
   const channel = MethodChannel('funread/mangaStatus');
   const codec = StandardMethodCodec();
   const volumes = [
-    {'id': 1, 'message': '第一卷', 'volume': true},
-    {'id': 2, 'message': '第二卷', 'volume': true},
-    {'id': 3, 'message': '第三卷', 'volume': true},
+    {'first': 1, 'count': 0, 'kind': 2, 'title': '第一卷'},
+    {'first': 2, 'count': 0, 'kind': 2, 'title': '第二卷'},
+    {'first': 3, 'count': 0, 'kind': 2, 'title': '第三卷'},
   ];
+
+  test('comic rows use the visible chapter ranges and stable IDs across prepends', () {
+    final rows = MangaRows([
+      volumes.first,
+      {'first': 60, 'count': 2, 'kind': 1, 'title': '序章'},
+      {'first': 10, 'count': 3, 'kind': 0, 'title': '正文'},
+    ]);
+    expect(rows.length, 8);
+    expect(rows[0], {'id': 1, 'message': '第一卷', 'volume': true});
+    expect(rows[1], {'id': 60, 'message': '阅读 序章', 'volume': false});
+    expect(rows[2], {'id': 61, 'last': false});
+    expect(rows[3], {'id': 62, 'last': true});
+    expect(rows[4], {'id': 63, 'message': '已读完 序章', 'volume': false});
+    expect(rows[5], {'id': 10, 'last': false});
+    expect(rows[7], {'id': 12, 'last': true});
+    for (var i = 0; i < rows.length; i++) {
+      expect(rows.indexOf(rows[i]['id']), i);
+    }
+    expect(rows.indexOf(59), -1);
+    expect(rows.indexOf(13), -1);
+    expect(() => rows[-1], throwsRangeError);
+    expect(() => rows[8], throwsRangeError);
+  });
 
   final single = Float32List(1);
   double f32(double x) {
@@ -125,7 +149,7 @@ void main() {
       };
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'config') {
-          return {'rows': volumes.sublist(1), 'state': state, 'background': 0xff141414};
+          return {'chapters': volumes.sublist(1), 'state': state, 'background': 0xff141414};
         }
         calls.add(call);
         return null;
@@ -142,7 +166,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getCenter(find.text('第二卷')), const Offset(400, 300));
       expect(calls.last.arguments, {'id': 2, 'jump': 1});
-      await send('rows', volumes);
+      await send('chapters', volumes);
       expect(tester.getCenter(find.text('第二卷')), const Offset(400, 300));
       await send('scroll', -1);
       expect(tester.getCenter(find.text('第一卷')), const Offset(400, 300));
@@ -159,7 +183,7 @@ void main() {
       await tester.tapAt(const Offset(780, 560));
       await tester.pumpAndSettle();
       expect(tester.getCenter(find.text('第三卷')), const Offset(400, 300));
-      await send('rows', [{'id': 3, 'last': true}]);
+      await send('chapters', [{'first': 3, 'count': 1, 'kind': 0, 'title': '第三卷'}]);
       expect(find.text('重新加载'), findsOneWidget);
       final first = calls.last.arguments['token'];
       await send('state', {...state, 'revision': 3, 'jump': 2, 'current': 3, 'flags': (state['flags'] as int) | 4});

@@ -75,8 +75,8 @@ impl Store {
         } else {
             let mut seen = HashSet::new();
             let text: Vec<_> = selection.encode_utf16().collect();
-            for range in crate::api::search::scope_names(&text).chunks_exact(2) {
-                let group = String::from_utf16(&text[range[0] as usize..range[1] as usize])?;
+            for &[start, end] in crate::api::search::scope_names(&text).as_chunks::<2>().0 {
+                let group = String::from_utf16(&text[start as usize..end as usize])?;
                 if seen.insert(group.clone()) {
                     load(&group, &[group.as_str(); 4])?;
                 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'number_picker.dart';
 import 'reader_choice.dart';
 import 'reader_theme.dart';
 
@@ -20,6 +21,11 @@ class _SettingsState extends State<SettingsPanel> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'number') {
+        final config = await _config;
+        if (!mounted || config == null) return null;
+        return showNumberPicker(context, config, call.arguments);
+      }
       if (call.method == 'dismissPicker' && mounted && Navigator.canPop(context)) {
         Navigator.pop(context);
       }

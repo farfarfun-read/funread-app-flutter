@@ -321,7 +321,7 @@ internal object NativeCore {
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaToggle(flags: Int, option: Int): Int
     external fun mangaRows(sources: Array<CharArray>, volume: Boolean, hidden: Boolean): IntArray?
-    external fun mangaPreload(position: Int, previous: Int, count: Int, limit: Int): IntArray?
+    external fun mangaPreload(current: Int, previous: Int, ranges: IntArray, limit: Int): IntArray?
     external fun mangaDownload(bytes: Long, total: Long, complete: Boolean): Int
     external fun mangaLoad(current: Int, index: Int, volume: Boolean, length: Int, images: Int): Int
     external fun mangaPosition(previous: Int, index: Int, count: Int, hideTitle: Boolean): IntArray?

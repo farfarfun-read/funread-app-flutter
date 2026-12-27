@@ -2,31 +2,72 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/number_picker.dart';
+import 'package:funread_app_flutter/settings.dart';
+import 'package:funread_app_flutter/reader_choice.dart';
 
 void main() {
-  const channel = MethodChannel('funread/numberPicker');
-  Future<List<MethodCall>> launch(WidgetTester tester, {int max = 16, String reset = '默认'}) async {
+  const theme = {
+    'primary': 0xff111111, 'accent': 0xff0000ff, 'background': 0xffffffff,
+    'secondary': 0xff999999, 'text': 0xff000000,
+    'labels': {'cancel': '取消', 'ok': '确定'},
+  };
+  const options = {'min': 8, 'max': 16, 'value': 8, 'title': '字号', 'neutral': '默认'};
+
+  Future<List<Object?>> launch(WidgetTester tester, {int max = 16, String reset = '默认'}) async {
+    final calls = <Object?>[];
+    await tester.binding.setSurfaceSize(const Size(288, 304));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: ReaderNumberPicker(
+      config: {...theme, ...options, 'max': max, 'neutral': reset}, onResult: calls.add,
+    )));
+    await tester.pumpAndSettle();
+    return calls;
+  }
+
+  testWidgets('full screen preferences return a number and release on system back', (tester) async {
+    const channel = MethodChannel('funread/settings');
+    const codec = StandardMethodCodec();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async =>
+      call.method == 'config' ? {...theme, 'title': '主题', 'rows': []} : null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: SettingsPanel()));
+    await tester.pumpAndSettle();
+    final responses = <Object?>[];
+    void show() {
+      messenger.handlePlatformMessage(channel.name, codec.encodeMethodCall(const MethodCall('number', options)),
+        (result) => responses.add(codec.decodeEnvelope(result!)));
+    }
+    show();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(responses, [8]);
+    show();
+    await tester.pumpAndSettle();
+    await messenger.handlePlatformMessage(channel.name,
+      codec.encodeMethodCall(const MethodCall('dismissPicker')), (_) {});
+    await tester.pumpAndSettle();
+    expect(responses, [8, null]);
+    expect(find.text('主题'), findsOneWidget);
+  });
+
+  testWidgets('bottom panel preferences use the shared reader window', (tester) async {
+    const channel = MethodChannel('funread/readerChoice');
     final calls = <MethodCall>[];
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'primary': 0xff111111, 'accent': 0xff0000ff, 'background': 0xffffffff,
-          'secondary': 0xff999999, 'text': 0xff000000,
-          'min': 8, 'max': max, 'value': 8, 'title': '字号', 'neutral': reset,
-          'labels': {'cancel': '取消', 'ok': '确定'},
-        };
-      }
+      if (call.method == 'config') return {...theme, ...options, 'neutral': ''};
       calls.add(call);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.binding.setSurfaceSize(const Size(288, 304));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(const MaterialApp(home: NumberPickerPanel()));
+    await tester.pumpWidget(const MaterialApp(home: ReaderChoicePanel()));
     await tester.pumpAndSettle();
-    return calls;
-  }
+    await tester.tap(find.text('确定'));
+    expect(calls.single.method, 'pick');
+    expect(calls.single.arguments, 8);
+  });
 
   testWidgets('previous item wraps to the end and confirmation fires once', (tester) async {
     final calls = await launch(tester);
@@ -38,8 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('确定'));
     await tester.tap(find.text('取消'));
-    expect(calls.single.method, 'ok');
-    expect(calls.single.arguments, 16);
+    expect(calls.single, 16);
   });
 
   testWidgets('manual entry supports large ranges and clamps at the maximum', (tester) async {
@@ -49,15 +89,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '2147483650');
     await tester.tap(find.text('确定'));
-    expect(calls.single.arguments, 2147483647);
+    expect(calls.single, 2147483647);
   });
 
   for (final button in ['默认', '取消']) {
     testWidgets('button $button does not submit a number', (tester) async {
       final calls = await launch(tester);
       await tester.tap(find.text(button));
-      expect(calls.single.method, button == '取消' ? 'cancel' : 'reset');
-      expect(calls.single.arguments, isNull);
+      expect(calls.single, button == '取消' ? null : 'reset');
     });
   }
 }

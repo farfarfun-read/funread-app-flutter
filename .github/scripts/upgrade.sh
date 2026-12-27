@@ -35,17 +35,19 @@ adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
 # The original app skips PUT without an active transport. Keep this separate
 # from all airplane-mode fixtures and point both APKs only at emulator loopback.
-progress_write() {
+progress_write() (
     local log="$out/dav-$1-test.txt"
     adb shell pm clear "$app" | grep -q Success || return 1
+    trap 'adb shell svc wifi disable; adb shell svc data disable; adb shell cmd connectivity airplane-mode enable' EXIT
+    adb shell cmd connectivity airplane-mode disable || return 1
+    adb shell svc data enable || return 1
     adb shell svc wifi enable || return 1
     adb shell am instrument -w -e class com.farfarfun.funread.ProgressWriteTest -e dav loopback \
         "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$log" || true
-    adb shell svc wifi disable || return 1
     grep -Fq 'OK (1 test)' "$log" || return 1
     adb exec-out run-as "$app" cat files/dav-upload.txt > "$out/dav-$1.txt" || return 1
     test -s "$out/dav-$1.txt"
-}
+)
 
 maintenance() {
     local log="$1" previous current

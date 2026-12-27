@@ -11,9 +11,9 @@ import com.farfarfun.funread.api.Artwork
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import com.farfarfun.funread.help.http.ProgressManager
-import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
-import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
+import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
+import com.farfarfun.funread.model.readingProgress
+import java.text.DecimalFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -52,10 +52,13 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var retry = false
     private var footer: Map<String, Any>? = null
     private var revision = 0
-    private var nextId = 0
     private var owner: String? = null
-    private var pages = linkedMapOf<Int, BaseMangaPage>()
-    private var rows = emptyList<Map<String, Any>>()
+    private var chapters = emptyList<MangaChapter>()
+    private val descriptors get() = chapters.map {
+        mapOf("first" to it.first, "count" to it.imageCount, "kind" to it.kind, "title" to it.chapter.title)
+    }
+    private var footerConfig = AppConfig.mangaFooterConfig
+    private val format = DecimalFormat("0.0%")
     private var currentId = -1
     private var jump = 0
     private var threshold = AppConfig.mangaEInkThreshold
@@ -99,7 +102,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
         val context = requireContext()
         connected = true
         return mapOf(
-            "rows" to rows, "paper" to context.getColor(R.color.book_ant_10),
+            "chapters" to descriptors, "paper" to context.getColor(R.color.book_ant_10),
             "background" to context.getColor(R.color.background), "ink" to AppConfig.isEInkMode,
             "state" to snapshot(), "menuStyle" to menu.appearance()
         )
@@ -119,21 +122,22 @@ class MangaStatus : ReaderPane("mangaStatus") {
         publish()
     }
 
-    fun loaded(pos: Int) {
-        currentId = pages.keys.elementAtOrNull(pos) ?: -1
-        jump++
-        loading = false
-        message = null
-        retry = false
+    internal fun configureFooter(saved: String) {
+        footerConfig = saved
+        updateFooter()
         publish()
     }
 
-    fun footer(config: String, page: MangaPage, ratio: String) {
+    private fun updateFooter() {
+        val chapter = chapterAt(currentId) ?: return
+        val page = currentId - chapter.images
+        if (page !in 0 until chapter.imageCount) return
+        val index = chapter.chapter.index
         footer = mapOf(
-            "saved" to config, "name" to page.mChapterName, "ratio" to ratio,
-            "numbers" to intArrayOf(page.index, page.imageCount, page.chapterIndex, page.chapterSize)
+            "saved" to footerConfig, "name" to chapter.chapter.title,
+            "ratio" to readingProgress(index, chapter.total, page, chapter.imageCount, format),
+            "numbers" to intArrayOf(page, chapter.imageCount, index, chapter.total)
         )
-        if (!loading) publish()
     }
 
     private fun publish() {
@@ -141,48 +145,50 @@ class MangaStatus : ReaderPane("mangaStatus") {
         if (connected) channel.invokeMethod("state", snapshot())
     }
 
-    internal fun submitList(list: List<BaseMangaPage>, done: Runnable) {
+    private fun chapterAt(id: Int) = chapters.firstOrNull { id in it }
+
+    internal fun submit() {
         val book = ReadManga.book?.bookUrl
         if (book != owner) {
             owner = book
             cancelImages()
             footer = null
         }
-        val centered = current()
-        val previous = java.util.IdentityHashMap<BaseMangaPage, Int>()
-        pages.forEach { (id, item) -> previous[item] = id }
-        pages = list.associateByTo(linkedMapOf()) { previous[it] ?: ++nextId }
-        if (!loading && currentId !in pages) {
-            currentId = pages.entries.firstOrNull { (_, page) ->
-                centered != null && page.chapterIndex == centered.chapterIndex && page.index == centered.index
-            }?.key ?: pages.keys.firstOrNull() ?: -1
+        val centered = chapterAt(currentId)
+        chapters = ReadManga.mangaChapters
+        val current = ReadManga.curMangaChapter
+        val start = ReadManga.mangaStart()
+        if (loading && current != null) {
+            currentId = start
             jump++
+            loading = false
+            message = null
+            retry = false
+            updateFooter()
+            ReadManga.saveRead()
+        } else if (!loading && chapterAt(currentId) == null) {
+            val replacement = chapters.firstOrNull { it.chapter.index == centered?.chapter?.index }
+            val restored = if (replacement != null && centered != null) {
+                (replacement.images + (currentId - centered.images)).takeIf { it in replacement }
+            } else null
+            currentId = restored ?: chapters.firstOrNull()?.first ?: -1
+            jump++
+            updateFooter()
         }
-        rows = pages.map { (id, item) ->
-            when (item) {
-                is ReaderLoading -> mapOf("id" to id, "message" to item.mMessage.orEmpty(), "volume" to item.isVolume)
-                is MangaPage -> mapOf("id" to id, "last" to (item.index == item.imageCount - 1))
-                else -> error("Unknown comic page")
-            }
+        if (current != null) tail = when {
+            !ReadManga.hasNextChapter -> "end"
+            ReadManga.nextMangaChapter != null -> "idle"
+            else -> "loading"
         }
-        if (connected) channel.invokeMethod("rows", rows)
-        done.run()
+        if (connected) channel.invokeMethod("chapters", descriptors)
         if (!loading) preload(-1)
         publish()
     }
 
-    internal fun current() = pages[currentId]
-
-    internal fun seek(chapter: Int, page: Int): MangaPage? {
-        val entry = pages.entries.firstOrNull { (_, item) ->
-            item is MangaPage && item.chapterIndex == chapter && item.index == page
-        } ?: return null
-        val previous = currentId
-        currentId = entry.key
-        jump++
-        publish()
-        preload(previous)
-        return entry.value as MangaPage
+    internal fun seek(page: Int) {
+        val chapter = ReadManga.curMangaChapter ?: return
+        if (page !in 0 until chapter.imageCount || chapter !in chapters) return
+        centered(chapter.images + page, seek = true)
     }
 
     internal fun setColor(config: String) {
@@ -219,15 +225,6 @@ class MangaStatus : ReaderPane("mangaStatus") {
         publish()
     }
 
-    internal fun more(hasNext: Boolean, loaded: Boolean) {
-        tail = when {
-            !hasNext -> "end"
-            loaded -> "idle"
-            else -> "loading"
-        }
-        publish()
-    }
-
     internal fun release() {
         connected = false
         cancelImages()
@@ -246,29 +243,36 @@ class MangaStatus : ReaderPane("mangaStatus") {
         super.onDestroyView()
     }
 
-    private fun centered(id: Int) {
-        val item = pages[id] ?: return
-        if (loading || currentId == id) return
+    private fun centered(id: Int, seek: Boolean = false) {
+        val chapter = chapterAt(id) ?: return
+        if (loading || (!seek && currentId == id) || ReadManga.mCallback !== host) return
         val previous = currentId
         currentId = id
-        host.pageChanged(item)
+        if (!ReadManga.visiblePage(chapter, id)) {
+            currentId = previous
+            return
+        }
+        if (seek) jump++
+        updateFooter()
+        publish()
         preload(previous)
     }
 
     private fun preload(previous: Int) {
-        val ids = pages.keys.toList()
-        val indices = checkNotNull(NativeCore.mangaPreload(
-            ids.indexOf(currentId), ids.indexOf(previous), ids.size, prefetch
-        ))
-        val upcoming = indices.map { ids[it] }.toSet()
+        val ranges = IntArray(chapters.size * 2)
+        chapters.forEachIndexed { i, chapter ->
+            ranges[i * 2] = chapter.first
+            ranges[i * 2 + 1] = chapter.size
+        }
+        val upcoming = checkNotNull(NativeCore.mangaPreload(currentId, previous, ranges, prefetch)).toSet()
         for (id in preloaded.keys - upcoming) preloaded.remove(id)?.cancel()
         val source = ReadManga.book?.origin
         for (id in upcoming) {
-            val page = pages[id] as? MangaPage ?: continue
+            val url = chapterAt(id)?.image(id) ?: continue
             preloaded.getOrPut(id) {
                 lifecycleScope.launch {
                     try {
-                        Artwork.bytes(page.mImageUrl, source, manga = true)
+                        Artwork.bytes(url, source, manga = true)
                     } catch (_: Exception) {
                         ensureActive()
                         // Foreground loads retry prefetch failures.
@@ -298,18 +302,19 @@ class MangaStatus : ReaderPane("mangaStatus") {
             "image" -> {
                 val id = requireNotNull(call.argument<Int>("id"))
                 val token = requireNotNull(call.argument<Int>("token"))
-                val page = pages[id] as? MangaPage ?: return null
+                val chapter = chapterAt(id) ?: return null
+                val url = chapter.image(id) ?: return null
                 if (owner == null || owner != ReadManga.book?.bookUrl) return null
                 val job = currentCoroutineContext().job
                 images.put(token, job)?.cancel()
-                val unsubscribe = ProgressManager.subscribe(page.mImageUrl) { _, percent, _, _ ->
-                    if (connected && pages[id] === page && images[token] === job) {
+                val unsubscribe = ProgressManager.subscribe(url) { _, percent, _, _ ->
+                    if (connected && chapterAt(id) === chapter && images[token] === job) {
                         channel.invokeMethod("progress", listOf(token, percent))
                     }
                 }
                 try {
-                    val data = Artwork.bytes(page.mImageUrl, ReadManga.book?.origin, manga = true)
-                    return data.takeIf { pages[id] === page && owner == ReadManga.book?.bookUrl && images[token] === job }
+                    val data = Artwork.bytes(url, ReadManga.book?.origin, manga = true)
+                    return data.takeIf { chapterAt(id) === chapter && owner == ReadManga.book?.bookUrl && images[token] === job }
                 } catch (e: CancellationException) {
                     if (images[token] === job) throw e
                     return null

@@ -8,10 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
-import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterDialog
@@ -23,8 +20,78 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 
+// The fixed v1.3.1 APK has a concrete object for each image and boundary.
+private fun referenceChapter(index: Int, count: Int, hidden: Boolean): MangaChapter {
+    val prefix = "com.farfarfun.funread.ui.book.manga.entities."
+    val image = Class.forName(prefix + "MangaPage").constructors.single { it.parameterTypes.size == 6 }
+    val marker = Class.forName(prefix + "ReaderLoading").constructors.single { it.parameterTypes.size == 4 }
+    val pages = buildList {
+        if (count == 0 || !hidden) add(marker.newInstance(index, -1, "start", count == 0))
+        repeat(count) { add(image.newInstance(index, 3, "", it, count, "")) }
+        if (count > 0 && !hidden) add(marker.newInstance(index, count, "end", false))
+    }
+    return MangaChapter::class.java.constructors.single { it.parameterTypes.size == 3 }
+        .newInstance(BookChapter(index = index), pages, count) as MangaChapter
+}
+
+private fun Any.mangaValue(name: String) = javaClass.getMethod(name).invoke(this)
+
+private data class ComicRow(val chapter: Int, val page: Int, val count: Int?, val volume: Boolean)
+
+private fun referencePosition(chapters: List<MangaChapter>, current: Boolean, next: Boolean): Pair<Int, ComicRow?> {
+    val result = checkNotNull(ReadManga.mangaValue("getMangaContents"))
+    val items = result.mangaValue("getItems") as List<*>
+    assertEquals(chapters.flatMap { it.mangaValue("getPages") as List<*> }, items)
+    assertEquals(current, result.mangaValue("getCurFinish"))
+    assertEquals(next, result.mangaValue("getNextFinish"))
+    val pos = result.mangaValue("getPos") as Int
+    val target = items.getOrNull(pos) ?: return pos to null
+    val index = target.mangaValue("getChapterIndex") as Int
+    val page = target.mangaValue("getIndex") as Int
+    return pos to if (target.javaClass.simpleName == "MangaPage") {
+        val count = target.mangaValue("getImageCount") as Int
+        assertEquals("MangaPage(chapterIndex=$index, chapterSize=3, mImageUrl=, index=$page, " +
+            "imageCount=$count, mChapterName=)", target.toString())
+        ComicRow(index, page, count, false)
+    } else {
+        val volume = target.mangaValue("isVolume") as Boolean
+        val message = if (page < 0) "start" else "end"
+        assertEquals("ReaderLoading(chapterIndex=$index, index=$page, mMessage=$message, isVolume=$volume)", target.toString())
+        ComicRow(index, page, null, volume)
+    }
+}
+
+private fun chapterPosition(chapters: List<MangaChapter>, hidden: Boolean): Pair<Int, ComicRow?> {
+    val actual = ReadManga.mangaChapters
+    assertEquals(chapters, actual)
+    val id = ReadManga.mangaStart()
+    val rows = mutableListOf<Pair<Int, ComicRow>>()
+    for (chapter in actual) {
+        val count = chapter.imageCount
+        val volume = chapter.chapter.isVolume
+        assertEquals(count == 0, volume)
+        assertEquals(3, chapter.total)
+        assertEquals("", chapter.chapter.title)
+        val index = chapter.chapter.index
+        assertEquals(if (volume) 1 else if (hidden) count else count + 2, chapter.size)
+        assertEquals(if (volume) 2 else if (hidden) 0 else 1, chapter.kind)
+        for (offset in 0 until chapter.size) {
+            val row = chapter.first + offset
+            val page = row - chapter.images
+            val url = chapter.image(row)
+            assertEquals(if (page in 0 until count) page.toString() else null, url)
+            rows += row to ComicRow(index, page, count.takeIf { url != null }, volume)
+        }
+    }
+    assertEquals(rows.size, rows.distinctBy { it.first }.size)
+    val pos = if (id == -1) rows.size else rows.indexOfFirst { it.first == id }
+    check(pos >= 0)
+    return pos to rows.getOrNull(pos)?.second
+}
+
 internal fun mangaPositions() = buildString {
     append(inkPixels())
+    val reference = InstrumentationRegistry.getArguments().getString("phase") in listOf("original", "repeat", "warm")
     val prefs = InstrumentationRegistry.getInstrumentation().targetContext.defaultSharedPreferences
     val key = "hideMangaTitle"
     val original = prefs.all[key] as? Boolean
@@ -36,12 +103,9 @@ internal fun mangaPositions() = buildString {
         for (hidden in listOf(false, true)) {
             AppConfig.hideMangaTitle = hidden
             fun chapter(index: Int, count: Int): MangaChapter {
-                val pages = buildList<BaseMangaPage> {
-                    if (count == 0 || !hidden) add(ReaderLoading(index, -1, "start", count == 0))
-                    repeat(count) { add(MangaPage(index, 3, index = it, imageCount = count)) }
-                    if (count > 0 && !hidden) add(ReaderLoading(index, count, "end"))
-                }
-                return MangaChapter(BookChapter(index = index), pages, count)
+                if (reference) return referenceChapter(index, count, hidden)
+                val chapter = BookChapter(index = index, isVolume = count == 0)
+                return MangaChapter(chapter, 3, List(count) { it.toString() }, hidden)
             }
             for (prev in listOf(null, chapter(0, 2))) for (cur in listOf(null, chapter(1, 0), chapter(1, 4))) {
                 for (following in listOf(null, chapter(2, 1))) for (page in listOf(-1, 0, 2, 3, 8)) {
@@ -49,17 +113,15 @@ internal fun mangaPositions() = buildString {
                     ReadManga.curMangaChapter = cur
                     ReadManga.nextMangaChapter = following
                     ReadManga.durChapterPos = page
-                    val result = ReadManga.mangaContents
-                    assertEquals(listOfNotNull(prev, cur, following).flatMap { it.pages }, result.items)
-                    assertEquals(cur != null, result.curFinish)
-                    assertEquals(following != null, result.nextFinish)
-                    val target = result.items.getOrNull(result.pos)
+                    val chapters = listOfNotNull(prev, cur, following)
+                    val (pos, target) = if (reference) referencePosition(chapters, cur != null, following != null)
+                        else chapterPosition(chapters, hidden)
                     if (cur != null && cur.imageCount > 0) {
-                        assertEquals(1, (target as MangaPage).chapterIndex)
-                        assertEquals(page.coerceIn(0, 3), target.index)
+                        val expected = page.coerceIn(0, 3)
+                        assertEquals(ComicRow(1, expected, 4, false), target)
                     }
                     appendLine("$hidden ${prev != null} ${cur?.imageCount} ${following != null} $page " +
-                        "${ReadManga.durChapterPos} ${result.pos} $target")
+                        "${ReadManga.durChapterPos} $pos $target")
                 }
             }
         }

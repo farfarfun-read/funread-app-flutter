@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'number_picker.dart';
 import 'explore.dart';
 import 'reader_theme.dart';
 
@@ -51,6 +52,12 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
       _refresh();
     });
     _channel.setMethodCallHandler((call) async {
+      if (widget.picker && mounted && call.method == 'number' && _config != null) {
+        return showNumberPicker(context, _config!, call.arguments);
+      }
+      if (widget.picker && mounted && call.method == 'dismissPicker' && Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
       if (call.method == 'blur') _focus.unfocus();
       if (call.method == 'compress') _explore.currentState?.compress();
       if (call.method == 'update') {

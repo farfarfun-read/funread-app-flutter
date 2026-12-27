@@ -31,11 +31,8 @@ import com.farfarfun.funread.ui.book.info.BookInfoActivity
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaEpaperDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterSettingDialog
-import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import com.farfarfun.funread.ui.book.toc.TocActivityResult
-import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.StartActivityContract
 import com.farfarfun.funread.utils.observeEvent
@@ -43,13 +40,11 @@ import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
 import kotlinx.coroutines.launch
-import java.text.DecimalFormat
 
 class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga_menu),
     ReadManga.Callback, ChangeBookSourceDialog.CallBack,
     MangaColorFilterDialog.Callback, MangaEpaperDialog.Callback {
 
-    private var footer = AppConfig.mangaFooterConfig
 
     internal val controls = MangaControls()
 
@@ -86,9 +81,6 @@ class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga
     internal lateinit var mangaStatus: MangaStatus
         private set
     private val loadingViewVisible get() = mangaStatus.loading
-    private val df by lazy {
-        DecimalFormat("0.0%")
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         upLayoutInDisplayCutoutMode()
@@ -103,15 +95,7 @@ class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga
 
     override fun observeLiveBus() {
         observeEvent<String>(EventBus.UP_MANGA_CONFIG) {
-            footer = it
-            upInfoBar(mangaStatus.current())
-        }
-    }
-
-    internal fun pageChanged(item: BaseMangaPage) {
-        if (ReadManga.mCallback !== this || !ReadManga.visiblePage(item)) return
-        if (item is MangaPage) {
-            upInfoBar(item)
+            mangaStatus.configureFooter(it)
         }
     }
 
@@ -136,31 +120,8 @@ class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga
             if (ReadManga.mCallback !== this@ReadMangaActivity) return@launch
             setTitle(ReadManga.book?.name)
             intent.putExtra("bookUrl", ReadManga.book?.bookUrl)
-            val book = ReadManga.book
-            val chapter = ReadManga.curMangaChapter
-            val data = ReadManga.mangaContents
-            val pos = data.pos
-            val list = data.items
-            val curFinish = data.curFinish
-            val nextFinish = data.nextFinish
-            mangaStatus.submitList(list) {
-                if (book !== ReadManga.book || chapter !== ReadManga.curMangaChapter || isDestroyed) return@submitList
-                if (loadingViewVisible && curFinish && chapter != null) {
-                    upInfoBar(list.getOrNull(pos))
-                    mangaStatus.loaded(pos)
-                    ReadManga.saveRead()
-                }
-
-                if (curFinish) mangaStatus.more(ReadManga.hasNextChapter, nextFinish)
-            }
+            if (!isDestroyed) mangaStatus.submit()
         }
-    }
-
-    private fun upInfoBar(page: Any?) {
-        if (page !is MangaPage) {
-            return
-        }
-        mangaStatus.footer(footer, page, page.progressLabel(df))
     }
 
     override fun onResume() {
@@ -294,28 +255,15 @@ class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga
                 }
             }
 
-            "pre_manga_number" -> {
-                showNumberPickerDialog(
-                    0,
-                    getString(R.string.pre_download),
-                    controls.prefetch
-                ) {
-                    controls.prefetch = it
-                    mangaStatus.setPreloadCount(controls.prefetch)
-                    mangaStatus.refresh()
-                }
+            "pre_manga_number" -> mangaStatus.pickNumber(R.string.pre_download, 0..9999, controls.prefetch) {
+                controls.prefetch = it
+                mangaStatus.setPreloadCount(controls.prefetch)
+                mangaStatus.refresh()
             }
-
-            "manga_auto_page_speed" -> {
-                showNumberPickerDialog(
-                    1, getString(R.string.setting_manga_auto_page_speed),
-                    controls.speed
-                ) {
-                    controls.speed = it
-                    mangaStatus.refresh()
-                }
+            "manga_auto_page_speed" -> mangaStatus.pickNumber(R.string.setting_manga_auto_page_speed, 1..9999, controls.speed) {
+                controls.speed = it
+                mangaStatus.refresh()
             }
-
             "manga_footer_config" -> {
                 showDialogFragment(MangaFooterSettingDialog())
             }
@@ -373,22 +321,6 @@ class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga
         }
     }
 
-    private fun showNumberPickerDialog(
-        min: Int,
-        title: String,
-        initValue: Int,
-        callback: (Int) -> Unit,
-    ) {
-        NumberPickerDialog(this)
-            .setTitle(title)
-            .setMaxValue(9999)
-            .setMinValue(min)
-            .setValue(initValue)
-            .show {
-                callback.invoke(it)
-            }
-    }
-
     override fun finish() {
         finishReader(ReadManga::book, ReadManga::inBookshelf, viewModel::removeFromBookshelf) { super.finish() }
     }
@@ -403,8 +335,7 @@ class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga
     }
 
     fun skipToPage(index: Int) {
-        val item = mangaStatus.seek(ReadManga.durChapterIndex, index) ?: return
-        pageChanged(item)
+        mangaStatus.seek(index)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

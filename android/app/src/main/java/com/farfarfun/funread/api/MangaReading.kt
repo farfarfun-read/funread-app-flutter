@@ -13,10 +13,7 @@ import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.localBook.LocalBook
 import com.farfarfun.funread.model.webBook.WebBook
-import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaChapter
-import com.farfarfun.funread.ui.book.manga.entities.MangaPage
-import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
@@ -66,23 +63,6 @@ internal fun refreshMangaChapter(book: Book, index: Int, key: String?) {
     BookHelp.delContent(book, chapter)
 }
 
-internal suspend fun mangaChapter(chapter: BookChapter, content: String, total: Int): MangaChapter {
-    val sources = BookHelp.flowImages(chapter, content).toList()
-    val rows = mangaRows(sources, chapter.isVolume, AppConfig.hideMangaTitle)
-    val imageCount = rows.size - 1
-    val pages = buildList<BaseMangaPage> {
-        when (rows[0]) {
-            1 -> add(ReaderLoading(chapter.index, -1, "阅读 ${chapter.title}"))
-            2 -> add(ReaderLoading(chapter.index, -1, chapter.title, true))
-        }
-        for (i in 1 until rows.size) {
-            add(MangaPage(chapter.index, total, sources[rows[i]], i - 1, imageCount, chapter.title))
-        }
-        if (rows[0] == 1) add(ReaderLoading(chapter.index, imageCount, "已读完 ${chapter.title}"))
-    }
-    return MangaChapter(chapter, pages, imageCount)
-}
-
 // Each open or explicit reload owns its pending indices, including requests for the same URL.
 internal class MangaDownloads {
     private val scope = CoroutineScope(SupervisorJob() + IO)
@@ -128,7 +108,9 @@ internal class MangaDownloads {
                 }
                 val destination = mangaLoad(current(), index, chapter.isVolume, content.length, -1)
                 if (destination == MangaLoad.Ignore) return@launch
-                val loaded = if (destination == MangaLoad.Empty) null else mangaChapter(chapter, content, total)
+                val loaded = if (destination == MangaLoad.Empty) null else MangaChapter(
+                    chapter, total, BookHelp.flowImages(chapter, content).toList(), AppConfig.hideMangaTitle
+                )
                 ensureActive()
                 check(book.isImage && currentMediaChapter(book, null, chapter)) { "目录已变更" }
                 withContext(Main) {

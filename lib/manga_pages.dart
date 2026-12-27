@@ -9,10 +9,58 @@ import 'api.dart';
 
 const _channel = MethodChannel('funread/mangaStatus');
 
+// Only the visible slivers need rows, even when a chapter has thousands of images.
+class MangaRows {
+  MangaRows(this.chapters);
+
+  final List chapters;
+
+  static int _size(Map chapter) => (chapter['count'] as int) + switch (chapter['kind']) {
+    0 => 0,
+    1 => 2,
+    2 => 1,
+    _ => throw FormatException('Unknown manga chapter kind'),
+  };
+
+  int get length => chapters.fold<int>(0, (total, chapter) => total + _size(chapter));
+
+  int indexOf(int id) {
+    var start = 0;
+    for (final chapter in chapters) {
+      final size = _size(chapter);
+      final offset = id - (chapter['first'] as int);
+      if (offset >= 0 && offset < size) return start + offset;
+      start += size;
+    }
+    return -1;
+  }
+
+  Map operator [](int index) {
+    var offset = index;
+    for (final chapter in chapters) {
+      final size = _size(chapter);
+      if (offset >= size) {
+        offset -= size;
+        continue;
+      }
+      if (offset < 0) break;
+      final id = (chapter['first'] as int) + offset;
+      final kind = chapter['kind'];
+      final title = chapter['title'];
+      if (kind == 2) return {'id': id, 'message': title, 'volume': true};
+      if (kind == 1 && (offset == 0 || offset == size - 1)) {
+        return {'id': id, 'message': offset == 0 ? '阅读 $title' : '已读完 $title', 'volume': false};
+      }
+      return {'id': id, 'last': offset == size - (kind == 1 ? 2 : 1)};
+    }
+    throw RangeError.index(index, this);
+  }
+}
+
 class MangaPages extends StatefulWidget {
   const MangaPages({super.key, required this.rows, required this.state});
 
-  final List rows;
+  final MangaRows rows;
   final Map state;
 
   @override
@@ -61,7 +109,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
       _tones = mangaTones(widget.state['filter']);
     }
     if (oldWidget.state['jump'] != widget.state['jump'] ||
-        (oldWidget.rows != widget.rows && !widget.rows.any((row) => row['id'] == _anchor))) {
+        (oldWidget.rows != widget.rows && widget.rows.indexOf(_anchor) < 0)) {
       _anchor = widget.state['current'];
       _layout++;
       _keys.clear();
@@ -206,7 +254,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
     final size = constraints.biggest;
     final rows = widget.rows;
-    final start = rows.indexWhere((row) => row['id'] == _anchor);
+    final start = rows.indexOf(_anchor);
     if (start < 0) return const SizedBox.shrink();
     _reportCenter();
     final height = _scale < 1 ? size.height / _scale : size.height;
