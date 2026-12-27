@@ -7,6 +7,14 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun editedType(current: Int, local: Boolean, selection: Int): Int
+    external fun bookTarget(
+        action: Int, previous: String?, url: String, occupied: Boolean, owner: String?, temporary: Boolean
+    ): Int
+    external fun directoryWrite(
+        oldType: Int, oldTime: Long, type: Int, time: Long, same: Boolean,
+        countIfLoading: Int, background: Boolean, enabled: Boolean
+    ): Int
     external fun progressDownloads(
         names: Array<CharArray>, modified: LongArray, books: Array<CharArray>,
         authors: Array<CharArray>, synced: LongArray

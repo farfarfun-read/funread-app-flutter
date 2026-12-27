@@ -9,6 +9,7 @@ use std::thread::{self, ThreadId};
 mod articles;
 mod bookshelf;
 pub(crate) use bookshelf::ShelfQuery;
+mod details;
 mod reader;
 mod replacements;
 mod rules;

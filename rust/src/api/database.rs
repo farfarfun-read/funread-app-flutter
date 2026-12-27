@@ -22,6 +22,7 @@ struct Catalog {
     identity: String,
     create: Vec<String>,
     tracking: Vec<String>,
+    book_fields: Vec<String>,
     queries: BTreeMap<String, String>,
 }
 
@@ -167,6 +168,13 @@ fn catalog() -> Option<Catalog> {
         identity: schema["identityHash"].as_str()?.to_owned(),
         create,
         tracking,
+        book_fields: tables
+            .iter()
+            .find(|table| table.table_name == "books")?
+            .fields
+            .iter()
+            .map(|field| field.column_name.clone())
+            .collect(),
         queries,
     })
 }

@@ -93,7 +93,7 @@ internal fun Book.saveReaderOptions() {
 
 internal suspend fun syncPendingProgress(files: List<WebDavFile>, get: suspend (Book) -> BookProgress?) {
     if (files.isEmpty()) return
-    for (book in appDb.pendingProgress(files.map { arrayOf(it.displayName, it.lastModify) })) {
+    for (book in appDb.pendingProgress(files.map { arrayOf<Any>(it.displayName, it.lastModify) })) {
         currentCoroutineContext().ensureActive()
         val progress = try {
             get(book)

@@ -182,7 +182,7 @@ class ChapterParityTest {
                         2 -> BookType.image
                         else -> BookType.text
                     }
-                    assertEquals(expected or kind or flag, NativeCore.editedType(code, local, selected))
+                    assertEquals(expected or kind or flag, RowReference.editedType(code, local, selected))
                 }
             }
         }

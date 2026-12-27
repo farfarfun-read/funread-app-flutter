@@ -111,7 +111,7 @@ internal class SpeechChoice(private val activeBook: () -> Book? = { ReadBook.boo
             }
             if (before != null) {
                 val old = before.readConfig?.ttsEngine
-                val args = arrayOf(before.bookUrl, before.origin, before.name, before.author, before.isLocal, old)
+                val args = arrayOf<Any?>(before.bookUrl, before.origin, before.name, before.author, before.isLocal, old)
                 val current = if (old == next) appDb.boolean("Book.checkSpeech", *args)
                     else appDb.execute("Book.setSpeech", *args, next) == 1
                 check(current || !appDb.bookDao.has(before.bookUrl)) { "本书朗读引擎已变更，请重新选择" }

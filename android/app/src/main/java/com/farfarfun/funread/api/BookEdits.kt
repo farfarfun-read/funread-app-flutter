@@ -1,10 +1,8 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.editBookType
 import com.farfarfun.funread.help.book.getFolderNameNoCache
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.ReadBook
@@ -16,28 +14,14 @@ internal data class BookEdit(val name: String, val author: String, val type: Int
 
 internal fun editedBook(url: String) = appDb.bookDao.getBook(url)
 
-internal fun Book.withEdit(original: Book, edit: BookEdit): Book {
-    require(edit.type in 0..3)
-    check(bookUrl == original.bookUrl && name == original.name && author == original.author &&
-        (type and BookType.allBookTypeLocal) == (original.type and BookType.allBookTypeLocal) &&
-        coverUrl == original.coverUrl && customCoverUrl == original.customCoverUrl &&
-        intro == original.intro && customIntro == original.customIntro) { "书籍信息已变更，请重新打开" }
-    return copy(
-        name = edit.name, author = edit.author,
-        customCoverUrl = edit.cover.takeUnless { it == coverUrl },
-        customIntro = edit.intro.takeUnless { it == intro }
-    ).apply { editBookType(edit.type) }
-}
-
 internal fun saveBookEdit(original: Book, edit: BookEdit): Book {
     var moved: Pair<File, File>? = null
     return try {
         appDb.runInTransaction(Callable {
-            val current = checkNotNull(editedBook(original.bookUrl)) { "书籍已删除" }
-            val updated = current.withEdit(original, edit)
             // Let SQLite reject duplicate names before changing any files.
-            appDb.bookDao.update(updated)
-            val from = File(BookHelp.cachePath, current.getFolderNameNoCache())
+            val updated = checkNotNull(appDb.changeBook("editBook", original, edit.name, edit.author,
+                edit.type, edit.cover, edit.intro))
+            val from = File(BookHelp.cachePath, original.getFolderNameNoCache())
             val destination = File(BookHelp.cachePath, updated.getFolderNameNoCache())
             if (from != destination && from.exists()) {
                 check(!destination.exists() && from.renameTo(destination)) { "无法移动书籍缓存" }

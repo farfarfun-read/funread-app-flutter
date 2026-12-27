@@ -98,13 +98,10 @@ internal class CacheRequests(private val scope: CoroutineScope, private val chan
         pending.job = scope.launch(start = CoroutineStart.LAZY) {
             var model: CacheBook.CacheBookModel? = null
             try {
-                val (book, source, count) = withContext(IO) {
-                    appDb.runInTransaction(Callable {
-                        val row = editedBook(url)?.takeUnless { it.isLocal } ?: return@Callable null
-                        val origin = editedBookSource(row.origin) ?: return@Callable null
-                        Triple(row, origin, appDb.bookChapterDao.getChapterCount(url))
-                    })
-                } ?: return@launch
+                val data = withContext(IO) { appDb.reader("cache", url) } ?: return@launch
+                val book = data.book
+                val source = data.source ?: return@launch
+                val count = data.count
                 val target = CacheBook.getOrCreate(source, book)
                 model = target
                 val last = if (count == 0) {

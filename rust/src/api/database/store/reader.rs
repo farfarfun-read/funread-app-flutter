@@ -36,7 +36,7 @@ impl Store {
         let query = match mode {
             "text" if url.is_empty() => "Book.lastReadBook",
             "manga" if url.is_empty() => "Book.lastManga",
-            "text" | "audio" | "manga" => "Book.getBook",
+            "text" | "audio" | "manga" | "cache" => "Book.getBook",
             _ => return Err("Invalid reader".into()),
         };
         // Keep the book cursor open so all reads share one SQLite snapshot, including
@@ -83,7 +83,7 @@ impl Store {
         serde_json::to_writer(&mut out, &book.as_ref().column_names().collect::<Vec<_>>())?;
         Self::append_row(&mut out, book)?;
         out.extend_from_slice(b"],");
-        if mode == "text" && books::is_local(book.get("type")?, origin) {
+        if matches!(mode, "text" | "cache") && books::is_local(book.get("type")?, origin) {
             out.extend_from_slice(b"null");
         } else {
             let mut source = self
@@ -91,7 +91,7 @@ impl Store {
                 .prepare_cached(&self.catalog.queries["BookSource.getBookSource"])?;
             out.extend(Self::read_rows(&mut source, [origin], true)?);
         }
-        if mode != "manga" {
+        if matches!(mode, "audio" | "text") {
             let mut chapter = self
                 .db
                 .prepare_cached(&self.catalog.queries["BookChapter.getChapter"])?;

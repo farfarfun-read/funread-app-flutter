@@ -49,15 +49,7 @@ internal object NativeCore {
     external fun readerMode(kind: Int, manga: Boolean): Int
     external fun refreshType(current: Int, success: Boolean): Int
     external fun updateType(current: Int, enabled: Boolean): Int
-    external fun bookTarget(
-        action: Int, previous: String?, url: String, occupied: Boolean, owner: String?, temporary: Boolean
-    ): Int
-    external fun directoryWrite(
-        oldType: Int, oldTime: Long, type: Int, time: Long, same: Boolean,
-        countIfLoading: Int, background: Boolean, enabled: Boolean
-    ): Int
     external fun refreshAllowed(type: Int, enabled: Boolean, local: Boolean): Boolean
-    external fun detailType(current: Int, action: Int): Int
     external fun wordCount(words: Int, raw: String?, scaled: DoubleArray): String?
     external fun batchSourceDelay(local: Boolean, sameSource: Boolean, seconds: Int): Long
     external fun sourceChoice(current: Int, next: Int, sameUrl: Boolean): Int
@@ -67,7 +59,6 @@ internal object NativeCore {
     external fun searchPositions(text: CharArray, query: CharArray, occurrence: Int, pages: IntArray): IntArray?
     external fun scopeNames(input: CharArray): IntArray?
     external fun restoredType(kind: Int, local: Boolean): Int
-    external fun editedType(current: Int, local: Boolean, selection: Int): Int
     external fun readCache(root: String, key: String, limit: Long): ByteArray?
     external fun writeCache(root: String, key: String, data: ByteArray?, seconds: Int, size: Long, count: Int): Boolean
     external fun checkWrite(path: CharArray): Boolean

@@ -1,11 +1,11 @@
 package com.farfarfun.funread.api
 
-import com.farfarfun.funread.constant.BookType
+import com.farfarfun.funread.data.dao.bindBook
+import java.util.concurrent.Callable
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.SearchBook
-import com.farfarfun.funread.help.book.removeType
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.model.ReadBook
 
@@ -17,25 +17,14 @@ internal fun Book?.switchSourceTo(
     require(toc.isNotEmpty() && toc.all { it.bookUrl == book.bookUrl }) { "换源目录为空或与书籍不匹配" }
     val previous = this
     previous?.migrateTo(book, toc)
-    book.removeType(BookType.updateError)
-    appDb.runInTransaction {
-        if (batchSource != null) {
-            check(book.origin == batchSource && appDb.bookSourceDao.getBookSourcePart(batchSource)?.enabled == true) {
-                "换源目标已禁用、删除或与所选书源不匹配"
-            }
-        }
-        book.checkTarget(SWITCH_SOURCE, shelfDetails(book.name, book.author), previous)
-        if (previous != null) {
-            // The reader may have unsaved progress, but shelf controls belong to the stored row.
-            val stored = appDb.bookDao.getBook(previous.bookUrl)
-            if (requireStored) check(stored != null && stored.sameSourceBook(previous)) { "原书已删除或变更" }
-            if (stored != null) book.retainShelf(stored)
-            appDb.bookDao.delete(previous)
-        }
-        appDb.bookDao.insert(book)
+    val saved = appDb.runInTransaction(Callable {
+        val current = checkNotNull(appDb.changeBook("switchSource", book,
+            previous?.let(::bindBook), requireStored, batchSource))
         appDb.bookChapterDao.insert(*toc.toTypedArray())
         check(appDb.bookChapterDao.getChapterCount(book.bookUrl) == toc.size) { "换源目录存在重复章节" }
-    }
+        current
+    })
+    book.acceptShelf(saved)
     if (previous != null && ReadBook.book?.bookUrl == previous.bookUrl) ReadBook.book = null
 }
 

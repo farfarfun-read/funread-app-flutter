@@ -125,7 +125,7 @@ impl Store {
         Ok(())
     }
 
-    fn edge(&self, table: &str, top: bool) -> Result<i32> {
+    pub(super) fn edge(&self, table: &str, top: bool) -> Result<i32> {
         let name = if top { "minOrder" } else { "maxOrder" };
         let sql = &self.catalog.queries[&format!("{table}.{name}")];
         Ok(self

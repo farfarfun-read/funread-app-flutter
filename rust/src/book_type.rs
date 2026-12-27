@@ -90,8 +90,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_restoredType(
     books::restore(kind, local != 0)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_editedType(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_editedType(
     _env: JNIEnv,
     _object: JObject,
     current: jint,
@@ -122,8 +123,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerExit(
     books::reader_exit(shelved != 0, ask != 0, event)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bookTarget(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_bookTarget(
     mut env: JNIEnv,
     _object: JObject,
     action: jint,
@@ -155,8 +157,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_bookTarget(
     result.unwrap_or(-8)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_directoryWrite(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_directoryWrite(
     _env: JNIEnv,
     _object: JObject,
     old_kind: jint,
@@ -187,16 +190,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_refreshAllowe
     local: jboolean,
 ) -> jboolean {
     books::refresh_allowed(kind, enabled != 0, local != 0).into()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detailType(
-    _env: JNIEnv,
-    _object: JObject,
-    current: jint,
-    action: jint,
-) -> jint {
-    books::detail_type(current, action)
 }
 
 #[unsafe(no_mangle)]

@@ -142,12 +142,12 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     internal fun <T> first(key: String, vararg args: Any?, read: Row.() -> T): T? =
         call("first", key, args).firstRow(read)
 
-    internal fun pendingProgress(files: List<Array<out Any>>) =
+    internal fun pendingProgress(files: List<Array<Any>>) =
         decodeRows(call("pendingProgress", args = files), Row::readBook)
 
     internal fun reader(mode: String, url: String?, active: Int? = null): ReaderData? {
         val today = LocalDate.now()
-        val data = call("reader", mode, arrayOf(url.orEmpty(), active, intArrayOf(today.year, today.monthValue, today.dayOfMonth)))
+        val data = call("reader", mode, arrayOf<Any?>(url.orEmpty(), active, intArrayOf(today.year, today.monthValue, today.dayOfMonth)))
         if (data.length() == 0) return null
         return ReaderData(checkNotNull(data.getJSONArray(4).firstRow(Row::readBook)),
             data.optJSONArray(5)?.firstRow(Row::readBookSource), data.getInt(0), data.getInt(1),
@@ -164,6 +164,9 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     internal fun long(key: String, vararg args: Any?) = nullableLong(key, *args) ?: 0L
     internal fun int(key: String, vararg args: Any?) = long(key, *args).toInt()
     internal fun boolean(key: String, vararg args: Any?) = int(key, *args) != 0
+
+    internal fun changeBook(key: String, book: Book, vararg args: Any?): Book? =
+        changeShelf(key, bindBook(book), args).firstRow(Row::readBook)
 
     internal fun changeShelf(key: String, vararg args: Any?) = transaction {
         call("shelf", key, args)

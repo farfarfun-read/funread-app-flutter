@@ -75,7 +75,7 @@ class ShelfOrderTest {
                             else -> 0
                         }
                     }
-                    assertEquals(expected, NativeCore.bookTarget(action, old, url, occupied, owner, temporary))
+                    assertEquals(expected, RowReference.bookTarget(action, old, url, occupied, owner, temporary))
                 }
             }
         }
@@ -85,7 +85,7 @@ class ShelfOrderTest {
     fun directoryWritesCheckTheRightRevisionAndIgnoreTransientFlags() {
         val time = 1L shl 42
         fun write(kind: Int, now: Long, count: Int, background: Boolean) =
-            NativeCore.directoryWrite(BookType.text, time, kind, now, true, count, background, true)
+            RowReference.directoryWrite(BookType.text, time, kind, now, true, count, background, true)
         assertEquals(0, write(BookType.text or BookType.updateError, time, 0, true))
         assertEquals(-1, write(BookType.image, time, 0, true))
         assertEquals(-2, write(BookType.text, 0, 0, false))

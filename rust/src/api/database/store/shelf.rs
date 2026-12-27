@@ -124,7 +124,7 @@ impl Store {
         Ok(serde_json::to_vec(&(id, order, show))?)
     }
 
-    fn confirm_groups(&self, mask: i64, names: &BTreeMap<i64, String>) -> Result<()> {
+    pub(super) fn confirm_groups(&self, mask: i64, names: &BTreeMap<i64, String>) -> Result<()> {
         let mut bits = mask;
         while bits != 0 {
             let id = bits.isolate_lowest_one();
@@ -141,6 +141,9 @@ impl Store {
         let queries = &self.catalog.queries;
         let db = &self.db;
         match key {
+            "saveDetails" | "importBook" | "switchSource" | "refreshDirectory" | "editBook" => {
+                return self.write_book(key, input);
+            }
             "elapsed" => {
                 let (name, start, end): (String, i64, i64) = serde_json::from_slice(input)?;
                 if end > start {
@@ -253,12 +256,7 @@ impl Store {
             }
             "moveTop" => {
                 let (url, time): (String, i64) = serde_json::from_slice(input)?;
-                let order = db
-                    .query_row(&queries["Book.minOrder"], [], |r| {
-                        r.get::<_, Option<i32>>(0)
-                    })?
-                    .unwrap_or_default()
-                    .wrapping_sub(1);
+                let order = self.edge("Book", false)?.wrapping_sub(1);
                 db.execute(&queries["Book.setTop"], (order, time, url))?;
                 return Ok(serde_json::to_vec(&[order])?);
             }

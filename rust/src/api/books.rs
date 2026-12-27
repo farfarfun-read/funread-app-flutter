@@ -6,7 +6,7 @@ const WEB_FILE: i32 = 128;
 const LOCAL: i32 = 256;
 
 pub(crate) const TEMPORARY: i32 = 1 << 10;
-const MEDIA_AND_LOCAL: i32 = TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL;
+pub(crate) const MEDIA_AND_LOCAL: i32 = TEXT | IMAGE | AUDIO | WEB_FILE | LOCAL;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum WordCount {

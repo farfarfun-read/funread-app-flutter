@@ -25,13 +25,10 @@ internal enum class ShelfInput { Invalid, Url, Json }
 internal fun insertShelfBook(book: Book, atTop: Boolean = false) = insertShelfBook(book, atTop, null)
 
 private fun insertShelfBook(book: Book, atTop: Boolean, selection: ShelfGroupSelection?) {
-    val dao = appDb.bookDao
-    appDb.runInTransaction {
-        if (dao.has(book.bookUrl) || dao.has(book.name, book.author)) return@runInTransaction
-        if (selection != null) book.group = selection.confirm()
-        if (atTop) book.order = dao.minOrder - 1
-        dao.insert(book)
-    }
+    val saved = appDb.changeBook("importBook", book, DetailWrite.Save.ordinal, atTop,
+        selection?.mask, selection?.names.orEmpty()) ?: return
+    book.group = saved.group
+    book.order = saved.order
 }
 
 internal suspend fun addShelfUrls(input: String, progress: (Int) -> Unit): Int {
