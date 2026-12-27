@@ -5,6 +5,8 @@
 - Android 仅声明 Flutter 插件宿主、图标别名、媒体会话和系统入口。应用使用 Flutter 的自动注册机制，不维护 JVM 源码。Gradle 与 JDK 是构建 Android 工件所需的工具。
 - Flutter 入口为 lib/main.dart。书架、阅读、来源、规则、语音、WebDAV、设备文件和局域网使用 lib/library*.dart。数据库请求经 lib/api.dart 到 rust/src/database.rs，UI 无直接 SQL。数据库版本 75 的定义在 rust/src/api/database/75.json。
 - Rust 同时保留可复用业务 API、技术核心和 FFI。QuickJS 隔离执行来源脚本，ICU4X 生成中文排序键。Android 设备解压通过 libarchive 的 C ABI。用户选取的文件先复制到私有目录再导入，上传文件名无法指定写入路径。
+- 三个 Android ABI 共用一份 Dart 构建钩子。hook/build.dart 从 Flutter 提供的 C 编译器路径、目标架构和最低 API 生成 QuickJS 绑定所需的 Clang 参数。NDK 30 要求目标名称带 API 级别。native_toolchain_rust 会自行设置同名环境变量，因此需要从 RustBuilder 的 extraCargoEnvironmentVariables 传入。
+- 应用模块不启用 Kotlin 插件。Gradle 插件管理为依赖库指定 Kotlin 版本，使用外置 Kotlin 插件的第三方库与 AGP 内置插件不能同时处理同一模块。
 - 旧宿主专用路由已从应用入口撤下。部分专用 Flutter 页面仍有未接入的 MethodChannel 控制器及其单独测试，具体场景待逐项改为直接调用。原版页面映射和通过记录是历史对照。
 
 ## 历史架构记录

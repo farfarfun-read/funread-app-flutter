@@ -4,6 +4,10 @@
 
 - 桌面、分享、扫码和文件入口统一进入 Flutter。移除应用自有 Kotlin 源码、Rhino、Cronet、旧 Gradle 依赖、自有 JNI 导出和 JVM 测试环境。Android 配置仅保留插件、资源、权限、签名、原生解压库和打包所需工具。
 - PDF、ZIP、RAR、7z 导入，PDF 书签进度，Rust 中文排序和配对二维码已接线。离线网页和三架构继续保留。文字资源移至 Flutter。当前有些控件仍只显示中文。
+- 书架目录、来源和登录、订阅与收藏、阅读器、选区查词、语音、漫画页脚与滤镜、分组恢复和关于页面已接入独立入口。仍有未接入的旧宿主专用 Flutter 控制器和测试。它们不参与启动或运行。
+- [4773bb2a 的核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52115186886/job/161147045887)通过 Rust 格式、Clippy、385 项 Rust 测试、Flutter 分析和 229 项 Flutter 测试。部分测试仍使用旧页面的模拟消息，不能据此判断所有页面的实机表现。
+- [同一提交的 Android 构建](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52115186886/job/161147046278)通过离线资源、权限和 arm64-v8a、armeabi-v7a、x86_64 原生库检查。通用调试 APK 为 175,740,808 字节，包含三套 Flutter 引擎和 Rust 库、离线网页及字体。
+- 调试 APK 内的三套 Flutter 引擎占 44.04 MiB，三套 Rust 核心库占 20.66 MiB，Dart 调试内核和快照占 39.55 MiB，网页字体占 42.53 MiB，其余网页资源占 6.71 MiB。数据来自 APK 的 ZIP 条目压缩大小。
 - 设备检查改为从同一个 APK 进入真实页面，覆盖首次启动、书架、发现、订阅、规则、网页传书和重启恢复。此前的宿主测试仅能在历史提交中复现，最后一轮旧宿主运行见 [4aef4b99](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52087111987)。保留原始证据和像素阈值，不将其计入独立版本。
 - 当前只完成独立启动与主要使用路径的代码接入，设备和功能等价性待检验。脚本登录、后台朗读、排版、离线图片、系统服务、设置及原有页面的次级操作仍有缺口。以下是历史记录。
 

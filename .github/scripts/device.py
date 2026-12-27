@@ -17,8 +17,12 @@ labels = json.loads(Path("assets/strings/en.json").read_text())
 
 
 def adb(*args, data=None, timeout=20):
-    return subprocess.run(["adb", *map(str, args)], input=data, check=True,
-                          timeout=timeout, stdout=subprocess.PIPE).stdout
+    result = subprocess.run(["adb", *map(str, args)], input=data, timeout=timeout,
+                            stdout=subprocess.PIPE)
+    if result.returncode:
+        print(result.stdout.decode(errors="replace"), flush=True)
+        result.check_returncode()
+    return result.stdout
 
 
 def shell(*args):
@@ -66,9 +70,15 @@ def tab(key):
 
 
 def launch():
-    shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
-          "-c", "android.intent.category.LAUNCHER", "-p", APP)
-    assert "AudioServiceActivity" in shell("dumpsys", "activity", "activities")
+    # The launcher alias uses the manifest namespace, without the debug application ID suffix.
+    alias = "com.farfarfun.funread.DEFAULT"
+    result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+                 "-c", "android.intent.category.LAUNCHER", "-n", f"{APP}/{alias}", timeout=60)
+    print(result.decode(), flush=True)
+    assert b"Status: ok" in result, result
+    activity = shell("dumpsys", "activity", "activities")
+    assert any(APP in line and ("AudioServiceActivity" in line or alias in line)
+               for line in activity.splitlines()), activity[:1800]
 
 
 def back():

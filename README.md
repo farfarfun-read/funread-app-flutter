@@ -6,7 +6,7 @@
 
 ## 当前进度
 
-从桌面直接进入 Flutter 书架。主要路径包括导入、网络来源、阅读、漫画、有声书、订阅、规则、备份与 WebDAV。详情见[架构](docs/architecture.md)和[迁移记录](docs/progress.md)。新版尚待集中验证。完整书源脚本、登录、排版和后台服务等能力仍在迁移。
+从桌面直接进入 Flutter 书架。主要路径包括导入、网络来源、阅读、漫画、有声书、订阅、规则、备份与 WebDAV。详情见[架构](docs/architecture.md)和[迁移记录](docs/progress.md)。书源支持分组搜索、脚本调试和 HTTPS 登录。阅读器支持选区查词、书签、朗读、滚动及拟真翻页。复杂站点、不同设备上的后台播放和原版排版差异仍需单独验证。
 
 [原页面映射](docs/pages.md)和[原版对照清单](docs/parity.md)保留历史验证证据，不代表独立版本已通过同样的验收。
 
@@ -18,4 +18,4 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 
 ## 验证
 
-编译、测试、打包使用 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)。Verify 的 refresh_packages 仅更新依赖锁文件，core_only 只执行 Rust 与 Flutter 检查。完整流程只构建一次包含三种架构的调试 APK，device 选项复用该 APK 检查启动、导航和局域网传书。浏览器对照独立保留。设备报告包含页面截图和运行日志。
+编译、测试、打包使用 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)。Verify 的 refresh_packages 仅更新依赖锁文件，core_only 只执行 Rust 与 Flutter 检查。完整流程只构建一次包含三种架构的调试 APK，device 选项复用该 APK 检查启动、导航和局域网传书。浏览器对照独立保留。设备报告包含页面截图和运行日志。只修订设备脚本时，可以用 device_apk_run 指定同分支通过 Android 校验的运行编号。复跑前会核对代码和资源未变更。

@@ -15,6 +15,11 @@ on:
         type: boolean
         default: false
 
+      device_apk_run:
+        description: Only rerun device checks using a verified APK from an unchanged application on this branch
+        type: string
+        default: ''
+
       device:
         description: Exercise the installed APK on an emulator
         type: boolean
@@ -28,6 +33,7 @@ env:
 
 jobs:
   core:
+    if: ${{ !inputs.device_apk_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -106,7 +112,7 @@ jobs:
       reuse: true
 
   android:
-    if: ${{ !inputs.core_only && !inputs.refresh_packages }}
+    if: ${{ !inputs.core_only && !inputs.refresh_packages && !inputs.device_apk_run }}
     outputs:
       ready: ${{ steps.app.outcome }}
       web: ${{ steps.web.outcome }}
@@ -273,13 +279,35 @@ jobs:
 
   device:
     needs: android
-    if: ${{ !cancelled() && inputs.device && needs.android.outputs.ready == 'success' }}
+    if: ${{ !cancelled() && inputs.device && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ inputs.device_apk_run && '0' || '1' }}
+      - name: Confirm the APK is from this branch and application revision
+        if: inputs.device_apk_run
+        env:
+          RUN: ${{ inputs.device_apk_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN"
+          gh api "$run" > "$RUNNER_TEMP/source.json"
+          jq -e '.path == ".github/workflows/verify.yml" and .head_branch == env.GITHUB_REF_NAME and .event == "workflow_dispatch" and .head_repository.full_name == env.GITHUB_REPOSITORY' "$RUNNER_TEMP/source.json"
+          gh api "$run/jobs" --jq '.jobs[] | select(.name=="android") | .conclusion' | grep -Fx success
+          sha=$(jq -r .head_sha "$RUNNER_TEMP/source.json")
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- . ':!docs' ':!README.md' ':!.github/scripts/device.py' ':!.github/scripts/archives.py' ':!.github/workflows/verify.yml'
+          echo "Testing the verified APK from $sha"
       - uses: actions/download-artifact@v8
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.device_apk_run || github.run_id }}
           name: funread-debug
           path: build/app/outputs/apk/app/debug
       - run: |
