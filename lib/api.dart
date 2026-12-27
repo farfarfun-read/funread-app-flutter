@@ -272,8 +272,10 @@ Float32List? turnLayers(int width, double offset, bool forward, bool cover) {
   return _turnLayers(width, offset, forward, cover, output.address) ? output : null;
 }
 
+String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
+
 Future<dynamic> webService(String token, String command, [Object? payload]) => Isolate.run(() {
-  final response = _process<Object?>(31, jsonEncode([token, command, payload]));
+  final response = _process<Object?>(32, jsonEncode([token, command, payload]));
   if (response is Map) throw FormatException(response['error']);
   return response;
 });

@@ -98,6 +98,28 @@ class Library {
     return rows.single;
   }
 
+  Future<List<Map>> speechEngines() => _read('speechEngines');
+
+  Future<int> importRules(String kind, List<Map> rows) async => await _call('importRules', [
+    kind,
+    [
+      for (final row in rows)
+        {
+          if (kind == 'replaceRule') ...{
+            'isEnabled': true,
+            'name': '',
+            'order': 0,
+            'scopeContent': true,
+            'scopeTitle': false,
+            'timeoutMillisecond': 3000,
+            'isRegex': true,
+            'replacement': '',
+          },
+          ...row,
+        },
+    ],
+    DateTime.now().microsecondsSinceEpoch,
+  ]);
   Future<int> importSources(bool rss, bool replace, List<Map> rows) async =>
       await _call('importSources', [rss, replace, DateTime.now().millisecondsSinceEpoch, rows]);
   Future<void> removeSource(bool rss, Map row) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'api.dart';
@@ -10,6 +11,23 @@ import 'library_audio.dart';
 import 'library_contents.dart';
 import 'source_reader.dart';
 import 'library_offline.dart';
+
+class _VoiceClip extends StreamAudioSource {
+  _VoiceClip(this.data, this.mime);
+  final Uint8List data;
+  final String mime;
+  @override
+  Future<StreamAudioResponse> request([int? start, int? end]) async {
+    final from = start ?? 0, to = end ?? data.length;
+    return StreamAudioResponse(
+      sourceLength: data.length,
+      contentLength: to - from,
+      offset: from,
+      stream: Stream.value(Uint8List.sublistView(data, from, to)),
+      contentType: mime,
+    );
+  }
+}
 
 class LibraryReader extends StatefulWidget {
   const LibraryReader({
@@ -76,6 +94,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int _page = 0;
   int? _started;
   Future<void> _writes = Future.value();
+  AudioPlayer? _voice;
+  void Function()? _cancelVoice;
+  Map? _engine;
   FlutterTts? _tts;
   int _speech = 0;
   bool _speaking = false;
@@ -95,6 +116,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     _request++;
     _endSpeech();
+    _voice?.dispose();
     _stop();
     super.dispose();
   }
@@ -251,10 +273,52 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void _endSpeech() {
     _speech++;
     _speaking = false;
+    _cancelVoice?.call();
+    _cancelVoice = null;
+    _voice?.stop();
     _tts?.stop().catchError((Object error) {
       _message('朗读停止失败  $error');
       return 0;
     });
+  }
+
+  Future<void> _chooseEngine() async {
+    try {
+      final engines = await db.speechEngines();
+      if (!mounted) return;
+      final selected = await showDialog<int>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: const Text('朗读引擎'),
+          children: [
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, -1), child: const Text('系统语音')),
+            for (final (index, engine) in engines.indexed)
+              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, index), child: Text(engine['name'])),
+            if (engines.isEmpty)
+              const Padding(padding: EdgeInsets.all(16), child: Text('在「我的」中导入 HTTPS 朗读规则可增加在线语音。')),
+          ],
+        ),
+      );
+      if (!mounted || selected == null) return;
+      final engine = selected < 0 ? null : engines[selected];
+      if (engine != null) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            content: Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+      _endSpeech();
+      setState(() => _engine = engine);
+    } catch (error) {
+      _message('$error');
+    }
   }
 
   Future<void> _speak() async {
@@ -270,19 +334,36 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await pauseAudio();
       if (!mounted || request != _speech) return;
-      final tts = _tts ??= FlutterTts();
-      await tts.awaitSpeakCompletion(true);
+      final engine = _engine;
+      final tts = engine == null ? (_tts ??= FlutterTts()) : null;
+      await tts?.awaitSpeakCompletion(true);
       while (mounted && request == _speech && _text != null) {
         if (_layout == null) {
           await WidgetsBinding.instance.endOfFrame;
           if (!mounted || request != _speech || _layout == null) break;
         }
-        await tts.setSpeechRate(_rate);
+        await tts?.setSpeechRate(_rate);
         for (final text in utterances(_pageText)) {
           if (!mounted || request != _speech) return;
-          final ok = await tts.speak(text, focus: true);
-          if (!mounted || request != _speech) return;
-          if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+          if (engine == null) {
+            final ok = await tts!.speak(text, focus: true);
+            if (!mounted || request != _speech) return;
+            if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+          } else {
+            final bytes = await onlineSpeech(engine, text, _rate, (cancel) {
+              if (request != _speech) {
+                cancel();
+              } else {
+                _cancelVoice = cancel;
+              }
+            });
+            if (!mounted || request != _speech) return;
+            final player = _voice ??= AudioPlayer();
+            await player.setAudioSource(_VoiceClip(bytes, engine['contentType'] ?? 'audio/mpeg'));
+            if (!mounted || request != _speech) return;
+            await player.play();
+            if (mounted && request == _speech) await player.pause();
+          }
         }
         if (!mounted || request != _speech) return;
         if (_page + 1 < _starts.length) {
@@ -523,6 +604,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             tooltip: _speaking ? '停止朗读' : '朗读',
                             onPressed: _speak,
                             icon: Icon(_speaking ? Icons.stop : Icons.record_voice_over),
+                          ),
+                          IconButton(
+                            tooltip: '朗读引擎',
+                            onPressed: _chooseEngine,
+                            icon: const Icon(Icons.settings_voice_outlined),
                           ),
                           PopupMenuButton<double>(
                             tooltip: '朗读语速',

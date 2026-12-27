@@ -53,6 +53,8 @@ fn install(ctx: &Ctx<'_>, request: &Request<'_>) -> rquickjs::Result<()> {
         "title",
         "src",
         "nextChapterUrl",
+        "speakText",
+        "speakSpeed",
         "rssArticle",
     ] {
         globals.set(name, variables.get::<_, Value>(name)?)?;

@@ -29,6 +29,7 @@ impl Store {
             "rssHistory" => "RssReadRecord.getRecords",
             "article" => "RssArticle.get",
             "favorite" => "RssStar.get",
+            "speechEngines" => "HttpTTS.all",
             "servers" => "Server.all",
             _ => "",
         };
@@ -89,6 +90,63 @@ impl Store {
                     .collect();
                 self.remove_sources(&serde_json::to_vec(&(books, &urls))?)?;
                 urls.len()
+            }
+            "importRules" => {
+                let (kind, rows, time): (String, Vec<Value>, i64) = serde_json::from_slice(input)?;
+                if rows.is_empty() || rows.len() > 5000 {
+                    return Err("单次导入限 1–5000 项".into());
+                }
+                for (index, mut row) in rows.iter().cloned().enumerate() {
+                    let id = time.checked_add(index as i64).ok_or("无效的规则编号")?;
+                    if !row.is_object() {
+                        return Err("无效的规则内容".into());
+                    }
+                    row["id"] = id.into();
+                    match kind.as_str() {
+                        "replaceRule" => {
+                            self.change_replacements(
+                                "saveReplacement",
+                                &serde_json::to_vec(&(Value::Null, row))?,
+                            )?;
+                        }
+                        "txtRule" | "dictRule" => {
+                            let toc = kind == "txtRule";
+                            self.rules(
+                                if toc { "saveToc" } else { "saveDict" },
+                                &serde_json::to_vec(&(Value::Null, &row))?,
+                            )?;
+                            if toc && row["enable"] == false {
+                                self.db
+                                    .execute(&queries["TxtTocRule.enable"], (false, id))?;
+                            }
+                            if !toc && row["enabled"] == false {
+                                self.db.execute(
+                                    &queries["DictRule.enable"],
+                                    (false, row["name"].as_str()),
+                                )?;
+                            }
+                        }
+                        "httpTts" => {
+                            let name = row["name"]
+                                .as_str()
+                                .filter(|s| !s.trim().is_empty())
+                                .ok_or("需要引擎名称")?;
+                            let url = row["url"]
+                                .as_str()
+                                .filter(|s| s.starts_with("https://"))
+                                .ok_or("语音服务需要 HTTPS 地址")?;
+                            let field = |key: &str| match &row[key] {
+                                Value::Null => None,
+                                Value::String(s) => Some(s.clone()),
+                                other => Some(other.to_string()),
+                            };
+                            self.db.execute("INSERT INTO httpTTS(id,name,url,contentType,concurrentRate,loginUrl,loginUi,header,jsLib,enabledCookieJar,loginCheckJs,lastUpdateTime) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                                params![id,name,url,field("contentType"),field("concurrentRate"),field("loginUrl"),field("loginUi"),field("header"),field("jsLib"),row["enabledCookieJar"]==true,field("loginCheckJs"),time])?;
+                        }
+                        _ => return Err("未知规则类型".into()),
+                    }
+                }
+                rows.len()
             }
             "subscribe" => {
                 #[derive(serde::Deserialize)]

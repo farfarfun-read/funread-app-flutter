@@ -15,20 +15,29 @@ void main() {
   });
 
   testWidgets('scanner routes gallery cancellation and back without a camera', (tester) async {
-    const channel = MethodChannel('funread/qrActions');
-    final messenger = tester.binding.defaultBinaryMessenger;
     final actions = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'ink': true, 'primary': 0xff001122,
-          'labels': {'title': 'Scan QR code', 'gallery': 'Gallery'}};
-      }
-      actions.add(call.method);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 320, height: 56, child: QrActions()))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 320,
+            height: 56,
+            child: QrActions(
+              config: const {
+                'ink': true,
+                'primary': 0xff001122,
+                'labels': {'title': 'Scan QR code', 'gallery': 'Gallery'},
+              },
+              pickImage: () async {
+                actions.add('gallery');
+                return null;
+              },
+              finish: (value) => actions.add(value ?? 'back'),
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     final title = find.text('Scan QR code');
     expect(tester.getTopLeft(title).dx - tester.getTopLeft(find.byType(QrActions)).dx, 72);
@@ -42,19 +51,23 @@ void main() {
   });
 
   testWidgets('back during gallery selection completes the scanner exactly once', (tester) async {
-    const channel = MethodChannel('funread/qrActions');
-    final messenger = tester.binding.defaultBinaryMessenger;
     final picker = Completer<Uint8List?>();
     final actions = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {'ink': true, 'labels': {'title': 'Scan', 'gallery': 'Gallery'}};
-      }
-      actions.add(call.method);
-      return call.method == 'gallery' ? picker.future : null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: QrActions()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QrActions(
+          config: const {
+            'ink': true,
+            'labels': {'title': 'Scan', 'gallery': 'Gallery'},
+          },
+          pickImage: () {
+            actions.add('gallery');
+            return picker.future;
+          },
+          finish: (value) => actions.add(value ?? 'back'),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('GALLERY'));
     await tester.pump();

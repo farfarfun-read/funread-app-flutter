@@ -1,0 +1,253 @@
+part of 'library_home.dart';
+
+String? sharedValue(Intent? intent) {
+  final extras = intent?.extra;
+  final value = switch (intent?.action) {
+    'android.intent.action.VIEW' => intent?.data,
+    'android.intent.action.SEND' => extras?['android.intent.extra.STREAM'] ?? extras?['android.intent.extra.TEXT'],
+    'android.intent.action.PROCESS_TEXT' => extras?['android.intent.extra.PROCESS_TEXT'],
+    _ => null,
+  };
+  if (value is! String || value.trim().isEmpty) return null;
+  return value.trim();
+}
+
+String importTarget(Uri uri) {
+  if (uri.scheme != 'funread') throw const FormatException('无效的导入链接');
+  final src = uri.queryParameters['src']?.trim() ?? '';
+  if (src.startsWith('[') || src.startsWith('{')) return src;
+  return sourceUri(src).toString();
+}
+
+int? themeColor(dynamic value) {
+  if (value is! String || !RegExp(r'^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(value)) return null;
+  return int.parse(value.substring(1), radix: 16) | 0xff000000;
+}
+
+extension _Incoming on _LibraryHomeState {
+  Future<bool> _listen() async {
+    if (!Platform.isAndroid) return false;
+    try {
+      _intents = ReceiveIntent.receivedIntentStream.listen((event) {
+        final text = sharedValue(event);
+        if (text != null) _handle(text, document: _isDocument(event));
+      }, onError: _report);
+      final initial = await ReceiveIntent.getInitialIntent();
+      final value = sharedValue(initial);
+      if (mounted && value != null) {
+        await _handle(value, document: _isDocument(initial));
+        return true;
+      }
+    } catch (error) {
+      _report(error);
+    }
+    return false;
+  }
+
+  bool _isDocument(Intent? event) =>
+      event?.action == 'android.intent.action.VIEW' ||
+      (event?.action == 'android.intent.action.SEND' && event?.extra?['android.intent.extra.STREAM'] is String);
+
+  Future<void> _scan() async {
+    final value = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (route) => QrActions(
+          config: {
+            ..._colors,
+            'labels': const {
+              'title': '扫一扫',
+              'gallery': '相册',
+              'permission': '无法打开相机，请检查权限',
+              'retry': '重试',
+              'torch': '闪光灯',
+            },
+          },
+          pickImage: () async {
+            final file = await openFile(
+              acceptedTypeGroups: [
+                const XTypeGroup(label: '二维码图片', extensions: ['png', 'jpg', 'jpeg', 'webp']),
+              ],
+            );
+            if (file == null) return null;
+            if (await file.length() > 20 << 20) throw const FormatException('图片过大');
+            return file.readAsBytes();
+          },
+          finish: (value) => Navigator.pop(route, value),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (value == null) return;
+    await _handle(value);
+  }
+
+  Future<void> _document(Uri uri) async {
+    if (uri.scheme != 'content' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.host.startsWith('com.farfarfun.funread'))
+      throw const FormatException('只允许打开系统分享的外部文件');
+    var name = uri.pathSegments.lastOrNull?.split('/').last ?? '';
+    if (!name.contains('.')) name = '书籍.txt';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('导入分享文件'),
+        scrollable: true,
+        content: TextFormField(
+          initialValue: name,
+          onChanged: (value) => name = value.trim(),
+          decoration: const InputDecoration(labelText: '文件名（含扩展名）', helperText: '请确认文件来自可信应用'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('导入')),
+        ],
+      ),
+    );
+    if (!mounted || accepted != true) return;
+    Stream<List<int>> contents() async* {
+      var length = 0;
+      await for (final part in UriContent().getContentStream(uri)) {
+        length += part.length;
+        if (length > (name.toLowerCase().endsWith('.json') ? 8 : 512) << 20) throw const FormatException('文件过大');
+        yield part;
+      }
+    }
+
+    if (name.toLowerCase().endsWith('.json')) {
+      await _importJson(await contents().transform(utf8.decoder).join());
+    } else {
+      final url = await importPrivateBook(db, _directory, name, (path) => contents().pipe(File(path).openWrite()));
+      if (mounted) await _read(url);
+    }
+  }
+
+  Future<void> _handle(String text, {bool document = false}) async {
+    if (_handling || !mounted) return;
+    _handling = true;
+    try {
+      if (text.length > 8 << 20) throw const FormatException('分享内容过长');
+      if (text.startsWith('[') || text.startsWith('{')) {
+        await _importJson(text);
+        return;
+      }
+      final uri = Uri.tryParse(text);
+      if (document && uri?.scheme == 'content') {
+        await _document(uri!);
+        return;
+      }
+      if (uri?.scheme == 'funread') {
+        final target = importTarget(uri!);
+        if (target.startsWith('[') || target.startsWith('{')) {
+          await _importJson(target);
+          return;
+        }
+        if (!await _confirm('从以下地址下载配置？请确认来源可信。\n\n$target')) return;
+        final (_, json) = await sourceDocument(target);
+        await _importJson(json);
+        return;
+      }
+      if (uri != null && ['http', 'https'].contains(uri.scheme)) {
+        final target = sourceUri(text);
+        final choice = await showDialog<String>(
+          context: context,
+          builder: (dialog) => SimpleDialog(
+            title: Text(target.host),
+            children: [
+              Padding(padding: const EdgeInsets.all(16), child: SelectableText(text)),
+              for (final label in ['打开网页', '导入配置', '添加 RSS 订阅'])
+                SimpleDialogOption(onPressed: () => Navigator.pop(dialog, label), child: Text(label)),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        if (choice == '打开网页') {
+          await openWeb(context, db, target.host, text);
+        } else if (choice == '添加 RSS 订阅') {
+          await db.importSources(true, false, [
+            {'sourceName': target.host, 'sourceUrl': text},
+          ]);
+          _report('已处理订阅');
+        } else {
+          final (_, json) = await sourceDocument(text);
+          await _importJson(json);
+        }
+        return;
+      }
+      if (uri?.hasScheme == true) throw const FormatException('无法打开该协议');
+      if (text.length > 512) throw const FormatException('搜索关键词过长');
+      if (!await _confirm('使用已启用的书源搜索「$text」？') || !mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReaderTheme(
+            config: _colors,
+            child: OnlineSearch(library: db, read: _read, term: text),
+          ),
+        ),
+      );
+    } catch (error) {
+      _report(error);
+    } finally {
+      _handling = false;
+    }
+  }
+
+  Future<void> _importJson(String text) async {
+    if (!mounted) return;
+    final data = jsonDecode(text);
+    final rows = (data is List ? data : [data]).cast<Map>();
+    if (rows.isEmpty) throw const FormatException('配置为空');
+    final kinds = rows.map((row) => importKind(row.keys.cast<String>().toList())).toSet();
+    if (kinds.length != 1 || kinds.single.isEmpty) throw const FormatException('配置类型无效或混合了不同类型');
+    final kind = kinds.single;
+    if (!await _confirm(
+          '将导入 ${rows.length} 项 $kind，已有来源将保留。来源中可能包含脚本，请确认可信。\n\n${rows.take(5).map((r) => r['bookSourceName'] ?? r['sourceName'] ?? r['themeName'] ?? r['name'] ?? '').join('\n')}',
+        ) ||
+        !mounted)
+      return;
+    if (kind == 'bookSource' || kind == 'rssSource') {
+      final count = await db.importSources(kind == 'rssSource', false, rows);
+      _report('已新增 $count 个来源');
+    } else if (kind == 'theme') {
+      await _theme(rows);
+    } else {
+      final count = await db.importRules(kind, rows);
+      _report('已导入 $count 条规则');
+    }
+  }
+
+  Future<void> _theme([List<Map>? presets]) async {
+    try {
+      final themes =
+          presets ??
+          (jsonDecode(await rootBundle.loadString('$_assets/defaultData/themeConfig.json')) as List).cast<Map>();
+      if (!mounted) return;
+      final selected = await showDialog<Map>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: const Text('应用主题'),
+          children: [
+            for (final row in themes)
+              ListTile(
+                leading: CircleAvatar(backgroundColor: Color(themeColor(row['primaryColor']) ?? 0xff388e65)),
+                title: Text(row['themeName'].toString()),
+                onTap: () => Navigator.pop(dialog, row),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || selected == null) return;
+      final dark = selected['isNightTheme'] == true;
+      _options[dark ? 'nightPalette' : 'dayPalette'] = {
+        for (final key in ['primary', 'accent', 'background'])
+          if (themeColor(selected['${key}Color']) case final int value) key: value,
+      };
+      await _save('night', dark);
+    } catch (error) {
+      _report(error);
+    }
+  }
+}

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/source_reader.dart';
@@ -151,6 +152,43 @@ void main() {
     await ws.drain<void>();
     expect(ws.closeCode, 1000);
     expect(ws.closeReason, 'Search finish');
+  });
+
+  test('import links cannot grant file access or override the WebDAV filename operation', () {
+    expect(
+      () => importTarget(Uri.parse('funread://source/bookSource?src=file:///data/secret')),
+      throwsFormatException,
+    );
+    expect(
+      () => importTarget(Uri.parse('funread://source/bookSource?src=content://other/1')),
+      throwsFormatException,
+    );
+    expect(
+      importTarget(Uri.parse('funread://source/bookSource?src=https://example.org/a')),
+      'https://example.org/a',
+    );
+    expect(themeColor('#123456'), 0xff123456);
+    expect(themeColor('blue'), isNull);
+    expect(importKind(['pattern', 'name']), 'replaceRule');
+    expect(importKind(['bookSourceUrl']), 'bookSource');
+  });
+
+  test('import is atomic and online speech receives only its phrase and speed', () async {
+    final db = await open(await root());
+    await expectLater(
+      db.importRules('replaceRule', [
+        {'pattern': 'old'},
+        {'pattern': '('},
+      ]),
+      throwsFormatException,
+    );
+    expect(await db.replacements(), isEmpty);
+    const engine = {
+      'name': 'test',
+      'url': 'https://example.org/?q={{java.encodeURI(speakText)}}&speed={{speakSpeed}}',
+    };
+    expect(await db.importRules('httpTts', [engine]), 1);
+    expect(speechRequest((await db.speechEngines()).single, 'test', .5), 'https://example.org/?q=test&speed=20');
   });
 
   test('archives relocate private copies and repeated restore does not overwrite progress', () async {

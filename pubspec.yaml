@@ -16,6 +16,8 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   share_plus: ^13.3.1
   path_provider: ^2.1.7
+  receive_intent: ^0.2.8
+  uri_content: ^4.0.1
   file_selector: ^1.1.0
   html: ^0.15.8
   webview_flutter: ^4.14.1
@@ -46,4 +48,5 @@ flutter:
     - android/app/src/main/assets/privacyPolicy.md
     - android/app/src/main/assets/web/help/md/appHelp.md
     - android/app/src/main/assets/defaultData/rssSources.json
+    - android/app/src/main/assets/defaultData/themeConfig.json
     - assets/file/

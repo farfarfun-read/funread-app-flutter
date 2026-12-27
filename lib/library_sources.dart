@@ -239,7 +239,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       final source = await db.source(rss, item['key']);
       if (!mounted) return;
       if (rss && source['singleUrl'] == 1) {
-        await _openWeb(context, db, item['name'], item['key']);
+        await openWeb(context, db, item['name'], item['key']);
         return;
       }
       final isFeed = rss;
@@ -617,7 +617,7 @@ class _ArticlesState extends State<_Articles> {
       final row = await widget.db.article(origin, item['link']);
       if (row == null) throw const FormatException('文章已变更');
       if (!mounted) return;
-      await _openWeb(context, widget.db, row['title'], row['link'], article: row);
+      await openWeb(context, widget.db, row['title'], row['link'], article: row);
       if (mounted) await _load();
     } catch (error) {
       if (mounted) _message(context, error);
@@ -688,7 +688,7 @@ class _FeedArchiveState extends State<_FeedArchive> {
       final article = widget.history ? null : await widget.db.favorite(row['origin'], row['link']);
       if (!mounted) return;
       final String link = row['record'] ?? row['link'];
-      await _openWeb(context, widget.db, row['title'] ?? link, link, article: article);
+      await openWeb(context, widget.db, row['title'] ?? link, link, article: article);
       if (mounted) setState(() => _rows = _load());
     } catch (error) {
       if (mounted) _message(context, error);
@@ -746,7 +746,7 @@ class _FeedArchiveState extends State<_FeedArchive> {
   );
 }
 
-Future<void> _openWeb(BuildContext context, Library db, String title, String url, {Map? article}) async {
+Future<void> openWeb(BuildContext context, Library db, String title, String url, {Map? article}) async {
   final uri = sourceUri(url);
   final saved = article == null ? null : await db.favorite(article['origin'], url);
   if (!context.mounted) return;

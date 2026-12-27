@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_dynamic_icon_plus/flutter_dynamic_icon_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'package:receive_intent/receive_intent.dart';
+import 'package:uri_content/uri_content.dart';
+
 import 'api.dart';
 import 'library_backup.dart';
 import 'library_audio.dart';
@@ -17,11 +20,14 @@ import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
 import 'library_web.dart';
+import 'qr_actions.dart';
 import 'reader_cover.dart';
 import 'reader_theme.dart';
 import 'shelf.dart';
 import 'source_reader.dart';
 import 'welcome.dart';
+
+part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
 const _cover = 'android/app/src/main/res/drawable/image_cover_default.jpg';
@@ -34,6 +40,8 @@ class LibraryHome extends StatefulWidget {
 }
 
 class _LibraryHomeState extends State<LibraryHome> {
+  StreamSubscription<Intent?>? _intents;
+  bool _handling = false;
   Library? _library;
   final _pages = PageController();
   final _scroll = ScrollController();
@@ -72,6 +80,7 @@ class _LibraryHomeState extends State<LibraryHome> {
   @override
   void dispose() {
     _request++;
+    _intents?.cancel();
     _changes?.cancel();
     _library?.close();
     _scroll.dispose();
@@ -167,11 +176,13 @@ class _LibraryHomeState extends State<LibraryHome> {
         if (!_reading && !_importing && (tables.contains('books') || tables.contains('book_groups'))) _reload();
       });
       await _reload();
+      if (mounted && _error == null && await _listen()) return;
       if (mounted && _error == null && _options['defaultToRead'] == true) {
         final book = await db.lastRead();
         if (mounted && book != null) await _read(book['bookUrl']);
       }
     } catch (error) {
+      await _intents?.cancel();
       await _changes?.cancel();
       await _library?.close();
       _library = null;
@@ -675,6 +686,26 @@ class _LibraryHomeState extends State<LibraryHome> {
     ),
     body: ListView(
       children: [
+        ListTile(leading: const Icon(Icons.qr_code_scanner), title: const Text('扫一扫'), onTap: _scan),
+        ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('应用主题'), onTap: () => _theme()),
+        ListTile(
+          leading: const Icon(Icons.file_open_outlined),
+          title: const Text('导入规则、来源或主题'),
+          onTap: () async {
+            try {
+              final file = await openFile(
+                acceptedTypeGroups: [
+                  const XTypeGroup(label: '配置', extensions: ['json', 'txt']),
+                ],
+              );
+              if (file == null) return;
+              if (await file.length() > 8 << 20) throw const FormatException('配置过大');
+              await _importJson(await file.readAsString());
+            } catch (error) {
+              _report(error);
+            }
+          },
+        ),
         ListTile(
           leading: const Icon(Icons.bookmarks_outlined),
           title: const Text('全部书签'),
@@ -772,6 +803,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       'background': dark ? 0xff181818 : 0xfffafafa,
       'text': dark ? 0xffeeeeee : 0xff212121,
       'secondary': dark ? 0xffbdbdbd : 0xff737373,
+      ...Map<String, int>.from(_options[dark ? 'nightPalette' : 'dayPalette'] ?? const {}),
       'divider': dark ? 0xff444444 : 0xffe3e3e3,
     };
   }

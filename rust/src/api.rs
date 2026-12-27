@@ -78,6 +78,12 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        33 => {
+            let keys: Vec<String> = serde_json::from_slice(bytes).ok()?;
+            serde_json::to_string(imports::import_kind(
+                keys.into_iter().map(|s| Some(s.into_bytes())),
+            )?)
+        }
         31 => {
             let (name, author): (String, String) = serde_json::from_slice(bytes).ok()?;
             let path = progress::file_name(

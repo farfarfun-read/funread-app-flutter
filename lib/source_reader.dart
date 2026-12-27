@@ -128,6 +128,28 @@ Future<(Uri, String)> sourceDocument(
   return (base, await _decode(data, charset));
 }
 
+String speechRequest(Map engine, String text, double rate) {
+  final String request = sourceScript(
+    engine['url'],
+    {
+      'speakText': text,
+      'speakSpeed': (rate * 40).round(),
+      'source': {'name': engine['name']},
+    },
+    url: true,
+    library: engine['jsLib'] ?? '',
+  );
+  if (!request.startsWith('https://')) throw const FormatException('在线朗读地址必须使用 HTTPS');
+  return request;
+}
+
+Future<Uint8List> onlineSpeech(Map engine, String text, double rate, void Function(void Function()) cancel) async {
+  final url = await Isolate.run(() => speechRequest(engine, text, rate));
+  final (_, data, _) = await _request(url, source: engine, optionsAllowed: true, cancel: cancel, speech: true);
+  if (data.isEmpty) throw const FormatException('未收到语音数据');
+  return data;
+}
+
 Future<Uint8List> sourceImage(
   String path,
   Map source, {
@@ -141,6 +163,7 @@ Future<Uint8List> sourceImage(
 Future<(Uri, Uint8List, String)> _request(
   String path, {
   required Map source,
+  bool speech = false,
   bool optionsAllowed = false,
   void Function(int percent)? progress,
   void Function(void Function())? cancel,
@@ -185,6 +208,7 @@ Future<(Uri, Uint8List, String)> _request(
       final response = await request.close();
       if (response.isRedirect) {
         final next = sourceUri(response.headers.value('location') ?? '', target);
+        if (speech && next.origin != url.origin) throw const FormatException('在线朗读服务不可跨站跳转');
         if (method == 'POST' && response.statusCode != 303 && target.origin != next.origin) {
           throw const FormatException('拒绝跨站重发数据');
         }
