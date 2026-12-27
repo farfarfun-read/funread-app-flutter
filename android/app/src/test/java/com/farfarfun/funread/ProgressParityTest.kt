@@ -10,7 +10,6 @@ import com.farfarfun.funread.api.mangaToggle
 import com.farfarfun.funread.api.mangaRows
 import com.farfarfun.funread.help.http.ProgressManager
 import com.farfarfun.funread.api.ProgressAction
-import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ProgressMode
 import com.farfarfun.funread.api.nextAudio
 import com.farfarfun.funread.api.silentParagraph
@@ -47,6 +46,18 @@ import org.junit.Before
 import org.junit.Test
 
 class ProgressParityTest {
+    private fun TextPos.compare(pos: TextPos): Int {
+        return when {
+            relativePagePos < pos.relativePagePos -> -3
+            relativePagePos > pos.relativePagePos -> 3
+            lineIndex < pos.lineIndex -> -2
+            lineIndex > pos.lineIndex -> 2
+            columnIndex < pos.columnIndex -> -1
+            columnIndex > pos.columnIndex -> 1
+            else -> 0
+        }
+    }
+
     @Test
     fun downloadNamesMatchDispositionHeaders() {
         fun expected(raw: String) = runCatching {
@@ -438,7 +449,7 @@ class ProgressParityTest {
             }
         }.toFloatArray()
         for (offset in listOf(-100f, -1.25f, 0f, .5f, 6f)) {
-            val flags = PageSelection.visibleLines(lines, offset, 5, 105)
+            val flags = checkNotNull(RowReference.visibleLines(lines, offset, 5, 105))
             assertEquals(lines.size / 3, flags.size)
             flags.indices.forEach { i ->
                 val top = lines[3 * i] + offset
@@ -455,7 +466,7 @@ class ProgressParityTest {
                 assertEquals("top=$top bottom=$bottom image=$image", expected, flags[i].toInt() != 0)
             }
         }
-        assertEquals(null, NativeCore.visibleLines(floatArrayOf(1f, 2f), 0f, 0, 100))
+        assertEquals(null, RowReference.visibleLines(floatArrayOf(1f, 2f), 0f, 0, 100))
     }
 
     @Test
@@ -481,7 +492,7 @@ class ProgressParityTest {
                         else -> true
                     }
                 }
-                assertEquals(row, PageSelection.hitLine(bounds, x.toFloat(), y.toFloat(), offset, drag, half))
+                assertEquals(row, RowReference.hitLine(bounds, x.toFloat(), y.toFloat(), offset, drag, half))
             }
         }
     }
@@ -493,9 +504,9 @@ class ProgressParityTest {
             for (quarter in -4..200) {
                 val x = quarter / 4f
                 val hit = (0 until 16).indexOfFirst { x > bounds[2 * it] && x < bounds[2 * it + 1] }
-                assertEquals(hit, PageSelection.hitColumn(bounds, x, false))
+                assertEquals(hit, RowReference.hitColumn(bounds, x, false))
                 val drag = if (hit < 0 && x > bounds.first()) 16 else hit
-                assertEquals(drag, PageSelection.hitColumn(bounds, x, true))
+                assertEquals(drag, RowReference.hitColumn(bounds, x, true))
             }
         }
     }
@@ -511,23 +522,42 @@ class ProgressParityTest {
     }
 
     @Test
+    fun viewportChoosesTheFirstReadableLineAndKeepsFractionalPageOffsets() {
+        fun line(top: Float, bottom: Float) = intArrayOf(
+            1, 1, bottom.toBits(), 0, 1, top.toBits(), 0, bottom.toBits(),
+            0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 10f.toBits(), 30f.toBits())
+        val pages = arrayOf(line(0f, 20f), line(0f, 30f), line(10f, 45f))
+        val offsets = floatArrayOf(-14f, 6.5f, 38.5f)
+        assertArrayEquals(intArrayOf(1, 0, 69, -43),
+            NativeCore.readerViewport(pages, offsets, 5, 105, 100, false))
+        assertArrayEquals(intArrayOf(0, 0, 1, 0), NativeCore.pageHit(pages[1], 11f, 7f, 6.5f, false, -1))
+        assertArrayEquals(intArrayOf(-1, -1, 0, 0), NativeCore.pageHit(pages[1], 11f, 6.5f, 6.5f, false, -1))
+        assertNull(NativeCore.readerViewport(pages, floatArrayOf(), 5, 105, 100, false))
+        assertNull(NativeCore.pageHit(pages[0].copyOf(13), 15f, 10f, 0f, true, -1))
+    }
+
+    @Test
     fun selectionFlagsPreservePageLineAndColumnBoundaries() {
         val cursors = buildList {
             for (page in 0..2) for (row in -1..3) for (c in -1..4) add(TextPos(page, row, c))
         }
         val sizes = listOf(0, 2, 3, 1)
+        val source = "A😀\uFFFC雪\uD800z".toCharArray()
+        val layout = intArrayOf(4, 0, 0) + IntArray(20) + buildList<Int> {
+            fun row(position: Int, size: Int, vararg ends: Int) {
+                addAll(listOf(position, size, 2, 0, 0, 0, 0, 0, 0, 0, ends.size))
+                for (end in ends) addAll(listOf(end, 0, 0))
+            }
+            row(0, 0)
+            row(0.inv(), 3, 1, 3)
+            row(3, 3, 1.inv(), 2, 3)
+            row(6.inv(), 1, 1)
+        }.toIntArray()
         for (start in cursors) for (end in cursors) {
             val input = intArrayOf(1, start.relativePagePos, start.lineIndex, start.columnIndex,
                 end.relativePagePos, end.lineIndex, end.columnIndex, 0, 2.inv(), 3, 1.inv())
-            val flags = PageSelection.selectionActions(input)
-            val source = "A😀雪\uD800z".toCharArray()
-            val metadata = intArrayOf(start.relativePagePos, start.lineIndex, start.columnIndex,
-                end.relativePagePos, end.lineIndex, end.columnIndex)
+            val flags = checkNotNull(NativeCore.selectionActions(input))
             val pages = start.relativePagePos..end.relativePagePos
-            val layout = pages.fold(metadata) { fields, page ->
-                if (page == 1) fields + intArrayOf(4, 0, 2.inv(), 1, 2, 3, -1, 1, 1, 1.inv(), 1)
-                else fields + 0
-            }
             val expected = StringBuilder()
             val values = listOf("A", "😀", null, "雪", "\uD800", "z")
             var i = 0
@@ -552,7 +582,7 @@ class ProgressParityTest {
                 }
             }
             assertEquals(i, flags.size)
-            val actual = NativeCore.selectedText(layout, if (1 in pages) source else charArrayOf())
+            val actual = NativeCore.selectedText(layout, source, input.copyOf(7))
             assertEquals(expected.toString(), checkNotNull(actual).concatToString())
         }
     }

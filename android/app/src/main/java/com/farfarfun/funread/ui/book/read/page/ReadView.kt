@@ -22,7 +22,6 @@ import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
-import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.api.wordSelection
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
@@ -56,7 +55,6 @@ class ReadView(context: Context) :
     var startX = 0f
     var startY = 0f
     var isTextSelected = false
-    private val initialTextPos = TextPos(0, 0, 0)
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var pageThreshold = 0
@@ -125,18 +123,17 @@ class ReadView(context: Context) :
     /**
      * 长按选择
      */
-    internal fun onLongPress() {
-        kotlin.runCatching {
-            curPage.longPress(startX, startY) { textPos: TextPos ->
-                isTextSelected = true
-                initialTextPos.upData(textPos)
-                val page = curPage.relativePage(textPos.relativePagePos)
-                val (startPos, endPos) = wordSelection(page, textPos, boundary)
-                curPage.selectStartMoveIndex(startPos)
-                curPage.selectEndMoveIndex(endPos)
-            }
+    internal fun onLongPress(): IntArray? = runCatching {
+        var anchor: IntArray? = null
+        curPage.longPress(startX, startY) { textPos ->
+            val page = curPage.relativePage(textPos.relativePagePos)
+            val (startPos, endPos) = wordSelection(page, textPos, boundary)
+            curPage.selectWord(startPos, endPos)
+            isTextSelected = true
+            anchor = curPage.cursorState(textPos)
         }
-    }
+        anchor
+    }.getOrNull()
 
     /**
      * 单击
@@ -168,30 +165,6 @@ class ReadView(context: Context) :
 
             13 -> ReadAloud.pause(context)
             14 -> ReadAloud.resume(context)
-        }
-    }
-
-    /**
-     * 选择文本
-     */
-    internal fun selectText(x: Float, y: Float) {
-        curPage.selectText(x, y) { textPos ->
-            val compare = initialTextPos.compare(textPos)
-            when {
-                compare > 0 -> {
-                    curPage.selectStartMoveIndex(textPos)
-                    curPage.selectEndMoveIndex(
-                        initialTextPos.relativePagePos,
-                        initialTextPos.lineIndex,
-                        initialTextPos.columnIndex - 1
-                    )
-                }
-
-                else -> {
-                    curPage.selectStartMoveIndex(initialTextPos)
-                    curPage.selectEndMoveIndex(textPos)
-                }
-            }
         }
     }
 
@@ -299,10 +272,6 @@ class ReadView(context: Context) :
      */
     fun getSelectText(): String {
         return curPage.selectedText
-    }
-
-    fun getCurVisiblePage(): TextPage {
-        return curPage.getCurVisiblePage()
     }
 
     fun getReadAloudPos(): Pair<Int, TextLine>? {

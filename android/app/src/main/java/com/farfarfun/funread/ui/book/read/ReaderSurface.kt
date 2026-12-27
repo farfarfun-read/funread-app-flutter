@@ -161,22 +161,18 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 pendingNotice = null
                 reader?.invalidate()
             }
-            "press", "select", "preview", "dragScroll", "release" -> {
+            "press", "preview", "dragScroll", "release" -> {
                 val reader = reader ?: return null
                 val args = call.arguments as List<*>
                 fun point(index: Int) = (args[index] as Number).toFloat()
                 when (call.method) {
                     "press" -> reader.press(point(0), point(1))
-                    "select" -> reader.selectText(point(0), point(1))
                     "preview" -> reader.motion.preview(args)
                     "dragScroll" -> reader.motion.dragScroll(args[0] as Int, args[1] == true, args[2] == true)
                     "release" -> reader.motion.release(args)
                 }
             }
-            "hold" -> {
-                reader?.onLongPress()
-                return reader?.isTextSelected == true
-            }
+            "hold" -> return reader?.onLongPress()
             "tap" -> reader?.onSingleTapUp()
             "selectionMenu" -> reader?.callBack?.showTextActionMenu()
             "cancelGesture" -> reader?.autoPager?.resume()
@@ -311,14 +307,16 @@ class ReaderSurface : ReaderPane("readerSurface") {
     ): Map<String, Any> {
         val clip = ChapterProvider.visibleRect
         val pages = mutableListOf<Map<String, Any?>>()
+        var pageIndex = 0
         text.visitPages(neighbor) { page, offset ->
+            val index = pageIndex++
             val data = page.layout
             if (data.isEmpty()) return@visitPages
             val id = layouts.getOrPut(data) {
                 layoutIds[data] ?: (++nextLayout).also { added[it] = listOf(page.text, data) }
             }
             pages.add(mapOf(
-                "id" to id, "offset" to offset, "message" to page.isMsgPage,
+                "id" to id, "index" to index, "offset" to offset, "message" to page.isMsgPage,
                 "first" to page.reading.first, "last" to page.reading.last,
                 "highlight" to page.highlight, "marks" to page.marks,
                 "images" to page.images.map { image ->

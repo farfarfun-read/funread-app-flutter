@@ -48,29 +48,13 @@ internal class ReaderSelection private constructor(
     }
 }
 
-internal fun extractSelectedText(start: TextPos, end: TextPos, pageAt: (Int) -> TextPage): String {
-    val pages = (start.relativePagePos..end.relativePagePos).map(pageAt)
-    val layout = IntArray(6 + pages.sumOf { page -> 1 + page.lines.sumOf { 1 + it.columnCount } })
-    var i = 0
-    for (cursor in listOf(start, end)) {
-        layout[i++] = cursor.relativePagePos
-        layout[i++] = cursor.lineIndex
-        layout[i++] = cursor.columnIndex
+internal fun extractSelectedText(start: TextPos, end: TextPos, pageAt: (Int) -> TextPage) = buildString {
+    for (index in start.relativePagePos..end.relativePagePos) {
+        val page = pageAt(index)
+        val range = intArrayOf(index, start.relativePagePos, start.lineIndex, start.columnIndex,
+            end.relativePagePos, end.lineIndex, end.columnIndex)
+        append(checkNotNull(NativeCore.selectedText(page.layout, page.text.toCharArray(), range)))
     }
-    val text = StringBuilder()
-    for (page in pages) {
-        layout[i++] = page.lines.size
-        for (line in page.lines) {
-            layout[i++] = if (line.isParagraphEnd) line.columnCount.inv() else line.columnCount
-            for (column in 0 until line.columnCount) {
-                val value = line.word(column)
-                layout[i++] = value?.length ?: -1
-                if (value != null) text.append(value)
-            }
-        }
-    }
-    val units = text.toString().toCharArray()
-    return checkNotNull(NativeCore.selectedText(layout, units)).concatToString()
 }
 
 internal fun TextPage.setSelection(pageIndex: Int, start: TextPos, end: TextPos, search: Boolean) {
@@ -85,6 +69,6 @@ internal fun TextPage.setSelection(pageIndex: Int, start: TextPos, end: TextPos,
     lines.forEachIndexed { i, line ->
         input[i + 7] = if (line.isParagraphEnd) line.columnCount.inv() else line.columnCount
     }
-    marks = PageSelection.selectionActions(input)
+    marks = checkNotNull(NativeCore.selectionActions(input))
     highlight = if (search) 3 else 1
 }

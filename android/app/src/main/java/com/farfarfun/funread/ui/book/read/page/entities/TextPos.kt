@@ -12,24 +12,6 @@ data class TextPos(
     var columnIndex: Int,
 ) {
 
-    fun upData(pos: TextPos) {
-        relativePagePos = pos.relativePagePos
-        lineIndex = pos.lineIndex
-        columnIndex = pos.columnIndex
-    }
-
-    fun compare(pos: TextPos): Int {
-        return when {
-            relativePagePos < pos.relativePagePos -> -3
-            relativePagePos > pos.relativePagePos -> 3
-            lineIndex < pos.lineIndex -> -2
-            lineIndex > pos.lineIndex -> 2
-            columnIndex < pos.columnIndex -> -1
-            columnIndex > pos.columnIndex -> 1
-            else -> 0
-        }
-    }
-
     fun reset() {
         relativePagePos = 0
         lineIndex = -1

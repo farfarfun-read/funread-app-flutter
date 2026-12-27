@@ -300,9 +300,9 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
   }
 
   int? _drag;
-  Future<(Float32List, Int32List)?>? _cursor;
+  Future<(Int32List, Int32List)?>? _cursor;
 
-  Future<(Float32List, Int32List)?> _beginCursor(int edge) async {
+  Future<(Int32List, Int32List)?> _beginCursor(int edge) async {
     final state = await _channel.invokeMethod<Int32List>('cursorDown');
     final frame = _frame;
     if (state == null || frame == null || !mounted) return null;
@@ -364,7 +364,8 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
         if (data != null) CustomPaint(
           painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
           child: Stack(fit: StackFit.expand, children: [
-            if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale, onDrag: _move),
+            if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale,
+              onDrag: _move, selectionLayout: (state) => _pages.cursor(data, state)),
             for (final handle in data['handles'] ?? const []) _handle(handle, scale),
           ]),
         ),

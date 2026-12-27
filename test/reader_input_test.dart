@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,12 +10,12 @@ void main() {
   const channel = MethodChannel('funread/readerSurface');
   final movements = <List>[];
   final calls = <MethodCall>[];
-  late Completer<bool> selection;
+  late Completer<Int32List?> selection;
 
   Future<void> open(WidgetTester tester, {int mode = 0, bool selected = false}) async {
     movements.clear();
     calls.clear();
-    selection = Completer<bool>();
+    selection = Completer<Int32List?>();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
@@ -23,6 +24,15 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(ReaderInput(channel: channel, ratio: 2, config: [mode, 8, 100, selected],
+      selectionLayout: (state) {
+        int bits(double v) => Int32List.sublistView(Float32List.fromList([v])).first;
+        final page = [
+          1, 0, bits(165), 0, 1, bits(100), bits(140), bits(165),
+          0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 3,
+          1, bits(60), bits(100), 2, bits(100), bits(140), 3, bits(140), bits(180),
+        ];
+        return Int32List.fromList([...state.take(3), 0, 0, page.length, ...page]);
+      },
       onDrag: (drag) { if (drag != null) movements.add(drag); }));
   }
 
@@ -54,10 +64,20 @@ void main() {
     await finger.moveBy(const Offset(-40, 15));
     await finger.up();
     expect(actions(), ['press', 'hold']);
-    selection.complete(true);
+    selection.complete(Int32List.fromList([-1, 0, 20, 400, 0, 0, 2, 0, 0, 2]));
     await tester.pump();
-    expect(actions(), ['press', 'hold', 'select', 'selectionMenu']);
-    expect(calls[2].arguments, [80.0, 150.0]);
+    expect(actions(), ['press', 'hold', 'cursorMove', 'selectionMenu']);
+    expect(calls[2].arguments, [0, 0, 0, 0, 0, 1, 2]);
+  });
+
+  testWidgets('a cancelled image hold never starts a text drag', (tester) async {
+    await open(tester);
+    final finger = await tester.startGesture(const Offset(80, 60));
+    await tester.pump(const Duration(milliseconds: 600));
+    await finger.cancel();
+    selection.complete(null);
+    await tester.pump();
+    expect(actions(), ['press', 'hold', 'cancelGesture']);
   });
 
   testWidgets('horizontal turns preserve summed positions and a reversed release', (tester) async {

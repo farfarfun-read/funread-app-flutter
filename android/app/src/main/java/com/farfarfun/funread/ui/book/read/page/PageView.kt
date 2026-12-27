@@ -12,7 +12,6 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.core.view.WindowInsetsCompat
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.PageSelection
 import com.farfarfun.funread.api.ReaderSelection
 import com.farfarfun.funread.api.pageTips
 import com.farfarfun.funread.api.scrollStep
@@ -306,9 +305,9 @@ class PageView(context: Context) : View(context) {
         }
     }
 
-    internal fun cursorState() = intArrayOf(
+    internal fun cursorState(anchor: TextPos = selectStart) = intArrayOf(
         if (textPage.doublePage) width / 2 else -1, headerHeight, cursorWidth, ChapterProvider.visibleHeight,
-        selectStart.relativePagePos, selectStart.lineIndex, selectStart.columnIndex,
+        anchor.relativePagePos, anchor.lineIndex, anchor.columnIndex,
         selectEnd.relativePagePos, selectEnd.lineIndex, selectEnd.columnIndex
     )
 
@@ -320,30 +319,8 @@ class PageView(context: Context) : View(context) {
             val line = relativePage(page).lines.getOrNull(range[index + 1]) ?: return
             if (line.columnCount == 0 || range[index + 2] !in -1..line.columnCount) return
         }
-        selectStartMoveIndex(range[0], range[1], range[2])
+        moveStart(range[0], range[1], range[2])
         selectEndMoveIndex(range[3], range[4], range[5])
-    }
-
-    private fun TextLine.hitColumn(x: Float, drag: Boolean): Int {
-        val bounds = FloatArray(columnCount * 2)
-        for (i in 0 until columnCount) {
-            bounds[i * 2] = left(i)
-            bounds[i * 2 + 1] = right(i)
-        }
-        return PageSelection.hitColumn(bounds, x, drag)
-    }
-
-    private fun TextPage.hitLine(x: Float, y: Float, offset: Float, drag: Boolean): Int {
-        val half = if (doublePage) width / 2 else -1
-        val bounds = FloatArray(lines.size * 5)
-        lines.forEachIndexed { i, line ->
-            bounds[i * 5] = line.lineTop
-            bounds[i * 5 + 1] = line.lineBottom
-            bounds[i * 5 + 2] = line.lineStart
-            bounds[i * 5 + 3] = line.lineEnd
-            bounds[i * 5 + 4] = if (line.isLeftLine) 1f else 0f
-        }
-        return PageSelection.hitLine(bounds, x, y, offset, drag, half)
     }
 
     private fun touch(
@@ -357,56 +334,46 @@ class PageView(context: Context) : View(context) {
             val offset = relativeOffset(relativePos)
             if (relativePos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) return
             val page = relativePage(relativePos)
-            val row = page.hitLine(x, y, offset, drag)
+            if (page.layout.isEmpty()) continue
+            val half = if (page.doublePage) width / 2 else -1
+            val (row, index, count, image) = checkNotNull(NativeCore.pageHit(page.layout, x, y, offset, drag, half))
             if (row < 0) continue
-            val line = page.getLine(row)
-            if (line.columnCount == 0) return
-            val index = line.hitColumn(x, drag)
-            if (index < 0 && !drag) return
-            // Keep out-of-range cursor positions while delivering an actual edge column.
-            val column = line.image(index.coerceIn(0, line.columnCount - 1))
+            if (count == 0 || (index < 0 && !drag)) return
+            val column = if (image == 0) null else page.getLine(row).image(index.coerceIn(0, count - 1))
             touched(TextPos(relativePos, row, index), column)
             return
         }
     }
 
-    private inline fun visitVisibleLines(visit: (Int, TextLine) -> Unit) {
-        for (relativePos in 0..2) {
-            val offset = relativeOffset(relativePos)
-            if (relativePos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) break
-            val page = relativePage(relativePos)
-            val lines = page.lines
-            if (lines.isEmpty()) continue
-            val bounds = FloatArray(lines.size * 3)
-            lines.forEachIndexed { i, line ->
-                bounds[i * 3] = line.lineTop
-                bounds[i * 3 + 1] = line.lineBottom
-                bounds[i * 3 + 2] = if (line.isImage) 1f else 0f
-            }
-            val flags = PageSelection.visibleLines(bounds, offset, ChapterProvider.paddingTop, ChapterProvider.visibleBottom)
-            lines.forEachIndexed { i, line ->
-                if (flags[i].toInt() != 0) {
-                    visit(page.chapterIndex, line.shifted(offset))
-                }
-            }
+    internal fun viewport(textImages: Boolean): IntArray {
+        val pages = ArrayList<IntArray>(3)
+        val offsets = FloatArray(3)
+        for (index in 0..2) {
+            val offset = relativeOffset(index)
+            if (index > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) break
+            pages.add(relativePage(index).layout)
+            offsets[index] = offset
         }
-    }
-
-    fun getCurVisiblePage(): TextPage {
-        val visiblePage = TextPage()
-        visitVisibleLines { _, line -> visiblePage.addLine(line) }
-        return visiblePage
+        return checkNotNull(NativeCore.readerViewport(pages.toTypedArray(), offsets,
+            ChapterProvider.paddingTop, ChapterProvider.visibleBottom, ChapterProvider.visibleHeight, textImages))
     }
 
     fun getReadAloudPos(): Pair<Int, TextLine>? {
-        visitVisibleLines { chapter, line -> return chapter to line }
-        return null
+        val (page, line) = viewport(false)
+        if (page < 0) return null
+        val source = relativePage(page)
+        return source.chapterIndex to source.lines[line]
     }
 
     /**
      * 选择开始文字
      */
-    fun selectStartMoveIndex(
+    fun selectStartMoveIndex(relativePagePos: Int, lineIndex: Int, charIndex: Int) {
+        moveStart(relativePagePos, lineIndex, charIndex)
+        upSelectChars()
+    }
+
+    private fun moveStart(
         relativePagePos: Int,
         lineIndex: Int,
         charIndex: Int,
@@ -421,11 +388,11 @@ class PageView(context: Context) : View(context) {
             textLine.lineBottom + relativeOffset(relativePagePos),
             textLine.lineTop + relativeOffset(relativePagePos)
         )
-        upSelectChars()
     }
 
-    fun selectStartMoveIndex(textPos: TextPos) = textPos.run {
-        selectStartMoveIndex(relativePagePos, lineIndex, columnIndex)
+    internal fun selectWord(start: TextPos, end: TextPos) {
+        moveStart(start.relativePagePos, start.lineIndex, start.columnIndex)
+        selectEndMoveIndex(end.relativePagePos, end.lineIndex, end.columnIndex)
     }
 
     /**
@@ -446,10 +413,6 @@ class PageView(context: Context) : View(context) {
             textLine.lineBottom + relativeOffset(relativePage)
         )
         upSelectChars()
-    }
-
-    fun selectEndMoveIndex(textPos: TextPos) = textPos.run {
-        selectEndMoveIndex(relativePagePos, lineIndex, columnIndex)
     }
 
     private fun upSelectChars() {

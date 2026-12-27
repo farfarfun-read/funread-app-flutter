@@ -141,14 +141,8 @@ internal class ReaderMotion(private val readView: ReadView) {
         val height = ChapterProvider.visibleHeight
         val top = ChapterProvider.paddingTop
         val book = ReadBook.book
-        val page = if (book == null || book.isImage) null else readView.getCurVisiblePage()
-        val fullPage = page == null || page.lines.isEmpty() ||
-            (book?.getImageStyle()?.equals(Book.imgStyleText, true) != true && page.hasImageOrEmpty())
-        val edge = when {
-            fullPage -> 0f
-            forward -> page.lines.last().lineTop
-            else -> page.lines.first().lineBottom
-        }
-        return scrollOffset(forward, fullPage, height, top, edge)
+        if (book == null || book.isImage) return scrollOffset(forward, true, height, top, 0f)
+        val distances = readView.curPage.viewport(book.getImageStyle().equals(Book.imgStyleText, true))
+        return distances[if (forward) 3 else 2]
     }
 }

@@ -5,7 +5,9 @@ use crate::api::pagination::{Font, Host, Pager, Style};
 use crate::api::paragraph;
 use crate::api::paragraph::Frame;
 use crate::api::reader_settings;
-use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
+#[cfg(not(target_os = "android"))]
+use crate::api::selection::{hit_column, hit_line, visible_line};
+use crate::api::selection::{page_hit, selection_actions, viewport};
 #[cfg(not(target_os = "android"))]
 use crate::api::typography::Paragraph;
 use jni::JNIEnv;
@@ -476,7 +478,38 @@ pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_finishPage(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_visibleLines(
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerViewport(
+    mut env: JNIEnv,
+    _object: JObject,
+    layouts: jni::objects::JObjectArray,
+    shifts: JFloatArray,
+    top: jint,
+    bottom: jint,
+    height: jint,
+    text_images: jboolean,
+) -> jintArray {
+    let result = (|| {
+        let count = env.get_array_length(&layouts).ok()?;
+        if !(0..=3).contains(&count) || env.get_array_length(&shifts).ok()? < count {
+            return None;
+        }
+        let mut offsets = [0.; 3];
+        env.get_float_array_region(&shifts, 0, &mut offsets[..count as usize])
+            .ok()?;
+        let mut pages = Vec::new();
+        for i in 0..count {
+            let page = JIntArray::from(env.get_object_array_element(&layouts, i).ok()?);
+            pages.push(crate::ints(&env, &page)?);
+        }
+        let result = viewport(&pages, &offsets, top, bottom, height, text_images != 0)?;
+        crate::output_ints(&env, &result)
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[cfg(not(target_os = "android"))]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_visibleLines(
     env: JNIEnv,
     _object: JObject,
     lines: JFloatArray,
@@ -502,8 +535,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_visibleLines(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitLine(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_hitLine(
     env: JNIEnv,
     _object: JObject,
     bounds: JFloatArray,
@@ -521,8 +555,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitLine(
     result.unwrap_or(i32::MIN)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitColumn(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_hitColumn(
     env: JNIEnv,
     _object: JObject,
     bounds: JFloatArray,
@@ -538,14 +573,36 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_hitColumn(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageHit(
+    env: JNIEnv,
+    _object: JObject,
+    layout: JIntArray,
+    x: jfloat,
+    y: jfloat,
+    offset: jfloat,
+    drag: jboolean,
+    half: jint,
+) -> jintArray {
+    crate::ints(&env, &layout)
+        .and_then(|data| page_hit(&data, x, y, offset, drag != 0, half))
+        .and_then(|hit| crate::output_ints(&env, &hit))
+        .unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectedText(
     env: JNIEnv,
     _object: JObject,
     layout: JIntArray,
     text: JCharArray,
+    range: JIntArray,
 ) -> jni::sys::jcharArray {
     crate::content::try_transform(env, text, |env, units| {
-        crate::api::selection::selected_text(&crate::ints(env, &layout)?, units)
+        crate::api::selection::selected_text(
+            &crate::ints(env, &layout)?,
+            units,
+            &crate::ints(env, &range)?,
+        )
     })
 }
 
@@ -1132,10 +1189,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlTouchY(
 }
 
 /// # Safety
-/// Flutter supplies count layout floats and a separate writable array of seven cursor integers.
+/// Flutter supplies count packed layout integers and a separate writable array of seven cursor integers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn funread_drag_cursor(
-    layout: *const f32,
+    layout: *const i32,
     count: usize,
     state: *mut [i32; 7],
     x: f32,

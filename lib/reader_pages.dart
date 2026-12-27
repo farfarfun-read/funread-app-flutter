@@ -6,31 +6,26 @@ import 'api.dart';
 class ReaderPages {
   final _layouts = <int, _Layout>{};
 
-  Float32List cursor(Map frame, Int32List state) {
-    final bounds = <double>[for (var i = 0; i < 3; i++) state[i].toDouble()];
+  Int32List cursor(Map frame, Int32List state) {
     final pages = frame['pages'] as List;
-    for (var p = 0; p < pages.length; p++) {
-      final page = pages[p];
-      final offset = page['offset'] as double;
-      if (p > 0 && offset >= state[3]) break;
-      final layout = _layouts[page['id']]!;
-      final data = layout.data, values = layout.values;
-      var row = 3 + data[0] * 5;
-      for (var i = 0; i < data[0]; i++) {
-        final kind = data[row + 2];
-        final block = kind == 8;
-        final count = block ? 1 : data[row + 10];
-        bounds.addAll([p.toDouble(), i.toDouble(), values[5 + i * 5] + offset,
-          values[7 + i * 5] + offset, block || kind & 2 != 0 ? 1.0 : 0.0, count.toDouble()]);
-        for (var j = 0; j < count; j++) {
-          final at = block ? row + 3 : row + 12 + j * 3;
-          bounds.add(values[at]);
-          bounds.add(values[at + 1]);
-        }
-        row += block ? 5 : 11 + 3 * count;
-      }
+    var length = 3;
+    for (final page in pages) {
+      if (page['index'] != 0 && page['offset'] >= state[3]) break;
+      length += 3 + _layouts[page['id']]!.data.length;
     }
-    return Float32List.fromList(bounds);
+    final rows = Int32List(length)..setRange(0, 3, state);
+    final values = Float32List.sublistView(rows);
+    var at = 3;
+    for (var p = 0; p < pages.length && at < length; p++) {
+      final page = pages[p];
+      final layout = _layouts[page['id']]!.data;
+      rows[at++] = page['index'] ?? p;
+      values[at++] = page['offset'];
+      rows[at++] = layout.length;
+      rows.setRange(at, at + layout.length, layout);
+      at += layout.length;
+    }
+    return rows;
   }
 
   void update(Map frame) {

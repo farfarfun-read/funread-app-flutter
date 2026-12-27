@@ -55,10 +55,6 @@ data class TextPage(
     var textChapter = emptyTextChapter
     val pageSize get() = textChapter.pageSize
 
-    fun addLine(line: TextLine) {
-        textLines.add(line)
-    }
-
     fun getLine(index: Int): TextLine {
         return textLines.getOrElse(index) {
             textLines.last()
@@ -74,7 +70,7 @@ data class TextPage(
         repeat(data[0]) { index ->
             val line = TextLine(this, index, row, column, images.size)
             line.loadImages(sources)
-            addLine(line)
+            textLines.add(line)
             row = line.nextRow
             column += line.columnCount
         }
@@ -164,9 +160,5 @@ data class TextPage(
      */
     fun getTextChapter(): TextChapter {
         return textChapter
-    }
-
-    fun hasImageOrEmpty(): Boolean {
-        return textLines.any { it.isImage } || textLines.isEmpty()
     }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -12,9 +13,10 @@ enum _Action { ignore, press, clear, hold, move, select, tap, menu, release, end
 
 class ReaderInput extends StatefulWidget {
   const ReaderInput({super.key, required this.channel, required this.config, required this.ratio,
-    required this.onDrag});
+    required this.onDrag, required this.selectionLayout});
 
   final MethodChannel channel;
+  final Int32List Function(Int32List) selectionLayout;
   final ValueChanged<List?> onDrag;
   final List config;
   final double ratio;
@@ -36,6 +38,7 @@ class _ReaderInputState extends State<ReaderInput> {
   double _x = 0;
   int _direction = 0;
   List? _drag;
+  (Int32List, Int32List)? _selection;
   List<PointerEvent>? _waiting;
 
   bool get _scroll => widget.config[0] == 3;
@@ -50,6 +53,7 @@ class _ReaderInputState extends State<ReaderInput> {
   void _reset() {
     _hold?.cancel();
     _points.clear();
+    _selection = null;
     _waiting = null;
     _speed = null;
     _state = _Action.ignore;
@@ -77,8 +81,11 @@ class _ReaderInputState extends State<ReaderInput> {
     // Selection depends on the exact glyph or image hit. Preserve events during the round trip.
     final pending = _waiting = <PointerEvent>[];
     try {
-      final selected = await widget.channel.invokeMethod<bool>('hold');
-      if (_waiting == pending) _selected = selected == true;
+      final state = await widget.channel.invokeMethod<Int32List>('hold');
+      if (_waiting == pending) {
+        _selected = state != null;
+        if (state != null) _selection = (widget.selectionLayout(state), state);
+      }
     } finally {
       if (_waiting == pending) {
         _waiting = null;
@@ -125,7 +132,13 @@ class _ReaderInputState extends State<ReaderInput> {
       if (action == _Action.ignore) return;
       _hold?.cancel();
       if (action == _Action.select) {
-        _send('select', [primary.dx, primary.dy]);
+        final selection = _selection;
+        if (selection != null) {
+          final (layout, anchor) = selection;
+          final range = Int32List(7)..setRange(0, 6, anchor, 4);
+          range[6] = 2;
+          if (dragCursor(layout, range, primary.dx, primary.dy)) _send('cursorMove', range);
+        }
       } else if (_scroll) {
         _scrollBy(event, primary);
       } else {
@@ -142,6 +155,7 @@ class _ReaderInputState extends State<ReaderInput> {
       return;
     }
     _hold?.cancel();
+    _selection = null;
     final cancel = event is PointerCancelEvent;
     final action = _next(cancel ? _Event.cancel : _Event.up, point - _start);
     switch (action) {

@@ -47,7 +47,7 @@ fn bits(x: f32) -> i32 {
     x.to_bits() as i32
 }
 
-fn number(x: i32) -> f32 {
+pub(super) fn number(x: i32) -> f32 {
     f32::from_bits(x as u32)
 }
 
@@ -123,9 +123,9 @@ impl Page {
 }
 
 const TITLE: i32 = 1;
-const LEFT: i32 = 2;
+pub(super) const LEFT: i32 = 2;
 const INLINE: i32 = 4;
-const IMAGE: i32 = 8;
+pub(super) const IMAGE: i32 = 8;
 
 enum Block {
     Inline(Vec<u16>, Vec<Vec<u16>>),

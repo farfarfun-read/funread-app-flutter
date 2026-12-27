@@ -27,6 +27,22 @@ Map<String, Object> _page(int id, {List<int> images = const [], double offset = 
 };
 
 void main() {
+  test('selection uses the original page indexes, fractional offsets and inline image columns', () {
+    final pages = ReaderPages();
+    final frame = {
+      'clip': <double>[0, 0, 400, 400], 'ink': false, 'optimize': true, 'underline': false,
+      'wordSpacing': true, 'layouts': {1: _layout('字▩字', 6, [1, ~2, 3])},
+      'pages': [{..._page(1, images: [42], offset: 23.5), 'index': 1}],
+    };
+    pages.update(frame);
+    final layout = pages.cursor(frame, Int32List.fromList([-1, 10, 24, 400]));
+    final range = Int32List.fromList([0, 0, 2, 0, 0, 2, 2]);
+    expect(dragCursor(layout, range, 20, 45.5), isFalse);
+    expect(dragCursor(layout, range, 55, 46), isFalse);
+    expect(dragCursor(layout, range, 85, 46), isTrue);
+    expect(range, [0, 0, 2, 1, 0, 2, 2]);
+  });
+
   test('screen and capture share all 1024 shaping and underline decisions', () {
     for (var flags = 0; flags < 1024; flags++) {
       bool bit(int i) => flags & (1 << i) != 0;

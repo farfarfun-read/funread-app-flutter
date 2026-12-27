@@ -1,3 +1,5 @@
+use super::pagination::{IMAGE, LEFT, number};
+
 // The v1.3.1 popup switches anchors at 500 physical pixels, independent of density.
 pub(crate) fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
     let start = if expanded { top } else { bottom };
@@ -81,48 +83,192 @@ pub(crate) fn hit_line(bounds: &[f32], x: f32, y: f32, offset: f32, drag: bool, 
     -1
 }
 
-pub(crate) fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
-    let (columns, _) = bounds.as_chunks::<2>();
-    if let Some(index) = columns.iter().position(|b| x > b[0] && x < b[1]) {
-        return index as i32;
+fn column_at(columns: impl ExactSizeIterator<Item = [f32; 2]>, x: f32, drag: bool) -> i32 {
+    let count = columns.len() as i32;
+    let mut gap = -1;
+    for (index, [left, right]) in columns.enumerate() {
+        if x > left && x < right {
+            return index as i32;
+        }
+        // In a gap the original drag snaps past the line, even between two letters.
+        if drag && index == 0 && x > left {
+            gap = count;
+        }
     }
-    // In a gap the original drag snaps past the line, even between two letters.
-    if drag && bounds.first().is_some_and(|&left| x > left) {
-        columns.len() as i32
-    } else {
-        -1
-    }
+    gap
 }
 
-// Each line carries page, row, visible top/bottom, spread side and pairs of column edges.
-fn cursor_hit(mut lines: &[f32], x: f32, y: f32, half: i32) -> Option<([i32; 3], i32)> {
-    while !lines.is_empty() {
-        let (&[page, row, top, bottom, left, count], rest) = lines.split_first_chunk::<6>()?;
-        let (columns, tail) = rest.split_at_checked((count as usize).checked_mul(2)?)?;
-        lines = tail;
-        if hit_line(&[top, bottom, 0.0, 0.0, left], x, y, 0.0, true, half) == 0 {
-            if columns.is_empty() {
+#[cfg(not(target_os = "android"))]
+pub(crate) fn hit_column(bounds: &[f32], x: f32, drag: bool) -> i32 {
+    column_at(bounds.as_chunks::<2>().0.iter().copied(), x, drag)
+}
+
+fn geometry(layout: &[i32]) -> Option<(&[[i32; 5]], &[i32])> {
+    let (&[size, ..], data) = layout.split_first_chunk::<3>()?;
+    let (positions, rows) = data.split_at_checked(usize::try_from(size).ok()?.checked_mul(5)?)?;
+    Some((positions.as_chunks::<5>().0, rows))
+}
+
+fn next_line<'a>(rows: &mut &'a [i32]) -> Option<&'a [i32]> {
+    let size = if *rows.get(2)? == IMAGE {
+        5
+    } else {
+        usize::try_from(*rows.get(10)?)
+            .ok()?
+            .checked_mul(3)?
+            .checked_add(11)?
+    };
+    let (row, rest) = rows.split_at_checked(size)?;
+    *rows = rest;
+    Some(row)
+}
+
+fn columns(row: &[i32]) -> &[[i32; 3]] {
+    let data = if row[2] == IMAGE {
+        &row[2..]
+    } else {
+        &row[11..]
+    };
+    data.as_chunks::<3>().0
+}
+
+fn decoded(value: i32) -> usize {
+    (if value < 0 { !value } else { value }) as usize
+}
+
+// Return the first visible page and line for speech, then both scroll distances.
+pub(crate) fn viewport(
+    pages: &[Vec<i32>],
+    offsets: &[f32],
+    top: i32,
+    bottom: i32,
+    height: i32,
+    text_images: bool,
+) -> Option<[i32; 4]> {
+    let mut first = [-1, -1];
+    let mut start = 0.0;
+    let mut end = 0.0;
+    let mut image = false;
+    for (page, layout) in pages.iter().enumerate() {
+        if layout.is_empty() {
+            continue;
+        }
+        let offset = *offsets.get(page)?;
+        let (positions, mut rows) = geometry(layout)?;
+        for (index, &[_, _, y, _, limit]) in positions.iter().enumerate() {
+            let block = next_line(&mut rows)?[2] == IMAGE;
+            let line = [number(y), number(limit), if block { 1.0 } else { 0.0 }];
+            if !visible_line(&line, offset, top as f32, bottom as f32) {
+                continue;
+            }
+            if first[0] < 0 {
+                first = [page as i32, index as i32];
+                start = line[1] + offset;
+            }
+            end = line[0] + offset;
+            image |= block;
+        }
+    }
+    let full = first[0] < 0 || (image && !text_images);
+    Some([
+        first[0],
+        first[1],
+        super::page_motion::scroll_offset(false, full, height, top, start),
+        super::page_motion::scroll_offset(true, full, height, top, end),
+    ])
+}
+
+// Consume the same packed page buffer as the renderer. Report row, column, count and
+// whether the edge column is an image. A hit on an empty row stops the page search.
+pub(crate) fn page_hit(
+    layout: &[i32],
+    x: f32,
+    y: f32,
+    offset: f32,
+    drag: bool,
+    half: i32,
+) -> Option<[i32; 4]> {
+    let (positions, mut rows) = geometry(layout)?;
+    for (index, &[_, _, top, _, bottom]) in positions.iter().enumerate() {
+        let row = next_line(&mut rows)?;
+        let kind = row[2];
+        let block = kind == IMAGE;
+        let columns = columns(row);
+        let start = columns.first().map_or(0.0, |col| number(col[1]));
+        let end = columns.last().map_or(0.0, |col| number(col[2]));
+        let line = [
+            number(top),
+            number(bottom),
+            start,
+            end,
+            if block || kind & LEFT != 0 { 1.0 } else { 0.0 },
+        ];
+        if hit_line(&line, x, y, offset, drag, half) != 0 {
+            continue;
+        }
+        let column = column_at(
+            columns.iter().map(|c| [number(c[1]), number(c[2])]),
+            x,
+            drag,
+        );
+        let edge = columns
+            .get(column.max(0) as usize)
+            .or_else(|| columns.last());
+        let image = block || edge.is_some_and(|c| c[0] < 0);
+        return Some([index as i32, column, columns.len() as i32, i32::from(image)]);
+    }
+    Some([-1, -1, 0, 0])
+}
+
+// The first three fields are the spread midpoint, header height and handle width.
+// Each visible page then supplies its index, offset bits, layout length and layout.
+fn cursor_hit(
+    mut pages: &[i32],
+    x: f32,
+    y: f32,
+    half: i32,
+    text_only: bool,
+) -> Option<([i32; 3], i32)> {
+    while !pages.is_empty() {
+        let (&[page, offset, length], rest) = pages.split_first_chunk::<3>()?;
+        let (layout, next) = rest.split_at_checked(usize::try_from(length).ok()?)?;
+        pages = next;
+        let [row, column, count, image] = page_hit(layout, x, y, number(offset), true, half)?;
+        if row >= 0 {
+            if count == 0 || (text_only && image != 0) {
                 return None;
             }
-            return Some((
-                [page as i32, row as i32, hit_column(columns, x, true)],
-                count as i32,
-            ));
+            return Some(([page, row, column], count));
         }
     }
     None
 }
 
-pub(crate) fn drag_cursor(layout: &[f32], state: &mut [i32; 7], x: f32, y: f32) -> Option<()> {
-    let (&[half, header, width], lines) = layout.split_first_chunk::<3>()?;
+pub(crate) fn drag_cursor(layout: &[i32], state: &mut [i32; 7], x: f32, y: f32) -> Option<()> {
+    let (&[half, header, width], pages) = layout.split_first_chunk::<3>()?;
+    let (header, width) = (header as f32, width as f32);
     let [sp, sl, sc, ep, el, ec, edge] = *state;
     let (mut first, mut last) = ([sp, sl, sc], [ep, el, ec]);
+    if edge == 2 {
+        // A long press stays anchored to the original glyph, even after crossing it.
+        let (hit, _) = cursor_hit(pages, x, y - header, half, true)?;
+        if hit < first {
+            last = first;
+            last[2] = last[2].checked_sub(1)?;
+            first = hit;
+        } else {
+            last = hit;
+        }
+        state[..3].copy_from_slice(&first);
+        state[3..6].copy_from_slice(&last);
+        return Some(());
+    }
     let start = edge == 0;
     let dx = if start { width } else { -width };
     let y = y - width - header;
     let mut x = x + dx;
     for retry in [false, true] {
-        let (hit, count) = cursor_hit(lines, x, y, half as i32)?;
+        let (hit, count) = cursor_hit(pages, x, y, half, false)?;
         let action = cursor_move(start, hit.cmp(&first) as i32, hit.cmp(&last) as i32, retry);
         match action {
             CursorMove::Keep => return None,
@@ -213,45 +359,54 @@ fn selection_flag(start: Position, end: Position, pos: Position, length: i32) ->
     }
 }
 
-// The stream starts with both cursors. Each page gives a row count, then rows
-// with a signed column count (complement for paragraph ends) and UTF-16 widths.
-pub(crate) fn selected_text(mut layout: &[i32], mut text: &[u16]) -> Option<Vec<u16>> {
-    let (&[sp, sl, sc, ep, el, ec], rest) = layout.split_first_chunk::<6>()?;
-    if !(0..=2).contains(&sp) || !(0..=2).contains(&ep) {
+// Column ends include indentation and inline placeholders, but images contribute no copied text.
+pub(crate) fn selected_text(layout: &[i32], text: &[u16], range: &[i32]) -> Option<Vec<u16>> {
+    let &[page, sp, sl, sc, ep, el, ec] = range else {
         return None;
-    }
-    layout = rest;
+    };
     let mut out = Vec::new();
-    for page in sp..=ep {
-        let (&rows, mut tail) = layout.split_first()?;
-        for row in 0..usize::try_from(rows).ok()? {
-            let (&len, data) = tail.split_first()?;
-            let size = if len < 0 { !len } else { len };
-            let (widths, after) = data.split_at_checked(size as usize)?;
-            tail = after;
-            for (column, &width) in widths.iter().enumerate() {
-                if width == -1 {
-                    continue;
-                } // Image columns carry no text or line break.
-                let (value, rest) = text.split_at_checked(usize::try_from(width).ok()?)?;
-                text = rest;
-                let flag = selection_flag(
-                    (sp, sl, sc),
-                    (ep, el, ec),
-                    (page, row as i32, column as i32),
-                    len,
-                );
-                if flag & 1 != 0 {
-                    out.extend_from_slice(value);
-                }
-                if flag & 2 != 0 {
-                    out.push(10);
+    if layout.is_empty() || !(sp..=ep).contains(&page) {
+        return Some(out);
+    }
+    let (positions, mut rows) = geometry(layout)?;
+    for index in 0..positions.len() {
+        let row = next_line(&mut rows)?;
+        if row[2] == IMAGE {
+            continue;
+        }
+        let start = decoded(row[0]);
+        let content = text.get(start..)?.get(..usize::try_from(row[1]).ok()?)?;
+        let columns = columns(row);
+        let count = columns.len() as i32;
+        let length = if row[0] < 0 { !count } else { count };
+        let indent = number(row[5]) as usize;
+        let mut prior = 0;
+        for (i, &[value, ..]) in columns.iter().enumerate() {
+            let end = decoded(value);
+            let part = content.get(prior..end)?;
+            prior = end;
+            if value < 0 {
+                continue;
+            }
+            let flag = selection_flag(
+                (sp, sl, sc),
+                (ep, el, ec),
+                (page, index as i32, i as i32),
+                length,
+            );
+            if flag & 1 != 0 {
+                if i < indent {
+                    out.push(0x3000);
+                } else {
+                    out.extend_from_slice(part);
                 }
             }
+            if flag & 2 != 0 {
+                out.push(10);
+            }
         }
-        layout = tail;
     }
-    (text.is_empty() && layout.is_empty()).then_some(out)
+    rows.is_empty().then_some(out)
 }
 
 pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
@@ -276,18 +431,90 @@ pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    fn page(left: bool, edges: &[f32]) -> Vec<i32> {
+        let bits = |v: f32| v.to_bits() as i32;
+        let mut layout = vec![
+            1,
+            0,
+            bits(20.),
+            0,
+            1,
+            0,
+            bits(14.),
+            bits(20.),
+            0,
+            3,
+            if left { LEFT } else { 0 },
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            edges.len() as i32 - 1,
+        ];
+        for (i, col) in edges.windows(2).enumerate() {
+            layout.extend([i as i32 + 1, bits(col[0]), bits(col[1])]);
+        }
+        layout
+    }
+
+    #[test]
+    fn viewport_preserves_first_speech_line_and_uses_last_visible_top() {
+        let mut image = page(true, &[0., 20.]);
+        image.truncate(13);
+        image[10] = IMAGE;
+        let pages = [page(true, &[0., 40.]), page(true, &[20., 30.]), image];
+        let offsets = [-12., 14.5, 49.5];
+        assert_eq!(
+            viewport(&pages, &offsets, 5, 65, 60, false),
+            Some([1, 0, 60, -60])
+        );
+        assert_eq!(
+            viewport(&pages, &offsets, 5, 65, 60, true),
+            Some([1, 0, 31, -44])
+        );
+        assert_eq!(viewport(&[], &[], 5, 65, 60, true), Some([-1, -1, 60, -60]));
+        assert!(viewport(&pages, &[], 5, 65, 60, false).is_none());
+    }
+
+    #[test]
+    fn anchored_selection_skips_images_and_keeps_drag_sentinels() {
+        let mut data = page(true, &[10., 20., 30., 40.]);
+        let mut rows = vec![-1, 10, 4, 0, 0, data.len() as i32];
+        data[22] = !2;
+        rows.extend(&data);
+        let mut cursor = [0, 0, 2, 0, 0, 2, 2];
+        assert!(drag_cursor(&rows, &mut cursor, 25., 18.).is_none());
+        assert!(drag_cursor(&rows, &mut cursor, 5., 18.).is_some());
+        assert_eq!(cursor, [0, 0, -1, 0, 0, 1, 2]);
+        cursor = [0, 0, 0, 0, 0, 0, 2];
+        assert!(drag_cursor(&rows, &mut cursor, 60., 18.).is_some());
+        assert_eq!(cursor, [0, 0, 0, 0, 0, 3, 2]);
+        assert!(page_hit(&data[..15], 20., 4., 0., false, -1).is_none());
+        assert_eq!(page_hit(&data, 20., 4., 0., false, -1), Some([0, -1, 3, 0]));
+    }
+
     #[test]
     fn dragging_across_pages_swaps_edges_only_after_a_second_hit() {
-        let rows = [
-            50., 10., 4., 0., 2., 0., 20., 1., 3., 0., 10., 10., 20., 20., 30., 1., 0., 0., 20.,
-            0., 2., 60., 70., 70., 80.,
-        ];
-        let mut cursor = [0, 2, 0, 0, 2, 1, 0];
+        let mut rows = vec![50, 10, 4];
+        for (index, data) in [
+            page(true, &[0., 10., 20., 30.]),
+            page(false, &[60., 70., 80.]),
+        ]
+        .iter()
+        .enumerate()
+        {
+            rows.extend([index as i32, 0, data.len() as i32]);
+            rows.extend(data);
+        }
+        let mut cursor = [0, 0, 0, 0, 0, 1, 0];
         assert!(drag_cursor(&rows, &mut cursor, 19., 25.).is_none());
         assert!(drag_cursor(&rows, &mut cursor, 69., 25.).is_some());
-        assert_eq!(cursor, [0, 2, 2, 1, 0, 0, 1]);
+        assert_eq!(cursor, [0, 0, 2, 1, 0, 0, 1]);
         assert!(drag_cursor(&rows, &mut cursor, 3., 25.).is_some());
-        assert_eq!(cursor, [0, 2, 0, 0, 2, 1, 0]);
+        assert_eq!(cursor, [0, 0, 0, 0, 0, 1, 0]);
         assert!(drag_cursor(&rows[..8], &mut cursor, 5., 25.).is_none());
         assert!(drag_cursor(&rows, &mut cursor, 5., 14.).is_none());
     }
@@ -359,15 +586,27 @@ mod tests {
 
     #[test]
     fn extract_selection_across_pages_skips_images_and_preserves_utf16() {
-        let layout = [0, 0, 1, 1, 0, 0, 1, !3, 1, -1, 2, 1, 2, 1, 1];
-        let units = [65, 0xd83d, 0xde00, 0xd800, 66];
+        let mut first = page(true, &[0., 10., 20., 30.]);
+        first[8] = !0;
+        first[9] = 4;
+        first[22] = !2;
+        first[25] = 4;
+        let units = [65, 0xfffc, 0xd83d, 0xde00];
+        let mut range = [0, 0, 0, 1, 1, 0, 0];
+        let mut result = selected_text(&first, &units, &range).unwrap();
+        assert_eq!(selected_text(&first, &units[..3], &range), None);
+        assert_eq!(selected_text(&first[..13], &units, &range), None);
+        let mut second = page(true, &[0., 10., 20.]);
+        second[9] = 2;
+        range[0] = 1;
+        result.extend(selected_text(&second, &[0xd800, 66], &range).unwrap());
+        assert_eq!(result, [0xd83d, 0xde00, 10, 0xd800]);
+        second[13] = 1f32.to_bits() as i32;
+        assert_eq!(selected_text(&second, &[32, 66], &range).unwrap(), [0x3000]);
         assert_eq!(
-            selected_text(&layout, &units).unwrap(),
-            [0xd83d, 0xde00, 10, 0xd800]
+            selected_text(&second, &[], &[0, 1, 0, 0, 0, 1, 2]),
+            Some(vec![])
         );
-        assert_eq!(selected_text(&layout, &units[..4]), None);
-        assert_eq!(selected_text(&layout[..13], &units), None);
-        assert_eq!(selected_text(&[1, 0, 0, 0, 1, 2], &[]), Some(vec![]));
     }
 
     #[test]
