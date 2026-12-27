@@ -1,8 +1,9 @@
 package com.farfarfun.funread.help.storage
 
-import cn.hutool.core.codec.Base64
+import com.farfarfun.funread.utils.decodeScriptBase64
 import cn.hutool.crypto.symmetric.AES
 import com.farfarfun.funread.help.config.LocalConfig
+import com.farfarfun.funread.utils.encodeBase64Bytes
 import com.farfarfun.funread.utils.MD5Utils
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -68,14 +69,14 @@ class BackupAES(
             .put(iv)
             .put(encrypted)
             .array()
-        return V2_PREFIX + Base64.encode(payload)
+        return V2_PREFIX + encodeBase64Bytes(payload, 2)
     }
 
     fun decryptStr(cipherText: String): String {
         if (!cipherText.startsWith(V2_PREFIX)) {
             return legacyAes.decryptStr(cipherText)
         }
-        val payload = Base64.decode(cipherText.removePrefix(V2_PREFIX))
+        val payload = decodeScriptBase64(cipherText.removePrefix(V2_PREFIX))
         require(payload.size > SALT_BYTES + IV_BYTES) { "Invalid encrypted backup payload" }
         val salt = payload.copyOfRange(0, SALT_BYTES)
         val iv = payload.copyOfRange(SALT_BYTES, SALT_BYTES + IV_BYTES)

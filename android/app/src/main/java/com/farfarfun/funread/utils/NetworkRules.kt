@@ -4,8 +4,6 @@ import cn.hutool.core.exceptions.UtilException
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 
-internal fun isEncodedField(input: String, query: Boolean) = NativeCore.isEncoded(input.toCharArray(), query)
-
 internal fun ruleLinkKind(link: String) =
     NativeCore.linkKind(link.toCharArray(), AppPattern.extraBreaks).also { check(it >= 0) }
 
@@ -20,7 +18,9 @@ internal fun sourceBaseUrl(url: String): String? {
     return if (end < 0) null else url.take(end)
 }
 
-internal fun queryFields(query: String) = NativeCore.queryFields(query.toCharArray())
+internal fun queryFields(query: String) = checkNotNull(NativeCore.queryFields(query.toCharArray()) {
+    java.net.URLDecoder.decode(it.concatToString(), "UTF-8").toCharArray()
+})
 
 internal fun escapeUnits(src: String) = checkNotNull(NativeCore.escape(src.toCharArray())).toString(Charsets.US_ASCII)
 
@@ -29,6 +29,13 @@ internal fun encodeBase64Bytes(bytes: ByteArray, flags: Int) =
 
 internal fun decodeBase64Bytes(str: String, flags: Int) =
     NativeCore.convert(str.toByteArray(), NativeCore.BASE64_DECODE or (flags and 15))
+
+internal fun decodeScriptBase64(input: String): ByteArray {
+    val bytes = input.toByteArray()
+    NativeCore.convert(bytes, NativeCore.BASE64_SCRIPT)?.let { return it }
+    val index = bytes.first { it.toInt() in 123..127 }
+    throw ArrayIndexOutOfBoundsException("length=123; index=$index")
+}
 
 internal fun decodeScriptHex(hex: String): ByteArray? {
     if (hex.isEmpty()) return null

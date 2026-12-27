@@ -28,22 +28,18 @@ object NetworkUtils {
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     }
 
-    fun encodedQuery(str: String) = isEncodedField(str, true)
-
-    fun encodedForm(str: String) = isEncodedField(str, false)
-
     /**
      * 获取绝对地址
      */
     fun getAbsoluteURL(baseURL: String?, relativePath: String): String {
         if (baseURL.isNullOrEmpty()) return relativePath.trim()
-        var absoluteUrl: URL? = null
-        try {
-            absoluteUrl = URL(baseURL.substringBefore(","))
+        val base = try {
+            URL(baseURL.substringBefore(","))
         } catch (e: Exception) {
             e.printOnDebug()
+            null
         }
-        return getAbsoluteURL(absoluteUrl, relativePath)
+        return getAbsoluteURL(base, relativePath)
     }
 
     /**
@@ -56,51 +52,27 @@ object NetworkUtils {
             1 -> return relativePathTrim
             2 -> return ""
         }
-        var relativeUrl = relativePathTrim
-        try {
-            val parseUrl = URL(baseURL, relativePath)
-            relativeUrl = parseUrl.toString()
-            return relativeUrl
+        return try {
+            URL(baseURL, relativePath).toString()
         } catch (e: Exception) {
             AppLog.put("网址拼接出错\n${e.localizedMessage}", e)
+            relativePathTrim
         }
-        return relativeUrl
     }
 
     fun getBaseUrl(url: String?): String? = url?.let(::sourceBaseUrl)
 
-    /**
-     * 获取域名，供cookie保存和读取，处理失败返回传入的url
-     * http://1.2.3.4 => 1.2.3.4
-     * https://www.example.com =>  example.com
-     * http://www.biquge.com.cn => biquge.com.cn
-     * http://www.content.example.com => example.com
-     */
+    private fun subDomain(base: String): String? = runCatching {
+        val host = URL(base).host
+        if (isIPAddress(host)) host else PublicSuffixDatabase.get().getEffectiveTldPlusOne(host) ?: host
+    }.getOrNull()
+
     fun getSubDomain(url: String): String {
-        val baseUrl = getBaseUrl(url) ?: return url
-        return kotlin.runCatching {
-            val mURL = URL(baseUrl)
-            val host: String = mURL.host
-            //mURL.scheme https/http
-            //判断是否为ip
-            if (isIPAddress(host)) return host
-            //PublicSuffixDatabase处理域名
-            PublicSuffixDatabase.get().getEffectiveTldPlusOne(host) ?: host
-        }.getOrDefault(baseUrl)
+        val base = getBaseUrl(url) ?: return url
+        return subDomain(base) ?: base
     }
 
-    fun getSubDomainOrNull(url: String): String? {
-        val baseUrl = getBaseUrl(url) ?: return null
-        return kotlin.runCatching {
-            val mURL = URL(baseUrl)
-            val host: String = mURL.host
-            //mURL.scheme https/http
-            //判断是否为ip
-            if (isIPAddress(host)) return host
-            //PublicSuffixDatabase处理域名
-            PublicSuffixDatabase.get().getEffectiveTldPlusOne(host) ?: host
-        }.getOrDefault(null)
-    }
+    fun getSubDomainOrNull(url: String) = getBaseUrl(url)?.let(::subDomain)
 
     fun getDomain(url: String): String {
         val baseUrl = getBaseUrl(url) ?: return url

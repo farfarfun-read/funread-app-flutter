@@ -24,7 +24,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
+private class LateDebugFrame(path: String) : AssertionError("Unexpected text frame after $path close")
+
+internal fun offlineSockets(debugRounds: Int = 1, reference: Boolean = false): String = buildString {
     val server = FixtureListener(sockets = true)
     val random = SecureRandom()
     fun bytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
@@ -99,7 +101,9 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             } else {
                 socket.shutdownOutput()
             }
-            assertEquals("Unexpected frame after $path close: $payload", -1, stream.read())
+            val trailing = stream.read()
+            if (trailing == 0x81 && path == "rssSourceDebug" && beforeCancel == null) throw LateDebugFrame(path)
+            assertEquals("Unexpected frame after $path close: $payload", -1, trailing)
             val message = normalize(frames)
             assertEquals(expected, message)
             appendLine("WS $path ping [$message] 1000 $reason")
@@ -185,10 +189,23 @@ internal fun offlineSockets(debugRounds: Int = 1): String = buildString {
             val rss = """{"tag":"$base/rss"}"""
             // Compare milestones, excluding timestamps and ports.
             fun debug(path: String, command: String, start: String, end: String) {
-                exchange(path, command, "$start → $end") { frames ->
-                    check(frames.any { start in it } && frames.any { end in it }) { "$path $frames" }
-                    check(frames.none { "<main>" in it || "<html>" in it })
-                    "$start → $end"
+                // v1.3.1 dispatches RSS log frames and the close frame on separate jobs.
+                for (attempt in 1..5) {
+                    try {
+                        exchange(path, command, "$start → $end") { frames ->
+                            check(frames.any { start in it } && frames.any { end in it }) { "$path $frames" }
+                            check(frames.none { "<main>" in it || "<html>" in it })
+                            "$start → $end"
+                        }
+                        return
+                    } catch (error: LateDebugFrame) {
+                        if (!reference || attempt == 5) throw error
+                        InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply {
+                            putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT,
+                                "\nv1.3.1 RSS attempt $attempt failed: $error\n")
+                        })
+                        Thread.sleep(150L * attempt)
+                    }
                 }
             }
             cancel("bookSourceDebug", content, "content")

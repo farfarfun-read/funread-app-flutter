@@ -1,6 +1,6 @@
 package com.farfarfun.funread.help
 
-import android.util.Base64
+import com.farfarfun.funread.utils.EncoderUtils
 import cn.hutool.crypto.digest.DigestUtil
 import cn.hutool.crypto.digest.HMac
 import cn.hutool.crypto.symmetric.SymmetricCrypto
@@ -146,8 +146,8 @@ interface JsEncodeUtils {
     ): String? {
         return createSymmetricCrypto(
             "AES/${mode}/${padding}",
-            Base64.decode(key, Base64.NO_WRAP),
-            Base64.decode(iv, Base64.NO_WRAP)
+            EncoderUtils.base64DecodeToByteArray(key),
+            EncoderUtils.base64DecodeToByteArray(iv)
         ).decryptStr(data)
     }
 
@@ -367,7 +367,7 @@ interface JsEncodeUtils {
     ): String? {
         return createSymmetricCrypto(
             "DESede/${mode}/${padding}",
-            Base64.decode(key, Base64.NO_WRAP),
+            EncoderUtils.base64DecodeToByteArray(key),
             iv.encodeToByteArray()
         ).decryptStr(data)
     }
@@ -421,7 +421,7 @@ interface JsEncodeUtils {
     ): String? {
         return createSymmetricCrypto(
             "DESede/${mode}/${padding}",
-            Base64.decode(key, Base64.NO_WRAP),
+            EncoderUtils.base64DecodeToByteArray(key),
             iv.encodeToByteArray()
         ).encryptBase64(data)
     }
@@ -453,7 +453,7 @@ interface JsEncodeUtils {
         data: String,
         algorithm: String,
     ): String {
-        return Base64.encodeToString(DigestUtil.digester(algorithm).digest(data), Base64.NO_WRAP)
+        return EncoderUtils.base64Encode(DigestUtil.digester(algorithm).digest(data))
     }
 
     /**
@@ -487,10 +487,7 @@ interface JsEncodeUtils {
         algorithm: String,
         key: String
     ): String {
-        return Base64.encodeToString(
-            HMac(algorithm, key.toByteArray()).digest(data),
-            Base64.NO_WRAP
-        )
+        return EncoderUtils.base64Encode(HMac(algorithm, key.toByteArray()).digest(data))
     }
 
 

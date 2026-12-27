@@ -1,10 +1,9 @@
 package com.farfarfun.funread.ui.rss.read
 
+import com.farfarfun.funread.api.Artwork
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.util.Base64
-import android.webkit.URLUtil
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.api.RssDocument
@@ -15,10 +14,7 @@ import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.api.RssFavoritesApi
-import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.TTS
-import com.farfarfun.funread.help.http.newCallResponseBody
-import com.farfarfun.funread.help.http.okHttpClient
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.writeBytes
@@ -107,23 +103,12 @@ class ReadRssViewModel(application: Application) : BaseViewModel(application) {
         webPic ?: return
         execute {
             val fileName = "${AppConst.fileNameFormat(System.currentTimeMillis())}.jpg"
-            val byteArray = webData2bitmap(webPic) ?: throw NoStackTraceException("NULL")
-            uri.writeBytes(context, fileName, byteArray)
+            uri.writeBytes(context, fileName, Artwork.webImage(webPic))
         }.onError {
             ACache.get().remove(imagePathKey)
             context.toastOnUi("保存图片失败:${it.localizedMessage}")
         }.onSuccess {
             context.toastOnUi("保存成功")
-        }
-    }
-
-    private suspend fun webData2bitmap(data: String): ByteArray? {
-        return if (URLUtil.isValidUrl(data)) {
-            okHttpClient.newCallResponseBody {
-                url(data)
-            }.bytes()
-        } else {
-            Base64.decode(data.split(",").toTypedArray()[1], Base64.DEFAULT)
         }
     }
 

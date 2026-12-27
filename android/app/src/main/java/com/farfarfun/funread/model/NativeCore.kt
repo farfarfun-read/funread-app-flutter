@@ -25,6 +25,8 @@ internal object NativeCore {
     const val FORM_FIELDS_UTF8 = 4
     const val BASE64_ENCODE = 16
     const val BASE64_DECODE = 32
+    const val BASE64_ARTWORK = 48
+    const val BASE64_SCRIPT = 49
 
     external fun redirectTag(location: CharArray): CharArray?
     external fun releaseIndex(assets: Array<String>, supported: Array<String>): Int
@@ -124,7 +126,7 @@ internal object NativeCore {
     external fun escape(input: CharArray): ByteArray?
     external fun queryText(input: CharArray, epub: Boolean): ByteArray?
     external fun escapeFields(input: CharArray): ByteArray?
-    external fun formRanges(input: CharArray): IntArray?
+    external fun charsetParams(input: CharArray, query: Boolean, encode: (CharArray) -> ByteArray): ByteArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
     external fun detectCharset(bytes: ByteArray, scriptFile: Boolean): String
     external fun scriptFile(root: String, name: CharArray, child: Boolean): String?
@@ -142,8 +144,7 @@ internal object NativeCore {
     external fun sourceLines(text: CharArray, indent: Boolean): CharArray?
     external fun sourceWait(key: String, rate: CharArray?, now: Long): Int
     external fun dispositionNames(header: CharArray): Array<String>?
-    external fun queryFields(input: CharArray): Array<String>?
-    external fun isEncoded(input: CharArray, query: Boolean): Boolean
+    external fun queryFields(input: CharArray, decode: (CharArray) -> CharArray): Array<String>?
     external fun linkKind(input: CharArray, extraBreaks: Boolean): Int
     external fun dataPayload(input: CharArray, extraBreaks: Boolean): IntArray?
     external fun requestKind(post: Boolean, form: Boolean, blank: Boolean, explicit: Boolean, web: Boolean): Int

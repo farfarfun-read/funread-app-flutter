@@ -84,6 +84,32 @@ pub(crate) fn read(env: &JNIEnv, array: &JCharArray) -> Option<Vec<u16>> {
     Some(units)
 }
 
+pub(crate) fn invoke_array<'a>(
+    env: &mut JNIEnv<'a>,
+    resolve: &JObject,
+    part: &[u16],
+) -> Option<JObject<'a>> {
+    let data = env.auto_local(env.new_char_array(part.len().try_into().ok()?).ok()?);
+    env.set_char_array_region(&data, 0, part).ok()?;
+    let value = env
+        .call_method(
+            resolve,
+            "invoke",
+            "(Ljava/lang/Object;)Ljava/lang/Object;",
+            &[JValue::Object(&data)],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    (!value.is_null()).then_some(value)
+}
+
+pub(crate) fn invoke_chars(env: &mut JNIEnv, resolve: &JObject, part: &[u16]) -> Option<Vec<u16>> {
+    let value = invoke_array(env, resolve, part)?;
+    let chars = env.auto_local(JCharArray::from(value));
+    read(env, &chars)
+}
+
 pub(crate) fn transform(
     env: JNIEnv,
     input: JCharArray,

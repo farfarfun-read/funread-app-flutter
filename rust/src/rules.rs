@@ -242,23 +242,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_innerRules(
     let result = (|| {
         let units = crate::content::read(&env, &input)?;
         let text = inner_rules(&units, json != 0, |part| {
-            let data = env.auto_local(env.new_char_array(part.len().try_into().ok()?).ok()?);
-            env.set_char_array_region(&data, 0, part).ok()?;
-            let value = env
-                .call_method(
-                    &resolve,
-                    "invoke",
-                    "(Ljava/lang/Object;)Ljava/lang/Object;",
-                    &[jni::objects::JValue::Object(&data)],
-                )
-                .ok()?
-                .l()
-                .ok()?;
-            if value.is_null() {
-                return None;
-            }
-            let chars = env.auto_local(JCharArray::from(value));
-            crate::content::read(&env, &chars)
+            crate::content::invoke_chars(&mut env, &resolve, part)
         })?;
         let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
         env.set_char_array_region(&output, 0, &text).ok()?;

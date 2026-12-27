@@ -142,25 +142,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryFields(
     mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
+    decode: JObject,
 ) -> jobjectArray {
     let result = (|| {
-        let pairs = query_fields(&crate::content::read(&env, &input)?)?;
-        let len = i32::try_from(pairs.len()).ok()?;
-        let fields = env
-            .new_object_array(len, "java/lang/String", JObject::null())
-            .ok()?;
-        for (index, text) in pairs.into_iter().enumerate() {
-            let field = env.auto_local(env.new_string(text).ok()?);
-            env.set_object_array_element(&fields, index as i32, &field)
-                .ok()?;
-        }
-        Some(fields.into_raw())
+        let input = crate::content::read(&env, &input)?;
+        let fields = query_fields(&input, |value| {
+            crate::content::invoke_chars(&mut env, &decode, value)
+        })?;
+        Some(crate::html::strings(&mut env, fields)?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_isEncoded(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_isEncoded(
     env: JNIEnv,
     _object: JObject,
     input: JCharArray,
@@ -222,12 +218,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_baseUrlEnd(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_formRanges(
-    env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_charsetParams(
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
-) -> jintArray {
-    crate::rules::ranges(env, input, form_ranges)
+    query: jboolean,
+    encode: JObject,
+) -> jbyteArray {
+    let result = (|| {
+        let input = crate::content::read(&env, &input)?;
+        let bytes = charset_params(&input, query != 0, |part| {
+            let value = crate::content::invoke_array(&mut env, &encode, part)?;
+            let buffer = env.auto_local(JByteArray::from(value));
+            env.convert_byte_array(&buffer).ok()
+        })?;
+        Some(env.byte_array_from_slice(&bytes).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

@@ -143,12 +143,26 @@ pub(crate) fn disposition_names(raw: &[u16]) -> Option<Vec<Vec<u16>>> {
     Some(pairs)
 }
 
-pub(crate) fn query_fields(input: &[u16]) -> Option<Vec<String>> {
-    let query = String::from_utf16(input).ok()?;
+pub(crate) fn query_fields(
+    input: &[u16],
+    mut decode: impl FnMut(&[u16]) -> Option<Vec<u16>>,
+) -> Option<Vec<Vec<u16>>> {
     let mut fields = Vec::new();
-    for (key, value) in query.split('&').filter_map(|part| part.split_once('=')) {
-        fields.push(key.to_owned());
-        fields.push(query_value(value)?);
+    for part in input.split(|&c| c == 38) {
+        let Some(eq) = part.iter().position(|&c| c == 61) else {
+            continue;
+        };
+        let raw = &part[eq + 1..];
+        let value = if !raw.contains(&37) {
+            raw.iter().map(|&c| if c == 43 { 32 } else { c }).collect()
+        } else {
+            // Only the platform knows its URLDecoder replacement and exception semantics.
+            match String::from_utf16(raw).ok().and_then(|s| query_value(&s)) {
+                Some(text) => text.encode_utf16().collect(),
+                None => decode(raw)?,
+            }
+        };
+        fields.extend([part[..eq].to_vec(), value]);
     }
     Some(fields)
 }
@@ -224,11 +238,34 @@ fn fields<T: PartialEq + From<u8>>(
     })
 }
 
-// Android's charset-specific URLEncoder consumes ranges in the original JVM string.
-pub(crate) fn form_ranges(input: &[u16]) -> Vec<i32> {
-    fields(input)
-        .flat_map(|range| [range.start as i32, range.end as i32])
-        .collect()
+// Keep the platform writer open across escapes for stateful charsets and split surrogates.
+pub(crate) fn charset_params(
+    input: &[u16],
+    query: bool,
+    mut encode: impl FnMut(&[u16]) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len());
+    if query {
+        let safe = |c| crate::encoding::query_safe(c, false);
+        for run in input.chunk_by(|&a, &b| safe(a) == safe(b)) {
+            if safe(run[0]) {
+                out.extend(run.iter().map(|&c| c as u8));
+            } else {
+                for byte in encode(run)? {
+                    out.extend_from_slice(percent_encoding::percent_encode_byte(byte).as_bytes());
+                }
+            }
+        }
+    } else {
+        for range in fields(input) {
+            let separator = input.get(range.end);
+            out.extend(encode(&input[range])?);
+            if let Some(&c) = separator {
+                out.push(c as u8);
+            }
+        }
+    }
+    Some(out)
 }
 
 pub(crate) fn escape_fields(input: &[u16]) -> String {
@@ -264,7 +301,7 @@ pub(crate) fn convert(bytes: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
         1 => encode(&bytes, Encoding::Hex),
         3 | 4 => form_fields(&bytes, mode == 3),
         16..=31 => base64_encode(&bytes, mode),
-        32..=47 => base64_decode(bytes, mode)?,
+        32..=49 => base64_decode(bytes, mode)?,
         _ => return None,
     })
 }
@@ -340,10 +377,20 @@ mod tests {
     #[test]
     fn query_fields_keep_keys_and_duplicate_order() {
         let input: Vec<_> = "a+=1&flag&a+=%2B&=x=y".encode_utf16().collect();
-        let fields = query_fields(&input).unwrap();
-        assert_eq!(fields, ["a+", "1", "a+", "+", "", "x=y"]);
-        assert!(query_fields(&[97, 61, 0xd800]).is_none());
-        assert!(query_fields(&[97, 61, 37]).is_none());
+        let fields = query_fields(&input, |_| panic!("valid UTF-8")).unwrap();
+        let expected =
+            ["a+", "1", "a+", "+", "", "x=y"].map(|s| s.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(fields, expected);
+        let input = [0xdc00, 61, 0xd800, 43, 38, 97, 61, 37];
+        assert_eq!(
+            query_fields(&input, |value| {
+                assert_eq!(value, [37]);
+                Some(vec![0xfffd])
+            })
+            .unwrap(),
+            [vec![0xdc00], vec![0xd800, 32], vec![97], vec![0xfffd]]
+        );
+        assert!(query_fields(&input, |_| None).is_none());
         assert!(convert(Vec::new(), 6).is_none());
     }
 
@@ -437,11 +484,26 @@ mod tests {
     }
 
     #[test]
+    fn custom_query_only_encodes_unsafe_runs() {
+        let input = "q=中文%23&k= #".encode_utf16().collect::<Vec<_>>();
+        let mut seen = Vec::new();
+        let result = charset_params(&input, true, |part| {
+            seen.push(String::from_utf16(part).unwrap());
+            Some(vec![0, 255])
+        });
+        assert_eq!(seen, ["中文", " #"]);
+        assert_eq!(result.unwrap(), b"q=%00%FF%23&k=%00%FF");
+        assert!(charset_params(&input, true, |_| None).is_none());
+    }
+
+    #[test]
     fn forms_share_separators_across_byte_and_utf16_encodings() {
         let params = "&&😀=a=b&&=雪&";
         let units: Vec<_> = params.encode_utf16().collect();
         assert_eq!(
-            form_ranges(&units),
+            fields(&units)
+                .flat_map(|range| [range.start, range.end])
+                .collect::<Vec<_>>(),
             [2, 4, 5, 8, 9, 9, 10, 10, 11, 12, 13, 13]
         );
         assert_eq!(escape_fields(&units), "%ud83d%ude00=a%3db&&=%u96ea&");
@@ -449,8 +511,12 @@ mod tests {
             form_fields(params.as_bytes(), true),
             b"%F0%9F%98%80=a%3Db&&=%E9%9B%AA&"
         );
-        assert_eq!(form_ranges(&[]), [0, 0]);
-        assert_eq!(form_ranges(&[38, 38]), [2, 2]);
+        assert_eq!(fields::<u16>(&[]).next(), Some(0..0));
+        assert_eq!(fields::<u16>(&[38, 38]).next(), Some(2..2));
+        assert_eq!(
+            charset_params(&units, false, |_| Some(vec![b'_'])).unwrap(),
+            b"_=_&_&_=_&_"
+        );
         assert_eq!(escape_fields(&[38, 38]), "");
         assert_eq!(
             escape_fields(&[0xd800, 61, 38, 61, 0xdc00, 38]),
@@ -469,7 +535,16 @@ mod tests {
         }
         assert_eq!(base64_encode(&[255], 4), b"/w==\r\n");
         assert_eq!(base64_encode(&[255], 11), b"_w");
-        assert_eq!(base64_decode(b"abc?".to_vec(), 0), None);
+        assert_eq!(base64_decode(b"abc?".to_vec(), 48), None);
+        assert_eq!(convert(b"abc?".to_vec(), 32), Some(vec![105, 183]));
+        assert_eq!(convert(b"Y!R==".to_vec(), 32), Some(vec![97]));
+        assert_eq!(convert(b"YQ=".to_vec(), 32), None);
+        assert_eq!(convert(b"AA=A".to_vec(), 32), None);
+        assert_eq!(convert(b"-_8".to_vec(), 32), Some(vec![]));
+        assert_eq!(convert(b"-_8".to_vec(), 40), Some(vec![251, 255]));
+        assert_eq!(convert(b"-/8=x".to_vec(), 49), Some(vec![251, 255, 49]));
+        assert_eq!(convert(b"YQ==abc".to_vec(), 49), Some(vec![97, 6, 155]));
+        assert_eq!(convert(b"~".to_vec(), 49), None);
     }
 
     #[test]

@@ -3,8 +3,10 @@ package com.farfarfun.funread
 import cn.hutool.core.util.HexUtil
 import cn.hutool.core.codec.PercentCodec
 import cn.hutool.core.net.URLEncodeUtil
+import com.farfarfun.funread.utils.queryFields
 import com.farfarfun.funread.utils.encodeQueryText
 import cn.hutool.core.net.RFC3986
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.api.epubImageLinks
 import com.farfarfun.funread.api.forEachExportImage
 import com.farfarfun.funread.api.chapterResource
@@ -178,11 +180,16 @@ class EncodingParityTest {
                 if (pair.size == 2) pair[0] to URLDecoder.decode(pair[1], "utf-8") else null
             }
             val fields = expected.flatMap { listOf(it.first, it.second) }.toTypedArray()
-            assertArrayEquals(query, fields, NativeCore.queryFields(query.toCharArray()))
+            assertArrayEquals(query, fields, queryFields(query))
             assertEquals(query, expected.toMap(), js.toURL("item?$query#end", "https://example.invalid/").searchParams)
         }
-        for (value in listOf("%", "%1", "%zz", "%ff", "%ed%a0%80", "\uD800")) {
-            assertEquals(null, NativeCore.queryFields("k=$value".toCharArray()))
+        for (value in listOf("%", "%1", "%zz", "%ff", "%ed%a0%80", "\uD800", "\uD800%2B", "%+1", "%１a")) {
+            val expected = runCatching { URLDecoder.decode(value, "utf-8") }
+            val actual = runCatching { queryFields("ok=%2b&k=$value&after=yes").toList() }
+            assertEquals(value, expected.exceptionOrNull()?.javaClass, actual.exceptionOrNull()?.javaClass)
+            if (expected.isSuccess) {
+                assertEquals(value, listOf("ok", "+", "k", expected.getOrThrow(), "after", "yes"), actual.getOrThrow())
+            }
         }
         val large = (1..4096).joinToString("&") { "x=$it" }
         assertEquals(mapOf("x" to "4096"), js.toURL("https://example.invalid/?$large").searchParams)
@@ -256,8 +263,8 @@ class EncodingParityTest {
             }
         }
         fun check(value: String) {
-            assertEquals(value, legacyEncodedForm(value), NetworkUtils.encodedForm(value))
-            assertEquals(value, legacyEncodedQuery(value), NetworkUtils.encodedQuery(value))
+            assertEquals(value, legacyEncodedForm(value), RowReference.isEncoded(value.toCharArray(), false))
+            assertEquals(value, legacyEncodedQuery(value), RowReference.isEncoded(value.toCharArray(), true))
         }
         for (unit in 0..65535) check(unit.toChar().toString())
         val pieces = values + listOf("%", "%2", "%ae", "%G0", "%3b%00", "%f", "1+", "?", "#")
@@ -300,8 +307,6 @@ class EncodingParityTest {
 
     @Test
     fun sourceParamsKeepLegacyCharsetAndEscapeFieldBoundaries() {
-        assertArrayEquals(intArrayOf(2, 4, 5, 8, 9, 9, 10, 10, 11, 12, 13, 13),
-            NativeCore.formRanges("&&😀=a=b&&=雪&".toCharArray()))
         val parts = listOf("", "&", "=", "=YQ==", "a=b=c", "k=", "a b+%", "%2F", "雪😀", "\uD800", "\u0000")
         val samples = parts + parts.flatMap { left -> parts.map { right -> "&&$left&&$right&" } } +
             (1..4096).joinToString("&") { "a" }
@@ -325,13 +330,40 @@ class EncodingParityTest {
                 }
             }
         }
-        val query = "&&k=中文&k=YQ==&a+b=%2f&"
+        val queries = samples + listOf("&&k=中文&k=YQ==&a+b=%2f&", "文+a=字&第二", "\ud83d+\ude00", "日本&語%+雪")
         val codec = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
-        for (encoding in listOf("GBK", "UTF-16", "ISO-8859-1")) {
-            assertEquals(codec.encode(query, charset(encoding)), encodeSourceParams(query, encoding, query = true))
+        for (encoding in listOf("GBK", "UTF-16", "ISO-8859-1", "ISO-2022-JP")) for (query in queries) {
+            assertEquals("$encoding $query", codec.encode(query, charset(encoding)), encodeSourceParams(query, encoding, query = true))
         }
         assertTrue(runCatching { encodeSourceParams("k=a", "invalid-charset", query = false) }
             .exceptionOrNull() is java.nio.charset.UnsupportedCharsetException)
+    }
+
+    @Test
+    fun base64TextAndFlagOverloadsKeepTheirDistinctDecoders() {
+        val parts = listOf("", "Y", "Q", "==", "=", "/", "+", "-", "_", "雪", " ", "\n", "?", "8", "YQ==")
+        for (a in parts) for (b in parts) for (c in parts) {
+            val input = a + b + c
+            val bytes = cn.hutool.core.codec.Base64.decode(input)
+            assertEquals(input, bytes.toString(Charsets.UTF_8), js.base64Decode(input))
+            assertEquals(input, bytes.toString(charset("GBK")), js.base64Decode(input, "GBK"))
+        }
+        for (unit in 0..127) {
+            val input = "Y${unit.toChar()}Q=="
+            val expected = runCatching { cn.hutool.core.codec.Base64.decodeStr(input) }
+            val actual = runCatching { js.base64Decode(input) }
+            assertEquals(input, expected.exceptionOrNull()?.javaClass, actual.exceptionOrNull()?.javaClass)
+            assertEquals(input, expected.getOrNull(), actual.getOrNull())
+        }
+        for (input in listOf("YQ=", "AA=A", "YQ==abc", "x", "YQ===")) {
+            val error = runCatching { EncoderUtils.base64DecodeToByteArray(input) }.exceptionOrNull()
+            assertTrue(input, error is IllegalArgumentException)
+            assertEquals("bad base-64", error?.message)
+        }
+        assertArrayEquals(byteArrayOf(97), EncoderUtils.base64DecodeToByteArray("!Y雪R=="))
+        assertArrayEquals(byteArrayOf(-5, -1), EncoderUtils.base64DecodeToByteArray("-_8", 8))
+        assertArrayEquals(byteArrayOf(), EncoderUtils.base64DecodeToByteArray("-_"))
+        assertEquals(null, NativeCore.convert("Y!R==".toByteArray(), NativeCore.BASE64_ARTWORK))
     }
 
     @Test

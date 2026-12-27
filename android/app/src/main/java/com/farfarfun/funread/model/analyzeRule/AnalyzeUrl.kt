@@ -1,7 +1,7 @@
 package com.farfarfun.funread.model.analyzeRule
 
 import android.annotation.SuppressLint
-import android.util.Base64
+import com.farfarfun.funread.utils.EncoderUtils
 import androidx.annotation.Keep
 import androidx.media3.common.MediaItem
 import com.farfarfun.funread.utils.encodeScriptHex
@@ -343,7 +343,7 @@ class AnalyzeUrl(
     }
 
     private fun getByteArrayIfDataUri() =
-        dataPayload(urlNoQuery)?.let { Base64.decode(it, Base64.DEFAULT) }
+        dataPayload(urlNoQuery)?.let { EncoderUtils.base64DecodeToByteArray(it) }
 
     /**
      * 访问网站,返回ByteArray

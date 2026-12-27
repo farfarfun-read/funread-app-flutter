@@ -3,7 +3,7 @@ package com.farfarfun.funread.help
 import com.farfarfun.funread.appCtx
 import android.webkit.WebSettings
 import androidx.annotation.Keep
-import cn.hutool.core.codec.Base64
+import com.farfarfun.funread.utils.decodeScriptBase64
 import com.farfarfun.funread.model.NativeCore
 import com.script.rhino.rhinoContext
 import com.script.rhino.rhinoContextOrNull
@@ -330,10 +330,8 @@ interface JsExtensions : JsEncodeUtils {
 
     fun base64Decode(str: String?, charset: String): String {
         val encoding = charset(charset)
-        if (!str.isNullOrBlank()) {
-            EncoderUtils.nativeBase64Decode(str, 0)?.let { return it.toString(encoding) }
-        }
-        return Base64.decodeStr(str, encoding)
+        if (str == null) throw NullPointerException("decodeStr(...) must not be null")
+        return decodeScriptBase64(str).toString(encoding)
     }
 
     fun base64Decode(str: String, flags: Int): String {

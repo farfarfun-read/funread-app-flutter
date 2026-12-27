@@ -627,7 +627,7 @@
 |---|---|---|
 | encodeURI | 默认、UTF-8、GBK、UTF-16、无效字符集，含空串、特殊字符、中文、表情和孤立代理项 | 非 UTF-8 仍用平台编码器 |
 | hexEncodeToString、hexDecodeToByteArray、hexDecodeToString | 7 个编码样本，14 个解码样本含奇数长度、全角、无效十六进制与错误 UTF-8 序列 | 特殊输入回退 Hutool，字节转文本由 Android 完成 |
-| base64Encode、base64Decode、base64DecodeToByteArray | 0 至 15 的 flags，默认和 GBK 解码，空值、填充、换行、URL 安全字符及错误输入 | 字符集和不规范编码继续使用平台与 Hutool 兼容路径 |
+| base64Encode、base64Decode、base64DecodeToByteArray | 0 至 15 的 flags，默认和 GBK 解码，空值、填充、换行、URL 安全字符及错误输入 | Rust 处理脚本文本和 flags 两种输入，解码后的文本按指定字符集构造，新增异常输入待设备复核 |
 
 - [x] `ajax`
 - [x] `ajaxAll`

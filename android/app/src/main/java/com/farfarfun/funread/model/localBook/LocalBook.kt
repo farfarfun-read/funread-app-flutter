@@ -3,7 +3,7 @@ package com.farfarfun.funread.model.localBook
 import com.farfarfun.funread.appCtx
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.util.Base64
+import com.farfarfun.funread.utils.EncoderUtils
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import com.farfarfun.funread.R
@@ -293,10 +293,7 @@ object LocalBook {
             ).getInputStreamAwait()
 
             str.isDataUrl() -> ByteArrayInputStream(
-                Base64.decode(
-                    str.substringAfter("base64,"),
-                    Base64.DEFAULT
-                )
+                EncoderUtils.base64DecodeToByteArray(str.substringAfter("base64,"))
             )
 
             else -> throw NoStackTraceException("在线导入书籍支持http/https/DataURL")

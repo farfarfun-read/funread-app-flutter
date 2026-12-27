@@ -7,6 +7,7 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun isEncoded(input: CharArray, query: Boolean): Boolean
     external fun unusedGroup(used: Long): Long
     external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?
     external fun filteredTieOrders(orders: IntArray, from: Int, to: Int): IntArray?

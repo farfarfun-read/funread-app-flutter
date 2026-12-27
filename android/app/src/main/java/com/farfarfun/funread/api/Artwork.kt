@@ -18,7 +18,9 @@ import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.utils.ImageUtils
 import com.farfarfun.funread.utils.dataPayload
-import com.farfarfun.funread.utils.decodeBase64Bytes
+import com.farfarfun.funread.utils.EncoderUtils
+import android.webkit.URLUtil
+import com.farfarfun.funread.help.http.newCallResponseBody
 import com.farfarfun.funread.utils.isAbsUrl
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.isWifiConnect
@@ -45,6 +47,13 @@ internal object Artwork {
 
     fun clearFailures() = failures.evictAll()
 
+    suspend fun webImage(data: String): ByteArray =
+        if (URLUtil.isValidUrl(data)) {
+            okHttpClient.newCallResponseBody { url(data) }.bytes()
+        } else {
+            EncoderUtils.base64DecodeToByteArray(data.split(',', limit = 3)[1])
+        }
+
     suspend fun bytes(
         path: String?, origin: String? = null, wifiOnly: Boolean = false,
         manga: Boolean = false, cache: Boolean = true
@@ -67,7 +76,7 @@ internal object Artwork {
                 val data = if (manga) {
                     AnalyzeUrl(url, source = source, coroutineContext = currentCoroutineContext()).getByteArrayAwait()
                 } else {
-                    requireNotNull(dataPayload(url)?.let { decodeBase64Bytes(it, 0) })
+                    requireNotNull(dataPayload(url)?.let { NativeCore.convert(it.toByteArray(), NativeCore.BASE64_ARTWORK) })
                 }
                 if (!manga) data else runScriptWithContext {
                     ImageUtils.decode(url, data, false, source, ReadManga.book)

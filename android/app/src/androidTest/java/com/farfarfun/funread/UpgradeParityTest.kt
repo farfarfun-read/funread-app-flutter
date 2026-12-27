@@ -210,7 +210,7 @@ class UpgradeParityTest {
                 runCatching { duplicateTitleCases() },
                 runCatching { offlineReading(readerUrl) },
                 report("web") { offlineWeb(readerUrl, phase == "original") },
-                report("sockets") { offlineSockets() },
+                report("sockets") { offlineSockets(reference = phase != "upgrade") },
                 report("webdav") { offlineWebDav() },
                 report("provider") { offlineProvider(readerUrl) }
             )

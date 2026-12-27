@@ -1,12 +1,10 @@
 package com.farfarfun.funread.model.analyzeRule
 
-import cn.hutool.core.codec.PercentCodec
-import cn.hutool.core.net.RFC3986
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.encodeQueryText
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.NetworkUtils
+import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
 
 internal fun resolvePage(url: String, page: Int): String {
@@ -41,8 +39,6 @@ internal fun splitRequestUrl(url: String): Pair<String, String?> {
     return if (range.isEmpty()) url to null else url.take(range[0]) to url.substring(range[1])
 }
 
-private val queryEncoder = RFC3986.UNRESERVED.orNew(PercentCodec.of("!$%&()*+,/:;=?@[\\]^`{|}"))
-
 internal fun encodeSourceParams(params: String, encoding: String?, query: Boolean): String {
     if (encoding == "escape") {
         return checkNotNull(NativeCore.escapeFields(params.toCharArray())).toString(Charsets.US_ASCII)
@@ -53,15 +49,15 @@ internal fun encodeSourceParams(params: String, encoding: String?, query: Boolea
         val mode = if (encoding.isNullOrEmpty()) NativeCore.FORM_FIELDS else NativeCore.FORM_FIELDS_UTF8
         return checkNotNull(NativeCore.convert(params.toByteArray(), mode)).toString(Charsets.US_ASCII)
     }
-    if (query) {
-        return if (NetworkUtils.encodedQuery(params)) params else queryEncoder.encode(params, charset)
-    }
-    val ranges = checkNotNull(NativeCore.formRanges(params.toCharArray()))
-    return buildString(params.length) {
-        for (i in ranges.indices step 2) {
-            val end = ranges[i + 1]
-            append(URLEncoder.encode(params.substring(ranges[i], end), charset))
-            if (end < params.length) append(params[end])
+    val buffer = if (query) ByteArrayOutputStream() else null
+    val writer = buffer?.writer(charset)
+    return checkNotNull(NativeCore.charsetParams(params.toCharArray(), query) { part ->
+        if (writer == null || buffer == null) {
+            URLEncoder.encode(part.concatToString(), charset).toByteArray(Charsets.US_ASCII)
+        } else {
+            writer.write(part)
+            writer.flush()
+            buffer.toByteArray().also { buffer.reset() }
         }
-    }
+    }).toString(Charsets.US_ASCII)
 }

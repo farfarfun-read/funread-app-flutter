@@ -1,7 +1,7 @@
 package com.farfarfun.funread.help.crypto
 
 import androidx.annotation.Keep
-import cn.hutool.core.codec.Base64
+import com.farfarfun.funread.utils.decodeScriptBase64
 import com.farfarfun.funread.utils.decodeScriptHex
 import cn.hutool.crypto.symmetric.SymmetricCrypto
 import com.farfarfun.funread.utils.EncoderUtils
@@ -39,7 +39,7 @@ class SymmetricCryptoAndroid(
         val bytes = if (data.isHex()) {
             requireNotNull(decodeScriptHex(data))
         } else {
-            Base64.decode(data)
+            decodeScriptBase64(data)
         }
         return decrypt(bytes)
     }

@@ -1,5 +1,6 @@
-use base64::Engine;
+use base64::engine::general_purpose::{GeneralPurpose, NO_PAD, PAD};
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+use base64::{Engine, alphabet};
 use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -116,15 +117,19 @@ pub(crate) fn unescape_component(input: &str) -> Option<String> {
 const SOURCE_SAFE: &[u8] = b"!$&()*+,-./:;=?@[\\]^_`{|}~";
 const EPUB_SAFE: &[u8] = b"!$&'()*+,-./:;=?@_~";
 
+pub(crate) fn query_safe(unit: u16, epub: bool) -> bool {
+    let safe = if epub { EPUB_SAFE } else { SOURCE_SAFE };
+    u8::try_from(unit).is_ok_and(|byte| {
+        byte.is_ascii_alphanumeric() || safe.contains(&byte) || (!epub && byte == b'%')
+    })
+}
+
 pub(crate) fn query_text(input: &[u16], epub: bool) -> String {
     let mut output = String::with_capacity(input.len());
     let mut high = None;
-    let safe = if epub { EPUB_SAFE } else { SOURCE_SAFE };
     for &unit in input {
-        if let Ok(byte) = u8::try_from(unit)
-            && (byte.is_ascii_alphanumeric() || safe.contains(&byte) || (!epub && byte == b'%'))
-        {
-            output.push(byte as char);
+        if query_safe(unit, epub) {
+            output.push(unit as u8 as char);
             continue;
         }
         // The original writer only sees escaped characters and is flushed, never closed.
@@ -200,15 +205,50 @@ pub(crate) fn base64_encode(bytes: &[u8], flags: i32) -> Vec<u8> {
     wrapped
 }
 
-pub(crate) fn base64_decode(mut text: Vec<u8>, flags: i32) -> Option<Vec<u8>> {
-    text.retain(|c| !c.is_ascii_whitespace());
-    let padded = text.ends_with(b"=");
-    let decoder = match (flags & 8 != 0, padded) {
-        (false, true) => STANDARD,
-        (false, false) => STANDARD_NO_PAD,
-        (true, true) => URL_SAFE,
-        (true, false) => URL_SAFE_NO_PAD,
+pub(crate) fn base64_decode(mut text: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
+    const STANDARD_PAD: GeneralPurpose = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        PAD.with_decode_allow_trailing_bits(true),
+    );
+    const STANDARD_RAW: GeneralPurpose = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        NO_PAD.with_decode_allow_trailing_bits(true),
+    );
+
+    if mode == 48 {
+        // Artwork accepts canonical standard Base64, with or without padding.
+        text.retain(|c| !c.is_ascii_whitespace());
+        return if text.ends_with(b"=") {
+            STANDARD.decode(text)
+        } else {
+            STANDARD_NO_PAD.decode(text)
+        }
+        .ok();
+    }
+
+    // Script strings mix alphabets and discard padding. Android flags select one alphabet
+    // and validate explicit padding. Both ignore separators and allow nonzero trailing bits.
+    let script = mode == 49;
+    let url = mode & 8 != 0;
+    if script && text.iter().any(|c| (123..=127).contains(c)) {
+        return None;
+    }
+    text.retain_mut(|c| match *c {
+        b'-' | b'_' if script || url => {
+            *c = if *c == b'-' { b'+' } else { b'/' };
+            true
+        }
+        b'+' | b'/' => !url,
+        b'=' => !script,
+        _ => c.is_ascii_alphanumeric(),
+    });
+    if script && text.len() % 4 == 1 {
+        text.pop();
+    }
+    let decoder = if text.ends_with(b"=") {
+        &STANDARD_PAD
+    } else {
+        &STANDARD_RAW
     };
-    // Noncanonical input must keep each caller's Android or Hutool error semantics.
     decoder.decode(text).ok()
 }

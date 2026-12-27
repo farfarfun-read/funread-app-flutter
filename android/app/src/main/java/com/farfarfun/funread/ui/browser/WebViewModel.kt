@@ -1,17 +1,14 @@
 package com.farfarfun.funread.ui.browser
 
+import com.farfarfun.funread.api.Artwork
 import android.app.Application
 import android.content.Intent
-import android.util.Base64
-import android.webkit.URLUtil
 import android.webkit.WebView
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.constant.SourceType
 import com.farfarfun.funread.api.BrowserPage
-import com.farfarfun.funread.help.http.newCallResponseBody
-import com.farfarfun.funread.help.http.okHttpClient
 import com.farfarfun.funread.api.SourceVerification
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.FileDoc
@@ -61,28 +58,14 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
         webPic ?: return
         execute {
             val fileName = "${AppConst.fileNameFormat(System.currentTimeMillis())}.jpg"
-            webData2bitmap(webPic)?.let { byteArray ->
-                val fileDoc = FileDoc.fromDir(path)
-                val picFile = fileDoc.createFileIfNotExist(fileName)
-                picFile.openOutputStream().getOrThrow().use {
-                    it.write(byteArray)
-                }
-            } ?: throw Throwable("NULL")
+            val bytes = Artwork.webImage(webPic)
+            val file = FileDoc.fromDir(path).createFileIfNotExist(fileName)
+            file.openOutputStream().getOrThrow().use { it.write(bytes) }
         }.onError {
             ACache.get().remove(imagePathKey)
             context.toastOnUi("保存图片失败:${it.localizedMessage}")
         }.onSuccess {
             context.toastOnUi("保存成功")
-        }
-    }
-
-    private suspend fun webData2bitmap(data: String): ByteArray? {
-        return if (URLUtil.isValidUrl(data)) {
-            okHttpClient.newCallResponseBody {
-                url(data)
-            }.bytes()
-        } else {
-            Base64.decode(data.split(",").toTypedArray()[1], Base64.DEFAULT)
         }
     }
 

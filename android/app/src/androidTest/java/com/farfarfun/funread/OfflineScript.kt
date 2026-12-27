@@ -196,7 +196,7 @@ internal fun offlineScript(): String = buildString {
     }
     record("base64Encode") { js.base64Encode("中文") }
     for (input in listOf(null, "", " ", "\n", "YQ", "YQ==", "YQ= ", "x", "AP8=", "AA//",
-        "-_8", "YWJj", "a b c d", "中文", "a?bc!", "AA=A", "YQ==abc", "Zm9v")) {
+        "-_8", "YWJj", "a b c d", "中文", "a?bc!", "AA=A", "YQ==abc", "Zm9v", "Y!R==", "YQ===", "+-/_", "Y\u0000Q==")) {
         record("base64Decode") { js.base64Decode(input) }
         record("base64Decode(GBK)") { js.base64Decode(input, "GBK") }
         record("base64DecodeToByteArray") { js.base64DecodeToByteArray(input) }
