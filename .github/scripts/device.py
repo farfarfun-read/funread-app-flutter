@@ -8,6 +8,7 @@ import subprocess
 from threading import Timer
 import time
 import traceback
+from zipfile import ZipFile
 from urllib.parse import urlencode
 from xml.etree import ElementTree
 
@@ -597,16 +598,65 @@ def offline_audio():
     locate("停止播放", tap=True)
 
 
-def upgrade():
-    baseline = Path("build/baseline.apk")
-    adb("install", baseline, timeout=120)
-    shell("am", "start", "-W", "-n", f"{APP}/.ui.welcome.WelcomeActivity")
+def original():
+    package = "com.farfarfun.funread"
+    adb("install", "build/baseline.apk", timeout=120)
+    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
     locate(labels["privacy_policy"], timeout=60)
     locate("^Agree$", tap=True)
     locate("^Help$")
     back()
     locate(labels["set_local_password"])
     locate("^Cancel$", tap=True)
+    return package
+
+
+def reverse_restore():
+    assert APP == "com.farfarfun.funread.debug"
+    shell("am", "force-stop", APP)
+    launch()
+    tab("my")
+    locate(labels["backup_restore"], tap=True, scroll=True)
+    locate("^本地导出原版 ZIP$", tap=True, scroll=True)
+    locate("^确定$", tap=True)
+    # Read the real export while Android's share sheet holds it open.
+    for _ in range(30):
+        files = shell("run-as", APP, "find", "databases/backups", "-name", "FunRead.zip").splitlines()
+        if files and "ChooserActivity" in shell("dumpsys", "activity", "activities"):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Android chooser never received the backup")
+    source, = files
+    exported = FIXTURES / "reverse.zip"
+    exported.write_bytes(adb("exec-out", "run-as", APP, "cat", source))
+    with ZipFile(exported) as archive:
+        assert any(row["groupName"] == "MyShelf" for row in json.loads(archive.read("bookGroup.json")))
+        assert "servers.json" not in archive.namelist()
+    back()
+    path = "/sdcard/Download/reverse.zip"
+    adb("push", exported, path)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    package = original()
+    locate("^" + labels["my"] + "$", tap=True)
+    locate(labels["backup_restore"], tap=True, scroll=True)
+    locate("^Help$")
+    back()
+    locate("^Restore$", hold=True, scroll=True)
+    locate(labels["sys_file_picker"], tap=True)
+    pick_document("reverse.zip", labels["backup_restore"])
+    time.sleep(3)
+    shell("am", "force-stop", package)
+    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+    locate(labels["more_options"], tap=True)
+    locate(labels["group_manage"], tap=True, scroll=True)
+    locate("MyShelf", scroll=True)
+    screen("original-restored-flutter-group")
+    shell("rm", path)
+
+
+def upgrade():
+    assert original() == APP
     locate(labels["more_options"], tap=True)
     locate(labels["group_manage"], tap=True, scroll=True)
     locate(labels["add_group"], tap=True)
@@ -717,6 +767,8 @@ def run():
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)
+        if Path("build/baseline.apk").exists():
+            check("reverse-restore", reverse_restore)
     assert "pair-upload" not in failures, failures
     assert not failures, failures
     assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
