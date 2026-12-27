@@ -343,6 +343,9 @@ void main() {
     await _menu(tester, '阅读设置');
     final add = find.byTooltip('添加下一页按键');
     await tester.scrollUntilVisible(add, 200, scrollable: find.descendant(of: find.byType(ReadingPanel), matching: find.byType(Scrollable)).first);
+    await Scrollable.ensureVisible(tester.element(add), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(add.hitTestable(), findsOneWidget);
     await _tap(tester, add);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pumpAndSettle();

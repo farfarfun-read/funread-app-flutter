@@ -477,6 +477,25 @@ class Dav {
   }
 }
 
+Map<String, List<String>> restoredServers(List rows, Iterable<String> existing) {
+  final result = <String, List<String>>{};
+  for (final row in rows) {
+    if (row case [String name, String address, String user, String password]) {
+      final title = name.trim();
+      if (title.isEmpty || title.length > 64 || existing.contains(title) || result.containsKey(title)) continue;
+      if ([title, address, user].any((text) => text.contains(RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]')))) continue;
+      try {
+        final dav = Dav(address, user, password);
+        result[title] = [dav.root.toString(), user, password];
+        dav.close();
+      } on FormatException {
+        continue;
+      }
+    }
+  }
+  return result;
+}
+
 class BackupScreen extends StatefulWidget {
   const BackupScreen({
     super.key,
@@ -576,7 +595,7 @@ class _BackupScreenState extends State<BackupScreen> {
           title: Text(restore ? '合并备份？' : '创建备份？'),
           content: Text(
             restore
-                ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，账号密码需重新填写。备份可包含书源脚本，请仅恢复可信文件。'
+                ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本，请仅恢复可信文件。'
                 : legacy
                 ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件、正文修改和账号。原版恢复时可能覆盖同名记录。文件未加密，请妥善保管。'
                 : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录和显示设置。备份文件未加密，请妥善保管。',
@@ -589,7 +608,80 @@ class _BackupScreenState extends State<BackupScreen> {
       )) ==
       true;
 
-  Future<String> _restore(Dav? dav) async {
+  Future<String> _accounts(String path) async {
+    var password = '';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('导入原版远程书库'),
+        scrollable: true,
+        content: Column(
+          children: [
+            const Text('仅使用自己的可信备份。旧格式无法验证完整性。导入前请逐一核对网址，不会自动登录或替换同步账号。'),
+            TextField(
+              decoration: const InputDecoration(labelText: '原版本地备份密码'),
+              obscureText: true, autocorrect: false, enableSuggestions: false,
+              onChanged: (text) => password = text,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('读取账号')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return '';
+    final rows = await widget.library.backupAccounts(path, password);
+    password = '';
+    final choices = restoredServers(rows, _servers.keys);
+    if (!mounted) return '';
+    if (choices.isEmpty) return '没有可新增的 HTTPS 书库，同名配置已跳过';
+    final selected = <String>{};
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('仅勾选你信任的服务器'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final entry in choices.entries)
+                  CheckboxListTile(
+                    title: Text(entry.key),
+                    subtitle: Text('${entry.value[0]}\n${entry.value[1]}'),
+                    value: selected.contains(entry.key),
+                    onChanged: (checked) => update(() {
+                      if (checked == true) {
+                        selected.add(entry.key);
+                      } else {
+                        selected.remove(entry.key);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            TextButton(
+              onPressed: selected.isEmpty ? null : () => Navigator.pop(dialog, true),
+              child: const Text('保存到其他远程书库'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true || !mounted) return '';
+    final updated = {..._servers, for (final name in selected) name: choices[name]!};
+    await _storage.write(key: _serversKey, value: jsonEncode(updated));
+    _servers = updated;
+    return '已保存 ${selected.length} 个远程书库，未更改同步账号';
+  }
+
+  Future<String> _restore(Dav? dav, {bool accounts = false}) async {
     XFile? local;
     String? remote;
     if (dav == null) {
@@ -616,7 +708,7 @@ class _BackupScreenState extends State<BackupScreen> {
       );
       if (remote == null) return '';
     }
-    if (!mounted || !await _confirm(true)) return '';
+    if (!mounted || (!accounts && !await _confirm(true))) return '';
     final root = await Directory('${widget.directory.path}/backups').create(recursive: true);
     final stage = await root.createTemp('restore-');
     try {
@@ -627,6 +719,7 @@ class _BackupScreenState extends State<BackupScreen> {
         await dav.download(remote!, file);
       }
       if (!mounted) return '';
+      if (accounts) return await _accounts(file.path);
       stopDownloads(widget.library);
       final result = await widget.library.restore(
         file.path,
@@ -637,7 +730,7 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mounted) await widget.onSettings(pending == null ? portableSettings(settings) : androidSettings(settings));
       if (pending != null) {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
-            '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和背景图片。';
+            '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和外部背景图片。';
       }
       return '恢复完成，新增 ${result['books']} 本书';
     } finally {
@@ -799,6 +892,8 @@ class _BackupScreenState extends State<BackupScreen> {
             if (mounted) setState(() => _status = '同步 $done / $total');
           });
           _status = '同步完成';
+        case '本地导入原版账号':
+          _status = await _restore(null, accounts: true);
         case '本地恢复':
         case '远程恢复':
           _status = await _restore(dav);
@@ -855,7 +950,7 @@ class _BackupScreenState extends State<BackupScreen> {
               spacing: 12,
               children: [
                 OutlinedButton(onPressed: _busy ? null : _exclusions, child: Text('恢复忽略 (${_ignored.length})')),
-                for (final action in ['本地备份', '本地恢复', '本地导出原版 ZIP'])
+                for (final action in ['本地备份', '本地恢复', '本地导出原版 ZIP', '本地导入原版账号'])
                   OutlinedButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
               ],
             ),

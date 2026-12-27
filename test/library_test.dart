@@ -487,6 +487,20 @@ void main() {
     expect(() => progressBooks(books, null), throwsFormatException);
   });
 
+  test('account import skips untrusted URLs, hidden controls, invalid data and existing names', () {
+    final choices = restoredServers([
+      ['old', 'https://old.org', 'user', 'pass'],
+      ['one', 'https://example.org/books', 'user', 'pass'],
+      ['one', 'https://other.org', 'user', 'pass'],
+      ['two', 'http://example.org', 'user', 'pass'],
+      ['bad', 'https://x@example.org', 'user', 'pass'],
+      ['hide', 'https://example.org', 'user\nexample', 'pass'],
+      [null],
+    ], ['old']);
+    expect(choices, {'one': ['https://example.org/books/', 'user', 'pass']});
+    expect(portableSettings({'servers': choices}), isEmpty);
+  });
+
   test('WebDAV rejects credentials in URLs and only applies a matching later chapter', () async {
     expect(() => Dav('http://example.org/', 'a', 'b'), throwsFormatException);
     expect(() => Dav('https://a:b@example.org/', 'a', 'b'), throwsFormatException);
