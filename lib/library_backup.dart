@@ -38,6 +38,32 @@ Map<String, dynamic> portableSettings(Map values) => {
   if (values['fontSize'] case final num value when value >= 12 && value <= 48) 'fontSize': value.toDouble(),
 };
 
+const _storage = FlutterSecureStorage();
+const _key = 'funread.webdav';
+
+List<Map> progressBooks(List<Map> books, String? url) {
+  final selected = url == null ? books : books.where((book) => book['bookUrl'] == url).toList();
+  final names = selected.map(progressFile).toSet();
+  if (names.length != selected.length ||
+      (url != null && books.where((book) => names.contains(progressFile(book))).length != selected.length)) {
+    throw const FormatException('多本书的进度文件名相同，请先修改书名或作者');
+  }
+  return selected;
+}
+
+Future<void> syncSavedBook(Library db, String url, {required bool opening}) async {
+  final raw = await _storage.read(key: _key);
+  if (raw == null) return;
+  final account = jsonDecode(raw);
+  if (account is! List || account.length != 4 || account.last != true) return;
+  final dav = Dav(account[0], account[1], account[2]);
+  try {
+    await dav.sync(db, (_, _) {}, url: url, downloadOnly: opening).timeout(const Duration(seconds: 6));
+  } finally {
+    dav.close();
+  }
+}
+
 class Dav {
   Dav(String url, String username, String password)
     : root = Uri.parse(url.endsWith('/') ? url : '$url/'),
@@ -192,18 +218,21 @@ class Dav {
     await _send('GET', Uri.encodeComponent(name), download: file);
   }
 
-  Future<void> sync(Library db, void Function(int, int) progress) async {
-    final books = await db.books();
-    final names = <String>{};
-    for (final book in books) {
-      if (!names.add(progressFile(book))) throw const FormatException('多本书的进度文件名相同，请先修改书名或作者');
-    }
-    await _send('MKCOL', 'bookProgress/');
+  Future<void> sync(
+    Library db,
+    void Function(int, int) progress, {
+    String? url,
+    bool downloadOnly = false,
+  }) async {
+    final books = progressBooks(await db.books(), url);
+    if (books.isEmpty) return;
+    if (!downloadOnly) await _send('MKCOL', 'bookProgress/');
     for (final (index, book) in books.indexed) {
       final path = 'bookProgress/${progressFile(book)}';
       final (remote, tag) = await _send('GET', path);
+      if (downloadOnly && remote == null) return;
       final plan = await db.syncProgress(book, remote);
-      if (plan.first == 'upload') {
+      if (!downloadOnly && plan.first == 'upload') {
         if (remote != null && (tag == null || tag.startsWith('W/'))) {
           throw const FormatException('服务端未返回有效的 ETag，已保留远端进度');
         }
@@ -264,8 +293,7 @@ class _BackupScreenState extends State<BackupScreen> {
       },
     ),
   );
-  static const _storage = FlutterSecureStorage();
-  static const _key = 'funread.webdav';
+  bool _automatic = false;
   final _address = TextEditingController(text: 'https://dav.jianguoyun.com/dav/');
   final _user = TextEditingController();
   final _password = TextEditingController();
@@ -287,6 +315,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _address.text = settings[0];
       _user.text = settings[1];
       _password.text = settings[2];
+      _automatic = settings.length == 4 && settings[3] == true;
     } catch (e) {
       _status = '读取账号失败  $e';
     } finally {
@@ -476,13 +505,14 @@ class _BackupScreenState extends State<BackupScreen> {
           _status = '';
         case '保存账号':
           await dav!.backups();
-          await _storage.write(key: _key, value: jsonEncode([address, user, password]));
+          await _storage.write(key: _key, value: jsonEncode([address, user, password, _automatic]));
           _status = '已连接并安全保存账号';
         case '忘记账号':
           await _storage.delete(key: _key);
           if (!mounted) return;
           _user.clear();
           _password.clear();
+          _automatic = false;
           _status = '账号已清除';
         case '同步阅读进度':
           await dav!.sync(widget.library, (done, total) {
@@ -554,6 +584,12 @@ class _BackupScreenState extends State<BackupScreen> {
                 autocorrect: false,
                 enableSuggestions: false,
               ),
+            SwitchListTile(
+              title: const Text('自动同步阅读进度'),
+              subtitle: const Text('保存账号后生效。打开时读取远端进度，退出阅读时同步当前书籍。'),
+              value: _automatic,
+              onChanged: _busy ? null : (value) => setState(() => _automatic = value),
+            ),
             Wrap(
               spacing: 8,
               children: [

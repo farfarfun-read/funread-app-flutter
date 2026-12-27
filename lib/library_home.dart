@@ -308,11 +308,21 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
+  Future<void> _syncBook(String url, {required bool opening}) async {
+    try {
+      await syncSavedBook(db, url, opening: opening);
+    } catch (error) {
+      _report('自动同步失败，继续使用本地进度  $error');
+    }
+  }
+
   Future<void> _read(String url, {int? chapter, int? position}) async {
     if (!mounted) return;
     if (_reading) return;
     _reading = true;
     try {
+      if (chapter == null && position == null) await _syncBook(url, opening: true);
+      if (!mounted) return;
       final book = await db.book(url);
       if (book == null) throw const FormatException('书籍已删除');
       if (!mounted) return;
@@ -347,12 +357,12 @@ class _LibraryHomeState extends State<LibraryHome> {
           dark: _period == 'night',
         );
       }
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ReaderTheme(config: _colors, child: page),
-        ),
+      final route = MaterialPageRoute<void>(
+        builder: (_) => ReaderTheme(config: _colors, child: page),
       );
+      await Navigator.push<void>(context, route);
+      await route.completed;
+      if (mounted) await _syncBook(url, opening: false);
     } catch (error) {
       _report(error);
     } finally {

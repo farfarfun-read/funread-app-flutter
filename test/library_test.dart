@@ -289,6 +289,17 @@ void main() {
     expect(portableSettings({'night': true, 'password': 'secret', 'fontSize': 1000}), {'night': true});
   });
 
+  test('automatic sync isolates the selected URL and rejects ambiguous progress files', () {
+    final first = {'bookUrl': 'one', 'name': '月', 'author': '甲'};
+    final second = {...first, 'bookUrl': 'two'};
+    final third = {...first, 'bookUrl': 'three', 'author': '乙'};
+    final books = [first, second, third];
+    expect(progressBooks(books, 'three'), [third]);
+    expect(progressBooks(books, 'removed'), isEmpty);
+    expect(() => progressBooks(books, 'one'), throwsFormatException);
+    expect(() => progressBooks(books, null), throwsFormatException);
+  });
+
   test('WebDAV rejects credentials in URLs and only applies a matching later chapter', () async {
     expect(() => Dav('http://example.org/', 'a', 'b'), throwsFormatException);
     expect(() => Dav('https://a:b@example.org/', 'a', 'b'), throwsFormatException);
