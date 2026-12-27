@@ -10,7 +10,17 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 import 'api.dart';
 
 Map<String, dynamic> portableSettings(Map values) => {
-  for (final key in ['night', 'unread', 'time', 'record'])
+  for (final key in [
+    'night',
+    'unread',
+    'time',
+    'record',
+    'defaultToRead',
+    'dayTitle',
+    'nightTitle',
+    'dayLogo',
+    'nightLogo',
+  ])
     if (values[key] is bool) key: values[key],
   for (final entry in const {'sort': 5, 'layout': 3, 'recordSort': 2, 'mangaFlags': 511}.entries)
     if (values[entry.key] case final int value when value >= 0 && value <= entry.value) entry.key: value,

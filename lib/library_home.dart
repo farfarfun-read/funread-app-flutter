@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_dynamic_icon_plus/flutter_dynamic_icon_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
@@ -18,6 +19,7 @@ import 'reader_cover.dart';
 import 'reader_theme.dart';
 import 'shelf.dart';
 import 'source_reader.dart';
+import 'welcome.dart';
 
 const _assets = 'android/app/src/main/assets';
 const _cover = 'android/app/src/main/res/drawable/image_cover_default.jpg';
@@ -38,6 +40,15 @@ class _LibraryHomeState extends State<LibraryHome> {
   late File _settings;
   Map<String, dynamic> _options = {};
   Future<void> _saving = Future.value();
+  bool _welcoming = true;
+  File? _background;
+  String get _period => _options['night'] == true ? 'night' : 'day';
+  String get _locale => Localizations.localeOf(context).languageCode;
+  (String, String, String) get _privacyLabels => switch (_locale) {
+    'en' => ('User Privacy and Agreement', 'Refuse', 'Agree'),
+    'vi' => ('Quyền riêng tư và Thỏa thuận người dùng', 'Từ chối', 'Đồng ý'),
+    _ => ('用户隐私与协议', '拒绝', '同意'),
+  };
   int _selected = 0;
   int _request = 0;
   List<Map> _groups = [];
@@ -87,18 +98,30 @@ class _LibraryHomeState extends State<LibraryHome> {
       _settings = File('${support.path}/preferences.json');
       if (await _settings.exists()) _options = jsonDecode(await _settings.readAsString());
       if (!mounted) return;
+      final image = File('${support.path}/welcome-$_period');
+      final custom = await image.exists();
+      if (!mounted) return;
+      setState(() {
+        _error = null;
+        _background = custom ? image : null;
+      });
+      await WidgetsBinding.instance.endOfFrame;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (!mounted) return;
+      setState(() => _welcoming = false);
       if (_options['privacy'] != true) {
+        final (title, refuse, accept) = _privacyLabels;
         final content = await rootBundle.loadString('$_assets/privacyPolicy.md');
         if (!mounted) return;
         final accepted = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (context) => AlertDialog(
-            title: const Text('隐私政策'),
+            title: Text(title),
             content: SingleChildScrollView(child: Text(content)),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('拒绝')),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('同意')),
+              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(refuse)),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: Text(accept)),
             ],
           ),
         );
@@ -127,7 +150,12 @@ class _LibraryHomeState extends State<LibraryHome> {
         if (!_reading && !_importing && (tables.contains('books') || tables.contains('book_groups'))) _reload();
       });
       await _reload();
+      if (mounted && _error == null && _options['defaultToRead'] == true) {
+        final book = await db.lastRead();
+        if (mounted && book != null) await _read(book['bookUrl']);
+      }
     } catch (error) {
+      await _changes?.cancel();
       await _library?.close();
       _library = null;
       if (mounted) setState(() => _error = error.toString());
@@ -594,6 +622,42 @@ class _LibraryHomeState extends State<LibraryHome> {
     );
   }
 
+  Future<void> _chooseWelcome(bool reset) async {
+    final period = _period;
+    try {
+      final image = File('${_settings.parent.path}/welcome-$period');
+      if (reset) {
+        if (await image.exists()) await image.delete();
+      } else {
+        final selected = await openFile(
+          acceptedTypeGroups: [
+            const XTypeGroup(label: '启动图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
+          ],
+        );
+        if (selected == null) return;
+        if (await selected.length() > (20 << 20)) throw const FormatException('启动图片不能超过 20 MB');
+        final temporary = File('${image.path}.tmp');
+        await selected.saveTo(temporary.path);
+        final picture = await decodeImageFromList(await temporary.readAsBytes());
+        picture.dispose();
+        await temporary.rename(image.path);
+      }
+      await FileImage(image).evict();
+      _report(reset ? '已恢复默认启动图' : '新图片将在下次启动时生效');
+    } catch (error) {
+      _report(error);
+    }
+  }
+
+  Future<void> _launcherIcon(bool light) async {
+    try {
+      await FlutterDynamicIconPlus.setAlternateIconName(iconName: light ? 'Launcher1' : 'WelcomeActivity');
+      if (mounted) await _save('lightIcon', light);
+    } catch (error) {
+      _report(error);
+    }
+  }
+
   Widget _profile() => Scaffold(
     appBar: AppBar(
       title: const Text('我的'),
@@ -622,6 +686,34 @@ class _LibraryHomeState extends State<LibraryHome> {
           title: const Text('夜间模式'),
           value: _options['night'] == true,
           onChanged: (v) => _save('night', v),
+        ),
+        SwitchListTile(
+          title: const Text('启动时继续上次阅读'),
+          value: _options['defaultToRead'] == true,
+          onChanged: (v) => _save('defaultToRead', v),
+        ),
+        if (Platform.isAndroid)
+          SwitchListTile(
+            title: const Text('浅色桌面图标'),
+            subtitle: const Text('应用退出后更换'),
+            value: _options['lightIcon'] == true,
+            onChanged: _launcherIcon,
+          ),
+        ExpansionTile(
+          title: Text(_period == 'night' ? '夜间启动图' : '日间启动图'),
+          children: [
+            ListTile(
+              title: const Text('选择图片'),
+              onTap: () => _chooseWelcome(false),
+              trailing: TextButton(onPressed: () => _chooseWelcome(true), child: const Text('恢复默认')),
+            ),
+            for (final entry in const {'Title': '显示标题', 'Logo': '显示图标'}.entries)
+              SwitchListTile(
+                title: Text(entry.value),
+                value: _options['$_period${entry.key}'] != false,
+                onChanged: (value) => _save('$_period${entry.key}', value),
+              ),
+          ],
         ),
         for (final setting in const {'unread': '显示未读章节数', 'time': '显示更新时间'}.entries)
           SwitchListTile(
@@ -666,6 +758,37 @@ class _LibraryHomeState extends State<LibraryHome> {
             ],
           ),
         ),
+      );
+    }
+    if (_welcoming) {
+      final locale = Localizations.localeOf(context);
+      final title = locale.languageCode == 'zh'
+          ? (['TW', 'HK'].contains(locale.countryCode) ? '趣讀' : '趣读')
+          : 'FunRead';
+      Widget welcome({bool custom = false}) => WelcomeScreen(
+        title: title,
+        accent: Color(_colors['accent']!),
+        showText: !custom || _options['${_period}Title'] != false,
+        showIcon: !custom || _options['${_period}Logo'] != false,
+      );
+      return Material(
+        color: Color(_colors['background']!),
+        child: _background == null
+            ? welcome()
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.file(
+                    _background!,
+                    fit: BoxFit.cover,
+                    frameBuilder: (_, child, _, _) =>
+                        Stack(fit: StackFit.expand, children: [child, welcome(custom: true)]),
+                    cacheWidth: (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                    errorBuilder: (_, _, _) => welcome(),
+                  ),
+                ],
+              ),
       );
     }
     if (_items == null) return const Material(child: Center(child: CircularProgressIndicator()));

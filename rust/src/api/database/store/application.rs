@@ -8,6 +8,7 @@ impl Store {
             "groups" => "BookGroup.show",
             "manageGroups" => "BookGroup.all",
             "books" => "Book.flowAll",
+            "lastRead" => "Book.lastReadBook",
             "book" => "Book.getBook",
             "byName" => "Book.findByName",
             "byAuthor" => "Book.getBookByNameAndAuthor",

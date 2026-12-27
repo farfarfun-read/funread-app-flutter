@@ -10,7 +10,6 @@ import androidx.core.content.FileProvider
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.permission.PermissionActivity
 import com.farfarfun.funread.ui.association.FileAssociationActivity
-import com.farfarfun.funread.ui.welcome.WelcomeActivity
 import java.io.File
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -48,23 +47,24 @@ import kotlin.coroutines.EmptyCoroutineContext
 internal fun launchFixture(capture: (String) -> Unit) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
-    val saved = LocalConfig.privacyPolicyOk
-    val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+    val prefs = File(context.filesDir, "preferences.json")
+    val saved = prefs.takeIf { it.exists() }?.readBytes()
+    val monitor = instrumentation.addMonitor("com.ryanheise.audioservice.AudioServiceActivity", null, false)
     try {
-        LocalConfig.privacyPolicyOk = false
-        context.startActivity(Intent(context, WelcomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        prefs.delete()
+        context.startActivity(checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)))
         val main = checkNotNull(monitor.waitForActivityWithTimeout(15000))
         expectVisible(context.getString(R.string.privacy_policy))
         capture("privacy")
         clickLabel(context.getString(R.string.refuse), ignoreCase = true)
         val end = SystemClock.elapsedRealtime() + 5000
         while (!main.isDestroyed && SystemClock.elapsedRealtime() < end) SystemClock.sleep(50)
-        check(main.isDestroyed && !LocalConfig.privacyPolicyOk)
+        check(main.isDestroyed && !prefs.exists())
         assertEquals(1, monitor.hits)
     } finally {
         instrumentation.runOnMainSync { monitor.lastActivity?.finish() }
         instrumentation.removeMonitor(monitor)
-        LocalConfig.privacyPolicyOk = saved
+        if (saved != null) prefs.writeBytes(saved) else prefs.delete()
     }
 }
 

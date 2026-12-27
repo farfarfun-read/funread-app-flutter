@@ -52,28 +52,38 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
-        <!-- 主入口 -->
         <activity
+            android:name="com.ryanheise.audioservice.AudioServiceActivity"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:exported="true"
+            android:hardwareAccelerated="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/AppTheme" />
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+        </activity>
+        <activity-alias
             android:name=".ui.welcome.WelcomeActivity"
+            android:targetActivity="com.ryanheise.audioservice.AudioServiceActivity"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-        <!-- 图标1（浅色） -->
-        <activity
+        </activity-alias>
+        <activity-alias
             android:name=".ui.welcome.Launcher1"
+            android:targetActivity="com.ryanheise.audioservice.AudioServiceActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/launcher1">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
         <!-- 主界面 -->
         <activity
             android:name=".ui.main.MainActivity"

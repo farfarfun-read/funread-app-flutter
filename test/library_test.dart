@@ -40,6 +40,7 @@ void main() {
     await expectLater(db.reader('clearRecords', url), throwsArgumentError);
     await db.close();
     final reopened = await open(folder);
+    expect((await reopened.lastRead())?['bookUrl'], url);
     final state = await reopened.reader('text', url);
     expect([state['index'], state['position']], [0, 6]);
     expect((await reopened.marks(book)).single['content'], '笔记');
@@ -60,6 +61,7 @@ void main() {
       throwsFormatException,
     );
     await reopened.removeBook(book);
+    expect(await reopened.lastRead(), isNull);
     expect(await reopened.directory(url), isEmpty);
     await expectLater(reopened.progress(book, chapter, 0, time + 1), throwsFormatException);
   });

@@ -29,7 +29,6 @@
     <item name="rss_source_body" type="id" />
     <item name="toc_body" type="id" />
     <item name="toc_rule_body" type="id" />
-    <item name="welcome_content" type="id" />
 
     <!-- The instrumentation APK also drives the original application. -->
     <item name="search_view" type="id" />

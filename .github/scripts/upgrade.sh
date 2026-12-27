@@ -64,7 +64,7 @@ maintenance() {
     for _ in {1..30}; do
         current=$(adb shell pidof "$app" | tr -d '\r') || current=""
         if [[ "$current" =~ ^[0-9]+$ && "$current" != "$previous" ]]; then
-            adb logcat -d -s ActivityTaskManager:I | grep -F "ui.welcome.WelcomeActivity" >> "$log" || return 1
+            adb logcat -d -s ActivityTaskManager:I | grep -E "ui\.welcome\.WelcomeActivity|com\.ryanheise\.audioservice\.AudioServiceActivity" >> "$log" || return 1
             [[ "$(adb exec-out run-as "$app" cat files/ci-keep)" == keep ]] || return 1
             echo "Cache, VACUUM, WebView and restart verified ($previous -> $current)" | tee -a "$log"
             return 0

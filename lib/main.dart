@@ -35,7 +35,6 @@ import 'confirmation.dart';
 import 'photo.dart';
 import 'page_keys.dart';
 import 'wait.dart';
-import 'welcome.dart';
 import 'reader_background.dart';
 import 'reader_color.dart';
 import 'keyboard_assists.dart';
@@ -91,7 +90,6 @@ class FunRead extends StatelessWidget {
     ],
     initialRoute: "/",
     home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
-      "/welcome" => const WelcomeScreen(),
       "/toc" => const TocScreen(),
       "/bookmarks" => const BookmarksScreen(),
       "/bookmarkEditor" => const BookmarkEditorPanel(),
