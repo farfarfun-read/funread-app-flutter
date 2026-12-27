@@ -73,17 +73,8 @@ internal object SourceRegistry {
         require(urls.none { it.isBlank() })
         appDb.runInTransaction {
             verify()
-            for (key in urls) {
-                when (type) {
-                    SourceType.book -> appDb.bookSourceDao.delete(key)
-                    SourceType.rss -> {
-                        appDb.rssSourceDao.delete(key)
-                        appDb.rssArticleDao.delete(key)
-                    }
-                    else -> error("无效的来源类型")
-                }
-                appDb.cacheDao.deleteSourceVariables(key)
-            }
+            require(type == SourceType.book || type == SourceType.rss) { "无效的来源类型" }
+            appDb.changeRules("removeSources", type == SourceType.book, urls)
         }
         if (type == SourceType.book) urls.forEach(SourceConfig::removeSource)
         AppCacheManager.clearSourceVariables()

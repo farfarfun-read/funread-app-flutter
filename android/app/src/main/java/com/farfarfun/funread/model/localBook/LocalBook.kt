@@ -309,16 +309,6 @@ object LocalBook {
         fileName: String
     ): Uri = storeBookStream(inputStream, fileName).first
 
-    internal inline fun <T> stageBookFile(input: InputStream, dir: File, publish: (File) -> T): T {
-        val staged = File.createTempFile("book-recovery", ".tmp", dir)
-        try {
-            staged.outputStream().use { check(input.copyTo(it) > 0) { "下载书籍为空" } }
-            return publish(staged)
-        } finally {
-            staged.delete()
-        }
-    }
-
     fun isOnBookShelf(fileName: String): Boolean = isShelfFile(fileName)
 
     //文件类书源 合并在线书籍信息 在线 > 本地

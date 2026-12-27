@@ -28,6 +28,7 @@ import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.list
+import com.farfarfun.funread.utils.publish
 import com.farfarfun.funread.utils.openInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -189,9 +190,10 @@ internal suspend fun addDownloadedFile(
     try {
         val staged = File(temp, file.filename)
         checkServer()
-        val size = download().use { input -> staged.outputStream().use { input.copyTo(it) } }
-        check(size > 0 && (file.size <= 0 || file.size == size)) { "下载文件不完整" }
         val context = currentCoroutineContext()
+        download().use { input -> staged.publish(input) { context.ensureActive() } }
+        val size = staged.length()
+        check(size > 0 && (file.size <= 0 || file.size == size)) { "下载文件不完整" }
         context.ensureActive()
         synchronized(folderWrites) {
             check(root.lookup(file.filename) == before && owner.sameFileOwner(before?.shelfOwner())) {
@@ -220,7 +222,7 @@ private fun importCopies(
         validate()
         context.ensureActive()
     }
-    withImportTargets(storage) { targets, temp ->
+    withImportTargets(storage, context) { targets, temp ->
         verify()
         val paths = mutableListOf<String>()
         val entries = if (archive) {
@@ -342,25 +344,17 @@ internal fun storeBookStream(
             val suffix = if (owner?.isArchive == true && name == owner.archiveName) ".${name.substringAfterLast('.')}" else ".tmp"
             val file = File.createTempFile("book-", suffix, appCtx.cacheDir)
             pending = file
-            file.outputStream().use { output ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    context.ensureActive()
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    output.write(buffer, 0, count)
-                }
-            }
+            file.publish(source) { context.ensureActive() }
             check(file.length() > 0L) { "下载书籍为空" }
             check(expectedSize <= 0L || file.length() == expectedSize) { "下载书籍不完整" }
             file
         }
         return synchronized(folderWrites) {
             verify()
-            withImportTargets(storage) { targets, temp ->
+            withImportTargets(storage, context) { targets, temp ->
                 if (owner != null) check(owner.sameFileOwner(editedBook(owner.bookUrl))) { "原书籍已变更" }
                 if (owner == null && (!importBook || online == null)) {
-                    targets.identical(staged, name, context, allowShelf = importBook)?.let {
+                    targets.identical(staged, name, allowShelf = importBook)?.let {
                         verify()
                         val book = if (importBook) importSingleBook(it, context, ::verify) else null
                         return@withImportTargets it.uri to book
@@ -405,7 +399,7 @@ internal fun publishExports(
 ): List<FileDoc> = synchronized(folderWrites) {
     require(files.isNotEmpty() && files.distinctBy { it.name }.size == files.size) { "导出文件为空或文件名重复" }
     files.forEach { safeImportName(it.name) }
-    withImportTargets(path) { targets, _ ->
+    withImportTargets(path, context) { targets, _ ->
         val published = (pictures.keys.toList() + files).map { file ->
             context.ensureActive()
             verify()
@@ -426,13 +420,13 @@ internal fun publishExports(
     }
 }
 
-private inline fun <T> withImportTargets(storage: String?, action: (ImportTargets, File) -> T): T {
+private inline fun <T> withImportTargets(storage: String?, context: CoroutineContext, action: (ImportTargets, File) -> T): T {
     if (storage.isNullOrBlank()) throw NoBooksDirException()
     val root = if (storage.startsWith('/')) FileDoc.fromFile(File(storage)) else FileDoc.fromDir(storage)
     check(root.isDir) { "请重新设置保存位置" }
     val temp = File(appCtx.cacheDir, "import-${UUID.randomUUID()}")
     check(temp.mkdir())
-    val targets = ImportTargets(root, temp)
+    val targets = ImportTargets(root, temp) { context.ensureActive() }
     try {
         return action(targets, temp)
     } catch (error: Throwable) {
@@ -443,29 +437,17 @@ private inline fun <T> withImportTargets(storage: String?, action: (ImportTarget
     }
 }
 
-private class ImportTargets(private val root: FileDoc, private val temp: File) {
+private class ImportTargets(private val root: FileDoc, private val temp: File, private val active: Runnable) {
     private val undo = mutableListOf<() -> Unit>()
     var keepBackup = false
         private set
 
     // Reopening a shared book or a canceled archive picker must not overwrite the previous copy.
-    fun identical(source: File, name: String, context: CoroutineContext, allowShelf: Boolean): FileDoc? {
+    fun identical(source: File, name: String, allowShelf: Boolean): FileDoc? {
         val file = root.lookup(name) ?: return null
         if (file.isDir || file.size != source.length() || (!allowShelf && file.shelfOwner() != null)) return null
         file.openInputStream().getOrThrow().use { existing ->
-            source.inputStream().buffered().use { expected ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                val sample = java.io.DataInputStream(expected)
-                val copy = ByteArray(buffer.size)
-                while (true) {
-                    context.ensureActive()
-                    val count = existing.read(buffer)
-                    if (count < 0) break
-                    sample.readFully(copy, 0, count)
-                    if ((0 until count).any { buffer[it] != copy[it] }) return null
-                }
-                if (sample.read() != -1) return null
-            }
+            if (!NativeCore.sameFile(source.absolutePath, existing, active)) return null
         }
         file.requireUnchanged()
         return file
@@ -514,17 +496,17 @@ private class ImportTargets(private val root: FileDoc, private val temp: File) {
         }
         if (existing != null) {
             val backup = File.createTempFile("previous-", ".bak", temp)
-            existing.openInputStream().getOrThrow().use { input -> backup.outputStream().use { input.copyTo(it) } }
+            existing.openInputStream().getOrThrow().use { backup.publish(it, active) }
             check(existing.size <= 0 || backup.length() == existing.size) { "备份原书籍不完整" }
             existing.requireUnchanged()
             undo.add restore@{
                 if (!replacing) return@restore
                 written?.requireUnchanged()
-                write(backup, existing)
+                write(backup, existing, null)
                 existing.asFile()?.setLastModified(existing.lastModified)
             }
         }
-        write(source, target) {
+        write(source, target, active) {
             target.requireUnchanged()
             check(owner.sameFileOwner(target.shelfOwner())) { "目标书籍已变更" }
             replacing = true
@@ -535,22 +517,15 @@ private class ImportTargets(private val root: FileDoc, private val temp: File) {
         return result to owner
     }
 
-    private fun write(input: File, target: FileDoc, before: () -> Unit = {}) {
+    private fun write(input: File, target: FileDoc, check: Runnable?, before: Runnable = Runnable {}) {
         val file = target.asFile()
-        if (file == null) {
-            before()
+        if (file != null) {
+            NativeCore.publishLocal(input.absolutePath, file.absolutePath, check, before)
+        } else {
+            check?.run()
+            before.run()
             checkNotNull(appCtx.contentResolver.openOutputStream(target.uri, "wt")).use { out ->
                 input.inputStream().use { it.copyTo(out) }
-            }
-        } else if (input.length() == 0L) {
-            before()
-            file.outputStream().close()
-        } else {
-            input.inputStream().use { stream ->
-                LocalBook.stageBookFile(stream, checkNotNull(file.parentFile)) { staged ->
-                    before()
-                    check(staged.renameTo(file)) { "无法替换本地书籍" }
-                }
             }
         }
     }

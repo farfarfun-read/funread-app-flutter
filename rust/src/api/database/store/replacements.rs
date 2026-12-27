@@ -7,12 +7,15 @@ use serde::{Deserialize, Serialize};
 struct Replacement {
     id: i64,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     group: Option<String>,
     pattern: String,
     replacement: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     scope: Option<String>,
     scope_title: bool,
     scope_content: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     exclude_scope: Option<String>,
     is_enabled: bool,
     is_regex: bool,
@@ -91,6 +94,12 @@ impl Store {
         Ok(serde_json::to_string(&self.read_replacement(id)?)?)
     }
 
+    fn selected_replacement(&self, row: &Replacement) -> Result<Replacement> {
+        self.read_replacement(row.id)?
+            .filter(|r| r.same_content(row))
+            .ok_or_else(|| "所选规则已变更，请重新选择".into())
+    }
+
     pub(super) fn change_replacements(&self, key: &str, input: &[u8]) -> Result<Vec<u8>> {
         let sql = &self.catalog.queries;
         match key {
@@ -148,6 +157,25 @@ impl Store {
                 }
                 return Ok(serde_json::to_vec(&[disable])?);
             }
+            "exportReplacements" => {
+                let (mut rows,): (Vec<Replacement>,) = serde_json::from_slice(input)?;
+                for row in &mut rows {
+                    *row = self.selected_replacement(row)?;
+                }
+                let text = serde_json::to_string_pretty(&rows)?
+                    .replace('\u{2028}', "\\u2028")
+                    .replace('\u{2029}', "\\u2029");
+                return Ok(text.into_bytes());
+            }
+            "moveReplacements" => {
+                let (rows, top, mode): (Vec<Replacement>, bool, i32) =
+                    serde_json::from_slice(input)?;
+                let mut ids = Vec::with_capacity(rows.len());
+                for row in &rows {
+                    ids.push(self.selected_replacement(row)?.id);
+                }
+                return self.move_rules("ReplaceRule", ids, &vec![0; rows.len()], top, mode);
+            }
             "enableReplacements" | "deleteReplacements" => {
                 let (rows, enabled): (Vec<Replacement>, Option<bool>) =
                     serde_json::from_slice(input)?;
@@ -155,10 +183,7 @@ impl Store {
                     return Err("无效规则操作".into());
                 }
                 for row in rows {
-                    let current = self
-                        .read_replacement(row.id)?
-                        .filter(|r| r.same_content(&row))
-                        .ok_or("所选规则已变更，请重新选择")?;
+                    let current = self.selected_replacement(&row)?;
                     if let Some(value) = enabled {
                         self.db
                             .execute(&sql["ReplaceRule.enable"], (value, row.id))?;
@@ -180,6 +205,41 @@ impl Store {
 mod tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn export_and_move_share_the_editor_snapshot_check() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch(
+            "INSERT INTO replace_rules(id, name, pattern) VALUES(1, 'A', 'a'),(2, 'B', 'b')",
+        )?;
+        let mut first: Value = serde_json::from_str(&s.replacement(1)?)?;
+        let second: Value = serde_json::from_str(&s.replacement(2)?)?;
+        s.db.execute(
+            "UPDATE replace_rules SET [group]=?,isEnabled=0 WHERE id=1",
+            ["<a>\u{2028}"],
+        )?;
+        s.call("begin", "", &[])?;
+        let text = String::from_utf8(s.call(
+            "rules",
+            "exportReplacements",
+            &serde_json::to_vec(&[[&second, &first]])?,
+        )?)?;
+        assert!(text.starts_with("[\n  {\n    \"id\": 2,"));
+        assert!(text.contains(r#""group": "<a>\u2028""#));
+        assert!(!text.contains("null"));
+        assert_eq!(serde_json::from_str::<Value>(&text)?[1]["isEnabled"], false);
+        s.call("commit", "", &[])?;
+        first["name"] = json!("stale");
+        for (key, args) in [
+            ("exportReplacements", json!([[first]])),
+            ("moveReplacements", json!([[second, first], false, 1])),
+        ] {
+            s.call("begin", "", &[])?;
+            assert!(s.call("rules", key, &serde_json::to_vec(&args)?).is_err());
+            assert!(s.call("commit", "", &[]).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn editor_preserves_concurrent_group_and_order_and_rejects_late_results() -> Result<()> {

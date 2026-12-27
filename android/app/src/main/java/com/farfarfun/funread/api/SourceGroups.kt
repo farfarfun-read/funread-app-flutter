@@ -1,8 +1,10 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
+import com.farfarfun.funread.data.dao.Row
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
+import org.json.JSONObject
 import com.farfarfun.funread.model.editGroups
 
 internal enum class GroupList(val table: String) {
@@ -12,45 +14,31 @@ internal enum class GroupList(val table: String) {
 internal fun changeGroup(list: GroupList, old: String?, name: String?) {
     if (old == null && name.isNullOrBlank()) return
     if (old != null && (old.isBlank() || old == name)) return
-    fun updated(current: String?): String? {
-        if (old == null) return name
-        return editGroups(current, old, name.orEmpty())?.takeIf { it != current }
-    }
     appDb.runInTransaction {
-        when (list) {
-            GroupList.Books -> with(appDb.bookSourceDao) {
-                for (row in if (old == null) noGroup else getByGroup(old)) {
-                    updated(row.bookSourceGroup)?.let { upGroup(row.bookSourceUrl, it) }
-                }
-            }
-            GroupList.Rss -> with(appDb.rssSourceDao) {
-                for (row in if (old == null) noGroup else getByGroup(old)) {
-                    updated(row.sourceGroup)?.let { upGroup(row.sourceUrl, it) }
-                }
-            }
-            GroupList.Replace -> with(appDb.replaceRuleDao) {
-                for (row in if (old == null) noGroup else getByGroup(old)) {
-                    updated(row.group)?.let { upGroup(row.id, it) }
-                }
-            }
+        val changes = JSONObject()
+        if (old == null) changes.put("", name)
+        else for (group in appDb.rows("${list.table}.groupCandidates", old, read = Row::text)) {
+            val updated = editGroups(group, old, name.orEmpty())
+            if (updated != null && updated != group) changes.put(group, updated)
         }
+        if (changes.length() > 0) appDb.execute("${list.table}.renameGroups", changes.toString())
     }
 }
 
-internal fun editBookSourceGroups(rows: List<BookSourcePart>, remove: String = "", add: String = "") {
-    withBookSelection(rows) { current ->
-        for (row in current) {
-            editGroups(row.bookSourceGroup, remove, add)?.takeIf { it != row.bookSourceGroup }
-                ?.let { appDb.bookSourceDao.upGroup(row.bookSourceUrl, it) }
-        }
-    }
-}
+internal fun editBookSourceGroups(rows: List<BookSourcePart>, remove: String = "", add: String = "") =
+    editSelection(true, rows, remove, add)
 
-internal fun editRssSourceGroups(rows: List<RssSource>, remove: String = "", add: String = "") {
+internal fun editRssSourceGroups(rows: List<RssSource>, remove: String = "", add: String = "") =
+    editSelection(false, rows, remove, add)
+
+private fun editSelection(books: Boolean, rows: List<*>, remove: String, add: String) {
     appDb.runInTransaction {
-        for (row in currentRssSelection(rows)) {
-            editGroups(row.sourceGroup, remove, add)?.takeIf { it != row.sourceGroup }
-                ?.let { appDb.rssSourceDao.upGroup(row.sourceUrl, it) }
+        val selected = appDb.changeRules("selectionGroups", books, rows)
+        val changes = (0 until selected.length()).mapNotNull { index ->
+            val row = selected.getJSONArray(index)
+            val group = if (row.isNull(1)) null else row.getString(1)
+            editGroups(group, remove, add)?.takeIf { it != group }?.let { arrayOf<Any?>(it, row.getString(0)) }
         }
+        appDb.batch(if (books) "BookSource.upGroup" else "RssSource.upGroup", changes.toTypedArray()) { it }
     }
 }

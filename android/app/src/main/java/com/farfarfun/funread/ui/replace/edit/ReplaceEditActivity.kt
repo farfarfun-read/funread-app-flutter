@@ -139,7 +139,7 @@ class ReplaceEditActivity : BaseActivity<FlutterReplaceEditBinding>(), KeyboardT
                     try {
                         withContext(IO) {
                             val base = call.argument<String>("base")?.let { GSON.fromJsonObject<ReplaceRule>(it).getOrThrow() }
-                            val draft = GSON.fromJsonObject<ReplaceRule>(call.argument("draft")).getOrThrow()
+                            val draft = GSON.fromJsonObject<ReplaceRule>(call.argument<String>("draft")).getOrThrow()
                             require(base?.id == id && (id == null || id == draft.id))
                             saveReplacementRule(base, draft)
                         }

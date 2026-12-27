@@ -5,6 +5,8 @@ import android.content.Context
 import android.icu.text.Collator
 import com.farfarfun.funread.data.dao.*
 import android.icu.util.ULocale
+import com.farfarfun.funread.data.entities.ReplaceRule
+import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.model.NativeCore
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.Dispatchers.IO
@@ -59,13 +61,15 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
         handle = 0L
     }
 
-    private fun call(action: String, key: String = "", args: Any? = null): JSONArray {
+    private fun call(action: String, key: String = "", args: Any? = null) =
+        JSONArray(request(action, key, args).decodeToString())
+
+    private fun request(action: String, key: String, args: Any?): ByteArray {
         val input = if (args == null) byteArrayOf() else json.toJson(args).encodeToByteArray()
-        val bytes = synchronized(this) {
+        return synchronized(this) {
             open()
             NativeCore.store(handle, action, key, input)
         }
-        return JSONArray(bytes.decodeToString())
     }
 
     internal fun vacuum() { call("vacuum") }
@@ -112,7 +116,7 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
         decodeRows(call("rows", key, args), read)
 
     internal fun <T> sources(page: String, query: String, shortcut: Int, read: Row.() -> T) =
-        decodeRows(call("sources", page, arrayOf(query, shortcut)), read)
+        decodeRows(call("sources", page, arrayOf<Any>(query, shortcut)), read)
 
     internal fun sourceGroups(page: String): List<String> {
         val groups = call("groups", page)
@@ -142,6 +146,13 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
 
     internal fun changeShelf(key: String, vararg args: Any?) = transaction {
         call("shelf", key, args)
+    }
+
+    internal fun exportRss(rows: List<RssSource>) =
+        decodeRows(changeRules("exportRss", false, rows), Row::readRssSource)
+
+    internal fun exportReplacements(rows: List<ReplaceRule>) = transaction {
+        request("rules", "exportReplacements", arrayOf(rows))
     }
 
     internal fun changeRules(key: String, vararg args: Any?) = transaction {

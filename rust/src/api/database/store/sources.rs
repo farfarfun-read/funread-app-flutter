@@ -10,7 +10,103 @@ pub(crate) struct HomeSources {
     pub(crate) groups: Vec<String>,
 }
 
+pub(super) struct Selection {
+    pub url: String,
+    pub order: i32,
+    pub group: Option<String>,
+}
+
+// An RSS editor can change scripts without changing the URL or title.
+fn same_feed(row: &rusqlite::Row<'_>, base: &Value) -> Result<bool> {
+    for name in row.as_ref().column_names() {
+        let same = match name {
+            "customOrder" | "enabled" | "articleStyle" | "sourceGroup" => continue,
+            "lastUpdateTime" => base[name] == row.get::<_, i64>(name)?,
+            "enabledCookieJar" | "singleUrl" | "enableJs" | "loadWithBaseUrl" => {
+                let flag = row.get::<_, Option<bool>>(name)?;
+                flag.map_or_else(|| base[name].is_null(), |value| base[name] == value)
+            }
+            _ => {
+                row.get::<_, Option<String>>(name)?
+                    .as_deref()
+                    .unwrap_or_default()
+                    == base[name].as_str().unwrap_or_default()
+            }
+        };
+        if !same {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 impl Store {
+    pub(super) fn selected_sources(&self, books: bool, rows: &[Value]) -> Result<Vec<Selection>> {
+        let (key, group, message) = if books {
+            (
+                "bookSourceUrl",
+                "bookSourceGroup",
+                "所选书源已变更，请重新选择",
+            )
+        } else {
+            ("sourceUrl", "sourceGroup", "所选订阅源已变更，请重新选择")
+        };
+        let sql = if books {
+            "SELECT bookSourceName,lastUpdateTime,customOrder,bookSourceGroup FROM book_sources WHERE bookSourceUrl=?"
+        } else {
+            &self.catalog.queries["RssSource.getByKey"]
+        };
+        let mut stmt = self.db.prepare_cached(sql)?;
+        let mut saved = Vec::with_capacity(rows.len());
+        for base in rows {
+            let url = base[key].as_str().ok_or(message)?;
+            let mut results = stmt.query([url])?;
+            let row = results.next()?.ok_or(message)?;
+            let same = if books {
+                base["bookSourceName"] == row.get::<_, String>("bookSourceName")?
+                    && base["lastUpdateTime"] == row.get::<_, i64>("lastUpdateTime")?
+            } else {
+                same_feed(row, base)?
+            };
+            if !same {
+                return Err(message.into());
+            }
+            saved.push(Selection {
+                url: url.to_owned(),
+                order: row.get("customOrder")?,
+                group: row.get(group)?,
+            });
+        }
+        Ok(saved)
+    }
+
+    pub(super) fn remove_sources(&self, input: &[u8]) -> Result<()> {
+        let (books, urls): (bool, Vec<String>) = serde_json::from_slice(input)?;
+        let sql = &self.catalog.queries;
+        let mut remove = self.db.prepare_cached(
+            &sql[if books {
+                "BookSource.delete"
+            } else {
+                "RssSource.delete"
+            }],
+        )?;
+        let mut articles = self.db.prepare_cached(&sql["RssArticle.delete"])?;
+        let mut variables = self
+            .db
+            .prepare_cached(&sql["Cache.deleteSourceVariables"])?;
+        for url in urls {
+            if url.encode_utf16().all(crate::codec::kotlin_space) {
+                return Err("无效的来源地址".into());
+            }
+            remove.execute([&url])?;
+            if !books {
+                articles.execute([&url])?;
+            }
+            variables.execute([&url; 5])?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn home_sources(&self, page: &str, query: &str) -> Result<HomeSources> {
         let explore = match page {
             "explore" | "picker" => true,
@@ -185,6 +281,93 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feed_actions_validate_scripts_and_clear_only_the_selected_cache() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch("INSERT INTO rssSources(sourceUrl,sourceName,sourceIcon,enabled,singleUrl,sourceGroup,enabledCookieJar,ruleImage)
+            VALUES ('a','A','',1,0,'current',NULL,'img'),('b','B','',0,0,'',NULL,NULL);
+            INSERT INTO rssArticles(origin,sort,title,link,[order],read) VALUES ('a','s','title','A',1,0);
+            INSERT INTO caches VALUES('v_a_k','drop',0),('v_aa_k','keep',0)")?;
+        let a = json!({"sourceUrl":"a","sourceName":"A","sourceGroup":"old","singleUrl":false,
+            "lastUpdateTime":0,"ruleImage":"img","enableJs":true,"loadWithBaseUrl":true});
+        let b = json!({"sourceUrl":"b","sourceName":"B","singleUrl":false,"lastUpdateTime":0,
+            "enableJs":true,"loadWithBaseUrl":true,"ruleImage":""});
+        let mut stale = a.clone();
+        stale["ruleImage"] = json!("other");
+        s.call("begin", "", &[])?;
+        assert!(
+            s.call(
+                "rules",
+                "enableRss",
+                &serde_json::to_vec(&([&b, &stale], true))?
+            )
+            .is_err()
+        );
+        assert!(s.call("commit", "", &[]).is_err());
+        assert!(!s.db.query_row(
+            "SELECT enabled FROM rssSources WHERE sourceUrl='b'",
+            [],
+            |r| r.get::<_, bool>(0)
+        )?);
+        s.call("begin", "", &[])?;
+        let args = serde_json::to_vec(&(false, [b, a]))?;
+        let export: Value = serde_json::from_slice(&s.call("rules", "exportRss", &args)?)?;
+        assert_eq!(export[1][0], "b");
+        assert_eq!(export[2][0], "a");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&s.call("rules", "selectionGroups", &args)?)?,
+            json!([["b", ""], ["a", "current"]])
+        );
+        s.call("rules", "removeSources", br#"[false,["a"]]"#)?;
+        s.call("commit", "", &[])?;
+        assert_eq!(
+            s.db.query_row("SELECT count(*) FROM rssArticles", [], |r| r
+                .get::<_, i32>(0))?,
+            0
+        );
+        assert_eq!(
+            s.db.query_row("SELECT group_concat(value) FROM caches", [], |r| r
+                .get::<_, String>(0))?,
+            "keep"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn group_edits_match_literal_names_and_replace_each_row_once() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch("INSERT INTO replace_rules(id,[group]) VALUES (1,'北%'),(2,'新'),(3,'北%'),(4,'北'),(5,NULL),(6,'')")?;
+        let rows = s.call(
+            "rows",
+            "replace_rules.groupCandidates",
+            &serde_json::to_vec(&["北%"])?,
+        )?;
+        assert_eq!(
+            serde_json::from_slice::<Vec<Value>>(&rows)?[1..],
+            [json!(["北%"])]
+        );
+        s.call("begin", "", &[])?;
+        let changes = json!({"北%":"新","新":"雪","":"空"}).to_string();
+        assert_eq!(
+            s.call(
+                "write",
+                "replace_rules.renameGroups",
+                &serde_json::to_vec(&[[changes]])?
+            )?,
+            b"[5]"
+        );
+        s.call("commit", "", &[])?;
+        assert_eq!(
+            s.db.query_row(
+                "SELECT group_concat([group] ORDER BY id) FROM replace_rules",
+                [],
+                |r| r.get::<_, String>(0)
+            )?,
+            "新,雪,新,北,空,空"
+        );
+        Ok(())
+    }
 
     #[test]
     fn management_filters_distinguish_shortcuts_exports_and_literal_scope_queries() -> Result<()> {

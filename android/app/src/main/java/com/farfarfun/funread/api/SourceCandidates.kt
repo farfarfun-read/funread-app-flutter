@@ -14,7 +14,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.SourceConfig
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.internString
-import java.util.concurrent.Callable
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -48,15 +47,13 @@ internal suspend fun candidateSources(origin: String?, old: List<SearchBook>): L
 }
 
 internal fun SearchBook.requireCurrentCandidate() {
-    val row = appDb.searchBookDao.getSearchBook(bookUrl)
-    check(row != null && row.origin == origin && row.time == time && row.name == name &&
-        row.author == author && row.tocUrl == tocUrl) { "换源结果已变更，请重新选择" }
+    check(appDb.boolean("SearchBook.currentCandidate", bookUrl, origin, time, name, author, tocUrl)) {
+        "换源结果已变更，请重新选择"
+    }
 }
 
-internal fun SearchBook.moveCandidate(top: Boolean): Int = appDb.runInTransaction(Callable {
-    requireCurrentCandidate()
-    appDb.changeRules("moveBooks", listOf(origin), intArrayOf(originOrder), top).getInt(0)
-})
+internal fun SearchBook.moveCandidate(top: Boolean): Int =
+    appDb.changeRules("moveCandidate", bookUrl, origin, time, name, author, tocUrl, top).getInt(0)
 
 internal fun SearchBook.removeCandidate(delete: Boolean) {
     SourceRegistry.change(origin, SourceType.book, delete) { requireCurrentCandidate() }

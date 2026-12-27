@@ -39,16 +39,14 @@ internal fun exportBookSources(
 }
 
 internal fun exportRssSources(directory: File, selection: List<RssSource>): File {
-    val current = appDb.runInTransaction(java.util.concurrent.Callable { currentRssSelection(selection) })
+    val current = appDb.exportRss(selection)
     val file = File(directory, "shareRssSource.json")
     file.outputStream().buffered().use { GSON.writeToOutputStream(it, current) }
     return file
 }
 
-internal fun exportReplacementRules(selection: List<ReplaceRule>): ByteArray {
-    val current = appDb.runInTransaction(java.util.concurrent.Callable { currentReplacementSelection(selection) })
-    return GSON.toJson(current).toByteArray()
-}
+internal fun exportReplacementRules(selection: List<ReplaceRule>): ByteArray =
+    appDb.exportReplacements(selection)
 
 internal fun exportShelf(directory: File, books: List<Book>?): File {
     if (books == null) throw NoStackTraceException("书籍不能为空")

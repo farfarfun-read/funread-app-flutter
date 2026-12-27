@@ -38,41 +38,12 @@ internal fun BookSourcePart.sameSourceEntry(other: SortableBookSource) =
     bookSourceUrl == other.bookSourceUrl && bookSourceName == other.bookSourceName &&
         lastUpdateTime == other.lastUpdateTime
 
-private fun currentBookSelection(rows: Collection<BookSourcePart>): List<BookSourcePart> {
-    val byKey = rows.map { it.bookSourceUrl }.chunked(900)
-        .flatMap { appDb.bookSourceDao.getBookSourceParts(it) }
-        .associateBy { it.bookSourceUrl }
-    return rows.map { row ->
-        val saved = byKey[row.bookSourceUrl]
-        check(saved != null && row.sameSourceEntry(saved)) { "所选书源已变更，请重新选择" }
-        saved
-    }
-}
-
-internal fun withBookSelection(rows: Collection<BookSourcePart>, action: (List<BookSourcePart>) -> Unit) {
-    if (rows.isNotEmpty()) appDb.runInTransaction { action(currentBookSelection(rows)) }
-}
-
-internal fun currentRssSelection(rows: Collection<RssSource>): List<RssSource> {
-    val current = rows.map { it.sourceUrl }.chunked(900)
-        .flatMap { appDb.rssSourceDao.getRssSources(*it.toTypedArray()) }
-        .associateBy { it.sourceUrl }
-    return rows.map { row ->
-        val saved = current[row.sourceUrl]
-        check(saved != null && row.sameRules(saved)) { "所选订阅源已变更，请重新选择" }
-        saved
-    }
-}
-
 internal fun deleteBookSelection(rows: List<BookSourcePart>) =
-    SourceRegistry.remove(rows.map { it.bookSourceUrl }, SourceType.book) { currentBookSelection(rows) }
+    SourceRegistry.remove(rows.map { it.bookSourceUrl }, SourceType.book) { appDb.changeRules("checkSources", true, rows) }
 
 internal fun deleteRssSelection(rows: List<RssSource>) =
-    SourceRegistry.remove(rows.map { it.sourceUrl }, SourceType.rss) { currentRssSelection(rows) }
+    SourceRegistry.remove(rows.map { it.sourceUrl }, SourceType.rss) { appDb.changeRules("checkSources", false, rows) }
 
 internal fun enableBookSources(rows: List<BookSourcePart>, enabled: Boolean, explore: Boolean = false) {
-    withBookSelection(rows) { current ->
-        val key = if (explore) "BookSource.enableExplore" else "BookSource.enable"
-        appDb.batch(key, current.toTypedArray()) { arrayOf(enabled, it.bookSourceUrl) }
-    }
+    appDb.changeRules(if (explore) "enableExplore" else "enableBooks", rows, enabled)
 }

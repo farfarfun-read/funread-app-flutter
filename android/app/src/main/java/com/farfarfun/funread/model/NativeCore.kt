@@ -318,6 +318,8 @@ internal object NativeCore {
     external fun pdfPages(count: Int, chapter: Int, size: Int): IntArray?
     external fun openDocument(fd: Int, format: String, unicodeSpaces: Boolean): Long
     external fun documentBytes(id: Long, name: String): ByteArray?
+    external fun sameFile(path: String, input: java.io.InputStream, check: Runnable): Boolean
+    external fun publishLocal(source: String, target: String, check: Runnable?, before: Runnable)
     external fun publishFile(path: CharArray, input: java.io.InputStream, check: Runnable? = null)
     external fun openResponse(input: java.io.InputStream, coding: String): Long
     external fun readResponse(id: Long, length: Int): ByteArray?

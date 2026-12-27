@@ -12,6 +12,33 @@ class FileOrderingTest {
     private data class Row(val id: Int, val dir: Boolean, val name: String, val value: Long)
 
     @Test
+    fun localPublicationChecksOwnershipAfterStagingAndDiscardsInterruptedCopies() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val input = dir.resolve("输入.txt").apply { writeText("文".repeat(30000)) }
+            val output = dir.resolve("目标.txt").apply { writeText("initial") }
+            var count = 0
+            val cancelled = runCatching {
+                NativeCore.publishLocal(input.path, output.path, { check(++count < 3) }) { error("early") }
+            }
+            check(cancelled.exceptionOrNull() is IllegalStateException && count == 3)
+            var verified = 0
+            val stale = runCatching {
+                NativeCore.publishLocal(input.path, output.path, null) {
+                    verified++
+                    check(output.readText() != "initial") { "stale" }
+                }
+            }
+            check(stale.exceptionOrNull()?.message == "stale" && verified == 1)
+            check(output.readText() == "initial" && dir.listFiles()?.size == 2)
+            NativeCore.publishLocal(input.path, output.path, null) { verified++ }
+            check(verified == 2 && output.inputStream().use { NativeCore.sameFile(input.path, it) {} })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun localAndWebDavOrderingMatchLegacyComparators() {
         val random = Random(131)
         val parts = listOf("", "0", "1", "01", "23", "９", "😀", "\uE000", "卷", ".txt", "b", "A", "\uD800")

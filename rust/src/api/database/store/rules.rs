@@ -1,6 +1,7 @@
 use super::{Result, Store};
 use crate::api::sources::{edge_orders, move_orders, renumber_orders};
 use rusqlite::{OptionalExtension, ToSql, types::FromSql};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::hash::Hash;
 
@@ -154,7 +155,7 @@ impl Store {
         Ok(())
     }
 
-    fn move_rules<K: ToSql>(
+    pub(super) fn move_rules<K: ToSql>(
         &self,
         table: &str,
         ids: Vec<K>,
@@ -400,29 +401,95 @@ impl Store {
                     (self.edge("BookSource", true)?.wrapping_sub(1), url),
                 )?;
             }
-            "moveBooks" | "moveRss" => {
-                let (ids, orders, top): (Vec<String>, Vec<i32>, bool) =
-                    serde_json::from_slice(input)?;
-                let table = if key == "moveBooks" {
-                    "BookSource"
-                } else {
-                    "RssSource"
+            "removeSources" => self.remove_sources(input)?,
+            "checkSources" | "selectionGroups" | "exportRss" => {
+                let (books, rows): (bool, Vec<Value>) = serde_json::from_slice(input)?;
+                let selected = self.selected_sources(books, &rows)?;
+                if key == "selectionGroups" {
+                    let groups: Vec<_> = selected
+                        .into_iter()
+                        .map(|row| (row.url, row.group))
+                        .collect();
+                    return Ok(serde_json::to_vec(&groups)?);
+                }
+                if key == "exportRss" {
+                    if books {
+                        return Err("无效的来源类型".into());
+                    }
+                    let urls: Vec<_> = selected.into_iter().map(|r| r.url).collect();
+                    let mut stmt = self.db.prepare_cached("SELECT r.* FROM json_each(?) i JOIN rssSources r ON r.sourceUrl=i.value ORDER BY i.key")?;
+                    return Self::read_rows(&mut stmt, [serde_json::to_string(&urls)?], false);
+                }
+            }
+            "enableBooks" | "enableExplore" | "enableRss" => {
+                let (rows, enabled): (Vec<Value>, bool) = serde_json::from_slice(input)?;
+                let query = match key {
+                    "enableBooks" => "BookSource.enable",
+                    "enableExplore" => "BookSource.enableExplore",
+                    _ => "RssSource.enable",
                 };
+                let mut stmt = self.db.prepare_cached(&self.catalog.queries[query])?;
+                for row in self.selected_sources(key != "enableRss", &rows)? {
+                    stmt.execute((enabled, row.url))?;
+                }
+            }
+            "moveCandidate" => {
+                let (url, origin, time, name, author, toc, top): (
+                    String,
+                    String,
+                    i64,
+                    String,
+                    String,
+                    String,
+                    bool,
+                ) = serde_json::from_slice(input)?;
+                let valid = self.db.query_row(
+                    &self.catalog.queries["SearchBook.currentCandidate"],
+                    (url, &origin, time, name, author, toc),
+                    |r| r.get::<_, bool>(0),
+                )?;
+                if !valid {
+                    return Err("换源结果已变更，请重新选择".into());
+                }
+                return self.move_rules("BookSource", vec![origin], &[0], top, 0);
+            }
+            "moveBooks" | "moveRss" => {
+                let (rows, top): (Vec<Value>, bool) = serde_json::from_slice(input)?;
+                let books = key == "moveBooks";
+                let table = if books { "BookSource" } else { "RssSource" };
+                let (ids, orders): (Vec<_>, Vec<_>) = self
+                    .selected_sources(books, &rows)?
+                    .into_iter()
+                    .map(|row| (row.url, row.order))
+                    .unzip();
                 return self.move_rules(table, ids, &orders, top, 0);
             }
-            "moveReplacements" => {
-                let (ids, top, mode): (Vec<i64>, bool, i32) = serde_json::from_slice(input)?;
-                let orders = vec![0; ids.len()];
-                return self.move_rules("ReplaceRule", ids, &orders, top, mode);
-            }
-            "orderBooks" => {
-                let (changes,): (Vec<(String, i32)>,) = serde_json::from_slice(input)?;
-                self.update_orders("BookSource", changes)?;
-            }
-            "orderRss" => {
-                let (changes, renumber): (Vec<(String, i32)>, bool) =
+            "orderBooks" | "orderRss" => {
+                let (rows, orders, renumber): (Vec<Value>, Vec<i32>, bool) =
                     serde_json::from_slice(input)?;
-                self.reorder("RssSource", "sourceUrl", changes, renumber)?;
+                let books = key == "orderBooks";
+                if rows.len() != orders.len() || (books && renumber) {
+                    return Err("无效的排序".into());
+                }
+                let saved = self.selected_sources(books, &rows)?;
+                let mut changes = Vec::with_capacity(rows.len());
+                for ((base, row), target) in rows.iter().zip(saved).zip(orders) {
+                    if base["customOrder"] != row.order && (books || base["customOrder"] != target)
+                    {
+                        return Err(if books {
+                            "书源排序已变更，请重新排序"
+                        } else {
+                            "订阅源排序已变更，请重新排序"
+                        }
+                        .into());
+                    }
+                    changes.push((row.url, target));
+                }
+                if books {
+                    self.update_orders("BookSource", changes)?;
+                } else {
+                    self.reorder("RssSource", "sourceUrl", changes, renumber)?;
+                }
             }
             "orderReplacements" => {
                 let (changes, renumber): (Vec<(i64, i32, i32)>, bool) =
@@ -442,7 +509,9 @@ impl Store {
                 self.reorder("ReplaceRule", "id", updates, renumber)?;
             }
             "saveReplacement" | "timeoutReplacement" | "deleteReplacements"
-            | "enableReplacements" => return self.change_replacements(key, input),
+            | "enableReplacements" | "moveReplacements" | "exportReplacements" => {
+                return self.change_replacements(key, input);
+            }
             "saveArticles" => return self.save_articles(input),
             "saveSubscription" => return self.save_subscription(input),
             "deleteSubscription" => {
@@ -632,7 +701,7 @@ mod tests {
         s.call("begin", "", &[])?;
         s.call("rules", "normalizeSources", b"[]")?;
         assert_eq!(
-            s.call("rules", "moveBooks", br#"[["b","a"],[1,0],true]"#)?,
+            s.call("rules", "moveBooks", br#"[[{"bookSourceUrl":"b","bookSourceName":"B","lastUpdateTime":1},{"bookSourceUrl":"a","bookSourceName":"A","lastUpdateTime":1}],true]"#)?,
             b"[-2,-1]"
         );
         s.call("rules", "pinDiscovery", br#"["a"]"#)?;
@@ -643,17 +712,60 @@ mod tests {
     }
 
     #[test]
+    fn a_replaced_candidate_cannot_move_the_source() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch("INSERT INTO book_sources(bookSourceUrl,bookSourceName,bookSourceType,lastUpdateTime,respondTime,weight,customOrder)
+            VALUES ('a','A',0,1,0,0,5);
+            INSERT INTO searchBooks(bookUrl,origin,originName,type,name,author,tocUrl,time,originOrder)
+            VALUES ('url','a','A',0,'book','author','',42,5)")?;
+        s.call("begin", "", &[])?;
+        assert!(
+            s.call(
+                "rules",
+                "moveCandidate",
+                br#"["url","a",41,"book","author","",true]"#
+            )
+            .is_err()
+        );
+        assert!(s.call("commit", "", &[]).is_err());
+        s.call("begin", "", &[])?;
+        assert_eq!(
+            s.call(
+                "rules",
+                "moveCandidate",
+                br#"["url","a",42,"book","author","",true]"#
+            )?,
+            b"[4]"
+        );
+        s.call("commit", "", &[])?;
+        assert_eq!(
+            s.db.query_row("SELECT originOrder FROM searchBooks", [], |r| r
+                .get::<_, i32>(0))?,
+            4
+        );
+        Ok(())
+    }
+
+    #[test]
     fn renumber_respects_feed_priority_and_conflicting_drags_abort() -> Result<()> {
         let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
         s.db.execute_batch("INSERT INTO rssSources(sourceUrl,sourceName,sourceIcon,enabled,singleUrl,sourceGroup,customOrder)
             VALUES ('a','A','',1,0,'other',1),('b','B','',1,0,'FUNREAD',8),('c','C','',1,0,'other',5);
             INSERT INTO replace_rules(id,sortOrder) VALUES (4294967298,1),(42,3)")?;
         s.call("begin", "", &[])?;
-        s.call("rules", "orderRss", br#"[[["c",-2]],true]"#)?;
+        s.call("rules", "orderRss", br#"[[{"sourceUrl":"c","sourceName":"C","sourceIcon":"","enabledCookieJar":false,"singleUrl":false,"enableJs":true,"loadWithBaseUrl":true,"lastUpdateTime":0,"customOrder":5}],[-2],true]"#)?;
         s.call("commit", "", &[])?;
         assert_eq!(s.db.query_row("SELECT group_concat(customOrder) FROM (SELECT customOrder FROM rssSources ORDER BY sourceUrl)", [], |r| r.get::<_,String>(0))?, "2,1,-2");
         s.call("begin", "", &[])?;
-        s.call("rules", "moveReplacements", b"[[4294967298,42],true,2]")?;
+        let selection = format!(
+            "[[{},{}],true,2]",
+            s.replacement(4294967298)?,
+            s.replacement(42)?
+        );
+        assert_eq!(
+            s.call("rules", "moveReplacements", selection.as_bytes())?,
+            b"[0,1]"
+        );
         assert!(
             s.call("rules", "orderReplacements", b"[[[42,3,7]],false]")
                 .is_err()

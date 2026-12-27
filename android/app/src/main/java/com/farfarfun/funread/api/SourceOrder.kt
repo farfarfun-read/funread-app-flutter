@@ -8,31 +8,19 @@ import com.farfarfun.funread.data.entities.RssSource
 internal enum class OrderMode { Source, Selection, ReplaceBatch }
 
 internal fun moveBookSelection(rows: List<BookSourcePart>, top: Boolean) {
-    withBookSelection(rows) { current ->
-        appDb.changeRules("moveBooks", current.map { it.bookSourceUrl }, current.map { it.customOrder }, top)
-    }
+    appDb.changeRules("moveBooks", rows, top)
 }
 
 internal fun reorderBookSources(changes: Map<BookSourcePart, Int>) {
-    withBookSelection(changes.keys) { current ->
-        appDb.changeRules("orderBooks", changes.entries.zip(current) { entry, row ->
-            check(row.customOrder == entry.key.customOrder) { "书源排序已变更，请重新排序" }
-            arrayOf<Any?>(row.bookSourceUrl, entry.value)
-        })
-    }
+    appDb.changeRules("orderBooks", changes.keys, changes.values, false)
 }
 
 internal fun moveRssSources(sources: Array<out RssSource>, top: Boolean) {
-    appDb.runInTransaction {
-        val rows = currentRssSelection(sources.asList())
-        appDb.changeRules("moveRss", rows.map { it.sourceUrl }, rows.map { it.customOrder }, top)
-    }
+    appDb.changeRules("moveRss", sources, top)
 }
 
 internal fun moveReplaceRules(rules: List<ReplaceRule>, top: Boolean, mode: OrderMode) {
-    appDb.runInTransaction {
-        appDb.changeRules("moveReplacements", currentReplacementSelection(rules).map { it.id }, top, mode.ordinal)
-    }
+    appDb.changeRules("moveReplacements", rules, top, mode.ordinal)
     ContentRules.invalidate()
 }
 
@@ -47,19 +35,9 @@ internal fun reorderReplaceRules(changes: Map<ReplaceRule, Int>, renumber: Boole
 }
 
 internal fun enableRssSources(rows: List<RssSource>, enabled: Boolean) {
-    appDb.runInTransaction {
-        appDb.batch("RssSource.enable", currentRssSelection(rows).toTypedArray()) { arrayOf<Any?>(enabled, it.sourceUrl) }
-    }
+    appDb.changeRules("enableRss", rows, enabled)
 }
 
 internal fun reorderRssSources(changes: Map<RssSource, Int>, renumber: Boolean = false) {
-    appDb.runInTransaction {
-        val current = currentRssSelection(changes.keys)
-        appDb.changeRules("orderRss", changes.entries.zip(current) { entry, row ->
-            check(entry.key.customOrder == entry.value || row.customOrder == entry.key.customOrder) {
-                "订阅源排序已变更，请重新排序"
-            }
-            arrayOf<Any?>(row.sourceUrl, entry.value)
-        }, renumber)
-    }
+    appDb.changeRules("orderRss", changes.keys, changes.values, renumber)
 }

@@ -7,8 +7,6 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 interface BookSourceDao {
     val database: AppDatabase
 
-    fun getByGroup(group: String): List<BookSource> = database.rows("BookSource.getByGroup", group, read = Row::readBookSource)
-
     fun getEnabledByGroup(group: String): List<BookSource> = database.rows("BookSource.getEnabledByGroup", group, group, group, group, read = Row::readBookSource)
 
     fun getEnabledPartByGroup(group: String): List<BookSourcePart> = database.rows("BookSource.getEnabledPartByGroup", group, group, group, group, read = Row::readBookSourcePart)
@@ -18,8 +16,6 @@ interface BookSourceDao {
     fun getBookSourceAddBook(baseUrl: String): BookSource? = database.first("BookSource.getBookSourceAddBook", baseUrl, read = Row::readBookSource)
 
     val hasBookUrlPattern: List<BookSourcePart> get() = database.rows("BookSource.hasBookUrlPattern", read = Row::readBookSourcePart)
-
-    val noGroup: List<BookSource> get() = database.rows("BookSource.noGroup", read = Row::readBookSource)
 
     val all: List<BookSource> get() = database.rows("BookSource.all", read = Row::readBookSource)
 

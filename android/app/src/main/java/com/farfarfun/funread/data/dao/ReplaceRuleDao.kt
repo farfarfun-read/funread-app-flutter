@@ -14,13 +14,7 @@ interface ReplaceRuleDao {
 
     fun findById(id: Long): ReplaceRule? = database.first("ReplaceRule.findById", id, read = Row::readReplaceRule)
 
-    fun findByIds(vararg ids: Long): List<ReplaceRule> = database.rows("ReplaceRule.findByIds", *ids.toTypedArray(), read = Row::readReplaceRule)
-
     fun findEnabledByScope(name: String, origin: String): List<ReplaceRule> = database.rows("ReplaceRule.findEnabledByScope", name, origin, name, origin, read = Row::readReplaceRule)
-
-    fun getByGroup(group: String): List<ReplaceRule> = database.rows("ReplaceRule.getByGroup", group, read = Row::readReplaceRule)
-
-    val noGroup: List<ReplaceRule> get() = database.rows("ReplaceRule.noGroup", read = Row::readReplaceRule)
 
     val summary: Int get() = database.int("ReplaceRule.summary")
 

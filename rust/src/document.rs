@@ -232,6 +232,65 @@ impl Read for JavaInput {
     }
 }
 
+fn run_check(env: &mut JNIEnv, check: &JObject) -> io::Result<()> {
+    if !check.is_null() {
+        env.call_method(check, "run", "()V", &[])
+            .map_err(io::Error::other)?;
+    }
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sameFile(
+    mut env: JNIEnv,
+    _object: JObject,
+    path: JString,
+    stream: JObject,
+    check: JObject,
+) -> jboolean {
+    let mut matches = false;
+    let result = (|| {
+        let path = value(&mut env, &path)?;
+        let mut input = JavaInput::new(&env, stream)?;
+        Some(
+            crate::api::cache::identical(path.as_ref(), &mut input, || run_check(&mut env, &check))
+                .map(|equal| matches = equal),
+        )
+    })();
+    crate::backup::archive_error(&mut env, result);
+    matches as jboolean
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_publishLocal(
+    mut env: JNIEnv,
+    _object: JObject,
+    source: JString,
+    target: JString,
+    check: JObject,
+    before: JObject,
+) {
+    let result = (|| {
+        let source = value(&mut env, &source)?;
+        let target = value(&mut env, &target)?;
+        Some((|| -> io::Result<()> {
+            let mut input = File::open(source)?;
+            let expected = input.metadata()?.len();
+            let staged = crate::api::cache::stage_file(target.as_ref(), &mut input, || {
+                run_check(&mut env, &check)
+            })?;
+            if staged.as_file().metadata()?.len() != expected {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            run_check(&mut env, &check)?;
+            run_check(&mut env, &before)?;
+            staged.persist(target)?;
+            Ok(())
+        })())
+    })();
+    crate::backup::archive_error(&mut env, result);
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_publishFile(
     mut env: JNIEnv,
@@ -246,13 +305,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_publishFile(
         Some(crate::api::cache::publish(
             path.as_ref(),
             &mut input,
-            || {
-                if !check.is_null() {
-                    env.call_method(&check, "run", "()V", &[])
-                        .map_err(io::Error::other)?;
-                }
-                Ok(())
-            },
+            || run_check(&mut env, &check),
         ))
     })();
     crate::backup::archive_error(&mut env, result);

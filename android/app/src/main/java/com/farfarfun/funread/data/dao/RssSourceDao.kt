@@ -30,10 +30,6 @@ interface RssSourceDao {
 
     fun deleteDefault() { database.execute("RssSource.deleteDefault") }
 
-    val noGroup: List<RssSource> get() = database.rows("RssSource.noGroup", read = Row::readRssSource)
-
-    fun getByGroup(group: String): List<RssSource> = database.rows("RssSource.getByGroup", group, read = Row::readRssSource)
-
     fun has(key: String): Boolean = database.boolean("RssSource.has", key)
 
     fun enable(sourceUrl: String, enable: Boolean) { database.execute("RssSource.enable", enable, sourceUrl) }

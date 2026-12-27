@@ -111,12 +111,44 @@ fn trim(root: &Path, saved: &Path, max_size: u64, max_count: usize) -> io::Resul
     Ok(())
 }
 
+pub(crate) fn identical(
+    path: &Path,
+    input: &mut impl Read,
+    mut check: impl FnMut() -> io::Result<()>,
+) -> io::Result<bool> {
+    let mut expected = io::BufReader::new(File::open(path)?);
+    let mut buf = [0; 16384];
+    let mut other = [0; 16384];
+    loop {
+        check()?;
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            return Ok(expected.read(&mut other[..1])? == 0);
+        }
+        expected.read_exact(&mut other[..n])?;
+        if buf[..n] != other[..n] {
+            return Ok(false);
+        }
+    }
+}
+
 // Downloads, extracted illustrations and exports must not replace a good file with a partial read.
 pub(crate) fn publish(
     path: &Path,
     input: &mut impl Read,
     mut check: impl FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
+    let staged = stage_file(path, input, &mut check)?;
+    check()?;
+    staged.persist(path)?;
+    Ok(())
+}
+
+pub(crate) fn stage_file(
+    path: &Path,
+    input: &mut impl Read,
+    mut check: impl FnMut() -> io::Result<()>,
+) -> io::Result<tempfile::NamedTempFile> {
     if !path.is_absolute()
         || path
             .components()
@@ -143,9 +175,7 @@ pub(crate) fn publish(
         file.write_all(&buf[..n])?;
     }
     file.flush()?;
-    check()?;
-    file.persist(path)?;
-    Ok(())
+    Ok(file)
 }
 
 pub(crate) fn write(
@@ -195,6 +225,39 @@ pub(crate) fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compare_handles_short_reads_truncation_cancellation_and_extra_bytes() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("book");
+        let mut bytes = vec![1; 33001];
+        fs::write(&path, &bytes)?;
+        let mut parts = bytes[..1].chain(&bytes[1..]);
+        assert!(identical(&path, &mut parts, || Ok(()))?);
+        assert!(!identical(&path, &mut &bytes[..33000], || Ok(()))?);
+        assert!(
+            identical(
+                &path,
+                &mut &bytes[..],
+                || Err(ErrorKind::Interrupted.into())
+            )
+            .is_err()
+        );
+        bytes.push(2);
+        assert_eq!(
+            identical(&path, &mut &bytes[..], || Ok(()))
+                .unwrap_err()
+                .kind(),
+            ErrorKind::UnexpectedEof
+        );
+        bytes[32768] = 0;
+        assert!(!identical(&path, &mut &bytes[..33001], || Ok(()))?);
+        let stage = stage_file(&path, &mut &bytes[..], || Ok(()))?;
+        drop(stage);
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        assert_eq!(fs::read(&path)?[32768], 1);
+        Ok(())
+    }
+
     #[test]
     fn cancelled_and_failed_streams_cannot_replace_an_existing_image() -> io::Result<()> {
         let temp = tempfile::tempdir()?;
