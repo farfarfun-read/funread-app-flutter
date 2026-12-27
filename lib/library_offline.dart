@@ -16,8 +16,9 @@ Future<String> importPrivateBook(
   Library db,
   Directory directory,
   String name,
-  Future<void> Function(String) save,
-) async {
+  Future<void> Function(String) save, {
+  Map? previous,
+}) async {
   final ext = name.split('.').last.toLowerCase();
   if (!name.contains('.') ||
       name.contains(RegExp(r'[/\\\x00]')) ||
@@ -39,7 +40,7 @@ Future<String> importPrivateBook(
         await document.close();
       }
     }
-    return await db.importLocal(path, name, pages: pages);
+    return await db.importLocal(path, name, pages: pages, previous: previous);
   } catch (_) {
     // A lost reply may follow a successful commit. Never discard a published private copy.
     if (await db.book(path) == null) await stage.delete(recursive: true);

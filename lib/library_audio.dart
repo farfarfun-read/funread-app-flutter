@@ -33,8 +33,9 @@ Future<_Player> _audio() async {
 }
 
 class Narration {
-  Narration({required this.pause, required this.play, required this.stop, required this.skip});
-  final VoidCallback pause, play, stop;
+  Narration({required this.onPause, required this.play, required this.stop, required this.skip});
+  final VoidCallback onPause, play, stop;
+  bool _resumeOnGain = false;
   final ValueChanged<int> skip;
   _Player? _owner;
   bool _closed = false;
@@ -50,21 +51,30 @@ class Narration {
     if (_closed) return;
     if (generation != owner._generation) throw const FormatException('播放内容已切换');
     final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.speech());
+    await session.configure(const AudioSessionConfiguration.speech().copyWith(androidWillPauseWhenDucked: false));
     if (_closed) return;
     if (generation != owner._generation) throw const FormatException('播放内容已切换');
     _session = session;
-    _noisy = session.becomingNoisyEventStream.listen((_) {
-      if (playing) pause();
-    });
-    _focus = session.interruptionEventStream.listen((event) {
-      if (event.begin && playing) pause();
-    });
+    _noisy = session.becomingNoisyEventStream.listen((_) => pause());
+    _focus = session.interruptionEventStream.listen((event) => interrupt(event.begin, event.type));
     _owner = owner;
     owner.narration = this;
   }
 
+  void interrupt(bool begin, AudioInterruptionType type) {
+    if (_closed || type == AudioInterruptionType.duck) return;
+    if (type == AudioInterruptionType.unknown) {
+      pause();
+    } else if (begin) {
+      if (playing) pause(transient: true);
+    } else if (_resumeOnGain) {
+      _resumeOnGain = false;
+      play();
+    }
+  }
+
   Future<void> resume() async {
+    _resumeOnGain = false;
     final request = ++_request;
     if (_owner == null) await start();
     if (_closed || request != _request) return;
@@ -80,11 +90,14 @@ class Narration {
     );
   }
 
-  void suspend() {
+  void pause({bool transient = false}) {
+    if (_closed) return;
     _request++;
+    _resumeOnGain = transient && playing;
     playing = false;
+    onPause();
     _owner?._notify();
-    _session?.setActive(false);
+    if (!_resumeOnGain) _session?.setActive(false);
   }
 
   void close() {

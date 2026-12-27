@@ -421,13 +421,7 @@ def shared_link(action):
     locate(labels["bookshelf"])
 
 
-def archive_import(name, title):
-    # Exercise Android's real document provider and native unpacker without granting storage access.
-    path = "/sdcard/Download/" + name
-    adb("push", FIXTURES / name, path)
-    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
-    locate(labels["more_options"], tap=True)
-    locate("^导入本地书籍$", tap=True)
+def pick_document(name, expected):
     filename = "^" + re.escape(name) + "$"
     try:
         locate(filename, tap=True, timeout=7)
@@ -436,11 +430,44 @@ def archive_import(name, title):
         locate("^(Show roots|Open navigation drawer|Show navigation drawer)$", tap=True, timeout=6)
         locate("^Downloads$", tap=True)
         locate(filename, tap=True, scroll=True, timeout=12)
-    expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+FormatException"
     result = locate(expected + "|^(OPEN|SELECT)$", timeout=10)
     if result.group(1):
         locate("^(OPEN|SELECT)$", tap=True)
         locate(expected, timeout=10)
+
+
+def legacy_restore():
+    for name in ("backup.zip", "legacy.txt"):
+        path = "/sdcard/Download/" + name
+        adb("push", FIXTURES / name, path)
+        shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    tab("my")
+    locate(labels["backup_restore"], tap=True, scroll=True)
+    locate("^本地恢复$", tap=True)
+    pick_document("backup.zip", "合并备份")
+    locate("^确定$", tap=True)
+    locate("原版备份已合并")
+    screen("legacy-merge")
+    back()
+    back()
+    locate("LegacyBook", tap=True, scroll=True)
+    pick_document("legacy.txt", "关联到")
+    locate("^确定$", tap=True)
+    locate("Legacy resumed")
+    screen("legacy-restored-position")
+    back()
+    shell("rm", "/sdcard/Download/backup.zip", "/sdcard/Download/legacy.txt")
+
+
+def archive_import(name, title):
+    # Exercise Android's real document provider and native unpacker without granting storage access.
+    path = "/sdcard/Download/" + name
+    adb("push", FIXTURES / name, path)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    locate(labels["more_options"], tap=True)
+    locate("^导入本地书籍$", tap=True)
+    expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+FormatException"
+    pick_document(name, expected)
     screen(name)
     if title:
         locate("确定", tap=True)
@@ -561,6 +588,7 @@ def run():
                         ("escape.zip", None), ("links.zip", None), ("crc.zip", None)):
         check(name, archive_import, name, title)
     check("shared-archive", shared_archive)
+    check("legacy-restore", legacy_restore)
     assert "pair-upload" not in failures, failures
     assert not failures, failures
     assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")

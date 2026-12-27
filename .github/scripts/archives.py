@@ -1,4 +1,5 @@
 """Build synthetic books for the installed Flutter application."""
+import json
 import subprocess
 import wave
 from pathlib import Path
@@ -15,6 +16,14 @@ def header(kind, flags=0, fields=b""):
 
 assets = Path("build/fixtures").resolve()
 assets.mkdir(parents=True, exist_ok=True)
+with ZipFile(assets / "backup.zip", "w") as archive:
+    archive.writestr("bookshelf.json", json.dumps([dict(
+        bookUrl="content://original/42", origin="loc_book", name="LegacyBook", author="",
+        durChapterIndex=1, durChapterPos=0, durChapterTitle="第二章", type=264,
+    )]))
+    archive.writestr("config.xml", "<map/>")
+(assets / "legacy.txt").write_text("第一章\nBefore\n第二章\nLegacy resumed", encoding="utf-8")
+
 with wave.open(str(assets / "ci.wav"), "wb") as sound:
     sound.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
     sound.writeframes(bytes(120 * 8000 * 2))

@@ -291,8 +291,11 @@ class Library {
   ]);
 
   Future<List> unpack(String url) async => await _call('unpack', [url]);
-  Future<String> importLocal(String url, String filename, {int? pages}) async =>
-      await _call('importLocal', [url, filename, DateTime.now().millisecondsSinceEpoch, pages]);
+  Future<String> importLocal(String url, String filename, {int? pages, Map? previous}) async =>
+      await _call(previous == null ? 'importLocal' : 'attachLocal', [
+        url, filename, DateTime.now().millisecondsSinceEpoch, pages,
+        if (previous != null) [previous['bookUrl'], previous['name'], previous['author']],
+      ]);
   Future<Set<int>> cachedPages(String url) async => Set<int>.from(await _call('cachedPages', [url]));
   Future<String?> chapterEdit(Map row) async =>
       await _call('chapterEdit', [row['bookUrl'], row['index'], row['url']]);

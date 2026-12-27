@@ -367,6 +367,19 @@ void main() {
     expect(readingSettings({'ttsTimer': 181, 'readAloudByPage': 1}), isEmpty);
   });
 
+  test('reconnecting cannot replace an existing private file or leave an orphan copy', () async {
+    final folder = await root();
+    final db = await open(folder);
+    Future<void> save(String path) async {
+      await File(path).writeAsString('第一章\n山水');
+    }
+    final url = await importPrivateBook(db, folder, '冬.txt', save);
+    final original = (await db.book(url))!;
+    await expectLater(importPrivateBook(db, folder, '春.txt', save, previous: original), throwsFormatException);
+    expect((await db.books()).single['bookUrl'], url);
+    expect(await Directory('${folder.path}/books').list().length, 1);
+  });
+
   test('Android export restores only supported settings and never exports local paths', () async {
     final folder = await root();
     final db = await open(folder);
@@ -382,7 +395,7 @@ void main() {
     expect(config, isNot(contains('secret')));
     final archive = await db.backupAndroid(config);
     final result = await db.restore(archive);
-    expect(result['androidLocalSkipped'], 0);
+    expect(result['androidLocalPending'], 0);
     expect(result['books'], 0);
     final settings = androidSettings(result['settings']);
     expect(settings, androidPreferences(config));

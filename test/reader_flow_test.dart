@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
@@ -103,6 +104,32 @@ Future<void> _menu(WidgetTester tester, String action) async {
 ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
 
 void main() {
+  test('only temporary audio focus loss resumes narration, once and while still connected', () {
+    final calls = <String>[];
+    final voice = Narration(
+      onPause: () => calls.add('pause'),
+      play: () => calls.add('play'),
+      skip: (_) {},
+      stop: () {},
+    )..playing = true;
+    voice.interrupt(true, AudioInterruptionType.duck);
+    expect(calls, isEmpty);
+    voice.interrupt(true, AudioInterruptionType.pause);
+    voice.interrupt(false, AudioInterruptionType.pause);
+    voice.interrupt(false, AudioInterruptionType.pause);
+    expect(calls, ['pause', 'play']);
+    voice.playing = true;
+    voice.interrupt(true, AudioInterruptionType.pause);
+    voice.pause();
+    voice.interrupt(false, AudioInterruptionType.pause);
+    expect(calls.last, 'pause');
+    voice.playing = true;
+    voice.interrupt(true, AudioInterruptionType.unknown);
+    voice.interrupt(false, AudioInterruptionType.pause);
+    expect(calls.where((c) => c == 'play'), hasLength(1));
+    voice.close();
+  });
+
   test(
     'an audio queue skips volume headings and restores only the selected track offset from the database',
     () async {

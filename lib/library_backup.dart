@@ -500,11 +500,11 @@ class _BackupScreenState extends State<BackupScreen> {
         exclude: [for (final index in _ignored) ..._groups.values.elementAt(index)],
       );
       final settings = result['settings'] as Map;
-      final skipped = result['androidLocalSkipped'];
-      if (mounted) await widget.onSettings(skipped == null ? portableSettings(settings) : androidSettings(settings));
-      if (skipped != null) {
-        return '原版备份已合并，新增 ${result['books']} 本网络书籍，打开时加载目录。'
-            '跳过 $skipped 本本地书籍，请重新导入原文件。未导入账号和自定义主题资源。';
+      final pending = result['androidLocalPending'];
+      if (mounted) await widget.onSettings(pending == null ? portableSettings(settings) : androidSettings(settings));
+      if (pending != null) {
+        return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
+            '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号和自定义主题资源。';
       }
       return '恢复完成，新增 ${result['books']} 本书';
     } finally {

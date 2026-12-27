@@ -483,11 +483,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  void _pauseSpeech() {
-    if (!mounted || !_speaking) return;
-    setState(_pauseVoice);
-    _narration?.suspend();
-  }
+  void _pauseSpeech() => _narration?.pause();
 
   Future<void> _skipSpeech(int direction) async {
     if (!mounted || _loading || _index + direction < 0 || _index + direction >= _chapters.length) return;
@@ -530,7 +526,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       if (_narration == null && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
       final voice = _narration ??= Narration(
-        pause: _pauseSpeech,
+        onPause: () {
+          if (mounted && _speaking) setState(_pauseVoice);
+        },
         play: () {
           if (mounted && !_speaking) _speak();
         },
@@ -577,7 +575,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               }
             });
             if (!mounted || request != _speech) return;
-            final player = _voice ??= AudioPlayer();
+            final player = _voice ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
             await player.setAudioSource(
               AudioSource.uri(Uri.dataFromBytes(bytes, mimeType: engine['contentType'] ?? 'audio/mpeg')),
             );

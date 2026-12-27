@@ -357,11 +357,26 @@ class _LibraryHomeState extends State<LibraryHome> {
     await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
   }
 
-  Future<void> _read(String url, {int? chapter, int? position}) async {
+  Future<void> _read(String original, {int? chapter, int? position}) async {
     if (!mounted) return;
     if (_reading) return;
     _reading = true;
     try {
+      var url = original;
+      if (!url.startsWith('${_directory.path}/books/')) {
+        final old = await db.book(url);
+        if (!mounted) return;
+        if (old?['origin'] == 'loc_book') {
+          final file = await openFile(
+            confirmButtonText: '关联原文件',
+            acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: bookExtensions)],
+          );
+          if (file == null || !mounted) return;
+          if (!await _confirm('将「${file.name}」关联到《${old!['name']}》？请确认是原文件。将重新生成目录，按章节名或序号匹配阅读进度和书签。')) return;
+          if (!mounted) return;
+          url = await importPrivateBook(db, _directory, file.name, file.saveTo, previous: old);
+        }
+      }
       if (chapter == null && position == null) await _syncBook(url, opening: true);
       if (!mounted) return;
       final book = await db.book(url);
