@@ -329,6 +329,8 @@ class _LibraryHomeState extends State<LibraryHome> {
           chapter: chapter,
           position: position,
           flags: _options['mangaFlags'] ?? 0,
+          settings: _options,
+          save: _save,
           onFlags: (value) => _save('mangaFlags', value),
         );
       } else {

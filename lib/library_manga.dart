@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'library_contents.dart';
 import 'library_offline.dart';
+import 'manga_footer.dart';
+import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'photo.dart';
 import 'source_reader.dart';
@@ -17,6 +19,8 @@ class LibraryManga extends StatefulWidget {
     required this.library,
     required this.url,
     required this.flags,
+    required this.settings,
+    required this.save,
     required this.onFlags,
     this.chapter,
     this.position,
@@ -24,6 +28,8 @@ class LibraryManga extends StatefulWidget {
   final Library library;
   final String url;
   final int flags;
+  final Map settings;
+  final void Function(String, Object) save;
   final ValueChanged<int> onFlags;
   final int? chapter, position;
   @override
@@ -42,6 +48,76 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   List<Map> _chapters = [];
   int _index = 0, _page = 0, _current = 0, _jump = 0, _nextId = 1;
   int _generation = 0;
+  late String _footer = widget.settings['mangaFooter'] ?? '';
+  late String _color = widget.settings['mangaColor'] ?? '';
+  late int _speed = widget.settings['mangaSpeed'] ?? 10;
+  late int _threshold = widget.settings['mangaThreshold'] ?? 128;
+
+  void _adjust() {
+    final colors = mangaColors(_color);
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          Widget slider(String name, int current, int min, int max, ValueChanged<int> change, VoidCallback save) =>
+              Row(
+                children: [
+                  Text(name),
+                  Expanded(
+                    child: Slider(
+                      min: min.toDouble(),
+                      max: max.toDouble(),
+                      value: current.toDouble(),
+                      divisions: max - min,
+                      onChanged: (value) {
+                        setState(() => change(value.round()));
+                        update(() {});
+                      },
+                      onChangeEnd: (_) => save(),
+                    ),
+                  ),
+                  Text('$current'),
+                ],
+              );
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  slider('自动翻页间隔', _speed, 1, 120, (v) => _speed = v, () => widget.save('mangaSpeed', _speed)),
+                  slider(
+                    '墨水屏阈值',
+                    _threshold,
+                    0,
+                    255,
+                    (v) => _threshold = v,
+                    () => widget.save('mangaThreshold', _threshold),
+                  ),
+                  for (final (i, name) in ['红', '绿', '蓝', '透明度'].indexed)
+                    slider(name, colors[i + 1], 0, 255, (v) {
+                      colors[i + 1] = v;
+                      _color = mangaColorJson(colors);
+                    }, () => widget.save('mangaColor', _color)),
+                  TextButton(
+                    onPressed: () {
+                      colors.fillRange(0, colors.length, 0);
+                      setState(() => _color = '');
+                      update(() {});
+                      widget.save('mangaColor', _color);
+                    },
+                    child: const Text('重置滤镜'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   late int _flags = widget.flags;
   bool _menu = false, _visible = true;
   String? _error;
@@ -241,14 +317,16 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final keys = _sections.keys.toList()..sort();
     final rows = MangaRows([for (final index in keys) _sections[index]!]);
     final int count = _sections[_index]!['count'];
+    final footer = mangaFlags(_footer);
+    final ratio = ((_index + (count == 0 ? 0 : (_page + 1) / count)) * 100 / _chapters.length).clamp(0, 100);
     final state = {
       'flags': _flags,
       'visible': _visible,
       'menu': _menu,
       'loading': false,
-      'speed': 10,
-      'threshold': 128,
-      'color': '',
+      'speed': _speed,
+      'threshold': _threshold,
+      'color': _color,
       'jump': _jump,
       'current': _current,
       'tail': keys.last == _chapters.length - 1
@@ -280,14 +358,23 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                 onMenu: () => setState(() => _menu = true),
                 onMore: () => _fetch(keys.last + 1),
               ),
-              if (!_menu)
+              if (!_menu && !footer['hidden']!)
                 Positioned(
                   left: 12,
                   bottom: 4,
                   right: 12,
                   child: IgnorePointer(
                     child: Text(
-                      '${_chapters[_index]['title']}    ${count == 0 ? 0 : _page + 1}/$count    ${_index + 1}/${_chapters.length}',
+                      mangaLabel(
+                        footer,
+                        const {'page': '页', 'chapter': '章', 'progress': '进度'},
+                        {
+                          'name': _chapters[_index]['title'],
+                          'numbers': [_page, count, _index, _chapters.length],
+                          'ratio': '${ratio.toStringAsFixed(1)}%',
+                        },
+                      ),
+                      textAlign: footer['center']! ? TextAlign.center : TextAlign.start,
                       maxLines: 1,
                       style: const TextStyle(color: Colors.white, backgroundColor: Colors.black54),
                     ),
@@ -321,6 +408,22 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                             );
                           },
                         ),
+                      IconButton(tooltip: '速度与滤镜', onPressed: _adjust, icon: const Icon(Icons.tune)),
+                      IconButton(
+                        tooltip: '漫画页脚',
+                        icon: const Icon(Icons.subtitles_outlined),
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          useSafeArea: true,
+                          builder: (_) => MangaFooterPanel(
+                            saved: _footer,
+                            changed: (value) {
+                              setState(() => _footer = value);
+                              widget.save('mangaFooter', value);
+                            },
+                          ),
+                        ),
+                      ),
                       PopupMenuButton<int>(
                         onSelected: _option,
                         itemBuilder: (_) => [

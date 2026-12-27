@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/manga_settings.dart';
@@ -38,29 +35,40 @@ void main() {
   });
 
   testWidgets('manga footer flags remain independent when hidden', (tester) async {
-    const channel = MethodChannel('funread/mangaFooter');
-    final calls = <MethodCall>[];
+    final calls = <String>[];
     const flags = ['chapterLabel', 'chapter', 'name', 'pageLabel', 'page', 'ratioLabel', 'ratio'];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'text': 0xff222222, 'accent': 0xff00aa44, 'background': 0xffffffff,
-          'saved': '{"hideChapter":true}',
-          'labels': {for (final key in [...flags, 'title', 'chapters', 'pages', 'progress',
-            'footer', 'show', 'hide', 'left', 'center']) key: key},
-        };
-      }
-      if (call.method != 'height') calls.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: Center(
-      child: SizedBox(width: 288, height: 400, child: MangaFooterPanel()))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 288,
+            height: 400,
+            child: MangaFooterPanel(
+              saved: '{"hideChapter":true}',
+              changed: calls.add,
+              labels: {
+                for (final key in [
+                  ...flags,
+                  'title',
+                  'chapters',
+                  'pages',
+                  'progress',
+                  'footer',
+                  'show',
+                  'hide',
+                  'left',
+                  'center',
+                ])
+                  key: key,
+              },
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(calls.single.method, 'draft');
-    expect(jsonDecode(calls.single.arguments)['hideChapter'], true);
-    calls.clear();
+    expect(calls, isEmpty);
+    expect(tester.widgetList<Checkbox>(find.byType(Checkbox)).elementAt(1).value, true);
     final expected = mangaFlags('{"hideChapter":true}');
     expect(find.byType(Checkbox), findsNWidgets(7));
     expect(find.byType(Radio<bool>), findsNWidgets(4));
@@ -69,11 +77,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(key));
       await tester.pumpAndSettle();
-      final field = switch (key) { 'hide' || 'show' => 'hidden', 'left' => 'center', _ => key };
+      final field = switch (key) {
+        'hide' || 'show' => 'hidden',
+        'left' => 'center',
+        _ => key,
+      };
       expected[field] = !['chapter', 'show', 'left'].contains(key);
-      expect(mangaFlags(calls.last.arguments), expected);
+      expect(mangaFlags(calls.last), expected);
     }
     expect(calls, hasLength(11));
-    expect(calls.map((c) => c.method), everyElement('preview'));
   });
 }

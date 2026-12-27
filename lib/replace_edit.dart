@@ -202,6 +202,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
     return ReaderTheme(
       config: config,
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: Color(config['background']),
         body: Column(
           children: [

@@ -116,7 +116,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     };
   }
 
-  void _reload() => setState(() => _results = _fetch());
+  void _reload() => setState(() {
+    _results = _fetch();
+  });
 
   Future<void> _import(String text) async {
     final data = jsonDecode(text);
@@ -1014,7 +1016,10 @@ class _FeedArchiveState extends State<_FeedArchive> {
       if (!mounted) return;
       final String link = row['record'] ?? row['link'];
       await openWeb(context, widget.db, row['title'] ?? link, link);
-      if (mounted) setState(() => _rows = _load());
+      if (mounted)
+        setState(() {
+          _rows = _load();
+        });
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -1034,7 +1039,10 @@ class _FeedArchiveState extends State<_FeedArchive> {
     if (confirmed != true) return;
     try {
       await widget.db.clearRssHistory();
-      if (mounted) setState(() => _rows = _load());
+      if (mounted)
+        setState(() {
+          _rows = _load();
+        });
     } catch (error) {
       if (mounted) _message(context, error);
     }

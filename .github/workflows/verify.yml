@@ -144,8 +144,10 @@ jobs:
             echo "$key=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
           done
           sysroot="$ANDROID_HOME/ndk/$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-          for target in aarch64_linux_android armv7_linux_androideabi x86_64_linux_android; do
-            echo "BINDGEN_EXTRA_CLANG_ARGS_$target=--sysroot=$sysroot -D__ANDROID_API__=24" >> "$GITHUB_ENV"
+          # NDK 30 requires a version in the target triple for libclang as well as the C compiler.
+          for target in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
+            clang=${target/armv7-/armv7a-}
+            echo "BINDGEN_EXTRA_CLANG_ARGS_${target//-/_}=--target=${clang}24 --sysroot=$sysroot" >> "$GITHUB_ENV"
           done
       - *rust-dependencies
       - uses: ./.github/actions/browser-fonts

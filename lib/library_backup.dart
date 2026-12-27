@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'file_manager.dart';
 import 'library_offline.dart';
+import 'manga_settings.dart';
 import 'restore_ignore.dart';
 import 'reading_settings.dart';
 import 'api.dart';
@@ -29,6 +30,10 @@ Map<String, dynamic> portableSettings(Map values) => {
     if (values[key] is bool) key: values[key],
   for (final entry in const {'sort': 5, 'layout': 3, 'recordSort': 2, 'mangaFlags': 511}.entries)
     if (values[entry.key] case final int value when value >= 0 && value <= entry.value) entry.key: value,
+  if (values['mangaFooter'] case final String data) 'mangaFooter': mangaFooterJson(mangaFlags(data)),
+  if (values['mangaColor'] case final String data) 'mangaColor': mangaColorJson(mangaColors(data)),
+  if (values['mangaSpeed'] case final int speed when speed >= 1 && speed <= 120) 'mangaSpeed': speed,
+  if (values['mangaThreshold'] case final int level when level >= 0 && level <= 255) 'mangaThreshold': level,
   if (values['readingStyle'] case final Map style) 'readingStyle': readingSettings(style),
   if (values['fontSize'] case final num value when value >= 12 && value <= 48) 'fontSize': value.toDouble(),
 };

@@ -57,7 +57,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Future<void> _act(Future<void> Function() change) async {
     try {
       await change();
-      if (mounted) setState(() => groups = _load());
+      if (mounted)
+        setState(() {
+          groups = _load();
+        });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -112,7 +115,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       final content = snapshot.hasError
           ? Center(
               child: TextButton(
-                onPressed: () => setState(() => groups = _load()),
+                onPressed: () => setState(() {
+                  groups = _load();
+                }),
                 child: Text('${snapshot.error}，点击重试'),
               ),
             )

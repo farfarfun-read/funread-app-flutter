@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'photo.dart';
+import 'reading_pages.dart';
 import 'reading_settings.dart';
 import 'tap_grid.dart';
 import 'api.dart';
@@ -92,7 +93,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   String _original = '';
   Timer? _auto;
   String? _fontFamily;
-  int _direction = 1;
   Map get _paper => readingPaper(_style, widget.dark);
   late Map _book;
   Map? _source;
@@ -497,7 +497,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void _turn(int delta) {
     if (_text == null || _layout == null) return;
     if (_narration != null) setState(_endSpeech);
-    _direction = delta;
     final next = _page + delta;
     if (next < 0 || next >= _starts.length) {
       _load(_index + delta, last: delta < 0);
@@ -514,10 +513,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   String get _pageText =>
       _text!.substring(_starts[_page], _page + 1 < _starts.length ? _starts[_page + 1] : _text!.length);
 
-  Future<void> _mark() async {
+  Future<void> _mark([int? selection, String? quote]) async {
     final chapter = _chapter;
-    final position = _display.original(_starts[_page]);
-    final text = _pageText.trim();
+    final position = _display.original(selection ?? _starts[_page]);
+    final text = quote ?? _pageText.trim();
     await showDialog<void>(
       context: context,
       builder: (_) => BookmarkEditorPanel(
@@ -528,6 +527,23 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         },
       ),
     );
+  }
+
+  Future<void> _search() async {
+    if (_narration != null) setState(_endSpeech);
+    final result = await Navigator.push<(int, int)>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OfflineBook(library: db, book: _book),
+      ),
+    );
+    if (result == null || !mounted) return;
+    final index = _chapters.indexWhere((item) => item['index'] == result.$1);
+    if (index < 0) {
+      _message('所选章节暂不可阅读');
+      return;
+    }
+    await _load(index, position: result.$2);
   }
 
   Future<void> _contents() async {
@@ -692,68 +708,29 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapUp: (event) {
-            _tap(
-              tapAction(
-                event.localPosition.dx,
-                event.localPosition.dy,
-                constraints.maxWidth,
-                constraints.maxHeight,
-                _taps,
-                _speaking,
-              ),
-            );
-          },
           onHorizontalDragEnd: (event) {
             final speed = event.primaryVelocity ?? 0;
             if (speed.abs() > 50) _turn(speed < 0 ? 1 : -1);
           },
-          onLongPress: () => showModalBottomSheet<void>(
-            context: context,
-            builder: (_) => SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: SelectableText(
-                  _pageText,
-                  style: style,
-                  contextMenuBuilder: (context, editable) {
-                    final selection = editable.textEditingValue;
-                    final word = selection.selection.textInside(selection.text).trim();
-                    return AdaptiveTextSelectionToolbar.buttonItems(
-                      anchors: editable.contextMenuAnchors,
-                      buttonItems: [
-                        ...editable.contextMenuButtonItems,
-                        if (word.isNotEmpty && word.length <= 128)
-                          ContextMenuButtonItem(
-                            label: '查词',
-                            onPressed: () {
-                              editable.hideToolbar();
-                              _dictionary(word);
-                            },
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
           child: Semantics(
             onIncrease: () => _turn(1),
             onDecrease: () => _turn(-1),
-            child: AnimatedSwitcher(
-              duration: Duration(milliseconds: _style['animation'] == 0 || _style['animation'] == null ? 0 : 200),
-              layoutBuilder: (child, previous) => Stack(fit: StackFit.expand, children: [...previous, ?child]),
-              transitionBuilder: (child, animation) => _style['animation'] == 2
-                  ? SlideTransition(
-                      position: Tween<Offset>(
-                        begin: Offset(_direction.toDouble(), 0),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    )
-                  : FadeTransition(opacity: animation, child: child),
-              child: Text(_pageText, key: ValueKey((_index, _page)), style: style, overflow: TextOverflow.clip),
+            child: ReadingPages(
+              key: ValueKey((_index, _layout, _style['animation'])),
+              text: _text!,
+              starts: _starts,
+              page: _page,
+              mode: _style['animation'] ?? 0,
+              style: style,
+              paper: Color(_paper['background']),
+              lookup: _dictionary,
+              mark: _mark,
+              onTap: (point) => _tap(
+                tapAction(point.dx, point.dy, constraints.maxWidth, constraints.maxHeight, _taps, _speaking),
+              ),
+              onPage: (page) {
+                if (page != _page) _turn(page - _page);
+              },
             ),
           ),
         ),
@@ -917,6 +894,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               onPressed: _automatic,
                               icon: Icon(_auto == null ? Icons.timer_outlined : Icons.timer_off),
                             ),
+                            IconButton(tooltip: '搜索正文与离线管理', onPressed: _search, icon: const Icon(Icons.search)),
                             IconButton(tooltip: '目录', onPressed: _contents, icon: const Icon(Icons.list)),
                             IconButton(
                               tooltip: '上一章',
