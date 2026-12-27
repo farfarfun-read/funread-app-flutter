@@ -1021,6 +1021,7 @@ class _LibraryHomeState extends State<LibraryHome> {
             onChanged: _launcherIcon,
           ),
         ExpansionTile(
+          key: const PageStorageKey('welcome-options'),
           title: Text(_period == 'night' ? '夜间启动图' : '日间启动图'),
           children: [
             ListTile(

@@ -204,7 +204,7 @@ class _OfflineBookState extends State<OfflineBook> {
         await db.clearText(url);
         if (media) await cleanMedia(db);
         if (!mounted || generation != _request) return;
-        _cached.clear();
+        _cached = media ? <int>{} : await db.cachedPages(url);
         return;
       }
       Map? source;

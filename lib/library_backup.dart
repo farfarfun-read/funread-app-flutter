@@ -52,6 +52,8 @@ Map<String, dynamic> androidPreferences(String xml) {
       'converter': values['chineseConverterType'],
       'ttsFollowSys': values['ttsFollowSys'],
       'ttsSpeechRate': values['ttsSpeechRate'],
+      'ttsTimer': values['ttsTimer'],
+      'readAloudByPage': values['readAloudByPage'],
       'taps': defaultTaps(values),
     },
   });

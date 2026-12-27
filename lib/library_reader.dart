@@ -20,14 +20,18 @@ import 'library_contents.dart';
 import 'source_reader.dart';
 import 'library_offline.dart';
 
-Iterable<(int, String)> narrationSegments(String text, int position) sync* {
+Iterable<(int, String)> narrationSegments(String text, int position, {List<int> pages = const []}) sync* {
   var cursor = position.clamp(0, text.length);
   if (cursor > 0 && cursor < text.length && text.codeUnitAt(cursor) & 0xfc00 == 0xdc00) cursor--;
-  for (final part in utterances(text.substring(cursor))) {
-    final start = text.indexOf(part, cursor);
-    if (start < 0) throw const FormatException('朗读位置已变更');
-    cursor = start + part.length;
-    yield (start, part);
+  for (final end in [...pages, text.length]) {
+    if (end <= cursor) continue;
+    for (final part in utterances(text.substring(cursor, end))) {
+      final start = text.indexOf(part, cursor);
+      if (start < 0 || start + part.length > end) throw const FormatException('朗读位置已变更');
+      cursor = start + part.length;
+      yield (start, part);
+    }
+    cursor = end;
   }
 }
 
@@ -410,11 +414,26 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _speechRate() async {
     var system = _followSystem;
+    var byPage = _style['readAloudByPage'] == true;
+    int minutes = _style['ttsTimer'] ?? 0;
     int speed = _style['ttsSpeechRate'] ?? 5;
     final apply = await readerSheet<bool>(
       context,
       StatefulBuilder(builder: (context, update) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: ListView(shrinkWrap: true, children: [
+          SwitchListTile(
+            title: const Text('按页分段朗读'),
+            value: byPage,
+            onChanged: (value) => update(() => byPage = value),
+          ),
+          Text(minutes == 0 ? '默认不定时' : '默认朗读 $minutes 分钟后停止', textAlign: TextAlign.center),
+          Slider(
+            semanticFormatterCallback: (value) => '${value.round()} 分钟',
+            value: minutes.toDouble(),
+            max: 180,
+            divisions: 180,
+            onChanged: (value) => update(() => minutes = value.round()),
+          ),
           SwitchListTile(
             title: const Text('跟随系统语速'),
             subtitle: const Text('在线朗读跟随系统时使用 1 倍速'),
@@ -445,7 +464,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (_selectedVoice case final voice?) await tts.setVoice(voice);
       }
       if (!mounted) return;
-      setState(() => _style = {..._style, 'ttsSpeechRate': speed, 'ttsFollowSys': system});
+      setState(() => _style = {
+        ..._style,
+        'ttsSpeechRate': speed,
+        'ttsFollowSys': system,
+        'readAloudByPage': byPage,
+        'ttsTimer': minutes,
+      });
       widget.onStyle(_style);
     } catch (error) {
       _message('语速设置失败  $error');
@@ -499,6 +524,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _menu = false;
     });
     try {
+      if (_narration == null && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
       final voice = _narration ??= Narration(
         pause: _pauseSpeech,
         play: () {
@@ -514,12 +540,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final engine = _engine;
       final tts = engine == null ? (_tts ??= FlutterTts()) : null;
       await tts?.awaitSpeakCompletion(true);
+      var layout = _layout;
       while (mounted && request == _speech && _text != null) {
         voice.chapter(_book, _chapter);
         if (!_followSystem) await tts?.setSpeechRate(_rate / 20);
         if (!mounted || request != _speech || _text == null) return;
         final body = _text!;
-        for (final (start, text) in narrationSegments(body, _display.rendered(_position))) {
+        layout = _layout ?? layout;
+        // Screen-off playback can enter a new chapter before Flutter draws another frame.
+        final pages = _style['readAloudByPage'] != true || layout == null
+            ? const <int>[]
+            : _layout != null
+            ? _starts
+            : pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4);
+        for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
           setState(() {
             _position = _display.original(start);
@@ -1049,7 +1083,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               icon: Icon(_sleep == null ? Icons.bedtime_outlined : Icons.bedtime),
                               onSelected: _sleepIn,
                               itemBuilder: (_) => [
-                                for (final n in [0, 10, 20, 30, 60, 90, 120])
+                                for (final n in [0, 5, 10, 15, 20, 30, 60, 90, 120, 180])
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
                             ),

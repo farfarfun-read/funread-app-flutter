@@ -267,6 +267,18 @@ void main() {
     expect(_pages(tester).style.fontSize, 21);
   });
 
+  testWidgets('narration settings keep the timer and page boundaries together', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add));
+    await tester.pumpAndSettle();
+    await _menu(tester, '朗读语速');
+    await _tap(tester, find.text('按页分段朗读'));
+    await _tap(tester, find.byType(Slider));
+    await _tap(tester, find.text('应用'));
+    expect(styles.single['readAloudByPage'], true);
+    expect(styles.single['ttsTimer'], 90);
+  });
+
   testWidgets('automatic paging pauses in the background and stops at the last chapter', (tester) async {
     final db = _Books();
     await tester.pumpWidget(_reader(db));

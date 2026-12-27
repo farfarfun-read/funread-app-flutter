@@ -285,6 +285,8 @@ void main() {
     await File(path).create(recursive: true);
     await File(path).writeAsString('第一章\n雪\n第二章\n风');
     await source.importLocal(path, '冬.txt');
+    final original = (await source.directory(path)).last;
+    await source.editChapter(original, null, '第二章', '雪后😀');
     final archive = await source.backup({'layout': 2});
     final copy = '${targetDir.path}/backups/one/copy.zip';
     await File(copy).create(recursive: true);
@@ -299,11 +301,14 @@ void main() {
     final book = (await target.books()).single;
     expect(book['bookUrl'], startsWith(targetDir.path));
     final chapters = await target.directory(book['bookUrl']);
+    expect(await target.localChapter(chapters.last), '雪后😀');
+    await target.editChapter(chapters.last, '雪后😀', '第二章', null);
     expect(await target.localChapter(chapters.last), '第二章\n风');
     final time = DateTime.now().millisecondsSinceEpoch;
     await target.progress(book, chapters.last, 2, time);
     expect((await target.restore(copy))['books'], 0);
     expect((await target.books()).single['durChapterPos'], 2);
+    expect(await target.chapterEdit(chapters.last), isNull);
     await expectLater(target.restore(archive), throwsFormatException);
     expect(portableSettings({'night': true, 'password': 'secret', 'fontSize': 1000}), {'night': true});
   });
@@ -329,6 +334,8 @@ void main() {
         <int name="clickActionBottomRight" value="13"/>
         <int name="chineseConverterType" value="2"/>
         <boolean name="ttsFollowSys" value="false"/>
+        <boolean name="readAloudByPage" value="true"/>
+        <int name="ttsTimer" value="180"/>
       </map>
     """);
     expect(settings['showDiscovery'], false);
@@ -340,6 +347,9 @@ void main() {
     expect(settings['readingStyle']['taps'].last, 13);
     expect(settings['readingStyle']['converter'], 2);
     expect(settings['readingStyle']['ttsFollowSys'], false);
+    expect(settings['readingStyle']['readAloudByPage'], true);
+    expect(settings['readingStyle']['ttsTimer'], 180);
+    expect(readingSettings({'ttsTimer': 181, 'readAloudByPage': 1}), isEmpty);
   });
 
   test('automatic sync isolates the selected URL and rejects ambiguous progress files', () {
@@ -605,6 +615,7 @@ void main() {
   });
 
   test('speech resumes at a complete character and rejects stale engine edits', () async {
+    expect(narrationSegments('春😀夏秋冬', 2, pages: [0, 3, 5]), [(1, '😀'), (3, '夏秋'), (5, '冬')]);
     expect(narrationSegments('😀雪\n雪\n雪', 1), [(0, '😀雪'), (4, '雪'), (6, '雪')]);
     final db = await open(await root());
     const config = {'name': '测试', 'url': 'https://example.org/{{speakText}}'};
