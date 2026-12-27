@@ -387,7 +387,21 @@ pub(crate) fn search_result_index(requested: i32, count: i32) -> i32 {
     }
 }
 
-// Each page stores its UTF-16 length, line count, then line lengths including paragraph breaks.
+// A chapter snapshot stores page text lengths separately from line lengths. Image
+// placeholders and a final newline can affect where a search crosses the page edge.
+pub(super) fn split_page<'a>(pages: &mut &'a [i32]) -> Option<(i32, &'a [[i32; 3]])> {
+    let [size, count, rest @ ..] = *pages else {
+        return None;
+    };
+    if *size < 0 {
+        return None;
+    }
+    let count = usize::try_from(*count).ok()?;
+    let (lines, tail) = rest.split_at_checked(count.checked_mul(3)?)?;
+    *pages = tail;
+    Some((*size, lines.as_chunks::<3>().0))
+}
+
 pub(crate) fn search_positions(
     text: &[u16],
     query: &[u16],
@@ -399,25 +413,16 @@ pub(crate) fn search_positions(
     let mut page = 0;
     let mut start = 0i32;
     loop {
-        let [size, count, rest @ ..] = pages else {
-            return None;
-        };
-        if *size < 0 {
-            return None;
-        }
-        let (lines, rest) = rest.split_at_checked(usize::try_from(*count).ok()?)?;
-        let end = start.checked_add(*size)?;
+        let (size, lines) = split_page(&mut pages)?;
+        let end = start.checked_add(size)?;
         // v1.3.1 uses < for a page boundary but <= for a line boundary.
-        if end < pos && !rest.is_empty() {
+        if end < pos && !pages.is_empty() {
             start = end;
-            pages = rest;
             page += 1;
             continue;
         }
-        for (row, &length) in lines.iter().enumerate() {
-            if length < 0 {
-                return None;
-            }
+        for (row, &[_, _, encoded]) in lines.iter().enumerate() {
+            let length = encoded.checked_abs()?;
             let end = start.checked_add(length)?;
             let last = row + 1 == lines.len();
             if end > pos || last {
@@ -551,12 +556,12 @@ mod tests {
     #[test]
     fn search_keeps_page_and_line_boundary_rules_and_rejects_empty_layouts() {
         let text = [1, 2, 3, 4, 5];
-        let pages = [3, 2, 1, 2, 2, 1, 2];
+        let pages = [3, 2, 1, 0, 1, 1, 1, !1, 2, 1, 2, 3, 2];
         let hit = |query: &[u16]| search_positions(&text, query, 0, &pages);
         assert_eq!(hit(&[2]), Some([0, 1, 0, 0, 0]));
         assert_eq!(hit(&[4]), Some([0, 1, 2, -1, 0]));
         assert_eq!(hit(&[5]), Some([1, 0, 1, 0, 0]));
-        for bad in [&[][..], &[2, 0], &[1, 2, 1], &[1, 1, -1]] {
+        for bad in [&[][..], &[2, 0], &[1, 2, 1], &[1, 1, 1, 0, i32::MIN]] {
             assert_eq!(search_positions(&text, &[1], 0, bad), None);
         }
     }

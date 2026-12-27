@@ -48,27 +48,19 @@ internal class ReaderSelection private constructor(
     }
 }
 
+private fun selectionRange(page: Int, start: TextPos, end: TextPos) =
+    intArrayOf(page, start.relativePagePos, start.lineIndex, start.columnIndex,
+        end.relativePagePos, end.lineIndex, end.columnIndex)
+
 internal fun extractSelectedText(start: TextPos, end: TextPos, pageAt: (Int) -> TextPage) = buildString {
     for (index in start.relativePagePos..end.relativePagePos) {
         val page = pageAt(index)
-        val range = intArrayOf(index, start.relativePagePos, start.lineIndex, start.columnIndex,
-            end.relativePagePos, end.lineIndex, end.columnIndex)
+        val range = selectionRange(index, start, end)
         append(checkNotNull(NativeCore.selectedText(page.layout, page.text.toCharArray(), range)))
     }
 }
 
 internal fun TextPage.setSelection(pageIndex: Int, start: TextPos, end: TextPos, search: Boolean) {
-    val input = IntArray(7 + lines.size)
-    input[0] = pageIndex
-    input[1] = start.relativePagePos
-    input[2] = start.lineIndex
-    input[3] = start.columnIndex
-    input[4] = end.relativePagePos
-    input[5] = end.lineIndex
-    input[6] = end.columnIndex
-    lines.forEachIndexed { i, line ->
-        input[i + 7] = if (line.isParagraphEnd) line.columnCount.inv() else line.columnCount
-    }
-    marks = checkNotNull(NativeCore.selectionActions(input))
+    selection = selectionRange(pageIndex, start, end)
     highlight = if (search) 3 else 1
 }

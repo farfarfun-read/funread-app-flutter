@@ -18,12 +18,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_searchPositio
     let result = (|| {
         let text = crate::content::read(&env, &content)?;
         let query = crate::content::read(&env, &query)?;
-        let mut pages = vec![0; env.get_array_length(&layout).ok()? as usize];
-        env.get_int_array_region(&layout, 0, &mut pages).ok()?;
+        let pages = crate::ints(&env, &layout)?;
         let values = search_positions(&text, &query, occurrence, &pages)?;
-        let out = env.new_int_array(5).ok()?;
-        env.set_int_array_region(&out, 0, &values).ok()?;
-        Some(out.into_raw())
+        crate::output_ints(&env, &values)
     })();
     result.unwrap_or(ptr::null_mut())
 }

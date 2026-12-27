@@ -113,6 +113,31 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechElapsed
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_chapterLines(
+    mut env: JNIEnv,
+    _object: JObject,
+    layouts: JObjectArray,
+    lengths: JIntArray,
+) -> jintArray {
+    let result = (|| {
+        let sizes = crate::ints(&env, &lengths)?;
+        if env.get_array_length(&layouts).ok()? as usize != sizes.len() {
+            return None;
+        }
+        let mut output = Vec::new();
+        for (i, size) in sizes.into_iter().enumerate() {
+            let page = JIntArray::from(env.get_object_array_element(&layouts, i as i32).ok()?);
+            let data = crate::ints(&env, &page)?;
+            env.delete_local_ref(page).ok()?;
+            output.extend([size, data.first().copied().unwrap_or(0)]);
+            crate::api::selection::line_index(&data, &mut output)?;
+        }
+        crate::output_ints(&env, &output)
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphSpans(
     env: JNIEnv,
     _object: JObject,
@@ -120,10 +145,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphSpan
     split: jboolean,
 ) -> jintArray {
     let result = (|| {
-        let spans = paragraph_spans(&read_ints(&env, &input)?, split != 0)?;
-        let output = env.new_int_array(spans.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &spans).ok()?;
-        Some(output.into_raw())
+        let spans = paragraph_spans(&crate::ints(&env, &input)?, split != 0)?;
+        crate::output_ints(&env, &spans)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -330,7 +353,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechOffset(
     input: JIntArray,
     position: jint,
 ) -> jint {
-    read_ints(&env, &input).map_or(i32::MIN, |lengths| speech_offset(&lengths, position))
+    crate::ints(&env, &input).map_or(i32::MIN, |lengths| speech_offset(lengths, position))
 }
 
 #[unsafe(no_mangle)]
@@ -340,7 +363,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_paragraphNumb
     input: JIntArray,
     position: jint,
 ) -> jint {
-    read_ints(&env, &input).map_or(i32::MIN, |ranges| paragraph_number(&ranges, position))
+    crate::ints(&env, &input).map_or(i32::MIN, |ranges| paragraph_number(&ranges, position))
 }
 
 #[unsafe(no_mangle)]
@@ -351,7 +374,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnPositio
     line: jint,
     column: jint,
 ) -> jint {
-    read_ints(&env, &input)
+    crate::ints(&env, &input)
         .and_then(|data| crate::api::selection::column_offset(&data, line, column))
         .unwrap_or(i32::MIN)
 }
@@ -364,50 +387,38 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_aloudSpan(
     position: jint,
 ) -> jintArray {
     let result = (|| {
-        let lines = read_ints(&env, &input)?;
-        let span = highlight(&lines, position);
-        let output = env.new_int_array(2).ok()?;
-        env.set_int_array_region(&output, 0, &span).ok()?;
-        Some(output.into_raw())
+        let mut lines = Vec::new();
+        crate::api::selection::line_index(&crate::ints(&env, &input)?, &mut lines)?;
+        crate::output_ints(&env, &highlight(lines.as_chunks::<3>().0, position))
     })();
     result.unwrap_or(ptr::null_mut())
-}
-
-fn read_ints(env: &JNIEnv, input: &JIntArray) -> Option<Vec<i32>> {
-    let mut values = vec![0; env.get_array_length(input).ok()? as usize];
-    env.get_int_array_region(input, 0, &mut values).ok()?;
-    Some(values)
 }
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechStart(
     env: JNIEnv,
     _object: JObject,
+    page_index: jint,
     page: jint,
     start: jint,
     split: jboolean,
     last: jboolean,
-    last_position: jint,
     count: jint,
-    lengths: JIntArray,
-    ranges: JIntArray,
+    fragments: JIntArray,
     whole: JIntArray,
 ) -> jintArray {
     let result = (|| {
         let request = SpeechStart {
+            page_index,
             page,
             start,
             split: split != 0,
-            last: (last != 0).then_some(last_position),
+            last: last != 0,
             count,
         };
-        let lengths = read_ints(&env, &lengths)?;
-        let ranges = read_ints(&env, &ranges)?;
-        let whole = read_ints(&env, &whole)?;
-        let cursor = request.resolve(&lengths, &ranges, &whole)?;
-        let output = env.new_int_array(3).ok()?;
-        env.set_int_array_region(&output, 0, &cursor).ok()?;
-        Some(output.into_raw())
+        let cursor =
+            request.resolve(&crate::ints(&env, &fragments)?, &crate::ints(&env, &whole)?)?;
+        crate::output_ints(&env, &cursor)
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -425,12 +436,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechMove(
     next: jint,
 ) -> jintArray {
     let result = (|| {
-        let entries = read_ints(&env, &queue)?;
+        let entries = crate::ints(&env, &queue)?;
         let next = (next >= 0).then_some(next);
         let moved = advance(&entries, mode, index, position, offset, page, next)?;
-        let output = env.new_int_array(4).ok()?;
-        env.set_int_array_region(&output, 0, &moved).ok()?;
-        Some(output.into_raw())
+        crate::output_ints(&env, &moved)
     })();
     result.unwrap_or(ptr::null_mut())
 }

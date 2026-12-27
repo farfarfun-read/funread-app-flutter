@@ -209,7 +209,18 @@ class ProgressParityTest {
 
     @Test
     fun paragraphSpansSplitOnlyAtRequestedPageBoundaries() {
-        val input = intArrayOf(1, 0, 0, 3, 1, 1, 3, 2.inv(), 2, 1, 6, 1.inv())
+        val first = selectionLayout(3 to intArrayOf(3)).apply { this[4] = 1 }
+        val second = selectionLayout(2.inv() to intArrayOf(2), 1.inv() to intArrayOf(1)).apply {
+            this[3] = 3
+            this[4] = 1
+            this[8] = 6
+            this[9] = 2
+        }
+        val layouts = arrayOf(first, second)
+        assertNull(NativeCore.chapterLines(layouts, intArrayOf(3)))
+        assertNull(NativeCore.chapterLines(arrayOf(first.copyOf(10)), intArrayOf(3)))
+        val input = checkNotNull(NativeCore.chapterLines(layouts, intArrayOf(3, 5)))
+        assertArrayEquals(intArrayOf(3, 1, 1, 0, 3, 5, 2, 1, 3, 2.inv(), 2, 6, 1.inv()), input)
         assertArrayEquals(intArrayOf(0, 0, 5, 5.inv(), 6, 1, 7, 1.inv()),
             NativeCore.paragraphSpans(input, false))
         assertArrayEquals(intArrayOf(0, 0, 3, 3, 3, 1, 5, 2.inv(), 6, 1, 7, 1.inv()),
@@ -510,18 +521,6 @@ class ProgressParityTest {
         }
     }
 
-    private fun selectionLayout(vararg rows: Pair<Int, IntArray>): IntArray = buildList<Int> {
-        add(rows.size)
-        repeat(2 + rows.size * 5) { add(0) }
-        var position = 0
-        for ((length, ends) in rows) {
-            val size = if (length < 0) length.inv() else length
-            addAll(listOf(if (length < 0) position.inv() else position, size, 2, 0, 0, 0, 0, 0, 0, 0, ends.size))
-            for (end in ends) addAll(listOf(end, 0, 0))
-            position += size
-        }
-    }.toIntArray()
-
     @Test
     fun wordSelectionUsesUtf16OffsetsAcrossWrappedLines() {
         val layout = selectionLayout(1.inv() to intArrayOf(1), 4 to intArrayOf(2, 3, 4),
@@ -564,7 +563,7 @@ class ProgressParityTest {
         for (start in cursors) for (end in cursors) {
             val input = intArrayOf(1, start.relativePagePos, start.lineIndex, start.columnIndex,
                 end.relativePagePos, end.lineIndex, end.columnIndex, 0, 2.inv(), 3, 1.inv())
-            val flags = checkNotNull(NativeCore.selectionActions(input))
+            val flags = checkNotNull(RowReference.selectionActions(input))
             val pages = start.relativePagePos..end.relativePagePos
             val expected = StringBuilder()
             val values = listOf("A", "😀", null, "雪", "\uD800", "z")
@@ -1068,3 +1067,15 @@ class ProgressParityTest {
         }
     }
 }
+
+internal fun selectionLayout(vararg rows: Pair<Int, IntArray>): IntArray = buildList<Int> {
+    add(rows.size)
+    repeat(2 + rows.size * 5) { add(0) }
+    var position = 0
+    for ((length, ends) in rows) {
+        val size = if (length < 0) length.inv() else length
+        addAll(listOf(if (length < 0) position.inv() else position, size, 2, 0, 0, 0, 0, 0, 0, 0, ends.size))
+        for (end in ends) addAll(listOf(end, 0, 0))
+        position += size
+    }
+}.toIntArray()

@@ -43,6 +43,33 @@ void main() {
     expect(range, [0, 0, 2, 1, 0, 2, 2]);
   });
 
+  test('visible columns include both handles and omit unselected pages and image-only hits', () {
+    final pages = ReaderPages();
+    final frame = <String, dynamic>{
+      'clip': [0, 0, 400, 400], 'ink': true, 'optimize': true, 'underline': false,
+      'wordSpacing': true, 'layouts': {1: _layout('字▩字', 6, [1, ~2, 3])},
+    };
+    for (final start in [-1, 0, 1, 2, 3]) {
+      for (final end in [-1, 0, 1, 2, 3]) {
+        frame['pages'] = [
+          for (var index = 0; index < 3; index++) {
+            ..._page(1, images: [41 + index]), 'highlight': 3,
+            'range': Int32List.fromList([index, 1, 0, start, 1, 0, end]),
+          },
+        ];
+        pages.update(frame);
+        frame['layouts'] = {};
+        final lines = frame['lines'] as List<ReaderLine>;
+        expect(lines.first.hasSelection || lines.last.hasSelection, isFalse);
+        final line = lines[1];
+        for (var column = 0; column < 3; column++) {
+          expect(line.flags(column), column >= start && column <= end ? 3 : 0);
+        }
+        expect(line.underline, line.flags(0) != 0 || line.flags(2) != 0 ? 2 : 0);
+      }
+    }
+  });
+
   test('screen and capture share all 1024 shaping and underline decisions', () {
     for (var flags = 0; flags < 1024; flags++) {
       bool bit(int i) => flags & (1 << i) != 0;
@@ -72,7 +99,7 @@ void main() {
     expect(view['lines'], isEmpty);
     expect(view['images'], isEmpty);
     pages.update(view..addAll({'layouts': {}, 'pages': [
-      {...page, 'highlight': 2, 'marks': Uint8List.fromList([0, 0, 3]), 'offset': -10.0},
+      {...page, 'highlight': 2, 'range': Int32List.fromList([0, 0, 0, 2, 0, 0, 2]), 'offset': -10.0},
     ]}));
     final marked = view['lines'].single as ReaderLine;
     expect(marked.flags(2), 2);
@@ -174,7 +201,7 @@ void main() {
       'stroke': 2, 'halfSpacing': true, 'clip': <double>[0, 0, 400, 400],
       'wordSpacing': true, 'optimize': true, 'ink': true, 'underline': false,
       'layouts': {1: _layout('字𠮷字', 3, [1, 3, 4])},
-      'pages': [{..._page(1), 'highlight': 3, 'marks': Uint8List.fromList([1, 0, 1])}],
+      'pages': [{..._page(1), 'highlight': 3, 'range': Int32List.fromList([0, 0, 0, 0, 0, 0, 0])}],
     };
     Future<void> send() async {
       await messenger.handlePlatformMessage(channel.name,
@@ -193,7 +220,7 @@ void main() {
     frame['ink'] = false;
     frame['layouts'] = {2: _layout('office 字', 2, [1, 2, 3, 8], edges: [10, 25, 40, 100, 200])};
     frame['pages'] = [
-      {..._page(2), 'first': 0, 'last': 0, 'highlight': 1, 'marks': Uint8List.fromList([0, 1, 0, 0])},
+      {..._page(2), 'first': 0, 'last': 0, 'highlight': 1, 'range': Int32List.fromList([0, 0, 0, 1, 0, 0, 1])},
     ];
     await send();
     expect(painted, paints

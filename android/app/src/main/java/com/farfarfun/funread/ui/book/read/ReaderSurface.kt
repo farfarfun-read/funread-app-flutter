@@ -318,7 +318,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             pages.add(mapOf(
                 "id" to id, "index" to index, "offset" to offset, "message" to page.isMsgPage,
                 "first" to page.reading.first, "last" to page.reading.last,
-                "highlight" to page.highlight, "marks" to page.marks,
+                "highlight" to page.highlight, "range" to page.selection,
                 "images" to page.images.map { image ->
                     visible.getOrPut(image) { imageIds[image] ?: ++nextImage }
                 }

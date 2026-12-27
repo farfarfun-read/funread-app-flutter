@@ -1029,7 +1029,12 @@ class UpgradeParityTest {
                     else -> page.text.substring(line.pagePosition + end(i - 1), line.pagePosition + end(i))
                 }
                 Column(line.left(i), line.right(i), word) {
-                    page.highlight and 1 != 0 && (page.marks?.get(line.firstColumn + i)?.toInt() ?: 0) and 1 != 0
+                    val bounds = page.selection
+                    bounds != null && page.highlight and 1 != 0 &&
+                        (bounds[0] > bounds[1] || bounds[0] == bounds[1] &&
+                            (row > bounds[2] || row == bounds[2] && i >= bounds[3])) &&
+                        (bounds[0] < bounds[4] || bounds[0] == bounds[4] &&
+                            (row < bounds[5] || row == bounds[5] && i <= bounds[6]))
                 }
             }
         }
@@ -1482,8 +1487,16 @@ class UpgradeParityTest {
                     }
                 }
                 val digest = MessageDigest.getInstance("SHA-256")
-                for (split in listOf(false, true)) for (paragraph in layout.getParagraphs(split)) {
-                    val span = paragraph.chapterIndices
+                fun bounds(split: Boolean): List<IntRange> {
+                    if (phase == "upgrade") {
+                        val spans = layout.spans(split)
+                        return List(spans.size / 4) { spans[it * 4]..spans[it * 4 + 2] }
+                    }
+                    val items = layout.javaClass.getMethod("getParagraphs", java.lang.Boolean.TYPE)
+                        .invoke(layout, split) as List<*>
+                    return items.map { checkNotNull(it).javaClass.getMethod("getChapterIndices").invoke(it) as IntRange }
+                }
+                for (split in listOf(false, true)) for (span in bounds(split)) {
                     for (pos in listOf(span.first - 1, span.first, span.last, span.last + 1)) {
                         appendLine("paragraph $split $pos ${layout.getParagraphNum(pos, split)}")
                     }

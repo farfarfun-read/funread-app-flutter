@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
-
 import androidx.annotation.Keep
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -9,7 +8,7 @@ import com.farfarfun.funread.help.book.BookContent
 import com.farfarfun.funread.api.paragraphNumber
 import com.farfarfun.funread.api.paragraphSpans
 import com.farfarfun.funread.api.speechPages
-import com.farfarfun.funread.api.speechStart
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
 import com.farfarfun.funread.ui.book.read.page.provider.TextChapterLayout
 import com.farfarfun.funread.api.lookupPagePosition
@@ -61,27 +60,21 @@ data class TextChapter(
 
     @Volatile var isCompleted = false
 
-    private val paragraphs by lazy { groupParagraphs(false) }
-    private val pageParagraphs by lazy { groupParagraphs(true) }
+    private val completeLines by lazy { snapshotLines() }
+    private val paragraphs by lazy { paragraphSpans(completeLines, false) }
+    internal val pageParagraphs by lazy { paragraphSpans(completeLines, true) }
 
-    private fun groupParagraphs(split: Boolean): List<TextParagraph> {
-        // Pagination appends pages while the reader may already request a speech cursor.
+    // Layout only appends pages. Read a fixed prefix and cache it only after the final page.
+    private fun snapshotLines(count: Int = pages.size) = checkNotNull(NativeCore.chapterLines(
+        Array(count) { pages[it].layout }, IntArray(count) { pages[it].text.length }
+    ))
+
+    internal fun search(query: String, occurrence: Int): IntArray? {
+        val complete = isCompleted
         val count = pages.size
-        val input = IntArray((0 until count).sumOf { pages[it].lineSize } * 4)
-        var offset = 0
-        for (page in 0 until count) {
-            for (line in pages[page].lines) {
-                input[offset++] = line.paragraphNum
-                input[offset++] = page
-                input[offset++] = line.chapterPosition
-                input[offset++] = if (line.isParagraphEnd) line.charSize.inv() else line.charSize
-            }
-        }
-        val spans = paragraphSpans(input, split)
-        return List(spans.size / 4) { i ->
-            val start = i * 4
-            TextParagraph(spans[start], spans[start + 1], spans[start + 2], spans[start + 3])
-        }
+        val text = buildString { repeat(count) { append(pages[it].text) } }
+        val lines = if (complete) completeLines else snapshotLines(count)
+        return NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), occurrence, lines)
     }
 
     /**
@@ -118,30 +111,6 @@ data class TextChapter(
     fun getPrevPageLength(length: Int): Int = lookupPage(length, -1)
 
     /**
-     * 获取内容
-     */
-    fun getContent(): String {
-        val stringBuilder = StringBuilder()
-        pages.forEach {
-            stringBuilder.append(it.text)
-        }
-        return stringBuilder.toString()
-    }
-
-    /**
-     * @return 获取未读文字
-     */
-    fun getUnRead(pageIndex: Int): String {
-        val stringBuilder = StringBuilder()
-        if (pages.isNotEmpty()) {
-            for (index in pageIndex..pages.lastIndex) {
-                stringBuilder.append(pages[index].text)
-            }
-        }
-        return stringBuilder.toString()
-    }
-
-    /**
      * @return 需要朗读的文本列表
      * @param pageIndex 起始页
      * @param pageSplit 是否分页
@@ -160,38 +129,20 @@ data class TextChapter(
         return speechPages(input, pageSplit, startPos)
     }
 
-    fun getParagraphNum(position: Int, pageSplit: Boolean): Int {
-        val ranges = if (!isCompleted) paragraphRanges(getParagraphs(pageSplit))
-            else if (pageSplit) splitRanges else wholeRanges
-        return paragraphNumber(ranges, position)
+    internal fun spans(split: Boolean): IntArray = when {
+        !isCompleted -> paragraphSpans(snapshotLines(), split)
+        split -> pageParagraphs
+        else -> paragraphs
     }
+
+    fun getParagraphNum(position: Int, pageSplit: Boolean) =
+        paragraphNumber(spans(pageSplit), position)
 
     internal fun speechCursor(pageIndex: Int, start: Int, split: Boolean, toLast: Boolean, count: Int): IntArray? {
+        if (!isCompleted) return null
         val page = pages.getOrNull(pageIndex) ?: return null
-        val fragments = pageParagraphs.filter { it.page == pageIndex }
-        val lengths = IntArray(fragments.size) { fragments[it].length }
-        val last = if (toLast) pageParagraphs.lastOrNull()?.chapterPosition ?: return null else null
-        return speechStart(page.chapterPosition, start, split, last, count, lengths,
-            if (split) splitRanges else wholeRanges, wholeRanges)
-    }
-
-    private val splitRanges by lazy { paragraphRanges(pageParagraphs) }
-    private val wholeRanges by lazy { paragraphRanges(paragraphs) }
-
-    private fun paragraphRanges(items: List<TextParagraph>): IntArray {
-        val ranges = IntArray(items.size * 3)
-        items.forEachIndexed { index, item ->
-            val bounds = item.chapterIndices
-            ranges[index * 3] = bounds.first
-            ranges[index * 3 + 1] = bounds.last
-            ranges[index * 3 + 2] = index + 1
-        }
-        return ranges
-    }
-
-    fun getParagraphs(pageSplit: Boolean): List<TextParagraph> {
-        if (!isCompleted) return groupParagraphs(pageSplit)
-        return if (pageSplit) pageParagraphs else paragraphs
+        return NativeCore.speechStart(pageIndex, page.chapterPosition, start, split, toLast, count,
+            pageParagraphs, paragraphs)
     }
 
     /**

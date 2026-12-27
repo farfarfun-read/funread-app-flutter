@@ -1,12 +1,14 @@
 package com.farfarfun.funread
 
-import com.farfarfun.funread.api.searchPositions
 import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReaderSearchParityTest {
+    private fun searchPositions(text: String, query: String, occurrence: Int, layout: IntArray) =
+        NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), occurrence, layout)
+
     @Test
     fun utf16HitsAtPageAndLineEdges() {
         val random = kotlin.random.Random(131)
@@ -17,7 +19,10 @@ class ReaderSearchParityTest {
             }
             val sizes = pages.map { lines -> lines.sumOf { it.length } }
             val layout = pages.flatMapIndexed { i, lines ->
-                listOf(sizes[i], lines.size) + lines.map { it.length }
+                listOf(sizes[i], lines.size) + lines.flatMap {
+                    val length = if (it.endsWith("\n")) (it.length - 1).inv() else it.length
+                    listOf(1, 0, length)
+                }
             }.toIntArray()
             val text = pages.flatten().joinToString("")
             for (query in pieces + listOf("😀甲", "ab雪", "missing", "\uDE00")) {

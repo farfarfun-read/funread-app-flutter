@@ -123,6 +123,24 @@ fn next_line<'a>(rows: &mut &'a [i32]) -> Option<&'a [i32]> {
     Some(row)
 }
 
+// Each line contributes its paragraph, chapter start and UTF-16 length. A complemented
+// length includes a trailing newline for search and speech, but not for the spoken text.
+pub(crate) fn line_index(layout: &[i32], output: &mut Vec<i32>) -> Option<()> {
+    if layout.is_empty() {
+        return Some(());
+    }
+    let (positions, mut rows) = geometry(layout)?;
+    for position in positions {
+        let row = next_line(&mut rows)?;
+        if row[1] < 0 {
+            return None;
+        }
+        let length = if row[0] < 0 { !row[1] } else { row[1] };
+        output.extend([position[1], position[0], length]);
+    }
+    rows.is_empty().then_some(())
+}
+
 fn columns(row: &[i32]) -> &[[i32; 3]] {
     let data = if row[2] == IMAGE {
         &row[2..]
@@ -483,6 +501,7 @@ pub(crate) fn selected_text(layout: &[i32], text: &[u16], range: &[i32]) -> Opti
     rows.is_empty().then_some(out)
 }
 
+#[cfg(not(target_os = "android"))]
 pub(crate) fn selection_actions(input: &[i32]) -> Option<Vec<u8>> {
     let [page, sp, sl, sc, ep, el, ec, lines @ ..] = input else {
         return None;
@@ -603,6 +622,19 @@ mod tests {
         assert_eq!(cursor_move(true, 2, 1, true), Swap);
         assert_eq!(cursor_move(false, -3, -3, false), Recheck);
         assert_eq!(cursor_move(false, -1, -2, true), Swap);
+    }
+
+    #[test]
+    fn line_index_keeps_chapter_positions_and_paragraph_separators() {
+        let mut layout = page(true, &[0., 10., 20., 30.]);
+        layout[3] = 42;
+        layout[4] = 7;
+        layout[8] = !0;
+        let mut out = Vec::new();
+        line_index(&layout, &mut out).unwrap();
+        assert_eq!(out, [7, 42, !3]);
+        layout.pop();
+        assert!(line_index(&layout, &mut out).is_none());
     }
 
     #[test]

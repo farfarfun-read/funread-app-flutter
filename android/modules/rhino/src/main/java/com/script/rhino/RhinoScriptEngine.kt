@@ -73,7 +73,6 @@ import kotlin.coroutines.CoroutineContext
 object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
     val wrappers = RhinoWrapFactory
 
-    @PublishedApi
     internal fun enterContext() = Context.enter() as RhinoContext
 
     var accessContext: AccessControlContext? = null

@@ -63,11 +63,10 @@ class _Layout {
     final offset = page['offset'] as double;
     final clip = view['clip'] as List;
     final ids = page['images'] as List;
-    final marks = page['marks'] as Uint8List?;
+    final range = page['range'] as Int32List?;
     final highlight = page['highlight'] as int;
     var row = 3 + data[0] * 5;
     var image = 0;
-    var column = 0;
     for (var i = 0; i < data[0]; i++) {
       final at = 3 + i * 5;
       final top = values[at + 2] + offset;
@@ -91,10 +90,19 @@ class _Layout {
       }
       if (visible && !block) {
         final reading = i >= page['first'] && i <= page['last'];
+        var first = 0, last = -1;
+        if (range != null) {
+          final page = range[0];
+          if (page >= range[1] && page <= range[4] &&
+              (page != range[1] || i >= range[2]) && (page != range[4] || i <= range[5])) {
+            if (page == range[1] && i == range[2]) first = range[3].clamp(0, count);
+            last = page == range[4] && i == range[5] ? range[6].clamp(-1, count - 1) : count - 1;
+          }
+        }
         var hits = false;
-        if (marks != null && highlight & 2 != 0) {
-          for (var j = 0; j < count; j++) {
-            if (data[row + 11 + j * 3] >= 0 && marks[column + j] & 1 != 0) {
+        if (highlight & 2 != 0) {
+          for (var j = first; j <= last; j++) {
+            if (data[row + 11 + j * 3] >= 0) {
               hits = true;
               break;
             }
@@ -104,24 +112,22 @@ class _Layout {
           page['message'], values[row + 6] == 0 || view['wordSpacing'], reading, hits,
           view['ink'], view['underline'], false);
         if (style & 1 != 0 || count > 0) {
-          lines.add(ReaderLine._(this, row, column, top, values[at + 3] + offset, bottom,
-            reading, marks, highlight, style));
+          lines.add(ReaderLine._(this, row, top, values[at + 3] + offset, bottom,
+            reading, first, last, highlight, style));
         }
       }
       row += block ? 5 : 11 + count * 3;
-      column += count;
     }
-    assert(row == data.length && image == ids.length && (marks == null || column == marks.length));
+    assert(row == data.length && image == ids.length);
   }
 }
 
 class ReaderLine {
-  ReaderLine._(this._page, this._row, this._column, this.top, this.base, this.bottom,
-    this.reading, this._marks, this._highlight, this._style);
+  ReaderLine._(this._page, this._row, this.top, this.base, this.bottom,
+    this.reading, this._first, this._last, this._highlight, this._style);
 
   final _Layout _page;
-  final int _row, _column, _highlight, _style;
-  final Uint8List? _marks;
+  final int _row, _first, _last, _highlight, _style;
   final double top, base, bottom;
   final bool reading;
 
@@ -142,8 +148,8 @@ class ReaderLine {
   double get offset => _page.values[_row + 8];
   double left(int index) => _page.values[_row + 12 + 3 * index];
   double right(int index) => _page.values[_row + 13 + 3 * index];
-  int flags(int index) => ((_marks?[_column + index] ?? 0) & 1 != 0 ? _highlight : 0) | (reading ? 2 : 0);
-  bool get hasSelection => _marks != null && _highlight & 1 != 0;
+  int flags(int index) => (index >= _first && index <= _last ? _highlight : 0) | (reading ? 2 : 0);
+  bool get hasSelection => _first <= _last && _highlight & 1 != 0;
   int _end(int index) => _page.data[_row + 11 + 3 * index];
 
   String get text {

@@ -9,7 +9,6 @@ import com.farfarfun.funread.api.MediaAction
 import com.farfarfun.funread.api.mediaKey
 import com.farfarfun.funread.api.mediaButton
 import com.farfarfun.funread.api.focusAction
-import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.changeSpeechOnCall
 import com.farfarfun.funread.api.paragraphNumber
@@ -17,7 +16,6 @@ import com.farfarfun.funread.api.speechPages
 import com.farfarfun.funread.api.SpeechMove
 import com.farfarfun.funread.api.speechEntries
 import com.farfarfun.funread.api.speechMove
-import com.farfarfun.funread.api.speechStart
 import com.farfarfun.funread.api.speechStep
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -120,7 +118,7 @@ class AloudParityTest {
         val random = kotlin.random.Random(131)
         repeat(128) {
             val ranges = List(random.nextInt(30)) { random.nextInt(21)..random.nextInt(21) }
-            val input = ranges.flatMapIndexed { i, range -> listOf(range.first, range.last, i + 1) }.toIntArray()
+            val input = ranges.flatMap { range -> listOf(range.first, 0, range.last, 0) }.toIntArray()
             for (pos in -1..21) {
                 val expected = ranges.indexOfFirst { pos in it }
                 assertEquals(if (expected < 0) -1 else expected + 1, paragraphNumber(input, pos))
@@ -148,21 +146,19 @@ class AloudParityTest {
 
     @Test
     fun speechStartsAtTheSelectedUtf16OffsetOrPreviousChapterTail() {
-        val whole = intArrayOf(0, 8, 1, 9, 16, 2)
-        val split = intArrayOf(0, 4, 1, 5, 8, 2, 9, 16, 3)
-        val lengths = intArrayOf("甲😀".length, 7)
-        fun cursor(offset: Int, byPage: Boolean, last: Int? = null) =
-            speechStart(5, offset, byPage, last, if (byPage) 3 else 2,
-                lengths, if (byPage) split else whole, whole)
+        val whole = intArrayOf(0, 0, 8, 8.inv(), 9, 1, 16, 7.inv())
+        val split = intArrayOf(0, 0, 4, 4, 5, 1, 8, 3.inv(), 9, 1, 16, 7.inv())
+        fun cursor(offset: Int, byPage: Boolean, last: Boolean = false) =
+            NativeCore.speechStart(1, 5, offset, byPage, last, if (byPage) 3 else 2, split, whole)
         assertArrayEquals(intArrayOf(5, 0, 5), cursor(0, false))
         assertArrayEquals(intArrayOf(5, 1, 0), cursor(0, true))
         assertArrayEquals(intArrayOf(7, 1, 2), cursor(2, true))
         assertArrayEquals(intArrayOf(9, 2, 0), cursor(4, true))
-        assertArrayEquals(intArrayOf(9, 1, 0), cursor(0, false, 9))
+        assertArrayEquals(intArrayOf(9, 1, 0), cursor(0, false, true))
         assertArrayEquals(intArrayOf(11, 1, 2),
-            speechStart(11, 0, false, 11, 2, intArrayOf(5), whole, whole))
+            NativeCore.speechStart(2, 11, 0, false, true, 2, intArrayOf(11, 2, 16, 5.inv()), whole))
         assertNull(cursor(22, true))
-        assertNull(speechStart(0, 0, false, null, 0, intArrayOf(), intArrayOf(), intArrayOf()))
+        assertNull(NativeCore.speechStart(0, 0, 0, false, false, 0, intArrayOf(), intArrayOf()))
     }
 
     @Test
@@ -190,6 +186,7 @@ class AloudParityTest {
         for (mask in 0 until (1 shl lengths.size)) {
             fun end(i: Int) = (mask and (1 shl i)) != 0
             val lines = IntArray(lengths.size) { if (end(it)) lengths[it].inv() else lengths[it] }
+            val layout = selectionLayout(*lines.map { it to intArrayOf() }.toTypedArray())
             for (pos in -1..24) {
                 var start = 0
                 val expected = intArrayOf(0, 0)
@@ -206,7 +203,7 @@ class AloudParityTest {
                     }
                     start += size
                 }
-                assertArrayEquals(expected, aloudSpan(lines, pos))
+                assertArrayEquals(expected, NativeCore.aloudSpan(layout, pos))
             }
         }
     }

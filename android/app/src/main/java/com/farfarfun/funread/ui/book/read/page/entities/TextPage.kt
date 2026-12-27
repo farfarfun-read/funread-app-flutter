@@ -7,7 +7,6 @@ import androidx.annotation.Keep
 import com.farfarfun.funread.R
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.getTextWidthsCompat
-import com.farfarfun.funread.api.aloudSpan
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -42,7 +41,7 @@ data class TextPage(
     internal val images = arrayListOf<PageImage>()
     internal var reading = IntRange.EMPTY
         private set
-    internal var marks: ByteArray? = null
+    internal var selection: IntArray? = null
     internal var highlight = 0
     var isMsgPage: Boolean = false
     var doublePage = false
@@ -64,13 +63,11 @@ data class TextPage(
         leftLineSize = data[1]
         height = Float.fromBits(data[2])
         var row = 3 + 5 * data[0]
-        var column = 0
         repeat(data[0]) { index ->
-            val line = TextLine(this, index, row, column, images.size)
+            val line = TextLine(this, index, row, images.size)
             line.loadImages(sources)
             textLines.add(line)
             row = line.nextRow
-            column += line.columnCount
         }
         check(row == data.size && !sources.hasNext())
         return this
@@ -116,13 +113,13 @@ data class TextPage(
     }
 
     fun upPageAloudSpan(aloudSpanStart: Int) {
-        val (start, end) = aloudSpan(IntArray(lineSize, ::encodedLineLength), aloudSpanStart)
+        val (start, end) = checkNotNull(NativeCore.aloudSpan(layout, aloudSpanStart))
         reading = start until end
     }
 
     internal fun clearMarks(clearSearch: Boolean) {
         highlight = if (clearSearch) 0 else highlight and 2
-        if (highlight == 0) marks = null
+        if (highlight == 0) selection = null
     }
 
     /**
@@ -130,11 +127,6 @@ data class TextPage(
      */
     val readProgress: String
         get() = readingProgress(chapterIndex, chapterSize, index, pageSize, readProgressFormatter)
-
-    private fun encodedLineLength(index: Int): Int {
-        val line = textLines[index]
-        return if (line.isParagraphEnd) line.charSize.inv() else line.charSize
-    }
 
     /**
      * 根据行和列返回字符在本页的位置

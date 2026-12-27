@@ -240,6 +240,7 @@ internal object NativeCore {
     external fun splitRule(input: CharArray, mode: Int, code: Boolean): Array<String>?
     // Triples of UTF-16 offsets: match, preview start and exclusive preview end.
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
+    external fun chapterLines(layouts: Array<IntArray>, lengths: IntArray): IntArray?
     external fun paragraphSpans(lines: IntArray, split: Boolean): IntArray?
     external fun paragraphNumber(ranges: IntArray, position: Int): Int
     external fun replaceLiteral(
@@ -273,8 +274,8 @@ internal object NativeCore {
         queue: IntArray, mode: Int, index: Int, position: Int, offset: Int, page: Int, next: Int
     ): IntArray?
     external fun speechStart(
-        page: Int, start: Int, split: Boolean, last: Boolean, lastPosition: Int, count: Int,
-        lengths: IntArray, ranges: IntArray, whole: IntArray
+        pageIndex: Int, page: Int, start: Int, split: Boolean, last: Boolean, count: Int,
+        fragments: IntArray, whole: IntArray
     ): IntArray?
     external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun mediaKey(action: Int, code: Int, chapters: Boolean): Int
@@ -303,7 +304,7 @@ internal object NativeCore {
     external fun audioMillis(value: Long, fallback: Int): Int
     external fun audioNavigation(index: Int, total: Int, position: Int, duration: Int): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
-    external fun aloudSpan(lines: IntArray, position: Int): IntArray?
+    external fun aloudSpan(layout: IntArray, position: Int): IntArray?
     external fun columnPosition(layout: IntArray, line: Int, column: Int): Int
     external fun readerViewport(layouts: Array<IntArray>, offsets: FloatArray, top: Int, bottom: Int,
         height: Int, textImages: Boolean): IntArray?
@@ -311,7 +312,6 @@ internal object NativeCore {
     external fun wordSelection(layout: IntArray, text: CharArray, row: Int, column: Int,
         breaks: (CharArray) -> IntArray): IntArray?
     external fun selectedText(layout: IntArray, text: CharArray, range: IntArray): CharArray?
-    external fun selectionActions(pageAndLines: IntArray): ByteArray?
     external fun autoPageState(state: Int, event: Int): Int
     external fun autoPageStep(
         state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean

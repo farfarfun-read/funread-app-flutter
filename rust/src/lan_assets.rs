@@ -1,7 +1,7 @@
 use crate::api::web::mime_type;
 use axum::{
     body::{Body, Bytes},
-    http::{StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use std::{
@@ -13,7 +13,7 @@ use std::{
 };
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio_stream::wrappers::ReceiverStream;
-use zip::ZipArchive;
+use zip::{CompressionMethod, ZipArchive};
 
 // Clones share the APK and central directory, never the seek position of a concurrent download.
 #[derive(Clone)]
@@ -49,6 +49,15 @@ pub(crate) struct Assets {
     readers: Arc<Semaphore>,
 }
 
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|coding| coding.trim().eq_ignore_ascii_case("gzip"))
+}
+
 impl Assets {
     pub fn new(paths: Vec<PathBuf>) -> Self {
         Self {
@@ -75,7 +84,13 @@ impl Assets {
         Err(ErrorKind::NotFound.into())
     }
 
-    pub async fn serve(self: &Arc<Self>, path: String, head: bool) -> Response {
+    pub async fn serve(
+        self: &Arc<Self>,
+        path: String,
+        head: bool,
+        headers: &HeaderMap,
+    ) -> Response {
+        let gzip = accepts_gzip(headers);
         let Ok(permit) = self.readers.clone().acquire_owned().await else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
@@ -91,19 +106,45 @@ impl Assets {
                     return;
                 }
             };
-            let Ok(mut file) = archive.by_index(i) else {
+            let Ok(entry) = archive.by_index_data(i) else {
                 return;
             };
-            if file.is_dir() {
+            if entry.is_dir() || entry.encrypted() {
                 let _ = ready.send(Err(ErrorKind::NotFound));
                 return;
             }
+            // APK deflate streams can be sent unchanged between a gzip header and trailer.
+            let vary = entry.compression() == CompressionMethod::Deflated
+                && entry.size() >= 65536
+                && entry.compressed_size() < entry.size() - 18;
+            let compressed = gzip && vary;
+            let mut trailer = [0; 8];
+            let size = if compressed {
+                trailer[..4].copy_from_slice(&entry.crc32().to_le_bytes());
+                trailer[4..].copy_from_slice(&(entry.size() as u32).to_le_bytes());
+                entry.compressed_size() + 18
+            } else {
+                entry.size()
+            };
+            let file = if compressed {
+                archive.by_index_raw(i)
+            } else {
+                archive.by_index(i)
+            };
+            let Ok(file) = file else { return };
             let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext);
             let kind = mime_type(ext.to_ascii_lowercase().as_bytes());
             let (send, stream) = mpsc::channel::<io::Result<Bytes>>(2);
-            if ready.send(Ok((kind, file.size(), stream))).is_err() || head {
+            if ready.send(Ok((kind, size, vary, stream))).is_err() || head {
                 return;
             }
+            let prefix: &[u8] = if compressed {
+                &[31, 139, 8, 0, 0, 0, 0, 0, 0, 255]
+            } else {
+                &[]
+            };
+            let suffix: &[u8] = if compressed { &trailer } else { &[] };
+            let mut file = prefix.chain(file).chain(suffix);
             while !send.is_closed() {
                 let mut bytes = vec![0; 64 * 1024];
                 match file.read(&mut bytes) {
@@ -122,13 +163,13 @@ impl Assets {
             }
         });
         match response.await {
-            Ok(Ok((kind, size, stream))) => {
+            Ok(Ok((kind, size, vary, stream))) => {
                 let body = if head {
                     Body::empty()
                 } else {
                     Body::from_stream(ReceiverStream::new(stream))
                 };
-                (
+                let mut response = (
                     [
                         (header::CONTENT_TYPE, kind),
                         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
@@ -136,7 +177,15 @@ impl Assets {
                     [(header::CONTENT_LENGTH, size)],
                     body,
                 )
-                    .into_response()
+                    .into_response();
+                if vary {
+                    let headers = response.headers_mut();
+                    headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+                    if gzip {
+                        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+                    }
+                }
+                response
             }
             Ok(Err(ErrorKind::NotFound)) => (StatusCode::NOT_FOUND, "Not Found").into_response(),
             _ => (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response(),
@@ -168,16 +217,22 @@ mod tests {
         }
         writer.finish()?;
         let assets = Arc::new(Assets::new(vec![file]));
-        let head = assets.serve("test.wasm".into(), true).await;
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::ACCEPT_ENCODING,
+            HeaderValue::from_static("br, gzip;q=0"),
+        );
+        let head = assets.serve("test.wasm".into(), true, &headers).await;
+        assert!(!head.headers().contains_key(header::CONTENT_ENCODING));
         assert_eq!(head.headers()[header::CONTENT_LENGTH], "500000");
         assert_eq!(head.headers()[header::CONTENT_TYPE], "application/wasm");
         assert!(to_bytes(head.into_body(), 0).await.unwrap().is_empty());
-        let missing = assets.serve("classes.dex".into(), false).await;
+        let missing = assets.serve("classes.dex".into(), false, &headers).await;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-        let abandoned = assets.serve("test.wasm".into(), false).await;
+        let abandoned = assets.serve("test.wasm".into(), false, &headers).await;
         drop(abandoned);
-        let a = assets.serve("test.wasm".into(), false).await;
-        let b = assets.serve("雪.js".into(), false).await;
+        let a = assets.serve("test.wasm".into(), false, &headers).await;
+        let b = assets.serve("雪.js".into(), false, &headers).await;
         assert_eq!(a.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(b.headers()[header::CONTENT_LENGTH], "499877");
         let (a, b) = tokio::join!(
@@ -186,6 +241,24 @@ mod tests {
         );
         assert_eq!(&a.unwrap()[..], data.as_slice());
         assert_eq!(&b.unwrap()[..], &data[123..]);
+        headers.insert(
+            header::ACCEPT_ENCODING,
+            HeaderValue::from_static("deflate, GZip, br"),
+        );
+        let head = assets.serve("test.wasm".into(), true, &headers).await;
+        let response = assets.serve("test.wasm".into(), false, &headers).await;
+        assert_eq!(response.headers()[header::VARY], "Accept-Encoding");
+        assert_eq!(response.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(head.headers(), response.headers());
+        let body = to_bytes(response.into_body(), data.len()).await.unwrap();
+        assert_eq!(
+            head.headers()[header::CONTENT_LENGTH],
+            body.len().to_string()
+        );
+        assert!(to_bytes(head.into_body(), 0).await.unwrap().is_empty());
+        let mut decoded = Vec::new();
+        flate2::read::GzDecoder::new(&body[..]).read_to_end(&mut decoded)?;
+        assert_eq!(decoded, data);
         Ok(())
     }
 }

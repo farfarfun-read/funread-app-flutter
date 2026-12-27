@@ -6,8 +6,8 @@ use crate::api::paragraph;
 use crate::api::paragraph::Frame;
 use crate::api::reader_settings;
 #[cfg(not(target_os = "android"))]
-use crate::api::selection::{hit_column, hit_line, visible_line};
-use crate::api::selection::{page_hit, selection_actions, viewport};
+use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
+use crate::api::selection::{page_hit, viewport};
 #[cfg(not(target_os = "android"))]
 use crate::api::typography::Paragraph;
 use jni::JNIEnv;
@@ -606,16 +606,15 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectedText(
     })
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionActions(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_selectionActions(
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,
 ) -> jni::sys::jbyteArray {
     let result = (|| {
-        let mut data = vec![0; env.get_array_length(&input).ok()? as usize];
-        env.get_int_array_region(&input, 0, &mut data).ok()?;
-        let actions = selection_actions(&data)?;
+        let actions = selection_actions(&crate::ints(&env, &input)?)?;
         Some(env.byte_array_from_slice(&actions).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())

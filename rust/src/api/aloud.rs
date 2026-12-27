@@ -265,8 +265,8 @@ pub(crate) fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
     ranges
 }
 
-pub(crate) fn speech_offset(lengths: &[i32], mut position: i32) -> i32 {
-    for &length in lengths {
+pub(crate) fn speech_offset(lengths: impl IntoIterator<Item = i32>, mut position: i32) -> i32 {
+    for length in lengths {
         if position <= length {
             break;
         }
@@ -275,44 +275,42 @@ pub(crate) fn speech_offset(lengths: &[i32], mut position: i32) -> i32 {
     position
 }
 
-// Paragraph boundaries are inclusive. A page split can leave two matching ranges.
-// Input: paragraph number, page, UTF-16 start, length. Output replaces the number
-// with the first start and stores the exclusive text end in slot 2. Both lengths
-// are complemented when the last line ends its paragraph.
-pub(crate) fn paragraph_spans(lines: &[i32], split: bool) -> Option<Vec<i32>> {
-    let (rows, tail) = lines.as_chunks::<4>();
-    if !tail.is_empty() {
-        return None;
-    }
+// Each span contains the start, first page, inclusive lookup boundary and encoded length.
+pub(crate) fn paragraph_spans(mut pages: &[i32], split: bool) -> Option<Vec<i32>> {
     let mut spans = Vec::new();
     let mut last = None;
     let mut length = 0i32;
-    for &[number, page, start, encoded] in rows {
-        if number <= 0 {
-            continue;
+    let mut page = 0;
+    while !pages.is_empty() {
+        let (_, rows) = super::pages::split_page(&mut pages)?;
+        for &[number, start, encoded] in rows {
+            if number <= 0 {
+                continue;
+            }
+            let key = (number, if split { page } else { 0 });
+            if last != Some(key) {
+                spans.extend([start, page, 0, 0]);
+                last = Some(key);
+                length = 0;
+            }
+            let size = if encoded < 0 { !encoded } else { encoded };
+            length = length.checked_add(size)?;
+            let end = spans.len();
+            spans[end - 2] = start.checked_add(size)?;
+            spans[end - 1] = if encoded < 0 { !length } else { length };
         }
-        let key = (number, if split { page } else { 0 });
-        if last != Some(key) {
-            spans.extend([start, page, 0, 0]);
-            last = Some(key);
-            length = 0;
-        }
-        let size = if encoded < 0 { !encoded } else { encoded };
-        length = length.checked_add(size)?;
-        let end = spans.len();
-        spans[end - 2] = start.checked_add(size)?;
-        spans[end - 1] = if encoded < 0 { !length } else { length };
+        page += 1;
     }
     Some(spans)
 }
 
-pub(crate) fn paragraph_number(ranges: &[i32], position: i32) -> i32 {
-    ranges
-        .as_chunks::<3>()
+pub(crate) fn paragraph_number(spans: &[i32], position: i32) -> i32 {
+    spans
+        .as_chunks::<4>()
         .0
         .iter()
-        .find(|p| p[0] <= position && position <= p[1])
-        .map_or(-1, |p| p[2])
+        .position(|p| p[0] <= position && position <= p[2])
+        .map_or(-1, |index| index as i32 + 1)
 }
 
 // Each line stores its UTF-16 length, complemented for a paragraph-ending line.
@@ -323,10 +321,10 @@ pub(crate) fn column_position(parts: &[i32]) -> i32 {
         .fold(0i32, |offset, n| offset.wrapping_add(n.wrapping_abs()))
 }
 
-pub(crate) fn highlight(lines: &[i32], position: i32) -> [i32; 2] {
+pub(crate) fn highlight(lines: &[[i32; 3]], position: i32) -> [i32; 2] {
     let mut first = 0;
     let mut offset = 0;
-    for (i, &line) in lines.iter().enumerate() {
+    for (i, &[_, _, line]) in lines.iter().enumerate() {
         offset += i64::from(line).abs();
         if line < 0 || i + 1 == lines.len() {
             if position >= 0 && i64::from(position) < offset {
@@ -339,34 +337,45 @@ pub(crate) fn highlight(lines: &[i32], position: i32) -> [i32; 2] {
 }
 
 pub(crate) struct SpeechStart {
+    pub page_index: i32,
     pub page: i32,
     pub start: i32,
     pub split: bool,
-    pub last: Option<i32>,
+    pub last: bool,
     pub count: i32,
 }
 
 impl SpeechStart {
     // Returns the chapter position, queue index and offset inside that entry, all zero-based.
-    pub fn resolve(&self, lengths: &[i32], ranges: &[i32], whole: &[i32]) -> Option<[i32; 3]> {
-        if self.count <= 0 || lengths.iter().any(|&n| n < 0) {
+    pub fn resolve(&self, fragments: &[i32], whole: &[i32]) -> Option<[i32; 3]> {
+        let (parts, tail) = fragments.as_chunks::<4>();
+        if self.count <= 0 || !tail.is_empty() || !whole.len().is_multiple_of(4) {
             return None;
         }
-        let position = self.last.unwrap_or(self.page.wrapping_add(self.start));
-        let index = if self.last.is_some() {
-            self.count - 1
+        let (position, index) = if self.last {
+            (parts.last()?[0], self.count - 1)
         } else {
-            paragraph_number(ranges, position.wrapping_add(1)).checked_sub(1)?
+            let position = self.page.wrapping_add(self.start);
+            let ranges = if self.split { fragments } else { whole };
+            (
+                position,
+                paragraph_number(ranges, position.wrapping_add(1)) - 1,
+            )
         };
         if !(0..self.count).contains(&index) {
             return None;
         }
-        let continued = match self.last {
-            Some(_) => lengths.len() == 1,
-            None => !self.split && self.start == 0,
+        let lengths = parts
+            .iter()
+            .filter(|p| p[1] == self.page_index)
+            .map(|p| if p[3] < 0 { !p[3] } else { p[3] });
+        let continued = if self.last {
+            lengths.clone().count() == 1
+        } else {
+            !self.split && self.start == 0
         };
         let offset = if continued {
-            let paragraph = whole.as_chunks::<3>().0.get(index as usize)?;
+            let paragraph = whole.as_chunks::<4>().0.get(index as usize)?;
             self.page.wrapping_sub(paragraph[0])
         } else {
             speech_offset(lengths, self.start)
@@ -472,20 +481,21 @@ mod tests {
     #[test]
     fn speech_start_handles_continuations_and_rejects_missing_entries() {
         let mut request = SpeechStart {
+            page_index: 1,
             page: 6,
             start: 0,
             split: false,
-            last: None,
+            last: false,
             count: 2,
         };
-        let ranges = [0, 8, 1, 9, 12, 2];
-        let resolve = |r: &SpeechStart| r.resolve(&[2, 3], &ranges, &ranges);
+        let ranges = [0, 1, 8, !2, 9, 1, 12, !3];
+        let resolve = |r: &SpeechStart| r.resolve(&ranges, &ranges);
         assert_eq!(resolve(&request), Some([6, 0, 6]));
         request.split = true;
         assert_eq!(resolve(&request), Some([6, 0, 0]));
         request.start = 4;
         assert_eq!(resolve(&request), Some([10, 1, 1]));
-        request.last = Some(9);
+        request.last = true;
         assert_eq!(resolve(&request), Some([9, 1, 1]));
         request.count = 0;
         assert_eq!(resolve(&request), None);
@@ -641,9 +651,9 @@ mod tests {
         let text: Vec<_> = "\n😃\n\n \r\n甲".encode_utf16().collect();
         assert_eq!(speech_ranges(&text, 2), [1, 3, 5, 7]);
         assert_eq!(speech_ranges(&text, 10), [1, 3, 5, 7, 8, 9]);
-        assert_eq!(speech_offset(&[2, 2], 2), 2);
-        assert_eq!(speech_offset(&[2, 2], 3), 0);
-        assert_eq!(speech_offset(&[2, 2], 7), 1);
+        assert_eq!(speech_offset([2, 2], 2), 2);
+        assert_eq!(speech_offset([2, 2], 3), 0);
+        assert_eq!(speech_offset([2, 2], 7), 1);
     }
 
     #[test]
@@ -655,7 +665,7 @@ mod tests {
 
     #[test]
     fn speech_fragments_retain_page_breaks_only_in_page_mode() {
-        let rows = [0, 0, 0, 0, 1, 0, 0, 3, 1, 1, 3, !2, 2, 1, 6, !0];
+        let rows = [3, 2, 0, 0, 0, 1, 0, 3, 4, 2, 1, 3, !2, 2, 6, !0];
         assert_eq!(
             paragraph_spans(&rows, false).unwrap(),
             [0, 0, 5, !5, 6, 1, 6, !0]
@@ -664,14 +674,14 @@ mod tests {
             paragraph_spans(&rows, true).unwrap(),
             [0, 0, 3, 3, 3, 1, 5, !2, 6, 1, 6, !0]
         );
-        assert!(paragraph_spans(&rows[..4], true).unwrap().is_empty());
+        assert!(paragraph_spans(&[0, 1, 0, 0, 0], true).unwrap().is_empty());
         assert!(paragraph_spans(&rows[..3], false).is_none());
-        assert!(paragraph_spans(&[1, 0, i32::MAX, 1], true).is_none());
+        assert!(paragraph_spans(&[1, 1, 1, i32::MAX, 1], true).is_none());
     }
 
     #[test]
     fn paragraph_at_a_shared_boundary_belongs_to_the_first_range() {
-        let ranges = [0, 3, 1, 3, 5, 2, 7, 7, 3];
+        let ranges = [0, 0, 3, 3, 3, 1, 5, !2, 7, 1, 7, !0];
         assert_eq!(paragraph_number(&ranges, 3), 1);
         assert_eq!(paragraph_number(&ranges, 4), 2);
         assert_eq!(paragraph_number(&ranges, 6), -1);
@@ -680,7 +690,7 @@ mod tests {
 
     #[test]
     fn separator_counts_as_part_of_the_previous_paragraph() {
-        let lines = [2, !3, !0, 4, 0];
+        let lines = [2, !3, !0, 4, 0].map(|length| [0, 0, length]);
         assert_eq!(highlight(&lines, 5), [0, 2]);
         assert_eq!(highlight(&lines, 6), [2, 3]);
         assert_eq!(highlight(&lines, 7), [3, 5]);

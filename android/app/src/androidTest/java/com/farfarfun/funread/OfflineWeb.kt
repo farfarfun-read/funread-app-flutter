@@ -26,11 +26,12 @@ internal fun offlineBrowser() {
     val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
     server.start()
     try {
-        fun checkAsset(path: String, file: String, mime: String) {
+        fun checkAsset(path: String, file: String, mime: String, gzip: Boolean = false) {
             val http = URL("http://127.0.0.1:${server.listeningPort}$path").openConnection() as HttpURLConnection
             try {
                 http.connectTimeout = 5000
                 http.readTimeout = 15000
+                http.setRequestProperty("Accept-Encoding", if (gzip) "gzip" else "identity")
                 assertEquals(path, 200, http.responseCode)
                 assertEquals(path, mime, http.contentType.substringBefore(';'))
                 assertEquals(path, "nosniff", http.getHeaderField("X-Content-Type-Options"))
@@ -45,10 +46,21 @@ internal fun offlineBrowser() {
                         hash.update(bytes, 0, read)
                         size += read
                     }
-                    assertEquals(path, http.contentLength, size)
-                    hash.digest()
+                    size to hash.digest()
                 }
-                check(digest(assets.open("web/flutter/$file")).contentEquals(digest(http.inputStream))) { path }
+                val (expectedSize, expected) = digest(assets.open("web/flutter/$file"))
+                val body = if (gzip) {
+                    assertEquals("gzip", http.contentEncoding)
+                    assertEquals("Accept-Encoding", http.getHeaderField("Vary"))
+                    check(http.contentLength in 1 until expectedSize)
+                    java.util.zip.GZIPInputStream(http.inputStream)
+                } else {
+                    assertEquals(path, expectedSize, http.contentLength)
+                    http.inputStream
+                }
+                val (size, actual) = digest(body)
+                assertEquals(path, expectedSize, size)
+                check(expected.contentEquals(actual)) { path }
             } finally {
                 http.disconnect()
             }
@@ -62,6 +74,7 @@ internal fun offlineBrowser() {
             val path = if (file == "index.html") "" else file
             checkAsset("/flutter/$path", file, mime)
         }
+        checkAsset("/flutter/main.dart.js", "main.dart.js", "text/javascript", gzip = true)
         for (path in listOf("/", "/index.html", "/vue", "/vue/", "/vue/index.html", "/flutter",
             "/uploadBook", "/uploadBook/", "/uploadBook/index.html")) {
             checkAsset(path, "index.html", "text/html")

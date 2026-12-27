@@ -39,7 +39,7 @@ inline fun <T> suspendContinuation(crossinline block: suspend CoroutineScope.() 
     }
 }
 
-inline fun <T> runScriptWithContext(context: CoroutineContext, block: () -> T): T {
+fun <T> runScriptWithContext(context: CoroutineContext, block: () -> T): T {
     val rhinoContext = RhinoScriptEngine.enterContext()
     val previousCoroutineContext = rhinoContext.coroutineContext
     rhinoContext.coroutineContext = context.minusKey(ContinuationInterceptor)
@@ -51,5 +51,5 @@ inline fun <T> runScriptWithContext(context: CoroutineContext, block: () -> T): 
     }
 }
 
-suspend inline fun <T> runScriptWithContext(block: () -> T): T =
+suspend fun <T> runScriptWithContext(block: () -> T): T =
     runScriptWithContext(coroutineContext, block)

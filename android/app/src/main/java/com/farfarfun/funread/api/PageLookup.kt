@@ -6,8 +6,3 @@ internal fun lookupPagePosition(starts: IntArray, pos: Int, direction: Int, last
     val result = NativeCore.pageLookup(starts, pos, direction, lastEnd)
     return if (result == Int.MIN_VALUE) -1 else result
 }
-
-internal fun aloudSpan(lengths: IntArray, position: Int) =
-    checkNotNull(NativeCore.aloudSpan(lengths, position))
-
-internal fun searchPositions(text: String, query: String, occurrence: Int, layout: IntArray): IntArray? = NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), occurrence, layout)

@@ -182,7 +182,7 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
         return server
             .bridge
             .assets
-            .serve(file, method == Method::HEAD)
+            .serve(file, method == Method::HEAD, request.headers())
             .await;
     }
     let input = match read_input(request, &server.bridge.cache).await {

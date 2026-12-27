@@ -22,7 +22,6 @@ import com.farfarfun.funread.api.readerDirectory
 import com.farfarfun.funread.api.readerSyncMode
 import com.farfarfun.funread.api.reloadReaderDirectory
 import com.farfarfun.funread.api.sameSourceBook
-import com.farfarfun.funread.api.searchPositions
 import com.farfarfun.funread.api.switchSourceTo
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
@@ -318,20 +317,8 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     fun searchResultPositions(
         textChapter: TextChapter,
         searchResult: SearchResult
-    ): Array<Int> {
-        val pages = textChapter.pages
-        val layout = IntArray(pages.sumOf { it.lines.size + 2 })
-        var offset = 0
-        for (page in pages) {
-            layout[offset++] = page.text.length
-            layout[offset++] = page.lines.size
-            for (line in page.lines) {
-                layout[offset++] = line.text.length + if (line.isParagraphEnd) 1 else 0
-            }
-        }
-        return searchPositions(textChapter.getContent(), searchContentQuery,
-            searchResult.resultCountWithinChapter, layout)?.toTypedArray() ?: arrayOf(-1, -1, -1, 0, 0)
-    }
+    ): Array<Int> = textChapter.search(searchContentQuery, searchResult.resultCountWithinChapter)
+        ?.toTypedArray() ?: arrayOf(-1, -1, -1, 0, 0)
 
     /**
      * 翻转删除重复标题

@@ -15,7 +15,7 @@ internal fun speechPlayback(
     val (position, index, offset) = checkNotNull(chapter.speechCursor(page, start, split, last, content.size)) {
         "无法定位朗读段落"
     }
-    val fragments = if (split) chapter.getParagraphs(true) else emptyList()
-    val entries = speechEntries(content) { fragments.getOrNull(it)?.isParagraphEnd == false }
+    val fragments = chapter.pageParagraphs
+    val entries = speechEntries(content) { split && it < fragments.size / 4 && fragments[it * 4 + 3] >= 0 }
     return SpeechPlayback(content, entries, position, index, offset)
 }

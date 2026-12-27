@@ -8,7 +8,7 @@ internal class PageImage(val src: String, val width: Float, val height: Float)
 @Keep
 class TextLine internal constructor(
     private val page: TextPage, private val index: Int, internal val row: Int,
-    internal val firstColumn: Int, private val firstImage: Int
+    private val firstImage: Int
 ) {
     private val data = page.layout
     private val vertical = 3 + 5 * index
