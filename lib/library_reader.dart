@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'chapter_editor.dart';
+import 'library_backup.dart';
 import 'photo.dart';
 import 'reading_pages.dart';
 import 'reading_settings.dart';
@@ -181,7 +184,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _open() async {
+  Future<void> _open({bool resume = false}) async {
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -201,11 +204,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _source = state['source'];
       _chapters = entries.take(state['visible']).toList();
       if (_chapters.isEmpty) throw const FormatException('没有可阅读的章节');
-      final requested = widget.chapter ?? state['index'] as int;
+      final requested = resume ? state['index'] as int : widget.chapter ?? state['index'] as int;
       final index = _chapters.indexWhere((row) => row['index'] == requested);
       if (index < 0) throw const FormatException('章节已变更');
       final same = state['chapter']?['url'] == _chapters[index]['url'];
-      await _load(index, position: widget.position ?? (same ? state['position'] : 0));
+      await _load(index, position: (resume ? null : widget.position) ?? (same ? state['position'] : 0));
     } catch (error) {
       if (mounted && request == _request) {
         setState(() {
@@ -729,6 +732,64 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
   }
 
+  void _paragraph(int direction) {
+    final body = _text!;
+    final current = _display.rendered(_position);
+    final starts = RegExp(r'[^\r\n]+').allMatches(body).where((m) => m[0]!.trim().isNotEmpty).map((m) => m.start);
+    final start = direction > 0
+        ? starts.where((n) => n > current).firstOrNull
+        : starts.where((n) => n <= current).toList().reversed.skip(1).firstOrNull;
+    if (start == null) return;
+    final resume = _speaking;
+    if (resume) _pauseSpeech();
+    setState(() {
+      _position = _display.original(start);
+      _page = _starts.lastIndexWhere((p) => p <= start);
+    });
+    _save();
+    if (resume) _speak();
+  }
+
+  Future<void> _chapterAction(int action) async {
+    if (_auto != null) _automatic();
+    if (_narration != null) setState(_endSpeech);
+    final generation = _request;
+    final row = _chapter;
+    try {
+      if (action == 17) {
+        final previous = await db.chapterEdit(row);
+        final body = previous ?? (_book['origin'] == 'loc_book'
+            ? await db.localChapter(row)
+            : await db.cachedText(row));
+        if (body == null) throw const FormatException('未找到章节正文');
+        if (!mounted || generation != _request) return;
+        final changed = await Navigator.push<bool>(context, MaterialPageRoute(
+          builder: (_) => ChapterEditorPanel(
+            title: row['rawTitle'] ?? row['title'],
+            body: body,
+            offset: _position,
+            edited: previous != null,
+            save: (title, text) => db.editChapter(row, previous, title, text),
+          ),
+        ));
+        if (changed != true) return;
+      } else if (action == 18) {
+        final config = jsonDecode(_book['readConfig'] ?? 'null');
+        final bool enabled = config?['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && widget.url.endsWith('.epub'));
+        await db.bookReplace(_book, !enabled);
+        _message(enabled ? '已关闭本书净化' : '已开启本书净化');
+      } else {
+        await _writes;
+        if (!mounted || generation != _request) return;
+        await syncSavedBook(db, widget.url, opening: false, manual: true);
+        _message('已同步阅读进度');
+      }
+      if (mounted && generation == _request) await _open(resume: true);
+    } catch (error) {
+      _message('$error');
+    }
+  }
+
   void _tap(int action) {
     if (_menu) {
       setState(() => _menu = false);
@@ -762,8 +823,18 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       case 12:
         _chooseEngine();
       case 13:
+        _pauseSpeech();
       case 14:
         _speak();
+      case 15:
+      case 16:
+        _paragraph(action == 15 ? -1 : 1);
+      case 17:
+      case 18:
+      case 20:
+        _chapterAction(action);
+      case 19:
+        _search();
     }
   }
 
@@ -1011,6 +1082,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 onPressed: _pictures,
                                 icon: const Icon(Icons.collections_outlined),
                               ),
+                            PopupMenuButton<int>(
+                              tooltip: '章节操作',
+                              onSelected: _chapterAction,
+                              itemBuilder: (_) => [
+                                for (final action in [17, 18, 20])
+                                  PopupMenuItem(value: action, child: Text(tapLabels[action + 1])),
+                              ],
+                            ),
                             IconButton(tooltip: '点击区域', onPressed: _grid, icon: const Icon(Icons.grid_3x3)),
                             IconButton(tooltip: '阅读设置', onPressed: _settings, icon: const Icon(Icons.tune)),
                             IconButton(

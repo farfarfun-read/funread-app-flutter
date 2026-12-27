@@ -98,11 +98,14 @@ List<Map> progressBooks(List<Map> books, String? url) {
   return selected;
 }
 
-Future<void> syncSavedBook(Library db, String url, {required bool opening}) async {
+Future<void> syncSavedBook(Library db, String url, {required bool opening, bool manual = false}) async {
   final raw = await _storage.read(key: _key);
-  if (raw == null) return;
+  if (raw == null) {
+    if (manual) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
+    return;
+  }
   final account = jsonDecode(raw);
-  if (account is! List || account.length != 4 || account.last != true) return;
+  if (!manual && (account is! List || account.length != 4 || account.last != true)) return;
   final dav = Dav(account[0], account[1], account[2]);
   try {
     await dav.sync(db, (_, _) {}, url: url, downloadOnly: opening).timeout(const Duration(seconds: 6));

@@ -23,6 +23,13 @@ const tapLabels = [
   '点击区域',
   '朗读引擎',
   '朗读',
+  '', // Runtime resume action, never stored.
+  '上一段',
+  '下一段',
+  '编辑正文',
+  '切换净化',
+  '搜索正文',
+  '同步阅读进度',
 ];
 const _papers = [
   {'name': '纸张', 'background': 0xfff4ecd7, 'color': 0xff31291d},
@@ -54,7 +61,7 @@ Map readingSettings(Map data) {
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
     for (final key in ['volume', 'share', 'ttsFollowSys'])
       if (data[key] is bool) key: data[key],
-    if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n <= 13))
+    if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
       'taps': List<int>.from(taps),
     if (styles is List &&
         styles.length <= 16 &&

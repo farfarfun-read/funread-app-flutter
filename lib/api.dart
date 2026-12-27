@@ -51,7 +51,13 @@ Future<List?> renderChapter(String text, int mode, int indent, [String? data]) =
 List<int> defaultTaps([Map preferences = const {}]) => [
   for (final cell in _process<List>(17, '[]'))
     switch (preferences[cell[0]]) {
+      5 => 15,
+      6 => 16,
       7 => 5,
+      8 => 17,
+      9 => 18,
+      11 => 19,
+      12 => 20,
       final int value when value <= 4 || value == 10 || value == 13 => value,
       _ => cell[1],
     },

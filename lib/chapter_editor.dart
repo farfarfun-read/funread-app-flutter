@@ -3,158 +3,150 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'reader_theme.dart';
-
-const _channel = MethodChannel('funread/chapterEditor');
-
 class ChapterEditorPanel extends StatefulWidget {
-  const ChapterEditorPanel({super.key});
+  const ChapterEditorPanel({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.offset,
+    required this.edited,
+    required this.save,
+  });
+
+  final String title, body;
+  final int offset;
+  final bool edited;
+  final Future<void> Function(String title, String? body) save;
 
   @override
   State<ChapterEditorPanel> createState() => _ChapterEditorState();
 }
 
 class _ChapterEditorState extends State<ChapterEditorPanel> {
-  // Outer 4dp plus inner 8dp keeps text inset while the underline spans the field.
-  // RenderEditable reserves the cursor width and a one-pixel gap on the trailing edge.
-  static const _caretMargin = 3.0;
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.body);
   final _scroll = ScrollController();
   final _field = GlobalKey();
-  Map? _config;
-  int _revision = -1;
-  String? _error;
-  bool _menuOpen = false;
+  late String _title = widget.title;
   bool _loading = false;
+  static const _style = TextStyle(fontSize: 18, height: ui.kTextHeightNone, letterSpacing: 0);
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (!mounted) return;
-      if (call.method == 'loading') setState(() => _loading = call.arguments as bool);
-      if (call.method == 'content') _display(call.arguments);
-      if (call.method == 'title') setState(() => _config!['chapterTitle'] = call.arguments);
-      if (call.method == 'dismissPicker' && _menuOpen) Navigator.pop(context);
-    });
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final config = await _channel.invokeMapMethod('config');
-      if (!mounted) return;
-      setState(() {
-        _config = config;
-        _error = null;
-      });
-      final initial = await _channel.invokeMapMethod('ready');
-      if (mounted && initial != null) {
-        if (_revision < 0) setState(() => _loading = initial['loading'] == true);
-        _display(initial);
-      }
-    } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? error.code);
-    }
-  }
-
-  void _display(Map value) {
-    final revision = value['revision'] as int;
-    final text = value['text'] as String?;
-    if (text == null || revision <= _revision) return;
-    setState(() {
-      _revision = revision;
-      _controller.text = text;
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || revision != _revision) return;
-      final offset = (value['offset'] as int).clamp(0, text.length);
-      if (offset == 0) {
-        _scroll.jumpTo(0);
-        return;
-      }
+      if (!mounted || !_scroll.hasClients) return;
       final field = _field.currentContext!;
       final painter = TextPainter(
-        text: TextSpan(text: text, style: _style),
+        text: TextSpan(text: widget.body, style: _style),
         textDirection: Directionality.of(field),
         textScaler: MediaQuery.textScalerOf(field),
       )..layout(maxWidth: field.size!.width - 16);
+      final offset = widget.offset.clamp(0, widget.body.length);
       final top = painter.getOffsetForCaret(TextPosition(offset: offset), Rect.zero).dy;
       painter.dispose();
       _scroll.jumpTo(top.clamp(0.0, _scroll.position.maxScrollExtent));
     });
   }
 
-  TextStyle get _style => TextStyle(
-    // The original EditText lets CJK and emoji fallback fonts extend individual lines.
-    fontSize: 18, height: ui.kTextHeightNone, letterSpacing: 0, color: Color(_config!['text']),
-  );
-
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _menu(bool open) {
-    _menuOpen = open;
-    _channel.invokeMethod<void>(open ? 'openMenu' : 'closeMenu');
+  Future<void> _rename() async {
+    var name = _title;
+    final title = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('编辑章节标题'),
+        content: TextFormField(initialValue: name, autofocus: true, onChanged: (value) => name = value),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, name.trim()), child: const Text('确定')),
+        ],
+      ),
+    );
+    if (mounted && title != null && title.isNotEmpty) setState(() => _title = title);
   }
 
-  Widget _toolbar(Map config) {
-    final labels = config['labels'] as Map;
-    final background = Color(config['primary']);
-    final dark = readerBrightness(background) == Brightness.dark;
-    return Material(color: background, child: SizedBox(height: kToolbarHeight,
-      child: IconTheme(data: IconThemeData(color: dark ? Colors.white70 : Colors.black54), child: Row(children: [
-        Expanded(child: InkWell(onTap: () => _channel.invokeMethod<void>('title'),
-          child: Container(alignment: AlignmentDirectional.centerStart,
-            padding: const EdgeInsetsDirectional.only(start: 16, top: 2),
-            child: Text(config['chapterTitle'], overflow: TextOverflow.ellipsis, maxLines: 1,
-              style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 20,
-                fontWeight: FontWeight.w500, letterSpacing: 0))))),
-        IconButton(tooltip: labels['save'], onPressed: () => _channel.invokeMethod<void>('save'),
-          icon: ImageIcon(MemoryImage(config['saveIcon']))),
-        SizedBox(width: 40, child: PopupMenuButton<String>(
-          padding: const EdgeInsetsDirectional.only(end: 4),
-          tooltip: labels['more'], onOpened: () => _menu(true), onCanceled: () => _menu(false),
-          onSelected: (action) {
-            _menu(false);
-            _channel.invokeMethod<void>(action);
-          },
-          itemBuilder: (_) => [for (final key in ['reset', 'copy'])
-            PopupMenuItem(value: key, child: Text(labels[key]))],
-        )),
-      ]))));
+  Future<void> _save({bool reset = false}) async {
+    if (_loading) return;
+    if (reset) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          content: const Text('删除本章正文修改并恢复原文？'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('恢复')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    setState(() => _loading = true);
+    try {
+      await widget.save(reset ? widget.title : _title, reset ? null : _controller.text);
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_error != null) return Material(child: TextButton(onPressed: _load, child: Text(_error!)));
-    final config = _config;
-    if (config == null) return const SizedBox.shrink();
-    return ReaderTheme(config: config, child: Material(
-      color: Color(config['background']),
-      child: Stack(fit: StackFit.expand, children: [
-        AbsorbPointer(absorbing: _loading, child: Column(children: [
-          _toolbar(config),
-          if (_revision >= 0) Expanded(child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 9), child: TextField(
-              key: _field, controller: _controller, scrollController: _scroll,
-              readOnly: _loading, minLines: null, maxLines: null, expands: true, keyboardType: TextInputType.multiline,
-              style: _style, strutStyle: StrutStyle.disabled, cursorColor: Color(config['accent']),
-              decoration: InputDecoration(isCollapsed: true,
-                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(
-                  color: Color(config['text']).withAlpha(128))),
-                contentPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8 - _caretMargin, 3)),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_loading,
+    child: Scaffold(
+      appBar: AppBar(
+        title: InkWell(onTap: _loading ? null : _rename, child: Text(_title)),
+        actions: [
+          IconButton(tooltip: '保存', onPressed: _loading ? null : () => _save(), icon: const Icon(Icons.save)),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            enabled: !_loading,
+            onSelected: (key) async {
+              if (key == 'reset') {
+                await _save(reset: true);
+              } else {
+                await Clipboard.setData(ClipboardData(text: '$_title\n${_controller.text}'));
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'reset', enabled: widget.edited, child: const Text('重置')),
+              const PopupMenuItem(value: 'copy', child: Text('复制全文')),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 16, 4, 9),
+            child: TextField(
+              key: _field,
+              controller: _controller,
+              scrollController: _scroll,
+              readOnly: _loading,
+              minLines: null,
+              maxLines: null,
+              expands: true,
+              keyboardType: TextInputType.multiline,
+              style: _style,
+              strutStyle: StrutStyle.disabled,
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                contentPadding: EdgeInsetsDirectional.fromSTEB(8, 0, 5, 3),
+              ),
               textAlignVertical: TextAlignVertical.top,
-              onChanged: (text) => _channel.invokeMethod<void>('edit', {'revision': _revision, 'text': text}),
-          ))),
-        ])),
-        if (_loading) Center(child: CircularProgressIndicator(color: Color(config['accent']))),
-      ]),
-    ));
-  }
+            ),
+          ),
+          if (_loading) const Center(child: CircularProgressIndicator()),
+        ]),
+      ),
+    ),
+  );
 }

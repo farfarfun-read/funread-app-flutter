@@ -43,6 +43,9 @@ void main() {
     expect(readingSettings({'taps': List.filled(9, -1), 'lines': 200, 'seconds': 0, 'font': 4, 'vertical': 36}), {
       'vertical': 36,
     });
+    final actions = defaultTaps({'clickActionTopLeft': 8, 'clickActionTopRight': 12});
+    expect(tapAction(1, 1, 100, 100, actions, false), 17);
+    expect(tapAction(99, 1, 100, 100, actions, false), 20);
     expect(tapAction(50, 50, 100, 100, defaultTaps(), false), 0);
     expect(tapAction(99, 50, 100, 100, defaultTaps(), false), 1);
   });
@@ -149,6 +152,16 @@ void main() {
     expect(await db.filtered(book, ['雪']), ['雪！']);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
+    await db.bookReplace(book, false);
+    expect(await db.filtered(book, ['雪']), ['雪']);
+    await db.bookReplace((await db.book(book['bookUrl']))!, true);
+    final chapter = chapters.last;
+    await db.editChapter(chapter, null, '新标题', '新内容\n雪');
+    expect(await db.localChapter(chapter), '新内容\n雪');
+    expect((await db.directory(book['bookUrl'])).last['title'], '新标题');
+    await expectLater(db.editChapter(chapter, null, '过期', '旧文'), throwsFormatException);
+    await db.editChapter(chapter, '新内容\n雪', chapter['title'], null);
+    expect(await db.localChapter(chapter), '【2】雨\n雪');
     final rule = (await db.replacements()).single;
     await db.changeReplacements([rule], false);
     expect(await db.filtered(book, ['雪']), ['雪']);
@@ -297,7 +310,7 @@ void main() {
 
   test('numeric document URIs distinguish EPUB and archive headers from plain text', () {
     expect(sharedExtension('PK\x03\x04'.codeUnits), 'zip');
-    expect(sharedExtension(('PK\x03\x04'.padRight(30, '\x00') + 'mimetypeapplication/epub+zip').codeUnits), 'epub');
+    expect(sharedExtension('${'PK\x03\x04'.padRight(30, '\x00')}mimetypeapplication/epub+zip'.codeUnits), 'epub');
     expect(sharedExtension('7z\xbc\xaf\x27\x1c'.codeUnits), '7z');
     expect(sharedExtension('Rar!\x1a\x07'.codeUnits), 'rar');
     expect(sharedExtension('%PDF-1.7'.codeUnits), 'pdf');

@@ -90,20 +90,17 @@ def launch():
     result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                  "-c", "android.intent.category.LAUNCHER", "-n", f"{APP}/{alias}", timeout=60)
     print(result.decode(), flush=True)
-    if b"Status: timeout" in result:
-        # Android can stop waiting before the translated ARM64 engine has drawn its first frame.
-        deadline = time.monotonic() + 45
-        while time.monotonic() < deadline:
-            focus = shell("dumpsys", "window", "displays")
-            if any("mCurrentFocus=" in line and f"{APP}/" in line and
-                   ("AudioServiceActivity" in line or alias in line) for line in focus.splitlines()):
-                print("Launcher gained focus after am start timed out", flush=True)
-                break
-            time.sleep(1)
-        else:
-            raise AssertionError(f"Launcher never gained focus for {APP}")
+    assert b"Status: ok" in result or b"Status: timeout" in result, result
+    # am start can return while the emulator is still drawing the system launcher.
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        focus = shell("dumpsys", "window", "displays")
+        if any("mCurrentFocus=" in line and f"{APP}/" in line and
+               ("AudioServiceActivity" in line or alias in line) for line in focus.splitlines()):
+            break
+        time.sleep(1)
     else:
-        assert b"Status: ok" in result, result
+        raise AssertionError(f"Launcher never gained focus for {APP}")
     activity = shell("dumpsys", "activity", "activities")
     assert any(APP in line and ("AudioServiceActivity" in line or alias in line)
                for line in activity.splitlines()), activity[:1800]

@@ -20,7 +20,7 @@ class _TapGridScreenState extends State<TapGridScreen> {
         title: const Text('选择动作'),
         children: [
           for (final (i, item) in _actions.indexed)
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, i - 1), child: Text(item)),
+            if (item.isNotEmpty) SimpleDialogOption(onPressed: () => Navigator.pop(dialog, i - 1), child: Text(item)),
         ],
       ),
     );

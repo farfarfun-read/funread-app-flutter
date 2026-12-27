@@ -225,12 +225,13 @@ class Library {
   Future<List<Map>> servers() => _read('servers');
   Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
   Future<List<String>> filtered(Map book, List<String> text, {bool title = false}) async =>
-      List<String>.from(await _call('filteredText', [book['name'], book['origin'], title, text]));
+      List<String>.from(await _call('filteredText', [book['bookUrl'] ?? '', book['name'], book['origin'], title, text]));
 
   Future<List<Map>> readingDirectory(Map book) async {
     final entries = await directory(book['bookUrl']);
     final titles = await filtered(book, [for (final entry in entries) entry['title']], title: true);
     for (final (index, entry) in entries.indexed) {
+      entry['rawTitle'] = entry['title'];
       entry['title'] = titles[index];
     }
     return entries;
@@ -291,6 +292,20 @@ class Library {
   Future<String> importLocal(String url, String filename, {int? pages}) async =>
       await _call('importLocal', [url, filename, DateTime.now().millisecondsSinceEpoch, pages]);
   Future<Set<int>> cachedPages(String url) async => Set<int>.from(await _call('cachedPages', [url]));
+  Future<String?> chapterEdit(Map row) async =>
+      await _call('chapterEdit', [row['bookUrl'], row['index'], row['url']]);
+
+  Future<void> editChapter(Map row, String? previous, String title, String? body) {
+    final original = row['rawTitle'] ?? row['title'];
+    return _call('editChapter', [
+      row['bookUrl'], row['index'], row['url'], previous, body,
+      title == original ? null : [original, title],
+    ]);
+  }
+
+  Future<void> bookReplace(Map book, bool enabled) =>
+      _call('bookReplace', [book['bookUrl'], book['origin'], book['readConfig'], enabled]);
+
   Future<String?> cachedText(Map chapter) async =>
       await _call('cachedText', [chapter['bookUrl'], chapter['index'], chapter['url']]);
   Future<List> mediaList(String url) async => await _call('cachedMedia', [url]);
