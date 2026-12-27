@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -66,8 +67,9 @@ Future<String> _chapterSource(
   Map? source,
   List<Map> chapters,
   int index,
-  bool refresh,
-) async {
+  bool refresh, {
+  bool Function()? live,
+}) async {
   final row = chapters[index];
   if (book['origin'] == 'loc_book') return db.localChapter(row);
   if (row['isVolume'] == 1) return '';
@@ -77,7 +79,9 @@ Future<String> _chapterSource(
   }
   if (source == null) throw const FormatException('未找到当前书源');
   final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
+  if (live != null && !live()) return '';
   final body = await onlineChapter(source, row, next);
+  if (live != null && !live()) return '';
   await db.cacheText(source, row, body);
   return body;
 }
@@ -95,6 +99,78 @@ String _uuid() {
 
 typedef BookMatches = ({String query, List<(int, int)> hits, int selected});
 
+class _Download extends ChangeNotifier {
+  _Download(this.db, this.book, this.chapters, this.cached, this.first, this.last) : at = first;
+
+  static final active = <(Library, String), _Download>{};
+  final Library db;
+  final Map book;
+  final List<Map> chapters;
+  final Set<int> cached;
+  final int first, last;
+  final failed = <int, String>{};
+  int at;
+  void Function()? abort;
+  (Library, String) get key => (db, book['bookUrl'] as String);
+  bool get live => active[key] == this;
+
+  void stop() {
+    if (!live) return;
+    active.remove(key);
+    abort?.call();
+    notifyListeners();
+  }
+
+  Future<void> run(bool refresh) async {
+    active[key] = this;
+    final media = (book['type'] as int) & 96 != 0;
+    Map? source;
+    try {
+      for (var i = first; live && i <= last; i++) {
+        final row = chapters[i];
+        if (row['isVolume'] == 1 || (!refresh && cached.contains(row['index']))) continue;
+        try {
+          source ??= await db.runtimeSource(await db.source(false, book['origin']));
+          if (!live) return;
+          if (media) {
+            await cacheMediaChapter(
+              db,
+              source,
+              row,
+              nextChapter: i + 1 < chapters.length ? chapters[i + 1]['url'] : null,
+              audio: (book['type'] as int) & 32 != 0,
+              live: () => live,
+              cancel: (f) => abort = f,
+            );
+          } else {
+            await _chapterSource(db, book, source, chapters, i, refresh, live: () => live);
+          }
+          if (!live) return;
+          cached.add(row['index']);
+        } catch (error) {
+          if (!live) return;
+          failed[i] = '$error';
+        } finally {
+          abort = null;
+        }
+        at = i + 1;
+        notifyListeners();
+      }
+      if (media && live) await cleanMedia(db);
+    } catch (error) {
+      if (live) failed[last] = '$error';
+    } finally {
+      stop();
+    }
+  }
+}
+
+void stopDownloads(Library db) {
+  for (final task in _Download.active.values.where((task) => task.db == db).toList()) {
+    task.stop();
+  }
+}
+
 class OfflineBook extends StatefulWidget {
   const OfflineBook({super.key, required this.library, required this.book, this.onMatches});
   final ValueChanged<BookMatches>? onMatches;
@@ -108,7 +184,7 @@ class _OfflineBookState extends State<OfflineBook> {
   Library get db => widget.library;
   String get url => widget.book['bookUrl'];
   bool get media => (widget.book['type'] as int) & 96 != 0;
-  void Function()? _cancelDownload;
+  _Download? _task;
   bool get local => widget.book['origin'] == 'loc_book';
   List<Map> _chapters = [];
   Set<int> _cached = {};
@@ -118,7 +194,7 @@ class _OfflineBookState extends State<OfflineBook> {
   final _matches = <(int, int, String, String)>[];
   final _scroll = ScrollController();
   String _query = '';
-  final _failed = <int, String>{};
+  Map<int, String> _failed = {};
   final _search = TextEditingController();
 
   @override
@@ -130,13 +206,42 @@ class _OfflineBookState extends State<OfflineBook> {
   @override
   void dispose() {
     _request++;
-    _cancelDownload?.call();
+    _task?.removeListener(_changed);
     _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
 
+  void _attach(_Download task) {
+    _task = task;
+    _chapters = task.chapters;
+    _cached = task.cached;
+    _failed = task.failed;
+    _first = task.first;
+    _last = task.last;
+    _at = task.at;
+    _busy = true;
+    task.addListener(_changed);
+  }
+
+  void _changed() {
+    final task = _task!;
+    setState(() {
+      _at = task.at;
+      if (!task.live) {
+        task.removeListener(_changed);
+        _task = null;
+        _busy = false;
+      }
+    });
+  }
+
   Future<void> _load() async {
+    final task = _Download.active[(db, url)];
+    if (task != null) {
+      _attach(task);
+      return;
+    }
     try {
       final entries = await db.directory(url);
       final cached = local
@@ -160,7 +265,7 @@ class _OfflineBookState extends State<OfflineBook> {
 
   void _cancel() {
     _request++;
-    _cancelDownload?.call();
+    _task?.stop();
     setState(() => _busy = false);
   }
 
@@ -190,6 +295,12 @@ class _OfflineBookState extends State<OfflineBook> {
       _at = _first;
     });
     try {
+      if (action == '下载缺失' || action == '重新下载') {
+        final task = _Download(db, widget.book, _chapters, _cached, _first, _last);
+        _attach(task);
+        unawaited(task.run(action == '重新下载'));
+        return;
+      }
       if (action == '清空缓存') {
         final yes = await showDialog<bool>(
           context: context,
@@ -211,30 +322,12 @@ class _OfflineBookState extends State<OfflineBook> {
       Map? source;
       for (var i = _first; i <= _last; i++) {
         if (!mounted || generation != _request) return;
-        if (_available(i) && action != '搜索' && action != '重新下载') continue;
-        if (!_available(i) && action == '搜索') continue;
+        if (_available(i) != (action == '搜索')) continue;
         try {
-          if (!local && (!_available(i) || action == '重新下载')) {
+          if (!local && !_available(i)) {
             source ??= await db.runtimeSource(await db.source(false, widget.book['origin']));
           }
-          if (media) {
-            if (_chapters[i]['isVolume'] == 1) continue;
-            if (!mounted || generation != _request) return;
-            await cacheMediaChapter(
-              db,
-              source!,
-              _chapters[i],
-              nextChapter: i + 1 < _chapters.length ? _chapters[i + 1]['url'] : null,
-              audio: (widget.book['type'] as int) & 32 != 0,
-              live: () => mounted && generation == _request,
-              cancel: (f) => _cancelDownload = f,
-            );
-            if (!mounted || generation != _request) return;
-            _cached.add(_chapters[i]['index']);
-            setState(() => _at = i + 1);
-            continue;
-          }
-          final text = await chapterText(db, widget.book, source, _chapters, i, refresh: action == '重新下载');
+          final text = await chapterText(db, widget.book, source, _chapters, i);
           if (!mounted || generation != _request) return;
           if (!local) _cached.add(_chapters[i]['index']);
           if (action == '搜索') {
@@ -256,8 +349,6 @@ class _OfflineBookState extends State<OfflineBook> {
         setState(() => _at = i + 1);
       }
       if (!mounted || generation != _request || _failed.isNotEmpty) return;
-      if (media) await cleanMedia(db);
-      if (!mounted || generation != _request) return;
       if (action == 'TXT' || action == 'EPUB') {
         final path = await db.exportText(
           widget.book,
@@ -273,7 +364,7 @@ class _OfflineBookState extends State<OfflineBook> {
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
-      if (mounted && generation == _request) setState(() => _busy = false);
+      if (mounted && generation == _request && _task == null) setState(() => _busy = false);
     }
   }
 
@@ -323,6 +414,7 @@ class _OfflineBookState extends State<OfflineBook> {
               suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () => _run('搜索')),
             ),
           ),
+        if (_task != null) const Text('返回后继续下载，可重新打开本页停止'),
         if (_busy)
           Row(
             children: [

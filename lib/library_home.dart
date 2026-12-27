@@ -119,6 +119,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     _request++;
     _intents?.cancel();
     _changes?.cancel();
+    if (_library != null) stopDownloads(db);
     _web?.stop();
     _library?.close();
     _scroll.dispose();

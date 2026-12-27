@@ -80,6 +80,23 @@ class _Books extends Fake implements Library {
   }
 }
 
+class _OnlineBooks extends _Books {
+  final reads = <int>[];
+
+  @override
+  Future<Set<int>> cachedPages(String url) async => {0};
+  @override
+  Future<Map> source(bool rss, String key) async => {};
+  @override
+  Future<Map> runtimeSource(Map row, {bool session = true}) async => row;
+  @override
+  Future<String?> cachedText(Map chapter) async {
+    reads.add(chapter['index']);
+    await pending!.future;
+    return '正文';
+  }
+}
+
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false}) => MaterialApp(
   home: LibraryReader(
     library: db,
@@ -217,6 +234,28 @@ void main() {
     expect(_pages(tester).text, db.bodies[1]);
     expect(db.saved.last, (1, 3));
   });
+
+  for (final cancel in [false, true]) {
+    testWidgets('offline download survives navigation and reattaches, cancel=$cancel', (tester) async {
+      final db = _OnlineBooks()..pending = Completer<void>();
+      db.bookInfo['origin'] = 'remote';
+      Widget screen() => MaterialApp(home: OfflineBook(library: db, book: db.bookInfo));
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('下载缺失'));
+      expect(db.reads, [1]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      expect(find.text('停止'), findsOneWidget);
+      if (cancel) await _tap(tester, find.text('停止'));
+      db.pending!.complete();
+      await tester.pumpAndSettle();
+      expect(db.reads, cancel ? [1] : [1, 2]);
+      expect(find.text('停止'), findsNothing);
+      expect(find.textContaining(cancel ? '已离线 1/3' : '已离线 3/3'), findsOneWidget);
+    });
+  }
 
   testWidgets('cancelled search ignores late data and changing the range discards stale hits', (tester) async {
     final pending = Completer<void>();

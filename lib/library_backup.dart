@@ -497,6 +497,7 @@ class _BackupScreenState extends State<BackupScreen> {
         await dav.download(remote!, file);
       }
       if (!mounted) return '';
+      stopDownloads(widget.library);
       final result = await widget.library.restore(
         file.path,
         exclude: [for (final index in _ignored) ..._groups.values.elementAt(index)],
