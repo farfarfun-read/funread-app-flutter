@@ -365,6 +365,22 @@ void main() {
     expect(config['bgStr'], '#ff123456');
   });
 
+  test('Android language and display modes round trip and only bundled locales are selectable', () {
+    for (final locale in appLanguages.values) {
+      expect(File('assets/strings/$locale.json').existsSync(), isTrue);
+    }
+    for (final mode in ['0', '1', '2', '3']) {
+      for (final language in ['auto', 'zh', 'tw', 'en']) {
+        final settings = androidPreferences(androidConfig({'language': language, 'themeMode': mode}));
+        expect(settings['language'], language);
+        expect(displayMode(settings), mode);
+      }
+    }
+    expect(portableSettings({'language': '../private', 'themeMode': '99'}), isEmpty);
+    expect(displayMode({'night': true}), '2');
+    expect(displayMode({'night': false}), '1');
+  });
+
   test('only packaged reading backgrounds can be restored from Android styles', () {
     for (final name in paperImages) {
       expect(File('assets/bg/$name').existsSync(), isTrue);

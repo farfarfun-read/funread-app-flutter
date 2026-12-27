@@ -255,6 +255,7 @@ extension _Incoming on _LibraryHomeState {
         for (final key in ['primary', 'accent', 'background'])
           if (themeColor(selected['${key}Color']) case final int value) key: value,
       };
+      _options['themeMode'] = dark ? '2' : '1';
       await _save('night', dark);
     } catch (error) {
       _report(error);

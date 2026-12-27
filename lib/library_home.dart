@@ -63,13 +63,14 @@ int releaseApk(List assets, Abi platform) {
 }
 
 class LibraryHome extends StatefulWidget {
-  const LibraryHome({super.key});
+  const LibraryHome({super.key, required this.onLanguage});
+  final ValueChanged<Locale?> onLanguage;
 
   @override
   State<LibraryHome> createState() => _LibraryHomeState();
 }
 
-class _LibraryHomeState extends State<LibraryHome> {
+class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   StreamSubscription<Intent?>? _intents;
   final _refreshing = <String>{};
   final _covers = <(String, String), Future<Uint8List>>{};
@@ -93,7 +94,11 @@ class _LibraryHomeState extends State<LibraryHome> {
   Future<void> _saving = Future.value();
   bool _welcoming = true;
   File? _background;
-  String get _period => _options['night'] == true ? 'night' : 'day';
+  String get _period => switch (displayMode(_options)) {
+    '2' => 'night',
+    '0' when WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark => 'night',
+    _ => 'day',
+  };
   Map<String, dynamic> _labels = {};
   String _label(String key, String fallback) => _labels[key] ?? fallback;
   bool get _folders => _options['folders'] == true;
@@ -112,11 +117,18 @@ class _LibraryHomeState extends State<LibraryHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _open();
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (appLanguages[_options['language']] == null) unawaited(_language());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _request++;
     _intents?.cancel();
     _changes?.cancel();
@@ -143,15 +155,21 @@ class _LibraryHomeState extends State<LibraryHome> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
   }
 
+  Future<void> _language() async {
+    final selected = appLanguages[_options['language']];
+    final locale = selected ?? basicLocaleListResolution(
+      WidgetsBinding.instance.platformDispatcher.locales, appLanguages.values,
+    );
+    final labels = jsonDecode(await rootBundle.loadString('assets/strings/$locale.json'));
+    if (!mounted || selected != appLanguages[_options['language']]) return;
+    _labels = labels;
+    widget.onLanguage(selected);
+  }
+
   Future<void> _open() async {
     try {
       final support = await getApplicationSupportDirectory();
       if (!mounted) return;
-      final locale = Localizations.localeOf(context);
-      final language = locale.languageCode == 'zh' && ['TW', 'HK'].contains(locale.countryCode)
-          ? 'zh_${locale.countryCode}'
-          : locale.languageCode;
-      _labels = jsonDecode(await rootBundle.loadString('assets/strings/$language.json'));
       _settings = File('${support.path}/preferences.json');
       if (await _settings.exists()) {
         _options = jsonDecode(await _settings.readAsString());
@@ -175,6 +193,8 @@ class _LibraryHomeState extends State<LibraryHome> {
           _report('无法导入旧版偏好，已保留原文件  $error');
         }
       }
+      if (!mounted) return;
+      await _language();
       if (!mounted) return;
       final image = File('${support.path}/welcome-$_period');
       final custom = await image.exists();
@@ -213,7 +233,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         await _save('privacy', true);
       }
       _directory = Directory('${Platform.isAndroid ? support.parent.path : support.path}/databases');
-      final store = await Library.open(_directory.path, Platform.localeName);
+      final store = await Library.open(_directory.path, appLanguages[_options['language']]?.toString() ?? Platform.localeName);
       if (!mounted) {
         await store.close();
         return;
@@ -913,7 +933,10 @@ class _LibraryHomeState extends State<LibraryHome> {
             settings: _options,
             onSettings: (values) async {
               if (!mounted || values.isEmpty) return;
+              if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
               _options.addAll(values);
+              if (values.containsKey('language')) await _language();
+              if (!mounted) return;
               await _save(values.keys.first, values.values.first);
               if (mounted) await _reload();
             },
@@ -977,7 +1000,7 @@ class _LibraryHomeState extends State<LibraryHome> {
           title: Text(_label('camera_scan', '扫一扫')),
           onTap: _scan,
         ),
-        ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('应用主题'), onTap: () => _theme()),
+        ListTile(leading: const Icon(Icons.palette_outlined), title: Text(_label('theme_setting', '应用主题')), onTap: () => _theme()),
         ListTile(
           leading: const Icon(Icons.file_open_outlined),
           title: const Text('导入规则、来源或主题'),
@@ -998,12 +1021,12 @@ class _LibraryHomeState extends State<LibraryHome> {
         ),
         ListTile(
           leading: const Icon(Icons.bookmarks_outlined),
-          title: const Text('全部书签'),
+          title: Text(_label('all_bookmark', '全部书签')),
           onTap: () => _records(bookmarks: true),
         ),
         ListTile(
           leading: const Icon(Icons.subscriptions_outlined),
-          title: const Text('规则订阅'),
+          title: Text(_label('rule_subscription', '规则订阅')),
           onTap: () => Navigator.push<void>(
             context,
             MaterialPageRoute(
@@ -1071,14 +1094,43 @@ class _LibraryHomeState extends State<LibraryHome> {
           onTap: () => _records(),
         ),
         SwitchListTile(
-          title: const Text('记录阅读时长'),
+          title: Text(_label('enable_record', '记录阅读时长')),
           value: _options['record'] != false,
           onChanged: (v) => _save('record', v),
         ),
-        SwitchListTile(
-          title: const Text('夜间模式'),
-          value: _options['night'] == true,
-          onChanged: (v) => _save('night', v),
+        ListTile(
+          title: Text(_label('theme_mode', '主题模式')),
+          trailing: DropdownButton<String>(
+            value: displayMode(_options),
+            items: [
+              for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
+                DropdownMenuItem(value: '$i', child: Text(_label(key, ['跟随系统', '日间', '夜间', '电子墨水屏'][i]))),
+            ],
+            onChanged: (mode) {
+              if (mode == null) return;
+              _options['night'] = mode == '2';
+              _save('themeMode', mode);
+            },
+          ),
+        ),
+        ListTile(
+          title: Text(_label('language', '语言')),
+          trailing: DropdownButton<String>(
+            value: _options['language'] ?? 'auto',
+            items: [
+              DropdownMenuItem(value: 'auto', child: Text(_label('flow_sys', '跟随系统'))),
+              for (final entry in const {
+                'zh': '简体中文', 'tw': '繁體中文（台灣）', 'hk': '繁體中文（香港）', 'en': 'English',
+                'ja': '日本語', 'vi': 'Tiếng Việt', 'pt': 'Português', 'es': 'Español',
+              }.entries)
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+            onChanged: (value) async {
+              if (value == null) return;
+              await _save('language', value);
+              if (mounted) await _language();
+            },
+          ),
         ),
         SwitchListTile(
           title: const Text('启动时继续上次阅读'),
@@ -1144,10 +1196,10 @@ class _LibraryHomeState extends State<LibraryHome> {
               if (mounted) await _reload();
             },
           ),
-        ListTile(leading: const Icon(Icons.info_outline), title: const Text('关于 FunRead'), onTap: _about),
+        ListTile(leading: const Icon(Icons.info_outline), title: Text("${_label('about', '关于')} FunRead"), onTap: _about),
         ListTile(
           leading: const Icon(Icons.privacy_tip_outlined),
-          title: const Text('隐私政策'),
+          title: Text(_label('privacy_policy', '隐私政策')),
           onTap: () => _showText('隐私政策', 'privacyPolicy.md'),
         ),
       ],
@@ -1155,7 +1207,13 @@ class _LibraryHomeState extends State<LibraryHome> {
   );
 
   Map<String, int> get _colors {
-    final dark = _options['night'] == true;
+    if (displayMode(_options) == '3') {
+      return const {
+        'primary': 0xffffffff, 'background': 0xffffffff, 'text': 0xff000000,
+        'accent': 0xff000000, 'divider': 0xff000000, 'secondary': 0xff333333,
+      };
+    }
+    final dark = _period == 'night';
     return {
       'primary': dark ? 0xff1e2640 : 0xff2435c8,
       'accent': dark ? 0xff5e8bff : 0xff105ffa,
@@ -1169,6 +1227,7 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   @override
   Widget build(BuildContext context) {
+    MediaQuery.platformBrightnessOf(context);
     if (_error != null) {
       return Scaffold(
         body: Center(

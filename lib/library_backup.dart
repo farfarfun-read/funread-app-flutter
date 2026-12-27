@@ -17,6 +17,14 @@ import 'restore_ignore.dart';
 import 'reading_settings.dart';
 import 'api.dart';
 
+const appLanguages = {
+  'en': Locale('en'), 'zh': Locale('zh'), 'tw': Locale('zh', 'TW'), 'hk': Locale('zh', 'HK'),
+  'ja': Locale('ja'), 'vi': Locale('vi'), 'pt': Locale('pt'), 'es': Locale('es'),
+};
+
+String displayMode(Map settings) => settings['themeMode'] ??
+    (settings['night'] == true ? '2' : settings['night'] == false ? '1' : '0');
+
 const homePages = ['bookshelf', 'explore', 'rss', 'my'];
 
 Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
@@ -32,7 +40,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['doubleHorizontalPage', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
+      case 'string' when const ['doubleHorizontalPage', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -173,6 +181,8 @@ Map<String, dynamic> androidSettings(Map values) {
   final layout = _androidLayout(values);
   return portableSettings({
     'fontSize': layout['size'],
+    'language': values['language'],
+    'themeMode': values['themeMode'],
     if (values['themeMode'] == '2' || values['themeMode'] == '1') 'night': values['themeMode'] == '2',
     'themeConfig': values['themeConfig'],
     for (final night in [false, true])
@@ -201,7 +211,9 @@ String androidConfig(Map settings, {bool layout = false}) {
   final Map style = values['readingStyle'] ?? const {};
   final fields = <String, dynamic>{
     if (layout) ...{'readStyleSelect': 0, 'shareLayout': false},
-    if (values.containsKey('night')) 'themeMode': values['night'] ? '2' : '1',
+    if (values.containsKey('night') || values.containsKey('themeMode')) 'themeMode': displayMode(values),
+    if (values.containsKey('language'))
+      'language': const ['zh', 'en', 'tw'].contains(values['language']) ? values['language'] : 'auto',
     for (final night in [false, true])
       if (values[night ? 'nightPalette' : 'dayPalette'] case final Map palette)
         for (final entry in _palette.entries)
@@ -228,6 +240,8 @@ String androidConfig(Map settings, {bool layout = false}) {
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
+  if (values['language'] == 'auto' || appLanguages.containsKey(values['language'])) 'language': values['language'],
+  if (const ['0', '1', '2', '3'].contains(values['themeMode'])) 'themeMode': values['themeMode'],
   if (values['themeConfig'] case final List themes) 'themeConfig': _themes(themes),
   for (final period in ['dayPalette', 'nightPalette'])
     if (values[period] case final Map palette)
