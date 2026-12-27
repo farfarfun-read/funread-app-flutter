@@ -8,8 +8,6 @@ interface SearchBookDao {
 
     fun getSearchBook(bookUrl: String): SearchBook? = database.first("SearchBook.getSearchBook", bookUrl, read = Row::readSearchBook)
 
-    fun getFirstByNameAuthor(name: String, author: String): SearchBook? = database.first("SearchBook.getFirstByNameAuthor", name, author, read = Row::readSearchBook)
-
     fun changeSourceByGroup(name: String, author: String, sourceGroup: String): List<SearchBook> = database.rows("SearchBook.changeSourceByGroup", name, author, sourceGroup, read = Row::readSearchBook)
 
     fun changeSourceSearch(

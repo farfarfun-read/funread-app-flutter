@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'confirmation.dart';
 import 'reader_theme.dart';
 
 class ReaderMenuOverlay extends StatelessWidget {
@@ -120,7 +121,10 @@ class ReaderMenuOverlay extends StatelessWidget {
               if ((data[key] as String).isNotEmpty)
                 InkWell(
                   onTap: () => channel.invokeMethod<void>('chapter'),
-                  onLongPress: () => channel.invokeMethod<void>('browser'),
+                  onLongPress: manga || data['source'] == '' ? null : () async {
+                    final useBrowser = await showReaderPrompt(context, channel, data, 'browserPrompt');
+                    if (context.mounted && useBrowser != null) channel.invokeMethod<void>('browser', useBrowser);
+                  },
                   child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(data[key], maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: text, fontSize: 14, height: 19 / 14))),

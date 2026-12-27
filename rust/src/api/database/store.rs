@@ -198,6 +198,14 @@ impl Store {
         Ok(out)
     }
 
+    fn append_record(out: &mut Vec<u8>, row: &rusqlite::Row<'_>) -> Result<()> {
+        out.push(b'[');
+        serde_json::to_writer(&mut *out, &row.as_ref().column_names().collect::<Vec<_>>())?;
+        Self::append_row(out, row)?;
+        out.push(b']');
+        Ok(())
+    }
+
     fn append_row(out: &mut Vec<u8>, row: &rusqlite::Row<'_>) -> Result<()> {
         out.extend_from_slice(b",[");
         for index in 0..row.as_ref().column_count() {
@@ -346,6 +354,8 @@ impl Store {
                 }
             }
             "pendingProgress" => return self.pending_progress(args),
+            "details" => return self.find_details(args),
+            "directory" => return self.directory(key, args),
             "reader" => return self.reader(key, args),
             "sources" => return self.filtered_sources(key, args),
             "groups" => return Ok(serde_json::to_vec(&self.source_groups(key)?)?),

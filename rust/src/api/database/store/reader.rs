@@ -79,10 +79,9 @@ impl Store {
         if mode == "text" && index != saved {
             position = 0;
         }
-        let mut out = format!("[{count},{index},{visible},{position},[").into_bytes();
-        serde_json::to_writer(&mut out, &book.as_ref().column_names().collect::<Vec<_>>())?;
-        Self::append_row(&mut out, book)?;
-        out.extend_from_slice(b"],");
+        let mut out = format!("[{count},{index},{visible},{position},").into_bytes();
+        Self::append_record(&mut out, book)?;
+        out.push(b',');
         if matches!(mode, "text" | "cache") && books::is_local(book.get("type")?, origin) {
             out.extend_from_slice(b"null");
         } else {

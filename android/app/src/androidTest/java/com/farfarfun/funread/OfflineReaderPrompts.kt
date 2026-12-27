@@ -39,7 +39,17 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
     val no = context.getString(R.string.no).uppercase(locale)
     val ok = context.getString(android.R.string.ok).uppercase(locale)
     val question = context.getString(R.string.use_browser_open)
-    fun backFromPrompt() {
+    var flutterMenu = false
+    scenario.onActivity { flutterMenu = it.findViewById<View>(R.id.read_menu) == null }
+    fun backFromPrompt(menuPrompt: Boolean = false) {
+        if (menuPrompt && flutterMenu) {
+            // The Flutter route must block the underlying menu in the same window.
+            instrumentation.uiAutomation.waitForIdle(300, 5000)
+            scenario.onActivity { check(it.hasWindowFocus()) }
+            check(prior !in visibleText(checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)))
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            return
+        }
         // A visible alert can precede transfer of key focus from the reader window.
         val deadline = SystemClock.elapsedRealtime() + 5000
         var readerFocused = true
@@ -64,7 +74,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         AppConfig.readUrlInBrowser = true
         openBrowserPrompt()
         capture("readerBrowser")
-        backFromPrompt()
+        backFromPrompt(menuPrompt = true)
         expectVisible(prior, absent = question)
         check(AppConfig.readUrlInBrowser)
         openBrowserPrompt()
@@ -114,7 +124,7 @@ internal fun readerPrompts(scenario: ActivityScenario<ReadBookActivity>, capture
         for (back in listOf(false, true)) {
             tapReaderSlider(0.5f)
             expectVisible("章节跳转确认", "确定要跳转章节吗？", no, context.getString(R.string.yes).uppercase(locale))
-            if (back) backFromPrompt()
+            if (back) backFromPrompt(menuPrompt = true)
             else {
                 capture("readerChapter")
                 clickLabel(no)

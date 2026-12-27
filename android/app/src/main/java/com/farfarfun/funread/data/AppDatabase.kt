@@ -28,6 +28,8 @@ val appDb by lazy { AppDatabase(appCtx, AppDatabase.DATABASE_NAME, true) }
 
 private val json = GsonBuilder().disableHtmlEscaping().create()
 
+internal class BookDetails(val book: Book, val shelved: Boolean)
+
 internal class ReaderData(
     val book: Book, val source: BookSource?, val count: Int, val index: Int,
     val visible: Int, val position: Int, val chapter: BookChapter?
@@ -144,6 +146,21 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
 
     internal fun pendingProgress(files: List<Array<Any>>) =
         decodeRows(call("pendingProgress", args = files), Row::readBook)
+
+    internal fun bookDetails(name: String, author: String, url: String): BookDetails? {
+        val data = call("details", args = arrayOf(name, author, url.ifBlank { "" }))
+        if (data.length() == 0) return null
+        val row = data.getJSONArray(1)
+        return if (data.isNull(0)) BookDetails(checkNotNull(row.firstRow(Row::readSearchBook)).toBook(), false)
+        else BookDetails(checkNotNull(row.firstRow(Row::readBook)), data.getBoolean(0))
+    }
+
+    internal fun directory(book: Book, withChapters: Boolean = true): Pair<Book, List<BookChapter>> {
+        val data = call("directory", if (withChapters) "list" else "check", bindBook(book))
+        val current = checkNotNull(data.getJSONArray(0).firstRow(Row::readBook))
+        val chapters = if (withChapters) decodeRows(data.getJSONArray(1), Row::readBookChapter) else emptyList()
+        return current to chapters
+    }
 
     internal fun reader(mode: String, url: String?, active: Int? = null): ReaderData? {
         val today = LocalDate.now()

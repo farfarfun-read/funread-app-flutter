@@ -37,11 +37,14 @@ fn local(book: &Value) -> Result<bool> {
     ))
 }
 
-fn reverse(book: &Value) -> bool {
-    book["readConfig"]
-        .as_str()
+fn directory_flags(config: Option<&str>) -> (bool, bool) {
+    let parsed = config
         .and_then(|s| serde_json::from_str::<Value>(s).ok())
-        .is_some_and(|v| v["reverseToc"] == true)
+        .unwrap_or_default();
+    (
+        parsed["reverseToc"] == true,
+        parsed["splitLongChapter"] != false,
+    )
 }
 
 fn retain_shelf(book: &mut Value, stored: &Value) -> Result<()> {
@@ -87,6 +90,90 @@ impl Store {
             book.insert(name.clone(), value);
         }
         Ok(Some(Value::Object(book)))
+    }
+
+    pub(super) fn find_details(&self, input: &[u8]) -> Result<Vec<u8>> {
+        let (name, author, url): (String, String, String) = serde_json::from_slice(input)?;
+        let identity = &[name.as_str(), author.as_str()][..];
+        let address = &[url.as_str()][..];
+        // Keep all fallback queries on one read snapshot, including calls inside a write.
+        let _snapshot = self
+            .db
+            .is_autocommit()
+            .then(|| self.db.unchecked_transaction())
+            .transpose()?;
+        for (key, args) in [
+            ("Book.getBookByNameAndAuthor", identity),
+            ("Book.getBook", address),
+            ("SearchBook.getSearchBook", address),
+            ("SearchBook.getFirstByNameAuthor", identity),
+        ] {
+            if args.len() == 1 && url.is_empty() {
+                continue;
+            }
+            let mut stmt = self.db.prepare_cached(&self.catalog.queries[key])?;
+            let mut rows = stmt.query(params_from_iter(args))?;
+            if let Some(row) = rows.next()? {
+                let shelved = if key.starts_with("Book.") {
+                    Some(row.get::<_, i32>("type")? & books::TEMPORARY == 0)
+                } else {
+                    None
+                };
+                let mut out = vec![b'['];
+                serde_json::to_writer(&mut out, &shelved)?;
+                out.push(b',');
+                Self::append_record(&mut out, row)?;
+                out.push(b']');
+                return Ok(out);
+            }
+        }
+        Ok(b"[]".to_vec())
+    }
+
+    pub(super) fn directory(&self, mode: &str, input: &[u8]) -> Result<Vec<u8>> {
+        let previous = self.draft(serde_json::from_slice(input)?)?;
+        let url = text(&previous, "bookUrl")?;
+        let mut stmt = self
+            .db
+            .prepare_cached(&self.catalog.queries["Book.getBook"])?;
+        let mut rows = stmt.query([url])?;
+        let book = rows.next()?.ok_or("书籍已删除")?;
+        for key in [
+            "origin",
+            "name",
+            "author",
+            "originName",
+            "tocUrl",
+            "charset",
+        ] {
+            if book.get_ref(key)?.as_str_or_null()? != previous[key].as_str() {
+                return Err("目录已变更，请重新打开".into());
+            }
+        }
+        if previous["lastCheckTime"] != book.get::<_, i64>("lastCheckTime")?
+            || previous["latestChapterTime"] != book.get::<_, i64>("latestChapterTime")?
+            || books::is_local(book.get("type")?, book.get_ref("origin")?.as_str()?)
+                != local(&previous)?
+            || directory_flags(book.get_ref("readConfig")?.as_str_or_null()?)
+                != directory_flags(previous["readConfig"].as_str())
+        {
+            return Err("目录已变更，请重新打开".into());
+        }
+        let mut out = vec![b'['];
+        Self::append_record(&mut out, book)?;
+        match mode {
+            "check" => (),
+            "list" => {
+                let mut chapters = self
+                    .db
+                    .prepare_cached(&self.catalog.queries["BookChapter.getChapterList"])?;
+                out.push(b',');
+                out.extend(Self::read_rows(&mut chapters, [url], false)?);
+            }
+            _ => return Err("Invalid directory command".into()),
+        }
+        out.push(b']');
+        Ok(out)
     }
 
     fn book_target(
@@ -189,7 +276,8 @@ impl Store {
         let same = ["origin", "name", "author"]
             .iter()
             .all(|&k| current[k] == old[k])
-            && reverse(&current) == reverse(&old);
+            && directory_flags(current["readConfig"].as_str()).0
+                == directory_flags(old["readConfig"].as_str()).0;
         let version = |row: &Value| -> Result<_> {
             Ok((
                 integer(row, "type")?,
@@ -320,7 +408,7 @@ impl Store {
                     book["group"] = mask.into();
                 }
                 if save.top || (!importing && book["order"] == 0) {
-                    book["order"] = self.edge("Book", false)?.wrapping_sub(1).into();
+                    book["order"] = self.top_book_order()?.into();
                 }
                 book["type"] = books::detail_type(integer(&book, "type")?, save.action).into();
                 update
@@ -394,6 +482,60 @@ mod tests {
     }
 
     #[test]
+    fn details_prioritize_the_shelf_and_skip_deleted_sources_for_name_lookup() -> Result<()> {
+        let mut db = store()?;
+        db.db.execute_batch("INSERT INTO book_sources(bookSourceUrl,bookSourceName,bookSourceType,lastUpdateTime,respondTime,weight)
+            VALUES ('src','Source',0,1,0,0);
+            INSERT INTO searchBooks(bookUrl,origin,originName,type,name,author,tocUrl,time,originOrder)
+            VALUES ('gone','missing','M',0,'found','author','',0,1),('valid','src','S',0,'found','author','',0,2);
+            UPDATE books SET type=1032 WHERE bookUrl='b'")?;
+        let mut find = |name, author, url| -> Result<Value> {
+            let args = serde_json::to_vec(&(name, author, url))?;
+            Ok(serde_json::from_slice(&db.call("details", "", &args)?)?)
+        };
+        assert_eq!(find("雪", "", "b")?[0], true);
+        assert_eq!(find("found", "author", "b")?[0], false);
+        assert_eq!(find("missing", "", "")?, json!([]));
+        for (url, expected) in [("gone", "gone"), ("", "valid")] {
+            let data = find("found", "author", url)?;
+            assert!(data[0].is_null());
+            let index = data[1][0]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|v| v == "bookUrl")
+                .unwrap();
+            assert_eq!(data[1][1][index], expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn directory_snapshot_checks_revision_and_layout_but_accepts_new_progress() -> Result<()> {
+        let mut db = store()?;
+        let old = serde_json::to_vec(&bind(&db, &book(&db, "a")?))?;
+        db.db.execute(
+            "UPDATE books SET durChapterPos=123,readConfig=NULL WHERE bookUrl='a'",
+            [],
+        )?;
+        let data: Value = serde_json::from_slice(&db.call("directory", "list", &old)?)?;
+        assert_eq!(data[1].as_array().unwrap().len(), 2);
+        db.call("begin", "", &[])?;
+        for config in [r#"{"reverseToc":true}"#, r#"{"splitLongChapter":false}"#] {
+            db.db
+                .execute("UPDATE books SET readConfig=? WHERE bookUrl='a'", [config])?;
+            assert!(db.call("directory", "check", &old).is_err());
+        }
+        db.call("rollback", "", &[])?;
+        db.db.execute(
+            "UPDATE books SET latestChapterTime=latestChapterTime+1 WHERE bookUrl='a'",
+            [],
+        )?;
+        assert!(db.call("directory", "list", &old).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn detail_promotion_and_import_preserve_keys_progress_and_group_identity() -> Result<()> {
         let mut db = store()?;
         let mut draft = book(&db, "a")?;
@@ -428,6 +570,10 @@ mod tests {
         draft["name"] = "new".into();
         apply(&mut db, "importBook", &draft, json!([0, true, null, {}]))?;
         assert_eq!(book(&db, "c")?["order"], 1);
+        db.call("begin", "", &[])?;
+        assert_eq!(db.call("shelf", "moveTop", br#"["b",123]"#)?, b"[0]");
+        db.call("commit", "", &[])?;
+        assert_eq!(book(&db, "b")?["order"], 0);
         Ok(())
     }
 

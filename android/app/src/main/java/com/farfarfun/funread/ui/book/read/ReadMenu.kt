@@ -181,7 +181,7 @@ class ReadMenu(internal val context: ReadBookActivity) {
             "night" to AppConfig.isNightTheme, "auto" to autoPageActive, "ink" to AppConfig.isEInkMode,
             "background" to if (AppConfig.isEInkMode) Color.WHITE else background,
             "text" to menuTextColor, "previous" to (seek[0] != 0), "next" to (seek[1] != 0),
-            "max" to seek[2], "position" to seek[3], "seekContext" to seekContext(),
+            "max" to seek[2], "position" to seek[3], "seekContext" to seekContext(), "confirmSeek" to (seek[4] == 2),
             "primary" to if (immersive) background else context.primaryColor,
             "titleText" to if (immersive) menuTextColor else context.getPrimaryTextColor(ColorUtils.isColorLight(context.primaryColor)),
             "addition" to AppConfig.showReadTitleBarAddition,
@@ -274,7 +274,7 @@ class ReadMenu(internal val context: ReadBookActivity) {
             "back" -> context.finishAfterTransition()
             "info" -> context.openBookInfoActivity()
             "chapter" -> openChapterUrl()
-            "browser" -> if (!ReadBook.isLocalBook) confirmBrowser()
+            "browser" -> if (!ReadBook.isLocalBook && argument is Boolean) AppConfig.readUrlInBrowser = argument
             "automatic" -> {
                 context.putPrefBoolean("brightnessAuto", !automatic)
                 upBrightnessState()
@@ -324,18 +324,14 @@ class ReadMenu(internal val context: ReadBookActivity) {
         if (args.firstOrNull() != seekContext() || position !in 0..state[2]) return upSeekBar()
         when (state[4]) {
             1 -> ReadBook.skipToPage(position)
-            2 -> ReadBook.book?.let { confirmChapter(it.bookUrl, ReadBook.simulatedChapterSize, position) }
+            2 -> {
+                if (args.getOrNull(2) != true) return upSeekBar()
+                confirmedBook = ReadBook.book?.bookUrl ?: return upSeekBar()
+                context.skipToChapter(position)
+            }
             3 -> context.skipToChapter(position)
             else -> upSeekBar()
         }
-    }
-
-    internal fun acceptChapter(bookUrl: String?, count: Int, position: Int) {
-        val state = seekState(confirmed = true)
-        if (bookUrl == null || bookUrl != ReadBook.book?.bookUrl || count != ReadBook.simulatedChapterSize ||
-            state[4] != 3 || position !in 0..state[2]) return upSeekBar()
-        confirmedBook = bookUrl
-        context.skipToChapter(position)
     }
 
     fun setAutoPage(autoPage: Boolean) {

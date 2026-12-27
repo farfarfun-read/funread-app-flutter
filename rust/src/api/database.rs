@@ -29,8 +29,7 @@ struct Catalog {
 static CATALOG: LazyLock<Option<Catalog>> = LazyLock::new(catalog);
 
 // The exported 75 schema, including its identity and the exact view text, is the only creation path.
-const SCHEMA: &str =
-    include_str!("../../../android/app/schemas/com.farfarfun.funread.data.AppDatabase/75.json");
+const SCHEMA: &str = include_str!("database/75.json");
 const QUERIES: &str = include_str!("database/queries.json");
 
 #[derive(Deserialize)]

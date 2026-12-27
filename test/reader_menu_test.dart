@@ -74,6 +74,8 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     final icon = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    const prompt = {'background': 0xffffffff, 'text': 0xff222222, 'accent': 0xff00aaff,
+      'labels': {'title': 'Confirm', 'cancel': 'No', 'ok': 'Yes'}};
     const actions = ['catalog', 'aloud', 'style', 'settings'];
     const floating = ['search', 'auto', 'replace', 'night'];
     final calls = <MethodCall>[];
@@ -82,6 +84,8 @@ void main() {
         return {'background': 0xff222222, 'text': 0xffffffff, 'accent': 0xff00aaff,
           'primary': 0xff222222, 'divider': 0xff888888, 'revision': 7, 'animate': true,
           'closing': false, 'title': 'Book', 'content': 'Content', 'more': 'More',
+          'browserPrompt': {...prompt, 'message': 'Open in browser?'},
+          'chapterPrompt': {...prompt, 'message': 'Jump to chapter?'},
           'addition': true, 'chapter': 'First', 'url': 'https://example.com', 'source': 'Source',
           'actions': ['refresh', 'refresh_all', 'login', 'enable_replace'],
           'checks': {'enable_replace': false}, 'seekContext': [7, 'book', 0, 'a', 'page', 3],
@@ -109,11 +113,22 @@ void main() {
     calls.clear();
     await tester.tap(find.text('https://example.com'));
     await tester.longPress(find.text('First'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open in browser?'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method), ['chapter', 'opened', 'closed']);
+    calls.clear();
+    await tester.longPress(find.text('First'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    expect(calls.last.arguments, isFalse);
     await tester.tap(find.text('Source'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
-    expect(calls.map((call) => call.method), ['chapter', 'browser', 'opened', 'closed', 'action']);
+    expect(calls.map((call) => call.method), ['opened', 'closed', 'browser', 'opened', 'closed', 'action']);
     expect(calls.last.arguments, 'login');
     calls.clear();
     await tester.longPress(find.byType(ImageIcon).first);
@@ -176,6 +191,30 @@ void main() {
     expect(tester.widget<Slider>(slider).value, 1);
     expect(find.byTooltip('stop'), findsOneWidget);
     calls.clear();
+    await messenger.handlePlatformMessage(channel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('state', {
+        'confirmSeek': true, 'seekContext': [8, 'other', 1, 'b', 'chapter', 3],
+      })), (_) {});
+    await tester.pumpAndSettle();
+    for (final accept in [false, true]) {
+      final bar = tester.widget<Slider>(slider);
+      bar.onChangeStart!(1);
+      bar.onChanged!(2);
+      bar.onChangeEnd!(2);
+      await tester.pumpAndSettle();
+      expect(find.text('Jump to chapter?'), findsOneWidget);
+      expect(calls.single.method, 'opened');
+      await tester.tap(find.text(accept ? 'Yes' : 'No'));
+      await tester.pumpAndSettle();
+      if (accept) {
+        expect(calls.last.method, 'seek');
+        expect(calls.last.arguments, [[8, 'other', 1, 'b', 'chapter', 3], 2, true]);
+      } else {
+        expect(calls.map((call) => call.method), ['opened', 'closed']);
+        expect(tester.widget<Slider>(slider).value, 1);
+      }
+      calls.clear();
+    }
     for (final label in ['上一章', '下一章', '目录', '朗读', '界面', '设置']) {
       await tester.tap(find.text(label));
     }

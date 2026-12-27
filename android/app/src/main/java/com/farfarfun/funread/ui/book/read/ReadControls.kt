@@ -1,6 +1,8 @@
 package com.farfarfun.funread.ui.book.read
 
 import com.farfarfun.funread.R
+import com.farfarfun.funread.base.confirmationSettings
+import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.base.drawableBytes
 
 internal val readMenuLabels = mapOf(
@@ -29,21 +31,29 @@ internal val readMenuLabels = mapOf(
 )
 
 internal fun ReadMenu.settings() = with(context) {
-    this@settings.state() + mapOf("icons" to mapOf(
-        "change_source" to drawableBytes(R.drawable.ic_exchange),
-        "refresh" to drawableBytes(R.drawable.ic_refresh_black_24dp),
-        "download" to drawableBytes(R.drawable.ic_download_line),
-        "toc_regex" to drawableBytes(R.drawable.ic_exchange),
-        "set_charset" to drawableBytes(R.drawable.ic_translate),
-        "automatic" to drawableBytes(R.drawable.ic_brightness_auto),
-        "side" to drawableBytes(R.drawable.ic_swap_horiz),
-        "search" to drawableBytes(R.drawable.ic_search),
-        "replace" to drawableBytes(R.drawable.ic_find_replace),
-        "night" to drawableBytes(R.drawable.ic_brightness), "day" to drawableBytes(R.drawable.ic_daytime),
-        "auto" to drawableBytes(R.drawable.ic_auto_page), "stop" to drawableBytes(R.drawable.ic_auto_page_stop),
-        "catalog" to drawableBytes(R.drawable.ic_toc),
-        "aloud" to drawableBytes(R.drawable.ic_read_aloud),
-        "style" to drawableBytes(R.drawable.ic_interface_setting),
-        "settings" to drawableBytes(R.drawable.ic_settings)
-    ))
+    val palette = ThemeConfig.palette
+    fun prompt(title: Int, message: Int, positive: Int) = confirmationSettings(
+        mapOf("title" to title, "ok" to positive, "cancel" to R.string.no), getString(message)
+    ) + mapOf("background" to palette.background, "text" to getColor(R.color.primaryText), "accent" to palette.accent)
+    this@settings.state() + mapOf(
+        "browserPrompt" to prompt(R.string.open_fun, R.string.use_browser_open, android.R.string.ok),
+        "chapterPrompt" to prompt(R.string.reader_chapter_jump, R.string.reader_chapter_jump_message, R.string.yes),
+        "icons" to mapOf(
+            "change_source" to drawableBytes(R.drawable.ic_exchange),
+            "refresh" to drawableBytes(R.drawable.ic_refresh_black_24dp),
+            "download" to drawableBytes(R.drawable.ic_download_line),
+            "toc_regex" to drawableBytes(R.drawable.ic_exchange),
+            "set_charset" to drawableBytes(R.drawable.ic_translate),
+            "automatic" to drawableBytes(R.drawable.ic_brightness_auto),
+            "side" to drawableBytes(R.drawable.ic_swap_horiz),
+            "search" to drawableBytes(R.drawable.ic_search),
+            "replace" to drawableBytes(R.drawable.ic_find_replace),
+            "night" to drawableBytes(R.drawable.ic_brightness), "day" to drawableBytes(R.drawable.ic_daytime),
+            "auto" to drawableBytes(R.drawable.ic_auto_page), "stop" to drawableBytes(R.drawable.ic_auto_page_stop),
+            "catalog" to drawableBytes(R.drawable.ic_toc),
+            "aloud" to drawableBytes(R.drawable.ic_read_aloud),
+            "style" to drawableBytes(R.drawable.ic_interface_setting),
+            "settings" to drawableBytes(R.drawable.ic_settings)
+        )
+    )
 }

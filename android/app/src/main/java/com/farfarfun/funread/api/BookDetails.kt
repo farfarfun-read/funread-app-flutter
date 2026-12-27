@@ -6,24 +6,15 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.exception.NoStackTraceException
 import com.farfarfun.funread.help.book.BookHelp
-import com.farfarfun.funread.help.book.isNotShelf
 import com.farfarfun.funread.help.book.isSameNameAuthor
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.model.ReadBook
 import java.util.concurrent.Callable
 
-internal class BookDetails(val book: Book, val shelved: Boolean)
-
 internal fun shelfDetails(name: String, author: String) = appDb.bookDao.getBook(name, author)
 
-internal fun findDetails(name: String, author: String, url: String): BookDetails {
-    val stored = shelfDetails(name, author) ?: url.takeIf { it.isNotBlank() }?.let(::editedBook)
-    if (stored != null) return BookDetails(stored, !stored.isNotShelf)
-    val search = appDb.searchBookDao
-    val result = url.takeIf { it.isNotBlank() }?.let { search.getSearchBook(it) }
-        ?: search.getFirstByNameAuthor(name, author) ?: throw NoStackTraceException("未找到书籍")
-    return BookDetails(result.toBook(), false)
-}
+internal fun findDetails(name: String, author: String, url: String) =
+    appDb.bookDetails(name, author, url) ?: throw NoStackTraceException("未找到书籍")
 
 internal fun detailChapters(url: String) = appDb.bookChapterDao.getChapterList(url)
 internal fun detailGroups(mask: Long) = appDb.bookGroupDao.getGroupNames(mask).joinToString(",")

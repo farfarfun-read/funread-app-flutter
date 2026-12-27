@@ -42,15 +42,7 @@ internal fun activeTextRules(): List<TxtTocRule> {
     })
 }
 
-internal fun currentToc(original: Book): Book {
-    val current = checkNotNull(editedBook(original.bookUrl)) { "书籍已删除" }
-    check(current.sameSourceBook(original) && current.originName == original.originName &&
-        current.tocUrl == original.tocUrl && current.charset == original.charset &&
-        current.lastCheckTime == original.lastCheckTime && current.latestChapterTime == original.latestChapterTime &&
-        current.getReverseToc() == original.getReverseToc() &&
-        current.getSplitLongChapter() == original.getSplitLongChapter()) { "目录已变更，请重新打开" }
-    return current
-}
+internal fun currentToc(original: Book) = appDb.directory(original, withChapters = false).first
 
 private fun Book.replaceToc(rows: List<BookChapter>) {
     require(rows.isNotEmpty() && rows.all { it.bookUrl == bookUrl }) { "无效的书籍目录" }
@@ -78,8 +70,7 @@ private fun editDirectory(
     replacement: FileDoc? = null,
     update: (Book, List<BookChapter>) -> List<BookChapter>
 ): Book = editTocCache(original) { cache ->
-    val stored = currentToc(original)
-    val before = detailChapters(stored.bookUrl)
+    val (stored, before) = appDb.directory(original)
     val current = if (replacement == null) stored else {
         replacement.requireUnchanged()
         original.checkLocalTarget(replacement.uri)

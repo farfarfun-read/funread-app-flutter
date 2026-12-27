@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'confirmation.dart';
 import 'reader_actions.dart';
 import 'reader_menu_overlay.dart';
 import 'reader_pages.dart';
@@ -72,6 +74,20 @@ class _ReaderMenuViewState extends State<ReaderMenuView> {
   int? _released;
   List? _seekContext;
   MethodChannel get _channel => widget.channel;
+
+  Future<void> _seek(int index) async {
+    final start = _seekContext;
+    final data = widget.data;
+    if (data['confirmSeek'] != true) {
+      return _channel.invokeMethod<void>('seek', [start, index]);
+    }
+    if (listEquals(start, data['seekContext'] as List?) &&
+        await showReaderPrompt(context, _channel, data, 'chapterPrompt') == true) {
+      if (mounted) _channel.invokeMethod<void>('seek', [start, index, true]);
+    } else if (mounted) {
+      setState(() => _released = null);
+    }
+  }
 
   @override
   void didUpdateWidget(ReaderMenuView oldWidget) {
@@ -169,7 +185,7 @@ class _ReaderMenuViewState extends State<ReaderMenuView> {
                       _drag = null;
                       _released = value.round();
                     });
-                    if (!manga) _channel.invokeMethod<void>('seek', [_seekContext, value.round()]);
+                    if (!manga) _seek(value.round());
                     _seekContext = null;
                   },
                 ),

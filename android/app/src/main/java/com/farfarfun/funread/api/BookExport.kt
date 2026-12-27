@@ -36,7 +36,6 @@ import kotlin.coroutines.coroutineContext
 import com.farfarfun.funread.utils.normalizeFileName
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.Callable
 import kotlinx.coroutines.flow.asFlow
 
 internal class ExportConfig(
@@ -59,9 +58,7 @@ internal suspend fun exportBook(
             appDb.bookChapterDao.getChapterCount(url) == 0)) {
         reloadLocalDirectory(original, original).also { ReadBook.onChapterListUpdated(it, previous = original) }
     } else original
-    val (book, chapters) = appDb.runInTransaction(Callable {
-        currentToc(saved) to detailChapters(saved.bookUrl)
-    })
+    val (book, chapters) = appDb.directory(saved)
     started(book)
     BookExport(book, config, progress).write(chapters)
 }

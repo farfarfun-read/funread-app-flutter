@@ -137,6 +137,10 @@ impl Store {
         Ok(())
     }
 
+    pub(super) fn top_book_order(&self) -> Result<i32> {
+        Ok(self.edge("Book", true)?.wrapping_sub(1))
+    }
+
     pub(super) fn shelf(&self, key: &str, input: &[u8]) -> Result<Vec<u8>> {
         let queries = &self.catalog.queries;
         let db = &self.db;
@@ -256,7 +260,7 @@ impl Store {
             }
             "moveTop" => {
                 let (url, time): (String, i64) = serde_json::from_slice(input)?;
-                let order = self.edge("Book", false)?.wrapping_sub(1);
+                let order = self.top_book_order()?;
                 db.execute(&queries["Book.setTop"], (order, time, url))?;
                 return Ok(serde_json::to_vec(&[order])?);
             }
