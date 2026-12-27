@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/source_session.dart';
@@ -107,7 +108,7 @@ void main() {
       '-subj',
       '/CN=1.1.1.1',
       '-addext',
-      'subjectAltName=IP:1.1.1.1,DNS:1.1.1.1',
+      'subjectAltName=IP:1.1.1.1,DNS:1.1.1.1,IP:127.0.0.1,DNS:127.0.0.1',
       '-keyout',
       key,
       '-out',
@@ -135,6 +136,10 @@ void main() {
       final response = request.response;
       response.headers.contentType = ContentType.html;
       switch (uri.path) {
+        case final path when path.startsWith('/bookProgress/') && request.method == 'PUT':
+          response.statusCode = request.headers.value('if-none-match') == '*' ? 201 : 412;
+        case '/bookProgress/':
+          response.statusCode = 405;
         case '/search':
           response.write(
             jsonEncode({
@@ -168,6 +173,29 @@ void main() {
     () => IOOverrides.runWithIOOverrides(run, _FixtureSockets(server.port)),
     _RealHttp(),
   );
+
+  test('WebDAV only syncs opted-in accounts and never uploads during opening', () async {
+    final db = await _library();
+    final path = '${db.directoryPath}/books/one/book.txt';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('第一章\n水\n第二章\n月');
+    await db.importLocal(path, 'moon.txt');
+    final book = (await db.books()).single;
+    final String url = book['bookUrl'];
+    final account = ['https://127.0.0.1:${server.port}', 'user', 'pass'];
+    FlutterSecureStorage.setMockInitialValues({'funread.webdav': jsonEncode(account)});
+    await syncSavedBook(db, url, opening: false);
+    expect(requests, isEmpty);
+    FlutterSecureStorage.setMockInitialValues({'funread.webdav': jsonEncode([...account, true])});
+    await HttpOverrides.runWithHttpOverrides(() async {
+      await syncSavedBook(db, url, opening: true);
+      expect(requests.map((r) => r.method), ['GET']);
+      final name = requests.single.uri.path;
+      expect(name, '/bookProgress/${progressFile(book)}');
+      await syncSavedBook(db, url, opening: false);
+      expect(requests.map((r) => r.method), ['GET', 'MKCOL', 'GET', 'PUT']);
+    }, _RealHttp());
+  });
 
   test(
     'search, discovery, redirects, reverse TOC, chapter cache and replacement rules work together',

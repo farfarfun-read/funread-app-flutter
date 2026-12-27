@@ -35,7 +35,7 @@ Future<Library> _library(WidgetTester tester, [String? path]) async {
 Future<void> _waitForProgress(WidgetTester tester, Library db, String url, (int, int) expected) async {
   (int, int)? actual;
   for (var i = 0; i < 100; i++) {
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     final book = (await tester.runAsync(() => db.book(url)))!;
     actual = (book['durChapterIndex'] as int, book['durChapterPos'] as int);
     if (actual == expected) break;
