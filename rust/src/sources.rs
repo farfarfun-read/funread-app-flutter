@@ -312,16 +312,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rssDebugStep(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mainSourceFilter(
-    env: JNIEnv,
-    _object: JObject,
-    discovery: jboolean,
-    query: JCharArray,
-) -> jint {
-    crate::content::read(&env, &query).map_or(-1, |text| main_source_filter(discovery != 0, &text))
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_rssTarget(
     env: JNIEnv,
     _object: JObject,

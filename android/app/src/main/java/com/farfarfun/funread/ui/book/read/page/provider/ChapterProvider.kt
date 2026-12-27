@@ -166,17 +166,17 @@ object ChapterProvider {
      * 更新样式
      */
     fun upStyle() {
-        typeface = getTypeface(ReadBookConfig.textFont)
+        typeface = getTypeface(ReadBookConfig.config.textFont)
         getPaints(typeface).let {
             titlePaint = it.first
             contentPaint = it.second
         }
         //间距
-        lineSpacingExtra = ReadBookConfig.lineSpacingExtra / 10f
-        paragraphSpacing = ReadBookConfig.paragraphSpacing
-        titleTopSpacing = ReadBookConfig.titleTopSpacing.dpToPx()
-        titleBottomSpacing = ReadBookConfig.titleBottomSpacing.dpToPx()
-        val bodyIndent = ReadBookConfig.paragraphIndent
+        lineSpacingExtra = ReadBookConfig.config.lineSpacingExtra / 10f
+        paragraphSpacing = ReadBookConfig.config.paragraphSpacing
+        titleTopSpacing = ReadBookConfig.config.titleTopSpacing.dpToPx()
+        titleBottomSpacing = ReadBookConfig.config.titleBottomSpacing.dpToPx()
+        val bodyIndent = ReadBookConfig.config.paragraphIndent
         indentCharWidth = if (bodyIndent.isNotEmpty()) {
             var indentWidth = StaticLayout.getDesiredWidth(bodyIndent, contentPaint)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -205,7 +205,7 @@ object ChapterProvider {
                 }
             }
         }.getOrElse {
-            ReadBookConfig.textFont = ""
+            ReadBookConfig.config.textFont = ""
             ReadBookConfig.save()
             Typeface.SANS_SERIF
         } ?: Typeface.DEFAULT
@@ -215,7 +215,7 @@ object ChapterProvider {
         // 字体统一处理
         val bold = Typeface.create(typeface, Typeface.BOLD)
         val normal = Typeface.create(typeface, Typeface.NORMAL)
-        val (titleFont, textFont) = when (ReadBookConfig.textBold) {
+        val (titleFont, textFont) = when (ReadBookConfig.config.textBold) {
             1 -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     Pair(Typeface.create(typeface, 900, false), bold)
@@ -236,9 +236,9 @@ object ChapterProvider {
         //标题
         val tPaint = TextPaint()
         tPaint.color = ReadBookConfig.textColor
-        tPaint.letterSpacing = ReadBookConfig.letterSpacing
+        tPaint.letterSpacing = ReadBookConfig.config.letterSpacing
         tPaint.typeface = titleFont
-        tPaint.textSize = with(ReadBookConfig) { textSize + titleSize }.toFloat().spToPx()
+        tPaint.textSize = with(ReadBookConfig.config) { textSize + titleSize }.toFloat().spToPx()
         tPaint.isAntiAlias = true
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && AppConfig.optimizeRender) {
             tPaint.isLinearText = true
@@ -246,9 +246,9 @@ object ChapterProvider {
         //正文
         val cPaint = TextPaint()
         cPaint.color = ReadBookConfig.textColor
-        cPaint.letterSpacing = ReadBookConfig.letterSpacing
+        cPaint.letterSpacing = ReadBookConfig.config.letterSpacing
         cPaint.typeface = textFont
-        cPaint.textSize = ReadBookConfig.textSize.toFloat().spToPx()
+        cPaint.textSize = ReadBookConfig.config.textSize.toFloat().spToPx()
         cPaint.isAntiAlias = true
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && AppConfig.optimizeRender) {
             cPaint.isLinearText = true
@@ -296,8 +296,8 @@ object ChapterProvider {
 
         val bounds = pageBounds(
             viewWidth, viewHeight, doublePage,
-            intArrayOf(ReadBookConfig.paddingLeft.dpToPx(), ReadBookConfig.paddingTop.dpToPx(),
-                ReadBookConfig.paddingRight.dpToPx(), ReadBookConfig.paddingBottom.dpToPx()),
+            intArrayOf(ReadBookConfig.config.paddingLeft.dpToPx(), ReadBookConfig.config.paddingTop.dpToPx(),
+                ReadBookConfig.config.paddingRight.dpToPx(), ReadBookConfig.config.paddingBottom.dpToPx()),
             20.dpToPx(), 5.dpToPx()
         )
         paddingLeft = bounds[0]

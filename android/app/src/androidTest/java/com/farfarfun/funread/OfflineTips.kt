@@ -2,7 +2,6 @@ package com.farfarfun.funread
 
 import android.view.View
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.help.config.ReadTipConfig
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import android.widget.TextView
@@ -10,10 +9,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 
 internal fun tipsReport(view: ReadView) = buildString {
     val page = PageView(view.context)
+    val config = ReadBookConfig.config
     val settings = listOf(
-        ReadTipConfig::tipHeaderLeft, ReadTipConfig::tipHeaderMiddle, ReadTipConfig::tipHeaderRight,
-        ReadTipConfig::tipFooterLeft, ReadTipConfig::tipFooterMiddle, ReadTipConfig::tipFooterRight,
-        ReadTipConfig::headerMode, ReadTipConfig::footerMode
+        config::tipHeaderLeft, config::tipHeaderMiddle, config::tipHeaderRight,
+        config::tipFooterLeft, config::tipFooterMiddle, config::tipFooterRight,
+        config::headerMode, config::footerMode
     )
     val original = InstrumentationRegistry.getArguments().getString("phase") != "upgrade"
     fun originalView(id: String): View {
@@ -44,8 +44,8 @@ internal fun tipsReport(view: ReadView) = buildString {
                 fun slot(visibility: Int, tag: Any?, battery: Boolean, size: Float, text: String) {
                     append(" | $visibility $tag $battery $size")
                     when (tag) {
-                        null, ReadTipConfig.time -> Unit
-                        ReadTipConfig.timeBattery, ReadTipConfig.timeBatteryPercentage ->
+                        null, 2 -> Unit
+                        8, 9 ->
                             append(" " + text.substringAfterLast(' '))
                         else -> append(" $text")
                     }

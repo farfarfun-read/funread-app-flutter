@@ -262,179 +262,10 @@ object ReadBookConfig {
 
     val config get() = if (shareLayout) shareConfig else durConfig
 
-    var bgAlpha: Int
-        get() = config.bgAlpha
-        set(value) {
-            config.bgAlpha = value
-        }
-
     var pageAnim: Int
         get() = config.curPageAnim()
         set(@PageAnim.Anim value) {
             config.setCurPageAnim(value)
-        }
-
-    var textFont: String
-        get() = config.textFont
-        set(value) {
-            config.textFont = value
-        }
-
-    var textBold: Int
-        get() = config.textBold
-        set(value) {
-            config.textBold = value
-        }
-
-    var textSize: Int
-        get() = config.textSize
-        set(value) {
-            config.textSize = value
-        }
-
-    var letterSpacing: Float
-        get() = config.letterSpacing
-        set(value) {
-            config.letterSpacing = value
-        }
-
-    var lineSpacingExtra: Int
-        get() = config.lineSpacingExtra
-        set(value) {
-            config.lineSpacingExtra = value
-        }
-
-    var paragraphSpacing: Int
-        get() = config.paragraphSpacing
-        set(value) {
-            config.paragraphSpacing = value
-        }
-
-    /**
-     * 标题位置 0:居左 1:居中 2:隐藏
-     */
-    var titleMode: Int
-        get() = config.titleMode
-        set(value) {
-            config.titleMode = value
-        }
-    var titleSize: Int
-        get() = config.titleSize
-        set(value) {
-            config.titleSize = value
-        }
-
-    /**
-     * 是否标题居中
-     */
-    val isMiddleTitle get() = titleMode == 1
-
-    var titleTopSpacing: Int
-        get() = config.titleTopSpacing
-        set(value) {
-            config.titleTopSpacing = value
-        }
-
-    var titleBottomSpacing: Int
-        get() = config.titleBottomSpacing
-        set(value) {
-            config.titleBottomSpacing = value
-        }
-
-    var paragraphIndent: String
-        get() = config.paragraphIndent
-        set(value) {
-            config.paragraphIndent = value
-        }
-
-    var underline: Boolean
-        get() = config.underline
-        set(value) {
-            config.underline = value
-        }
-
-    var paddingBottom: Int
-        get() = config.paddingBottom
-        set(value) {
-            config.paddingBottom = value
-        }
-
-    var paddingLeft: Int
-        get() = config.paddingLeft
-        set(value) {
-            config.paddingLeft = value
-        }
-
-    var paddingRight: Int
-        get() = config.paddingRight
-        set(value) {
-            config.paddingRight = value
-        }
-
-    var paddingTop: Int
-        get() = config.paddingTop
-        set(value) {
-            config.paddingTop = value
-        }
-
-    var headerPaddingBottom: Int
-        get() = config.headerPaddingBottom
-        set(value) {
-            config.headerPaddingBottom = value
-        }
-
-    var headerPaddingLeft: Int
-        get() = config.headerPaddingLeft
-        set(value) {
-            config.headerPaddingLeft = value
-        }
-
-    var headerPaddingRight: Int
-        get() = config.headerPaddingRight
-        set(value) {
-            config.headerPaddingRight = value
-        }
-
-    var headerPaddingTop: Int
-        get() = config.headerPaddingTop
-        set(value) {
-            config.headerPaddingTop = value
-        }
-
-    var footerPaddingBottom: Int
-        get() = config.footerPaddingBottom
-        set(value) {
-            config.footerPaddingBottom = value
-        }
-
-    var footerPaddingLeft: Int
-        get() = config.footerPaddingLeft
-        set(value) {
-            config.footerPaddingLeft = value
-        }
-
-    var footerPaddingRight: Int
-        get() = config.footerPaddingRight
-        set(value) {
-            config.footerPaddingRight = value
-        }
-
-    var footerPaddingTop: Int
-        get() = config.footerPaddingTop
-        set(value) {
-            config.footerPaddingTop = value
-        }
-
-    var showHeaderLine: Boolean
-        get() = config.showHeaderLine
-        set(value) {
-            config.showHeaderLine = value
-        }
-
-    var showFooterLine: Boolean
-        get() = config.showFooterLine
-        set(value) {
-            config.showFooterLine = value
         }
 
     fun getExportConfig(): Config {
@@ -540,12 +371,12 @@ object ReadBookConfig {
         var footerPaddingTop: Int = 6,
         var showHeaderLine: Boolean = false,
         var showFooterLine: Boolean = true,
-        var tipHeaderLeft: Int = ReadTipConfig.time,
-        var tipHeaderMiddle: Int = ReadTipConfig.none,
-        var tipHeaderRight: Int = ReadTipConfig.battery,
-        var tipFooterLeft: Int = ReadTipConfig.chapterTitle,
-        var tipFooterMiddle: Int = ReadTipConfig.none,
-        var tipFooterRight: Int = ReadTipConfig.pageAndTotal,
+        var tipHeaderLeft: Int = 2,
+        var tipHeaderMiddle: Int = 0,
+        var tipHeaderRight: Int = 3,
+        var tipFooterLeft: Int = 1,
+        var tipFooterMiddle: Int = 0,
+        var tipFooterRight: Int = 6,
         var tipColor: Int = 0,
         var tipDividerColor: Int = -1,
         var headerMode: Int = 0,
@@ -563,6 +394,12 @@ object ReadBookConfig {
 
         @Transient
         private var initColorInt = false
+
+        fun tipLayout() = com.farfarfun.funread.api.tipLayout(
+            intArrayOf(tipHeaderLeft, tipHeaderMiddle, tipHeaderRight,
+                tipFooterLeft, tipFooterMiddle, tipFooterRight, headerMode, footerMode),
+            hideStatusBar
+        )
 
         private fun initColorInt() {
             textColorIntEInk = Color.parseColor(textColorEInk)

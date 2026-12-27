@@ -75,6 +75,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         12 => return dav::listing(bytes),
         13 => return rule_json::editor_data(bytes),
         16 => return rule_json::clipboard(bytes),
+        17 => serde_json::to_string(&tap::CELLS),
         15 => return sources::drag(bytes),
         _ => return None,
     }

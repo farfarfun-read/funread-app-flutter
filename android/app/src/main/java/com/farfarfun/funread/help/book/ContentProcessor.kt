@@ -137,7 +137,7 @@ class ContentProcessor private constructor(
         if (isAndroid8) {
             mContent = mContent.replace('\u00A0', ' ')
         }
-        val contents = contentParagraphs(mContent, includeTitle, ReadBookConfig.paragraphIndent)
+        val contents = contentParagraphs(mContent, includeTitle, ReadBookConfig.config.paragraphIndent)
         return BookContent(sameTitleRemoved, contents, effectiveReplaceRules)
     }
 }

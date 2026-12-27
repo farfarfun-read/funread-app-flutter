@@ -29,16 +29,8 @@ pub(crate) fn plan(groups: &[Vec<u8>]) -> Plan {
             "hideStatusBar",
             "hideNavigationBar",
             "autoReadSpeed",
-            "clickActionTopLeft",
-            "clickActionTopCenter",
-            "clickActionTopRight",
-            "clickActionMiddleLeft",
-            "clickActionMiddleCenter",
-            "clickActionMiddleRight",
-            "clickActionBottomLeft",
-            "clickActionBottomCenter",
-            "clickActionBottomRight",
         ]);
+        excluded.extend(super::tap::CELLS.map(|(key, _)| key));
     }
     if ignores("themeMode") {
         excluded.push("themeMode");

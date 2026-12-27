@@ -5,9 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/articles.dart';
 
+import 'store.dart';
+
 void main() {
   const channel = MethodChannel('funread/articles/1/0');
-  const row = {'origin': 'feed', 'link': 'a', 'title': 'First', 'date': 'Monday', 'read': false};
+  Map<String,Object> articleRows({String origin = 'feed', String title = 'First', bool more = false}) {
+    final store = testStore('rssArticles', [
+      [origin, '', title, 2, 'a', 'Monday', null, null, null, 'default', false, null],
+      if (more) [origin, '', 'Second', 1, 'b', null, null, null, null, 'default', false, null],
+    ], related: {
+      if (more) 'rssReadRecords': [['a', title, 1234, true]],
+    });
+    return {'store': store, 'origin': origin, 'sort': ''};
+  }
   final pixel = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
 
@@ -23,14 +33,14 @@ void main() {
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') return config(0);
-      if (call.method == 'ready') return {'rows': [row], 'loading': false, 'more': true};
+      if (call.method == 'ready') return {...articleRows(), 'loading': false, 'more': true};
       calls.add(call);
       if (calls.length == 1) throw PlatformException(code: 'offline', message: 'No connection');
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: ArticlesScreen(channel: channel)));
-    await tester.pumpAndSettle();
+    await waitForRows(tester, 'First', 1);
     expect(calls.single.method, 'more');
     await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
@@ -39,14 +49,14 @@ void main() {
     await tester.pump();
     expect(calls.last.arguments, true);
     await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-      MethodCall('rows', [{...row, 'origin': 'other'}])), null);
+      MethodCall('rows', articleRows(origin: 'other', title: 'Other title'))), null);
     await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
       const MethodCall('state', {'loading': false, 'more': false})), null);
-    await tester.pumpAndSettle();
+    await waitForRows(tester, 'Other title', 1);
     expect(find.text('Details'), findsNothing);
-    await tester.tap(find.text('First'));
+    await tester.tap(find.text('Other title'));
     expect(calls.last.method, 'read');
-    expect(calls.last.arguments, {'origin': 'other', 'link': 'a'});
+    expect(calls.last.arguments, {'origin': 'other', 'link': 'a', 'title': 'Other title'});
   });
 
   testWidgets('categories use independent lists and restore the selected tab after a layout change', (tester) async {
@@ -76,26 +86,26 @@ void main() {
         messenger.setMockMethodCallHandler(articles, (call) async {
           if (call.method == 'config') return config(revision - 1);
           expect(call.method, 'ready');
-          return {'rows': [{...row, 'title': 'Article $revision-$i'}], 'loading': false, 'more': false};
+          return {...articleRows(title: 'Article $revision-$i'), 'loading': false, 'more': false};
         });
         addTearDown(() => messenger.setMockMethodCallHandler(articles, null));
       }
     }
     await tester.pumpWidget(const MaterialApp(home: RssScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('Article 1-0'), findsOneWidget);
+    await waitForRows(tester, 'Article 1-0', 1);
     await tester.drag(find.byType(TabBarView), const Offset(-550, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Article 1-1'), findsOneWidget);
+    await waitForRows(tester, 'Article 1-1', 1);
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    expect(find.text('Article 1-2'), findsOneWidget);
+    await waitForRows(tester, 'Article 1-2', 1);
     await select(2, 2);
     await tester.pumpAndSettle();
-    expect(find.text('Article 2-2'), findsOneWidget);
+    await waitForRows(tester, 'Article 2-2', 1);
     await tester.tap(find.text('Recent'));
     await tester.pumpAndSettle();
-    expect(find.text('Article 2-0'), findsOneWidget);
+    await waitForRows(tester, 'Article 2-0', 1);
     expect(selections, [1, 2, 0]);
     await tester.pumpWidget(const SizedBox());
   });
@@ -107,7 +117,7 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'config') return config(style);
         if (call.method == 'ready') {
-          return {'rows': [row], 'loading': false, 'more': true};
+          return {...articleRows(), 'loading': false, 'more': true};
         }
         calls.add(call);
         return null;
@@ -120,23 +130,22 @@ void main() {
       }
 
       await tester.pumpWidget(const MaterialApp(home: ArticlesScreen(channel: channel)));
-      await tester.pump();
-      await tester.pump();
+      for (var i = 0; i < 100 && calls.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
       expect(calls.single.method, 'more');
       expect(calls.single.arguments, false);
-      await event('rows', [
-        {...row, 'read': true},
-        {...row, 'link': 'b', 'title': 'Second'},
-      ]);
+      await event('rows', articleRows(more: true));
       await event('state', {'loading': false, 'more': false});
-      await tester.pumpAndSettle();
+      await waitForRows(tester, 'Second', 1);
       final first = find.text('First');
       final second = find.text('Second');
       expect(tester.widget<Text>(first).style!.color, const Color(0xff555555));
       expect(tester.getTopLeft(first).dy == tester.getTopLeft(second).dy, style == 2);
       await tester.tap(second);
       expect(calls.last.method, 'read');
-      expect(calls.last.arguments, {'origin': 'feed', 'link': 'b'});
+      expect(calls.last.arguments, {'origin': 'feed', 'link': 'b', 'title': 'Second'});
       await tester.tap(find.text('End'));
       expect(calls.last.arguments, true);
       await event('state', {'loading': false, 'more': false, 'error': 'Offline'});

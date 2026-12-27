@@ -113,6 +113,9 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     }
   }
 
+  // Resource menu order differs from the persisted slot numbers.
+  static const _slots = [0, 7, 1, 2, 3, 10, 4, 5, 11, 6, 8, 9];
+
   Future<void> _choose(String field, int? slot) async {
     final config = _config!;
     final options = config['options'][field] as List;
@@ -120,7 +123,7 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     if (index == null || !mounted) return;
     try {
       final choices = await _channel.invokeMapMethod('select', {
-        'field': field, 'index': index, 'slot': ?slot,
+        'field': field, 'index': slot == null ? index : _slots[index], 'slot': ?slot,
       });
       if (mounted && choices != null) setState(() => config['choices'] = choices);
     } on PlatformException {
@@ -130,12 +133,21 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
 
   Widget _choice(String label, String field, [int? slot]) {
     final choice = _config!['choices'][field];
+    final options = _config!['options'][field] as List;
+    final value = (slot == null ? choice : choice[slot]) as int;
+    final String title = switch (field) {
+      'slots' => options[_slots.indexOf(value).clamp(0, _slots.length - 1)],
+      'color' when value == 0 => options.first,
+      'dividerColor' when value == -1 || value == 0 => options[value + 1],
+      'color' || 'dividerColor' => '#${value.toUnsigned(32).toRadixString(16)}',
+      _ => value >= 0 && value < options.length ? options[value] : '',
+    };
     return InkWell(
       onTap: () => _choose(field, slot),
       child: Padding(padding: const EdgeInsets.all(6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Text(_config!['labels'][label]),
         const SizedBox(width: 12),
-        Flexible(child: Text(slot == null ? choice : choice[slot], textAlign: TextAlign.end)),
+        Flexible(child: Text(title, textAlign: TextAlign.end)),
       ])),
     );
   }

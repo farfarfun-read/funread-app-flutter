@@ -53,8 +53,6 @@ internal class RssFeed private constructor(val source: RssSource, private val st
         style
     })
 
-    fun rows(sort: String) = articles.flowByOriginSort(origin, sort)
-
     fun invalidate() { closed = true }
 
     fun clear() {
@@ -83,32 +81,14 @@ internal class RssFeed private constructor(val source: RssSource, private val st
         val (incoming, next) = Rss.getArticlesAwait(sort, previous?.next ?: url, source.copy(), page)
         val context = currentCoroutineContext()
         context.ensureActive()
-        val rows = incoming.filter { it.link.isNotBlank() }.distinctBy { it.link }
-        require(rows.all { it.origin == origin && it.sort == sort }) { "文章与订阅分类不匹配" }
         return appDb.runInTransaction(Callable {
             context.ensureActive()
             if (closed || started != generation) return@Callable RssPage(0, null, 0L, started)
             current()
-            val saved = rows.chunked(900).flatMap { chunk ->
-                articles.existing(origin, chunk.map { it.link })
-            }.associateBy { it.link }
-            // A partially overlapping page can have new rows between two duplicate links.
-            val fresh = if (previous == null) rows else rows.filterNot { it.link in saved }
-            val paged = !source.ruleNextPage.isNullOrBlank()
-            if (previous == null && paged) articles.deleteSort(origin, sort)
-            var order = previous?.order ?: maxOf(
-                System.currentTimeMillis(), (articles.newestOrder(origin, sort) ?: 0L) + fresh.size
-            )
-            for (item in fresh) {
-                item.order = order--
-                val old = saved[item.link] ?: continue
-                if (item.description.isNullOrBlank() && old.pubDate == item.pubDate && old.variable == item.variable) {
-                    item.description = old.description
-                }
-            }
+            val result = appDb.changeRules("saveArticles", origin, sort, previous?.order,
+                System.currentTimeMillis(), !source.ruleNextPage.isNullOrBlank(), next, incoming)
             context.ensureActive()
-            if (fresh.isNotEmpty()) articles.insert(*fresh.toTypedArray())
-            RssPage(page, next?.takeIf { paged && fresh.isNotEmpty() && it.isNotBlank() }, order, started)
+            RssPage(page, if (result.isNull(1)) null else result.getString(1), result.getLong(0), started)
         })
     }
 }

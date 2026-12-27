@@ -13,12 +13,6 @@ interface RssArticleDao {
 
     fun insert(vararg rssArticle: RssArticle) { database.batch("rssArticles.insert", rssArticle, ::bindRssArticle) }
 
-    fun existing(origin: String, links: List<String>): List<RssArticle> = database.rows("RssArticle.existing", origin, *links.toTypedArray(), read = Row::readRssArticle)
-
-    fun newestOrder(origin: String, sort: String): Long? = database.nullableLong("RssArticle.newestOrder", origin, sort)
-
-    fun deleteSort(origin: String, sort: String) { database.execute("RssArticle.deleteSort", origin, sort) }
-
     fun updateBody(origin: String, link: String, body: String, variable: String?) { database.execute("RssArticle.updateBody", body, variable, origin, link) }
 
     fun update(vararg rssArticle: RssArticle) { database.batch("rssArticles.update", rssArticle, ::bindRssArticle) }

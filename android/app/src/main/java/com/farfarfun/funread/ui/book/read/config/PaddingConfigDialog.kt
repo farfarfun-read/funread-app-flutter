@@ -51,7 +51,7 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
         )
         override fun settings() = mapOf(
             "values" to ReaderSliders.paddingValues(), "limits" to ReaderSliders.padding,
-            "header" to ReadBookConfig.showHeaderLine, "footer" to ReadBookConfig.showFooterLine,
+            "header" to ReadBookConfig.config.showHeaderLine, "footer" to ReadBookConfig.config.showFooterLine,
             "menu" to requireContext().getCompatColor(R.color.background_menu),
             "stroke" to requireContext().getCompatColor(R.color.transparent30),
             "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
@@ -66,8 +66,8 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) 
                     ReaderSliders.setPadding(i, requireNotNull(call.argument<Int>("value")))
                     body = i in 4..7
                 }
-                "header" -> ReadBookConfig.showHeaderLine = call.arguments as Boolean
-                "footer" -> ReadBookConfig.showFooterLine = call.arguments as Boolean
+                "header" -> ReadBookConfig.config.showHeaderLine = call.arguments as Boolean
+                "footer" -> ReadBookConfig.config.showFooterLine = call.arguments as Boolean
                 "height" -> {
                     val host = requireParentFragment() as PaddingConfigDialog
                     val decor = host.dialog?.window?.decorView ?: return null

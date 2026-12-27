@@ -8,15 +8,14 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.readerImage
-import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
 import com.farfarfun.funread.utils.getCompatColor
 import com.farfarfun.funread.utils.startActivity
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 class RssArticlesFragment() : ReaderTab() {
@@ -29,7 +28,6 @@ class RssArticlesFragment() : ReaderTab() {
 
     private val host by activityViewModels<RssSortViewModel>()
     private val model by viewModels<RssArticlesViewModel>()
-    private var items = emptyList<RssArticle>()
     private var ready = false
     private var initial = true
 
@@ -42,10 +40,8 @@ class RssArticlesFragment() : ReaderTab() {
         put("failed", getString(R.string.error_load_msg, "点击查看详情"))
     }
 
-    private fun rows() = items.map {
-        mapOf("origin" to it.origin, "link" to it.link, "title" to it.title, "date" to it.pubDate.orEmpty(),
-            "image" to it.image?.takeIf(String::isNotBlank), "read" to it.read)
-    }
+    private suspend fun query() = mapOf("store" to withContext(IO) { appDb.readHandle() },
+        "origin" to host.rssSource?.sourceUrl.orEmpty(), "sort" to model.sortName)
 
     private fun state() = checkNotNull(model.state.value).let {
         mapOf("loading" to it.loading, "more" to it.more, "error" to it.error)
@@ -61,12 +57,8 @@ class RssArticlesFragment() : ReaderTab() {
         model.state.observe(this) { publish() }
         host.feed?.let { feed ->
             lifecycleScope.launch {
-                feed.rows(model.sortName).catch {
-                    AppLog.put("订阅文章界面获取数据失败\n${it.localizedMessage}", it)
-                }.flowOn(IO).collect {
-                    if (host.feed !== feed) return@collect
-                    items = it
-                    if (ready) channel.invokeMethod("rows", rows())
+                appDb.changes("rssArticles", "rssReadRecords", emitInitialState = false).collect {
+                    if (ready && host.feed === feed) channel.invokeMethod("rows", query())
                 }
             }
         }
@@ -92,8 +84,9 @@ class RssArticlesFragment() : ReaderTab() {
     override suspend fun handle(call: MethodCall): Any? {
         when (call.method) {
             "ready" -> {
+                val query = query()
                 ready = true
-                return state() + ("rows" to rows())
+                return state() + query
             }
             "refresh" -> refresh()
             "more" -> {
@@ -102,14 +95,17 @@ class RssArticlesFragment() : ReaderTab() {
                 } else publish()
             }
             "read", "image" -> {
-                val origin = call.argument<String>("origin")
+                val origin = call.argument<String>("origin") ?: return null
+                val link = call.argument<String>("link") ?: return null
                 if (origin != host.rssSource?.sourceUrl) return null
-                val item = items.firstOrNull { it.origin == origin && it.link == call.argument<String>("link") }
-                    ?: return null
                 if (call.method == "image") {
-                    return requireContext().readerImage(item.origin, item.image,
+                    val row = withContext(IO) { appDb.rssArticleDao.get(origin, link) } ?: return null
+                    if (row.sort != model.sortName || row.image != call.argument<String>("image")) return null
+                    return requireContext().readerImage(origin, row.image,
                         call.argument<Int>("width")!!, call.argument<Int>("height")!!)
                 }
+                val item = RssArticle(origin = origin, link = link, sort = model.sortName,
+                    title = call.argument<String>("title") ?: return null)
                 host.read(item) {
                     if (isResumed) startActivity<ReadRssActivity> {
                         putExtra("title", item.title)

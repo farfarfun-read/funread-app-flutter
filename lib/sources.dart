@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'explore.dart';
 import 'reader_theme.dart';
 
@@ -25,6 +27,10 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   Map<dynamic, dynamic>? _config;
   List<String> _groups = [];
   List<Map> _items = [];
+  int? _store;
+  int _revision = -1;
+  bool _loading = false;
+  bool _pending = false;
   bool _failed = false;
   bool _loaded = false;
 
@@ -38,20 +44,50 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
       if (call.method == 'blur') _focus.unfocus();
       if (call.method == 'compress') _explore.currentState?.compress();
       if (call.method == 'update') {
-        _loaded = true;
-        setState(() {
-          _groups = List<String>.from(call.arguments['groups']);
-          _items = List<Map>.from(call.arguments['items']);
-        });
+        final revision = call.arguments['revision'] as int;
+        final store = call.arguments['store'] as int;
+        if (_store == store && revision < _revision) return;
+        _store = store;
+        _revision = revision;
+        _refresh();
       }
     });
     _configure();
   }
 
+  Future<void> _refresh() async {
+    _pending = true;
+    if (_loading || _store == null) return;
+    _loading = true;
+    try {
+      while (mounted && _pending) {
+        _pending = false;
+        final revision = _revision;
+        try {
+          final data = await compute(homeSources, (_store!, widget.explore ? 'explore' : 'rss', _query.text));
+          if (!mounted || _pending) continue;
+          setState(() {
+            _loaded = true;
+            _failed = false;
+            _groups = List<String>.from(data['groups']);
+            _items = List<Map>.from(data['items']);
+            for (final row in _items) {
+              row['revision'] = revision;
+            }
+          });
+        } on FormatException {
+          if (mounted && !_pending) setState(() => _failed = true);
+        }
+      }
+    } finally {
+      _loading = false;
+    }
+  }
+
   Future<void> _configure() async {
     try {
       final config = await _channel.invokeMapMethod('config');
-      if (mounted) setState(() => _config = config);
+      if (mounted) setState(() { _config = config; _failed = false; });
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
     }
@@ -65,9 +101,9 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
     super.dispose();
   }
 
-  Future<void> _invoke(String method, [String? key]) async {
+  Future<void> _invoke(String method, [Map? item]) async {
     try {
-      await _channel.invokeMethod<void>(method, key);
+      await _channel.invokeMethod<void>(method, item == null ? null : sourceRef(item));
     } on PlatformException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -81,7 +117,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
     _query.value = TextEditingValue(
       text: text, selection: TextSelection.collapsed(offset: text.length),
     );
-    _invoke('query', text);
+    _refresh();
   }
 
   Future<void> _menu(BuildContext tile, Map item) async {
@@ -115,7 +151,8 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
       );
       if (confirmed != true || !mounted) return;
     }
-    await _invoke(action, item['key']);
+    if (item['revision'] != _revision) return;
+    await _invoke(action, item);
     if (mounted && action == 'refresh') _explore.currentState?.refresh(item['key']);
   }
 
@@ -132,7 +169,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
         controller: _query,
         focusNode: _focus,
         textInputAction: TextInputAction.search,
-        onChanged: (value) => _invoke('query', value),
+        onChanged: (_) => _refresh(),
         onSubmitted: (_) => _focus.unfocus(),
         style: TextStyle(fontSize: 16, color: foreground),
         decoration: InputDecoration(
@@ -172,9 +209,9 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (_config == null) {
+    if (_config == null || _failed) {
       return Center(child: _failed
-          ? IconButton(onPressed: _configure, icon: const Icon(Icons.refresh))
+          ? IconButton(onPressed: _config == null ? _configure : _refresh, icon: const Icon(Icons.refresh))
           : const CircularProgressIndicator());
     }
     final background = color('background');
@@ -207,7 +244,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
           itemBuilder: (_, index) => Builder(builder: (tile) {
             final item = index == 0 ? null : _items[index - 1];
             return InkWell(
-              onTap: () => item == null ? _invoke('rules') : _invoke('open', item['key']),
+              onTap: () => item == null ? _invoke('rules') : _invoke('open', item),
               onLongPress: item == null ? null : () => _menu(tile, item),
               child: Column(children: [
                 const SizedBox(height: 16),
@@ -215,7 +252,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
                   dimension: 50,
                   child: item == null
                       ? Image.asset('assets/image_funread.png', fit: BoxFit.cover, excludeFromSemantics: true)
-                      : _Icon(key: ValueKey((item['key'], item['icon'])), item: item),
+                      : _Icon(key: ValueKey((item['key'], item['icon'], item['revision'])), item: item),
                 )),
                 const SizedBox(height: 16),
                 Padding(
@@ -243,7 +280,7 @@ class _Icon extends StatefulWidget {
 
 class _IconState extends State<_Icon> {
   late final _image = widget.item['icon'] == null ? null
-      : _rssChannel.invokeMethod<Uint8List>('icon', widget.item['key']);
+      : _rssChannel.invokeMethod<Uint8List>('icon', sourceRef(widget.item));
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(

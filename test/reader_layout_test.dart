@@ -116,8 +116,8 @@ void main() {
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     final choices = {
-      'header': 'auto', 'footer': 'show', 'color': 'default', 'dividerColor': '#123456',
-      'slots': ['time', '-', '-', '-', '-', '-'],
+      'header': 0, 'footer': 0, 'color': 0, 'dividerColor': 0x123456,
+      'slots': [2, 0, 0, 0, 0, -1],
     };
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
@@ -127,7 +127,11 @@ void main() {
           'labels': {for (final key in ['title', 'start', 'center', 'hide', 'size', 'top', 'bottom',
             'minus', 'plus', 'header', 'footer', 'both', 'visibility', 'left', 'middle', 'right',
             'color', 'dividerColor']) key: key},
-          'choices': choices, 'options': {'slots': ['-', 'time'], 'dividerColor': ['follow', 'default', 'custom']},
+          'choices': choices, 'options': {
+            'slots': ['-', 'book', 'chapter', 'time', 'battery', 'percent', 'page', 'progress', 'total', 'both', 'clock', 'full'],
+            'header': ['auto', 'show', 'hide'], 'footer': ['show', 'hide'],
+            'color': ['default', 'custom'], 'dividerColor': ['follow', 'default', 'custom'],
+          },
         };
       }
       if (call.method == 'pickOption') {
@@ -136,7 +140,7 @@ void main() {
       }
       if (call.method != 'height') calls.add(call);
       if (call.method == 'select' && call.arguments['field'] == 'slots') {
-        return {...choices, 'slots': ['-', '-', '-', '-', '-', 'time']};
+        return {...choices, 'slots': [0, 0, 0, 0, 0, 2]};
       }
       return null;
     });
@@ -155,7 +159,7 @@ void main() {
     await tester.ensureVisible(find.text('right').last);
     await tester.tap(find.text('right').last);
     await tester.pumpAndSettle();
-    expect(calls.last.arguments, {'field': 'slots', 'index': 1, 'slot': 5});
+    expect(calls.last.arguments, {'field': 'slots', 'index': 2, 'slot': 5});
     expect(tester.getTopLeft(find.text('time')).dy, greaterThan(tester.getTopLeft(find.text('footer')).dy));
     await tester.ensureVisible(find.text('#123456'));
     await tester.tap(find.text('#123456'));

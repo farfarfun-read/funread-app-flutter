@@ -49,10 +49,12 @@ class BackupParityTest {
 
     private fun assertGrid(expected: List<Int>, unset: Boolean = false) {
         instrumentation.waitForIdleSync()
-        val actual = with(AppConfig) {
-            listOf(clickActionTL, clickActionTC, clickActionTR, clickActionML, clickActionMC,
-                clickActionMR, clickActionBL, clickActionBC, clickActionBR)
-        }
+        val version = InstrumentationRegistry.getArguments().getString("version").orEmpty()
+        val actual = if (version.startsWith("original")) {
+            listOf("TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR").map {
+                AppConfig::class.java.getMethod("getClickAction" + it).invoke(AppConfig) as Int
+            }
+        } else AppConfig.clickActions.toList()
         assertEquals(expected, actual)
         val stored = prefs.all
         for ((i, key) in keys.withIndex()) {

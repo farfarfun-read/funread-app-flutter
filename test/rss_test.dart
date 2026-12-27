@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/sources.dart';
 
+import 'store.dart';
+
 void main() {
   testWidgets('RSS subscriptions use the source key, preserve group queries and confirm deletion', (tester) async {
     const channel = MethodChannel('funread/rss');
@@ -25,30 +27,32 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: SourcesScreen(explore: false)));
     await tester.pumpAndSettle();
-    await messenger.handlePlatformMessage(
-      channel.name,
-      channel.codec.encodeMethodCall(const MethodCall('update', {
-        'groups': ['Books', 'News'],
-        'items': [
-          {'name': '报刊', 'key': 'source1'},
-          {'name': '报刊', 'key': 'source2'},
-        ],
-      })),
-      null,
-    );
-    await tester.pumpAndSettle();
+    final store = testStore('rssSources', [
+      rssRow('source1','报刊','News',1), rssRow('source2','报刊','Books',2),
+    ]);
+    Future<void> send(int revision) => messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(MethodCall('update', {'store': store, 'revision': revision})), null);
+    await send(4);
+    await waitForRows(tester,'报刊',2);
     await tester.tap(find.text('规则订阅'));
     expect(calls.last.method, 'rules');
     await tester.tap(find.text('报刊').last);
     expect(calls.last.method, 'open');
-    expect(calls.last.arguments, 'source2');
+    expect(calls.last.arguments, {'key': 'source2', 'revision': 4});
     await tester.enterText(find.byType(TextField), 'Book');
-    expect(calls.last.arguments, 'Book');
+    await waitForRows(tester,'报刊',1);
+    await tester.tap(find.text('报刊'));
+    expect(calls.last.arguments, {'key': 'source2', 'revision': 4});
     await tester.tap(find.byIcon(Icons.groups));
     await tester.pumpAndSettle();
     await tester.tap(find.text('News'));
     await tester.pumpAndSettle();
-    expect(calls.last.arguments, 'group:News');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'group:News');
+    await tester.tap(find.byIcon(Icons.close));
+    await waitForRows(tester,'报刊',2);
+    await tester.enterText(find.byType(TextField), 'group:News');
+    await waitForRows(tester,'报刊',1);
+    await send(3);
     for (final confirm in ['否', '是']) {
       await tester.longPress(find.text('报刊').first);
       await tester.pumpAndSettle();
@@ -56,11 +60,19 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(confirm));
       await tester.pumpAndSettle();
-      expect(calls.last.method, confirm == '是' ? 'delete' : 'query');
+      expect(calls.last.method, confirm == '是' ? 'delete' : 'open');
     }
-    expect(calls.last.arguments, 'source1');
+    expect(calls.last.arguments, {'key': 'source1', 'revision': 4});
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
-    expect(calls.last.arguments, '');
+    await waitForRows(tester,'报刊',2);
+    await tester.longPress(find.text('报刊').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await send(5);
+    await tester.tap(find.text('是'));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'delete'), hasLength(1));
   });
 }

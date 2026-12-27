@@ -12,17 +12,13 @@ class TapGridScreen extends StatefulWidget {
 
 class _TapGridScreenState extends State<TapGridScreen> {
   Map? _config;
-  List<String> _cells = [];
+  late List<int> _cells;
+  late List<String> _actions;
   bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'changed') {
-        setState(() => _cells[call.arguments['index']] = call.arguments['title']);
-      }
-    });
     _load();
   }
 
@@ -32,7 +28,8 @@ class _TapGridScreenState extends State<TapGridScreen> {
       if (!mounted) return;
       setState(() {
         _config = config;
-        _cells = List<String>.from(config['cells']);
+        _cells = List<int>.from(config['cells']);
+        _actions = List<String>.from(config['actions']);
         _failed = false;
       });
     } on PlatformException {
@@ -40,11 +37,22 @@ class _TapGridScreenState extends State<TapGridScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _channel.setMethodCallHandler(null);
-    super.dispose();
+  Future<void> _select(int index) async {
+    try {
+      final choice = await _channel.invokeMethod<int>('pickOption', {
+        'title': _config!['labels']['select'], 'items': _actions,
+      });
+      if (!mounted || choice == null) return;
+      final action = choice - 1;
+      await _channel.invokeMethod<void>('save', {'index': index, 'action': action});
+      if (mounted) setState(() => _cells[index] = action);
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
   }
+
+  String _title(int action) =>
+      action >= -1 && action < _actions.length - 1 ? _actions[action + 1] : '';
 
   @override
   Widget build(BuildContext context) {
@@ -72,8 +80,8 @@ class _TapGridScreenState extends State<TapGridScreen> {
       return [first / density, second / density, extent - (first + second) / density];
     }
     Widget cell(int index) => card(InkWell(
-      onTap: () => _channel.invokeMethod('select', index),
-      child: Center(child: Text(_cells[index], textAlign: TextAlign.center)),
+      onTap: () => _select(index),
+      child: Center(child: Text(_title(_cells[index]), textAlign: TextAlign.center)),
     ));
     return Padding(padding: const EdgeInsets.all(3), child: Column(children: [
       card(Padding(

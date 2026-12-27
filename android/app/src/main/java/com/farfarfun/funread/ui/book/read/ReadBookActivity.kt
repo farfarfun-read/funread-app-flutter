@@ -44,7 +44,6 @@ import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.help.config.ReadTipConfig
 import com.farfarfun.funread.help.source.getSourceType
 import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -1121,13 +1120,13 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
 
             TIP_COLOR -> {
-                ReadTipConfig.tipColor = color
+                ReadBookConfig.config.tipColor = color
                 postEvent(EventBus.TIP_COLOR, "")
                 postEvent(EventBus.UP_CONFIG, arrayListOf(2))
             }
 
             TIP_DIVIDER_COLOR -> {
-                ReadTipConfig.tipDividerColor = color
+                ReadBookConfig.config.tipDividerColor = color
                 postEvent(EventBus.TIP_COLOR, "")
                 postEvent(EventBus.UP_CONFIG, arrayListOf(2))
             }

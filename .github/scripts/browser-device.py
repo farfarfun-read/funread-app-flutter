@@ -28,6 +28,7 @@ assert os.environ["GITHUB_ACTIONS"] == "true"
 assert adb("shell", "getprop", "ro.boot.qemu") == "1"
 assert adb("shell", "settings", "get", "global", "airplane_mode_on") == "1"
 vue = build_vue_reference() if phase == "upgrade" else None
+adb("logcat", "-b", "crash", "-c")
 log = out / "instrumentation.txt"
 with log.open("w") as output:
     test = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", "-e", "class",
@@ -63,6 +64,19 @@ def exercise(origin, fixture):
                 "downloadThroughput": 6 * 1024 * 1024, "uploadThroughput": -1,
             })
 
+        transfers = []
+
+        def done(request):
+            for index, route in enumerate(transfers):
+                if route.request == request:
+                    transfers.pop(index)
+                    if index == 0 and transfers:
+                        transfers[0].continue_()
+                    return
+
+        page.on("requestfinished", done)
+        page.on("requestfailed", done)
+
         def intercept(route):
             if route.request.url.startswith(origin + "/"):
                 path = urlsplit(route.request.url).path
@@ -82,6 +96,12 @@ def exercise(origin, fixture):
                     response = route.fetch()
                     assert response.ok
                     return route.fulfill(body=diagnostic_bundle(response.text()), content_type="text/javascript")
+                # Keep just one large response in flight over adb forward.
+                if phase != "original" and path.startswith("/flutter/") and path.endswith(
+                        (".wasm", "/main.dart.js", ".ttf", ".otf", ".woff2")):
+                    transfers.append(route)
+                    if len(transfers) > 1:
+                        return
                 return route.continue_()
             faults.append("External request: " + route.request.url)
             route.abort()
@@ -452,6 +472,19 @@ finally:
     # fixture and collect its output without replacing the browser traceback.
     replay_failed = sys.exc_info()[0] is not None
     failures = []
+    if replay_failed:
+        try:
+            with (out / "device.log").open("w") as diagnostics:
+                for command in [("devices", "-l"), ("forward", "--list"),
+                                ("logcat", "-b", "crash", "-d", "-t", "150"),
+                                ("logcat", "-d", "-t", "500", "-s", "ActivityManager:I", "lmkd:I")]:
+                    print("adb", *command, file=diagnostics, flush=True)
+                    try:
+                        subprocess.run(["adb", *command], timeout=5, stdout=diagnostics, stderr=subprocess.STDOUT)
+                    except (OSError, subprocess.SubprocessError) as error:
+                        print(error, file=diagnostics)
+        except OSError as error:
+            failures.append(error)
     commands = [("forward", "--remove", f"tcp:{local}") for local in ports]
     commands.append(("shell", "run-as", app, "touch", "files/ci-browser-finished"))
     for command in commands:

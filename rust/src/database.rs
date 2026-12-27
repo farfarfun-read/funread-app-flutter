@@ -35,6 +35,8 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     #[serde(untagged)]
     enum Request<'a> {
         List(i64, &'a str),
+        Articles(i64, &'a str, String, String),
+        Sources(i64, &'a str, String),
         Records(i64, i32, String),
         Rule(i64, bool, String),
         Shelf(i64, ShelfQuery),
@@ -42,6 +44,8 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     let request: Request<'_> = serde_json::from_slice(input)?;
     let id = match request {
         Request::List(id, _)
+        | Request::Articles(id, ..)
+        | Request::Sources(id, ..)
         | Request::Records(id, ..)
         | Request::Shelf(id, _)
         | Request::Rule(id, ..) => id,
@@ -58,6 +62,27 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     let result = match request {
         Request::Rule(_, toc, id) => db.rule_list(toc, Some(&id)),
         Request::List(_, page) => db.view(page),
+        Request::Articles(_, "articles", origin, sort) => db.article_rows(&origin, &sort),
+        Request::Articles(..) => Err("Invalid article query".into()),
+        Request::Sources(_, page, query) => db.home_sources(page, &query).and_then(|mut rows| {
+            drop(stores);
+            if let Some(env) = &mut env {
+                env.with_local_frame(8, |env| -> Result<()> {
+                    let collator = chinese_collator(env)?;
+                    let mut groups = Vec::with_capacity(rows.groups.len());
+                    for name in rows.groups.drain(..) {
+                        let key = env.with_local_frame(5, |env| sort_key(env, &collator, &name))?;
+                        groups.push((key, name));
+                    }
+                    groups.sort_by(|a, b| a.0.cmp(&b.0));
+                    rows.groups.extend(groups.into_iter().map(|(_, name)| name));
+                    Ok(())
+                })?;
+            } else {
+                rows.groups.sort();
+            }
+            Ok(serde_json::to_string(&rows)?)
+        }),
         Request::Shelf(_, request) => db.shelf_rows(&request).and_then(|rows| {
             drop(stores);
             if request.collated()
@@ -269,19 +294,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_store(
 #[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn funread_test_store(id: i64, input: *const std::ffi::c_char) -> i64 {
-    if id != 0 {
-        let _ = dispatch(id, "close", "", &[]);
-        return 0;
-    }
     if input.is_null() {
+        let _ = dispatch(id, "close", "", &[]);
         return 0;
     }
     let result = (|| -> Result<i64> {
         let bytes = unsafe { std::ffi::CStr::from_ptr(input) }.to_bytes();
-        let (table, rows): (&str, &serde_json::value::RawValue) = serde_json::from_slice(bytes)?;
+        let tables: Vec<(&str, &serde_json::value::RawValue)> = serde_json::from_slice(bytes)?;
         let mut db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
         db.call("begin", "", &[])?;
-        db.call("write", &format!("{table}.insert"), rows.get().as_bytes())?;
+        for (table, rows) in tables {
+            let insert = if table == "rssReadRecords" {
+                "insertIgnore"
+            } else {
+                "insert"
+            };
+            db.call("write", &format!("{table}.{insert}"), rows.get().as_bytes())?;
+        }
         db.call("commit", "", &[])?;
         register(db)
     })();

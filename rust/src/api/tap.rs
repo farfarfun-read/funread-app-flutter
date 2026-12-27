@@ -1,3 +1,15 @@
+pub(crate) const CELLS: [(&str, i32); 9] = [
+    ("clickActionTopLeft", 2),
+    ("clickActionTopCenter", 2),
+    ("clickActionTopRight", 1),
+    ("clickActionMiddleLeft", 2),
+    ("clickActionMiddleCenter", 0),
+    ("clickActionMiddleRight", 1),
+    ("clickActionBottomLeft", 2),
+    ("clickActionBottomCenter", 1),
+    ("clickActionBottomRight", 1),
+];
+
 pub(crate) fn tap_zone(x: f32, y: f32, width: f32, height: f32, interrupted: bool) -> i32 {
     if !(x >= 0.0 && x < width && y >= 0.0 && y < height) {
         return -1;

@@ -1648,7 +1648,7 @@ class UpgradeParityTest {
                 check(!showing)
                 assertEquals(expectedPosition, ReadBook.durChapterPos)
                 val style = ReadStyleDialog()
-                val oldIndent = ReadBookConfig.paragraphIndent
+                val oldIndent = ReadBookConfig.config.paragraphIndent
                 try {
                     it.onActivity { activity -> style.show(activity.supportFragmentManager, "readStyle") }
                     val indent = context.getString(R.string.text_indent)
@@ -1663,17 +1663,17 @@ class UpgradeParityTest {
                     screenshot("readerIndent")
                     clickLabel(options[next])
                     expectVisible(indent, animation, absent = options[next])
-                    assertEquals("　".repeat(next), ReadBookConfig.paragraphIndent)
+                    assertEquals("　".repeat(next), ReadBookConfig.config.paragraphIndent)
                     if (oldIndent.length in options.indices && oldIndent.all { c -> c == '　' }) {
                         clickLabel(indent)
                         expectVisible(options[oldIndent.length], options[1])
                         clickLabel(options[oldIndent.length])
                         expectVisible(indent, animation, absent = options[1])
-                        assertEquals(oldIndent, ReadBookConfig.paragraphIndent)
+                        assertEquals(oldIndent, ReadBookConfig.config.paragraphIndent)
                     }
                 } finally {
                     it.onActivity {
-                        ReadBookConfig.paragraphIndent = oldIndent
+                        ReadBookConfig.config.paragraphIndent = oldIndent
                         if (style.isAdded) style.dismissNow()
                     }
                 }

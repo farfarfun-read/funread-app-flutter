@@ -26,7 +26,7 @@ internal fun fontPickerFixture(capture: (String) -> Unit, reader: Boolean, open:
     val prefs = context.defaultSharedPreferences
     val folder = prefs.getString("fontFolder", null)
     val family = prefs.all["system_typefaces"] as? Int
-    val original = if (reader) ReadBookConfig.textFont else ""
+    val original = if (reader) ReadBookConfig.config.textFont else ""
     val dir = java.io.File(context.cacheDir, "fonts-${System.nanoTime()}")
     check(dir.mkdir())
     val sample = dir.resolve("CI 123 雪.TTF")
@@ -42,7 +42,7 @@ internal fun fontPickerFixture(capture: (String) -> Unit, reader: Boolean, open:
         expectVisible(sample.name, absent = ignored.name)
         clickLabel(sample.name)
         expectVisible(back, absent = sample.name)
-        if (reader) assertEquals(sample.path, ReadBookConfig.textFont)
+        if (reader) assertEquals(sample.path, ReadBookConfig.config.textFont)
         open()
         expectVisible(sample.name, absent = ignored.name)
         capture("fontList")
@@ -53,9 +53,9 @@ internal fun fontPickerFixture(capture: (String) -> Unit, reader: Boolean, open:
         clickLabel(families[2])
         expectVisible(back, absent = sample.name)
         assertEquals(2, prefs.all["system_typefaces"])
-        if (reader) assertEquals("", ReadBookConfig.textFont)
+        if (reader) assertEquals("", ReadBookConfig.config.textFont)
     } finally {
-        if (reader) ReadBookConfig.textFont = original
+        if (reader) ReadBookConfig.config.textFont = original
         val edit = prefs.edit().putString("fontFolder", folder)
         if (family == null) edit.remove("system_typefaces") else edit.putInt("system_typefaces", family)
         check(edit.commit())

@@ -8,12 +8,18 @@ void main() {
     const channel = MethodChannel('funread/tapGrid');
     final messenger = tester.binding.defaultBinaryMessenger;
     final actions = <MethodCall>[];
+    final items = ['无操作', '菜单', ...List.generate(9, (i) => '位置$i'), '目录', '搜索', '同步', '朗读'];
+    int? choice;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
-          'labels': {'title': '点击区域', 'close': '关闭'},
-          'cells': List.generate(9, (i) => '位置$i'), 'card': 0x99343434,
+          'labels': {'title': '点击区域', 'close': '关闭', 'select': '选择动作'},
+          'actions': items, 'cells': List.generate(9, (i) => i + 1), 'card': 0x99343434,
         };
+      }
+      if (call.method == 'pickOption') {
+        expect(call.arguments, {'title': '选择动作', 'items': items});
+        return choice;
       }
       actions.add(call);
       return null;
@@ -34,13 +40,19 @@ void main() {
       final center = tester.getCenter(position);
       expect(center.dx, closeTo(800 / 3 * (i % 3 + .5), 4));
       expect(center.dy, closeTo(45 + 552 / 3 * (i ~/ 3 + .5), 1));
+      final selected = i == 4 ? 1 : i == 8 ? 14 : 0;
+      choice = selected;
       await tester.tap(position);
-      expect(actions.last.method, 'select');
-      expect(actions.last.arguments, i);
+      await tester.pumpAndSettle();
+      expect(actions.last.method, 'save');
+      expect(actions.last.arguments, {'index': i, 'action': selected - 1});
     }
-    await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-      const MethodCall('changed', {'index': 4, 'title': '菜单'})), null);
+    choice = null;
+    await tester.tap(find.text('菜单'));
     await tester.pumpAndSettle();
+    expect(actions, hasLength(9));
+    expect(find.text('无操作'), findsNWidgets(7));
+    expect(find.text('朗读'), findsOneWidget);
     expect(find.text('位置4'), findsNothing);
     expect(find.text('菜单'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close));

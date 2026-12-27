@@ -26,6 +26,8 @@ void main() {
     ]);
     var handle = store();
     Future<void> waitForOrder() async {
+      // Flush the optimistic move before comparing it to the persisted order.
+      await tester.pump();
       bool ready() {
         final a = find.text(rows.first['name'] as String), b = find.text(rows.last['name'] as String);
         return a.evaluate().isNotEmpty && b.evaluate().isNotEmpty &&

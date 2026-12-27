@@ -35,13 +35,7 @@ interface RssSourceDao {
 
     fun flowNoGroup(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowNoGroup", read = Row::readRssSource) }
 
-    fun flowEnabled(searchKey: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowEnabledBySearchKey", searchKey, searchKey, searchKey, searchKey, read = Row::readRssSource) }
-
-    fun flowEnabledByGroup(searchKey: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowEnabledByGroup", searchKey, searchKey, searchKey, searchKey, read = Row::readRssSource) }
-
     fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("rssSources") { database.rows("RssSource.flowGroupsUnProcessed", read = Row::text) }
-
-    fun flowEnabledGroupsUnProcessed(): Flow<List<String>> = database.observe("rssSources") { database.rows("RssSource.flowEnabledGroupsUnProcessed", read = Row::text) }
 
     val allGroupsUnProcessed: List<String> get() = database.rows("RssSource.allGroupsUnProcessed", read = Row::text)
 
@@ -85,12 +79,6 @@ interface RssSourceDao {
 
     fun flowGroups(): Flow<List<String>> {
         return flowGroupsUnProcessed().map { list ->
-            dealGroups(list)
-        }.flowOn(IO)
-    }
-
-    fun flowEnabledGroups(): Flow<List<String>> {
-        return flowEnabledGroupsUnProcessed().map { list ->
             dealGroups(list)
         }.flowOn(IO)
     }

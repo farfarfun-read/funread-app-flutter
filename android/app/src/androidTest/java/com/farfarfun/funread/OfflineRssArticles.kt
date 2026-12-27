@@ -63,12 +63,12 @@ internal fun checkRssArticles() = runBlocking {
         val next = feed.load("", origin, first)
         check(next.page == 2 && next.next == "$base/next")
         check(feed.load("", origin, next).next == null)
-        val rows = feed.rows("").first()
+        val rows = articles.flowByOriginSort(origin, "").first()
         check(rows.map { it.title } == listOf("A", "C", "B"))
         val row = rows.first()
         check(!feed.markRead(row.copy(origin = "$base/other")))
         check(!feed.markRead(row.copy(title = "Old title")))
-        check(feed.markRead(row) && feed.rows("").first().first().read)
+        check(feed.markRead(row) && articles.flowByOriginSort(origin, "").first().first().read)
 
         val reading = RssReading.open(origin, link)
         reading.changeFavorite {
@@ -105,7 +105,7 @@ internal fun checkRssArticles() = runBlocking {
         RssFavoritesApi.delete(origin, link)
         release.countDown()
         check(pending.await().next == null)
-        check(feed.rows("").first().isEmpty() && RssFavoritesApi.savedArticle(origin, link) == null)
+        check(articles.flowByOriginSort(origin, "").first().isEmpty() && RssFavoritesApi.savedArticle(origin, link) == null)
         sources.delete(origin)
         check(runCatching {
             reading.changeFavorite {

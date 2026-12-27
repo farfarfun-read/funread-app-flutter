@@ -176,7 +176,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             }
             "font" -> {
                 val path = font
-                if (call.arguments != fontId || path.isEmpty() || path != ReadBookConfig.textFont) return null
+                if (call.arguments != fontId || path.isEmpty() || path != ReadBookConfig.config.textFont) return null
                 val resolver = requireContext().contentResolver
                 return withContext(Dispatchers.IO) {
                     if (path.isContentScheme()) resolver.openInputStream(Uri.parse(path))?.use { it.readBytes() }
@@ -206,7 +206,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
         }
         return page.decor(neighbor) + mapOf(
             "paper" to ReadBookConfig.bgMeanColor,
-            "backgroundId" to backgroundId, "opacity" to (ReadBookConfig.bgAlpha / 100f * 255).toInt(),
+            "backgroundId" to backgroundId, "opacity" to (ReadBookConfig.config.bgAlpha / 100f * 255).toInt(),
             "inset" to 2.dpToPx(), "border" to 1f.dpToPx()
         )
     }
@@ -274,7 +274,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 }
             ))
         }
-        val path = ReadBookConfig.textFont
+        val path = ReadBookConfig.config.textFont
         if (font != path) {
             font = path
             fontId++
@@ -283,7 +283,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "decor" to pageDecor(text, neighbor),
             "pages" to pages, "x" to text.left, "y" to text.top,
             "optimize" to AppConfig.optimizeRender, "ink" to AppConfig.isEInkMode,
-            "underline" to (ReadBookConfig.underline && ReadBook.book?.isImage != true),
+            "underline" to (ReadBookConfig.config.underline && ReadBook.book?.isImage != true),
             "wordSpacing" to (Build.VERSION.SDK_INT >= 26 && wordSpacingWorking),
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),

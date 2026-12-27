@@ -25,15 +25,15 @@ class OriginalBackupPolicy(private val ignoreConfig: Map<String, Boolean>) {
         PreferKey.hideStatusBar,
         PreferKey.hideNavigationBar,
         PreferKey.autoReadSpeed,
-        PreferKey.clickActionTL,
-        PreferKey.clickActionTC,
-        PreferKey.clickActionTR,
-        PreferKey.clickActionML,
-        PreferKey.clickActionMC,
-        PreferKey.clickActionMR,
-        PreferKey.clickActionBL,
-        PreferKey.clickActionBC,
-        PreferKey.clickActionBR
+        "clickActionTopLeft",
+        "clickActionTopCenter",
+        "clickActionTopRight",
+        "clickActionMiddleLeft",
+        "clickActionMiddleCenter",
+        "clickActionMiddleRight",
+        "clickActionBottomLeft",
+        "clickActionBottomCenter",
+        "clickActionBottomRight"
     )
 
     private val themePrefKeys = arrayOf(

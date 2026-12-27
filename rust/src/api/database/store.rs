@@ -6,10 +6,12 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::thread::{self, ThreadId};
 
+mod articles;
 mod bookshelf;
 pub(crate) use bookshelf::ShelfQuery;
 mod rules;
 mod shelf;
+mod sources;
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 

@@ -119,7 +119,7 @@ void main() {
     expect(find.text('9'), findsNothing);
     expect(find.text('规则订阅'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '读报');
-    expect(home.calls.last, ('rss', 'query', '读报'));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '读报');
     await tester.tap(find.bySemanticsLabel('我的'));
     expect(home.calls.last, ('navigation', 'select', 3));
     await home.show(3);
@@ -135,7 +135,9 @@ void main() {
       of: find.byType(Badge).at(1), matching: find.byType(ImageIcon),
     )).color, const Color(0xff008800));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '读报');
-    await home.send('rss', {'groups': [], 'items': [{'name': '日报', 'key': 'one'}]});
+    final store = testStore('rssSources', [rssRow('one', '日报', '读报', 1)]);
+    await home.send('rss', {'store': store, 'revision': 2});
+    await waitForRows(tester, '日报', 1);
     expect(find.text('日报'), findsOneWidget);
     await home.show(2);
     expect(find.text('日报'), findsOneWidget);

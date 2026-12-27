@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 class ArticlesScreen extends StatefulWidget {
@@ -18,7 +20,10 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
   final _scroll = ScrollController();
   Completer<void>? _pending;
   Map? _config;
-  List _rows = [];
+  List<Map> _rows = [];
+  (int, String, String)? _query;
+  bool _reading = false;
+  bool _dirty = false;
   bool _loading = true;
   bool _more = true;
   String? _error;
@@ -30,7 +35,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
       if (call.method == 'rows') {
-        setState(() => _rows = call.arguments);
+        _readRows(call.arguments);
       } else if (call.method == 'state') {
         _apply(call.arguments);
       }
@@ -45,9 +50,28 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
     final state = (await _channel.invokeMapMethod('ready'))!;
     if (!mounted) return;
     _config = config;
-    _rows = state['rows'];
+    _readRows(state);
     _apply(state);
     _checkBottom();
+  }
+
+  Future<void> _readRows(Map state) async {
+    _query = (state['store'] as int, state['origin'] as String, state['sort'] as String);
+    _dirty = true;
+    if (_reading) return;
+    _reading = true;
+    try {
+      while (mounted && _dirty) {
+        _dirty = false;
+        final rows = await compute(storedArticles, _query!);
+        if (mounted && !_dirty) setState(() => _rows = rows);
+      }
+    } on FormatException catch (e) {
+      if (mounted) _apply({'loading': false, 'more': false, 'error': e.message});
+    } finally {
+      _reading = false;
+    }
+    if (mounted) _checkBottom();
   }
 
   void _apply(Map state) {
@@ -67,7 +91,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
   });
 
   void _bottom() {
-    if (!_scroll.hasClients || _scroll.position.extentAfter > 0 || _rows.isEmpty ||
+    if (_reading || !_scroll.hasClients || _scroll.position.extentAfter > 0 || _rows.isEmpty ||
         !_more || _loading || _error != null) {
       return;
     }
@@ -193,7 +217,7 @@ class _ArticleState extends State<_Article> {
     if (_width != width) {
       _width = width;
       _image = widget.row['image'] == null ? null : widget.channel.invokeMethod<Uint8List>('image', {
-        'origin': widget.row['origin'], 'link': widget.row['link'], 'width': width, 'height': height,
+        'origin': widget.row['origin'], 'link': widget.row['link'], 'image': widget.row['image'], 'width': width, 'height': height,
       });
     }
     return FutureBuilder<Uint8List?>(
@@ -221,7 +245,7 @@ class _ArticleState extends State<_Article> {
     final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: compact ? 12 : 11, color: Color(config['secondary'])));
     return InkWell(
-      onTap: () => widget.channel.invokeMethod('read', {'origin': row['origin'], 'link': row['link']}),
+      onTap: () => widget.channel.invokeMethod('read', {'origin': row['origin'], 'link': row['link'], 'title': row['title']}),
       child: compact
           ? SizedBox(height: 100, child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

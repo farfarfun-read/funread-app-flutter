@@ -23,7 +23,6 @@ import com.farfarfun.funread.constant.AppConst.timeFormat
 import com.farfarfun.funread.data.entities.Bookmark
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.help.config.ReadTipConfig
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
@@ -102,7 +101,7 @@ class PageView(context: Context) : View(context) {
     }
 
     fun upStyle() {
-        layout = ReadTipConfig.layout()
+        layout = ReadBookConfig.config.tipLayout()
         val paint = Paint()
         val inset = 3.dpToPx()
         val sizes = textSizes
@@ -123,7 +122,7 @@ class PageView(context: Context) : View(context) {
         val status = if (hidden) cut?.top ?: 0 else insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
         val navigation = if (ReadBookConfig.hideNavigationBar) 0 else insets.navigationBarHeight
         val rule = 0.5f.dpToPx().roundToInt().coerceAtLeast(1)
-        val edges = with(ReadBookConfig) {
+        val edges = with(ReadBookConfig.config) {
             intArrayOf(status, navigation + (cut?.bottom ?: 0), headerPaddingTop.dpToPx(),
                 headerPaddingBottom.dpToPx(), footerPaddingTop.dpToPx(), footerPaddingBottom.dpToPx(),
                 if (showHeaderLine) rule else 0, if (showFooterLine) rule else 0)
@@ -139,7 +138,7 @@ class PageView(context: Context) : View(context) {
         }
     }
 
-    // Indexed by the persisted ReadTipConfig values.
+    // Indexed by the persisted slot values.
     internal fun tipLabels(neighbor: TurnPage? = null): List<String> {
         val current = neighbor ?: progress
         val tips = current?.tips
@@ -150,15 +149,15 @@ class PageView(context: Context) : View(context) {
 
     internal fun decor(neighbor: TurnPage?): Map<String, Any> {
         val margins = layoutParams as FrameLayout.LayoutParams
-        val divider = when (val value = ReadTipConfig.tipDividerColor) {
+        val divider = when (val value = ReadBookConfig.config.tipDividerColor) {
             -1 -> ContextCompat.getColor(context, R.color.divider)
             0 -> ReadBookConfig.textColor
             else -> value
         }
-        return with(ReadBookConfig) {
+        return with(ReadBookConfig.config) {
             mapOf(
                 "layout" to layout, "frame" to tipFrame, "labels" to tipLabels(neighbor), "sizes" to textSizes,
-                "color" to (ReadTipConfig.tipColor.takeUnless { it == 0 } ?: textColor), "divider" to divider,
+                "color" to (tipColor.takeUnless { it == 0 } ?: ReadBookConfig.textColor), "divider" to divider,
                 "left" to margins.leftMargin, "width" to this@PageView.width,
                 "height" to this@PageView.height + margins.topMargin + margins.bottomMargin,
                 "padding" to listOf(headerPaddingLeft.dpToPx(), headerPaddingRight.dpToPx(),

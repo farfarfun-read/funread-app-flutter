@@ -36,11 +36,11 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
         super.onDismiss(dialog)
     }
 
-    override val curFontPath get() = ReadBookConfig.textFont
+    override val curFontPath get() = ReadBookConfig.config.textFont
 
     override fun selectFont(path: String) {
         if (path != curFontPath || path.isEmpty()) {
-            ReadBookConfig.textFont = path
+            ReadBookConfig.config.textFont = path
             postEvent(EventBus.UP_CONFIG, arrayListOf(2, 5))
         }
     }
@@ -68,7 +68,7 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
             mapOf(
                 "values" to ReaderSliders.styleValues(), "limits" to ReaderSliders.style,
                 "share" to shareLayout, "selected" to styleSelect,
-                "weight" to textBold, "converter" to AppConfig.chineseConverterType,
+                "weight" to config.textBold, "converter" to AppConfig.chineseConverterType,
                 "animation" to ReadBook.pageAnim()
             )
         }
@@ -119,11 +119,11 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
                     require(index in resources.getStringArray(menus.getValue(call.method)).indices)
                     when (call.method) {
                         "weight" -> {
-                            ReadBookConfig.textBold = index
+                            ReadBookConfig.config.textBold = index
                             postEvent(EventBus.UP_CONFIG, arrayListOf(8, 9, 6))
                         }
                         "indent" -> {
-                            ReadBookConfig.paragraphIndent = "　".repeat(index)
+                            ReadBookConfig.config.paragraphIndent = "　".repeat(index)
                             postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
                         }
                         else -> {

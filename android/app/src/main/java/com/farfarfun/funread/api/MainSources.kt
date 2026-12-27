@@ -8,30 +8,6 @@ import com.farfarfun.funread.help.source.exploreKinds
 import com.farfarfun.funread.help.source.sourceScriptEnd
 import com.farfarfun.funread.model.NativeCore
 import com.script.rhino.runScriptWithContext
-import kotlinx.coroutines.flow.combine
-
-private fun mainFilter(discovery: Boolean, key: String) =
-    SourceFilter.entries[NativeCore.mainSourceFilter(discovery, key.toCharArray())]
-
-internal fun discoveryRows(key: String) = with(appDb.bookSourceDao) {
-    val rows = when (mainFilter(true, key)) {
-        SourceFilter.All -> flowExplore()
-        SourceFilter.Group -> flowGroupExplore(key.substringAfter(':'))
-        SourceFilter.Text -> flowExplore(key)
-        else -> error("Invalid discovery filter")
-    }
-    rows.combine(flowExploreGroups()) { list, groups -> list to groups }
-}
-
-internal fun subscriptionRows(key: String) = with(appDb.rssSourceDao) {
-    val rows = when (mainFilter(false, key)) {
-        SourceFilter.All -> flowEnabled()
-        SourceFilter.Group -> flowEnabledByGroup(key.substringAfter(':'))
-        SourceFilter.Text -> flowEnabled(key)
-        else -> error("Invalid subscription filter")
-    }
-    rows.combine(flowEnabledGroups()) { list, groups -> list to groups }
-}
 
 internal fun pinDiscovery(source: BookSourcePart) {
     appDb.changeRules("pinDiscovery", source.bookSourceUrl)

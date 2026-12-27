@@ -6,6 +6,8 @@ import android.os.Build
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.model.NativeCore
+import org.json.JSONArray
 import com.farfarfun.funread.lib.cronet.CronetLoader
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
@@ -26,15 +28,17 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     var useAntiAlias = appCtx.getPrefBoolean(PreferKey.antiAlias)
     var userAgent: String = getPrefUserAgent()
     var isEInkMode = appCtx.getPrefString(PreferKey.themeMode) == "3"
-    var clickActionTL = appCtx.getPrefInt(PreferKey.clickActionTL, 2)
-    var clickActionTC = appCtx.getPrefInt(PreferKey.clickActionTC, 2)
-    var clickActionTR = appCtx.getPrefInt(PreferKey.clickActionTR, 1)
-    var clickActionML = appCtx.getPrefInt(PreferKey.clickActionML, 2)
-    var clickActionMC = appCtx.getPrefInt(PreferKey.clickActionMC, 0)
-    var clickActionMR = appCtx.getPrefInt(PreferKey.clickActionMR, 1)
-    var clickActionBL = appCtx.getPrefInt(PreferKey.clickActionBL, 2)
-    var clickActionBC = appCtx.getPrefInt(PreferKey.clickActionBC, 1)
-    var clickActionBR = appCtx.getPrefInt(PreferKey.clickActionBR, 1)
+    private val cells = JSONArray(checkNotNull(NativeCore.appJson(NativeCore.TAP_GRID, byteArrayOf())).decodeToString())
+    private val keys = List(cells.length()) { cells.getJSONArray(it).getString(0) }
+    private fun readActions() = IntArray(keys.size) { appCtx.getPrefInt(keys[it], cells.getJSONArray(it).getInt(1)) }
+    var clickActions = readActions()
+        private set
+
+    fun setClickAction(index: Int, action: Int) {
+        require(index in keys.indices && action in -1..13)
+        appCtx.putPrefInt(keys[index], action)
+    }
+
     var themeMode = appCtx.getPrefString(PreferKey.themeMode, "0")
     var useDefaultCover = appCtx.getPrefBoolean(PreferKey.useDefaultCover, false)
     var optimizeRender = appCtx.getPrefBoolean(PreferKey.optimizeRender, false)
@@ -49,32 +53,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
                 isEInkMode = themeMode == "3"
             }
 
-            PreferKey.clickActionTL -> clickActionTL =
-                appCtx.getPrefInt(PreferKey.clickActionTL, 2)
-
-            PreferKey.clickActionTC -> clickActionTC =
-                appCtx.getPrefInt(PreferKey.clickActionTC, 2)
-
-            PreferKey.clickActionTR -> clickActionTR =
-                appCtx.getPrefInt(PreferKey.clickActionTR, 1)
-
-            PreferKey.clickActionML -> clickActionML =
-                appCtx.getPrefInt(PreferKey.clickActionML, 2)
-
-            PreferKey.clickActionMC -> clickActionMC =
-                appCtx.getPrefInt(PreferKey.clickActionMC, 0)
-
-            PreferKey.clickActionMR -> clickActionMR =
-                appCtx.getPrefInt(PreferKey.clickActionMR, 1)
-
-            PreferKey.clickActionBL -> clickActionBL =
-                appCtx.getPrefInt(PreferKey.clickActionBL, 2)
-
-            PreferKey.clickActionBC -> clickActionBC =
-                appCtx.getPrefInt(PreferKey.clickActionBC, 1)
-
-            PreferKey.clickActionBR -> clickActionBR =
-                appCtx.getPrefInt(PreferKey.clickActionBR, 1)
+            in keys -> clickActions = readActions()
 
             PreferKey.userAgent -> userAgent = getPrefUserAgent()
 
@@ -591,25 +570,9 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefBoolean(PreferKey.brightnessVwPos, value)
         }
 
-    fun clickActionAt(zone: Int): Int = when (zone) {
-        0 -> clickActionTL
-        1 -> clickActionTC
-        2 -> clickActionTR
-        3 -> clickActionML
-        4 -> clickActionMC
-        5 -> clickActionMR
-        6 -> clickActionBL
-        7 -> clickActionBC
-        8 -> clickActionBR
-        else -> -1
-    }
-
     fun detectClickArea() {
-        if (clickActionTL * clickActionTC * clickActionTR
-            * clickActionML * clickActionMC * clickActionMR
-            * clickActionBL * clickActionBC * clickActionBR != 0
-        ) {
-            appCtx.putPrefInt(PreferKey.clickActionMC, 0)
+        if (0 !in clickActions) {
+            setClickAction(4, 0)
             appCtx.toastOnUi("当前没有配置菜单区域,自动恢复中间区域为菜单.")
         }
     }

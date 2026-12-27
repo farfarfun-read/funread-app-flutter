@@ -5,6 +5,8 @@ import 'source_buttons.dart';
 
 const exploreChannel = MethodChannel('funread/explore');
 
+Map sourceRef(Map item) => {'key': item['key'], 'revision': item['revision']};
+
 class ExploreList extends StatefulWidget {
   const ExploreList({
     super.key, required this.items, required this.onMenu, required this.empty,
@@ -47,9 +49,11 @@ class ExploreListState extends State<ExploreList> {
     final key = _expanded;
     if (key == null) return;
     final source = widget.items.where((e) => e['key'] == key).firstOrNull;
+    final previous = oldWidget.items.where((e) => e['key'] == key).firstOrNull;
     if (source == null) {
       _expanded = null;
-    } else if (source['updated'] != oldWidget.items.where((e) => e['key'] == key).firstOrNull?['updated']) {
+    } else if (source['updated'] != previous?['updated'] ||
+        (_kinds == null && source['revision'] != previous?['revision'])) {
       refresh(key);
     }
   }
@@ -74,13 +78,14 @@ class ExploreListState extends State<ExploreList> {
   }
 
   Future<void> refresh(String key) async {
-    if (_expanded != key) return;
+    final item = widget.items.where((e) => e['key'] == key).firstOrNull;
+    if (_expanded != key || item == null) return;
     final request = ++_request;
     setState(() => _kinds = null);
     _align();
     List<Map>? rows;
     try {
-      rows = await exploreChannel.invokeListMethod<Map>('kinds', key);
+      rows = await exploreChannel.invokeListMethod<Map>('kinds', sourceRef(item));
     } on PlatformException catch (e) {
       rows = [{'title': 'ERROR:${e.code}', 'url': e.message}];
     }
@@ -105,7 +110,9 @@ class ExploreListState extends State<ExploreList> {
       return;
     }
     try {
-      await exploreChannel.invokeMethod<void>('open', {'key': _expanded, 'title': title, 'url': url});
+      final item = widget.items.where((e) => e['key'] == _expanded).firstOrNull;
+      if (item == null) return;
+      await exploreChannel.invokeMethod<void>('open', {...sourceRef(item), 'title': title, 'url': url});
     } on PlatformException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? e.code)));
     }

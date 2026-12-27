@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.farfarfun.funread.api.RssFeed
-import com.farfarfun.funread.api.RssHistoryApi
 import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.data.entities.RssArticle
@@ -59,13 +58,5 @@ class RssSortViewModel(application: Application) : BaseViewModel(application) {
         val selected = feed ?: return
         executeLazy(context = writes) { selected.clear() }
             .onError { context.toastOnUi(it.localizedMessage) }.start()
-    }
-
-    internal fun getRecords() = RssHistoryApi.rows()
-
-    fun countRecords() = RssHistoryApi.count()
-
-    fun deleteAllRecord() {
-        execute { RssHistoryApi.clear() }
     }
 }

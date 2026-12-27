@@ -441,6 +441,7 @@ impl Store {
                 }
                 self.reorder("ReplaceRule", "id", updates, renumber)?;
             }
+            "saveArticles" => return self.save_articles(input),
             "saveSubscription" => return self.save_subscription(input),
             "deleteSubscription" => {
                 let (item,): (Subscription,) = serde_json::from_slice(input)?;

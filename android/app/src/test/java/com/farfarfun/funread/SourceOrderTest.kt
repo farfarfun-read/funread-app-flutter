@@ -43,7 +43,7 @@ class SourceOrderTest {
                     key.startsWith("group:") -> 7
                     else -> 8
                 }
-                assertEquals(expected, NativeCore.mainSourceFilter(discovery, key.toCharArray()))
+                assertEquals(expected, NativeCore.sourceFilter(if (discovery) 1 else 0, 0, key.toCharArray()))
             }
         }
         val origin = "https://[::1]/"

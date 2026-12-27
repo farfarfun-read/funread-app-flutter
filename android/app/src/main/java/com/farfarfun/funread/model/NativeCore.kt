@@ -386,6 +386,7 @@ internal object NativeCore {
     external fun openStore(path: String, defaults: Boolean, locale: String, collator: android.icu.text.Collator): Long
     external fun store(handle: Long, action: String, key: String, input: ByteArray): ByteArray
     const val DAV_LIST = 12
+    const val TAP_GRID = 17
     external fun appJson(operation: Int, rows: ByteArray): ByteArray?
     external fun webDavRoot(url: CharArray, directory: CharArray): CharArray?
     external fun progressFileName(name: CharArray, author: CharArray): CharArray?
@@ -416,7 +417,6 @@ internal object NativeCore {
     external fun validationDepth(info: Boolean, toc: Boolean, content: Boolean, sourceType: Int): Int
     external fun checkTime(elapsed: Long, timeout: Long, passed: Boolean): Long
     external fun invalidGroups(names: CharArray): CharArray?
-    external fun mainSourceFilter(discovery: Boolean, query: CharArray): Int
     external fun rssTarget(value: CharArray, rule: Boolean): IntArray?
     external fun sourceFilter(list: Int, shortcut: Int, query: CharArray): Int
     external fun ruleWrite(editing: Boolean, exists: Boolean, sameKey: Boolean, occupied: Boolean): Int

@@ -38,6 +38,12 @@ Map? storedRule((int, bool, String) request) =>
 
 Map? clipboardRule(String input) => _process<Map?>(16, jsonEncode(input));
 
+List<Map> storedArticles((int, String, String) request) =>
+    _process<List>(14, jsonEncode([request.$1, 'articles', request.$2, request.$3])).cast<Map>();
+
+Map homeSources((int, String, String) request) =>
+    _process<Map>(14, jsonEncode([request.$1, request.$2, request.$3]));
+
 List<Map> storedRows((int, String) request) =>
     _process<List>(14, jsonEncode([request.$1, request.$2])).cast<Map>();
 

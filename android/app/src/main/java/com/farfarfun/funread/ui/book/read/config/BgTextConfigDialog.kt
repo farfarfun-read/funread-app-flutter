@@ -109,7 +109,7 @@ class BgTextConfigDialog : ReaderBackgroundDialog(R.layout.dialog_flutter_conten
                 "export" -> host.chooseExport()
                 "delete" -> host.deleteStyle()
                 "alpha", "release" -> {
-                    if (call.method == "alpha") ReadBookConfig.bgAlpha = (call.arguments as Int).coerceIn(0, 100)
+                    if (call.method == "alpha") ReadBookConfig.config.bgAlpha = (call.arguments as Int).coerceIn(0, 100)
                     postEvent(EventBus.UP_CONFIG, arrayListOf(3))
                 }
                 "image" -> host.chooseImage()

@@ -10,9 +10,7 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.help.config.ReadBookConfig
-import com.farfarfun.funread.help.config.ReadTipConfig
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.hexString
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
@@ -36,7 +34,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (ReadBookConfig.titleMode !in 0..2) ReadBookConfig.titleMode = 0
+        if (ReadBookConfig.config.titleMode !in 0..2) ReadBookConfig.config.titleMode = 0
         if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
             childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Panel()).commitNow()
         }
@@ -60,33 +58,25 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             observeEvent<String>(EventBus.TIP_COLOR) { channel.invokeMethod("choices", choices()) }
         }
 
-        private fun choices() = with(ReadTipConfig) {
-            mapOf(
-                "header" to getHeaderModes(requireContext())[headerMode].orEmpty(),
-                "footer" to getFooterModes(requireContext())[footerMode].orEmpty(),
-                "slots" to ReaderSliders.slotValues().map { tipNames.getOrElse(tipValues.indexOf(it)) { tipNames[none] } },
-                "color" to if (tipColor == 0) tipColorNames.first() else "#${tipColor.hexString}",
-                "dividerColor" to when (tipDividerColor) {
-                    -1, 0 -> tipDividerColorNames[tipDividerColor + 1]
-                    else -> "#${tipDividerColor.hexString}"
-                }
-            )
+        private fun choices() = with(ReadBookConfig.config) {
+            mapOf("header" to headerMode, "footer" to footerMode, "slots" to ReaderSliders.slotValues(),
+                "color" to tipColor, "dividerColor" to tipDividerColor)
         }
 
-        override fun settings() = with(ReadTipConfig) {
-            mapOf(
-                "mode" to ReadBookConfig.titleMode, "values" to ReaderSliders.titleValues(),
-                "limits" to ReaderSliders.tips,
-                "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
-                "plus" to requireContext().drawableBytes(R.drawable.ic_add),
-                "choices" to choices(),
-                "options" to mapOf(
-                    "header" to getHeaderModes(requireContext()).values.toList(),
-                    "footer" to getFooterModes(requireContext()).values.toList(),
-                    "slots" to tipNames, "color" to tipColorNames, "dividerColor" to tipDividerColorNames
-                )
+        override fun settings() = mapOf(
+            "mode" to ReadBookConfig.config.titleMode, "values" to ReaderSliders.titleValues(),
+            "limits" to ReaderSliders.tips,
+            "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
+            "plus" to requireContext().drawableBytes(R.drawable.ic_add),
+            "choices" to choices(),
+            "options" to mapOf(
+                "header" to listOf(getString(R.string.hide_when_status_bar_show), getString(R.string.show), getString(R.string.hide)),
+                "footer" to listOf(getString(R.string.show), getString(R.string.hide)),
+                "slots" to resources.getStringArray(R.array.read_tip).toList(),
+                "color" to resources.getStringArray(R.array.tip_color).toList(),
+                "dividerColor" to resources.getStringArray(R.array.tip_divider_color).toList()
             )
-        }
+        )
 
         override suspend fun handle(call: MethodCall): Any? {
             when (call.method) {
@@ -96,7 +86,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                     host.resize((call.arguments as Int).dpToPx() + decor.paddingTop + decor.paddingBottom)
                 }
                 "mode" -> {
-                    ReadBookConfig.titleMode = (call.arguments as Int).also { require(it in 0..2) }
+                    ReadBookConfig.config.titleMode = (call.arguments as Int).also { require(it in 0..2) }
                     postEvent(EventBus.UP_CONFIG, arrayListOf(5))
                 }
                 "edge" -> {
@@ -107,10 +97,10 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
                 "select" -> {
                     val field = call.argument<String>("field")
                     val i = requireNotNull(call.argument<Int>("index"))
-                    with(ReadTipConfig) {
+                    with(ReadBookConfig.config) {
                         when (field) {
-                            "header" -> headerMode = getHeaderModes(requireContext()).keys.elementAt(i)
-                            "footer" -> footerMode = getFooterModes(requireContext()).keys.elementAt(i)
+                            "header" -> headerMode = i.also { require(it in 0..2) }
+                            "footer" -> footerMode = i.also { require(it in 0..1) }
                             "slots" -> ReaderSliders.setSlot(requireNotNull(call.argument<Int>("slot")), i)
                             "color", "dividerColor" -> {
                                 val text = field == "color"

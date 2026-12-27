@@ -72,10 +72,10 @@ class TextChapterLayout(
         return if (Build.VERSION.SDK_INT >= 35) width + letterSpacing * textSize else width
     }
 
-    private val paragraphIndent = ReadBookConfig.paragraphIndent
-    private val titleMode = ReadBookConfig.titleMode
+    private val paragraphIndent = ReadBookConfig.config.paragraphIndent
+    private val titleMode = ReadBookConfig.config.titleMode
     private val useZhLayout = ReadBookConfig.useZhLayout
-    private val isMiddleTitle = ReadBookConfig.isMiddleTitle
+    private val isMiddleTitle = titleMode == 1
     private val textFullJustify = ReadBookConfig.textFullJustify
     private val imageStyle = book.getImageStyle()
     private val singleImage = imageStyle.equals(Book.imgStyleSingle, true)

@@ -30,8 +30,6 @@ interface BookSourceDao {
 
     fun flowDisabled(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowDisabled", read = Row::readBookSourcePart) }
 
-    fun flowExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowExplore", read = Row::readBookSourcePart) }
-
     fun flowLogin(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowLogin", read = Row::readBookSourcePart) }
 
     fun flowNoGroup(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowNoGroup", read = Row::readBookSourcePart) }
@@ -40,15 +38,9 @@ interface BookSourceDao {
 
     fun flowDisabledExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowDisabledExplore", read = Row::readBookSourcePart) }
 
-    fun flowExplore(key: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowExploreByKey", key, key, read = Row::readBookSourcePart) }
-
-    fun flowGroupExplore(key: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowGroupExplore", key, key, key, key, read = Row::readBookSourcePart) }
-
     fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowGroupsUnProcessed", read = Row::text) }
 
     fun flowEnabledGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowEnabledGroupsUnProcessed", read = Row::text) }
-
-    fun flowExploreGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowExploreGroupsUnProcessed", read = Row::text) }
 
     fun getByGroup(group: String): List<BookSource> = database.rows("BookSource.getByGroup", group, read = Row::readBookSource)
 
@@ -134,12 +126,6 @@ interface BookSourceDao {
 
     fun flowGroups(): Flow<List<String>> {
         return flowGroupsUnProcessed().map { list ->
-            dealGroups(list)
-        }.flowOn(IO)
-    }
-
-    fun flowExploreGroups(): Flow<List<String>> {
-        return flowExploreGroupsUnProcessed().map { list ->
             dealGroups(list)
         }.flowOn(IO)
     }
