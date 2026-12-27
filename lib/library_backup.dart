@@ -37,35 +37,74 @@ Map<String, dynamic> androidPreferences(String xml) {
   return androidSettings(values);
 }
 
+const _androidHome = {
+  'defaultToRead': 'defaultToRead',
+  'showDiscovery': 'showDiscovery',
+  'showRss': 'showRss',
+  'defaultHomePage': 'defaultHomePage',
+  'record': 'enableReadRecord',
+  'unread': 'showUnread',
+  'time': 'showLastUpdateTime',
+  'fast': 'showBookshelfFastScroller',
+  'layout': 'bookshelfLayout',
+  'sort': 'bookshelfSort',
+  'dayTitle': 'welcomeShowText',
+  'dayLogo': 'welcomeShowIcon',
+  'nightTitle': 'welcomeShowTextDark',
+  'nightLogo': 'welcomeShowIconDark',
+};
+const _androidReading = {
+  'volume': 'volumeKeyPage',
+  'volumeKeyPageOnPlay': 'volumeKeyPageOnPlay',
+  'keyPageOnLongPress': 'keyPageOnLongPress',
+  'mouseWheelPage': 'mouseWheelPage',
+  'progressBarBehavior': 'progressBarBehavior',
+  'converter': 'chineseConverterType',
+  'ttsFollowSys': 'ttsFollowSys',
+  'ttsSpeechRate': 'ttsSpeechRate',
+  'ttsTimer': 'ttsTimer',
+  'readAloudByPage': 'readAloudByPage',
+};
+
 Map<String, dynamic> androidSettings(Map values) {
   if (values.isEmpty) return {};
   return portableSettings({
-    for (final key in ['defaultToRead', 'showDiscovery', 'showRss', 'defaultHomePage']) key: values[key],
-    'record': values['enableReadRecord'],
-    'unread': values['showUnread'],
-    'time': values['showLastUpdateTime'] ?? false,
-    'fast': values['showBookshelfFastScroller'] ?? false,
-    'layout': values['bookshelfLayout'],
-    'sort': values['bookshelfSort'],
+    'time': false,
+    'fast': false,
+    for (final entry in _androidHome.entries)
+      if (values.containsKey(entry.value)) entry.key: values[entry.value],
     'folders': values['bookGroupStyle'] == 1,
-    'dayTitle': values['welcomeShowText'],
-    'dayLogo': values['welcomeShowIcon'],
-    'nightTitle': values['welcomeShowTextDark'],
-    'nightLogo': values['welcomeShowIconDark'],
     'readingStyle': {
-      'volume': values['volumeKeyPage'] ?? true,
-      'volumeKeyPageOnPlay': values['volumeKeyPageOnPlay'],
-      'keyPageOnLongPress': values['keyPageOnLongPress'],
-      'mouseWheelPage': values['mouseWheelPage'],
-      'progressBarBehavior': values['progressBarBehavior'],
-      'converter': values['chineseConverterType'],
-      'ttsFollowSys': values['ttsFollowSys'],
-      'ttsSpeechRate': values['ttsSpeechRate'],
-      'ttsTimer': values['ttsTimer'],
-      'readAloudByPage': values['readAloudByPage'],
+      'volume': true,
+      for (final entry in _androidReading.entries)
+        if (values.containsKey(entry.value)) entry.key: values[entry.value],
       'taps': defaultTaps(values),
     },
   });
+}
+
+String androidConfig(Map settings) {
+  final values = portableSettings(settings);
+  final Map style = values['readingStyle'] ?? const {};
+  final fields = <String, dynamic>{
+    for (final entry in _androidHome.entries) entry.value: values[entry.key],
+    for (final entry in _androidReading.entries) entry.value: style[entry.key],
+    if (values.containsKey('folders')) 'bookGroupStyle': values['folders'] == true ? 1 : 0,
+    if (style['taps'] case final List taps) ...androidTaps(taps),
+  };
+  final xml = XmlBuilder();
+  xml.element('map', nest: () {
+    for (final entry in fields.entries) {
+      final value = entry.value;
+      if (value == null) continue;
+      if (value is String) {
+        xml.element('string', attributes: {'name': entry.key}, nest: value);
+      } else {
+        xml.element(value is bool ? 'boolean' : 'int', attributes: {'name': entry.key, 'value': '$value'});
+      }
+    }
+  });
+  return xml.buildDocument().toXmlString();
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
@@ -335,6 +374,7 @@ class _BackupScreenState extends State<BackupScreen> {
     '书签与收藏': ['bookmarks', 'rssStars'],
     '阅读记录': ['readRecord'],
     '阅读与显示设置': ['settings'],
+    '搜索历史': ['search_keywords'],
   };
   late final Set<int> _ignored = {
     if (widget.settings['restoreIgnore'] case final List indices)
@@ -397,7 +437,7 @@ class _BackupScreenState extends State<BackupScreen> {
     super.dispose();
   }
 
-  Future<bool> _confirm(bool restore) async =>
+  Future<bool> _confirm(bool restore, {bool legacy = false}) async =>
       (await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -405,7 +445,9 @@ class _BackupScreenState extends State<BackupScreen> {
           content: Text(
             restore
                 ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，账号密码需重新填写。备份可包含书源脚本，请仅恢复可信文件。'
-                : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、阅读记录和显示设置。备份文件未加密，请妥善保管。',
+                : legacy
+                ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件、正文修改和账号。原版恢复时可能覆盖同名记录。文件未加密，请妥善保管。'
+                : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录和显示设置。备份文件未加密，请妥善保管。',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -462,7 +504,7 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mounted) await widget.onSettings(skipped == null ? portableSettings(settings) : androidSettings(settings));
       if (skipped != null) {
         return '原版备份已合并，新增 ${result['books']} 本网络书籍，打开时加载目录。'
-            '跳过 $skipped 本本地书籍，请重新导入原文件。未导入账号、搜索历史和自定义主题资源。';
+            '跳过 $skipped 本本地书籍，请重新导入原文件。未导入账号和自定义主题资源。';
       }
       return '恢复完成，新增 ${result['books']} 本书';
     } finally {
@@ -593,13 +635,17 @@ class _BackupScreenState extends State<BackupScreen> {
         case '本地恢复':
         case '远程恢复':
           _status = await _restore(dav);
+        case '本地导出原版 ZIP':
         case '本地备份':
         case '远程备份':
-          if (!await _confirm(false) || !mounted) {
+          final legacy = action == '本地导出原版 ZIP';
+          if (!await _confirm(false, legacy: legacy) || !mounted) {
             _status = '';
             return;
           }
-          final path = await widget.library.backup(portableSettings(widget.settings));
+          final path = legacy
+              ? await widget.library.backupAndroid(androidConfig(widget.settings))
+              : await widget.library.backup(portableSettings(widget.settings));
           final file = File(path);
           try {
             if (!mounted) return;
@@ -639,7 +685,7 @@ class _BackupScreenState extends State<BackupScreen> {
               spacing: 12,
               children: [
                 OutlinedButton(onPressed: _busy ? null : _exclusions, child: Text('恢复忽略 (${_ignored.length})')),
-                for (final action in ['本地备份', '本地恢复'])
+                for (final action in ['本地备份', '本地恢复', '本地导出原版 ZIP'])
                   OutlinedButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
               ],
             ),

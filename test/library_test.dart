@@ -367,6 +367,29 @@ void main() {
     expect(readingSettings({'ttsTimer': 181, 'readAloudByPage': 1}), isEmpty);
   });
 
+  test('Android export restores only supported settings and never exports local paths', () async {
+    final folder = await root();
+    final db = await open(folder);
+    final path = '${folder.path}/books/one/book.txt';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('第一章\n雪');
+    await db.importLocal(path, '冬.txt');
+    final config = androidConfig({
+      'password': 'secret',
+      'defaultHomePage': 'rss',
+      'readingStyle': {'progressBarBehavior': 'chapter', 'taps': defaultTaps({'clickActionTopLeft': 8})},
+    });
+    expect(config, isNot(contains('secret')));
+    final archive = await db.backupAndroid(config);
+    final result = await db.restore(archive);
+    expect(result['androidLocalSkipped'], 0);
+    expect(result['books'], 0);
+    final settings = androidSettings(result['settings']);
+    expect(settings, androidPreferences(config));
+    expect(settings['readingStyle']['taps'].first, 17);
+    expect(settings['readingStyle']['progressBarBehavior'], 'chapter');
+  });
+
   test('automatic sync isolates the selected URL and rejects ambiguous progress files', () {
     final first = {'bookUrl': 'one', 'name': '月', 'author': '甲'};
     final second = {...first, 'bookUrl': 'two'};

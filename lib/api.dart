@@ -48,20 +48,21 @@ String decodeSource(String charset, List<int> data) => _process<String>(25, json
 Future<List?> renderChapter(String text, int mode, int indent, [String? data]) =>
     Isolate.run(()=>_process<List?>(35,jsonEncode([text,mode,indent,data])));
 
+const _androidActions = {-1: -1, 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 15, 6: 16, 7: 5, 8: 17, 9: 18, 10: 10, 11: 19, 12: 20, 13: 13};
+
 List<int> defaultTaps([Map preferences = const {}]) => [
   for (final cell in _process<List>(17, '[]'))
-    switch (preferences[cell[0]]) {
-      5 => 15,
-      6 => 16,
-      7 => 5,
-      8 => 17,
-      9 => 18,
-      11 => 19,
-      12 => 20,
-      final int value when value <= 4 || value == 10 || value == 13 => value,
-      _ => cell[1],
-    },
+    _androidActions[preferences[cell[0]]] ?? cell[1],
 ];
+
+Map<String, int> androidTaps(List taps) {
+  final reverse = {for (final entry in _androidActions.entries) entry.value: entry.key};
+  return {
+    for (final (i, cell) in _process<List>(17, '[]').indexed)
+      cell[0]: reverse[taps[i]] ?? cell[1],
+  };
+}
+
 int tapAction(double x,double y,double width,double height,List<int> cells,bool playing)=>
     _process<int>(36,jsonEncode([x,y,width,height,cells,playing]));
 

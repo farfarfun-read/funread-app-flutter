@@ -623,7 +623,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             return;
           }
           if (!_confirmedSeek) {
-            final yes = await showDialog<bool>(
+            final prompt = DialogRoute<bool>(
               context: context,
               builder: (dialog) => AlertDialog(
                 title: const Text('章节跳转确认'),
@@ -634,6 +634,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 ],
               ),
             );
+            final yes = await Navigator.push(context, prompt);
+            await prompt.completed;
             if (!context.mounted || generation != _request) return;
             if (yes != true) {
               update(() => value = current);
