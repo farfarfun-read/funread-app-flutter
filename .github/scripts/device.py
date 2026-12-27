@@ -79,7 +79,20 @@ def launch():
     result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                  "-c", "android.intent.category.LAUNCHER", "-n", f"{APP}/{alias}", timeout=60)
     print(result.decode(), flush=True)
-    assert b"Status: ok" in result, result
+    if b"Status: timeout" in result:
+        # Android can stop waiting before the translated ARM64 engine has drawn its first frame.
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            focus = shell("dumpsys", "window", "windows")
+            if any("mCurrentFocus=" in line and f"{APP}/" in line and
+                   ("AudioServiceActivity" in line or alias in line) for line in focus.splitlines()):
+                print("Launcher gained focus after am start timed out", flush=True)
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError(f"Launcher never gained focus for {APP}")
+    else:
+        assert b"Status: ok" in result, result
     activity = shell("dumpsys", "activity", "activities")
     assert any(APP in line and ("AudioServiceActivity" in line or alias in line)
                for line in activity.splitlines()), activity[:1800]
@@ -225,4 +238,6 @@ if __name__ == "__main__":
         run()
     finally:
         screen("last")
-        (OUT / "logcat.txt").write_bytes(adb("logcat", "-d", "-t", "1000"))
+        (OUT / "logcat.txt").write_bytes(adb("logcat", "-d", "-s", "flutter", "DartVM", "AndroidRuntime",
+                                               "ActivityTaskManager", "libc", "DEBUG", "ndk_translation"))
+        (OUT / "crash.txt").write_bytes(adb("logcat", "-d", "-b", "crash"))
