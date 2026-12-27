@@ -83,7 +83,7 @@ def launch():
         # Android can stop waiting before the translated ARM64 engine has drawn its first frame.
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
-            focus = shell("dumpsys", "window", "windows")
+            focus = shell("dumpsys", "window", "displays")
             if any("mCurrentFocus=" in line and f"{APP}/" in line and
                    ("AudioServiceActivity" in line or alias in line) for line in focus.splitlines()):
                 print("Launcher gained focus after am start timed out", flush=True)
