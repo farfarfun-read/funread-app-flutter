@@ -253,6 +253,9 @@ pub(crate) fn library(input: &[u8]) -> String {
         let mut stores = committed(id)?;
         if action == "close" {
             stores.remove(&id).ok_or("Closed database")?;
+            if stores.is_empty() {
+                crate::api::chinese::clear();
+            }
             return Ok("[null,[]]".into());
         }
         let db = stores.get_mut(&id).ok_or("Closed database")?;

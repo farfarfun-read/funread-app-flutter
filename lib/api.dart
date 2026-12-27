@@ -40,6 +40,13 @@ String? scanCode(Uint8List bytes, int width, int height, int stride, {required b
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));
 
+Future<List?> renderChapter(String text, int mode, int indent, [String? data]) =>
+    Isolate.run(()=>_process<List?>(35,jsonEncode([text,mode,indent,data])));
+
+List<int> defaultTaps()=>[for(final cell in _process<List>(17,'[]'))cell[1]];
+int tapAction(double x,double y,double width,double height,List<int> cells,bool playing)=>
+    _process<int>(36,jsonEncode([x,y,width,height,cells,playing]));
+
 List<int> measuredPages(int height, List<List<double>> lines) =>
     _process<List>(23, jsonEncode([height, lines])).cast<int>();
 

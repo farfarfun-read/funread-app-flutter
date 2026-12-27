@@ -228,9 +228,9 @@ jobs:
             exit 1
           fi
           for table in s2t t2s; do
-            unzip -p "$apk" "assets/chinese/$table.txt" | cmp - "android/app/src/main/assets/chinese/$table.txt"
+            unzip -p "$apk" "assets/flutter_assets/assets/chinese/$table.txt" | cmp - "assets/chinese/$table.txt"
           done
-          if grep -Eq '^tc/(s2t|t2s|t2hk|t2tw)\.txt$' "$RUNNER_TEMP/apk.txt"; then
+          if grep -Eq '^(tc|assets/chinese)/(s2t|t2s|t2hk|t2tw)\.txt$' "$RUNNER_TEMP/apk.txt"; then
             echo 'Duplicate conversion tables in the runtime classpath' >&2
             exit 1
           fi

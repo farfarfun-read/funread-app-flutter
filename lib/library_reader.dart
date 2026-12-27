@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'reading_settings.dart';
+import 'tap_grid.dart';
 import 'api.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
@@ -38,6 +40,9 @@ class LibraryReader extends StatefulWidget {
     this.position,
     required this.recordTime,
     required this.fontSize,
+    required this.style,
+    required this.onStyle,
+    required this.dark,
     required this.onFontSize,
   });
 
@@ -46,6 +51,9 @@ class LibraryReader extends StatefulWidget {
   final int? chapter, position;
   final bool recordTime;
   final double fontSize;
+  final Map style;
+  final bool dark;
+  final ValueChanged<Map> onStyle;
   final ValueChanged<double> onFontSize;
 
   @override
@@ -82,6 +90,14 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserver {
   late final Library db = widget.library;
   late double _font = widget.fontSize;
+  late Map _style = readingSettings(widget.style);
+  late List<int> _taps = List<int>.from(_style['taps'] ?? defaultTaps());
+  ReadingText _display = ReadingText('', [], []);
+  String _original = '';
+  Timer? _auto;
+  String? _fontFamily;
+  int _direction = 1;
+  Map get _paper => readingPaper(_style, widget.dark);
   late Map _book;
   Map? _source;
   List<Map> _chapters = [];
@@ -114,6 +130,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _auto?.cancel();
     _request++;
     _endSpeech();
     _voice?.dispose();
@@ -171,6 +188,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _error = null;
     });
     try {
+      try {
+        _fontFamily = await readingFont(_style['font'] ?? 0);
+      } catch (error) {
+        _style.remove('font');
+        _message('字体载入失败，使用系统字体  $error');
+      }
       final state = await db.reader('text', widget.url);
       final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
@@ -254,8 +277,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       final body = await chapterText(db, _book, _source, _chapters, index);
       if (!mounted || request != _request) return;
+      final String raw = body.isEmpty ? _chapter['title'] : body;
+      final display = await ReadingText.create(raw, _style);
+      if (!mounted || request != _request) return;
       setState(() {
-        _text = body.isEmpty ? _chapter['title'] : body;
+        _original = raw;
+        _display = display;
+        _text = display.text;
         _layout = null;
         _loading = false;
       });
@@ -326,6 +354,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       setState(_endSpeech);
       return;
     }
+    _auto?.cancel();
+    _auto = null;
     final request = ++_speech;
     setState(() {
       _speaking = true;
@@ -369,7 +399,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (_page + 1 < _starts.length) {
           setState(() {
             _page++;
-            _position = _starts[_page];
+            _position = _display.original(_starts[_page]);
           });
           _save();
         } else if (_index + 1 < _chapters.length) {
@@ -388,13 +418,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void _turn(int delta) {
     if (_text == null || _layout == null) return;
     if (_speaking) setState(_endSpeech);
+    _direction = delta;
     final next = _page + delta;
     if (next < 0 || next >= _starts.length) {
       _load(_index + delta, last: delta < 0);
     } else {
       setState(() {
         _page = next;
-        _position = _starts[next];
+        _position = _display.original(_starts[next]);
         _menu = false;
       });
       _save();
@@ -407,7 +438,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<void> _mark() async {
     var note = '';
     final chapter = _chapter;
-    final position = _starts[_page];
+    final position = _display.original(_starts[_page]);
     final text = _pageText.trim();
     final accepted = await showDialog<bool>(
       context: context,
@@ -447,23 +478,144 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _settings() async {
+    if (_speaking) setState(_endSpeech);
+    final result = await showModalBottomSheet<Map>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => ReadingPanel(style: _style, dark: widget.dark, size: _font),
+    );
+    if (result == null || !mounted) return;
+    try {
+      final request = _request;
+      final next = readingSettings(result);
+      final display = await ReadingText.create(_original, next);
+      final font = await readingFont(next['font'] ?? 0);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _style = next;
+        _fontFamily = font;
+        _font = (result['size'] as num).toDouble();
+        _display = display;
+        _text = display.text;
+        _layout = null;
+        _menu = false;
+      });
+      widget.onStyle(next);
+      widget.onFontSize(_font);
+    } catch (e) {
+      _message('$e');
+    }
+  }
+
+  void _automatic() {
+    if (_auto != null) {
+      _auto!.cancel();
+      setState(() => _auto = null);
+      return;
+    }
+    if (_speaking) _endSpeech();
+    setState(() => _menu = false);
+    _schedule();
+  }
+
+  void _schedule() {
+    _auto = Timer(Duration(seconds: _style['seconds'] ?? 15), () {
+      if (!mounted) return;
+      if (_error != null || (_index == _chapters.length - 1 && _page == _starts.length - 1 && !_loading)) {
+        setState(() => _auto = null);
+        return;
+      }
+      if (_active && !_loading && !_menu && ModalRoute.of(context)?.isCurrent == true) _turn(1);
+      _schedule();
+    });
+  }
+
+  void _tap(int action) {
+    if (_menu) {
+      setState(() => _menu = false);
+      return;
+    }
+    switch (action) {
+      case 0:
+        setState(() => _menu = true);
+      case 1:
+        _turn(1);
+      case 2:
+        _turn(-1);
+      case 3:
+        _load(_index + 1);
+      case 4:
+        _load(_index - 1);
+      case 5:
+        _mark();
+      case 6:
+        _automatic();
+      case 7:
+        _settings();
+      case 8:
+        _resize(1);
+      case 9:
+        _resize(-1);
+      case 10:
+        _contents();
+      case 11:
+        _grid();
+      case 12:
+        _chooseEngine();
+      case 13:
+      case 14:
+        _speak();
+    }
+  }
+
+  Future<void> _grid() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          body: SafeArea(
+            child: TapGridScreen(
+              actions: tapLabels,
+              cells: _taps,
+              save: (values) {
+                _taps = values;
+                _style = {..._style, 'taps': values};
+                widget.onStyle(_style);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _resize(double delta) {
     setState(() => _font = (_font + delta).clamp(12, 48).toDouble());
     widget.onFontSize(_font);
   }
 
   Widget _pageView(BuildContext context, BoxConstraints constraints) {
-    final style = DefaultTextStyle.of(context).style.copyWith(fontSize: _font, height: 1.6);
+    final style = DefaultTextStyle.of(context).style.copyWith(
+      color: Color(_paper['color']),
+      fontSize: _font,
+      fontFamily: _fontFamily,
+      fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
+      height: (_style['lines'] ?? 16) / 10,
+      letterSpacing: (_style['letters'] ?? 0) / 10,
+    );
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final layout = (constraints.biggest, style, scaler, direction);
     if (_layout != layout) {
       final initial = _layout == null;
       _starts = pageOffsets(_text!, constraints.biggest, style, scaler, direction);
+      final renderedOffset = _display.rendered(_position);
       _page = _lastPage
           ? _starts.length - 1
-          : _starts.lastIndexWhere((start) => start <= _position).clamp(0, _starts.length - 1);
-      if (_lastPage || _position > _text!.length) _position = _starts[_page];
+          : _starts.lastIndexWhere((start) => start <= renderedOffset).clamp(0, _starts.length - 1);
+      if (_lastPage || _position > _original.length) _position = _display.original(_starts[_page]);
       _lastPage = false;
       _layout = layout;
       if (initial) {
@@ -480,12 +632,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (event) {
-            final x = event.localPosition.dx / constraints.maxWidth;
-            if (_menu || (x >= .3 && x <= .7)) {
-              setState(() => _menu = !_menu);
-            } else {
-              _turn(x < .3 ? -1 : 1);
-            }
+            _tap(
+              tapAction(
+                event.localPosition.dx,
+                event.localPosition.dy,
+                constraints.maxWidth,
+                constraints.maxHeight,
+                _taps,
+                _speaking,
+              ),
+            );
           },
           onHorizontalDragEnd: (event) {
             final speed = event.primaryVelocity ?? 0;
@@ -524,10 +680,28 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           child: Semantics(
             onIncrease: () => _turn(1),
             onDecrease: () => _turn(-1),
-            child: Text(_pageText, style: style, overflow: TextOverflow.clip),
+            child: AnimatedSwitcher(
+              duration: Duration(milliseconds: _style['animation'] == 0 || _style['animation'] == null ? 0 : 200),
+              layoutBuilder: (child, previous) => Stack(fit: StackFit.expand, children: [...previous, ?child]),
+              transitionBuilder: (child, animation) => _style['animation'] == 2
+                  ? SlideTransition(
+                      position: Tween<Offset>(
+                        begin: Offset(_direction.toDouble(), 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    )
+                  : FadeTransition(opacity: animation, child: child),
+              child: Text(_pageText, key: ValueKey((_index, _page)), style: style, overflow: TextOverflow.clip),
+            ),
           ),
         ),
-        Positioned(bottom: -24, right: 0, child: Text('${_page + 1} / ${_starts.length}')),
+        if (_style['tips'] != 2)
+          Positioned(
+            bottom: -24,
+            right: 0,
+            child: Text('${_page + 1} / ${_starts.length}', style: TextStyle(color: Color(_paper['color']))),
+          ),
       ],
     );
   }
@@ -558,6 +732,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
     return CallbackShortcuts(
       bindings: {
+        if (_style['volume'] == true) ...{
+          const SingleActivator(LogicalKeyboardKey.audioVolumeUp): () => _turn(-1),
+          const SingleActivator(LogicalKeyboardKey.audioVolumeDown): () => _turn(1),
+        },
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(-1),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(1),
         const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
@@ -571,26 +749,31 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             if (!done) setState(() => _menu = false);
           },
           child: Scaffold(
+            backgroundColor: Color(_paper['background']),
             body: SafeArea(
               child: Stack(
                 children: [
                   Positioned.fill(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 38, 20, 36),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: (_style['padding'] ?? 20).toDouble(),
+                        vertical: (_style['vertical'] ?? 38).toDouble(),
+                      ),
                       child: LayoutBuilder(builder: _pageView),
                     ),
                   ),
-                  Positioned(
-                    left: 20,
-                    right: 20,
-                    top: 8,
-                    child: Text(
-                      _chapter['title'],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
+                  if ((_style['tips'] ?? 0) == 0)
+                    Positioned(
+                      left: 20,
+                      right: 20,
+                      top: 8,
+                      child: Text(
+                        _chapter['title'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Color(_paper['color'])),
+                      ),
                     ),
-                  ),
                   if (_menu) ...[
                     Positioned(
                       top: 0,
@@ -637,9 +820,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       right: 0,
                       child: Material(
                         elevation: 8,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceEvenly,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            IconButton(tooltip: '点击区域', onPressed: _grid, icon: const Icon(Icons.grid_3x3)),
+                            IconButton(tooltip: '阅读设置', onPressed: _settings, icon: const Icon(Icons.tune)),
+                            IconButton(
+                              tooltip: _auto == null ? '自动翻页' : '停止自动翻页',
+                              onPressed: _automatic,
+                              icon: Icon(_auto == null ? Icons.timer_outlined : Icons.timer_off),
+                            ),
                             IconButton(tooltip: '目录', onPressed: _contents, icon: const Icon(Icons.list)),
                             IconButton(
                               tooltip: '上一章',

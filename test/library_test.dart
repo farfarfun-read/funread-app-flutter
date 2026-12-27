@@ -8,6 +8,7 @@ import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/library_reader.dart';
+import 'package:funread_app_flutter/reading_settings.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 
 void main() {
@@ -22,6 +23,29 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     return temp;
   }
+
+  test('reading position survives indentation and changing UTF-16 character widths', () async {
+    final text = ReadingText(
+      '　　𠗣\n\n　　書',
+      [
+        [1, 2],
+      ],
+      [
+        [0, 2],
+        [4, 8],
+      ],
+    );
+    for (final offset in [0, 1, 2, 3, 4]) {
+      expect(text.original(text.rendered(offset)), offset);
+    }
+    expect(text.original(7), 3);
+    expect(text.rendered(3), 8);
+    expect(readingSettings({'taps': List.filled(9, -1), 'lines': 200, 'seconds': 0, 'font': 4, 'vertical': 36}), {
+      'vertical': 36,
+    });
+    expect(tapAction(50, 50, 100, 100, defaultTaps(), false), 0);
+    expect(tapAction(99, 50, 100, 100, defaultTaps(), false), 1);
+  });
 
   test('a private book reopens at the same UTF-16 offset and rejects stale writes', () async {
     final folder = await root();

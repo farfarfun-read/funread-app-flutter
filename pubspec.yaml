@@ -46,6 +46,7 @@ flutter:
     - assets/image_funread.png
     - assets/image_rss.jpg
     - assets/image_cover_default.jpg
+    - assets/chinese/
     - assets/strings/
     - android/app/src/main/assets/privacyPolicy.md
     - android/app/src/main/assets/web/help/md/appHelp.md

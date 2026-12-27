@@ -78,6 +78,16 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        35 => return chinese::render(bytes),
+        36 => {
+            let (x, y, width, height, actions, playing): (f32, f32, f32, f32, [i32; 9], bool) =
+                serde_json::from_slice(bytes).ok()?;
+            serde_json::to_string(&tap::action(
+                tap::tap_zone(x, y, width, height, false),
+                &actions,
+                playing,
+            ))
+        }
         33 => {
             let keys: Vec<String> = serde_json::from_slice(bytes).ok()?;
             serde_json::to_string(imports::import_kind(

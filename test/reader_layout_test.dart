@@ -13,10 +13,6 @@ void main() {
     final pixel = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'pickOption') {
-        expect(call.arguments, {'title': 'indent', 'items': ['Zero', 'Two']});
-        return 1;
-      }
       if (call.method == 'config') {
         return {
           'limits': [45, 100, 20, 20], 'values': [13, 42, 7, 17], 'text': 0xff222222, 'accent': 0xff00aa44,
@@ -51,6 +47,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.single.arguments, {'index': 0, 'value': 14});
     await tester.tap(find.text('indent', findRichText: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Two'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, 1);
     await tester.tap(find.text('Slide'));

@@ -323,6 +323,9 @@ class _LibraryHomeState extends State<LibraryHome> {
           recordTime: _options['record'] != false,
           fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
           onFontSize: (size) => _save('fontSize', size),
+          style: _options['readingStyle'] ?? const {},
+          onStyle: (settings) => _save('readingStyle', settings),
+          dark: _period == 'night',
         );
       }
       await Navigator.push<void>(

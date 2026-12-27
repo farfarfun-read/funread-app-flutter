@@ -1,0 +1,328 @@
+import 'dart:io';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'api.dart';
+import 'read_style.dart';
+
+const tapLabels = [
+  '无操作',
+  '菜单',
+  '下一页',
+  '上一页',
+  '下一章',
+  '上一章',
+  '添加书签',
+  '自动翻页',
+  '阅读设置',
+  '放大',
+  '缩小',
+  '目录',
+  '点击区域',
+  '朗读引擎',
+  '朗读',
+];
+const _papers = [
+  {'name': '纸张', 'background': 0xfff4ecd7, 'color': 0xff31291d},
+  {'name': '浅绿', 'background': 0xffdcecdc, 'color': 0xff1c3623},
+  {'name': '白色', 'background': 0xffffffff, 'color': 0xff212121},
+  {'name': '夜间', 'background': 0xff171a21, 'color': 0xffbec5d0},
+];
+
+Map readingSettings(Map data) {
+  final taps = data['taps'];
+  final styles = data['styles'];
+  return {
+    for (final entry in const {
+      'weight': (0, 2),
+      'converter': (0, 2),
+      'font': (0, 3),
+      'indent': (0, 4),
+      'lines': (10, 25),
+      'letters': (-5, 40),
+      'padding': (0, 48),
+      'vertical': (32, 72),
+      'tips': (0, 2),
+      'animation': (0, 2),
+      'seconds': (2, 300),
+      'day': (0, 15),
+      'night': (0, 15),
+    }.entries)
+      if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    for (final key in ['volume', 'share'])
+      if (data[key] is bool) key: data[key],
+    if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n <= 13))
+      'taps': List<int>.from(taps),
+    if (styles is List &&
+        styles.length <= 16 &&
+        styles.isNotEmpty &&
+        styles.every(
+          (s) =>
+              s is Map &&
+              s['name'] is String &&
+              s['name'].length <= 12 &&
+              s['color'] is int &&
+              s['background'] is int,
+        ))
+      'styles': [
+        for (final s in styles)
+          {'name': s['name'], 'color': s['color'] | 0xff000000, 'background': s['background'] | 0xff000000},
+      ],
+  };
+}
+
+int _paperIndex(Map style, bool dark) {
+  final int index =
+      style[dark && style['share'] != true ? 'night' : 'day'] ?? (dark && style['share'] != true ? 3 : 0);
+  return index < (style['styles'] ?? _papers).length ? index : 0;
+}
+
+Map readingPaper(Map style, bool dark) => (style['styles'] ?? _papers)[_paperIndex(style, dark)];
+
+class ReadingText {
+  ReadingText(this.text, this.conversion, this.indents);
+  final String text;
+  final List conversion, indents;
+  static Future<ReadingText> create(String text, Map style) async {
+    final int mode = style['converter'] ?? 0, indent = style['indent'] ?? 0;
+    if (mode == 0 && indent == 0) return ReadingText(text, [], []);
+    final data =
+        await renderChapter(text, mode, indent) ??
+        await renderChapter(
+          text,
+          mode,
+          indent,
+          await rootBundle.loadString('assets/chinese/${mode == 1 ? 't2s' : 's2t'}.txt', cache: false),
+        );
+    if (data == null) throw const FormatException('无法载入简繁词典');
+    return ReadingText(data[0], data[1], data[2]);
+  }
+
+  // Each change records the two UTF-16 offsets immediately after it.
+  static int _map(int pos, List changes, int from) {
+    int start = 0, end = changes.length;
+    while (start < end) {
+      final mid = (start + end) ~/ 2;
+      if (changes[mid][from] <= pos) {
+        start = mid + 1;
+      } else {
+        end = mid;
+      }
+    }
+    final delta = start == 0 ? 0 : (changes[start - 1][1 - from] - changes[start - 1][from]) as int;
+    return start == changes.length ? pos + delta : (pos + delta).clamp(0, changes[start][1 - from] as int);
+  }
+
+  int original(int pos) => _map(_map(pos, indents, 1), conversion, 1);
+  int rendered(int pos) => _map(_map(pos, conversion, 0), indents, 0);
+}
+
+String? _loadedFont;
+Future<String?> readingFont(int choice, {XFile? selected}) async {
+  if (choice != 3) return <String?>[null, 'serif', 'monospace'][choice];
+  if (selected == null && _loadedFont != null) return _loadedFont;
+  final file = File('${(await getApplicationSupportDirectory()).path}/reader-font');
+  if (selected == null && !await file.exists()) return null;
+  if (selected != null && await selected.length() > 32 << 20) throw const FormatException('字体文件不能超过 32 MB');
+  final data = selected == null ? await file.readAsBytes() : await selected.readAsBytes();
+  if (data.length < 12 ||
+      ![0x00010000, 0x4f54544f, 0x74746366].contains(ByteData.sublistView(data).getUint32(0))) {
+    throw const FormatException('无效的字体文件');
+  }
+  final name = 'FunRead${DateTime.now().microsecondsSinceEpoch}';
+  await (FontLoader(name)..addFont(Future.value(ByteData.sublistView(data)))).load();
+  if (selected != null) {
+    final temp = await File('${file.path}.tmp').writeAsBytes(data, flush: true);
+    await temp.rename(file.path);
+  }
+  return _loadedFont = name;
+}
+
+class ReadingPanel extends StatefulWidget {
+  const ReadingPanel({super.key, required this.style, required this.dark, required this.size});
+  final Map style;
+  final bool dark;
+  final double size;
+  @override
+  State<ReadingPanel> createState() => _ReadingPanelState();
+}
+
+class _ReadingPanelState extends State<ReadingPanel> {
+  late final Map _draft = {...widget.style, 'size': widget.size.toInt()};
+  late final List<Map> _styles = List<Map>.of(_draft['styles'] ?? _papers);
+  String get _key => widget.dark && _draft['share'] != true ? 'night' : 'day';
+  Future<void> _action(String key, Object? value) async {
+    try {
+      if (key == 'add' || key == 'edit') {
+        if (key == 'add' && _styles.length >= 16) throw const FormatException('最多保留 16 个主题');
+        final index = key == 'add' ? _styles.length : value as int;
+        final base = index == _styles.length ? readingPaper(_draft, widget.dark) : _styles[index];
+        final colors = [
+          for (final k in ['background', 'color']) (base[k] as int).toRadixString(16).substring(2),
+        ];
+        String name = key == 'add' ? '自定义' : base['name'];
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('阅读主题'),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  maxLength: 12,
+                  onChanged: (v) => name = v,
+                  decoration: const InputDecoration(labelText: '名称'),
+                ),
+                for (final (i, label) in ['背景色', '文字色'].indexed)
+                  TextFormField(
+                    initialValue: colors[i],
+                    maxLength: 6,
+                    onChanged: (v) => colors[i] = v,
+                    decoration: InputDecoration(labelText: label, prefixText: '#'),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('保存')),
+            ],
+          ),
+        );
+        if (!mounted || ok != true) return;
+        if (name.trim().isEmpty ||
+            colors.any((c) => !RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(c)) ||
+            colors.first.toLowerCase() == colors.last.toLowerCase()) {
+          throw const FormatException('请填写名称和两种不同的六位颜色值');
+        }
+        final paper = {
+          'name': name.trim(),
+          'background': int.parse(colors[0], radix: 16) | 0xff000000,
+          'color': int.parse(colors[1], radix: 16) | 0xff000000,
+        };
+        if (index == _styles.length) {
+          _styles.add(paper);
+        } else {
+          _styles[index] = paper;
+        }
+        _draft['styles'] = _styles;
+        key = 'select';
+        value = index;
+      } else if (key == 'font' && value == 3) {
+        final file = await openFile(
+          acceptedTypeGroups: [
+            const XTypeGroup(label: '字体', extensions: ['ttf', 'otf', 'ttc']),
+          ],
+        );
+        if (file == null) return;
+        await readingFont(3, selected: file);
+      }
+      if (!mounted) return;
+      setState(() {
+        if (key == 'share' && value == true) _draft['day'] = _paperIndex(_draft, widget.dark);
+        _draft[key == 'select' ? _key : key] = value;
+      });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Theme.of(context).colorScheme;
+    final color = palette.onSurface.toARGB32();
+    final accent = palette.primary.toARGB32();
+    Widget slider(String key, String label, int initial, int min, int max, {int unit = 1}) {
+      final int value = _draft[key] ?? initial;
+      return Row(
+        children: [
+          Text(label),
+          Expanded(
+            child: Slider(
+              value: value.toDouble(),
+              min: min.toDouble(),
+              max: max.toDouble(),
+              divisions: max - min,
+              onChanged: (v) => setState(() => _draft[key] = v.round()),
+            ),
+          ),
+          Text(unit == 1 ? '$value' : (value / unit).toStringAsFixed(1)),
+        ],
+      );
+    }
+
+    return FractionallySizedBox(
+      heightFactor: .86,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('阅读设置'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, _draft),
+              child: const Text('应用', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+        body: ListView(
+          children: [
+            ReadStyleControls(
+              config: {
+                'weight': _draft['weight'] ?? 0,
+                'converter': _draft['converter'] ?? 0,
+                'styles': _styles,
+                'animation': _draft['animation'] ?? 0,
+                'animations': ['无动画', '淡入', '滑动'],
+                'share': _draft['share'] == true,
+                'selected': _paperIndex(_draft, widget.dark),
+                'text': color,
+                'accent': accent,
+                'divider': Theme.of(context).dividerColor.toARGB32(),
+                'checkFill': palette.surface.toARGB32(),
+                'checkEdge': color,
+                'labels': const {
+                  'weight': '字重',
+                  'weightText': '常/粗/细',
+                  'font': '字体',
+                  'indent': '缩进',
+                  'converter': '简繁转换',
+                  'padding': '边距',
+                  'tips': '页眉页脚',
+                  'animation': '翻页动画',
+                  'styles': '阅读主题 · 长按编辑',
+                  'share': '日夜共用',
+                  'add': '新建主题',
+                },
+                'options': const {
+                  'weight': ['常规', '加粗', '细体'],
+                  'font': ['系统默认', '衬线', '等宽', '导入字体'],
+                  'indent': ['不缩进', '一字', '两字', '三字', '四字'],
+                  'converter': ['原文', '简体', '繁体'],
+                  'padding': ['紧凑', '标准', '宽松'],
+                  'tips': ['章节名和页码', '仅页码', '隐藏'],
+                },
+              },
+              sliders: [
+                slider('size', '字号', 20, 12, 48),
+                slider('lines', '行距', 16, 10, 25, unit: 10),
+                slider('letters', '字距', 0, -5, 40, unit: 10),
+                slider('padding', '左右', 20, 0, 48),
+                slider('vertical', '上下', 38, 32, 72),
+                slider('seconds', '翻页秒数', 15, 2, 300),
+              ],
+              preview: (_) async => null,
+              onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
+            ),
+            SwitchListTile(
+              title: const Text('音量键翻页'),
+              value: _draft['volume'] == true,
+              onChanged: (v) => _action('volume', v),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

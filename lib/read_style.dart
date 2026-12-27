@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class ReadStyleControls extends StatefulWidget {
-  const ReadStyleControls({super.key, required this.config, required this.sliders,
-    required this.preview, required this.onAction});
+  const ReadStyleControls({
+    super.key,
+    required this.config,
+    required this.sliders,
+    required this.preview,
+    required this.onAction,
+  });
 
   final Map config;
   final List<Widget> sliders;
@@ -24,8 +29,16 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
   Future<void> _open(String key) async {
     final List? options = config['options'][key];
     if (options == null) return widget.onAction(key, null);
-    final selected = await const MethodChannel('funread/readStyle').invokeMethod<int>(
-      'pickOption', {'title': labels[key], 'items': options});
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text(labels[key]),
+        children: [
+          for (final (i, option) in options.indexed)
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, i), child: Text(option)),
+        ],
+      ),
+    );
     if (mounted && selected != null) await widget.onAction(key, selected);
   }
 
@@ -40,31 +53,68 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
       'converter' => ((config['converter'] as int) - 1) * 2,
       _ => -1,
     };
-    return Semantics(button: true, label: labels[key], excludeSemantics: true, onTap: () => _open(key),
-      child: InkWell(onTap: () => _open(key), child: Container(
-        constraints: const BoxConstraints(minHeight: 36),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-        decoration: BoxDecoration(border: Border.all(color: text),
-          borderRadius: BorderRadius.circular(8)),
-        child: Text.rich(TextSpan(children: [
-          for (var i = 0; i < title.length; i++)
-            TextSpan(text: title[i], style: i == active ? TextStyle(color: accent) : null),
-        ]), style: const TextStyle(fontSize: 13, letterSpacing: 0)),
-      )));
+    return Semantics(
+      button: true,
+      label: labels[key],
+      excludeSemantics: true,
+      onTap: () => _open(key),
+      child: InkWell(
+        onTap: () => _open(key),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border.all(color: text),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                for (var i = 0; i < title.length; i++)
+                  TextSpan(
+                    text: title[i],
+                    style: i == active ? TextStyle(color: accent) : null,
+                  ),
+              ],
+            ),
+            style: const TextStyle(fontSize: 13, letterSpacing: 0),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _animation(int index, String label) {
     final active = config['animation'] == index;
-    return Expanded(child: Semantics(selected: active, inMutuallyExclusiveGroup: true,
-      child: InkWell(onTap: () { if (!active) widget.onAction('animation', index); },
-        child: Container(alignment: Alignment.center, margin: const EdgeInsets.all(4),
-          constraints: const BoxConstraints(minHeight: 29),
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
-            color: active ? accent : null, border: Border.all(color: active ? accent : text, width: 2)),
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center, style: TextStyle(color: active ? Colors.white : text)),
-        ))));
+    return Expanded(
+      child: Semantics(
+        selected: active,
+        inMutuallyExclusiveGroup: true,
+        child: InkWell(
+          onTap: () {
+            if (!active) widget.onAction('animation', index);
+          },
+          child: Container(
+            alignment: Alignment.center,
+            margin: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(minHeight: 29),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(3),
+              color: active ? accent : null,
+              border: Border.all(color: active ? accent : text, width: 2),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: active ? Colors.white : text),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _preview(BuildContext context, int i) {
@@ -72,24 +122,56 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
     final add = i == styles.length;
     final active = !add && config['selected'] == i;
     final color = add ? text : Color(styles[i]['color']);
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Semantics(button: true, selected: active, child: ClipOval(child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: () => widget.onAction(add ? 'add' : 'select', add ? null : i),
-        onLongPress: add ? null : () => widget.onAction('edit', i),
-        child: Container(width: 48, clipBehavior: Clip.antiAlias,
-          decoration: const BoxDecoration(shape: BoxShape.circle),
-          foregroundDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? accent : color)),
-          child: add ? Icon(Icons.add, semanticLabel: labels['add'], color: color, size: 32)
-              : Stack(fit: StackFit.expand, children: [
-                  FutureBuilder<Uint8List?>(future: _images.putIfAbsent(i, () => widget.preview(i)),
-                    builder: (_, image) => image.hasData
-                        ? Image.memory(image.data!, fit: BoxFit.cover) : const SizedBox.shrink()),
-                  Center(child: Text(styles[i]['name'], maxLines: 1, softWrap: false,
-                    style: TextStyle(color: color, letterSpacing: 0, fontWeight: active ? FontWeight.bold : FontWeight.normal))),
-                ]),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Semantics(
+        button: true,
+        selected: active,
+        child: ClipOval(
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => widget.onAction(add ? 'add' : 'select', add ? null : i),
+            onLongPress: add ? null : () => widget.onAction('edit', i),
+            child: Container(
+              width: 48,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: add || styles[i]['background'] == null ? null : Color(styles[i]['background']),
+              ),
+              foregroundDecoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: active ? accent : color),
+              ),
+              child: add
+                  ? Icon(Icons.add, semanticLabel: labels['add'], color: color, size: 32)
+                  : Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        FutureBuilder<Uint8List?>(
+                          future: _images.putIfAbsent(i, () => widget.preview(i)),
+                          builder: (_, image) => image.hasData
+                              ? Image.memory(image.data!, fit: BoxFit.cover)
+                              : const SizedBox.shrink(),
+                        ),
+                        Center(
+                          child: Text(
+                            styles[i]['name'],
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: color,
+                              letterSpacing: 0,
+                              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
         ),
-      ))),
+      ),
     );
   }
 
@@ -97,38 +179,83 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
   Widget build(BuildContext context) {
     final rule = Divider(height: 17, indent: 16, endIndent: 16, color: Color(config['divider']));
     final List animations = config['animations'];
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: LayoutBuilder(
-        builder: (context, bounds) => SingleChildScrollView(scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(constraints: BoxConstraints(minWidth: bounds.maxWidth),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              for (final key in ['weight', 'font', 'indent', 'converter', 'padding', 'tips']) _button(key),
-            ]))),
-      )),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Column(children: widget.sliders)),
-      rule,
-      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-        child: Text(labels['animation'], style: const TextStyle(fontSize: 12))),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 11),
-        child: Row(children: [for (var i = 0; i < animations.length; i++) _animation(i, animations[i])])),
-      rule,
-      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 11, 12), child: Row(children: [
-        Expanded(child: Text(labels['styles'], style: const TextStyle(fontSize: 12))),
-        const SizedBox(width: 8),
-        ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
-          child: Text(labels['share'])),
-        const SizedBox(width: 4),
-        SizedBox.square(dimension: 32, child: Transform.scale(scale: 22 / 18, child: Checkbox(
-          value: config['share'], materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: const CircleBorder(), checkColor: accent,
-          fillColor: WidgetStatePropertyAll(Color(config['checkFill'])),
-          side: BorderSide(color: Color(config['checkEdge']), width: 2.5),
-          semanticLabel: labels['share'], onChanged: (value) => widget.onAction('share', value)))),
-      ])),
-      SizedBox(height: 48, child: ListView.builder(scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12), itemExtent: 60,
-        itemCount: (config['styles'] as List).length + 1, itemBuilder: _preview)),
-      const SizedBox(height: 16),
-    ]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: LayoutBuilder(
+            builder: (context, bounds) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: bounds.maxWidth),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (final key in ['weight', 'font', 'indent', 'converter', 'padding', 'tips']) _button(key),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(children: widget.sliders),
+        ),
+        rule,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Text(labels['animation'], style: const TextStyle(fontSize: 12)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          child: Row(children: [for (var i = 0; i < animations.length; i++) _animation(i, animations[i])]),
+        ),
+        rule,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 11, 12),
+          child: Row(
+            children: [
+              Expanded(child: Text(labels['styles'], style: const TextStyle(fontSize: 12))),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
+                child: Text(labels['share']),
+              ),
+              const SizedBox(width: 4),
+              SizedBox.square(
+                dimension: 32,
+                child: Transform.scale(
+                  scale: 22 / 18,
+                  child: Checkbox(
+                    value: config['share'],
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const CircleBorder(),
+                    checkColor: accent,
+                    fillColor: WidgetStatePropertyAll(Color(config['checkFill'])),
+                    side: BorderSide(color: Color(config['checkEdge']), width: 2.5),
+                    semanticLabel: labels['share'],
+                    onChanged: (value) => widget.onAction('share', value),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 48,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemExtent: 60,
+            itemCount: (config['styles'] as List).length + 1,
+            itemBuilder: _preview,
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
   }
 }
