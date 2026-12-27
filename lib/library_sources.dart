@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -10,6 +9,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 import 'document.dart';
+import 'qr_actions.dart';
+import 'source_debug.dart';
 import 'source_reader.dart';
 
 Future<void> _push(BuildContext context, Widget page) {
@@ -84,11 +85,17 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       'groups': [],
       'items': [
         for (final row in rows)
-          {
-            ...row,
-            'key': row[rss ? 'sourceUrl' : 'bookSourceUrl'],
-            'name': row[rss ? 'sourceName' : 'bookSourceName'],
-          },
+          if (_filter.isEmpty ||
+              [
+                row[rss ? 'sourceName' : 'bookSourceName'],
+                row[rss ? 'sourceUrl' : 'bookSourceUrl'],
+                row[rss ? 'sourceGroup' : 'bookSourceGroup'],
+              ].join(' ').toLowerCase().contains(_filter.toLowerCase()))
+            {
+              ...row,
+              'key': row[rss ? 'sourceUrl' : 'bookSourceUrl'],
+              'name': row[rss ? 'sourceName' : 'bookSourceName'],
+            },
       ],
     };
   }
@@ -180,12 +187,13 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         context: context,
         showDragHandle: true,
         builder: (context) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: ListView(
+            shrinkWrap: true,
             children: [
               ListTile(title: Text(item['name']), subtitle: Text(item['key'])),
               for (final text in [
                 '编辑',
+                '调试',
                 '复制',
                 row['enabled'] == 1 ? '禁用' : '启用',
                 if (!rss) row['enabledExplore'] == 1 ? '关闭发现' : '开启发现',
@@ -206,6 +214,31 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             multiline: true,
           );
           if (value != null) await _import(value, original: item['key']);
+        case '调试':
+          final isFeed = rss;
+          Map<String, String> choices = {};
+          try {
+            choices = await evaluateSource(row, (input) => sourceCategories(input, isFeed));
+          } catch (error) {
+            if (mounted) _message(context, error);
+          }
+          if (!mounted) return;
+          final theme = Theme.of(context);
+          await _push(
+            context,
+            SourceDebugScreen(
+              book: !rss,
+              keyword: debugKeyword(row),
+              choices: choices,
+              run: (term, raw) => debugSource(row, isFeed, term, raw: raw),
+              scan: () => scanText(context, {
+                'primary': theme.primaryColor.toARGB32(),
+                'background': theme.colorScheme.surface.toARGB32(),
+                'accent': theme.colorScheme.primary.toARGB32(),
+              }),
+              link: (url) => openWeb(context, db, item['name'], url),
+            ),
+          );
         case '复制':
           await Clipboard.setData(ClipboardData(text: jsonEncode(row)));
         case '禁用':
@@ -243,7 +276,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         return;
       }
       final isFeed = rss;
-      final choices = await Isolate.run(() => sourceCategories(source, isFeed));
+      final choices = await evaluateSource(source, (input) => sourceCategories(input, isFeed));
       if (!mounted) return;
       var category = '';
       if (choices.isNotEmpty) {
@@ -311,7 +344,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               icon: const Icon(Icons.travel_explore),
               onPressed: () => _push(context, OnlineSearch(library: db, read: widget.read)),
             ),
-          if (!_manage) IconButton(tooltip: '筛选', icon: const Icon(Icons.search), onPressed: () => _menu('搜索')),
+          IconButton(tooltip: '筛选', icon: const Icon(Icons.search), onPressed: () => _menu('搜索')),
           PopupMenuButton<String>(
             onSelected: _menu,
             itemBuilder: (_) => [

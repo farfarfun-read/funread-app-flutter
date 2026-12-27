@@ -2,6 +2,8 @@ use super::rules;
 use crate::encoding::{self, Encoding};
 use rquickjs::{Context, Ctx, Function, Runtime, Value};
 use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Deserialize)]
@@ -11,11 +13,19 @@ struct Request<'a> {
     #[serde(borrow)]
     variables: &'a serde_json::value::RawValue,
     url: bool,
+    #[serde(default)]
+    replies: HashMap<String, String>,
     page: usize,
 }
 
 const HELPERS: &str = r#"
 globalThis.java = Object.freeze({
+    ajax(address) {
+        const reply=cachedGet(String(address));
+        if(reply==null) throw new Error('Waiting for response');
+        return reply;
+    },
+    ajaxAll(addresses) { return Array.from(addresses, address => java.ajax(address)); },
     base64Encode(value, flags=2) { return encode64(String(value), flags|0); },
     base64Decode(value, flags=49) {
         const result=decode64(String(value), typeof flags === 'number' ? flags|0 : 49);
@@ -128,11 +138,11 @@ fn resolve(ctx: &Ctx<'_>, request: &Request<'_>) -> Option<String> {
     serde_json::to_string(&String::from_utf16(&value).ok()?).ok()
 }
 
-fn run(input: &[u8]) -> Option<String> {
+fn run(input: &[u8], pending: Arc<Mutex<Option<String>>>) -> Option<String> {
     if input.len() > 24 << 20 {
         return None;
     }
-    let request: Request = serde_json::from_slice(input).ok()?;
+    let mut request: Request = serde_json::from_slice(input).ok()?;
     if request.script.len() > 1 << 20 || request.library.len() > 2 << 20 {
         return None;
     }
@@ -147,6 +157,18 @@ fn run(input: &[u8]) -> Option<String> {
     let context = Context::full(&runtime).ok()?;
     context
         .with(|ctx| {
+            let replies = std::mem::take(&mut request.replies);
+            let cached = Function::new(ctx.clone(), move |address: String| -> Option<String> {
+                if let Some(value) = replies.get(&address) {
+                    return Some(value.clone());
+                }
+                if !address.is_empty() && address.len() <= 4096 {
+                    pending.lock().ok()?.get_or_insert(address);
+                }
+                None
+            })
+            .ok()?;
+            ctx.globals().set("cachedGet", cached).ok()?;
             install(&ctx, &request).ok()?;
             if request.url {
                 return resolve(&ctx, &request);
@@ -161,7 +183,14 @@ fn run(input: &[u8]) -> Option<String> {
 }
 
 pub(super) fn execute(input: &[u8]) -> String {
-    match run(input) {
+    let pending = Arc::new(Mutex::new(None));
+    let result = run(input, pending.clone());
+    if let Ok(request) = pending.lock()
+        && let Some(url) = request.as_deref()
+    {
+        return serde_json::json!(["ajax", url]).to_string();
+    }
+    match result {
         Some(data) => format!("[{data}]"),
         None => "[]".into(),
     }
@@ -196,6 +225,13 @@ fn source_vm_is_isolated_and_only_receives_explicit_values() {
         ),
         r#"[["undefined","undefined","undefined"]]"#
     );
+    assert_eq!(
+        evaluate("java.ajax('/chapter')", false),
+        r#"["ajax","/chapter"]"#
+    );
+    let request = serde_json::json!({"variables":{},"page":1,"library":"","url":false,
+        "script":"java.ajax('/chapter')","replies":{"/chapter":"一"}});
+    assert_eq!(execute(&serde_json::to_vec(&request).unwrap()), r#"["一"]"#);
     assert_eq!(evaluate("typeof extra", false), r#"["undefined"]"#);
     assert_eq!(
         evaluate(

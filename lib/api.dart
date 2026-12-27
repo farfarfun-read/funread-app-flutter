@@ -126,10 +126,18 @@ external int mangaTap(double x, double y, double width, double height, double de
 String progressFile(Map book) => _process<String>(31,jsonEncode([book['name'],book['author']]));
 List<Map> davEntries(String xml) => _process<List>(12,xml).cast<Map>();
 
-dynamic sourceScript(String code, Map variables, {String library = '', bool url=false, int page=1}) {
+class ScriptRequest implements Exception {
+  ScriptRequest(this.address);
+  final String address;
+  @override
+  String toString()=>'此规则需要额外的网络请求';
+}
+
+dynamic sourceScript(String code, Map variables, {String library = '', bool url=false, int page=1,Map replies=const {}}) {
   final result = _process<List>(29,jsonEncode({
-    'script':code,'variables':variables,'library':library,'url':url,'page':page,
+    'script':code,'variables':variables,'library':library,'url':url,'page':page,'replies':replies,
   }));
+  if(result.length==2 && result.first=='ajax')throw ScriptRequest(result.last);
   if(result.isEmpty) throw const FormatException('书源脚本执行失败或超出限制');
   return result.single;
 }

@@ -42,6 +42,37 @@ Map _map(Object? value) {
 
 final _script = RegExp(r'@js:|<js>', caseSensitive: false);
 
+Uri scriptUri(String address, Map source) {
+  final root = sourceUri(source['bookSourceUrl'] ?? source['sourceUrl'] ?? '');
+  final target = sourceUri(address, root);
+  if (target.origin != root.origin || target.scheme != 'https' || address.contains(RegExp(r',\s*\{'))) {
+    throw const FormatException('脚本仅允许同站 HTTPS GET 请求');
+  }
+  return target;
+}
+
+// Replay a pure rule with bounded responses. The VM has no socket or credential access.
+Future<T> evaluateSource<T>(Map source, T Function(Map source) evaluate) async {
+  final replies = <String, String>{};
+  var remaining = 4 << 20;
+  final deadline = DateTime.now().add(const Duration(seconds: 45));
+  while (true) {
+    final input = {...source, #replies: replies};
+    try {
+      return await Isolate.run(() => evaluate(input));
+    } on ScriptRequest catch (request) {
+      if (replies.length >= 6 || replies.containsKey(request.address) || DateTime.now().isAfter(deadline))
+        throw const FormatException('脚本请求次数或时间超限');
+      final target = scriptUri(request.address, source);
+      final (_, bytes, charset) = await _request(target.toString(), source: source, script: true);
+      final response = await _decode(bytes, charset);
+      remaining -= response.length;
+      if (remaining < 0) throw const FormatException('脚本响应过大');
+      replies[request.address] = response;
+    }
+  }
+}
+
 class _Rules {
   _Rules(this.source, this.base, {this.chapter, this.book, this.nextChapter});
   final Map source;
@@ -71,6 +102,7 @@ class _Rules {
           'book': book,
           'nextChapterUrl': nextChapter,
         },
+        replies: source[#replies] ?? const {},
         library: source['jsLib'] ?? '',
         url: url,
         page: page,
@@ -123,7 +155,7 @@ Future<(Uri, String)> sourceDocument(
   bool template = false,
 }) async {
   // Only imported source rules are programs. Follow-up links and media URLs are always data.
-  final target = template ? await Isolate.run(() => sourceUrlRule(path, source, key, page)) : path;
+  final target = template ? await evaluateSource(source, (input) => sourceUrlRule(path, input, key, page)) : path;
   final (base, data, charset) = await _request(target, source: source, optionsAllowed: template);
   return (base, await _decode(data, charset));
 }
@@ -163,6 +195,7 @@ Future<Uint8List> sourceImage(
 Future<(Uri, Uint8List, String)> _request(
   String path, {
   required Map source,
+  bool script = false,
   bool speech = false,
   bool optionsAllowed = false,
   void Function(int percent)? progress,
@@ -208,6 +241,7 @@ Future<(Uri, Uint8List, String)> _request(
       final response = await request.close();
       if (response.isRedirect) {
         final next = sourceUri(response.headers.value('location') ?? '', target);
+        if (script && next.origin != url.origin) throw const FormatException('脚本请求不可跨站跳转');
         if (speech && next.origin != url.origin) throw const FormatException('在线朗读服务不可跨站跳转');
         if (method == 'POST' && response.statusCode != 303 && target.origin != next.origin) {
           throw const FormatException('拒绝跨站重发数据');
@@ -222,7 +256,7 @@ Future<(Uri, Uint8List, String)> _request(
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
-        if (bytes.length + chunk.length > 16 << 20) throw const FormatException('响应过大');
+        if (bytes.length + chunk.length > (script ? 4 << 20 : 16 << 20)) throw const FormatException('响应过大');
         bytes.add(chunk);
         if (response.contentLength > 0)
           progress?.call((bytes.length * 100 ~/ response.contentLength).clamp(0, 100));
@@ -466,7 +500,7 @@ Future<List<Map>> onlineResults(
 }) async {
   final (base, body) = await sourceDocument(path, source: source, key: key, page: page, template: true);
   final rules = _map(source[explore ? 'ruleExplore' : 'ruleSearch']);
-  return Isolate.run(() {
+  return evaluateSource(source, (source) {
     final rows = sourceRows(body, base, rules, 'bookList', const {
       'name': 'name',
       'author': 'author',
@@ -487,7 +521,7 @@ Future<List<Map>> onlineResults(
 Future<Map> onlineDetails(Map source, Map book) async {
   final rules = _map(source['ruleBookInfo']);
   final (base, body) = await sourceDocument(book['bookUrl'], source: source);
-  return Isolate.run(() {
+  return evaluateSource(source, (source) {
     final root = _document(body);
     final row = _select(root, rules['init'] ?? '').firstOrNull ?? root;
     final result = {...book};
@@ -509,7 +543,7 @@ Future<List<Map>> onlineDirectory(Map source, Map book) async {
   while (path.isNotEmpty) {
     if (!seen.add(path) || seen.length > 100) throw const FormatException('目录翻页重复或过多');
     final (base, body) = await sourceDocument(path, source: source, page: seen.length);
-    final (rows, next) = await Isolate.run(() {
+    final (rows, next) = await evaluateSource(source, (source) {
       final rows = sourceRows(
         body,
         base,
@@ -554,7 +588,7 @@ Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio})
   if (chapter['isVolume'] == 1) return [];
   if ((rules['content'] ?? '').isEmpty) return [sourceUri(url).toString()];
   final (base, body) = await sourceDocument(url, source: source);
-  return Isolate.run(() {
+  return evaluateSource(source, (source) {
     final value = _value(_document(body), rules['content'], _Rules(source, base, chapter: chapter));
     final links = mediaLinks(value, base, audio);
     if (links.isEmpty) throw FormatException(audio ? '没有可播放的音频' : '没有可阅读的图片');
@@ -570,7 +604,7 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
   while (path.isNotEmpty && path != nextChapter) {
     if (!seen.add(path) || seen.length > 50) throw const FormatException('正文翻页重复或过多');
     final (base, body) = await sourceDocument(path, source: source, page: seen.length);
-    final (content, next) = await Isolate.run(() {
+    final (content, next) = await evaluateSource(source, (source) {
       final root = _document(body);
       final context = _Rules(source, base, chapter: chapter, nextChapter: nextChapter);
       final value = _value(root, rules['content'], context);
@@ -588,7 +622,7 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
 
 Future<List<Map>> subscribe(Map source, String category, String path) async {
   final (base, body) = await sourceDocument(path, source: source, template: true);
-  return Isolate.run(() {
+  return evaluateSource(source, (source) {
     final rows = (source['ruleArticles'] ?? '').isEmpty
         ? parseFeed(body)
         : sourceRows(body, base, source, 'ruleArticles', const {
@@ -611,4 +645,93 @@ Future<List<Map>> subscribe(Map source, String category, String path) async {
           },
     ];
   });
+}
+
+String debugKeyword(Map source) {
+  try {
+    final value = _map(source['ruleSearch'])['checkKeyWord'];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+  } on FormatException {
+    return '我的';
+  }
+  return '我的';
+}
+
+Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}) async* {
+  final watch = Stopwatch()..start();
+  String log(String text) => '[${watch.elapsedMilliseconds} ms] $text';
+  String excerpt(String body) => body.length > 8192 ? '${body.substring(0, 8192)}…' : body;
+  final key = term.trim();
+  if (rss) {
+    final String url = source['sourceUrl'];
+    yield log('读取订阅列表 $url');
+    if (raw) {
+      final (_, body) = await sourceDocument(url, source: source, template: true);
+      yield excerpt(body);
+    } else {
+      final rows = await subscribe(source, '', url);
+      yield log('共 ${rows.length} 篇文章');
+      for (final row in rows.take(20)) {
+        yield "${row['title']}\n${row['link']}";
+      }
+    }
+    return;
+  }
+  if (key.isEmpty) throw const FormatException('关键词不能为空');
+  final toc = key.startsWith('++'), body = key.startsWith('--');
+  final link = toc || body ? key.substring(2) : key;
+  final direct = toc || body || RegExp('^https?://', caseSensitive: false).hasMatch(link);
+  final split = direct ? -1 : key.indexOf('::');
+  final String url = direct
+      ? sourceUri(link).toString()
+      : split > 0
+      ? key.substring(split + 2)
+      : source['searchUrl'] ?? '';
+  if (url.isEmpty) throw const FormatException('未设置搜索地址');
+  if (raw) {
+    final (base, data) = await sourceDocument(url, source: source, key: key, template: !direct);
+    yield log('网页源码 $base');
+    yield excerpt(data);
+    return;
+  }
+  String chapter = url;
+  if (!body) {
+    Map book = {'bookUrl': url, 'tocUrl': url, 'name': '', 'author': '', 'origin': source['bookSourceUrl']};
+    if (!direct) {
+      yield log(split > 0 ? '发现 ${key.substring(0, split)}' : '搜索 $key');
+      final rows = await onlineResults(source, url, explore: split > 0, key: split > 0 ? '' : key);
+      yield log('找到 ${rows.length} 本书');
+      for (final row in rows.take(10)) {
+        yield "${row['name']}  ${row['author']}\n${row['bookUrl']}";
+      }
+      if (rows.isEmpty) return;
+      book = rows.first;
+    }
+    if (!toc) {
+      yield log("详情 ${book['bookUrl']}");
+      book = await onlineDetails(source, book);
+      yield "${book['name']}  ${book['author']}";
+    }
+    yield log("目录 ${book['tocUrl']}");
+    final entries = await onlineDirectory(source, book);
+    yield log('共 ${entries.length} 章');
+    for (final entry in entries.take(5)) {
+      yield "${entry['title']}\n${entry['url']}";
+    }
+    final first = entries.where((c) => c['volume'] != true).firstOrNull;
+    if (first == null) return;
+    chapter = first['url'];
+  }
+  yield log('正文 $chapter');
+  final row = {'url': chapter, 'title': '', 'isVolume': 0};
+  final type = source['bookSourceType'];
+  if (type == 1 || type == 2) {
+    final links = await onlineMedia(source, row, audio: type == 1);
+    yield log('共 ${links.length} 个媒体地址');
+    yield links.take(10).join('\n');
+  } else {
+    final content = await onlineChapter(source, row, null);
+    yield log('正文长度 ${content.length}');
+    yield excerpt(content);
+  }
 }

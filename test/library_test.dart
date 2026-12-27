@@ -396,6 +396,20 @@ void main() {
     expect(sourceScript('java.base64Decode(java.base64Encode(result))', {'result': '雪😀'}), '雪😀');
   });
 
+  test('script requests stay inside the source and replay only supplied content', () async {
+    const source = {'bookSourceUrl': 'https://example.org/base'};
+    expect(scriptUri('/a', source).toString(), 'https://example.org/a');
+    for (final url in ['//other.org/', 'http://example.org/', 'file:///etc/hosts', '/a,{"method":"POST"}']) {
+      expect(() => scriptUri(url, source), throwsFormatException);
+    }
+    expect(() => sourceScript("java.ajax('/a')", {}), throwsA(isA<ScriptRequest>()));
+    expect(sourceScript("java.ajax('/a')", {}, replies: {'/a': '章节'}), '章节');
+    await expectLater(
+      evaluateSource(source, (_) => sourceScript("java.ajax('//other.org/')", {})),
+      throwsFormatException,
+    );
+  });
+
   test('manga keeps nonadjacent repeats and audio stops at the last chapter', () {
     expect(mangaChapter(['a', 'a', 'b', 'a'], false, false, 99), [
       1,

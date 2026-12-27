@@ -49,34 +49,7 @@ extension _Incoming on _LibraryHomeState {
       (event?.action == 'android.intent.action.SEND' && event?.extra?['android.intent.extra.STREAM'] is String);
 
   Future<void> _scan() async {
-    final value = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(
-        builder: (route) => QrActions(
-          config: {
-            ..._colors,
-            'labels': const {
-              'title': '扫一扫',
-              'gallery': '相册',
-              'permission': '无法打开相机，请检查权限',
-              'retry': '重试',
-              'torch': '闪光灯',
-            },
-          },
-          pickImage: () async {
-            final file = await openFile(
-              acceptedTypeGroups: [
-                const XTypeGroup(label: '二维码图片', extensions: ['png', 'jpg', 'jpeg', 'webp']),
-              ],
-            );
-            if (file == null) return null;
-            if (await file.length() > 20 << 20) throw const FormatException('图片过大');
-            return file.readAsBytes();
-          },
-          finish: (value) => Navigator.pop(route, value),
-        ),
-      ),
-    );
+    final value = await scanText(context, _colors);
     if (!mounted) return;
     if (value == null) return;
     await _handle(value);

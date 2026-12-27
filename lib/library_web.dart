@@ -114,13 +114,9 @@ class LibraryWeb {
           } else {
             final rss = path == 'rssSourceDebug';
             final source = await db.source(rss, command['tag']);
-            final rows = rss
-                ? await subscribe(source, '', source['sourceUrl'])
-                : await onlineResults(source, source['searchUrl'], key: term);
-            await send(
-              0,
-              '共 ${rows.length} 条结果\n${rows.take(20).map((r) => r[rss ? 'title' : 'name']).join('\n')}',
-            );
+            await for (final line in debugSource(source, rss, term)) {
+              if (!live() || !await send(0, line)) return;
+            }
           }
         } catch (e) {
           if (!search) await send(0, '$e');
@@ -260,6 +256,12 @@ class LibraryWeb {
         final image = field('path');
         final book = await db.book(url.isEmpty ? image : url);
         final link = path == '/cover' && book != null ? (book['customCoverUrl'] ?? book['coverUrl'] ?? '') : image;
+        if (path == '/cover' &&
+            book != null &&
+            link.startsWith('data:image/png;base64,') &&
+            link.length < 2 << 20) {
+          return Uri.parse(link).data!.contentAsBytes();
+        }
         sourceUri(link);
         return sourceImage(link, const {});
       default:

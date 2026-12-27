@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +44,37 @@ Future<String?> _fromImage(Uint8List data) async {
   } finally {
     codec.dispose();
   }
+}
+
+Future<String?> scanText(BuildContext context, Map colors) {
+  return Navigator.push<String>(
+    context,
+    MaterialPageRoute(
+      builder: (route) => QrActions(
+        config: {
+          ...colors,
+          'labels': const {
+            'title': '扫一扫',
+            'gallery': '相册',
+            'permission': '无法打开相机，请检查权限',
+            'retry': '重试',
+            'torch': '闪光灯',
+          },
+        },
+        pickImage: () async {
+          final file = await openFile(
+            acceptedTypeGroups: [
+              const XTypeGroup(label: '二维码图片', extensions: ['png', 'jpg', 'jpeg', 'webp']),
+            ],
+          );
+          if (file == null) return null;
+          if (await file.length() > 20 << 20) throw const FormatException('图片过大');
+          return file.readAsBytes();
+        },
+        finish: (value) => Navigator.pop(route, value),
+      ),
+    ),
+  );
 }
 
 class QrActions extends StatefulWidget {
@@ -97,9 +129,13 @@ class _QrActionsState extends State<QrActions> with WidgetsBindingObserver {
       await camera?.close();
       if (!mounted || _finished) return;
       final data = await widget.pickImage();
-      if (data != null && mounted && !_finished) await _finish(await _fromImage(data));
-    } on Exception {
-      await _finish(null);
+      if (data != null && mounted && !_finished) {
+        final value = await _fromImage(data);
+        if (value == null) throw const FormatException('图片中未识别到二维码');
+        await _finish(value);
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
       if (mounted) setState(() => _picking = false);
     }
