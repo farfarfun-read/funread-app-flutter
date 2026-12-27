@@ -335,7 +335,50 @@ fn ep_fragment(page: &str, anchor: &str) -> Option<usize> {
         .map(|node| node.range().start)
 }
 
-fn epub_body(mut book: Epub<BufReader<File>>, href: &str, next: &str) -> Result<String> {
+fn collect_images(page: &str, part: &str, images: &mut Vec<String>) {
+    static IMG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r#"(?is)<(?:img|image)\b[^>]*?\s(?:src|(?:xlink:)?href)\s*=\s*["']([^"']{1,4096})["']"#,
+        )
+        .unwrap()
+    });
+    for item in IMG
+        .captures_iter(part)
+        .take(2048usize.saturating_sub(images.len()))
+    {
+        if let Some(path) = crate::api::epub_read::resolve(page, &item[1].replace("&amp;", "&")) {
+            let name = path.split('#').next().unwrap_or_default();
+            if image_extension(name) {
+                images.push(name.to_owned());
+            }
+        }
+    }
+}
+
+fn image_extension(name: &str) -> bool {
+    matches!(
+        extension(Path::new(name)).as_str(),
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "svgz" | "avif"
+    )
+}
+
+#[test]
+fn only_embedded_chapter_images_are_eligible() {
+    let mut images = Vec::new();
+    collect_images(
+        "OPS/p/a.xhtml",
+        r#"<img src="../images/a%20b.jpg"/><image xlink:href='雪.svg#fragment'/><img src="https://example.com/p.png"><img src="../../../a.png"><img src="text.xhtml">"#,
+        &mut images,
+    );
+    assert_eq!(images, ["OPS/images/a b.jpg", "OPS/p/雪.svg"]);
+}
+
+fn epub_body(
+    mut book: Epub<BufReader<File>>,
+    href: &str,
+    next: &str,
+    images: &mut Vec<String>,
+) -> Result<String> {
     let (start, fragment) = href.split_once('#').unwrap_or((href, ""));
     let (end, stop) = next.split_once('#').unwrap_or((next, ""));
     let paths = book
@@ -361,6 +404,7 @@ fn epub_body(mut book: Epub<BufReader<File>>, href: &str, next: &str) -> Result<
         if body.len().saturating_add(part.len()) > 64 << 20 {
             return Err("章节过大".into());
         }
+        collect_images(&path, part, images);
         body.push_str(part);
         body.push('\n');
     }
@@ -472,12 +516,37 @@ impl Store {
         })
     }
 
+    pub(crate) fn epub_image(
+        &self,
+        url: String,
+        key: String,
+    ) -> Result<impl FnOnce() -> Result<Vec<u8>> + use<>> {
+        if !url.ends_with(".epub")
+            || !image_extension(&key)
+            || !self
+                .db
+                .prepare_cached("SELECT 1 FROM books WHERE bookUrl=? AND origin='loc_book'")?
+                .exists([&url])?
+        {
+            return Err("无效的书内图片".into());
+        }
+        self.managed(&url)?;
+        Ok(move || {
+            let mut book = Epub::open(BufReader::new(File::open(url)?)).ok_or("EPUB 文件无效")?;
+            let bytes = book
+                .resource(&key)
+                .filter(|b| b.len() <= 16 << 20)
+                .ok_or("图片缺失或过大")?;
+            Ok(bytes)
+        })
+    }
+
     pub(crate) fn chapter_file(
         &self,
         url: String,
         index: i32,
         key: &str,
-    ) -> Result<impl FnOnce() -> Result<String> + use<>> {
+    ) -> Result<impl FnOnce() -> Result<(String, Vec<String>)> + use<>> {
         let (href,next,from,to,volume):(String,String,Option<u64>,Option<u64>,bool)=self.db.query_row(
             "SELECT coalesce(c.resourceUrl,''),coalesce(n.resourceUrl,''),c.start,c.end,c.isVolume
              FROM chapters c JOIN books b ON c.bookUrl=b.bookUrl
@@ -487,17 +556,8 @@ impl Store {
         self.managed(&url)?;
         Ok(move || {
             let path = Path::new(&url);
-            let custom: Vec<_> = patterns
-                .iter()
-                .filter(|p| !p.is_empty())
-                .map(|p| {
-                    fancy_regex::RegexBuilder::new(p)
-                        .backtrack_limit(100_000)
-                        .delegate_size_limit(2 << 20)
-                        .build()
-                })
-                .collect::<std::result::Result<_, _>>()?;
             let mut file = BufReader::new(File::open(path)?);
+            let mut images = Vec::new();
             let text = match extension(path).as_str() {
                 "txt" | "md" => {
                     let start = from.ok_or("章节起点缺失")?;
@@ -519,6 +579,7 @@ impl Store {
                     Epub::open(file).ok_or("EPUB 文件无效")?,
                     &href,
                     &next,
+                    &mut images,
                 )?)?,
                 "mobi" | "azw" | "azw3" if volume && href == next => String::new(),
                 "mobi" | "azw" | "azw3" => {
@@ -534,7 +595,7 @@ impl Store {
                 }
                 _ => return Err("无法识别电子书格式".into()),
             };
-            Ok(text)
+            Ok((text, images))
         })
     }
 }
@@ -559,7 +620,7 @@ fn picker_import_preserves_offsets_and_commits_only_complete_books() -> Result<(
         .enumerate()
     {
         let read = db.chapter_file(url.into(), index as i32, &format!("{url}#{index}"))?;
-        assert_eq!(read()?, text);
+        assert_eq!(read()?.0, text);
     }
     Ok(())
 }

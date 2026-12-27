@@ -23,6 +23,7 @@ import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
 import 'library_web.dart';
+import 'photo.dart';
 import 'qr_actions.dart';
 import 'reader_cover.dart';
 import 'reader_theme.dart';
@@ -389,7 +390,7 @@ class _LibraryHomeState extends State<LibraryHome> {
               config: _colors,
               child: EditBookScreen(
                 book: book,
-                cover: (path, name, author) => _artwork(path, name, author, book['origin']),
+                cover: (path, name, author) => _artwork(path, name, author, book['origin'], book['bookUrl']),
                 pick: (local) => local ? _pickCover() : _chooseVersion(book, cover: true),
                 save: (draft) => db.editMetadata(book, draft),
               ),
@@ -582,7 +583,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     loading: _refreshing,
     invoke: _action,
     onNextPage: () => _pages.jumpToPage(1),
-    cover: (item) => _artwork(item['cover'], item['name'], item['author'], item['origin']),
+    cover: (item) => _artwork(item['cover'], item['name'], item['author'], item['origin'], item['key']),
     config: {
       ...theme,
       'search': 0,

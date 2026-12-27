@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'library_offline.dart';
+import 'photo.dart';
 import 'source_reader.dart';
 
 Map webSource(Map row) {
@@ -256,6 +257,13 @@ class LibraryWeb {
         final image = field('path');
         final book = await db.book(url.isEmpty ? image : url);
         final link = path == '/cover' && book != null ? (book['customCoverUrl'] ?? book['coverUrl'] ?? '') : image;
+        if (path == '/cover' &&
+            book != null &&
+            book['origin'] == 'loc_book' &&
+            link.isEmpty &&
+            book['bookUrl'].endsWith('.epub')) {
+          return epubCover(db, book['bookUrl']);
+        }
         if (path == '/cover' &&
             book != null &&
             link.startsWith('data:image/png;base64,') &&

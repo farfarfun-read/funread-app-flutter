@@ -109,7 +109,7 @@ fn export_text(id: i64, input: &str) -> Result<String> {
                 index,
                 &key,
             )?;
-            load()?
+            load()?.0
         } else {
             committed(id)?
                 .get(&id)
@@ -242,13 +242,29 @@ pub(crate) fn library(input: &[u8]) -> String {
             let path = export_text(id, args.get())?;
             return Ok(format!("[{},[]]", serde_json::to_string(&path)?));
         }
-        if action == "localChapter" {
+        if action == "epubImage" {
+            use base64::Engine;
+            let (url, key): (String, String) = serde_json::from_str(args.get())?;
+            let image = committed(id)?
+                .get(&id)
+                .ok_or("书库已关闭")?
+                .epub_image(url, key)?;
+            let data = base64::engine::general_purpose::STANDARD.encode(image()?);
+            return Ok(format!("[{},[]]", serde_json::to_string(&data)?));
+        }
+        if matches!(action, "localChapter" | "chapterPage") {
             let (url, index, key): (String, i32, String) = serde_json::from_str(args.get())?;
             let read = committed(id)?
                 .get(&id)
                 .ok_or("Closed database")?
                 .chapter_file(url, index, &key)?;
-            return Ok(format!("[{},[]]", serde_json::to_string(&read()?)?));
+            let page = read()?;
+            let result = if action == "chapterPage" {
+                serde_json::to_string(&page)?
+            } else {
+                serde_json::to_string(&page.0)?
+            };
+            return Ok(format!("[{result},[]]"));
         }
         let mut stores = committed(id)?;
         if action == "close" {

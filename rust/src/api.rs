@@ -48,7 +48,6 @@ pub(crate) mod selection;
 pub(crate) mod shelf;
 mod source_draft;
 pub(crate) mod sources;
-#[cfg(any(test, target_os = "android"))]
 pub(crate) mod svg;
 pub(crate) mod tap;
 pub(crate) mod text_file;
@@ -78,6 +77,18 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        37 => {
+            use base64::{Engine, engine::general_purpose::STANDARD};
+            let input: String = serde_json::from_slice(bytes).ok()?;
+            if input.len() > 24 << 20 {
+                return None;
+            }
+            let svg = svg::Svg::parse(&STANDARD.decode(input).ok()?)?;
+            let [w, h] = svg.target(2048, 2048)?;
+            let mut pixels = vec![0u8; (w * h * 4) as usize];
+            svg.render(&mut pixels, w as u32, h as u32)?;
+            serde_json::to_string(&(w, h, STANDARD.encode(pixels)))
+        }
         35 => return chinese::render(bytes),
         36 => {
             let (x, y, width, height, actions, playing): (f32, f32, f32, f32, [i32; 9], bool) =

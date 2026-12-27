@@ -82,7 +82,7 @@ fn plain(node: Node<'_, '_>) -> String {
         .to_owned()
 }
 
-fn resolve(base: &str, link: &str) -> Option<String> {
+pub(crate) fn resolve(base: &str, link: &str) -> Option<String> {
     let (path, id) = link.trim().split_once('#').unwrap_or((link.trim(), ""));
     let path = path.split('?').next()?;
     let decoded = unescape_component(path);

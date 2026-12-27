@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'photo.dart';
 import 'reading_settings.dart';
 import 'tap_grid.dart';
 import 'api.dart';
@@ -114,6 +115,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   List<Map> _chapters = [];
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
+  List<String> _images = const [];
+  bool _imagesOnly = false;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
   (Size, TextStyle, TextScaler, TextDirection)? _layout;
@@ -284,12 +287,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text = null;
     });
     try {
-      final body = await chapterText(db, _book, _source, _chapters, index);
+      final page = _book['origin'] == 'loc_book' && widget.url.endsWith('.epub')
+          ? await db.chapterPage(_chapters[index])
+          : null;
+      final body = page == null
+          ? await chapterText(db, _book, _source, _chapters, index)
+          : (await db.filtered(_book, [page.first])).single;
       if (!mounted || request != _request) return;
       final String raw = body.isEmpty ? _chapter['title'] : body;
       final display = await ReadingText.create(raw, _style);
       if (!mounted || request != _request) return;
       setState(() {
+        _images = page == null ? const [] : List<String>.from(page[1]);
+        _imagesOnly = body.trim().isEmpty && _images.isNotEmpty;
         _original = raw;
         _display = display;
         _text = display.text;
@@ -305,6 +315,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         });
       }
     }
+  }
+
+  void _pictures() {
+    final files = _images, url = widget.url;
+    showPhotos(context, count: files.length, load: (index) => db.epubImage(url, files[index]));
   }
 
   void _endSpeech() {
@@ -851,6 +866,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Color(_paper['color'])),
                       ),
                     ),
+                  if (!_menu && _images.isNotEmpty)
+                    Align(
+                      alignment: _imagesOnly ? Alignment.center : Alignment.bottomCenter,
+                      child: FilledButton.tonalIcon(
+                        onPressed: _pictures,
+                        icon: const Icon(Icons.collections_outlined),
+                        label: Text('本章插图 (${_images.length})'),
+                      ),
+                    ),
                   if (_menu) ...[
                     Positioned(
                       top: 0,
@@ -911,6 +935,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           alignment: WrapAlignment.spaceEvenly,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            if (_images.isNotEmpty)
+                              IconButton(
+                                tooltip: '本章插图',
+                                onPressed: _pictures,
+                                icon: const Icon(Icons.collections_outlined),
+                              ),
                             IconButton(tooltip: '点击区域', onPressed: _grid, icon: const Icon(Icons.grid_3x3)),
                             IconButton(tooltip: '阅读设置', onPressed: _settings, icon: const Icon(Icons.tune)),
                             IconButton(

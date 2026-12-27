@@ -21,26 +21,59 @@ void main() {
     expect(photoLeft(160, 640, 320, .5, 2.5), -240);
   });
 
-  testWidgets('unsupported preview asks the platform to render the same bytes once', (tester) async {
-    const channel = MethodChannel('funread/photo');
-    final messenger = tester.binding.defaultBinaryMessenger;
+  testWidgets('gallery loads only the selected page and respects its bounds', (tester) async {
+    final visited = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showPhotos(
+              context,
+              count: 2,
+              initial: 1,
+              load: (index) async {
+                visited.add(index);
+                throw const FormatException('missing');
+              },
+            ),
+            child: const Text('预览'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('预览'));
+    await tester.pumpAndSettle();
+    expect(visited, [1]);
+    expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+    await tester.tap(find.byTooltip('上一张'));
+    await tester.pumpAndSettle();
+    expect(visited, [1, 0]);
+    expect(find.text('1 / 2'), findsOneWidget);
+  });
+
+  testWidgets('unsupported preview requests a single fallback decode', (tester) async {
     final bytes = Uint8List.fromList('<svg/>'.codeUnits);
     final requests = <String>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      requests.add(call.method);
-      if (call.method == 'config') return {'labels': {'preview': '预览'}};
-      if (call.method == 'image') return bytes;
-      expect(call.arguments, bytes);
-      return coverFixture()['image'];
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: PhotoPanel()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoPanel(
+          load: () async {
+            requests.add('image');
+            return bytes;
+          },
+          decode: (value) async {
+            requests.add('decode');
+            expect(value, bytes);
+            return coverFixture()['image'];
+          },
+        ),
+      ),
+    );
     await waitForPhoto(tester);
-    expect(requests, ['config', 'image', 'decode']);
+    expect(requests, ['image', 'decode']);
   });
 
   testWidgets('preview fits source pixels, zooms at the tap, resists overscroll and rotates', (tester) async {
-    const channel = MethodChannel('funread/photo');
     final bytes = await tester.runAsync(() async {
       final recorder = ui.PictureRecorder();
       Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
@@ -51,18 +84,16 @@ void main() {
       picture.dispose();
       return png!.buffer.asUint8List();
     });
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') return {'labels': {'preview': '预览'}};
-      expect(call.method, 'image');
-      return bytes;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final photo = GlobalKey<PhotoState>();
     tester.view.devicePixelRatio = 2;
     tester.view.physicalSize = const Size(320, 520);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(const MaterialApp(home: PhotoPanel()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoPanel(key: photo, load: () async => bytes!),
+      ),
+    );
     await waitForPhoto(tester);
     await tester.pumpAndSettle();
     final image = find.byType(Image);
@@ -79,6 +110,7 @@ void main() {
       await tester.pump();
       return tester.getBottomRight(image).dx - tester.getTopLeft(image).dx;
     }
+
     expect(await pinch(60, .64), closeTo(160, .01));
     expect(await pinch(100, .96), closeTo(240, .01));
     expect(await pinch(160, .32), closeTo(80, .01));
@@ -93,6 +125,7 @@ void main() {
       await tester.tapAt(const Offset(16, 130));
       await tester.pumpAndSettle();
     }
+
     await zoom();
     expect(tester.getTopLeft(image), const Offset(-24, 55));
     expect(tester.getBottomRight(image), const Offset(376, 205));
@@ -113,8 +146,7 @@ void main() {
     expect(tester.getTopLeft(image).dx, closeTo(0, 0.5));
 
     final touch = await tester.startGesture(const Offset(80, 130));
-    await messenger.handlePlatformMessage(channel.name,
-      channel.codec.encodeMethodCall(const MethodCall('rotate', 50.0)), null);
+    photo.currentState!.rotate(50);
     await touch.up();
     await tester.pumpAndSettle();
     expect(tester.getBottomRight(image).dx, closeTo(50, 0.5));

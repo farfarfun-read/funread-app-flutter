@@ -317,6 +317,10 @@ class Library {
             [chapter['index'], chapter['url'], chapter['title'], chapter['isVolume'] == 1],
         ],
       ]);
+  Future<List> chapterPage(Map entry) async =>
+      await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]);
+  Future<Uint8List> epubImage(String url, String name) async =>
+      base64Decode(await _call('epubImage', [url, name]));
   Future<String> localChapter(Map entry) async =>
       await _call('localChapter', [entry['bookUrl'], entry['index'], entry['url']]);
   Future<void> removeBook(Map book) =>

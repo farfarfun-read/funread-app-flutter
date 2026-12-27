@@ -8,6 +8,7 @@ import 'api.dart';
 import 'library_contents.dart';
 import 'library_offline.dart';
 import 'manga_pages.dart';
+import 'photo.dart';
 import 'source_reader.dart';
 
 class LibraryManga extends StatefulWidget {
@@ -301,6 +302,25 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   child: AppBar(
                     title: Text(_book['name']),
                     actions: [
+                      if (count > 0)
+                        IconButton(
+                          tooltip: '查看原图',
+                          icon: const Icon(Icons.fullscreen),
+                          onPressed: () {
+                            final section = _sections[_index]!;
+                            showPhotos(
+                              context,
+                              count: count,
+                              initial: _page,
+                              load: (i) {
+                                final String link = section['images'][i];
+                                return section['offline'] == true
+                                    ? File(link).readAsBytes()
+                                    : sourceImage(link, _source);
+                              },
+                            );
+                          },
+                        ),
                       PopupMenuButton<int>(
                         onSelected: _option,
                         itemBuilder: (_) => [

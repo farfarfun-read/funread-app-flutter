@@ -65,15 +65,16 @@ extension _ShelfActions on _LibraryHomeState {
     return bytes;
   }
 
-  Widget _artwork(String? path, String name, String author, String origin) {
+  Widget _artwork(String? path, String name, String author, String origin, String url) {
     Widget fallback() => CustomPaint(
       foregroundPainter: CoverText(name, author, Color(_colors['accent']!)),
       child: Image.asset(_cover, fit: BoxFit.cover),
     );
-    if (path == null || path.isEmpty || path == 'use_default_cover') return fallback();
-    final key = (origin, path);
+    final embedded = origin == 'loc_book' && url.endsWith('.epub') && (path == null || path.isEmpty);
+    if (!embedded && (path == null || path.isEmpty || path == 'use_default_cover')) return fallback();
+    final key = (origin, embedded ? url : path!);
     if (_covers.length >= 16 && !_covers.containsKey(key)) _covers.remove(_covers.keys.first);
-    final future = _covers.putIfAbsent(key, () => _image(path, origin));
+    final future = _covers.putIfAbsent(key, () => embedded ? epubCover(db, url) : _image(path!, origin));
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: FutureBuilder<Uint8List>(
