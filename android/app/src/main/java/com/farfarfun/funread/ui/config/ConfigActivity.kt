@@ -26,11 +26,6 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
         }
     }
 
-    override fun setTitle(resId: Int) {
-        super.setTitle(resId)
-        findViewById<com.farfarfun.funread.ui.widget.TitleBar>(R.id.title_bar)?.setTitle(resId)
-    }
-
     inline fun <reified T : Fragment> replaceFragment(configTag: String) {
         intent.putExtra("configTag", configTag)
         @Suppress("DEPRECATION")

@@ -178,7 +178,7 @@ void main() {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
-    Future<void> notify(String method, Object value) async {
+    Future<void> notify(String method, Object? value) async {
       await messenger.handlePlatformMessage(channel.name,
         channel.codec.encodeMethodCall(MethodCall(method, value)), null);
     }
@@ -186,7 +186,7 @@ void main() {
       if (call.method == 'config') {
         return {
           'background': 0xffffffff, 'primary': 0xff000000,
-          'labels': {'clear': 'Clear'}, 'hint': 'Filter', 'overflow': 'More',
+          'labels': {'clear': 'Clear', 'cancel': 'Cancel'}, 'hint': 'Filter', 'overflow': 'More',
           'sortLabel': 'Sort', 'sortActions': {6: 'Manual', 7: 'Name'},
           'sortIcon': base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
@@ -238,6 +238,17 @@ void main() {
     await tester.tap(find.widgetWithText(CheckedPopupMenuItem<int>, 'Name'));
     await tester.pumpAndSettle();
     expect(calls.last.arguments, {'item': 7});
+    await notify('checking', 'Checking 1/3');
+    await tester.pumpAndSettle();
+    await notify('checking', 'Checking 2/3');
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Checking 1/3'), findsNothing);
+    expect(find.text('Checking 2/3'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    expect(calls.last.method, 'stopCheck');
+    await notify('checking', null);
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsNothing);
   });
 
   testWidgets('batch actions apply to the visible revision and only send changed slots', (tester) async {

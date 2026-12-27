@@ -1,7 +1,7 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.expandRule
-import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.model.analyzeRule.splitRule
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -9,23 +9,16 @@ class RuleAnalyzerTest {
 
     @Test
     fun splitRule_splitsByLogicalAndOrInterleave() {
-        val analyzerAnd = RuleAnalyzer("div.title@text&&span.author@text")
-        val andParts = analyzerAnd.splitRule("&&", "||", "%%")
-        assertEquals("&&", analyzerAnd.elementsType)
-        assertEquals(listOf("div.title@text", "span.author@text"), andParts)
-
-        val analyzerOr = RuleAnalyzer("h1@text||h2@text||title@text")
-        val orParts = analyzerOr.splitRule("&&", "||", "%%")
-        assertEquals("||", analyzerOr.elementsType)
-        assertEquals(listOf("h1@text", "h2@text", "title@text"), orParts)
+        assertEquals(listOf("&&", "div.title@text", "span.author@text"),
+            splitRule("div.title@text&&span.author@text", 3, false))
+        assertEquals(listOf("||", "h1@text", "h2@text", "title@text"),
+            splitRule("h1@text||h2@text||title@text", 3, false))
     }
 
     @Test
     fun splitRule_preservesDelimitersInsideBrackets() {
-        val analyzer = RuleAnalyzer("div[class='a||b']@text||span@text")
-        val parts = analyzer.splitRule("&&", "||", "%%")
-        assertEquals("||", analyzer.elementsType)
-        assertEquals(listOf("div[class='a||b']@text", "span@text"), parts)
+        assertEquals(listOf("||", "div[class='a||b']@text", "span@text"),
+            splitRule("div[class='a||b']@text||span@text", 3, false))
     }
 
     @Test

@@ -1,50 +1,133 @@
 package com.farfarfun.funread.ui.browser
 
-import androidx.core.view.doOnAttach
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Bundle
+import android.util.AttributeSet
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
+import androidx.fragment.app.FragmentManager
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.help.config.AppConfig
-import androidx.appcompat.app.AppCompatActivity
+import com.farfarfun.funread.ui.login.WebViewLoginFragment
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
-import com.farfarfun.funread.ui.widget.TitleBar
+import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
-internal fun AppCompatActivity.attachBrowserActions(bar: TitleBar, title: String?) {
-    layoutInflater.inflate(R.layout.browser_actions, bar.toolbar, true)
-    bar.toolbar.doOnAttach { supportActionBar?.setDisplayShowTitleEnabled(false) }
-    if (supportFragmentManager.findFragmentById(R.id.browser_actions) == null) {
-        supportFragmentManager.beginTransaction().add(R.id.browser_actions, BrowserActions()).commitNow()
-    }
-    updateBrowserTitle(title)
-}
+// A gesture that starts in the document stays with WebView, including pinch and text selection.
+class WebOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
+    var noticeTop = Int.MAX_VALUE
+    var toolbarBottom = 0
 
-internal fun AppCompatActivity.updateBrowserTitle(title: String?) {
-    val panel = supportFragmentManager.findFragmentById(R.id.browser_actions) as? BrowserActions
-    panel?.updateTitle(title.orEmpty())
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+            event.y >= toolbarBottom && event.y < noticeTop) return false
+        return super.dispatchTouchEvent(event)
+    }
 }
 
 class BrowserActions : ReaderPane("browserActions") {
+    companion object {
+        fun attach(manager: FragmentManager, title: String?): BrowserActions {
+            val panel = manager.findFragmentById(R.id.browser_actions) as? BrowserActions
+                ?: BrowserActions().also { manager.beginTransaction().add(R.id.browser_actions, it).commitNow() }
+            panel.updateTitle(title)
+            return panel
+        }
+    }
+
     private var title = ""
     private var ready = false
     private var star = ""
     private var playing = false
+    private var progress = 0
+    private var hidden = false
+    private var inset = 0
+    private var bar = 0
+    private var overlay: WebOverlay? = null
+    private var noticeId = 0L
+    private var notice: Map<String, Any?>? = null
+    private var confirm: (() -> Unit)? = null
+
     override val labels = mapOf(
         "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description,
         "share" to R.string.share, "read" to R.string.read_aloud, "stop" to R.string.aloud_stop,
         "refresh" to R.string.refresh, "save" to R.string.out_favorites, "saved" to R.string.in_favorites
     )
     override fun shouldAttachEngineToActivity() = false
+    override fun getTransparencyMode() = TransparencyMode.transparent
 
-    fun updateTitle(value: String) {
-        title = value
-        if (ready) channel.invokeMethod("title", value)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val container = view.parent as? WebOverlay ?: checkNotNull(
+            (parentFragment?.view ?: requireActivity().window.decorView).findViewById<WebOverlay>(R.id.browser_actions)
+        )
+        overlay = container
+        container.setOnApplyWindowInsetsListenerCompat { _, window ->
+            inset = window.getInsets(WindowInsetsCompat.Type.systemBars()).top
+            layout()
+            window
+        }
+        layout()
+        container.requestApplyInsets()
     }
 
-    fun updateStar(value: String) {
-        star = value
-        if (ready) channel.invokeMethod("star", value)
+    private fun dimensions() = listOf(inset, if (hidden) 0 else bar, resources.configuration.screenWidthDp)
+
+    private fun layout() {
+        val container = overlay ?: return
+        val web = checkNotNull((container.parent as ViewGroup).findViewById<View>(R.id.web_view))
+        val attrs = requireContext().obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.actionBarSize))
+        bar = try { attrs.getDimensionPixelSize(0, 0) } finally { attrs.recycle() }
+        val top = if (hidden) 0 else bar + inset
+        container.toolbarBottom = top
+        if ((web.layoutParams as FrameLayout.LayoutParams).topMargin != top) {
+            web.updateLayoutParams<FrameLayout.LayoutParams> { topMargin = top }
+        }
+        if (ready) channel.invokeMethod("dimensions", dimensions())
+    }
+
+    fun fullScreen(value: Boolean) {
+        hidden = value
+        layout()
+    }
+
+    fun progress(value: Int) {
+        progress = value
+        if (ready) channel.invokeMethod("progress", value)
+    }
+
+    fun notice(text: String, label: String? = null, accept: (() -> Unit)? = null) {
+        confirm = accept
+        noticeId++
+        notice = mapOf("id" to noticeId, "text" to text, "label" to label)
+        if (ready) channel.invokeMethod("notice", notice)
+    }
+
+    fun dismissNotice() {
+        notice = null
+        confirm = null
+        overlay?.noticeTop = Int.MAX_VALUE
+        if (ready) channel.invokeMethod("notice", null)
+    }
+
+    fun updateTitle(value: String?) {
+        title = value.orEmpty()
+        if (ready) channel.invokeMethod("title", title)
+    }
+
+    fun updateStar(visible: Boolean, saved: Boolean) {
+        star = if (!visible) "" else if (saved) "saved" else "save"
+        if (ready) channel.invokeMethod("star", star)
     }
 
     fun updateSpeech(value: Boolean) {
@@ -54,9 +137,13 @@ class BrowserActions : ReaderPane("browserActions") {
 
     override fun settings(): Map<String, Any> {
         ready = true
-        if (requireActivity() is ReadRssActivity) return mapOf(
-            "title" to title, "star" to star, "ink" to AppConfig.isEInkMode,
-            "playing" to playing, "width" to resources.configuration.screenWidthDp,
+        val config = mutableMapOf<String, Any>(
+            "title" to title, "ink" to AppConfig.isEInkMode, "login" to (parentFragment is WebViewLoginFragment),
+            "progress" to progress, "dimensions" to dimensions()
+        )
+        notice?.let { config["notice"] = it }
+        if (requireActivity() is ReadRssActivity) return config + mapOf(
+            "star" to star, "playing" to playing,
             "share" to requireContext().drawableBytes(R.drawable.ic_share),
             "read" to requireContext().drawableBytes(R.drawable.ic_volume_up),
             "stop" to requireContext().drawableBytes(R.drawable.ic_stop_black_24dp),
@@ -64,48 +151,51 @@ class BrowserActions : ReaderPane("browserActions") {
             "saved" to requireContext().drawableBytes(R.drawable.ic_star),
             "save" to requireContext().drawableBytes(R.drawable.ic_star_border)
         )
-        return mapOf(
-            "title" to title,
-            "subtitle" to requireActivity().intent.getStringExtra("sourceName").orEmpty(),
-            "ink" to AppConfig.isEInkMode,
-            "check" to requireContext().drawableBytes(R.drawable.ic_check)
-        )
+        if (parentFragment == null) config["subtitle"] = requireActivity().intent.getStringExtra("sourceName").orEmpty()
+        config["check"] = requireContext().drawableBytes(R.drawable.ic_check)
+        return config
     }
 
     override suspend fun handle(call: MethodCall) {
-        if (call.method == "more") {
-            requireActivity().openOptionsMenu()
-            return
-        }
-        when (val host = requireActivity()) {
-            is WebViewActivity -> if (call.method == "confirm") host.confirmBrowser()
-            is ReadRssActivity -> when (call.method) {
-                "refresh" -> host.refreshArticle()
-                "favorite" -> host.favoriteArticle()
-                "share" -> host.shareArticle()
-                "speech" -> host.readAloud()
+        when (call.method) {
+            "noticeTop", "dismiss", "accept" -> {
+                if (notice == null || call.argument<Number>("id")?.toLong() != noticeId) return
+                if (call.method == "noticeTop") {
+                    overlay?.noticeTop = call.argument<Int>("top") ?: Int.MAX_VALUE
+                } else {
+                    val action = confirm
+                    dismissNotice()
+                    if (call.method == "accept") action?.invoke()
+                }
+            }
+            "back" -> requireActivity().finishAfterTransition()
+            "more" -> requireActivity().openOptionsMenu()
+            "confirm" -> (parentFragment as? WebViewLoginFragment)?.confirmLogin()
+                ?: (activity as? WebViewActivity)?.confirmBrowser()
+            else -> (activity as? ReadRssActivity)?.run {
+                when (call.method) {
+                    "refresh" -> refreshArticle()
+                    "favorite" -> favoriteArticle()
+                    "share" -> shareArticle()
+                    "speech" -> readAloud()
+                    else -> Unit
+                }
             }
         }
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (ready) channel.invokeMethod("width", newConfig.screenWidthDp)
+        layout()
     }
 
     override fun onDestroyView() {
         ready = false
+        dismissNotice()
+        overlay?.let { androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(it, null) }
+        overlay = null
         super.onDestroyView()
     }
-}
-
-internal fun ReadRssActivity.updateArticleStar(visible: Boolean, saved: Boolean) {
-    val panel = supportFragmentManager.findFragmentById(R.id.browser_actions) as? BrowserActions
-    panel?.updateStar(if (!visible) "" else if (saved) "saved" else "save")
-}
-
-internal fun ReadRssActivity.updateBrowserSpeech(playing: Boolean) {
-    (supportFragmentManager.findFragmentById(R.id.browser_actions) as? BrowserActions)?.updateSpeech(playing)
 }
 
 internal fun AppCompatActivity.showBrowserMenu(actions: Map<Int, () -> Unit>) {

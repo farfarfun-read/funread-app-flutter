@@ -229,7 +229,7 @@ internal object NativeCore {
     ): IntArray?
     external fun scriptParts(input: CharArray, foldLongS: Boolean, url: Boolean, skipColon: Boolean): IntArray?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
-    external fun offsets(input: CharArray, mode: Int, code: Boolean): IntArray?
+    external fun splitRule(input: CharArray, mode: Int, code: Boolean): Array<String>?
     // Triples of UTF-16 offsets: match, preview start and exclusive preview end.
     external fun findInChapter(text: CharArray, query: CharArray): IntArray?
     external fun paragraphSpans(lines: IntArray, split: Boolean): IntArray?

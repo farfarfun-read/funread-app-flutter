@@ -20,6 +20,25 @@ void main() {
     }
   });
 
+  test('URL body keeps raw text and formats objects and arrays byte for byte', () {
+    for (final (input, expected) in <(String?, String?)>[
+      (' x=雪 😀 ', ' x=雪 😀 '),
+      ('\t<xml/> ', '\t<xml/> '),
+      ('\u00a0\u3000', null),
+      (' {"key":"雪"} ', '{\n  "key": "雪"\n}'),
+      (' [ { "key" : "value" } ] ', '[\n  {\n    "key": "value"\n  }\n]'),
+      ('{]', '{]'),
+      ('{:}', null),
+      ('[]', '[]'),
+      (null, null),
+    ]) {
+      final options = jsonDecode(urlOptionText({if (input != null) 'body': input})) as Map;
+      final body = options['body'];
+      expect(body is String || body == null ? body : const JsonEncoder.withIndent('  ').convert(body),
+          expected, reason: input);
+    }
+  });
+
   testWidgets('URL parameters keep raw form data and only allow digits for retry', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));

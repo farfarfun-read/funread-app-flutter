@@ -2269,6 +2269,8 @@ class ReaderScreensTest {
 
     @Test
     fun ruleLibraryInsideApk() {
-        assertArrayEquals(intArrayOf(2), NativeCore.offsets("😀||title".toCharArray(), 3, false))
+        val parts = checkNotNull(NativeCore.splitRule("😀||title".toCharArray(), 3, false))
+        assertEquals(listOf("||", "😀", "title"), parts.toList())
+        assertEquals(2, parts[1].length)
     }
 }

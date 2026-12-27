@@ -1,7 +1,7 @@
 package com.farfarfun.funread.constant
 
 import com.farfarfun.funread.appCtx
-import android.annotation.SuppressLint
+import com.farfarfun.funread.R
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.annotation.Keep
@@ -48,9 +48,8 @@ object AppConst {
         "androidx.appcompat.view.menu.ListMenuItemView"
     )
 
-    @SuppressLint("PrivateResource")
     val sysElevation = appCtx.resources
-        .getDimension(com.google.android.material.R.dimen.design_appbar_elevation)
+        .getDimension(R.dimen.toolbar_elevation)
         .toInt()
 
     val androidId: String by lazy {

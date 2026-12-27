@@ -27,17 +27,14 @@ import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.base.confirmCertificate
 import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.base.webImageActions
-import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.Download
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.ACache
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.keepScreenOn
 import com.farfarfun.funread.utils.WebPage
 import com.farfarfun.funread.utils.WebTarget
-import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setDarkeningAllowed
@@ -52,6 +49,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     override val binding by viewBinding(ActivityWebViewBinding::inflate)
     override val viewModel by viewModels<WebViewModel>()
+    private lateinit var actions: BrowserActions
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
     private var webPic: String? = null
     private var isCloudflareChallenge = false
@@ -64,7 +62,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        attachBrowserActions(binding.titleBar, intent.getStringExtra("title") ?: getString(R.string.loading))
+        actions = BrowserActions.attach(supportFragmentManager, intent.getStringExtra("title") ?: getString(R.string.loading))
         viewModel.initData(intent) { page ->
             val url = page.url
             val headerMap = page.headers
@@ -118,16 +116,11 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
         toggleSystemBar(!isFullScreen)
 
-        if (isFullScreen) {
-            supportActionBar?.hide()
-        } else {
-            supportActionBar?.show()
-        }
+        actions.fullScreen(isFullScreen)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView(url: String, headerMap: HashMap<String, String>) {
-        binding.progressBar.fontColor = accentColor
         binding.webView.webChromeClient = CustomWebChromeClient()
         binding.webView.webViewClient = CustomWebViewClient()
         binding.webView.settings.apply {
@@ -161,7 +154,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         binding.webView.setDownloadListener { downloadUrl, _, contentDisposition, _, _ ->
             val fileName = Download.guessFileName(this, downloadUrl, contentDisposition)
                 ?: return@setDownloadListener
-            binding.llView.longSnackbar(fileName, getString(R.string.action_download)) {
+            actions.notice(fileName, getString(R.string.action_download)) {
                 Download.start(this, downloadUrl, fileName)
             }
         }
@@ -202,8 +195,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
         override fun onProgressChanged(view: WebView?, newProgress: Int) {
             super.onProgressChanged(view, newProgress)
-            binding.progressBar.setDurProgress(newProgress)
-            binding.progressBar.gone(newProgress == 100)
+            actions.progress(newProgress)
         }
 
         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -236,9 +228,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
             view?.title?.let { title ->
                 if (WebPage.BROWSER.useTitle(title, url, view.url)) {
-                    updateBrowserTitle(title)
+                    actions.updateTitle(title)
                 } else {
-                    updateBrowserTitle(intent.getStringExtra("title"))
+                    actions.updateTitle(intent.getStringExtra("title"))
                 }
                 view.evaluateJavascript("!!window._cf_chl_opt") {
                     if (it == "true") {
@@ -264,7 +256,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 }
 
                 WebTarget.CONFIRM -> {
-                    binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
+                    actions.notice(getString(R.string.jump_to_another_app), getString(R.string.confirm)) {
                         openUrl(url)
                     }
                     return true

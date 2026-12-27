@@ -4,6 +4,7 @@ import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.exception.NoStackTraceException
+import com.farfarfun.funread.model.analyzeRule.requestOptions
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.webBook.WebBook
 import com.farfarfun.funread.utils.NetworkUtils
@@ -21,7 +22,7 @@ internal suspend fun previewShelfLink(
 ): Book {
     requireUnshelved(url)
     val base = NetworkUtils.getBaseUrl(url) ?: throw NoStackTraceException("书籍地址格式不对")
-    val requested = AnalyzeUrl.splitOptions(url).second?.let { AnalyzeUrl.decodeOptions(it)?.getOrigin() }
+    val requested = AnalyzeUrl.splitOptions(url).second?.let { requestOptions(it)?.origin }
     val dao = appDb.bookSourceDao
 
     suspend fun preview(source: BookSource): Book? {

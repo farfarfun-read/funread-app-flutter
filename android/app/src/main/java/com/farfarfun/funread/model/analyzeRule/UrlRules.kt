@@ -4,7 +4,7 @@ import cn.hutool.core.codec.PercentCodec
 import cn.hutool.core.net.RFC3986
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
-import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl.UrlOption
+import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
 import java.net.URLEncoder
 
@@ -14,21 +14,24 @@ internal fun resolvePage(url: String, page: Int): String {
     return checkNotNull(result).concatToString()
 }
 
-internal fun bodyKind(body: String?) = if (body == null) 0 else
-    NativeCore.bodyKind(body.toCharArray()).also { check(it in 0..4) }
-
 @Suppress("UNCHECKED_CAST")
 internal fun ruleAttributes(json: String, upload: Boolean = false) =
     NativeCore.ruleData(json.toCharArray(), upload) as? LinkedHashMap<String, Any>
 
-internal fun requestOptions(json: String, onLenient: () -> Unit): UrlOption? {
+internal data class RequestOptions(
+    val method: String?, val charset: String?, val headers: Map<*, *>?, val body: String?,
+    val origin: String?, val retry: Int, val type: String?, val webView: Boolean,
+    val webJs: String?, val js: String?, val serverID: Long?, val webViewDelayTime: Long
+)
+
+internal fun requestOptions(json: String, onLenient: () -> Unit = {}): RequestOptions? {
     val row = NativeCore.requestOptions(json.toCharArray()) ?: return null
     if (row[12] == true) onLenient()
-    return UrlOption(
-        method = row[0] as String?, charset = row[1] as String?, headers = row[2], body = row[3],
-        origin = row[4] as String?, retry = (row[5] as Long?)?.toInt(), type = row[6] as String?,
-        webView = row[7], webJs = row[8] as String?, js = row[9] as String?,
-        serverID = row[10] as Long?, webViewDelayTime = row[11] as Long?
+    return RequestOptions(
+        row[0] as String?, row[1] as String?, row[2] as Map<*, *>?,
+        row[3]?.let { it as? String ?: GSON.toJson(it) },
+        row[4] as String?, (row[5] as Long).toInt(), row[6] as String?, row[7] as Boolean,
+        row[8] as String?, row[9] as String?, row[10] as Long?, row[11] as Long
     )
 }
 

@@ -8,12 +8,13 @@ import 'package:funread_app_flutter/source_login.dart';
 
 void main() {
   testWidgets('web login confirms the active source with the original check icon', (tester) async {
-    const channel = MethodChannel('funread/webLogin');
+    const channel = MethodChannel('funread/browserActions');
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'primary': 0xff003344, 'title': '登录 雪😀', 'labels': {'ok': 'OK'},
+        return {'login': true, 'progress': 0, 'dimensions': [0, 56, 288], 'elevation': 4.0,
+          'primary': 0xff003344, 'title': '登录 雪😀', 'labels': {'ok': 'OK'},
           'check': base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
       }
@@ -36,7 +37,8 @@ void main() {
     final actions = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'primary': 0xff003344, 'title': 'Loading', 'subtitle': 'CI Web', 'labels': {'ok': 'OK'},
+        return {'progress': 0, 'dimensions': [0, 56, 272], 'elevation': 4.0,
+          'primary': 0xff003344, 'title': 'Loading', 'subtitle': 'CI Web', 'labels': {'ok': 'OK'},
           'check': base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
       }
@@ -45,7 +47,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 200, height: 56, child: WebLoginActions.browser()))));
+      width: 272, height: 56, child: WebLoginActions()))));
     await tester.pumpAndSettle();
     expect(find.text('Loading'), findsOneWidget);
     await messenger.handlePlatformMessage(channel.name,
@@ -56,7 +58,55 @@ void main() {
     expect(find.text('Loading'), findsNothing);
     await tester.tap(find.byTooltip('OK'));
     await tester.pumpAndSettle();
-    expect(actions, ['confirm']);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(actions, ['confirm', 'back']);
+  });
+
+  testWidgets('browser shares progress, full screen and pending action identifiers', (tester) async {
+    const channel = MethodChannel('funread/browserActions');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final actions = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {'progress': 20, 'dimensions': [24, 56, 320], 'elevation': 4.0,
+          'primary': 0xff003344, 'accent': 0xff440055, 'title': 'Loading', 'star': '',
+          'labels': {'refresh': 'Reload', 'more': 'More'},
+          'refresh': base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')};
+      }
+      actions.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> send(String method, Object? data) async {
+      await messenger.handlePlatformMessage(channel.name,
+          channel.codec.encodeMethodCall(MethodCall(method, data)), null);
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const MaterialApp(home: WebLoginActions()));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(FractionallySizedBox)).dy, 80);
+    await send('progress', 100);
+    expect(find.byType(FractionallySizedBox), findsNothing);
+    await send('dimensions', [0, 0, 320]);
+    expect(find.byType(BackButton), findsNothing);
+    await send('notice', {'id': 3, 'label': 'Open', 'text': 'First'});
+    expect(actions.last.method, 'noticeTop');
+    expect(actions.last.arguments['top'], greaterThan(0));
+    await send('notice', {'id': 4, 'label': 'Open', 'text': 'Second'});
+    expect(find.text('First'), findsNothing);
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    expect(actions.last.method, 'accept');
+    expect(actions.last.arguments, {'id': 4});
+    await send('notice', null);
+    expect(find.text('Second'), findsNothing);
+    await send('notice', {'id': 5, 'text': 'Checking'});
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(actions.last.method, 'dismiss');
+    expect(actions.last.arguments, {'id': 5});
+    await send('notice', null);
   });
 
   testWidgets('RSS exposes favorite only after article load and tracks saved state', (tester) async {
@@ -67,7 +117,8 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
-        return {'primary': 0xff003344, 'title': '文章', 'star': '',
+        return {'progress': 0, 'dimensions': [0, 56, 224], 'elevation': 4.0,
+          'primary': 0xff003344, 'title': '文章', 'star': '',
           'labels': {'refresh': '刷新', 'save': '收藏', 'saved': '已收藏'},
           'refresh': icon, 'save': icon, 'saved': icon};
       }
@@ -76,7 +127,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-      width: 152, height: 56, child: WebLoginActions.browser()))));
+      width: 224, height: 56, child: WebLoginActions()))));
     await tester.pumpAndSettle();
     expect(find.byTooltip('收藏'), findsNothing);
     await tester.tap(find.byTooltip('刷新'));

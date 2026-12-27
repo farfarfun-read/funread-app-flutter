@@ -76,7 +76,7 @@ class _MangaStatusState extends State<MangaStatusPanel> {
             if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows,
               state: {...state, ...mangaPresentation(state)}),
             if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
-              child: _Footer(config, state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
+              child: _Footer(state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
             Visibility(key: const ValueKey('menu'), visible: state['menu'] == true, maintainState: true,
               child: const ReaderMenuPanel()),
           ],
@@ -110,9 +110,8 @@ class _MangaStatusState extends State<MangaStatusPanel> {
 }
 
 class _Footer extends StatelessWidget {
-  const _Footer(this.config, this.clock, this.center, this.label);
+  const _Footer(this.clock, this.center, this.label);
 
-  final Map config;
   final String clock, label;
   final bool center;
 
@@ -123,10 +122,10 @@ class _Footer extends StatelessWidget {
         foreground: Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
-          ..color = Color(config['outline']),
+          ..color = const Color(0xc8ffffff),
         shadows: const [Shadow(color: Color(0xff808080), blurRadius: 2, offset: Offset(1, 1))],
       ))),
-      Text(value, maxLines: 1, style: style.copyWith(color: Color(config['foreground']))),
+      Text(value, maxLines: 1, style: style.copyWith(color: const Color(0xc8000000))),
     ]);
   }
 

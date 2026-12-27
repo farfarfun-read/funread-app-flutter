@@ -227,16 +227,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_debugTarget(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_offsets(
-    env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_splitRule(
+    mut env: JNIEnv,
     _object: JObject,
     input: JCharArray,
     mode: jint,
     code: jboolean,
-) -> jintArray {
-    ranges(env, input, |rule| {
-        delimiters(rule, mode, code != 0).unwrap_or_else(|at| vec![!(at as i32)])
-    })
+) -> jobjectArray {
+    let Some(rule) = crate::content::read(&env, &input) else {
+        return ptr::null_mut();
+    };
+    crate::html::strings(&mut env, split_rule(&rule, mode, code != 0))
+        .map_or(ptr::null_mut(), |array| array.into_raw())
 }
 
 #[unsafe(no_mangle)]

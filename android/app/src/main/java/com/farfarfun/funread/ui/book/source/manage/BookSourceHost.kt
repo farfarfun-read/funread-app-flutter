@@ -13,7 +13,6 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.snackbar.Snackbar
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.exportPath
 import com.farfarfun.funread.base.onlineImport
@@ -84,7 +83,7 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
         private set
     var sortAscending = true
         private set
-    private var snackBar: Snackbar? = null
+    protected abstract fun showCheckProgress(message: String?)
     var groupSourcesByDomain = false
         private set
     var dragDirection: Int? = null
@@ -352,19 +351,10 @@ abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSo
     }
 
     override fun observeLiveBus() {
-        observeEvent<String>(EventBus.CHECK_SOURCE) { msg ->
-            snackBar?.setText(msg) ?: let {
-                snackBar = Snackbar
-                    .make(binding.root, msg, Snackbar.LENGTH_INDEFINITE)
-                    .setAction(R.string.cancel) {
-                        CheckSource.stop(this)
-                    }.apply { show() }
-            }
-        }
+        observeEvent<String>(EventBus.CHECK_SOURCE) { showCheckProgress(it) }
         observeEvent<Int>(EventBus.CHECK_SOURCE_DONE) {
             keepScreenOn(false)
-            snackBar?.dismiss()
-            snackBar = null
+            showCheckProgress(null)
             refreshMessages()
             groups.forEach { group ->
                 if (group.contains("失效") && query.isEmpty()) {

@@ -35,7 +35,6 @@ import com.farfarfun.funread.help.source.getShareScope
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.dataPayload
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.get
 import kotlinx.coroutines.runBlocking
@@ -160,30 +159,24 @@ class AnalyzeUrl(
             baseUrl = it
         }
         if (urlOptionStr != null) {
-            decodeOptions(urlOptionStr) {
+            requestOptions(urlOptionStr) {
                 log("链接参数 JSON 格式不规范，请改为规范格式")
             }?.let { option ->
-                option.getMethod()?.let {
-                    if (it.equals("POST", true)) postMethod = true
-                }
-                option.getHeaderMap()?.forEach { entry ->
-                    headerMap[entry.key.toString()] = entry.value.toString()
-                }
-                option.getBody()?.let {
-                    body = it
-                }
-                type = option.getType()
-                charset = option.getCharset()
-                retry = option.getRetry()
-                useWebView = option.useWebView()
-                webJs = option.getWebJs()
-                option.getJs()?.let { jsStr ->
+                if (option.method.equals("POST", true)) postMethod = true
+                option.headers?.forEach { (key, value) -> headerMap[key.toString()] = value.toString() }
+                option.body?.let { body = it }
+                type = option.type
+                charset = option.charset
+                retry = option.retry
+                useWebView = option.webView
+                webJs = option.webJs
+                option.js?.let { jsStr ->
                     evalJS(jsStr, url)?.toString()?.let {
                         url = it
                     }
                 }
-                serverID = option.getServerID()
-                webViewDelayTime = max(0, option.getWebViewDelayTime() ?: 0)
+                serverID = option.serverID
+                webViewDelayTime = option.webViewDelayTime
             }
         }
         urlNoQuery = url
@@ -435,15 +428,8 @@ class AnalyzeUrl(
     }
 
     companion object {
-        private const val EMPTY_BODY = 0
-        private const val TEXT_BODY = 1
-        private const val OBJECT_BODY = 2
-        private const val ARRAY_BODY = 3
-
-        internal fun formFields(body: String): Boolean = bodyKind(body) <= TEXT_BODY
-
-        internal fun decodeOptions(json: String, onLenient: () -> Unit = {}): UrlOption? =
-            requestOptions(json, onLenient)
+        internal fun formFields(body: String): Boolean =
+            NativeCore.bodyKind(body.toCharArray()).also { check(it in 0..4) } <= 1
 
         internal fun splitOptions(url: String): Pair<String, String?> {
             if (',' !in url) return url to null
@@ -455,160 +441,5 @@ class AnalyzeUrl(
             return ExoPlayerHelper.createMediaItem(url, headerMap)
         }
 
-    }
-
-    @Keep
-    data class UrlOption(
-        private var method: String? = null,
-        private var charset: String? = null,
-        private var headers: Any? = null,
-        private var body: Any? = null,
-        /**
-         * 源Url
-         **/
-        private var origin: String? = null,
-        /**
-         * 重试次数
-         **/
-        private var retry: Int? = null,
-        /**
-         * 类型
-         **/
-        private var type: String? = null,
-        /**
-         * 是否使用webView
-         **/
-        private var webView: Any? = null,
-        /**
-         * webView中执行的js
-         **/
-        private var webJs: String? = null,
-        /**
-         * 解析完url参数时执行的js
-         * 执行结果会赋值给url
-         */
-        private var js: String? = null,
-        /**
-         * 服务器id
-         */
-        private var serverID: Long? = null,
-        /**
-         * webview等待页面加载完毕的延迟时间（毫秒）
-         */
-        private var webViewDelayTime: Long? = null,
-    ) {
-        fun setMethod(value: String?) {
-            method = if (value.isNullOrBlank()) null else value
-        }
-
-        fun getMethod(): String? {
-            return method
-        }
-
-        fun setCharset(value: String?) {
-            charset = if (value.isNullOrBlank()) null else value
-        }
-
-        fun getCharset(): String? {
-            return charset
-        }
-
-        fun setOrigin(value: String?) {
-            origin = if (value.isNullOrBlank()) null else value
-        }
-
-        fun getOrigin(): String? {
-            return origin
-        }
-
-        fun setRetry(value: String?) {
-            retry = if (value.isNullOrEmpty()) null else value.toIntOrNull()
-        }
-
-        fun getRetry(): Int {
-            return retry ?: 0
-        }
-
-        fun setType(value: String?) {
-            type = if (value.isNullOrBlank()) null else value
-        }
-
-        fun getType(): String? {
-            return type
-        }
-
-        fun useWebView(): Boolean {
-            return when (webView) {
-                null, "", false, "false" -> false
-                else -> true
-            }
-        }
-
-        fun useWebView(boolean: Boolean) {
-            webView = if (boolean) true else null
-        }
-
-        fun setHeaders(value: String?) {
-            headers = if (value.isNullOrBlank()) {
-                null
-            } else {
-                ruleAttributes(value)
-            }
-        }
-
-        fun getHeaderMap(): Map<*, *>? {
-            return when (val value = headers) {
-                is Map<*, *> -> value
-                is String -> ruleAttributes(value)
-                else -> null
-            }
-        }
-
-        fun setBody(value: String?) {
-            body = when (bodyKind(value)) {
-                EMPTY_BODY -> null
-                OBJECT_BODY -> ruleAttributes(requireNotNull(value))
-                ARRAY_BODY -> NativeCore.ruleData(requireNotNull(value).toCharArray(), false) as? List<*>
-                else -> value
-            }
-        }
-
-        fun getBody(): String? {
-            return body?.let {
-                it as? String ?: GSON.toJson(it)
-            }
-        }
-
-        fun setWebJs(value: String?) {
-            webJs = if (value.isNullOrBlank()) null else value
-        }
-
-        fun getWebJs(): String? {
-            return webJs
-        }
-
-        fun setJs(value: String?) {
-            js = if (value.isNullOrBlank()) null else value
-        }
-
-        fun getJs(): String? {
-            return js
-        }
-
-        fun setServerID(value: String?) {
-            serverID = if (value.isNullOrBlank()) null else value.toLong()
-        }
-
-        fun getServerID(): Long? {
-            return serverID
-        }
-
-        fun setWebViewDelayTime(value: String?) {
-            webViewDelayTime = if (value.isNullOrBlank()) null else value.toLong()
-        }
-
-        fun getWebViewDelayTime(): Long? {
-            return webViewDelayTime
-        }
     }
 }

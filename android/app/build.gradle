@@ -198,7 +198,6 @@ dependencies {
     implementation(libs.androidx.webkit)
 
     //google
-    implementation(libs.material)
     implementation(libs.gson)
 
     //lifecycle

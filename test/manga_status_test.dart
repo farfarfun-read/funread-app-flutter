@@ -31,7 +31,6 @@ void main() {
             'state': {'revision': 0, 'loading': true},
             'ink': ink, 'labels': {'loading': '载入中', 'page': '', 'chapter': '章', 'progress': '进度'},
             'accent': 0xff008855, 'text': 0xff101010, 'background': 0xffeeeeee,
-            'outline': 0xc8ffffff, 'foreground': 0xc8000000,
           };
         }
         if (call.method == 'retry') retries.add(call.arguments);

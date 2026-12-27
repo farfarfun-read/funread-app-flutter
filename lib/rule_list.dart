@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'notice.dart';
 import 'reader_theme.dart';
 import 'rule_edit.dart';
 import 'selection_bar.dart';
@@ -26,6 +27,7 @@ class _RuleListState extends State<RuleListScreen> {
   List<String> _groups = [];
   final _scroll = ScrollController();
   final _tiles = <String, GlobalKey>{};
+  String? _checking;
   Map? _config;
   Map? _selection;
   int _revision = 0;
@@ -57,6 +59,7 @@ class _RuleListState extends State<RuleListScreen> {
     });
     _channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'checking') setState(() => _checking = call.arguments);
       if (call.method == 'hint') setState(() => _hint = call.arguments);
       if (call.method == 'shelfGroups') setState(() => _shelfGroups = Map<String, String>.from(call.arguments));
       if (call.method == 'checked') setState(() => _checked = Set<int>.from(call.arguments));
@@ -700,22 +703,28 @@ class _RuleListState extends State<RuleListScreen> {
       ));
     return ReaderTheme(config: config, child: Material(
       color: Color(_config!['background']),
-      child: bar == null && !header ? list : Column(children: [
-        if (header) SizedBox(
-          height: kToolbarHeight + (config['picker'] == true ? 0 : MediaQuery.paddingOf(context).top),
-          child: _ruleHeader(config),
-        ),
-        Expanded(child: list),
-        if (config['picker'] == true && config['ruleTitle'] != null) _ruleButtons(config),
-        if (bar != null) ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
-          child: SingleChildScrollView(primary: false, child: SelectionBar(
-            config: config, selection: bar, mainLabel: config['labels']['main'],
-            menu: Map<int, String>.from(config['menu']),
-            send: (action) => _batch(bar['revision'], action: action),
-            onMenu: (item, opened) => _batch(opened, item: item),
-          )),
-        ),
+      child: Stack(fit: StackFit.expand, children: [
+        bar == null && !header ? list : Column(children: [
+          if (header) SizedBox(
+            height: kToolbarHeight + (config['picker'] == true ? 0 : MediaQuery.paddingOf(context).top),
+            child: _ruleHeader(config),
+          ),
+          Expanded(child: list),
+          if (config['picker'] == true && config['ruleTitle'] != null) _ruleButtons(config),
+          if (bar != null) ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
+            child: SingleChildScrollView(primary: false, child: SelectionBar(
+              config: config, selection: bar, mainLabel: config['labels']['main'],
+              menu: Map<int, String>.from(config['menu']),
+              send: (action) => _batch(bar['revision'], action: action),
+              onMenu: (item, opened) => _batch(opened, item: item),
+            )),
+          ),
+        ]),
+        if (_checking != null) Positioned(bottom: 0, left: 0, right: 0, child: ReaderNotice(
+          message: _checking!, label: config['labels']['cancel'],
+          accept: () => _channel.invokeMethod<void>('stopCheck'),
+        )),
       ]),
     ));
   }

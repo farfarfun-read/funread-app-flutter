@@ -126,7 +126,7 @@ pub(crate) fn rule_prefix(units: &[u16], json: bool) -> i32 {
 }
 
 // Offset units must match Kotlin substring, including unpaired surrogates.
-pub(crate) fn delimiters(input: &[u16], mode: i32, code: bool) -> Result<Vec<i32>, usize> {
+fn delimiters(input: &[u16], mode: i32, code: bool) -> Result<Vec<i32>, usize> {
     let mut offsets = Vec::new();
     let mut chosen = None;
     let mut pos = 0;
@@ -162,6 +162,38 @@ pub(crate) fn delimiters(input: &[u16], mode: i32, code: bool) -> Result<Vec<i32
         }
     }
     Ok(offsets)
+}
+
+// The first field names the operator. An unbalanced group returns only its error prefix.
+pub(crate) fn split_rule(input: &[u16], mode: i32, code: bool) -> Vec<Vec<u16>> {
+    let (start, mode) = if mode == 0 {
+        let Some(first) = input.iter().position(|&u| u > 32 && u != 64) else {
+            return vec![];
+        };
+        (first, 1)
+    } else {
+        (0, mode)
+    };
+    let rule = &input[start..];
+    let offsets = match delimiters(rule, mode, code) {
+        Ok(values) => values,
+        Err(at) => return vec![input[..start + at].to_vec()],
+    };
+    let op = match (mode, offsets.first()) {
+        (1, _) => vec![64],
+        (_, Some(&at)) => rule[at as usize..at as usize + 2].to_vec(),
+        _ => vec![],
+    };
+    let width = op.len();
+    let mut parts = Vec::with_capacity(offsets.len() + 2);
+    parts.push(op);
+    let mut begin = 0;
+    for at in offsets {
+        parts.push(rule[begin..at as usize].to_vec());
+        begin = at as usize + width;
+    }
+    parts.push(rule[begin..].to_vec());
+    parts
 }
 
 fn ascii(unit: u16) -> u8 {
@@ -817,6 +849,21 @@ mod tests {
             Some(vec![0xd800, 36, 49])
         );
         assert!(render_rule(&template, &[0, 0, 0, 6], true, |_| unreachable!()).is_none());
+    }
+
+    #[test]
+    fn selector_steps_keep_empty_fields_and_original_error_prefix() {
+        let text = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        assert_eq!(
+            split_rule(&text(" @ @a[b='@']@@雪😀@"), 0, false),
+            ["@", "a[b='@']", "", "雪😀", ""].map(text)
+        );
+        assert_eq!(split_rule(&text(" @a@b[ @"), 0, false), [text(" @a@")]);
+        assert!(split_rule(&text("@ @"), 0, false).is_empty());
+        assert_eq!(
+            split_rule(&[0xd800, 64, 0xdc00], 0, false),
+            [vec![64], vec![0xd800], vec![0xdc00]]
+        );
     }
 
     #[test]

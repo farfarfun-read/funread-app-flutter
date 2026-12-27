@@ -2,7 +2,6 @@
 
 package com.farfarfun.funread.lib.theme
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import androidx.annotation.ColorInt
@@ -126,13 +125,12 @@ val Fragment.isDarkTheme: Boolean
     get() = requireContext().isDarkTheme
 
 val Context.elevation: Float
-    @SuppressLint("PrivateResource")
     get() {
         return if (AppConfig.elevation < 0) {
             ThemeUtils.resolveFloat(
                 this,
                 android.R.attr.elevation,
-                resources.getDimension(com.google.android.material.R.dimen.design_appbar_elevation)
+                resources.getDimension(R.dimen.toolbar_elevation)
             )
         } else {
             AppConfig.elevation.toFloat().dpToPx()

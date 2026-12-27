@@ -4,10 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Color
 import androidx.core.content.ContextCompat
-import androidx.core.content.res.use
-import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.Artwork
@@ -34,7 +31,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.text.DateFormat
 import java.util.Date
-import com.google.android.material.R as materialR
 
 class MangaStatus : ReaderPane("mangaStatus") {
     companion object {
@@ -130,15 +126,10 @@ class MangaStatus : ReaderPane("mangaStatus") {
 
     override fun settings(): Map<String, Any> {
         val context = requireContext()
-        fun color(attr: Int, fallback: Int) = context.obtainStyledAttributes(intArrayOf(attr)).use {
-            ColorUtils.setAlphaComponent(it.getColor(0, fallback), 200)
-        }
         connected = true
         return mapOf(
             "rows" to rows, "paper" to context.getColor(R.color.book_ant_10),
             "background" to context.getColor(R.color.background), "ink" to AppConfig.isEInkMode,
-            "foreground" to color(materialR.attr.colorOnSurface, Color.BLACK),
-            "outline" to color(materialR.attr.colorSurface, Color.WHITE),
             "state" to snapshot()
         )
     }

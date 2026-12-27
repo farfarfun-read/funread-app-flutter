@@ -1,34 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
-
-    <com.farfarfun.funread.ui.widget.TitleBar
-        android:id="@+id/title_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:attachToActivity="false"
-        app:title="@string/login">
-
-        <FrameLayout
-            android:id="@+id/web_login_actions"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:visibility="gone" />
-    </com.farfarfun.funread.ui.widget.TitleBar>
+    android:layout_height="match_parent">
 
     <WebView
         android:id="@+id/web_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_below="@id/title_bar" />
+        android:layout_marginTop="?attr/actionBarSize" />
 
-    <com.farfarfun.funread.ui.widget.anima.RefreshProgressBar
-        android:id="@+id/progress_bar"
+    <com.farfarfun.funread.ui.browser.WebOverlay
+        android:id="@+id/browser_actions"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        app:max_progress="100"
-        android:layout_below="@id/title_bar" />
+        android:layout_height="match_parent" />
 
-</RelativeLayout>
+</FrameLayout>

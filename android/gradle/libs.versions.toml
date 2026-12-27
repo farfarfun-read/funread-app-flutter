@@ -10,7 +10,6 @@ jsonPath = "2.10.0"
 jsoupxpath = "2.5.5"
 coroutines = "1.11.0"
 liveeventbus = "1.8.14"
-material = "1.13.0"
 nanoHttpd = "2.3.1"
 okhttp = "5.3.2"
 quickChineseTransfer = "0.2.16"
@@ -107,7 +106,6 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 
 liveeventbus = { module = "com.github.michaellee123:LiveEventBus", version.ref = "liveeventbus" }
-material = { module = "com.google.android.material:material", version.ref = "material" }
 
 mozilla-rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
 

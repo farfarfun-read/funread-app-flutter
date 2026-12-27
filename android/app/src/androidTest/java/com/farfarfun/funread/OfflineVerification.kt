@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import com.farfarfun.funread.api.SourceCookies
 import com.farfarfun.funread.help.http.CookieStore
 import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -84,9 +86,23 @@ internal fun browserFixture(capture: (String) -> Unit) {
                         }
                         error("Unexpected browser history at $expected")
                     }
+                    // Tap through the Flutter controls into the actual document.
+                    val bounds = android.graphics.Rect()
+                    val listening = java.util.concurrent.CountDownLatch(1)
                     instrumentation.runOnMainSync {
                         web = checkNotNull(activity.findViewById<WebView>(R.id.web_view))
-                        web.loadUrl("$url#details")
+                        check(web.getGlobalVisibleRect(bounds))
+                        web.evaluateJavascript("document.onclick = () => { location.hash = 'details'; }") {
+                            listening.countDown()
+                        }
+                    }
+                    check(listening.await(5, TimeUnit.SECONDS))
+                    val now = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                            bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
                     }
                     awaitHistory("$url#details", true)
                     instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)

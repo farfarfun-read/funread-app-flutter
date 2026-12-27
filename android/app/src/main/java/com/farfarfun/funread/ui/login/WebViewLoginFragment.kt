@@ -5,8 +5,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
@@ -17,55 +15,45 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.fragment.app.activityViewModels
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.BaseFragment
+import androidx.fragment.app.Fragment
+import com.farfarfun.funread.ui.browser.BrowserActions
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.databinding.FragmentWebViewLoginBinding
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.base.confirmCertificate
-import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.WebPage
 import com.farfarfun.funread.utils.WebTarget
-import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
-import com.farfarfun.funread.utils.snackbar
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
+class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
 
     internal val binding by viewBinding(FragmentWebViewLoginBinding::bind)
     private val viewModel by activityViewModels<SourceLoginViewModel>()
 
     private var checking = false
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+    private lateinit var actions: BrowserActions
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
         viewModel.source?.let {
-            binding.titleBar.title = getString(R.string.login_source, it.getTag())
-            attachLoginActions()
+            actions = BrowserActions.attach(childFragmentManager, getString(R.string.login_source, it.getTag()))
             initWebView(it)
         }
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu) {
-        menuInflater.inflate(R.menu.source_webview_login, menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem) {
-        if (item.itemId == R.id.menu_ok) confirmLogin()
     }
 
     internal fun confirmLogin() {
         if (checking) return
         checking = true
-        binding.titleBar.snackbar(R.string.check_host_cookie)
+        actions.notice(getString(R.string.check_host_cookie))
         viewModel.source?.let(::loadUrl)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView(source: BaseSource) {
-        binding.progressBar.fontColor = accentColor
         binding.webView.settings.apply {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             domStorageEnabled = true
@@ -113,7 +101,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
                     WebTarget.PAGE -> return false
 
                     else -> {
-                        binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
+                        actions.notice(getString(R.string.jump_to_another_app), getString(R.string.confirm)) {
                             context?.openUrl(url)
                         }
                         return true
@@ -133,8 +121,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 super.onProgressChanged(view, newProgress)
-                binding.progressBar.setDurProgress(newProgress)
-                binding.progressBar.gone(newProgress == 100)
+                actions.progress(newProgress)
             }
 
         }
@@ -147,9 +134,9 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
         binding.webView.loadUrl(absoluteUrl, viewModel.headerMap)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
         binding.webView.destroy()
+        super.onDestroyView()
     }
 
 }

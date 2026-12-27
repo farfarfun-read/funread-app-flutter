@@ -24,7 +24,6 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.lib.theme.backgroundColor
 import com.farfarfun.funread.lib.theme.primaryColor
-import com.farfarfun.funread.ui.widget.TitleBar
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.applyBackgroundTint
 import com.farfarfun.funread.utils.applyOpenTint
@@ -74,7 +73,6 @@ abstract class BaseActivity<VB : ViewBinding>(
         setupSystemBar()
         setContentView(binding.root)
         upBackgroundImage()
-        findViewById<TitleBar>(R.id.title_bar)?.onMultiWindowModeChanged(isInMultiWindowMode, fullScreen)
         onBackPressedDispatcher.addCallback(this) {
             finish()
         }
@@ -85,15 +83,11 @@ abstract class BaseActivity<VB : ViewBinding>(
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
-        findViewById<TitleBar>(R.id.title_bar)
-            ?.onMultiWindowModeChanged(isInMultiWindowMode, fullScreen)
         setupSystemBar()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        findViewById<TitleBar>(R.id.title_bar)
-            ?.onMultiWindowModeChanged(isInMultiWindow, fullScreen)
         setupSystemBar()
     }
 

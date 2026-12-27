@@ -5,6 +5,8 @@ package com.farfarfun.funread.utils
 import android.view.LayoutInflater
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import kotlin.math.ceil
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import com.farfarfun.funread.databinding.ViewToastBinding
@@ -27,7 +29,18 @@ fun Context.toastOnUi(message: CharSequence?, duration: Int = Toast.LENGTH_SHORT
             val isLight = ColorUtils.isColorLight(bottomBackground)
             ViewToastBinding.inflate(LayoutInflater.from(this)).run {
                 toast?.view = root
-                cvToast.setCardBackgroundColor(bottomBackground)
+                // Keep the rounded card's shadow insets on pre-Android 11 custom toasts.
+                val radius = 10f.dpToPx()
+                val shadow = 2f.dpToPx()
+                val corner = radius * (1 - kotlin.math.cos(Math.PI / 4))
+                val x = ceil(shadow + corner).toInt()
+                val y = ceil(1.5 * shadow + corner).toInt()
+                root.setPadding(x, y, x, y)
+                tvText.background = GradientDrawable().apply {
+                    cornerRadius = radius
+                    setColor(bottomBackground)
+                }
+                tvText.elevation = shadow
                 tvText.setTextColor(getPrimaryTextColor(isLight))
                 tvText.text = message
             }

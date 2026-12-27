@@ -1,7 +1,9 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.model.analyzeRule.expandRule
-import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
+import com.farfarfun.funread.model.analyzeRule.RequestOptions
+import com.farfarfun.funread.model.analyzeRule.requestOptions
+import com.farfarfun.funread.model.analyzeRule.splitRule
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
 import com.farfarfun.funread.model.analyzeRule.branches
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSonPath
@@ -140,18 +142,31 @@ class RuleParityTest {
         }
     }
 
+    private class OriginalOptions(
+        val method: String?, val charset: String?, val headers: Any?, val body: Any?,
+        val origin: String?, val retry: Int?, val type: String?, val webView: Any?,
+        val webJs: String?, val js: String?, val serverID: Long?, val webViewDelayTime: Long?
+    ) {
+        fun resolved() = RequestOptions(
+            method, charset, when (headers) {
+                is String -> GSON.fromJsonObject<Map<String, Any>>(headers).getOrNull()
+                else -> headers as? Map<*, *>
+            },
+            body?.let { it as? String ?: GSON.toJson(it) }, origin, retry ?: 0, type,
+            when (webView) { null, "", false, "false" -> false; else -> true },
+            webJs, js, serverID, maxOf(0L, webViewDelayTime ?: 0L)
+        )
+    }
+
     @Test
     fun requestOptionsMatchGsonWithTheSameLenientWarnings() {
         fun compare(json: String) {
-            val strict = GSONStrict.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
-            val expected = strict ?: GSON.fromJsonObject<AnalyzeUrl.UrlOption>(json).getOrNull()
+            val strict = GSONStrict.fromJsonObject<OriginalOptions>(json).getOrNull()
+            val expected = strict ?: GSON.fromJsonObject<OriginalOptions>(json).getOrNull()
             var warnings = 0
             assertEquals(json, expected != null, NativeCore.requestOptions(json.toCharArray()) != null)
-            val actual = AnalyzeUrl.decodeOptions(json) { warnings++ }
-            assertEquals(json, expected, actual)
-            assertEquals(json, expected?.useWebView(), actual?.useWebView())
-            assertEquals(json, expected?.getHeaderMap(), actual?.getHeaderMap())
-            assertEquals(json, expected?.getBody(), actual?.getBody())
+            val actual = requestOptions(json) { warnings++ }
+            assertEquals(json, expected?.resolved(), actual)
             assertEquals(json, if (strict == null && expected != null) 1 else 0, warnings)
         }
         for (web in listOf("true", "false", "null", "\"false\"", "\"False\"", "\"\"")) {
@@ -208,25 +223,6 @@ class RuleParityTest {
             val form = GSON.fromJsonObject<HashMap<String, Any>>(json).getOrNull()
             assertEquals(json, attributes, NativeCore.ruleData(json.toCharArray(), false))
             assertEquals(json, form, NativeCore.ruleData(json.toCharArray(), true))
-        }
-    }
-
-    @Test
-    fun sourceOptionBodiesDistinguishTextXmlBlankAndStructuredInput() {
-        val option = AnalyzeUrl.UrlOption()
-        for ((input, expected) in listOf(
-            " x=雪 😀 " to " x=雪 😀 ",
-            "\t<xml/> " to "\t<xml/> ",
-            "\u00a0\u3000" to null,
-            " {\"key\":\"雪\"} " to "{\n  \"key\": \"雪\"\n}",
-            " [ { \"key\" : \"value\" } ] " to "[\n  {\n    \"key\": \"value\"\n  }\n]",
-            "{]" to "{]",
-            "{:}" to null,
-            "[]" to "[]",
-            null to null
-        )) {
-            option.setBody(input)
-            assertEquals(input, expected, option.getBody())
         }
     }
 
@@ -626,7 +622,7 @@ class RuleParityTest {
                 for (a in samples) for (b in samples) for (c in samples) {
                     val input = a + b + c
                     val expected = runCatching { OriginalRuleAnalyzer(input, code).splitRule(*ops) }
-                    val actual = runCatching { RuleAnalyzer(input, code).splitRule(*ops) }
+                    val actual = runCatching { splitRule(input, ops.size, code).drop(1) }
                     assertEquals(input, expected.getOrNull(), actual.getOrNull())
                     assertEquals(input, expected.exceptionOrNull()?.message, actual.exceptionOrNull()?.message)
                 }
@@ -646,10 +642,9 @@ class RuleParityTest {
                 for (left in expressions) for (right in expressions) for (op in ops) {
                     val rule = left + op + right + ops.first() + "末"
                     val original = OriginalRuleAnalyzer(rule, code)
-                    val native = RuleAnalyzer(rule, code)
-                    assertNotNull(rule, NativeCore.offsets(rule.toCharArray(), ops.size, code))
-                    assertEquals(rule, original.splitRule(*ops), native.splitRule(*ops))
-                    assertEquals(rule, original.elementsType, native.elementsType)
+                    val native = splitRule(rule, ops.size, code)
+                    assertEquals(rule, original.splitRule(*ops), native.drop(1))
+                    assertEquals(rule, original.elementsType, native.first())
                 }
             }
         }

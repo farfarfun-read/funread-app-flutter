@@ -260,6 +260,9 @@ jobs:
                       if entry.compress_type != zipfile.ZIP_DEFLATED:
                           sys.exit(f"Uncompressed native library {entry.filename}")
               retired = (b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;",
+                         b"Lcom/google/android/material/appbar/AppBarLayout;",
+                         b"Lcom/google/android/material/snackbar/Snackbar;",
+                         b"Landroidx/cardview/widget/CardView;",
                          b"Landroid/support/v4/media/session/MediaSessionCompat;",
                          b"Lcom/caverock/androidsvg/SVG;", b"Landroidx/documentfile/provider/DocumentFile;")
               for path in apk.namelist():

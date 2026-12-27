@@ -6,6 +6,7 @@ import com.farfarfun.funread.api.sameSourceEntry
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.BookSourcePart
+import com.farfarfun.funread.model.CheckSource
 import com.farfarfun.funread.model.Debug
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.utils.startActivity
@@ -35,6 +36,10 @@ class BookSourceActivity : BookSourceHost() {
         panel?.showSources(rows)
     }
 
+    override fun showCheckProgress(message: String?) {
+        panel?.showCheckProgress(message)
+    }
+
     override fun refreshMessages(first: Int, last: Int) {
         panel?.refreshMessages()
     }
@@ -56,6 +61,23 @@ class BookSourceActivity : BookSourceHost() {
             "enableExplore" to R.string.enable_explore, "disableExplore" to R.string.disable_explore,
             "exploreOn" to R.string.tag_explore_enabled, "exploreOff" to R.string.tag_explore_disabled
         )
+
+        private var checking: String? = null
+
+        fun showCheckProgress(message: String?) {
+            checking = message
+            if (ready) channel.invokeMethod("checking", message)
+        }
+
+        override suspend fun handle(call: MethodCall): Any? {
+            if (call.method == "stopCheck") {
+                if (checking != null) CheckSource.stop(host)
+                return null
+            }
+            val result = super.handle(call)
+            if (call.method == "ready") channel.invokeMethod("checking", checking)
+            return result
+        }
 
         fun showSources(items: List<BookSourcePart>) {
             headers.clear()

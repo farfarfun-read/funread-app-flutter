@@ -1,33 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    android:layout_height="match_parent">
 
-    <RelativeLayout
+    <FrameLayout
         android:id="@+id/ll_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
-
-        <com.farfarfun.funread.ui.widget.TitleBar
-            android:id="@+id/title_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
 
         <com.farfarfun.funread.ui.rss.read.VisibleWebView
             android:id="@+id/web_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_below="@id/title_bar" />
+            android:layout_marginTop="?attr/actionBarSize" />
 
-        <com.farfarfun.funread.ui.widget.anima.RefreshProgressBar
-            android:id="@+id/progress_bar"
+        <com.farfarfun.funread.ui.browser.WebOverlay
+            android:id="@+id/browser_actions"
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            app:max_progress="100"
-            android:layout_below="@id/title_bar" />
+            android:layout_height="match_parent" />
 
-    </RelativeLayout>
+    </FrameLayout>
 
     <FrameLayout
         android:id="@+id/custom_web_view"

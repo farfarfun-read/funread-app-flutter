@@ -43,22 +43,9 @@
         <item name="colorAccent">@color/md_grey_50</item>
     </style>
 
-    <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light">
-        <item name="overlapAnchor">false</item>
-        <item name="colorAccent">@color/md_grey_900</item>
-    </style>
-
     <style name="Spinner" parent="ThemeOverlay.AppCompat.Light" />
 
     //**********System Style******************//
-
-    <style name="Style.NavigationView" parent="android:Widget">
-        <item name="android:listPreferredItemHeightSmall">44dp</item>
-    </style>
-
-    <style name="Style.Toolbar.NoPadding" parent="Base.Widget.AppCompat.Toolbar">
-        <item name="contentInsetStartWithNavigation">0dp</item>
-    </style>
 
     <style name="Style.MenuItemText" parent="@android:style/TextAppearance.Widget.IconMenu.Item">
         <item name="android:textColor">@color/menu_color_default</item>
@@ -76,10 +63,6 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowTranslucentStatus">true</item>
         <item name="android:windowAnimationStyle">@null</item>
-    </style>
-
-    <style name="ToolbarTitle" parent="@style/TextAppearance.Widget.AppCompat.Toolbar.Title">
-        <item name="android:textSize">20sp</item>
     </style>
 
     //*******************Widget Style**********************************//

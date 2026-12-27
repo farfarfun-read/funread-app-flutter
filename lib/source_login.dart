@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'notice.dart';
 import 'reader_theme.dart';
 import 'source_buttons.dart';
 
@@ -102,60 +103,62 @@ class _LoginState extends State<SourceLoginFields> {
 }
 
 class WebLoginActions extends StatefulWidget {
-  const WebLoginActions({super.key}) : browser = false;
-  const WebLoginActions.browser({super.key}) : browser = true;
-  final bool browser;
+  const WebLoginActions({super.key});
 
   @override
   State<WebLoginActions> createState() => _WebLoginState();
 }
 
 class _WebLoginState extends State<WebLoginActions> {
-  late final _channel = MethodChannel(widget.browser ? 'funread/browserActions' : 'funread/webLogin');
-  late final _config = _channel.invokeMapMethod('config');
-  String? _title;
-  String? _star;
-  bool? _playing;
-  int? _width;
+  static const _channel = MethodChannel('funread/browserActions');
+  Map? _config;
+  final _changes = <String, dynamic>{};
 
   @override
   void initState() {
     super.initState();
-    if (widget.browser) {
-      _channel.setMethodCallHandler((call) async {
-        if (!mounted) return;
-        if (call.method == 'title') setState(() => _title = call.arguments as String);
-        if (call.method == 'playing') setState(() => _playing = call.arguments as bool);
-        if (call.method == 'width') setState(() => _width = call.arguments as int);
-        if (call.method == 'star') setState(() => _star = call.arguments as String);
-      });
-    }
+    _channel.setMethodCallHandler((call) async {
+      if (mounted) setState(() => _changes[call.method] = call.arguments);
+    });
+    _channel.invokeMapMethod('config').then((value) {
+      if (mounted) setState(() => _config = value);
+    });
   }
 
   @override
   void dispose() {
-    if (widget.browser) _channel.setMethodCallHandler(null);
+    _channel.setMethodCallHandler(null);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
-    final config = snapshot.data;
-    if (config == null) return const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    if (_config == null) return const SizedBox.shrink();
+    final config = {..._config!, ..._changes};
+    final dimensions = config['dimensions'] as List;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final top = (dimensions[0] as int) / pixelRatio;
+    final height = (dimensions[1] as int) / pixelRatio;
+    final login = config['login'] == true;
+    final progress = config['progress'] as int;
+    final notice = config['notice'] as Map?;
     final primary = config['ink'] == true ? Colors.white : Color(config['primary']);
     final foreground = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
-    final star = _star ?? config['star'];
-    final width = _width ?? (config['width'] as int?) ?? 0;
-    final speech = (_playing ?? (config['playing'] == true)) ? 'stop' : 'read';
+    final star = config['star'];
+    final width = dimensions[2] as int;
+    final speech = config['playing'] == true ? 'stop' : 'read';
     Widget action(String label, String icon, String method) => IconButton(
       tooltip: config['labels'][label],
       icon: Image.memory(config[icon], width: 24, height: 24, color: foreground),
       onPressed: () => _channel.invokeMethod<void>(method),
     );
-    return Material(color: primary, child: Row(children: [
-      if (!widget.browser) const SizedBox(width: 16),
+    final buttons = Row(children: [
+      if (!login) SizedBox(width: 56, child: BackButton(
+        color: foreground, onPressed: () => _channel.invokeMethod<void>('back'),
+      )),
+      const SizedBox(width: 16),
       Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Flexible(child: Text(_title ?? config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+        Flexible(child: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(color: foreground, fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: 0))),
         if ((config['subtitle'] as String?)?.isNotEmpty == true)
           Flexible(child: Text(config['subtitle'], maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -167,10 +170,31 @@ class _WebLoginState extends State<WebLoginActions> {
         if (width >= 360) action('share', 'share', 'share'),
         if (width >= 500) action(speech, speech, 'speech'),
       ],
-      if (config['labels']['more'] != null) IconButton(
+      if (!login) IconButton(
         tooltip: config['labels']['more'], icon: Icon(Icons.more_vert, color: foreground),
         onPressed: () => _channel.invokeMethod<void>('more'),
       ),
-    ]));
-  });
+    ]);
+    return Stack(children: [
+      if (height > 0) ...[
+        Positioned(top: 0, left: 0, right: 0, height: top + height,
+          child: Material(color: primary, elevation: (config['elevation'] as num).toDouble(),
+            child: Padding(padding: EdgeInsets.only(top: top), child: buttons))),
+        if (config['ink'] == true) Positioned(top: top + height - 1, left: 0, right: 0, height: 1,
+          child: const ColoredBox(color: Color(0x66666666))),
+      ],
+      if (progress > 0 && progress < 100) Positioned(
+        top: height > 0 ? top + height : 0, left: 0, right: 0, height: 1,
+        child: FractionallySizedBox(widthFactor: progress / 100, alignment: Alignment.centerLeft,
+          child: ColoredBox(color: Color(config['accent']))),
+      ),
+      if (notice != null) Positioned(left: 0, right: 0, bottom: MediaQuery.viewInsetsOf(context).bottom,
+        child: ReaderNotice(
+          key: ValueKey(notice['id']), message: notice['text'], label: notice['label'],
+          onTop: (y) => _channel.invokeMethod<void>('noticeTop', {'id': notice['id'], 'top': y}),
+          accept: () => _channel.invokeMethod<void>('accept', {'id': notice['id']}),
+          close: () => _channel.invokeMethod<void>('dismiss', {'id': notice['id']}),
+        )),
+    ]);
+  }
 }

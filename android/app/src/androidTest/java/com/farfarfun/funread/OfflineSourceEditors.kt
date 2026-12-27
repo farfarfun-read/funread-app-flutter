@@ -20,7 +20,6 @@ import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.ui.book.source.edit.BookSourceEditActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
-import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertEquals
 
 private fun ActivityScenario<Activity>.variableMenu(id: Int) {
@@ -117,10 +116,13 @@ internal fun sourceEditorsFixture(
                 fun tab(index: Int) {
                     var native = false
                     scenario.onActivity {
-                        it.findViewById<TabLayout>(R.id.tab_layout)?.let { tabs ->
+                        // Only the reference APK contains Material tabs.
+                        it.findViewById<android.view.View>(R.id.tab_layout)?.let { tabs ->
                             native = true
-                            assertEquals(if (feed) 3 else 6, tabs.tabCount)
-                            checkNotNull(tabs.getTabAt(index)).select()
+                            val type = tabs.javaClass
+                            assertEquals(if (feed) 3 else 6, type.getMethod("getTabCount").invoke(tabs))
+                            val tab = checkNotNull(type.getMethod("getTabAt", Integer.TYPE).invoke(tabs, index))
+                            tab.javaClass.getMethod("select").invoke(tab)
                         }
                     }
                     if (!native) {

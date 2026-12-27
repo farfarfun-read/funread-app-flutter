@@ -533,6 +533,24 @@ pub(crate) fn request_options(input: &[u16]) -> Option<[Value; 13]> {
             _ => value.text().map_or(Value::Null, Value::String),
         };
     }
+    options[2] = match std::mem::replace(&mut options[2], Value::Null) {
+        Value::String(text) => rule_data(&text, false)
+            .filter(|v| matches!(v, Value::Object(_)))
+            .unwrap_or(Value::Null),
+        map @ Value::Object(_) => map,
+        _ => Value::Null,
+    };
+    if options[5] == Value::Null {
+        options[5] = Value::Number("0".into());
+    }
+    options[7] = Value::Bool(match &options[7] {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(text) => !text.is_empty() && !text.iter().copied().eq("false".encode_utf16()),
+        _ => true,
+    });
+    if !matches!(&options[11], Value::Number(n) if !n.starts_with('-')) {
+        options[11] = Value::Number("0".into());
+    }
     options[12] = Value::Bool(lenient);
     Some(options)
 }
@@ -652,6 +670,33 @@ mod tests {
         assert_eq!(rows[0].1, Value::Number("2.0".into()));
         assert!(rule_data(&units("[{a:1},null]"), false).is_none());
         assert!(rule_data(&units("{a:1,a:2}"), true).is_none());
+    }
+
+    #[test]
+    fn request_defaults_and_string_headers_preserve_source_semantics() {
+        for (web, enabled) in [
+            ("null", false),
+            ("''", false),
+            ("'false'", false),
+            ("'False'", true),
+            ("0", true),
+            ("{}", true),
+        ] {
+            let row = request_options(&units(&format!(
+                "{{webView:{web},webViewDelayTime:-2,headers:'{{x:1.0}}'}}"
+            )))
+            .unwrap();
+            assert_eq!(
+                row[2],
+                Value::Object(vec![(units("x"), Value::Number("1".into()))])
+            );
+            assert_eq!(row[5], Value::Number("0".into()));
+            assert_eq!(row[7], Value::Bool(enabled));
+            assert_eq!(row[11], Value::Number("0".into()));
+        }
+        let row = request_options(&units(r#"{"headers":"[]"}"#)).unwrap();
+        assert_eq!(row[2], Value::Null);
+        assert_eq!(row[12], Value::Bool(false));
     }
 
     #[test]

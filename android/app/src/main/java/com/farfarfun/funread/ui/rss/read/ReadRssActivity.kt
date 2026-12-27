@@ -37,7 +37,6 @@ import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.base.confirmCertificate
 import com.farfarfun.funread.base.webImageActions
-import com.farfarfun.funread.lib.theme.accentColor
 import com.farfarfun.funread.model.Download
 import com.farfarfun.funread.ui.association.OnLineImportActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -45,13 +44,11 @@ import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.rss.favorites.RssFavoritesDialog
 import com.farfarfun.funread.utils.ACache
 import com.farfarfun.funread.utils.NetworkUtils
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.invisible
 import com.farfarfun.funread.utils.isTrue
 import com.farfarfun.funread.utils.keepScreenOn
 import com.farfarfun.funread.utils.WebPage
 import com.farfarfun.funread.utils.WebTarget
-import com.farfarfun.funread.utils.longSnackbar
 import com.farfarfun.funread.utils.openUrl
 import com.farfarfun.funread.utils.setDarkeningAllowed
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
@@ -63,11 +60,8 @@ import com.farfarfun.funread.utils.textArray
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.handleWebBack
-import com.farfarfun.funread.ui.browser.attachBrowserActions
+import com.farfarfun.funread.ui.browser.BrowserActions
 import com.farfarfun.funread.ui.browser.showBrowserMenu
-import com.farfarfun.funread.ui.browser.updateBrowserSpeech
-import com.farfarfun.funread.ui.browser.updateArticleStar
-import com.farfarfun.funread.ui.browser.updateBrowserTitle
 import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import com.farfarfun.funread.help.http.webViewContent
@@ -86,6 +80,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
     override val viewModel by viewModels<ReadRssViewModel>()
 
     private var clearPreviousPage = false
+    private lateinit var actions: BrowserActions
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
     private val selectImageDir = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
@@ -100,11 +95,11 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        attachBrowserActions(binding.titleBar, intent.getStringExtra("title"))
+        actions = BrowserActions.attach(supportFragmentManager, intent.getStringExtra("title"))
         viewModel.upStarMenuData.observe(this) {
-            updateArticleStar(viewModel.rssArticle != null, viewModel.isFavorite)
+            actions.updateStar(viewModel.rssArticle != null, viewModel.isFavorite)
         }
-        viewModel.upTtsMenuData.observe(this) { updateBrowserSpeech(it) }
+        viewModel.upTtsMenuData.observe(this) { actions.updateSpeech(it) }
         initView()
         initWebView()
         initLiveData()
@@ -120,6 +115,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        actions.dismissNotice()
         supportFragmentManager.fragments.filterIsInstance<RssFavoritesDialog>()
             .forEach { it.dismissAllowingStateLoss() }
         viewModel.tts?.stop()
@@ -128,7 +124,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
         binding.webView.stopLoading()
         binding.webView.loadUrl("about:blank")
         binding.webView.clearHistory()
-        updateBrowserTitle(intent.getStringExtra("title"))
+        actions.updateTitle(intent.getStringExtra("title"))
         viewModel.initData(intent)
     }
 
@@ -203,7 +199,6 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView() {
-        binding.progressBar.fontColor = accentColor
         binding.webView.webChromeClient = CustomWebChromeClient()
         binding.webView.webViewClient = CustomWebViewClient()
         binding.webView.settings.apply {
@@ -230,7 +225,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
         }
         binding.webView.setDownloadListener { url, _, contentDisposition, _, _ ->
             val fileName = Download.guessFileName(this, url, contentDisposition) ?: return@setDownloadListener
-            binding.llView.longSnackbar(fileName, getString(R.string.action_download)) {
+            actions.notice(fileName, getString(R.string.action_download)) {
                 Download.start(this, url, fileName)
             }
         }
@@ -299,7 +294,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
     internal fun readAloud() {
         if (viewModel.tts?.isSpeaking == true) {
             viewModel.tts?.stop()
-            updateBrowserSpeech(false)
+            actions.updateSpeech(false)
         } else {
             val page = viewModel.page ?: return
             binding.webView.settings.javaScriptEnabled = true
@@ -324,8 +319,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
 
         override fun onProgressChanged(view: WebView?, newProgress: Int) {
             super.onProgressChanged(view, newProgress)
-            binding.progressBar.setDurProgress(newProgress)
-            binding.progressBar.gone(newProgress == 100)
+            actions.progress(newProgress)
         }
 
         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
@@ -402,9 +396,9 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
             }
             view.title?.let { title ->
                 if (WebPage.RSS.useTitle(title, url, view.url)) {
-                    updateBrowserTitle(title)
+                    actions.updateTitle(title)
                 } else {
-                    updateBrowserTitle(intent.getStringExtra("title"))
+                    actions.updateTitle(intent.getStringExtra("title"))
                 }
             }
             viewModel.rssSource?.injectJs?.let {
@@ -455,7 +449,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
                 }
 
                 WebTarget.CONFIRM -> {
-                    binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
+                    actions.notice(getString(R.string.jump_to_another_app), getString(R.string.confirm)) {
                         openUrl(url)
                     }
                     return true
