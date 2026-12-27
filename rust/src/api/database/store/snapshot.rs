@@ -43,7 +43,7 @@ fn index(names: &[Value], name: &str) -> Result<usize> {
 
 fn file_type(key: &str) -> Result<&str> {
     match Path::new(key).extension().and_then(|v| v.to_str()) {
-        Some(ext @ ("txt" | "md" | "epub" | "umd" | "mobi" | "azw" | "azw3")) => Ok(ext),
+        Some(ext @ ("txt" | "md" | "epub" | "umd" | "mobi" | "azw" | "azw3" | "pdf")) => Ok(ext),
         _ => Err("不支持的书籍文件".into()),
     }
 }

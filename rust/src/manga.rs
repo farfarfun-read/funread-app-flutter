@@ -1,9 +1,4 @@
 use crate::api::manga::*;
-use crate::content::read;
-use jni::JNIEnv;
-use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray, ReleaseMode};
-use jni::sys::{jboolean, jint, jintArray, jlong};
-use std::ptr;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn funread_photo_rotation(degrees: f32) -> f32 {
@@ -53,78 +48,6 @@ pub extern "C" fn funread_photo_drag(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaInk(
-    mut env: JNIEnv,
-    _object: JObject,
-    pixels: JIntArray,
-    threshold: jint,
-) -> jboolean {
-    // SAFETY: Glide passes a private pixel buffer, never shared with another thread.
-    let Ok(mut values) = (unsafe { env.get_array_elements(&pixels, ReleaseMode::CopyBack) }) else {
-        return 0;
-    };
-    binarize(&mut values, threshold);
-    1
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaLoad(
-    _env: JNIEnv,
-    _object: JObject,
-    current: jint,
-    index: jint,
-    volume: jboolean,
-    length: jint,
-    images: jint,
-) -> jint {
-    load(current, index, volume != 0, length, images) as jint
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaRows(
-    mut env: JNIEnv,
-    _object: JObject,
-    sources: JObjectArray,
-    volume: jboolean,
-    hidden: jboolean,
-) -> jintArray {
-    let result = (|| {
-        let count = env.get_array_length(&sources).ok()?;
-        let rows = chapter_rows(count, volume != 0, hidden != 0, |i| {
-            let src = JCharArray::from(env.get_object_array_element(&sources, i).ok()?);
-            let units = read(&env, &src)?;
-            env.delete_local_ref(src).ok()?;
-            Some(units)
-        })?;
-        let output = env.new_int_array(rows.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &rows).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaToggle(
-    _env: JNIEnv,
-    _object: JObject,
-    flags: jint,
-    option: jint,
-) -> jint {
-    toggle(flags, option)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaDownload(
-    _env: JNIEnv,
-    _object: JObject,
-    bytes: jlong,
-    total: jlong,
-    complete: jboolean,
-) -> jint {
-    download(bytes, total, complete != 0)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn funread_manga_tap(
     x: f32,
     y: f32,
@@ -145,29 +68,4 @@ pub extern "C" fn funread_manga_tap(
 #[unsafe(no_mangle)]
 pub extern "C" fn funread_manga_pan(scale: f32, half: i32, initial_half: i32, offset: f32) -> f32 {
     pan(scale, half, initial_half, offset)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPreload(
-    env: JNIEnv,
-    _object: JObject,
-    current: jint,
-    previous: jint,
-    ranges: JIntArray,
-    limit: jint,
-) -> jintArray {
-    let result = (|| {
-        let mut slots = [0; 6];
-        let len = env.get_array_length(&ranges).ok()? as usize;
-        let data = slots.get_mut(..len)?;
-        env.get_int_array_region(&ranges, 0, data).ok()?;
-        let (chapters, []) = data.as_chunks::<2>() else {
-            return None;
-        };
-        let indices = preload(current, previous, chapters, limit);
-        let output = env.new_int_array(indices.len() as i32).ok()?;
-        env.set_int_array_region(&output, 0, &indices).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
 }

@@ -1,5 +1,15 @@
 # FunRead 三层架构与迁移边界
 
+## 独立应用
+
+- Android 仅声明 Flutter 插件宿主、图标别名、媒体会话和系统入口。应用使用 Flutter 的自动注册机制，不维护 JVM 源码。Gradle 与 JDK 是构建 Android 工件所需的工具。
+- Flutter 入口为 lib/main.dart。书架、阅读、来源、规则、语音、WebDAV、设备文件和局域网使用 lib/library*.dart。数据库请求经 lib/api.dart 到 rust/src/database.rs，UI 无直接 SQL。数据库版本 75 的定义在 rust/src/api/database/75.json。
+- Rust 同时保留可复用业务 API、技术核心和 FFI。QuickJS 隔离执行来源脚本，ICU4X 生成中文排序键。Android 设备解压通过 libarchive 的 C ABI。用户选取的文件先复制到私有目录再导入，上传文件名无法指定写入路径。
+- 旧宿主专用路由已从应用入口撤下。部分专用 Flutter 页面仍有未接入的 MethodChannel 控制器及其单独测试，具体场景待逐项改为直接调用。原版页面映射和通过记录是历史对照。
+
+## 历史架构记录
+
+
 Android 客户端最低支持 Android 7.0（API 24）。Flutter 绘制阅读器、列表、表单和菜单。业务 API 负责组织用例，Rust 处理规则、计算和数据转换，Android 宿主负责设备能力、数据对象转换、文件、网络、脚本及服务生命周期。应用进程内的 Flutter 与 Android 共用 `libfunread_core.so`。业务 API 与技术核心在 Rust 中分模块，共享构建和版本。离线阅读无需启动网络服务或监听端口。
 
 ## 代码位置与构建

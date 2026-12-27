@@ -191,6 +191,22 @@ void main() {
     expect(speechRequest((await db.speechEngines()).single, 'test', .5), 'https://example.org/?q=test&speed=20');
   });
 
+  test('QR pairing links round trip and PDF page rows restore the selected page', () async {
+    const address = 'http://192.168.1.2:1122/?pair=26ab00bcd687fed2';
+    expect(scanCode(qrPixels(address), 240, 240, 240, gallery: false), address);
+    final folder = await root();
+    final db = await open(folder);
+    final path = '${folder.path}/books/one/book.pdf';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('%PDF-1.5');
+    await expectLater(db.importLocal(path, '画.pdf', pages: 0), throwsFormatException);
+    await db.importLocal(path, '画.pdf', pages: 3);
+    final pages = await db.directory(path);
+    expect(pages.last['title'], '第 3 页');
+    await db.progress((await db.book(path))!, pages.last, 0, DateTime.now().millisecondsSinceEpoch);
+    expect((await db.book(path))!['durChapterIndex'], 2);
+  });
+
   test('archives relocate private copies and repeated restore does not overwrite progress', () async {
     final sourceDir = await root(), targetDir = await root();
     final source = await open(sourceDir), target = await open(targetDir);

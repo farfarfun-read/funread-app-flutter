@@ -1,8 +1,3 @@
-use jni::{
-    JNIEnv,
-    objects::{JObject, JString},
-    sys::jintArray,
-};
 use rxing::{
     BarcodeFormat, BinaryBitmap, DecodeHints, EncodeHints, Luma8Source, MultiFormatReader, Reader,
     Writer,
@@ -31,29 +26,16 @@ fn qr(text: &str, side: i32, high: bool) -> Option<BitMatrix> {
     (matrix.getWidth() == side as u32 && matrix.getHeight() == side as u32).then_some(matrix)
 }
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_shareQr(
-    mut env: JNIEnv,
-    _object: JObject,
-    text: JString,
-    high: jni::sys::jboolean,
-) -> jintArray {
-    let result = (|| {
-        let text = String::from(env.get_string(&text).ok()?);
-        let matrix = std::panic::catch_unwind(|| qr(&text, 640, high != 0)).ok()??;
-        let mut pixels = Vec::with_capacity(640 * 640);
-        for y in 0..640 {
-            for x in 0..640 {
-                pixels.push(if matrix.get(x, y) {
-                    0xff000000_u32 as i32
-                } else {
-                    -1
-                });
-            }
+pub(crate) fn encode(text: &str) -> Option<String> {
+    let matrix = std::panic::catch_unwind(|| qr(text, 240, false)).ok()??;
+    let mut pixels = vec![0_u8; 240 * 240];
+    for y in 0..240 {
+        for x in 0..240 {
+            pixels[(y * 240 + x) as usize] = if matrix.get(x, y) { 0 } else { 255 };
         }
-        crate::output_ints(&env, &pixels)
-    })();
-    result.unwrap_or(ptr::null_mut())
+    }
+    use base64::Engine;
+    serde_json::to_string(&base64::engine::general_purpose::STANDARD.encode(pixels)).ok()
 }
 
 // CameraX supplies the Y plane with optional row padding. Gallery images are straight RGBA.

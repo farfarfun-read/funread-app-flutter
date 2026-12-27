@@ -1,4 +1,4 @@
-"""Package identical synthetic books in the shared instrumentation APK."""
+"""Build synthetic books for the installed Flutter application."""
 import subprocess
 import wave
 from pathlib import Path
@@ -13,7 +13,7 @@ def header(kind, flags=0, fields=b""):
     return pack("<H", crc32(body) & 0xFFFF) + body
 
 
-assets = Path("android/app/src/androidTest/assets").resolve()
+assets = Path("build/fixtures").resolve()
 assets.mkdir(parents=True, exist_ok=True)
 with wave.open(str(assets / "ci.wav"), "wb") as sound:
     sound.setparams((1, 2, 8000, 0, "NONE", "not compressed"))

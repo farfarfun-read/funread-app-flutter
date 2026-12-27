@@ -15,30 +15,10 @@ on:
         type: boolean
         default: false
 
-      upgrade:
-        description: Run upgrade, clean install and browser comparisons with v1.3.1
+      device:
+        description: Exercise the installed APK on an emulator
         type: boolean
-        default: false
-
-      browser:
-        description: Limit upgrade comparison to Chrome against both installed APKs
-        type: boolean
-        default: false
-
-      reader:
-        description: Limit upgrade comparison to reader and maintenance
-        type: boolean
-        default: false
-
-      sources:
-        description: Limit upgrade comparison to sources, login and QR import
-        type: boolean
-        default: false
-
-      dialogs:
-        description: Limit upgrade comparison to About, text, progress and photo dialogs
-        type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -128,11 +108,10 @@ jobs:
   android:
     if: ${{ !inputs.core_only && !inputs.refresh_packages }}
     outputs:
-      ready: ${{ steps.fixtures.outcome }}
+      ready: ${{ steps.app.outcome }}
       web: ${{ steps.web.outcome }}
-      modes: ${{ steps.collect.outputs.modes }}
     concurrency:
-      group: android-${{ github.event_name }}-${{ inputs.upgrade }}-${{ github.ref }}
+      group: android-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -171,7 +150,7 @@ jobs:
       - *rust-dependencies
       - uses: ./.github/actions/browser-fonts
         if: steps.offline.outputs.cache-hit != 'true'
-      - name: Prepare Android SDK, host library and offline browser together
+      - name: Prepare Android SDK and the offline browser together
         id: prepare
         env:
           WEB_CACHE: ${{ steps.offline.outputs.cache-hit }}
@@ -190,17 +169,10 @@ jobs:
             echo "Android NDK $revision"
           ) &
           sdk=$!
-          (cd rust && cargo build --locked) &
-          rust=$!
           if [[ "$WEB_CACHE" != true ]]; then bash .github/scripts/build-browser.sh; fi
           flutter pub get --enforce-lockfile
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
-          python3 .github/scripts/archives.py
           wait "$sdk"
-          if ! wait "$rust"; then
-            echo "rust_failed=true" >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
           cp -R browser/build/web android/app/src/main/assets/web/flutter
       - uses: actions/upload-artifact@v7
         id: web
@@ -210,24 +182,15 @@ jobs:
           path: browser/build/web/
           if-no-files-found: error
           retention-days: 5
-      - name: Build the app and instrumentation APKs and run host tests
+      - name: Build one Flutter APK for every device check
         id: build
         working-directory: android
-        env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/rust/target/debug
         run: |
-          set -o pipefail
-          ./gradlew ${{ inputs.upgrade && '-PVERSION_NAME=1.3.1' || '' }} --stacktrace --continue --build-cache \
-            :app:assembleAppDebug :app:assembleAppDebugAndroidTest :app:testAppDebugUnitTest \
-            :modules:rhino:testDebugUnitTest :app:signingReport | tee "$RUNNER_TEMP/build.log"
-      - name: Check Kotlin independently if Rust or Flutter blocked Gradle
-        if: ${{ !cancelled() && (steps.prepare.outputs.rust_failed == 'true' || steps.build.outcome == 'failure') }}
-        working-directory: android
-        run: |
-          if [[ "${{ steps.prepare.outputs.rust_failed }}" == true ]] || grep -Fq ':app:compileFlutterBuildAppDebug FAILED' "$RUNNER_TEMP/build.log"; then
-            ./gradlew --continue --build-cache -x :app:compileFlutterBuildAppDebug \
-              :app:compileAppDebugKotlin :app:compileAppDebugUnitTestKotlin :app:compileAppDebugAndroidTestKotlin
+          if git ls-files -- '*.kt' '*.java' '*.kts' | grep .; then
+            echo "Application-owned JVM sources must not enter this build" >&2
+            exit 1
           fi
+          ./gradlew --stacktrace --build-cache :app:assembleAppDebug
       - name: Check packaged offline web assets and native libraries
         id: packaged
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || hashFiles('build/app/outputs/apk/app/debug/*.apk') != '') }}
@@ -276,42 +239,23 @@ jobs:
             grep -Fx "lib/$abi/libflutter.so" "$RUNNER_TEMP/apk.txt"
             grep -Fx "lib/$abi/libfunread_core.so" "$RUNNER_TEMP/apk.txt"
           done
-          python3 - "$apk" build/app/outputs/apk/androidTest/app/debug/*.apk <<'PY'
+          python3 - "$apk" <<'PY'
           import os, sys, zipfile
-          from pathlib import Path
-          with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as tests:
-              schemas = "assets/com.farfarfun.funread.data.AppDatabase/"
-              if any(path.startswith(schemas) for path in apk.namelist()):
-                  sys.exit("Test schemas in application APK")
-              for version in range(1, 76):
-                  path = f"{schemas}{version}.json"
-                  if path not in tests.namelist():
-                      sys.exit(f"Missing instrumentation fixture {path}")
-              if tests.read(schemas + "75.json") != Path("rust/src/api/database/75.json").read_bytes():
-                  sys.exit("Rust database schema differs from the v1.3.1 fixture")
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              if any(path.startswith("assets/com.farfarfun.funread.data.AppDatabase") for path in apk.namelist()):
+                  sys.exit("Android database schemas in the application")
               print("APK bytes", os.path.getsize(sys.argv[1]))
               for entry in apk.infolist():
                   if entry.filename.startswith("lib/") and entry.filename.endswith(".so"):
                       print(entry.filename, entry.compress_size, "of", entry.file_size)
                       if entry.compress_type != zipfile.ZIP_DEFLATED:
                           sys.exit(f"Uncompressed native library {entry.filename}")
-                      if entry.filename.endswith("/libfunread_core.so") and b"Java_com_farfarfun_funread_api_RowReference_" in apk.read(entry):
-                          sys.exit(f"Host test bindings in {entry.filename}")
-              retired = (b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;",
-                         b"Lcom/google/android/material/appbar/AppBarLayout;",
-                         b"Lcom/google/android/material/snackbar/Snackbar;",
-                         b"Lcom/farfarfun/funread/ui/book/read/page/entities/TextLine;",
-                         b"Lcom/farfarfun/funread/api/RowReference;",
-                         b"Lcom/farfarfun/funread/databinding/",
-                         b"Lcom/farfarfun/funread/ui/book/read/ReaderPrompt;",
-                         b"Lcom/farfarfun/funread/ui/book/read/MangaMenu;",
-                         b"Lcom/farfarfun/funread/ui/book/read/ReadControls;",
-                         b"Lcom/farfarfun/funread/ui/book/read/SearchMenu$Panel;",
-                         b"Landroidx/appcompat/app/AppCompatActivity;",
-                         b"Landroidx/appcompat/widget/Toolbar;",
-                         b"Landroidx/cardview/widget/CardView;",
-                         b"Landroid/support/v4/media/session/MediaSessionCompat;",
-                         b"Lcom/caverock/androidsvg/SVG;", b"Landroidx/documentfile/provider/DocumentFile;")
+                      if entry.filename.endswith("/libfunread_core.so") and b"Java_com_farfarfun_funread_" in apk.read(entry):
+                          sys.exit(f"Obsolete JVM bindings in {entry.filename}")
+              retired = (b"Lcom/farfarfun/funread/ui/", b"Lcom/farfarfun/funread/model/NativeCore;",
+                         b"Lcom/farfarfun/funread/App;", b"Lcom/script/rhino/",
+                         b"Lorg/mozilla/javascript/", b"Lorg/chromium/net/CronetEngine;",
+                         b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;")
               for path in apk.namelist():
                   if path.endswith(".dex"):
                       dex = apk.read(path)
@@ -329,162 +273,33 @@ jobs:
           path: build/app/outputs/apk/app/debug/*.apk
           if-no-files-found: error
           retention-days: 5
-      - uses: actions/cache@v5
-        if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
-        with:
-          path: ${{ runner.temp }}/reference.apk
-          key: original-v2-${{ runner.os }}-${{ hashFiles('.github/scripts/reference.sh') }}
-      - name: Prepare original v1.3.1 and check all three debug certificates
-        if: ${{ !cancelled() && inputs.upgrade && steps.app.outcome == 'success' }}
-        id: original
-        run: |
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          original="$RUNNER_TEMP/original-universal.apk"
-          certificate() {
-            "$signer" verify --print-certs "$1" | grep -F 'Signer #1 certificate SHA-256 digest:'
-          }
-          expected=$(certificate build/app/outputs/apk/app/debug/*.apk)
-          [[ -n "$expected" && "$expected" == "$(certificate build/app/outputs/apk/androidTest/app/debug/*.apk)" ]]
-          cached="$RUNNER_TEMP/reference.apk"
-          store=$(awk '/^Variant:/ { debug=($2=="appDebug") } debug && /^Store: / { sub(/^Store: /,""); print; exit }' "$RUNNER_TEMP/build.log")
-          if [[ -f "$cached" && -f "$store" ]] &&
-             "$signer" sign --ks "$store" --ks-key-alias androiddebugkey --ks-pass pass:android \
-               --key-pass pass:android --out "$original" "$cached" &&
-             [[ "$(certificate "$original")" == "$expected" ]]; then
-            echo 'Reused the pinned reference APK'
-          else
-            bash .github/scripts/reference.sh
-            [[ "$(certificate "$original")" == "$expected" ]]
-            cp "$original" "$cached"
-          fi
-      # All three APKs must be signed by this runner's debug key.
-      - name: Collect device fixtures
-        id: collect
-        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && steps.app.outcome == 'success' && (!inputs.upgrade || steps.original.outcome == 'success') }}
-        env:
-          OPTIONS: ${{ toJSON(inputs) }}
-        run: |
-          python3 .github/scripts/panels.py matrix >> "$GITHUB_OUTPUT"
-          mkdir "$RUNNER_TEMP/device"
-          cp build/app/outputs/apk/androidTest/app/debug/*.apk "$RUNNER_TEMP/device/test.apk"
-          if [[ "${{ inputs.upgrade }}" == true ]]; then
-            cp "$RUNNER_TEMP/original-universal.apk" "$RUNNER_TEMP/device/"
-          fi
-      - uses: actions/upload-artifact@v7
-        id: fixtures
-        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
-        with:
-          compression-level: 0
-          name: device-fixtures
-          overwrite: true
-          path: ${{ runner.temp }}/device/
-          if-no-files-found: error
-          retention-days: 2
-
       - *save-cargo
 
   device:
     needs: android
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.android.outputs.ready == 'success' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: ${{ fromJSON(needs.android.outputs.modes) }}
+    if: ${{ !cancelled() && inputs.device && needs.android.outputs.ready == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: ${{ (matrix.mode == 'browser' || matrix.mode == 'screens-0') && '0' || '1' }}
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
       - uses: actions/download-artifact@v8
         with:
           name: funread-debug
           path: build/app/outputs/apk/app/debug
-      - uses: actions/download-artifact@v8
-        with:
-          name: device-fixtures
-          path: ${{ runner.temp }}/device
-      - uses: ./.github/actions/browser-fonts
-        if: matrix.mode == 'browser' || matrix.mode == 'screens-0'
-      - name: Prepare emulator and APKs
-        run: |
+      - run: |
           sudo chmod a+rw /dev/kvm
-          mkdir -p build/app/outputs/apk/androidTest/app/debug
-          cp "$RUNNER_TEMP/device/test.apk" build/app/outputs/apk/androidTest/app/debug/
-          if [[ "${{ matrix.mode }}" != screens-* ]]; then
-            original="$RUNNER_TEMP/original/android/app/build/outputs/apk/app/debug"
-            mkdir -p "$original"
-            cp "$RUNNER_TEMP/device/original-universal.apk" "$original/"
-          fi
-          if [[ "${{ matrix.mode }}" == browser ]]; then
-            unzip -q build/app/outputs/apk/app/debug/*.apk 'assets/web/flutter/*' -d "$RUNNER_TEMP"
-            mkdir -p browser/build
-            mv "$RUNNER_TEMP/assets/web/flutter" browser/build/web
-          fi
-          if [[ "${{ matrix.mode }}" =~ ^(browser|screens-0)$ ]]; then
-            python3 -m pip install playwright==1.56.0
-          else
-            python3 -m pip install Pillow
-          fi
-      - name: Reserve swap for four consecutive emulator runs
-        if: matrix.mode == 'imports' || matrix.mode == 'sources'
-        run: |
-          swap="$RUNNER_TEMP/upgrade.swap"
-          sudo install -m 600 /dev/null "$swap"
-          sudo fallocate -l 8G "$swap"
-          sudo mkswap "$swap"
-          sudo swapon "$swap"
-      - name: Run device fixtures
-        timeout-minutes: 50
-        id: replay
+          python3 .github/scripts/archives.py
+      - name: Run all device checks against the same installation
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: bash .github/scripts/upgrade.sh ${{ matrix.mode }}
-      - name: Record group result
-        if: always()
-        run: |
-          out="$RUNNER_TEMP/comparison"
-          mkdir -p "$out"
-          echo "${{ steps.replay.outcome }}" > "$out/${{ matrix.mode }}.status"
-          if [[ -d "$RUNNER_TEMP/browser-device" ]]; then
-            mv "$RUNNER_TEMP/browser-device" "$out/chrome-${{ matrix.mode }}"
-          fi
+          script: python3 .github/scripts/device.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: replay-${{ matrix.mode }}
-          path: ${{ runner.temp }}/comparison/
-          if-no-files-found: error
-          overwrite: true
+          name: flutter-device
+          path: build/device/
           retention-days: 7
-
-  comparison:
-    needs: [android, device]
-    if: ${{ !cancelled() && needs.android.outputs.ready == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: replay-*
-          path: comparison
-          merge-multiple: true
-      - name: Report missing pages, instrumentation failures and differences
-        env:
-          MODES: ${{ needs.android.outputs.modes }}
-        run: python3 .github/scripts/results.py
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: android-comparison
-          path: comparison/
           if-no-files-found: error
-          overwrite: true
-          retention-days: 7

@@ -268,6 +268,38 @@ class LibraryWeb {
   }
 }
 
+class _PairCode extends CustomPainter {
+  _PairCode(this.address) : pixels = qrPixels(address);
+  final String address;
+  final Uint8List pixels;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    final paint = Paint()
+      ..color = Colors.black
+      ..isAntiAlias = false;
+    final scale = size.width / 256;
+    canvas.scale(scale, scale);
+    for (var y = 0; y < 240; y++) {
+      var x = 0;
+      while (x < 240) {
+        if (pixels[y * 240 + x] != 0) {
+          x++;
+          continue;
+        }
+        final first = x;
+        while (x < 240 && pixels[y * 240 + x] == 0) {
+          x++;
+        }
+        canvas.drawRect(Rect.fromLTRB(first + 8.0, y + 8.0, x + 8.0, y + 9.0), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PairCode oldDelegate) => oldDelegate.address != address;
+}
+
 class WebPanel extends StatefulWidget {
   const WebPanel({super.key, required this.db, required this.directory});
   final Library db;
@@ -339,6 +371,16 @@ class _WebPanelState extends State<WebPanel> {
           ),
         if (_service != null) ...[
           const SizedBox(height: 18),
+          Center(
+            child: Semantics(
+              image: true,
+              label: '局域网配对二维码',
+              child: CustomPaint(
+                size: const Size.square(256),
+                painter: _PairCode('${_address}?pair=${_service!.token}'),
+              ),
+            ),
+          ),
           SelectableText('在电脑浏览器中打开 $_address\n连接码 ${_service!.token}'),
           TextButton.icon(
             icon: const Icon(Icons.copy),

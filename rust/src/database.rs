@@ -1,22 +1,20 @@
 use crate::api::database::{ShelfQuery, Store};
-use jni::{
-    JNIEnv, JavaVM,
-    objects::{GlobalRef, JByteArray, JObject, JString, JValue},
-    sys::{jboolean, jbyteArray, jlong},
-};
+use icu_collator::{Collator, CollatorBorrowed};
 use std::{
-    cmp::Ordering,
     collections::HashMap,
     error::Error,
     sync::{
-        Condvar, LazyLock, Mutex, OnceLock,
+        Condvar, LazyLock, Mutex,
         atomic::{AtomicI64, Ordering::Relaxed},
     },
 };
 
 static STORES: LazyLock<Mutex<HashMap<i64, Store>>> = LazyLock::new(Mutex::default);
 static COMMITTED: Condvar = Condvar::new();
-static VM: OnceLock<JavaVM> = OnceLock::new();
+static CHINESE: LazyLock<CollatorBorrowed<'static>> = LazyLock::new(|| {
+    Collator::try_new(icu_locale::locale!("zh").into(), Default::default())
+        .expect("compiled Chinese collation data")
+});
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn register(db: Store) -> Result<i64> {
@@ -178,7 +176,7 @@ pub(crate) fn library(input: &[u8]) -> String {
                 path.to_str().ok_or("Invalid path")?,
                 true,
                 &locale,
-                str::cmp,
+                |a, b| CHINESE.compare(a, b),
             )?;
             let id = register(db)?;
             return Ok(format!("[{id},[]]"));
@@ -199,8 +197,19 @@ pub(crate) fn library(input: &[u8]) -> String {
                 .collect::<Result<Vec<_>>>()?;
             return Ok(format!("[{},[]]", serde_json::to_string(&values)?));
         }
+        #[cfg(target_os = "android")]
+        if action == "unpack" {
+            let (url,): (String,) = serde_json::from_str(args.get())?;
+            committed(id)?
+                .get(&id)
+                .ok_or("书库已关闭")?
+                .import_target(&url)?;
+            let entries = crate::archive_reader::extract(std::path::Path::new(&url))?;
+            return Ok(format!("[{},[]]", serde_json::to_string(&entries)?));
+        }
         if action == "importLocal" {
-            let (url, filename, time): (String, String, i64) = serde_json::from_str(args.get())?;
+            let (url, filename, time, pages): (String, String, i64, Option<usize>) =
+                serde_json::from_str(args.get())?;
             committed(id)?
                 .get(&id)
                 .ok_or("Closed database")?
@@ -209,7 +218,7 @@ pub(crate) fn library(input: &[u8]) -> String {
                 .get(&id)
                 .ok_or("书库已关闭")?
                 .toc_patterns()?;
-            let commit = Store::prepare_import(url, filename, time, &patterns)?;
+            let commit = Store::prepare_import(url, filename, time, &patterns, pages)?;
             return commit(committed(id)?.get_mut(&id).ok_or("Closed database")?);
         }
         if action == "backup" {
@@ -253,7 +262,7 @@ pub(crate) fn library(input: &[u8]) -> String {
         .unwrap_or_else(|error| serde_json::json!({"error":error.to_string()}).to_string())
 }
 
-// Flutter reads on an isolate thread. Never expose an Android writer's pending transaction.
+// Readers on other isolate threads must not see uncommitted changes.
 pub(crate) fn view(input: &[u8]) -> Result<String> {
     #[derive(serde::Deserialize)]
     #[serde(untagged)]
@@ -278,9 +287,7 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     };
     let stores = committed(id)?;
     let db = stores.get(&id).ok_or("Closed database")?;
-    // SQLite's localized collation calls Android ICU on the querying thread.
-    let mut env = VM.get().map(JavaVM::attach_current_thread).transpose()?;
-    let result = match request {
+    match request {
         Request::Rule(_, toc, id) => db.rule_list(toc, Some(&id)),
         Request::List(_, page) => db.view(page),
         Request::Replacement(_, "replacement", id) => db.replacement(id),
@@ -289,186 +296,30 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
         Request::Articles(..) => Err("Invalid article query".into()),
         Request::Sources(_, page, query) => db.home_sources(page, &query).and_then(|mut rows| {
             drop(stores);
-            if rows.groups.len() < 2 {
-                return Ok(serde_json::to_string(&rows)?);
-            }
-            if let Some(env) = &mut env {
-                env.with_local_frame(8, |env| -> Result<()> {
-                    let collator = chinese_collator(env)?;
-                    let mut groups = Vec::with_capacity(rows.groups.len());
-                    for name in rows.groups.drain(..) {
-                        let key = env.with_local_frame(5, |env| sort_key(env, &collator, &name))?;
-                        groups.push((key, name));
-                    }
-                    groups.sort_by(|a, b| a.0.cmp(&b.0));
-                    rows.groups.extend(groups.into_iter().map(|(_, name)| name));
-                    Ok(())
-                })?;
-            } else {
-                rows.groups.sort();
-            }
+            rows.groups.sort_by(|a, b| CHINESE.compare(a, b));
             Ok(serde_json::to_string(&rows)?)
         }),
         Request::Shelf(_, request) => db.shelf_rows(&request).and_then(|rows| {
             drop(stores);
-            if request.collated()
-                && let Some(env) = &mut env
-            {
-                return env.with_local_frame(8, |env| -> Result<String> {
-                    let collator = chinese_collator(env)?;
-                    request.render(&rows, |s| {
-                        Ok(env.with_local_frame(5, |env| sort_key(env, &collator, s))?)
-                    })
-                });
-            }
-            request.render(&rows, |s| Ok(s.as_bytes().to_vec()))
+            request.render(&rows, |s| {
+                let mut key = Vec::new();
+                CHINESE.write_sort_key_to(s, &mut key)?;
+                Ok(key)
+            })
         }),
         Request::Records(_, sort, search) => db.records(&search, sort).and_then(|mut query| {
             drop(stores);
-            if let Some(env) = &mut env {
-                env.with_local_frame(12, |env| localize_records(env, &mut query))?;
+            if !matches!(sort, 1 | 2) {
+                query
+                    .records
+                    .sort_by(|a, b| CHINESE.compare(&a.book_name, &b.book_name));
             }
             Ok(crate::api::records::render(query)?)
         }),
-    };
-    if let Some(env) = env
-        && env.exception_check()?
-    {
-        env.exception_clear()?;
-        return Err("Localized comparison failed".into());
-    }
-    result
-}
-
-fn chinese_collator<'a>(env: &mut JNIEnv<'a>) -> jni::errors::Result<JObject<'a>> {
-    let locale = env
-        .get_static_field(
-            "android/icu/util/ULocale",
-            "SIMPLIFIED_CHINESE",
-            "Landroid/icu/util/ULocale;",
-        )?
-        .l()?;
-    env.call_static_method(
-        "android/icu/text/Collator",
-        "getInstance",
-        "(Landroid/icu/util/ULocale;)Landroid/icu/text/Collator;",
-        &[JValue::Object(&locale)],
-    )?
-    .l()
-}
-
-fn sort_key(env: &mut JNIEnv, collator: &JObject, value: &str) -> jni::errors::Result<Vec<u8>> {
-    let name = env.new_string(value)?;
-    let key = env
-        .call_method(
-            collator,
-            "getCollationKey",
-            "(Ljava/lang/String;)Landroid/icu/text/CollationKey;",
-            &[JValue::Object(&name)],
-        )?
-        .l()?;
-    let bytes = env.call_method(key, "toByteArray", "()[B", &[])?.l()?;
-    env.convert_byte_array(JByteArray::from(bytes))
-}
-
-// Use the device calendar and Chinese ICU keys without moving the full list through the platform channel.
-fn localize_records(
-    env: &mut JNIEnv,
-    query: &mut crate::api::records::Query,
-) -> jni::errors::Result<()> {
-    let format = env.new_string("yyyy-MM-dd")?;
-    let date = env.new_object(
-        "java/text/SimpleDateFormat",
-        "(Ljava/lang/String;)V",
-        &[JValue::Object(&format)],
-    )?;
-    let collator = if matches!(query.sort, 1 | 2) {
-        None
-    } else {
-        Some(chinese_collator(env)?)
-    };
-    let mut rows = Vec::with_capacity(query.records.len());
-    for mut record in query.records.drain(..) {
-        let key = env.with_local_frame(10, |env| -> jni::errors::Result<Vec<u8>> {
-            if record.last_read > 0 {
-                let value =
-                    env.new_object("java/util/Date", "(J)V", &[JValue::Long(record.last_read)])?;
-                let text = env
-                    .call_method(
-                        &date,
-                        "format",
-                        "(Ljava/util/Date;)Ljava/lang/String;",
-                        &[JValue::Object(&value)],
-                    )?
-                    .l()?;
-                record.date = env.get_string(&JString::from(text))?.into();
-            }
-            if let Some(collator) = &collator {
-                return sort_key(env, collator, &record.book_name);
-            }
-            Ok(Vec::new())
-        })?;
-        rows.push((key, record));
-    }
-    if collator.is_some() {
-        rows.sort_by(|a, b| a.0.cmp(&b.0));
-    }
-    query.records.extend(rows.into_iter().map(|(_, row)| row));
-    Ok(())
-}
-
-fn compare(vm: &JavaVM, collator: &GlobalRef, a: &str, b: &str) -> jni::errors::Result<Ordering> {
-    let mut env = vm.get_env()?;
-    let a = env.auto_local(env.new_string(a)?);
-    let b = env.auto_local(env.new_string(b)?);
-    let result = env
-        .call_method(
-            collator,
-            "compare",
-            "(Ljava/lang/String;Ljava/lang/String;)I",
-            &[JValue::Object(&a), JValue::Object(&b)],
-        )?
-        .i()?;
-    Ok(result.cmp(&0))
-}
-
-fn fail(env: &mut JNIEnv, error: &dyn Error, class: &str) {
-    if !env.exception_check().unwrap_or(true) {
-        let _ = env.throw_new(class, error.to_string());
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_openStore(
-    mut env: JNIEnv,
-    _object: JObject,
-    path: JString,
-    defaults: jboolean,
-    locale: JString,
-    collator: JObject,
-) -> jlong {
-    let result = (|| -> Result<i64> {
-        let path: String = env.get_string(&path)?.into();
-        let locale: String = env.get_string(&locale)?.into();
-        let _ = VM.set(env.get_java_vm()?);
-        let vm = VM.get().ok_or("Missing Java VM")?;
-        let collator = env.new_global_ref(collator)?;
-        let db = Store::open(&path, defaults != 0, &locale, move |a, b| {
-            compare(vm, &collator, a, b).unwrap_or_else(|error| {
-                if let Ok(mut env) = vm.get_env() {
-                    fail(&mut env, &error, "java/lang/IllegalStateException");
-                }
-                Ordering::Equal
-            })
-        })?;
-        register(db)
-    })();
-    result.unwrap_or_else(|error| {
-        fail(&mut env, error.as_ref(), "java/lang/IllegalStateException");
-        0
-    })
-}
-
+#[cfg(any(test, not(target_os = "android")))]
 fn dispatch(id: i64, action: &str, key: &str, input: &[u8]) -> Result<Vec<u8>> {
     let mut stores = STORES.lock().map_err(|_| "Database lock failed")?;
     if action == "close" {
@@ -485,38 +336,6 @@ fn dispatch(id: i64, action: &str, key: &str, input: &[u8]) -> Result<Vec<u8>> {
     result
 }
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_store(
-    mut env: JNIEnv,
-    _object: JObject,
-    id: jlong,
-    action: JString,
-    key: JString,
-    input: JByteArray,
-) -> jbyteArray {
-    let result = (|| -> Result<jbyteArray> {
-        let action: String = env.get_string(&action)?.into();
-        let key: String = env.get_string(&key)?.into();
-        let input = env.convert_byte_array(input)?;
-        let output = dispatch(id, &action, &key, &input)?;
-        Ok(env.byte_array_from_slice(&output)?.into_raw())
-    })();
-    result.unwrap_or_else(|error| {
-        let constraint = error
-            .downcast_ref::<rusqlite::Error>()
-            .and_then(rusqlite::Error::sqlite_error_code)
-            == Some(rusqlite::ErrorCode::ConstraintViolation);
-        let class = if constraint {
-            "android/database/sqlite/SQLiteConstraintException"
-        } else {
-            "android/database/sqlite/SQLiteException"
-        };
-        fail(&mut env, error.as_ref(), class);
-        std::ptr::null_mut()
-    })
-}
-
-// Host widget tests use an actual in-memory store shared with the Dart worker isolate.
 #[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn funread_test_store(id: i64, input: *const std::ffi::c_char) -> i64 {

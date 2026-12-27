@@ -1,12 +1,5 @@
-#[cfg(not(target_os = "android"))]
-use crate::lan::allowed;
 use crate::lan::{Input, Server};
 use axum::body::Bytes;
-use jni::{
-    JNIEnv, JavaVM,
-    objects::{GlobalRef, JByteArray, JObject, JString, JValue},
-    sys::{jboolean, jint, jlong},
-};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -20,21 +13,15 @@ use std::{
 use tokio::sync::mpsc;
 use tokio_stream::Stream;
 
-static SERVERS: LazyLock<Mutex<HashMap<u16, Server>>> = LazyLock::new(Mutex::default);
 type Packet = (u16, Bytes);
 static REPLIES: LazyLock<Mutex<HashMap<i64, mpsc::Sender<Packet>>>> = LazyLock::new(Mutex::default);
 
 pub(crate) struct Bridge {
-    transport: Transport,
-    pub bind: Option<std::net::Ipv4Addr>,
-    pub token: Option<String>,
+    events: std::sync::mpsc::SyncSender<String>,
+    pub bind: std::net::Ipv4Addr,
+    pub token: String,
     pub cache: PathBuf,
     pub assets: Arc<crate::lan_assets::Assets>,
-}
-
-enum Transport {
-    Android(JavaVM, GlobalRef),
-    Flutter(std::sync::mpsc::SyncSender<String>),
 }
 
 pub(crate) struct Exchange {
@@ -60,31 +47,9 @@ impl Drop for Exchange {
     fn drop(&mut self) {
         self.receiver.close();
         if REPLIES.lock().unwrap().remove(&self.id).is_some() {
-            match &self.bridge.transport {
-                Transport::Flutter(sender) => {
-                    let _ = sender.try_send(format!("[{}]", self.id));
-                }
-                Transport::Android(vm, callback) => {
-                    invoke(vm, |env| {
-                        env.call_method(callback, "cancel", "(J)V", &[JValue::Long(self.id)])?;
-                        Ok(())
-                    });
-                }
-            }
+            let _ = self.bridge.events.try_send(format!("[{}]", self.id));
         }
     }
-}
-
-fn invoke(vm: &JavaVM, action: impl FnOnce(&mut JNIEnv) -> jni::errors::Result<()>) -> bool {
-    let Ok(mut env) = vm.attach_current_thread() else {
-        return false;
-    };
-    if env.with_local_frame(12, action).is_err() {
-        let _ = env.exception_describe();
-        let _ = env.exception_clear();
-        return false;
-    }
-    true
 }
 
 impl Bridge {
@@ -104,142 +69,20 @@ impl Bridge {
             bridge: self.clone(),
             receiver,
         };
-        if let Transport::Flutter(sender) = &self.transport {
-            let body = std::str::from_utf8(&input.data).ok()?;
-            let message = serde_json::to_string(&(
-                id,
-                method,
-                path,
-                &input.fields,
-                body,
-                input.file.as_ref().map(|p| p.to_string_lossy()),
-            ))
-            .ok()?;
-            sender.try_send(message).ok()?;
-            return Some(call);
-        }
-        let Transport::Android(vm, callback) = &self.transport else {
-            return None;
-        };
-        invoke(vm, |env| {
-            let method = env.new_string(method)?;
-            let path = env.new_string(path)?;
-            let fields = env.new_string(serde_json::to_string(&input.fields).unwrap())?;
-            let body = env.byte_array_from_slice(&input.data)?;
-            let file = match &input.file {
-                Some(path) => JObject::from(env.new_string(path.to_string_lossy())?),
-                None => JObject::null(),
-            };
-            env.call_method(
-                callback,
-                "request",
-                "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;)V",
-                &[
-                    JValue::Long(id),
-                    JValue::Object(&method),
-                    JValue::Object(&path),
-                    JValue::Object(&fields),
-                    JValue::Object(&body),
-                    JValue::Object(&file),
-                ],
-            )?;
-            Ok(())
-        })
-        .then_some(call)
-    }
-}
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanStart(
-    mut env: JNIEnv,
-    _obj: JObject,
-    port: jint,
-    sockets: jboolean,
-    cache: JString,
-    callback: JObject,
-    apks: jni::objects::JObjectArray,
-) -> jint {
-    let result = (|| -> Result<u16, Box<dyn std::error::Error>> {
-        let cache: String = env.get_string(&cache)?.into();
-        let mut paths = Vec::new();
-        for i in 0..env.get_array_length(&apks)? {
-            let entry = env.get_object_array_element(&apks, i)?;
-            let entry = env.auto_local(JString::from(entry));
-            paths.push(PathBuf::from(String::from(env.get_string(&entry)?)));
-        }
-        let bridge = Bridge {
-            transport: Transport::Android(env.get_java_vm()?, env.new_global_ref(callback)?),
-            bind: None,
-            token: None,
-            cache: cache.into(),
-            assets: Arc::new(crate::lan_assets::Assets::new(paths)),
-        };
-        let (port, server) = Server::start(port.try_into()?, sockets != 0, bridge)?;
-        SERVERS.lock().unwrap().insert(port, server);
-        Ok(port)
-    })();
-    match result {
-        Ok(port) => port.into(),
-        Err(error) => {
-            let _ = env.throw_new("java/io/IOException", error.to_string());
-            0
-        }
+        let body = std::str::from_utf8(&input.data).ok()?;
+        let message = serde_json::to_string(&(
+            id,
+            method,
+            path,
+            &input.fields,
+            body,
+            input.file.as_ref().map(|p| p.to_string_lossy()),
+        ))
+        .ok()?;
+        self.events.try_send(message).ok()?;
+        Some(call)
     }
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanStop(
-    _env: JNIEnv,
-    _obj: JObject,
-    port: jint,
-) {
-    let server = SERVERS.lock().unwrap().remove(&(port as u16));
-    if let Some(server) = server {
-        server.stop();
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanReply(
-    env: JNIEnv,
-    _obj: JObject,
-    id: jlong,
-    code: jint,
-    bytes: JByteArray,
-) -> jboolean {
-    if bytes.is_null() {
-        return REPLIES.lock().unwrap().remove(&id).is_some() as jboolean;
-    }
-    // The producer runs on Dispatchers.IO. Never hold the registry lock while waiting on a slow reader.
-    let sender = REPLIES.lock().unwrap().get(&id).cloned();
-    let Some(sender) = sender else { return 0 };
-    let Ok(data) = env.convert_byte_array(&bytes) else {
-        return 0;
-    };
-    sender.blocking_send((code as u16, data.into())).is_ok() as jboolean
-}
-
-#[cfg(not(target_os = "android"))]
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_lanOrigin(
-    mut env: JNIEnv,
-    _obj: JObject,
-    origin: JString,
-    host: JString,
-) -> jboolean {
-    if origin.is_null() {
-        return 1;
-    }
-    let Ok(origin) = env.get_string(&origin) else {
-        return 0;
-    };
-    if host.is_null() {
-        return allowed(&origin.to_string_lossy(), "") as jboolean;
-    }
-    let Ok(host) = env.get_string(&host) else {
-        return 0;
-    };
-    allowed(&origin.to_string_lossy(), &host.to_string_lossy()) as jboolean
 }
 
 struct Session {
@@ -295,9 +138,9 @@ pub(crate) fn control(input: &[u8]) -> String {
             let assets = Arc::new(crate::lan_assets::Assets::new(paths));
             let (tx, rx) = std::sync::mpsc::sync_channel(24);
             let bridge = || Bridge {
-                transport: Transport::Flutter(tx.clone()),
-                token: Some(token.into()),
-                bind: Some(ip),
+                events: tx.clone(),
+                token: token.into(),
+                bind: ip,
                 cache: cache.clone(),
                 assets: assets.clone(),
             };

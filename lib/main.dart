@@ -1,71 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'about.dart';
-import 'aloud_config.dart';
-import 'audio.dart';
-import 'articles.dart';
-import 'auto_read.dart';
-import 'bookmarks.dart';
-import 'cache.dart';
-import 'chapters.dart';
-import 'check_source.dart';
-import 'rule_list.dart';
-import 'dict.dart';
-import 'rule_edit.dart';
-import 'book_info.dart';
-import 'edit_book.dart';
-import 'effective_rules.dart';
-import 'change_cover.dart';
-import 'change_source.dart';
-import 'import_rows.dart';
-import 'import_files.dart';
-import 'chapter_editor.dart';
-import 'chapter_options.dart';
-import 'shelf_settings.dart';
-import 'text_prompt.dart';
-import 'explore_books.dart';
-import 'favorites.dart';
-import 'file_manager.dart';
-import 'group_edit.dart';
-import 'logs.dart';
-import 'manga_footer.dart';
-import 'manga_status.dart';
-import 'confirmation.dart';
-import 'photo.dart';
-import 'page_keys.dart';
-import 'wait.dart';
-import 'reader_background.dart';
-import 'reader_color.dart';
-import 'keyboard_assists.dart';
-import 'reader_layout.dart';
-import 'records.dart';
-import 'restore_ignore.dart';
-import 'rule_subscriptions.dart';
-import 'rss_history.dart';
-import 'reader_surface.dart';
-import 'reader_choice.dart';
-import 'export_section.dart';
-import 'reader_form.dart';
-import 'source_login.dart';
-import 'search.dart';
-import 'search_content.dart';
-import 'search_scope.dart';
-import 'servers.dart';
 import 'library_home.dart';
-import 'main_navigation.dart';
-import 'source_debug.dart';
-import 'sources.dart';
-import 'source_groups.dart';
-import 'source_fields.dart';
-import 'tap_grid.dart';
-import 'themes.dart';
-import 'toc.dart';
-import 'fonts.dart';
-import 'link_rule.dart';
-import 'url_option.dart';
-import 'verification.dart';
-import 'settings.dart';
 
 void main() => runApp(const FunRead());
 
@@ -73,104 +9,19 @@ class FunRead extends StatelessWidget {
   const FunRead({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => const MaterialApp(
     debugShowCheckedModeBanner: false,
-    restorationScopeId: WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/readerColor'
-        ? 'readerColor' : null,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    supportedLocales: const [
+    supportedLocales: [
       Locale('en'),
       Locale('zh'),
+      Locale('zh', 'TW'),
+      Locale('zh', 'HK'),
       Locale('ja'),
       Locale('es'),
       Locale('vi'),
       Locale('pt'),
     ],
-    initialRoute: "/",
-    home: switch (WidgetsBinding.instance.platformDispatcher.defaultRouteName) {
-      "/toc" => const TocScreen(),
-      "/bookmarks" => const BookmarksScreen(),
-      "/bookmarkEditor" => const BookmarkEditorPanel(),
-      "/cache" => const CacheScreen(),
-      "/favorites" => const FavoritesScreen(),
-      "/favoriteEditor" => const ReaderForm.favorite(),
-      "/variableEditor" => const ReaderForm.variable(),
-      "/rssSort" => const RssScreen(),
-      "/rssHistory" => const RssHistoryPanel(),
-      "/subscriptions" => const RuleSubscriptionsScreen(),
-      "/rules" => const RuleListScreen(),
-      "/uploadRule" => const LinkRulePanel(),
-      "/coverRule" => const LinkRulePanel(cover: true),
-      "/restoreIgnore" => const RestoreIgnorePanel(),
-      "/checkSource" => const CheckSourcePanel(),
-      "/sourcePicker" => const SourcesScreen.picker(),
-      "/sourceGroups" => const SourceGroupsPanel(),
-      "/sourceFields" => const SourceFieldsPanel(),
-      "/codeEditor" => const CodeEditorPanel(),
-      "/urlOption" => const UrlOptionPanel(),
-      "/dict" => const DictPanel(),
-      "/ruleEdit" => const RuleEditPanel(),
-      "/effectiveRules" => const EffectiveRulesPanel(),
-      "/importRows" => const ImportRowsPanel(),
-      "/openUrl" => const ConfirmationPanel('openUrl'),
-      "/fonts" => const FontsPanel(),
-      "/themes" => const ThemesPanel(),
-      "/settings" => const SettingsPanel(),
-      "/maintenance" => const ConfirmationPanel('maintenance'),
-      "/verification" => const VerificationPanel(),
-      "/searchScope" => const SearchScopePanel(),
-      "/servers" => const ServersPanel(),
-      "/changeCover" => const ChangeCoverGrid(),
-      "/changeSource" => const ChangeSourceResults(),
-      "/importFiles" => const ImportFilesPanel(),
-      "/fileManager" => const FileManagerScreen(),
-      "/filePicker" => const FileManagerScreen(picker: true),
-      "/fileActions" => const FileActionsPanel(),
-      "/chapterEditor" => const ChapterEditorPanel(),
-      "/chapterOptions" => const ChapterOptionsPanel(),
-      "/shelfSettings" => const ShelfSettingsPanel(),
-      "/textPrompt" => const TextPromptPanel(),
-      "/groupEdit" => const GroupEditPanel(),
-      "/exploreBooks" => const ExploreBooksScreen(),
-      "/logs" => const LogsPanel(),
-      "/plainText" => const PlainTextPanel(),
-      "/about" => const AboutScreen(),
-      "/update" => const UpdatePanel(),
-      "/navigation" => const MainNavigation(),
-      "/sourceDebug" => const SourceDebugScreen(),
-      "/browserActions" => const WebLoginActions(),
-      "/sourceLogin" => const SourceLoginFields(),
-      "/exportSection" => const ExportSectionPanel(),
-      "/readerChoice" => const ReaderChoicePanel(),
-      "/readerPrompt" => const ConfirmationPanel('readerPrompt'),
-      "/readerSurface" => const ReaderSurface(),
-      "/search" => const SearchScreen(),
-      "/searchContent" => const SearchContentScreen(),
-      "/info" => const BookInfoScreen(),
-      "/editBook" => const EditBookScreen(),
-      "/chapters" => const ChapterListScreen(),
-      "/tapGrid" => const TapGridScreen(),
-      "/autoRead" => const AutoReadPanel(),
-      "/readAloud" => const AutoReadPanel.aloud(),
-      "/aloudConfig" => const AloudConfigPanel(),
-      "/audio" => const AudioScreen(),
-      "/speakEngines" => const AloudConfigPanel.engines(),
-      "/pageKeys" => const PageKeysPanel(),
-      "/photo" => const PhotoPanel(),
-      "/fileLoading" => const Center(child: FileLoading()),
-      "/wait" => const WaitPanel(),
-      "/shelfLink" => const WaitPanel(shelfLink: true),
-      "/readerBackground" => const ReaderBackground(),
-      "/readerColor" => const ReaderColor(),
-      "/keyboardAssists" => const KeyboardAssists(),
-      "/readStyle" => const ReaderLayoutPanel.style(),
-      "/padding" => const ReaderLayoutPanel(),
-      "/mangaFilter" => const ReaderLayoutPanel.manga(),
-      "/mangaFooter" => const MangaFooterPanel(),
-      "/mangaStatus" => const MangaStatusPanel(),
-      "/tips" => const ReaderLayoutPanel(tips: true),
-      "/records" => const RecordsScreen(),
-      _ => const LibraryHome(),
-    },
+    home: LibraryHome(),
   );
 }

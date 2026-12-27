@@ -16,6 +16,7 @@ import 'library_backup.dart';
 import 'library_audio.dart';
 import 'library_manga.dart';
 import 'library_offline.dart';
+import 'library_pdf.dart';
 import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
@@ -30,7 +31,7 @@ import 'welcome.dart';
 part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
-const _cover = 'android/app/src/main/res/drawable/image_cover_default.jpg';
+const _cover = 'assets/image_cover_default.jpg';
 
 class LibraryHome extends StatefulWidget {
   const LibraryHome({super.key});
@@ -53,12 +54,8 @@ class _LibraryHomeState extends State<LibraryHome> {
   bool _welcoming = true;
   File? _background;
   String get _period => _options['night'] == true ? 'night' : 'day';
-  String get _locale => Localizations.localeOf(context).languageCode;
-  (String, String, String) get _privacyLabels => switch (_locale) {
-    'en' => ('User Privacy and Agreement', 'Refuse', 'Agree'),
-    'vi' => ('Quyền riêng tư và Thỏa thuận người dùng', 'Từ chối', 'Đồng ý'),
-    _ => ('用户隐私与协议', '拒绝', '同意'),
-  };
+  Map<String, dynamic> _labels = {};
+  String _label(String key, String fallback) => _labels[key] ?? fallback;
   int _selected = 0;
   int _request = 0;
   List<Map> _groups = [];
@@ -106,6 +103,12 @@ class _LibraryHomeState extends State<LibraryHome> {
   Future<void> _open() async {
     try {
       final support = await getApplicationSupportDirectory();
+      if (!mounted) return;
+      final locale = Localizations.localeOf(context);
+      final language = locale.languageCode == 'zh' && ['TW', 'HK'].contains(locale.countryCode)
+          ? 'zh_${locale.countryCode}'
+          : locale.languageCode;
+      _labels = jsonDecode(await rootBundle.loadString('assets/strings/$language.json'));
       _settings = File('${support.path}/preferences.json');
       if (await _settings.exists()) _options = jsonDecode(await _settings.readAsString());
       if (!mounted) return;
@@ -121,7 +124,9 @@ class _LibraryHomeState extends State<LibraryHome> {
       if (!mounted) return;
       setState(() => _welcoming = false);
       if (_options['privacy'] != true) {
-        final (title, refuse, accept) = _privacyLabels;
+        final title = _label('privacy_policy', '用户隐私与协议');
+        final refuse = _label('refuse', '拒绝');
+        final accept = _label('agree', '同意');
         final content = await rootBundle.loadString('$_assets/privacyPolicy.md');
         if (!mounted) return;
         final accepted = await showDialog<bool>(
@@ -214,17 +219,47 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
+  Future<void> _importArchive(XFile file) async {
+    final parent = await Directory('${_directory.path}/books').create(recursive: true);
+    final temp = await parent.createTemp();
+    try {
+      final path = '${temp.path}/archive';
+      await file.saveTo(path);
+      final entries = await db.unpack(path);
+      if (entries.isEmpty) throw const FormatException('压缩包内没有可导入的电子书');
+      if (!mounted || !await _confirm('导入压缩包内的 ${entries.length} 本书？')) return;
+      for (final row in entries) {
+        if (!mounted) return;
+        try {
+          await importPrivateBook(db, _directory, row[1], (target) async {
+            await File('${temp.path}/entries/${row[0]}').copy(target);
+          });
+        } catch (error) {
+          _report('${row[1]}  $error');
+        }
+      }
+    } finally {
+      await temp.delete(recursive: true);
+    }
+  }
+
   Future<void> _import() async {
     if (_importing) return;
     setState(() => _importing = true);
     try {
       final files = await openFiles(
-        acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: bookExtensions)],
+        acceptedTypeGroups: [
+          const XTypeGroup(label: '电子书', extensions: [...bookExtensions, ...archiveExtensions]),
+        ],
       );
       for (final file in files) {
         if (!mounted) return;
         try {
-          await importPrivateBook(db, _directory, file.name, file.saveTo);
+          if (archiveExtensions.contains(file.name.split('.').last.toLowerCase())) {
+            await _importArchive(file);
+          } else {
+            await importPrivateBook(db, _directory, file.name, file.saveTo);
+          }
         } catch (error) {
           _report('${file.name}  $error');
         }
@@ -249,7 +284,9 @@ class _LibraryHomeState extends State<LibraryHome> {
       if (!mounted) return;
       final int type = book['type'];
       final Widget page;
-      if (type & 32 != 0) {
+      if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
+        page = LibraryPdf(db: db, book: book, chapter: chapter);
+      } else if (type & 32 != 0) {
         page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors);
       } else if (type & 64 != 0) {
         page = LibraryManga(
@@ -302,7 +339,7 @@ class _LibraryHomeState extends State<LibraryHome> {
               '置顶',
               '分组',
               if (book['origin'] != 'loc_book') '更新目录',
-              if ((book['type'] as int) & 8 != 0) '离线、搜索与导出',
+              if ((book['type'] as int) & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
               '移出书架',
             ])
               ListTile(title: Text(action), onTap: () => Navigator.pop(context, action)),
@@ -505,12 +542,12 @@ class _LibraryHomeState extends State<LibraryHome> {
     config: {
       ...theme,
       'search': 0,
-      'labels': const {
+      'labels': {
         'empty': '书架暂无书籍，可从右上角菜单导入本地书籍',
-        'title': '书架',
-        'search': '搜索',
-        'more': '更多选项',
-        'cover': '封面',
+        'title': _label('bookshelf', '书架'),
+        'search': _label('search', '搜索'),
+        'more': _label('more_options', '更多选项'),
+        'cover': _label('img_cover', '封面'),
       },
       'actions': const {1: '导入本地书籍', 2: '新建分组', 3: '切换布局', 4: '书架排序', 5: '搜索网络书籍'},
     },
@@ -667,7 +704,7 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   Future<void> _launcherIcon(bool light) async {
     try {
-      await FlutterDynamicIconPlus.setAlternateIconName(iconName: light ? 'Launcher1' : 'WelcomeActivity');
+      await FlutterDynamicIconPlus.setAlternateIconName(iconName: light ? 'Launcher1' : 'DEFAULT');
       if (mounted) await _save('lightIcon', light);
     } catch (error) {
       _report(error);
@@ -676,7 +713,7 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   Widget _profile() => Scaffold(
     appBar: AppBar(
-      title: const Text('我的'),
+      title: Text(_label('my', '我的')),
       actions: [
         IconButton(
           onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'),
@@ -686,7 +723,11 @@ class _LibraryHomeState extends State<LibraryHome> {
     ),
     body: ListView(
       children: [
-        ListTile(leading: const Icon(Icons.qr_code_scanner), title: const Text('扫一扫'), onTap: _scan),
+        ListTile(
+          leading: const Icon(Icons.qr_code_scanner),
+          title: Text(_label('camera_scan', '扫一扫')),
+          onTap: _scan,
+        ),
         ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('应用主题'), onTap: () => _theme()),
         ListTile(
           leading: const Icon(Icons.file_open_outlined),
@@ -737,8 +778,16 @@ class _LibraryHomeState extends State<LibraryHome> {
             ),
           ),
         ),
-        ListTile(leading: const Icon(Icons.cloud_sync_outlined), title: const Text('备份与恢复'), onTap: _backup),
-        ListTile(leading: const Icon(Icons.history), title: const Text('阅读记录'), onTap: () => _records()),
+        ListTile(
+          leading: const Icon(Icons.cloud_sync_outlined),
+          title: Text(_label('backup_restore', '备份与恢复')),
+          onTap: _backup,
+        ),
+        ListTile(
+          leading: const Icon(Icons.history),
+          title: Text(_label('read_record', '阅读记录')),
+          onTap: () => _records(),
+        ),
         SwitchListTile(
           title: const Text('记录阅读时长'),
           value: _options['record'] != false,
@@ -798,9 +847,9 @@ class _LibraryHomeState extends State<LibraryHome> {
   Map<String, int> get _colors {
     final dark = _options['night'] == true;
     return {
-      'primary': dark ? 0xff252525 : 0xff388e65,
-      'accent': dark ? 0xff81c6a5 : 0xff30885f,
-      'background': dark ? 0xff181818 : 0xfffafafa,
+      'primary': dark ? 0xff1e2640 : 0xff2435c8,
+      'accent': dark ? 0xff5e8bff : 0xff105ffa,
+      'background': dark ? 0xff161b29 : 0xfff6f7fb,
       'text': dark ? 0xffeeeeee : 0xff212121,
       'secondary': dark ? 0xffbdbdbd : 0xff737373,
       ...Map<String, int>.from(_options[dark ? 'nightPalette' : 'dayPalette'] ?? const {}),
@@ -817,17 +866,14 @@ class _LibraryHomeState extends State<LibraryHome> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(_error!),
-              TextButton(onPressed: _library == null ? _open : _reload, child: const Text('重试')),
+              TextButton(onPressed: _library == null ? _open : _reload, child: Text(_label('retry', '重试'))),
             ],
           ),
         ),
       );
     }
     if (_welcoming) {
-      final locale = Localizations.localeOf(context);
-      final title = locale.languageCode == 'zh'
-          ? (['TW', 'HK'].contains(locale.countryCode) ? '趣讀' : '趣读')
-          : 'FunRead';
+      final title = _label('app_name', 'FunRead');
       Widget welcome({bool custom = false}) => WelcomeScreen(
         title: title,
         accent: Color(_colors['accent']!),
@@ -887,11 +933,14 @@ class _LibraryHomeState extends State<LibraryHome> {
               if (index == 0 && _selected == 0 && _scroll.hasClients) _scroll.jumpTo(0);
               _pages.jumpToPage(index);
             },
-            items: const [
-              BottomNavigationBarItem(icon: Icon(Icons.library_books_outlined), label: '书架'),
-              BottomNavigationBarItem(icon: Icon(Icons.explore_outlined), label: '发现'),
-              BottomNavigationBarItem(icon: Icon(Icons.rss_feed), label: '订阅'),
-              BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: '我的'),
+            items: [
+              BottomNavigationBarItem(
+                icon: const Icon(Icons.library_books_outlined),
+                label: _label('bookshelf', '书架'),
+              ),
+              BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
+              BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
+              BottomNavigationBarItem(icon: const Icon(Icons.person_outline), label: _label('my', '我的')),
             ],
           ),
         ),

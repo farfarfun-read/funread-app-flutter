@@ -17,7 +17,8 @@ resvg = { version = "0.51.0", default-features = false, features = ["memmap-font
 rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs", "encoders", "decoders", "full_barcode_format_support"] }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "collation"] }
 base64 = "0.22.1"
-jni = "0.21.1"
+icu_collator = "2.4.1"
+icu_locale = "2.4.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }

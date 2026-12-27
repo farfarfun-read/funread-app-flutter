@@ -73,7 +73,7 @@ mod tests {
     #[test]
     fn catalog_has_unique_keys_valid_choices_and_packaged_resources() {
         let keep =
-            include_str!("../../../android/app/src/main/res/raw/funread_preferences_keep.xml");
+            include_str!("preferences_fixture.xml");
         let pages = PAGES.as_object().unwrap();
         assert_eq!(pages.len(), 9);
         let mut count = 0;

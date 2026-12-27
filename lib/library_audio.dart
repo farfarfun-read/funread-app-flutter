@@ -301,7 +301,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
       if (!mounted) return;
       await service.open(widget.library, widget.url, widget.chapter, widget.position);
       if (!mounted) return;
-      final cover = await rootBundle.load('android/app/src/main/res/drawable/image_cover_default.jpg');
+      final cover = await rootBundle.load('assets/image_cover_default.jpg');
       if (!mounted) return;
       setState(() {
         _handler = service;

@@ -2,12 +2,14 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:pdfx/pdfx.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'source_reader.dart';
 
-const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3'];
+const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3', 'pdf'];
+const archiveExtensions = ['zip', 'rar', '7z'];
 
 Future<String> importPrivateBook(
   Library db,
@@ -27,7 +29,16 @@ Future<String> importPrivateBook(
   final path = '${stage.path}/book.$ext';
   try {
     await save(path);
-    return await db.importLocal(path, name);
+    int? pages;
+    if (ext == 'pdf') {
+      final document = await PdfDocument.openFile(path);
+      try {
+        pages = document.pagesCount;
+      } finally {
+        await document.close();
+      }
+    }
+    return await db.importLocal(path, name, pages: pages);
   } catch (_) {
     // A lost reply may follow a successful commit. Never discard a published private copy.
     if (await db.book(path) == null) await stage.delete(recursive: true);

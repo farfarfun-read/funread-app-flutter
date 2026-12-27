@@ -185,9 +185,33 @@ impl Directory {
         })
     }
 
-    fn read(path: &Path, filename: &str, patterns: &[String]) -> Result<Self> {
+    fn read(
+        path: &Path,
+        filename: &str,
+        patterns: &[String],
+        pages: Option<usize>,
+    ) -> Result<Self> {
         let reader = || File::open(path).map(BufReader::new);
         let mut directory = match extension(path).as_str() {
+            "pdf" => {
+                let count = pages
+                    .filter(|n| (1..=50000).contains(n))
+                    .ok_or("无效的 PDF 页数")?;
+                let mut magic = [0_u8; 5];
+                reader()?.read_exact(&mut magic)?;
+                if &magic != b"%PDF-" {
+                    return Err("无效的 PDF 文件".into());
+                }
+                Self {
+                    chapters: (1..=count)
+                        .map(|n| Entry {
+                            title: format!("第 {n} 页"),
+                            ..Entry::default()
+                        })
+                        .collect(),
+                    ..Self::default()
+                }
+            }
             "txt" | "md" => Self::text(path, patterns)?,
             "umd" => {
                 let book = Umd::read(reader()?)?;
@@ -399,8 +423,9 @@ impl Store {
         filename: String,
         now: i64,
         patterns: &[String],
+        pages: Option<usize>,
     ) -> Result<impl FnOnce(&mut Store) -> Result<String>> {
-        let dir = Directory::read(Path::new(&url), &filename, patterns)?;
+        let dir = Directory::read(Path::new(&url), &filename, patterns, pages)?;
         Ok(move |store| {
             store.import_target(&url)?;
             store.begin()?;
@@ -525,7 +550,7 @@ fn picker_import_preserves_offsets_and_commits_only_complete_books() -> Result<(
     let url = path.to_str().unwrap();
     let original = "第一章 山\n一段文字😀\r\n第二章 水\n完。";
     fs::write(&path, original)?;
-    let commit = Store::prepare_import(url.into(), "山水.txt".into(), 100, &[])?;
+    let commit = Store::prepare_import(url.into(), "山水.txt".into(), 100, &[], None)?;
     commit(&mut db)?;
     assert!(db.import_target(url).is_err());
     assert!(db.chapter_file(url.into(), 0, "stale").is_err());

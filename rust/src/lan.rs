@@ -31,14 +31,8 @@ impl Server {
         let runtime = Builder::new_current_thread().enable_all().build()?;
         let listener = {
             let _guard = runtime.enter();
-            let (socket, address) = if let Some(ip) = bridge.bind {
-                (TcpSocket::new_v4()?, SocketAddr::from((ip, port)))
-            } else {
-                match TcpSocket::new_v6() {
-                    Ok(socket) => (socket, SocketAddr::from(([0u16; 8], port))),
-                    Err(_) => (TcpSocket::new_v4()?, SocketAddr::from(([0u8; 4], port))),
-                }
-            };
+            let socket = TcpSocket::new_v4()?;
+            let address = SocketAddr::from((bridge.bind, port));
             socket.set_reuseaddr(true)?;
             socket.bind(address)?;
             socket.listen(128)?
@@ -161,7 +155,8 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
         nosniff(&mut response);
         return response;
     };
-    if let Some(token) = &server.bridge.token {
+    let token = &server.bridge.token;
+    {
         let Some(host) = request
             .headers()
             .get(header::HOST)
@@ -170,7 +165,7 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
         else {
             return StatusCode::FORBIDDEN.into_response();
         };
-        if Some(host.ip()) != server.bridge.bind.map(std::net::IpAddr::V4) {
+        if host.ip() != std::net::IpAddr::V4(server.bridge.bind) {
             return StatusCode::FORBIDDEN.into_response();
         }
         if !server.sockets

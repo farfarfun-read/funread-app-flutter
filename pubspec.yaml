@@ -15,6 +15,7 @@ dependencies:
   flutter_dynamic_icon_plus: ^1.6.0
   flutter_secure_storage: ^11.2.0
   share_plus: ^13.3.1
+  pdfx: ^2.11.1
   path_provider: ^2.1.7
   receive_intent: ^0.2.8
   uri_content: ^4.0.1
@@ -44,7 +45,8 @@ flutter:
   assets:
     - assets/image_funread.png
     - assets/image_rss.jpg
-    - android/app/src/main/res/drawable/image_cover_default.jpg
+    - assets/image_cover_default.jpg
+    - assets/strings/
     - android/app/src/main/assets/privacyPolicy.md
     - android/app/src/main/assets/web/help/md/appHelp.md
     - android/app/src/main/assets/defaultData/rssSources.json
