@@ -1,10 +1,48 @@
 # FunRead 三层架构与迁移边界
 
-## 独立应用
+## 当前三仓结构
+
+```mermaid
+flowchart LR
+  subgraph Device["读者设备 · 同一应用进程"]
+    UI["funread-app-flutter · 页面、系统交互和本地偏好"]
+    API["funread-app-api · 用例、权限、事务和 FFI"]
+    Core["funread-app-core · 格式、编码、排版和图像算法"]
+    DB[("funread.db")]
+    UI -->|Dart FFI| API
+    API -->|Rust 公开接口| Core
+    API -->|SQLite| DB
+  end
+  Web["已配对的局域网浏览器"] -->|用户开启的 HTTP 服务| API
+```
+
+三个仓库在 `funread-dev/apps/` 下并排。`hook/build.dart` 只构建 `../funread-app-api`，按 `api.dart` 注册代码资产。Core 以 Rust 库的形式链接进 `libfunread_app_api.so`。每个 Android 架构只加载一份 FunRead 业务库，无需额外进程。拆仓允许独立测试和升级，代价是必须同步提交号。Flutter 仓通过 `api.rev` 指定 API 提交，API 仓通过 `core.rev` 指定 Core 提交。集成仓记录三条 Git 子模块指针。
+
+| 状态 | 写入方 | 作用域和恢复依据 |
+| --- | --- | --- |
+| 书籍、章节、进度和规则 | API 的 `src/api/database/store` | 本机私有 SQLite，重启后重新打开，按已提交记录恢复 |
+| 书库会话 | API 的 `src/database.rs` | 进程内注册表，Flutter 只持有会话编号，关闭后重新打开 |
+| 阅读页、选区、布局 | Flutter 阅读页 | 页面生命周期，重新排版从原文 UTF-16 位置定位 |
+| 局域网授权和连接 | API 的 `src/lan.rs` 和 `src/lan_bridge.rs` | 服务会话内有效，用户主动开启，离开服务页面时关闭 |
+| 文件解析器和图像缓冲区 | Core | 单次调用或解析器实例，随 Rust 所有权释放 |
+
+### 导入一本本地电子书
+
+1. 在 Flutter 的 `lib/library_home.dart` 中选择文件。`lib/library_offline.dart` 将文件写入书库私有的随机目录。取消选择时不发起导入。
+2. `Library.importLocal` 通过 `lib/api.dart` 和 `lib/library.dart` 发起操作 22 的 `importLocal` 请求，发送会话编号、私有路径、显示文件名、时间和可选 PDF 页数。
+3. API 的 `src/database.rs` 校验会话、文件实际路径和已有记录，获取目录规则。`src/api/database/store/local.rs` 调用 Core 的 TXT、EPUB、MOBI 或 UMD 解析器。耗时解析期间不持有书库锁。
+4. API 写入前再次校验文件，事务内检查同名同作者冲突，保存书籍和章节。成功返回书籍地址与变化集合，Flutter 刷新视图。解析失败不写入，写入失败回滚。回复丢失时 Flutter 先按私有路径查询，确认未入库才删除暂存目录。
+5. `funread_json` 接受以 NUL 结尾的 UTF-8 JSON，输入由 Dart 持有。Dart 在 `finally` 中用 `funread_free` 释放每一个非空结果，再释放输入。书库异常经 `error` 字段传回，空指针表示请求无法处理。
+
+### 尚未通过的边界检查
+
+- `lib/source_reader.dart` 的请求处理、`lib/library_sources.dart` 的搜索并发和 `lib/library_backup.dart` 的恢复步骤仍包含业务编排，需要逐步迁入 API。`lib/library_web.dart` 仍参与分派部分局域网请求。
+- 导入失败后的私有文件清理由 Flutter 执行。跨步骤恢复、稳定错误码和超时后统一查询尚不完整。
+- 仍需用可替换的技术实现核对 API 独立裁决、取消及资源释放。尚未逐页完成与原版的设备对照。
+
+### Android 构建
 
 - Android 仅声明 Flutter 插件宿主、图标别名、媒体会话和系统入口。应用使用 Flutter 的自动注册机制，不维护 JVM 源码。Gradle 与 JDK 是构建 Android 工件所需的工具。
-- Flutter 入口为 lib/main.dart。书架、阅读、来源、规则、语音、WebDAV、设备文件和局域网使用 lib/library*.dart。数据库请求经 lib/api.dart 到 rust/src/database.rs，UI 无直接 SQL。数据库版本 75 的定义在 rust/src/api/database/75.json。
-- Rust 同时保留可复用业务 API、技术核心和 FFI。QuickJS 隔离执行来源脚本，ICU4X 生成中文排序键。Android 设备解压通过 libarchive 的 C ABI。用户选取的文件先复制到私有目录再导入，上传文件名无法指定写入路径。
 - 三个 Android ABI 共用一份 Dart 构建钩子。hook/build.dart 从 Flutter 提供的 C 编译器路径、目标架构和最低 API 生成 QuickJS 绑定所需的 Clang 参数。NDK 30 要求目标名称带 API 级别。native_toolchain_rust 会自行设置同名环境变量，因此需要从 RustBuilder 的 extraCargoEnvironmentVariables 传入。
 - 应用模块不启用 Kotlin 插件。Gradle 插件管理为依赖库指定 Kotlin 版本，使用外置 Kotlin 插件的第三方库与 AGP 内置插件不能同时处理同一模块。
 - 旧宿主专用路由已从应用入口撤下。部分专用 Flutter 页面仍有未接入的 MethodChannel 控制器及其单独测试，具体场景待逐项改为直接调用。原版页面映射和通过记录是历史对照。

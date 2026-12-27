@@ -39,7 +39,7 @@ void main() {
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     expect(find.text('导出 Markdown'), findsNothing);
-    await tester.tap(find.text('倒序'));
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, '倒序'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Part 3')).dy, lessThan(tester.getTopLeft(find.text('Part 1')).dy));
     for (final marks in [false, true]) {

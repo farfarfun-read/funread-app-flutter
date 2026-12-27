@@ -1,5 +1,11 @@
 # 迁移记录
 
+## 同级三仓
+
+- `apps/funread-app-flutter` 保留界面、系统适配、Web 和构建入口，`apps/funread-app-api` 保留本机业务 API、SQLite 事务、局域网授权和所有 FFI 导出，`apps/funread-app-core` 提供格式、排版、图像与编码算法。集成方式见[当前架构](architecture.md#当前三仓结构)。
+- [Core d823fe3](https://github.com/farfarfun-read/funread-app-core/actions/runs/52119251385) 通过 119 项测试，[API aa11968](https://github.com/farfarfun-read/funread-app-api/actions/runs/52119621585) 通过 266 项测试。两个仓库各自检查 Rust 格式和 Clippy，Flutter 不重复运行两套 Rust 单元测试。
+- [Flutter d1b22863](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52119977741) 通过分析和 230 项测试。简繁词典由 Flutter 随包提供，跨仓测试通过 FFI 核对整份词典的上下文转换和排除词。
+
 ## Flutter 与 Rust 独立版本
 
 - 桌面、分享、扫码和文件入口统一进入 Flutter。移除应用自有 Kotlin 源码、Rhino、Cronet、旧 Gradle 依赖、自有 JNI 导出和 JVM 测试环境。Android 配置仅保留插件、资源、权限、签名、原生解压库和打包所需工具。
