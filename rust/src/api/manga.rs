@@ -121,7 +121,7 @@ pub(crate) fn filter(ink: bool, gray: bool, threshold: i32) -> i32 {
     }
 }
 
-pub(crate) fn presentation(input: &[u8]) -> serde_json::Result<serde_json::Value> {
+pub(crate) fn presentation(input: &[u8]) -> serde_json::Result<String> {
     let (flags, visible, menu, loading, speed, threshold): (i32, bool, bool, bool, i32, i32) =
         serde_json::from_slice(input)?;
     let enabled = |index: u32| flags & (1 << index) != 0;
@@ -132,7 +132,7 @@ pub(crate) fn presentation(input: &[u8]) -> serde_json::Result<serde_json::Value
         [visible, menu, loading, horizontal, instant, enabled(6)],
         speed,
     );
-    Ok(serde_json::json!({
+    serde_json::to_string(&serde_json::json!({
         "mode": mode, "snap": snap != 0, "millis": millis,
         "horizontal": horizontal, "instant": instant, "disableScale": enabled(7),
         "disableClick": enabled(8), "filter": filter(enabled(2), enabled(3), threshold),
@@ -341,6 +341,16 @@ pub(crate) fn load(current: i32, index: i32, volume: bool, length: i32, images: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flutter_manga_state_is_a_json_object() {
+        let text = crate::api::json(21, b"[21,true,false,false,3,150]").unwrap();
+        let state: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(state["filter"], 150);
+        assert_eq!(state["millis"], 3000);
+        assert_eq!(state["snap"], true);
+        assert!(crate::api::json(21, b"[]").is_none());
+    }
 
     #[test]
     fn rotation_snaps_only_beyond_half_a_quarter_turn() {

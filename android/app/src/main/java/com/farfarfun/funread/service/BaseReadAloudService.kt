@@ -4,7 +4,7 @@ package com.farfarfun.funread.service
 
 import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.utils.requireSystemService
-import android.annotation.SuppressLint
+import android.app.Notification
 import android.view.KeyEvent
 import com.farfarfun.funread.api.MediaCommand
 import com.farfarfun.funread.api.mediaKey
@@ -17,24 +17,21 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Bundle
-import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyManager
 import androidx.annotation.CallSuper
-import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.media.AudioFocusRequestCompat
-import androidx.media.AudioManagerCompat
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseService
-import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.IntentAction
 import com.farfarfun.funread.constant.NotificationId
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Status
+import com.farfarfun.funread.help.PlaybackFocus
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.api.Artwork
@@ -50,7 +47,6 @@ import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
 import com.farfarfun.funread.utils.LogUtils
 import com.farfarfun.funread.utils.activityPendingIntent
-import com.farfarfun.funread.utils.broadcastPendingIntent
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.observeSharedPreferences
@@ -88,11 +84,9 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private lateinit var locks: PlaybackLocks
-    private val mFocusRequest: AudioFocusRequestCompat by lazy {
-        MediaHelp.buildAudioFocusRequestCompat(this)
-    }
-    private val mediaSessionCompat: MediaSessionCompat by lazy {
-        MediaSessionCompat(this, "readAloud")
+    private val focus by lazy { PlaybackFocus(this) }
+    private val mediaSession: MediaSession by lazy {
+        MediaSession(this, "readAloud")
     }
     private val phoneStateListener by lazy {
         ReadAloudPhoneStateListener()
@@ -137,7 +131,7 @@ abstract class BaseReadAloudService : BaseService(),
         initMediaSession()
         initBroadcastReceiver()
         initPhoneStateListener()
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+        upMediaSessionPlaybackState(PlaybackState.STATE_PLAYING)
         sleepTimer.set(AppConfig.ttsTimer)
         if (AppConfig.ttsTimer > 0) {
             toastOnUi("朗读定时 ${AppConfig.ttsTimer} 分钟")
@@ -178,11 +172,11 @@ abstract class BaseReadAloudService : BaseService(),
         locks.playing = false
         isRun = false
         pause = true
-        abandonFocus()
+        focus.release()
         unregisterReceiver(broadcastReceiver)
         postEvent(EventBus.ALOUD_STATE, Status.STOP)
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
-        mediaSessionCompat.release()
+        upMediaSessionPlaybackState(PlaybackState.STATE_STOPPED)
+        mediaSession.release()
         ReadBook.uploadProgress()
         unregisterPhoneStateListener(phoneStateListener)
         notifications.close()
@@ -261,10 +255,10 @@ abstract class BaseReadAloudService : BaseService(),
         if (abandonFocus) {
             needResumeOnCallStateIdle = false
             needResumeOnAudioFocusGain = false
-            abandonFocus()
+            focus.release()
         }
         notifications.refresh()
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
+        upMediaSessionPlaybackState(PlaybackState.STATE_PAUSED)
         postEvent(EventBus.ALOUD_STATE, Status.PAUSE)
         ReadBook.uploadProgress()
     }
@@ -280,7 +274,7 @@ abstract class BaseReadAloudService : BaseService(),
         needResumeOnAudioFocusGain = false
         needResumeOnCallStateIdle = false
         notifications.refresh()
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+        upMediaSessionPlaybackState(PlaybackState.STATE_PLAYING)
         postEvent(EventBus.ALOUD_STATE, Status.PLAY)
     }
 
@@ -346,10 +340,7 @@ abstract class BaseReadAloudService : BaseService(),
      * @return 音频焦点
      */
     fun requestFocus(): Boolean {
-        if (AppConfig.ignoreAudioFocus) {
-            return true
-        }
-        val requestFocus = MediaHelp.requestFocus(mFocusRequest)
+        val requestFocus = focus.acquire()
         if (!requestFocus) {
             pauseReadAloud(false)
             toastOnUi("未获取到音频焦点")
@@ -358,28 +349,14 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     /**
-     * 放弃音频焦点
-     */
-    private fun abandonFocus() {
-        AudioManagerCompat.abandonAudioFocusRequest(appCtx.requireSystemService<AudioManager>(), mFocusRequest)
-    }
-
-    /**
      * 更新媒体状态
      */
     private fun upMediaSessionPlaybackState(state: Int) {
-        mediaSessionCompat.setPlaybackState(
-            PlaybackStateCompat.Builder()
+        mediaSession.setPlaybackState(
+            PlaybackState.Builder()
                 .setActions(MediaHelp.MEDIA_SESSION_ACTIONS)
-                .setState(state, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, if (state == PlaybackStateCompat.STATE_PLAYING) 1f else 0f)
-                // 为系统媒体控件添加定时按钮
-                .addCustomAction(
-                    PlaybackStateCompat.CustomAction.Builder(
-                        "ACTION_ADD_TIMER",
-                        getString(R.string.set_timer),
-                        R.drawable.ic_time_add_24dp
-                    ).build()
-                )
+                .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (state == PlaybackState.STATE_PLAYING) 1f else 0f)
+                .addCustomAction("ACTION_ADD_TIMER", getString(R.string.set_timer), R.drawable.ic_time_add_24dp)
                 .build()
         )
     }
@@ -387,9 +364,8 @@ abstract class BaseReadAloudService : BaseService(),
     /**
      * 初始化MediaSession, 注册多媒体按钮
      */
-    @SuppressLint("UnspecifiedImmutableFlag")
     private fun initMediaSession() {
-        mediaSessionCompat.setCallback(object : MediaSessionCompat.Callback() {
+        mediaSession.setCallback(object : MediaSession.Callback() {
             override fun onPlay() {
                 if (pause) resumeReadAloud()
             }
@@ -425,10 +401,7 @@ abstract class BaseReadAloudService : BaseService(),
                 )
             }
         })
-        mediaSessionCompat.setMediaButtonReceiver(
-            broadcastPendingIntent<MediaButtonReceiver>(Intent.ACTION_MEDIA_BUTTON)
-        )
-        mediaSessionCompat.isActive = true
+        MediaHelp.activate(this, mediaSession)
     }
 
     /**
@@ -453,87 +426,21 @@ abstract class BaseReadAloudService : BaseService(),
         }
     }
 
-    private fun choiceMediaStyle(): androidx.media.app.NotificationCompat.MediaStyle {
-        val mediaStyle = androidx.media.app.NotificationCompat.MediaStyle()
-            .setShowActionsInCompactView(1, 2, 4)
-        if (getPrefBoolean(PreferKey.systemMediaControlCompatibilityChange)) {
-            //fix #4090 android 14 can not show play control in lock screen
-            mediaStyle.setMediaSession(mediaSessionCompat.sessionToken)
-        }
-        return mediaStyle
-    }
-
-    private fun createNotification(): NotificationCompat.Builder {
-        var nTitle: String = when {
+    private fun createNotification(): Notification {
+        val title = when {
             pause -> getString(R.string.read_aloud_pause)
-            timeMinute > 0 -> getString(
-                R.string.read_aloud_timer,
-                timeMinute
-            )
-
+            timeMinute > 0 -> getString(R.string.read_aloud_timer, timeMinute)
             else -> getString(R.string.read_aloud_t)
         }
-        nTitle += ": ${ReadBook.book?.name}"
-        var nSubtitle = ReadBook.curTextChapter?.title
-        if (nSubtitle.isNullOrBlank())
-            nSubtitle = getString(R.string.read_aloud_s)
-        val builder = NotificationCompat
-            .Builder(this, AppConst.channelIdReadAloud)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-            .setSmallIcon(R.drawable.ic_volume_up)
-            .setSubText(getString(R.string.read_aloud))
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentTitle(nTitle)
-            .setContentText(nSubtitle)
-            .setContentIntent(
-                activityPendingIntent<ReadBookActivity>("activity") {
-                    putExtra("bookUrl", ReadBook.book?.bookUrl)
-                    putExtra("inBookshelf", ReadBook.inBookshelf)
-                }
-            )
-            .setVibrate(null)
-            .setSound(null)
-            .setLights(0, 0, 0)
-        builder.setLargeIcon(cover)
-        // 按钮定义：上一章、播放、停止、下一章、定时
-        builder.addAction(
-            R.drawable.ic_skip_previous,
-            getString(R.string.previous_chapter),
-            aloudServicePendingIntent(IntentAction.prev)
-        )
-        if (pause) {
-            builder.addAction(
-                R.drawable.ic_play_24dp,
-                getString(R.string.resume),
-                aloudServicePendingIntent(IntentAction.resume)
-            )
-        } else {
-            builder.addAction(
-                R.drawable.ic_pause_24dp,
-                getString(R.string.pause),
-                aloudServicePendingIntent(IntentAction.pause)
-            )
+        val chapter = ReadBook.curTextChapter?.title.orEmpty().ifBlank { getString(R.string.read_aloud_s) }
+        val open = activityPendingIntent<ReadBookActivity>("activity") {
+            putExtra("bookUrl", ReadBook.book?.bookUrl)
+            putExtra("inBookshelf", ReadBook.inBookshelf)
         }
-        builder.addAction(
-            R.drawable.ic_stop_black_24dp,
-            getString(R.string.stop),
-            aloudServicePendingIntent(IntentAction.stop)
-        )
-        builder.addAction(
-            R.drawable.ic_skip_next,
-            getString(R.string.next_chapter),
-            aloudServicePendingIntent(IntentAction.next)
-        )
-        builder.addAction(
-            R.drawable.ic_time_add_24dp,
-            getString(R.string.set_timer),
-            aloudServicePendingIntent(IntentAction.addTimer)
-        )
-        builder.setStyle(choiceMediaStyle())
-        return builder
+        val token = if (getPrefBoolean(PreferKey.systemMediaControlCompatibilityChange))
+            mediaSession.sessionToken else null
+        return notifications.controls("$title: ${ReadBook.book?.name}", chapter, cover, open,
+            token, pause, ::aloudServicePendingIntent)
     }
 
     /**

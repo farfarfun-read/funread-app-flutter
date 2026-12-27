@@ -1,5 +1,12 @@
 package com.farfarfun.funread
 
+import android.app.Notification
+import android.app.NotificationManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import com.farfarfun.funread.constant.NotificationId
 import android.content.Intent
 import android.view.KeyEvent
 import com.farfarfun.funread.receiver.MediaButtonReceiver
@@ -151,6 +158,29 @@ private fun playAudio(origin: String, requests: Collection<String>, capture: (St
             scenario.onActivity { AudioPlay.pause(it) }
             await("pause") { AudioPlay.status == Status.PAUSE && AudioPlayService.pause }
             expectLock(false)
+            if (checkLocks) {
+                val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+                val labels = listOf(R.string.resume, R.string.stop, R.string.set_timer).map { context.getString(it) }
+                lateinit var controller: MediaController
+                await("paused media controls") {
+                    val notice = manager.activeNotifications.firstOrNull {
+                        it.id == NotificationId.AudioPlayService
+                    }?.notification ?: return@await false
+                    if (notice.actions?.map { it.title.toString() } != labels) return@await false
+                    @Suppress("DEPRECATION")
+                    val token = notice.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+                        ?: return@await false
+                    controller = MediaController(context, token)
+                    controller.playbackState?.state == PlaybackState.STATE_PAUSED
+                }
+                val playback = checkNotNull(controller.playbackState)
+                assertEquals(context.packageName, controller.packageName)
+                assertEquals(listOf("Stop", "Timer"), playback.customActions.map { it.action })
+                assertEquals(chapter.title, controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE))
+                check(playback.actions and PlaybackState.ACTION_SEEK_TO != 0L)
+                controller.transportControls.seekTo(11000L)
+                await("system seek") { AudioPlay.durChapterPos == 11000 && controller.playbackState?.position == 11000L }
+            }
             scenario.onActivity { AudioPlay.adjustProgress(12345) }
             await("seek") { appDb.bookDao.getBook(url)?.durChapterPos == 12345 }
             expectVisible(context.getString(R.string.audio_play))
