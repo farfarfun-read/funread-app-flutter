@@ -117,7 +117,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Narration? _narration;
   Timer? _sleep;
   bool _speaking = false;
-  double _rate = .5;
+  bool get _followSystem => _style['ttsFollowSys'] != false;
+  int get _rate => _followSystem ? 10 : (_style['ttsSpeechRate'] as int? ?? 5) + 5;
+  Map<String, String>? _selectedVoice;
   bool _active = true;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
@@ -388,14 +390,63 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _endSpeech();
       if (selected < -1) {
         final voice = voices[-selected - 2];
-        await tts.setVoice({'name': voice['name'], 'locale': voice['locale']});
+        final selectedVoice = <String, String>{'name': voice['name'], 'locale': voice['locale']};
+        await tts.setVoice(selectedVoice);
+        _selectedVoice = selectedVoice;
       } else if (selected == -1) {
         await tts.clearVoice();
+        _selectedVoice = null;
       }
       if (!mounted) return;
       setState(() => _engine = engine);
     } catch (error) {
       _message('$error');
+    }
+  }
+
+  Future<void> _speechRate() async {
+    var system = _followSystem;
+    int speed = _style['ttsSpeechRate'] ?? 5;
+    final apply = await readerSheet<bool>(
+      context,
+      StatefulBuilder(builder: (context, update) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SwitchListTile(
+            title: const Text('跟随系统语速'),
+            subtitle: const Text('在线朗读跟随系统时使用 1 倍速'),
+            value: system,
+            onChanged: (value) => update(() => system = value),
+          ),
+          if (!system) ...[
+            Text('${(speed + 5) / 10} 倍'),
+            Slider(
+              value: speed.toDouble(),
+              max: 45,
+              divisions: 45,
+              onChanged: (value) => update(() => speed = value.round()),
+            ),
+          ],
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('应用')),
+        ]),
+      )),
+    );
+    if (!mounted || apply != true) return;
+    final resume = _speaking;
+    if (resume) _pauseSpeech();
+    try {
+      final tts = _tts;
+      if (system && !_followSystem && tts != null) {
+        // Android restores its system rate when the engine is initialized.
+        await tts.setEngine(await tts.getDefaultEngine);
+        if (_selectedVoice case final voice?) await tts.setVoice(voice);
+      }
+      if (!mounted) return;
+      setState(() => _style = {..._style, 'ttsSpeechRate': speed, 'ttsFollowSys': system});
+      widget.onStyle(_style);
+    } catch (error) {
+      _message('语速设置失败  $error');
+    } finally {
+      if (mounted && resume && _narration != null) _speak();
     }
   }
 
@@ -461,7 +512,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await tts?.awaitSpeakCompletion(true);
       while (mounted && request == _speech && _text != null) {
         voice.chapter(_book, _chapter);
-        await tts?.setSpeechRate(_rate);
+        if (!_followSystem) await tts?.setSpeechRate(_rate / 20);
         if (!mounted || request != _speech || _text == null) return;
         final body = _text!;
         for (final (start, text) in narrationSegments(body, _display.rendered(_position))) {
@@ -930,18 +981,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
                             ),
-                          PopupMenuButton<double>(
+                          IconButton(
                             tooltip: '朗读语速',
                             icon: const Icon(Icons.speed),
-                            onSelected: (value) => setState(() => _rate = value),
-                            itemBuilder: (_) => [
-                              for (final value in [.25, .4, .5, .6, .75, 1.0])
-                                CheckedPopupMenuItem(
-                                  value: value,
-                                  checked: value == _rate,
-                                  child: Text('${value * 2} 倍'),
-                                ),
-                            ],
+                            onPressed: _speechRate,
                           ),
                           IconButton(
                             tooltip: '添加书签',

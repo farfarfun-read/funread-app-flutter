@@ -159,12 +159,12 @@ Future<(Uri, String)> sourceDocument(
   return (base, await _decode(data, charset));
 }
 
-String speechRequest(Map engine, String text, double rate) {
+String speechRequest(Map engine, String text, int rate) {
   final String request = sourceScript(
     engine['url'],
     {
       'speakText': text,
-      'speakSpeed': (rate * 40).round(),
+      'speakSpeed': rate,
       'source': {'name': engine['name']},
     },
     url: true,
@@ -174,7 +174,7 @@ String speechRequest(Map engine, String text, double rate) {
   return request;
 }
 
-Future<Uint8List> onlineSpeech(Map engine, String text, double rate, void Function(void Function()) cancel) async {
+Future<Uint8List> onlineSpeech(Map engine, String text, int rate, void Function(void Function()) cancel) async {
   final url = await Isolate.run(() => speechRequest(engine, text, rate));
   final (_, data, _) = await _request(url, source: engine, optionsAllowed: true, cancel: cancel, speech: true);
   if (data.isEmpty) throw const FormatException('未收到语音数据');

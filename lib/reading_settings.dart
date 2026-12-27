@@ -47,11 +47,12 @@ Map readingSettings(Map data) {
       'tips': (0, 2),
       'animation': (0, 4),
       'seconds': (2, 300),
+      'ttsSpeechRate': (0, 45),
       'day': (0, 15),
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
-    for (final key in ['volume', 'share'])
+    for (final key in ['volume', 'share', 'ttsFollowSys'])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n <= 13))
       'taps': List<int>.from(taps),

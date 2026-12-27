@@ -240,7 +240,13 @@ void main() {
       'url': 'https://example.org/?q={{java.encodeURI(speakText)}}&speed={{speakSpeed}}',
     };
     expect(await db.importRules('httpTts', [engine]), 1);
-    expect(speechRequest((await db.speechEngines()).single, 'test', .5), 'https://example.org/?q=test&speed=20');
+    final savedEngine = (await db.speechEngines()).single;
+    for (final speed in [5, 10, 50]) {
+      expect(speechRequest(savedEngine, 'test', speed), 'https://example.org/?q=test&speed=$speed');
+    }
+    expect(readingSettings({'ttsSpeechRate': 46, 'ttsFollowSys': 'false'}), isEmpty);
+    const style = {'ttsSpeechRate': 45, 'ttsFollowSys': false};
+    expect(readingSettings(style), style);
   });
 
   test('QR pairing links round trip and PDF page rows restore the selected page', () async {
