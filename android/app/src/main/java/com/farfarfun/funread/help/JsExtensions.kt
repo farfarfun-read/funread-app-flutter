@@ -46,7 +46,6 @@ import com.farfarfun.funread.utils.longToastOnUi
 import com.farfarfun.funread.utils.mapAsync
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.toStringArray
 import com.farfarfun.funread.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.asFlow
@@ -87,20 +86,8 @@ interface JsExtensions : JsEncodeUtils {
      * 访问网络,返回String
      */
     fun ajax(url: Any): String? {
-        val urlStr = if (url is List<*>) {
-            url.firstOrNull().toString()
-        } else {
-            url.toString()
-        }
-        val analyzeUrl = AnalyzeUrl(urlStr, source = getSource(), coroutineContext = context)
-        return kotlin.runCatching {
-            analyzeUrl.getStrResponse().body
-        }.onFailure {
-            rhinoContext.ensureActive()
-            AppLog.put("ajax(${urlStr}) error\n${it.localizedMessage}", it)
-        }.getOrElse {
-            it.stackTraceStr
-        }
+        val address = (if (url is List<*>) url.firstOrNull() else url).toString()
+        return requestText(address, "ajax($address)").body
     }
 
     /**
@@ -122,101 +109,40 @@ interface JsExtensions : JsEncodeUtils {
     /**
      * 访问网络,返回Response<String>
      */
-    fun connect(urlStr: String): StrResponse {
-        val analyzeUrl = AnalyzeUrl(
-            urlStr,
-            source = getSource(),
-            coroutineContext = context
-        )
-        return kotlin.runCatching {
-            analyzeUrl.getStrResponse()
-        }.onFailure {
+    fun connect(urlStr: String): StrResponse = requestText(urlStr, "connect($urlStr)")
+
+    fun connect(urlStr: String, header: String?): StrResponse =
+        requestText(urlStr, "ajax($urlStr,$header)", decodeRuleMap(header))
+
+    private fun requestText(url: String, label: String, headers: Map<String, String>? = null): StrResponse {
+        val request = AnalyzeUrl(url, headerMapF = headers, source = getSource(), coroutineContext = context)
+        return kotlin.runCatching { request.getStrResponse() }.getOrElse {
             rhinoContext.ensureActive()
-            AppLog.put("connect(${urlStr}) error\n${it.localizedMessage}", it)
-        }.getOrElse {
-            StrResponse(analyzeUrl.url, it.stackTraceStr)
+            AppLog.put("$label error\n${it.localizedMessage}", it)
+            StrResponse(request.url, it.stackTraceStr)
         }
     }
 
-    fun connect(urlStr: String, header: String?): StrResponse {
-        val headerMap = decodeRuleMap(header)
-        val analyzeUrl = AnalyzeUrl(
-            urlStr,
-            headerMapF = headerMap,
-            source = getSource(),
-            coroutineContext = context
-        )
-        return kotlin.runCatching {
-            analyzeUrl.getStrResponse()
-        }.onFailure {
-            rhinoContext.ensureActive()
-            AppLog.put("ajax($urlStr,$header) error\n${it.localizedMessage}", it)
-        }.getOrElse {
-            StrResponse(analyzeUrl.url, it.stackTraceStr)
-        }
-    }
+    fun webView(html: String?, url: String?, js: String?) =
+        loadWeb("webView", html, url, js)
 
-    /**
-     * 使用webView访问网络
-     * @param html 直接用webView载入的html, 如果html为空直接访问url
-     * @param url html内如果有相对路径的资源不传入url访问不了
-     * @param js 用来取返回值的js语句, 没有就返回整个源代码
-     * @return 返回js获取的内容
-     */
-    fun webView(html: String?, url: String?, js: String?): String? {
-        if (isMainThread) {
-            error("webView must be called on a background thread")
-        }
-        return runBlocking(context) {
-            BackstageWebView(
-                url = url,
-                html = html,
-                javaScript = js,
-                headerMap = getSource()?.getHeaderMap(true),
-                tag = getSource()?.getKey()
-            ).getStrResponse().body
-        }
-    }
+    fun webViewGetSource(html: String?, url: String?, js: String?, sourceRegex: String) =
+        loadWeb("webViewGetSource", html, url, js, sourceRegex = sourceRegex)
 
-    /**
-     * 使用webView获取资源url
-     */
-    fun webViewGetSource(html: String?, url: String?, js: String?, sourceRegex: String): String? {
-        if (isMainThread) {
-            error("webViewGetSource must be called on a background thread")
-        }
-        return runBlocking(context) {
-            BackstageWebView(
-                url = url,
-                html = html,
-                javaScript = js,
-                headerMap = getSource()?.getHeaderMap(true),
-                tag = getSource()?.getKey(),
-                sourceRegex = sourceRegex
-            ).getStrResponse().body
-        }
-    }
+    fun webViewGetOverrideUrl(html: String?, url: String?, js: String?, overrideUrlRegex: String) =
+        loadWeb("webViewGetOverrideUrl", html, url, js, overrideUrlRegex = overrideUrlRegex)
 
-    /**
-     * 使用webView获取跳转url
-     */
-    fun webViewGetOverrideUrl(
-        html: String?,
-        url: String?,
-        js: String?,
-        overrideUrlRegex: String
+    private fun loadWeb(
+        name: String, html: String?, url: String?, js: String?,
+        sourceRegex: String? = null, overrideUrlRegex: String? = null
     ): String? {
-        if (isMainThread) {
-            error("webViewGetOverrideUrl must be called on a background thread")
-        }
+        check(!isMainThread) { "$name must be called on a background thread" }
         return runBlocking(context) {
+            val source = getSource()
             BackstageWebView(
-                url = url,
-                html = html,
-                javaScript = js,
-                headerMap = getSource()?.getHeaderMap(true),
-                tag = getSource()?.getKey(),
-                overrideUrlRegex = overrideUrlRegex
+                url = url, html = html, javaScript = js,
+                headerMap = source?.getHeaderMap(true), tag = source?.getKey(),
+                sourceRegex = sourceRegex, overrideUrlRegex = overrideUrlRegex
             ).getStrResponse().body
         }
     }
@@ -352,68 +278,29 @@ interface JsExtensions : JsEncodeUtils {
         return saveDownload(url, type, bytes.inputStream())
     }
 
-    /**
-     * js实现重定向拦截,网络访问get
-     */
-    fun get(urlStr: String, headers: Map<String, String>): Connection.Response {
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
-            headers.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headers
-        val rateLimiter = ConcurrentRateLimiter(getSource())
-        val response = rateLimiter.withLimitBlocking {
-            rhinoContext.ensureActive()
-            Jsoup.connect(urlStr)
-                .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
-                .ignoreContentType(true)
-                .followRedirects(false)
-                .headers(requestHeaders)
-                .method(Connection.Method.GET)
-                .execute()
-        }
-        return response
-    }
+    fun get(urlStr: String, headers: Map<String, String>) = request(urlStr, headers, Connection.Method.GET)
 
-    /**
-     * js实现重定向拦截,网络访问head,不返回Response Body更省流量
-     */
-    fun head(urlStr: String, headers: Map<String, String>): Connection.Response {
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
-            headers.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headers
-        val rateLimiter = ConcurrentRateLimiter(getSource())
-        val response = rateLimiter.withLimitBlocking {
-            rhinoContext.ensureActive()
-            Jsoup.connect(urlStr)
-                .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
-                .ignoreContentType(true)
-                .followRedirects(false)
-                .headers(requestHeaders)
-                .method(Connection.Method.HEAD)
-                .execute()
-        }
-        return response
-    }
+    fun head(urlStr: String, headers: Map<String, String>) = request(urlStr, headers, Connection.Method.HEAD)
 
-    /**
-     * 网络访问post
-     */
-    fun post(urlStr: String, body: String, headers: Map<String, String>): Connection.Response {
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
-            headers.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headers
-        val rateLimiter = ConcurrentRateLimiter(getSource())
-        val response = rateLimiter.withLimitBlocking {
+    fun post(urlStr: String, body: String, headers: Map<String, String>) =
+        request(urlStr, headers, Connection.Method.POST, body)
+
+    private fun request(
+        url: String, headers: Map<String, String>, method: Connection.Method, body: String? = null
+    ): Connection.Response {
+        val source = getSource()
+        val requestHeaders = if (source?.enabledCookieJar == true) headers + (cookieJarHeader to "1") else headers
+        return ConcurrentRateLimiter(source).withLimitBlocking {
             rhinoContext.ensureActive()
-            Jsoup.connect(urlStr)
+            Jsoup.connect(url)
                 .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
                 .ignoreContentType(true)
                 .followRedirects(false)
-                .requestBody(body)
+                .apply { if (body != null) requestBody(body) }
                 .headers(requestHeaders)
-                .method(Connection.Method.POST)
+                .method(method)
                 .execute()
         }
-        return response
     }
 
     /* Str转ByteArray */
@@ -543,54 +430,26 @@ interface JsExtensions : JsEncodeUtils {
      * @param path 相对路径
      * @return File
      */
-    fun getFile(path: String): File {
-        val cacheDir = appCtx.externalCache
-        val cachePath = cacheDir.absolutePath
-        val aPath = if (path.startsWith(File.separator)) {
-            cachePath + path
-        } else {
-            cachePath + File.separator + path
-        }
-        val file = File(aPath)
-        val safeDir = cacheDir.canonicalPath
-        val fileCanonicalPath = file.canonicalPath
-        if (fileCanonicalPath != safeDir && !fileCanonicalPath.startsWith(safeDir + File.separator)) {
-            throw SecurityException("非法路径")
-        }
-        return file
+    fun getFile(path: String): File = scriptFile(path, false)
+
+    private fun scriptFile(path: String, child: Boolean): File {
+        val root = appCtx.externalCache.canonicalPath
+        return File(NativeCore.scriptFile(root, path.toCharArray(), child) ?: throw SecurityException("非法路径"))
     }
 
-    fun readFile(path: String): ByteArray? {
-        val file = getFile(path)
-        if (file.exists()) {
-            return file.readBytes()
-        }
-        return null
-    }
+    fun readFile(path: String): ByteArray? = getFile(path).takeIf { it.exists() }?.readBytes()
 
-    fun readTxtFile(path: String): String {
-        val file = getFile(path)
-        if (file.exists()) {
-            val charsetName = EncodingDetect.getEncode(file)
-            return String(file.readBytes(), charset(charsetName))
-        }
-        return ""
-    }
+    private fun fileText(bytes: ByteArray): String =
+        String(bytes, charset(NativeCore.detectCharset(bytes, scriptFile = true)))
 
-    fun readTxtFile(path: String, charsetName: String): String {
-        val file = getFile(path)
-        if (file.exists()) {
-            return String(file.readBytes(), charset(charsetName))
-        }
-        return ""
-    }
+    fun readTxtFile(path: String): String = readFile(path)?.let { fileText(it) }.orEmpty()
 
-    /**
-     * 删除本地文件
-     */
+    fun readTxtFile(path: String, charsetName: String): String =
+        readFile(path)?.let { String(it, charset(charsetName)) }.orEmpty()
+
     fun deleteFile(path: String): Boolean {
-        val file = getFile(path)
-        return FileUtils.delete(file, true)
+        rhinoContextOrNull?.ensureActive()
+        return FileUtils.delete(scriptFile(path, true), true)
     }
 
     /**
@@ -637,20 +496,19 @@ interface JsExtensions : JsEncodeUtils {
      */
     fun getTxtInFolder(path: String): String {
         if (path.isEmpty()) return ""
-        val folder = getFile(path)
-        val contents = StringBuilder()
-        folder.listFiles().let {
-            if (it != null) {
-                for (f in it) {
-                    val charsetName = EncodingDetect.getEncode(f)
-                    contents.append(String(f.readBytes(), charset(charsetName)))
-                        .append("\n")
-                }
-                contents.deleteCharAt(contents.length - 1)
-            }
+        val folder = scriptFile(path, true)
+        val files = folder.listFiles() ?: return ""
+        val contents = files.joinToString("\n") {
+            rhinoContextOrNull?.ensureActive()
+            val file = scriptFile("$path/${it.name}", true)
+            require(file.isFile && file == it)
+            fileText(file.readBytes())
         }
-        FileUtils.delete(folder.absolutePath)
-        return contents.toString()
+        rhinoContextOrNull?.ensureActive()
+        // Only consume files we read. Never recursively delete a new arrival.
+        for (file in files) file.delete()
+        folder.delete()
+        return contents
     }
 
     fun getZipStringContent(url: String, path: String) = archiveText(url, path)
@@ -759,47 +617,11 @@ interface JsExtensions : JsEncodeUtils {
         filter: Boolean
     ): String {
         if (errorQueryTTF == null || correctQueryTTF == null) return text
-        if (correctQueryTTF.getUnicodeByGlyf(null) == 0) {
-            val pairs = IntArray(text.codePointCount(0, text.length) * 2)
-            var pos = 0
-            var index = 0
-            while (pos < text.length) {
-                val code = text.codePointAt(pos)
-                pos += Character.charCount(code)
-                val glyph = if (errorQueryTTF.getGlyfIdByUnicode(code) == 0) null
-                    else errorQueryTTF.getGlyfByUnicode(code)
-                val replacement = if (glyph == null) -1 else correctQueryTTF.getUnicodeByGlyf(glyph)
-                if (glyph != null && replacement < 0) break
-                pairs[index++] = code
-                pairs[index++] = replacement
-            }
-            if (index == pairs.size) {
-                NativeCore.replaceFont(pairs, filter)?.let { return it.concatToString() }
-            }
+        val remapped = NativeCore.replaceFont(text.toCharArray(), filter, correctQueryTTF.getUnicodeByGlyf(null)) { code ->
+            val glyph = if (errorQueryTTF.getGlyfIdByUnicode(code) == 0) null else errorQueryTTF.getGlyfByUnicode(code)
+            if (glyph == null) -1 else correctQueryTTF.getUnicodeByGlyf(glyph).also { require(it >= 0) }
         }
-        val contentArray = text.toStringArray() //这里不能用toCharArray,因为有些文字占多个字节
-        val intArray = IntArray(1)
-        contentArray.forEachIndexed { index, s ->
-            val oldCode = s.codePointAt(0)
-            // 忽略正常的空白字符
-            if (errorQueryTTF.isBlankUnicode(oldCode)) {
-                return@forEachIndexed
-            }
-            // 删除轮廓数据不存在的字符
-            var glyf = errorQueryTTF.getGlyfByUnicode(oldCode)  // 轮廓数据不存在
-            if (errorQueryTTF.getGlyfIdByUnicode(oldCode) == 0) glyf = null // 轮廓数据指向保留索引0
-            if (filter && (glyf == null)) {
-                contentArray[index] = ""
-                return@forEachIndexed
-            }
-            // 使用轮廓数据反查Unicode
-            val code = correctQueryTTF.getUnicodeByGlyf(glyf)
-            if (code != 0) {
-                intArray[0] = code
-                contentArray[index] = String(intArray, 0, 1)
-            }
-        }
-        return contentArray.joinToString("")
+        return requireNotNull(remapped).concatToString()
     }
 
     /**

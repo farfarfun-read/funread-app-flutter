@@ -3,7 +3,10 @@ package com.farfarfun.funread
 import com.farfarfun.funread.model.analyzeRule.expandRule
 import com.farfarfun.funread.model.analyzeRule.RuleAnalyzer
 import com.farfarfun.funread.model.analyzeRule.AnalyzeUrl
-import com.farfarfun.funread.model.analyzeRule.interleave
+import com.farfarfun.funread.model.analyzeRule.branches
+import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSonPath
+import com.farfarfun.funread.model.analyzeRule.AnalyzeByXPath
+import com.farfarfun.funread.model.analyzeRule.AnalyzeByRegex
 import com.farfarfun.funread.model.analyzeRule.AnalyzeByJSoup
 import com.farfarfun.funread.model.analyzeRule.selectElements
 import org.jsoup.Jsoup
@@ -393,6 +396,36 @@ class RuleParityTest {
     }
 
     @Test
+    fun parserBranchesKeepEmptyElementGroupsAndDoNotReadAfterSuccess() {
+        val doc = Jsoup.parse("<div><b>A</b><i>1</i><b>B</b><i>2</i><i>3</i></div>")
+        val css = AnalyzeByJSoup(doc)
+        assertEquals(listOf("A", "1", "B", "2"), css.getStringList("@CSS:u@text%%b@text%%i@text"))
+        check(css.getElements("@CSS:u%%b%%i").isEmpty())
+        assertEquals(listOf("A", "B"), css.getStringList("@CSS:b@text||no-attribute"))
+        val xpath = AnalyzeByXPath(doc)
+        assertEquals(listOf("A", "1", "B", "2"), xpath.getStringList("//b/text()%%//i/text()"))
+        val json = AnalyzeByJSonPath("""{"a":["A","B"],"b":[1,2,3],"c":[]}""")
+        assertEquals("A\nB", json.getString("$.a||$.b"))
+        assertEquals("A\nB\n1\n2\n3", json.getString("$.a&&$.b"))
+        assertEquals(listOf("A", "1", "B", "2"), json.getStringList("$.c%%$.a%%$.b"))
+        assertEquals(listOf<Any>("A", 1, "B", 2), json.getList("$.a%%$.b"))
+        assertEquals(listOf("a", "b"), branches("a&&b") { listOf(it) })
+        val failure = runCatching { branches<String>("a||b") { error("read $it") } }.exceptionOrNull()
+        check(failure is IllegalStateException && failure.message == "read a")
+    }
+
+    @Test
+    fun regexStagesJoinEarlierMatchesAndPreserveUnmatchedCaptures() {
+        val patterns = arrayOf("[a-z]+[0-9]", "([a-z])([0-9])(x)?")
+        val data = "a1 b2"
+        val first = listOf("a1", "a", "1", "")
+        assertEquals(first, AnalyzeByRegex.getElement(data, patterns))
+        assertEquals(listOf(first, listOf("b2", "b", "2", "")), AnalyzeByRegex.getElements(data, patterns))
+        assertEquals(null, AnalyzeByRegex.getElement("none", patterns))
+        assertEquals(emptyList<List<String>>(), AnalyzeByRegex.getElements("none", patterns))
+    }
+
+    @Test
     fun interleavedResultsStopAtTheFirstGroup() {
         for (a in 0..8) for (b in 0..8) for (c in 0..8) for (d in 0..8) {
             val lengths = intArrayOf(a, b, c, d)
@@ -401,10 +434,12 @@ class RuleParityTest {
             for (row in groups.first().indices) for (group in groups) {
                 if (row < group.size) expected.add(group[row])
             }
-            val actual = arrayListOf<Pair<Int, Int>>()
-            interleave(groups) { actual.add(it) }
+            val actual = branches("0%%1%%2%%3", keepEmpty = true) { groups[it.toInt()] }
             assertEquals(expected, actual)
-            assertEquals(expected.flatMap { listOf(it.first, it.second) }, NativeCore.interleave(lengths)?.toList())
+            val order = NativeCore.branches("0%%1%%2%%3".toCharArray(), false, false, true) { start, _ ->
+                lengths[start / 3]
+            }
+            assertEquals(expected.flatMap { listOf(it.first, it.second) }, order?.toList())
         }
     }
 

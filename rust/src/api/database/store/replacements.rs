@@ -5,22 +5,23 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Replacement {
-    id: i64,
-    name: String,
+    // Android reflection exposes instance fields in DEX name order to Gson.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exclude_scope: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     group: Option<String>,
+    id: i64,
+    is_enabled: bool,
+    is_regex: bool,
+    name: String,
+    order: i32,
     pattern: String,
     replacement: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     scope: Option<String>,
-    scope_title: bool,
     scope_content: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    exclude_scope: Option<String>,
-    is_enabled: bool,
-    is_regex: bool,
+    scope_title: bool,
     timeout_millisecond: i64,
-    order: i32,
 }
 
 fn same(a: &Option<String>, b: &Option<String>) -> bool {
@@ -239,7 +240,8 @@ mod tests {
             "exportReplacements",
             &serde_json::to_vec(&[[&second, &first]])?,
         )?)?;
-        assert!(text.starts_with("[\n  {\n    \"id\": 2,"));
+        assert!(text.starts_with("[\n  {\n    \"id\": 2,\n    \"isEnabled\": true,"));
+        assert!(text.contains("    \"group\": \"<a>\\u2028\",\n    \"id\": 1,"));
         assert!(text.contains(r#""group": "<a>\u2028""#));
         assert!(!text.contains("null"));
         assert_eq!(serde_json::from_str::<Value>(&text)?[1]["isEnabled"], false);

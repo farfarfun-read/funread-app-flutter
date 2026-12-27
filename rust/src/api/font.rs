@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 fn font_name(name: &[u16]) -> bool {
     matches!(name, [.., 46, 79 | 111 | 84 | 116, 84 | 116, 70 | 102])
@@ -22,19 +22,34 @@ pub(crate) fn files(names: &[Vec<u16>], local_start: i32) -> Option<Vec<i32>> {
     Some(selected)
 }
 
-pub(crate) fn replace_font(pairs: &[i32], filter: bool) -> Option<Vec<u16>> {
-    let (entries, tail) = pairs.as_chunks::<2>();
-    if !tail.is_empty() {
-        return None;
-    }
-    let mut output = Vec::with_capacity(entries.len());
-    for &[original, target] in entries {
-        // QueryTTF preserves these spaces even when they have a glyph.
-        let code = match original {
-            9 | 32 | 160 | 0x2002 | 0x2003 | 0x2007 | 0x200a..=0x200d | 0x202f | 0x205f => original,
-            _ if target == -1 && filter => continue,
-            _ if target <= 0 => original,
-            _ => target,
+pub(crate) fn blank(code: i32) -> bool {
+    matches!(
+        code,
+        9 | 32 | 160 | 0x2002 | 0x2003 | 0x2007 | 0x200a..=0x200d | 0x202f | 0x205f
+    )
+}
+
+pub(crate) fn replace_font(
+    text: &[u16],
+    filter: bool,
+    missing: i32,
+    mut lookup: impl FnMut(i32) -> Option<i32>,
+) -> Option<Vec<u16>> {
+    // Scripts can edit either font map between calls. Cache only this invocation's lookups.
+    let mut targets = HashMap::new();
+    let mut output = Vec::with_capacity(text.len());
+    for ch in char::decode_utf16(text.iter().copied()) {
+        let original = ch.map_or_else(|e| i32::from(e.unpaired_surrogate()), |c| c as i32);
+        let code = if blank(original) {
+            original
+        } else {
+            let target = (*targets.entry(original).or_insert_with(|| lookup(original)))?;
+            let target = match target {
+                -1 if filter => continue,
+                -1 => missing,
+                other => other,
+            };
+            if target == 0 { original } else { target }
         };
         if let Ok(unit) = u16::try_from(code) {
             output.push(unit);
@@ -52,12 +67,28 @@ mod tests {
 
     #[test]
     fn remapping_preserves_spaces_surrogates_and_unknown_targets() {
-        let pairs = [9, 97, 10, -1, 0xd800, 0, 65, 0x1f600, 0x200d, -1];
+        let text = [9, 10, 0xd800, 65, 0x200d];
+        let lookup = |code| {
+            Some(match code {
+                10 => -1,
+                0xd800 => 0,
+                65 => 0x1f600,
+                _ => unreachable!(),
+            })
+        };
         let kept = vec![9, 10, 0xd800, 0xd83d, 0xde00, 0x200d];
         let filtered = vec![9, 0xd800, 0xd83d, 0xde00, 0x200d];
-        assert_eq!(replace_font(&pairs, false), Some(kept));
-        assert_eq!(replace_font(&pairs, true), Some(filtered));
-        assert_eq!(replace_font(&[1, 0x110000], false), None);
+        assert_eq!(replace_font(&text, false, 0, lookup), Some(kept));
+        assert_eq!(replace_font(&text, true, 75, lookup), Some(filtered));
+        assert_eq!(replace_font(&[1], false, 0, |_| Some(0x110000)), None);
+        let mut calls = 0;
+        let result = replace_font(&[0xd83d, 0xde00, 0xd83d, 0xde00], false, 75, |code| {
+            assert_eq!(code, 0x1f600);
+            calls += 1;
+            Some(-1)
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(result, Some(vec![75, 75]));
     }
 
     #[test]

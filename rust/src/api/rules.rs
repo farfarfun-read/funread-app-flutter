@@ -434,6 +434,32 @@ pub(crate) fn rule_params(
     Some(out)
 }
 
+// A later script can update a variable used earlier in the same template.
+pub(crate) fn render_rule(
+    template: &[u16],
+    params: &[i32],
+    captures: bool,
+    mut resolve: impl FnMut(i32) -> Option<Vec<u16>>,
+) -> Option<Vec<u16>> {
+    use std::borrow::Cow;
+    let (tokens, tail) = params.get(1..)?.as_chunks::<3>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::with_capacity(tokens.len());
+    for (index, &[kind, start, end]) in tokens.iter().enumerate().rev() {
+        let literal = template.get(start as usize..end as usize)?;
+        let part = if kind == 0 || (kind > 0 && !captures) {
+            Cow::Borrowed(literal)
+        } else {
+            Cow::Owned(resolve(i32::try_from(1 + index * 3).ok()?)?)
+        };
+        parts.push(part);
+    }
+    parts.reverse();
+    Some(parts.concat())
+}
+
 // Each triple is a literal (0), JS (1) or URL template (2), then its UTF-16 bounds.
 pub(crate) fn script_parts(
     input: &[u16],
@@ -512,7 +538,50 @@ fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<[i32; 3]> {
 }
 
 // %% stops after the first result group's last row, even when later groups are longer.
-pub(crate) fn interleave(lengths: &[i32]) -> Vec<i32> {
+// The host keeps parser objects. Only UTF-16 ranges and result counts cross the boundary.
+// A single nonnegative word means concatenate, otherwise pairs index interleaved rows.
+pub(crate) fn branches(
+    input: &[u16],
+    code: bool,
+    scalar: bool,
+    keep_empty: bool,
+    mut read: impl FnMut(i32, i32) -> Option<i32>,
+) -> Option<Vec<i32>> {
+    let offsets = match delimiters(input, if scalar { 2 } else { 3 }, code) {
+        Err(at) => return Some(vec![!(at as i32)]),
+        Ok(values) if values.is_empty() => return Some(Vec::new()),
+        Ok(values) => values,
+    };
+    let op = ascii(input[offsets[0] as usize]);
+    let mut begin = 0;
+    let mut lengths = Vec::new();
+    let mut groups = Vec::new();
+    for (index, end) in offsets
+        .into_iter()
+        .chain([i32::try_from(input.len()).ok()?])
+        .enumerate()
+    {
+        let count = read(begin, end)?;
+        if op == b'|' && count > 0 {
+            break;
+        }
+        if op == b'%' && (keep_empty || count > 0) {
+            lengths.push(count);
+            groups.push(index as i32);
+        }
+        begin = end.saturating_add(2);
+    }
+    if op != b'%' {
+        return Some(vec![0]);
+    }
+    let mut pairs = interleave(&lengths);
+    for pair in pairs.as_chunks_mut::<2>().0 {
+        pair[0] = groups[pair[0] as usize];
+    }
+    Some(pairs)
+}
+
+fn interleave(lengths: &[i32]) -> Vec<i32> {
     let mut active: Vec<_> = (0..lengths.len()).collect();
     let mut pairs = Vec::new();
     for row in 0..lengths.first().copied().unwrap_or(0) {
@@ -730,6 +799,55 @@ mod tests {
         assert_eq!(page_url("< a,$1,>/< a,$1,>", 2), "$1/$1");
         assert_eq!(page_url("<x,>", 8), "");
         assert_eq!(page_url("<x\nz>< \t雪　,2>", 1), "<x\nz>雪　");
+    }
+
+    #[test]
+    fn template_side_effects_run_from_right_to_left_and_literals_stay_utf16() {
+        let template = [0xd800, 36, 49, 120, 121];
+        let params = [1, 0, 0, 1, 1, 1, 3, -2, 3, 4, -1, 4, 5];
+        let mut calls = Vec::new();
+        let value = render_rule(&template, &params, true, |index| {
+            calls.push(index);
+            Some(vec![calls.len() as u16])
+        });
+        assert_eq!(calls, [10, 7, 4]);
+        assert_eq!(value, Some(vec![0xd800, 3, 2, 1]));
+        assert_eq!(
+            render_rule(&template, &params, false, |_| Some(vec![])),
+            Some(vec![0xd800, 36, 49])
+        );
+        assert!(render_rule(&template, &[0, 0, 0, 6], true, |_| unreachable!()).is_none());
+    }
+
+    #[test]
+    fn rule_branches_skip_unneeded_reads_and_preserve_empty_selector_groups() {
+        let units = |s: &str| s.encode_utf16().collect::<Vec<_>>();
+        let text = units("😀[a||b]||b||c");
+        let mut parts = Vec::new();
+        let order = branches(&text, true, false, false, |start, end| {
+            parts.push(String::from_utf16(&text[start as usize..end as usize]).unwrap());
+            Some(i32::from(parts.len() == 2))
+        });
+        assert_eq!(order, Some(vec![0]));
+        assert_eq!(parts, ["😀[a||b]", "b"]);
+        let rule = units("%%a%%bc");
+        assert_eq!(
+            branches(&rule, false, false, false, |a, b| Some(b - a)),
+            Some(vec![1, 0, 2, 0])
+        );
+        assert_eq!(
+            branches(&rule, false, false, true, |a, b| Some(b - a)),
+            Some(vec![])
+        );
+        assert_eq!(
+            branches(&rule, false, true, false, |_, _| unreachable!()),
+            Some(vec![])
+        );
+        assert_eq!(
+            branches(&units("a&&[b&&c"), true, true, false, |_, _| unreachable!()),
+            Some(vec![!3])
+        );
+        assert!(branches(&text, true, false, false, |_, _| None).is_none());
     }
 
     #[test]

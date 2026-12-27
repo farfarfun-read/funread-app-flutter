@@ -6,7 +6,6 @@ import com.jayway.jsonpath.ReadContext
 import com.farfarfun.funread.utils.printOnDebug
 
 
-@Suppress("RegExpRedundantEscape")
 @Keep
 class AnalyzeByJSonPath(json: Any) {
 
@@ -21,136 +20,40 @@ class AnalyzeByJSonPath(json: Any) {
         }
     }
 
-    private var ctx: ReadContext = parse(json)
+    private val ctx = parse(json)
 
-    /**
-     * 改进解析方法
-     * 解决阅读”&&“、”||“与jsonPath支持的”&&“、”||“之间的冲突
-     * 解决{$.rule}形式规则可能匹配错误的问题，旧规则用正则解析内容含‘}’的json文本时，用规则中的字段去匹配这种内容会匹配错误.现改用平衡嵌套方法解决这个问题
-     * */
+    private fun strings(rule: String): List<String> {
+        val expanded = expandRule(rule, true, ::getString)
+        if (expanded.isNotEmpty()) return listOf(expanded)
+        return try {
+            val value = ctx.read<Any>(rule)
+            if (value is List<*>) value.map { it.toString() } else listOf(value.toString())
+        } catch (e: Exception) {
+            e.printOnDebug()
+            emptyList()
+        }
+    }
+
     fun getString(rule: String): String? {
         if (rule.isEmpty()) return null
-        var result: String
-        val ruleAnalyzes = RuleAnalyzer(rule, true) //设置平衡组为代码平衡
-        val rules = ruleAnalyzes.splitRule("&&", "||")
-
-        if (rules.size == 1) {
-            result = expandRule(rule, true, ::getString) //替换所有{$.rule...}
-
-            if (result.isEmpty()) { //st为空，表明无成功替换的内嵌规则
-                try {
-                    val ob = ctx.read<Any>(rule)
-                    result = if (ob is List<*>) {
-                        ob.joinToString("\n")
-                    } else {
-                        ob.toString()
-                    }
-                } catch (e: Exception) {
-                    e.printOnDebug()
-                }
-            }
-            return result
-        } else {
-            val textList = arrayListOf<String>()
-            for (rl in rules) {
-                val temp = getString(rl)
-                if (!temp.isNullOrEmpty()) {
-                    textList.add(temp)
-                    if (ruleAnalyzes.elementsType == "||") {
-                        break
-                    }
-                }
-            }
-            return textList.joinToString("\n")
-        }
+        return branchText(rule, code = true, read = ::getString) ?: strings(rule).joinToString("\n")
     }
 
     internal fun getStringList(rule: String): List<String> {
-        val result = ArrayList<String>()
-        if (rule.isEmpty()) return result
-        val ruleAnalyzes = RuleAnalyzer(rule, true) //设置平衡组为代码平衡
-        val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
+        if (rule.isEmpty()) return emptyList()
+        return branches(rule, code = true, read = ::getStringList) ?: strings(rule)
+    }
 
-        if (rules.size == 1) {
-            val st = expandRule(rule, true, ::getString) //替换所有{$.rule...}
-            if (st.isEmpty()) { //st为空，表明无成功替换的内嵌规则
-                try {
-                    val obj = ctx.read<Any>(rule)
-                    if (obj is List<*>) {
-                        for (o in obj) result.add(o.toString())
-                    } else {
-                        result.add(obj.toString())
-                    }
-                } catch (e: Exception) {
-                    e.printOnDebug()
-                }
-            } else {
-                result.add(st)
-            }
-            return result
-        } else {
-            val results = ArrayList<List<String>>()
-            for (rl in rules) {
-                val temp = getStringList(rl)
-                if (temp.isNotEmpty()) {
-                    results.add(temp)
-                    if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") {
-                        break
-                    }
-                }
-            }
-            if (results.size > 0) {
-                if ("%%" == ruleAnalyzes.elementsType) {
-                    interleave(results) { result.add(it) }
-                } else {
-                    for (temp in results) {
-                        result.addAll(temp)
-                    }
-                }
-            }
-            return result
+    internal fun getObject(rule: String): Any = ctx.read(rule)
+
+    internal fun getList(rule: String): List<Any>? {
+        if (rule.isEmpty()) return emptyList()
+        branches(rule, code = true, read = ::getList)?.let { return it }
+        return try {
+            ctx.read<ArrayList<Any>>(rule)
+        } catch (e: Exception) {
+            e.printOnDebug()
+            emptyList()
         }
     }
-
-    internal fun getObject(rule: String): Any {
-        return ctx.read(rule)
-    }
-
-    internal fun getList(rule: String): ArrayList<Any>? {
-        val result = ArrayList<Any>()
-        if (rule.isEmpty()) return result
-        val ruleAnalyzes = RuleAnalyzer(rule, true) //设置平衡组为代码平衡
-        val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
-        if (rules.size == 1) {
-            ctx.let {
-                try {
-                    return it.read<ArrayList<Any>>(rules[0])
-                } catch (e: Exception) {
-                    e.printOnDebug()
-                }
-            }
-        } else {
-            val results = ArrayList<ArrayList<*>>()
-            for (rl in rules) {
-                val temp = getList(rl)
-                if (!temp.isNullOrEmpty()) {
-                    results.add(temp)
-                    if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") {
-                        break
-                    }
-                }
-            }
-            if (results.size > 0) {
-                if ("%%" == ruleAnalyzes.elementsType) {
-                    interleave(results) { value -> if (value != null) result.add(value) }
-                } else {
-                    for (temp in results) {
-                        result.addAll(temp)
-                    }
-                }
-            }
-        }
-        return result
-    }
-
 }

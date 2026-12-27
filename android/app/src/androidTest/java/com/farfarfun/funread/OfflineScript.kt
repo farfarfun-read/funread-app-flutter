@@ -237,6 +237,12 @@ private fun fontCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, 
     edited.glyphToUnicode[font.getGlyfByUnicode(old)] = 0x1f600
     check(js.replaceFont(input, font, edited) == "😀")
     record("replaceFont.remap") { js.replaceFont(input, font, edited, true) }
+    edited.glyphToUnicode[null] = 'X'.code
+    val missing = checkNotNull(js.queryTTF(bytes, false))
+    missing.unicodeToGlyphId[old] = 0
+    check(js.replaceFont(" $input\t", missing, edited) == " X\t")
+    check(js.replaceFont(" $input\t", missing, edited, true) == " \t")
+    record("replaceFont.reserved") { js.replaceFont(input, missing, edited) }
     for (call in listOf("queryTTF(result)", "queryTTF(result, false)", "queryBase64TTF(result)")) {
         record("rhino.$call") { analyzer.evalJS("java.$call.getGlyfIdByUnicode(48)", encoded) }
     }
@@ -315,6 +321,14 @@ private fun fileCases(js: JsExtensions, analyzer: AnalyzeRule, record: (String, 
         }
         record("readTxtFile(invalid)") { js.readTxtFile(path, "bad-charset") }
         record("getFile(outside)") { js.getFile("../ci-outside").name }
+        val current = InstrumentationRegistry.getArguments().getString("phase")
+        if (current == null || current == "upgrade") {
+            val nested = File(folder, "nested").apply { mkdir() }
+            val keep = File(nested, "keep").apply { writeText(data) }
+            check(runCatching { js.getTxtInFolder(base) }.isFailure)
+            check(keep.readText() == data && File(folder, "书.txt").readText() == data)
+            check(nested.deleteRecursively())
+        }
         for (call in listOf("getFile(result).getName()", "bytesToStr(java.readFile(result))",
             "readTxtFile(result)", "readTxtFile(result, 'UTF-8')", "importScript(result)")) {
             record("rhino.$call") { analyzer.evalJS("java.$call", path).toString() }

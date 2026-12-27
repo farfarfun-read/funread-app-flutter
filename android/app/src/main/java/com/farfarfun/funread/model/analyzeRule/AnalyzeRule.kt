@@ -1,6 +1,5 @@
 package com.farfarfun.funread.model.analyzeRule
 
-import android.text.TextUtils
 import androidx.annotation.Keep
 import com.script.CompiledScript
 import com.script.buildScriptBindings
@@ -111,46 +110,52 @@ class AnalyzeRule(
         return redirectUrl
     }
 
-    /**
-     * 获取XPath解析类
-     */
-    private fun getAnalyzeByXPath(o: Any): AnalyzeByXPath {
-        return if (o != content) {
-            AnalyzeByXPath(o)
-        } else {
-            if (analyzeByXPath == null) {
-                analyzeByXPath = AnalyzeByXPath(content!!)
-            }
-            analyzeByXPath!!
+    private fun xpath(value: Any) = if (value != content) AnalyzeByXPath(value)
+        else analyzeByXPath ?: AnalyzeByXPath(checkNotNull(content)).also { analyzeByXPath = it }
+
+    private fun html(value: Any) = if (value != content) AnalyzeByJSoup(value)
+        else analyzeByJSoup ?: AnalyzeByJSoup(checkNotNull(content)).also { analyzeByJSoup = it }
+
+    private fun json(value: Any) = if (value != content) AnalyzeByJSonPath(value)
+        else analyzeByJSonPath ?: AnalyzeByJSonPath(checkNotNull(content)).also { analyzeByJSonPath = it }
+
+    private fun textResult(input: Any?, rules: List<SourceRule>, list: Boolean, url: Boolean = false): Any? {
+        if (input == null || rules.isEmpty()) return null
+        if (input is NativeObject) {
+            val stage = rules.first()
+            putRule(stage.putMap)
+            stage.makeUpRule(input)
+            val value = if (stage.getParamSize() > 1) stage.rule else input[stage.rule] ?: return null
+            return if (list) replaceValues(value, stage) else replaceRegex(value.toString(), stage)
         }
+        var result: Any? = input
+        for (stage in rules) {
+            putRule(stage.putMap)
+            stage.makeUpRule(result)
+            val value = result ?: continue
+            val rule = stage.rule
+            result = when {
+                list && rule.isEmpty() -> value
+                !list && rule.isBlank() && stage.replaceRegex.isNotEmpty() -> value
+                stage.mode == Mode.Js -> evalJS(rule, value)
+                stage.mode == Mode.Json -> if (list) json(value).getStringList(rule) else json(value).getString(rule)
+                stage.mode == Mode.XPath -> if (list) xpath(value).getStringList(rule) else xpath(value).getString(rule)
+                stage.mode == Mode.Regex -> rule
+                list -> html(value).getStringList(rule)
+                url -> html(value).getString0(rule)
+                else -> html(value).getString(rule)
+            }
+            result = if (list) replaceValues(result, stage)
+                else if (stage.replaceRegex.isNotEmpty() && result != null) replaceRegex(result.toString(), stage)
+                else result
+        }
+        return result
     }
 
-    /**
-     * 获取JSOUP解析类
-     */
-    private fun getAnalyzeByJSoup(o: Any): AnalyzeByJSoup {
-        return if (o != content) {
-            AnalyzeByJSoup(o)
-        } else {
-            if (analyzeByJSoup == null) {
-                analyzeByJSoup = AnalyzeByJSoup(content!!)
-            }
-            analyzeByJSoup!!
-        }
-    }
-
-    /**
-     * 获取JSON解析类
-     */
-    private fun getAnalyzeByJSonPath(o: Any): AnalyzeByJSonPath {
-        return if (o != content) {
-            AnalyzeByJSonPath(o)
-        } else {
-            if (analyzeByJSonPath == null) {
-                analyzeByJSonPath = AnalyzeByJSonPath(content!!)
-            }
-            analyzeByJSonPath!!
-        }
+    private fun replaceValues(value: Any?, stage: SourceRule): Any? = when {
+        stage.replaceRegex.isEmpty() -> value
+        value is List<*> -> value.map { replaceRegex(it.toString(), stage) }
+        else -> replaceRegex(value.toString(), stage)
     }
 
     /**
@@ -169,58 +174,7 @@ class AnalyzeRule(
         mContent: Any? = null,
         isUrl: Boolean = false
     ): List<String>? {
-        var result: Any? = null
-        val content = mContent ?: this.content
-        if (content != null && ruleList.isNotEmpty()) {
-            result = content
-            if (result is NativeObject) {
-                val sourceRule = ruleList.first()
-                putRule(sourceRule.putMap)
-                sourceRule.makeUpRule(result)
-                result = if (sourceRule.getParamSize() > 1) {
-                    // get {{}}
-                    sourceRule.rule
-                } else {
-                    // 键值直接访问
-                    result[sourceRule.rule]
-                }
-                result?.let {
-                    if (sourceRule.replaceRegex.isNotEmpty() && it is List<*>) {
-                        result = it.map { o ->
-                            replaceRegex(o.toString(), sourceRule)
-                        }
-                    } else if (sourceRule.replaceRegex.isNotEmpty()) {
-                        result = replaceRegex(result.toString(), sourceRule)
-                    }
-                }
-            } else {
-                for (sourceRule in ruleList) {
-                    putRule(sourceRule.putMap)
-                    sourceRule.makeUpRule(result)
-                    result ?: continue
-                    val rule = sourceRule.rule
-                    if (rule.isNotEmpty()) {
-                        result = when (sourceRule.mode) {
-                            Mode.Js -> evalJS(rule, result)
-                            Mode.Json -> getAnalyzeByJSonPath(result).getStringList(rule)
-                            Mode.XPath -> getAnalyzeByXPath(result).getStringList(rule)
-                            Mode.Default -> getAnalyzeByJSoup(result).getStringList(rule)
-                            else -> rule
-                        }
-                    }
-                    if (sourceRule.replaceRegex.isNotEmpty() && result is List<*>) {
-                        val newList = ArrayList<String>()
-                        for (item in result) {
-                            newList.add(replaceRegex(item.toString(), sourceRule))
-                        }
-                        result = newList
-                    } else if (sourceRule.replaceRegex.isNotEmpty()) {
-                        result = replaceRegex(result.toString(), sourceRule)
-                    }
-                }
-            }
-        }
-        if (result == null) return null
+        var result = textResult(mContent ?: content, ruleList, list = true) ?: return null
         if (result is String) {
             result = result.split("\n")
         }
@@ -234,13 +188,13 @@ class AnalyzeRule(
      */
     @JvmOverloads
     fun getString(ruleStr: String?, mContent: Any? = null, isUrl: Boolean = false): String {
-        if (TextUtils.isEmpty(ruleStr)) return ""
+        if (ruleStr.isNullOrEmpty()) return ""
         val ruleList = splitSourceRuleCacheString(ruleStr)
         return getString(ruleList, mContent, isUrl)
     }
 
     fun getString(ruleStr: String?, unescape: Boolean): String {
-        if (TextUtils.isEmpty(ruleStr)) return ""
+        if (ruleStr.isNullOrEmpty()) return ""
         val ruleList = splitSourceRuleCacheString(ruleStr)
         return getString(ruleList, unescape = unescape)
     }
@@ -252,51 +206,7 @@ class AnalyzeRule(
         isUrl: Boolean = false,
         unescape: Boolean = true
     ): String {
-        var result: Any? = null
-        val content = mContent ?: this.content
-        if (content != null && ruleList.isNotEmpty()) {
-            result = content
-            if (result is NativeObject) {
-                val sourceRule = ruleList.first()
-                putRule(sourceRule.putMap)
-                sourceRule.makeUpRule(result)
-                result = if (sourceRule.getParamSize() > 1) {
-                    // get {{}}
-                    sourceRule.rule
-                } else {
-                    // 键值直接访问
-                    result[sourceRule.rule]?.toString()
-                }?.let {
-                    replaceRegex(it, sourceRule)
-                }
-            } else {
-                for (sourceRule in ruleList) {
-                    putRule(sourceRule.putMap)
-                    sourceRule.makeUpRule(result)
-                    result ?: continue
-                    val rule = sourceRule.rule
-                    if (rule.isNotBlank() || sourceRule.replaceRegex.isEmpty()) {
-                        result = when (sourceRule.mode) {
-                            Mode.Js -> evalJS(rule, result)
-                            Mode.Json -> getAnalyzeByJSonPath(result).getString(rule)
-                            Mode.XPath -> getAnalyzeByXPath(result).getString(rule)
-                            Mode.Default -> if (isUrl) {
-                                getAnalyzeByJSoup(result).getString0(rule)
-                            } else {
-                                getAnalyzeByJSoup(result).getString(rule)
-                            }
-
-                            else -> rule
-                        }
-                    }
-                    if (result != null && sourceRule.replaceRegex.isNotEmpty()) {
-                        result = replaceRegex(result.toString(), sourceRule)
-                    }
-                }
-            }
-        }
-        if (result == null) result = ""
-        val resultStr = result.toString()
+        val resultStr = textResult(mContent ?: content, ruleList, list = false, url = isUrl)?.toString().orEmpty()
         val str = if (unescape && resultStr.indexOf('&') > -1) {
             unescapeHtml4(resultStr)
         } else {
@@ -312,71 +222,36 @@ class AnalyzeRule(
         return str
     }
 
-    /**
-     * 获取Element
-     */
-    fun getElement(ruleStr: String): Any? {
-        if (TextUtils.isEmpty(ruleStr)) return null
-        var result: Any? = null
-        val content = this.content
-        val ruleList = splitSourceRule(ruleStr, true)
-        if (content != null && ruleList.isNotEmpty()) {
-            result = content
-            for (sourceRule in ruleList) {
-                putRule(sourceRule.putMap)
-                sourceRule.makeUpRule(result)
-                result ?: continue
-                val rule = sourceRule.rule
-                result = when (sourceRule.mode) {
-                    Mode.Regex -> AnalyzeByRegex.getElement(
-                        result.toString(),
-                        rule.splitNotBlank("&&")
-                    )
+    fun getElement(ruleStr: String): Any? = elements(ruleStr, list = false)
 
-                    Mode.Js -> evalJS(rule, result)
-                    Mode.Json -> getAnalyzeByJSonPath(result).getObject(rule)
-                    Mode.XPath -> getAnalyzeByXPath(result).getElements(rule)
-                    else -> getAnalyzeByJSoup(result).getElements(rule)
+    @Suppress("UNCHECKED_CAST")
+    fun getElements(ruleStr: String): List<Any> =
+        (elements(ruleStr, list = true) ?: ArrayList<Any>()) as List<Any>
+
+    private fun elements(input: String, list: Boolean): Any? {
+        val rules = splitSourceRule(input, true)
+        if (rules.isEmpty() || content == null) return null
+        var result = content
+        for (stage in rules) {
+            putRule(stage.putMap)
+            // Element lists run the raw selector, single-element reads expand variables.
+            if (!list) stage.makeUpRule(result)
+            val value = result ?: continue
+            val rule = stage.rule
+            result = when (stage.mode) {
+                Mode.Regex -> {
+                    val patterns = rule.splitNotBlank("&&")
+                    if (list) AnalyzeByRegex.getElements(value.toString(), patterns)
+                    else AnalyzeByRegex.getElement(value.toString(), patterns)
                 }
-                if (sourceRule.replaceRegex.isNotEmpty()) {
-                    result = replaceRegex(result.toString(), sourceRule)
-                }
+                Mode.Js -> evalJS(rule, value)
+                Mode.Json -> if (list) json(value).getList(rule) else json(value).getObject(rule)
+                Mode.XPath -> xpath(value).getElements(rule)
+                Mode.Default -> html(value).getElements(rule)
             }
+            if (!list && stage.replaceRegex.isNotEmpty()) result = replaceRegex(result.toString(), stage)
         }
         return result
-    }
-
-    /**
-     * 获取列表
-     */
-    @Suppress("UNCHECKED_CAST")
-    fun getElements(ruleStr: String): List<Any> {
-        var result: Any? = null
-        val content = this.content
-        val ruleList = splitSourceRule(ruleStr, true)
-        if (content != null && ruleList.isNotEmpty()) {
-            result = content
-            for (sourceRule in ruleList) {
-                putRule(sourceRule.putMap)
-                result ?: continue
-                val rule = sourceRule.rule
-                result = when (sourceRule.mode) {
-                    Mode.Regex -> AnalyzeByRegex.getElements(
-                        result.toString(),
-                        rule.splitNotBlank("&&")
-                    )
-
-                    Mode.Js -> evalJS(rule, result)
-                    Mode.Json -> getAnalyzeByJSonPath(result).getList(rule)
-                    Mode.XPath -> getAnalyzeByXPath(result).getElements(rule)
-                    else -> getAnalyzeByJSoup(result).getElements(rule)
-                }
-            }
-        }
-        result?.let {
-            return it as List<Any>
-        }
-        return ArrayList()
     }
 
     /**
@@ -644,38 +519,21 @@ class AnalyzeRule(
         }
     }
 
-    /**
-     * 重新获取book
-     */
-    fun reGetBook() {
-        if (!preUpdateJs) throw NoStackTraceException("只能在 preUpdateJs 中调用")
-        val bookSource = source as? BookSource
-        val book = book as? Book
-        if (bookSource == null || book == null) return
-        runBlocking(coroutineContext) {
-            withTimeout(1800000) {
-                WebBook.preciseSearchAwait(bookSource, book.name, book.author)
-                    .getOrThrow().let {
-                        book.bookUrl = it.bookUrl
-                        it.variableMap.forEach { entry ->
-                            book.putVariable(entry.key, entry.value)
-                        }
-                    }
-                WebBook.getBookInfoAwait(bookSource, book, false)
-            }
-        }
-    }
+    fun reGetBook() = updateBook(search = true)
 
-    /**
-     * 更新tocUrl,有些书源目录url定期更新,可以在js调用更新
-     */
-    fun refreshTocUrl() {
+    fun refreshTocUrl() = updateBook(search = false)
+
+    private fun updateBook(search: Boolean) {
         if (!preUpdateJs) throw NoStackTraceException("只能在 preUpdateJs 中调用")
-        val bookSource = source as? BookSource
-        val book = book as? Book
-        if (bookSource == null || book == null) return
+        val bookSource = source as? BookSource ?: return
+        val book = this.book as? Book ?: return
         runBlocking(coroutineContext) {
             withTimeout(1800000) {
+                if (search) {
+                    val result = WebBook.preciseSearchAwait(bookSource, book.name, book.author).getOrThrow()
+                    book.bookUrl = result.bookUrl
+                    result.variableMap.forEach { (key, value) -> book.putVariable(key, value) }
+                }
                 WebBook.getBookInfoAwait(bookSource, book, false)
             }
         }

@@ -35,22 +35,28 @@ class FontParityTest {
         check(zero == font.getGlyfById(font.getGlyfIdByUnicode('0'.code)))
         check(font.getGlyfByUnicode(font.getUnicodeByGlyf(zero)) == zero)
         for (target in listOf(-1, 0, 0x1f600)) {
-            val pairs = IntArray(65536 * 2) { if (it % 2 == 0) it / 2 else target }
+            // Keep consecutive high and low surrogate ranges apart.
+            val input = CharArray(65536) { (65535 - it).toChar() }
             for (filter in listOf(false, true)) {
                 val expected = buildString {
-                    for (original in 0..65535) {
+                    for (original in 65535 downTo 0) {
+                        val blank = when (original) {
+                            9, 32, 160, 0x2002, 0x2003, 0x2007, in 0x200a..0x200d, 0x202f, 0x205f -> true
+                            else -> false
+                        }
+                        check(font.isBlankUnicode(original) == blank)
                         when {
-                            font.isBlankUnicode(original) -> append(original.toChar())
+                            blank -> append(original.toChar())
                             target == -1 && filter -> continue
                             target > 0 -> appendCodePoint(target)
                             else -> append(original.toChar())
                         }
                     }
                 }
-                assertArrayEquals(expected.toCharArray(), NativeCore.replaceFont(pairs, filter))
+                assertArrayEquals(expected.toCharArray(), NativeCore.replaceFont(input, filter, 0) { target })
             }
         }
-        assertNull(NativeCore.replaceFont(intArrayOf(65, 0x110000), true))
+        assertNull(NativeCore.replaceFont(charArrayOf('A'), true, 0) { 0x110000 })
     }
 
     @Test

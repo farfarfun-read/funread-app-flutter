@@ -30,10 +30,4 @@ internal inline fun String.evaluateUrl(evaluate: (String, String) -> String): St
 internal fun rulePrefix(rule: String, json: Boolean) =
     NativeCore.rulePrefix(rule.take(7).toCharArray(), json).also { check(it >= 0) }
 
-internal inline fun <T> interleave(groups: List<List<T>>, add: (T) -> Unit) {
-    if (groups.isEmpty()) return
-    val pairs = checkNotNull(NativeCore.interleave(IntArray(groups.size) { groups[it].size }))
-    for (i in pairs.indices step 2) add(groups[pairs[i]][pairs[i + 1]])
-}
-
 internal fun inlineVariable(length: Int) = NativeCore.inlineVariable(length)

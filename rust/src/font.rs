@@ -1,7 +1,7 @@
 use crate::api::font::{files, replace_font};
 use crate::cmap::cmap;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, JObjectArray};
+use jni::objects::{JByteArray, JCharArray, JObject, JObjectArray, JValue};
 use jni::sys::{jboolean, jcharArray, jint, jintArray, jobjectArray};
 use std::ptr;
 
@@ -77,17 +77,32 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontMap(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replaceFont(
-    env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontBlank(
+    _env: JNIEnv,
     _object: JObject,
-    input: JIntArray,
+    code: jint,
+) -> jboolean {
+    crate::api::font::blank(code).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replaceFont(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
     filter: jboolean,
+    missing: jint,
+    lookup: JObject,
 ) -> jcharArray {
     let result = (|| {
-        let mut pairs = vec![0; env.get_array_length(&input).ok()? as usize];
-        env.get_int_array_region(&input, 0, &mut pairs).ok()?;
-        let text = replace_font(&pairs, filter != 0)?;
-        let output = env.new_char_array(text.len() as i32).ok()?;
+        let input = crate::content::read(&env, &input)?;
+        let text = replace_font(&input, filter != 0, missing, |code| {
+            env.call_method(&lookup, "applyAsInt", "(I)I", &[JValue::Int(code)])
+                .ok()?
+                .i()
+                .ok()
+        })?;
+        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
         env.set_char_array_region(&output, 0, &text).ok()?;
         Some(output.into_raw())
     })();

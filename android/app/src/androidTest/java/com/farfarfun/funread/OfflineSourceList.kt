@@ -774,7 +774,7 @@ internal fun replaceEditorFixture(capture: (String) -> Unit, edit: ((String, Str
     check(dao.findById(rule.id) == null)
     dao.insert(rule)
     try {
-        val intent = ReplaceEditActivity.startIntent(context, rule.id)
+        val intent = Intent(context, ReplaceEditActivity::class.java).putExtra("id", rule.id)
         ActivityScenario.launch<ReplaceEditActivity>(intent).use {
             expectVisible("CI Replace", "^before", "after")
             capture("replaceEdit")

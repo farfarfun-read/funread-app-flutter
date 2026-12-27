@@ -322,6 +322,42 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_ruleParams(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_renderRule(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    params: jni::objects::JIntArray,
+    captures: jboolean,
+    resolve: JObject,
+) -> jcharArray {
+    let result = (|| {
+        let input = crate::content::read(&env, &input)?;
+        let params = crate::ints(&env, &params)?;
+        let text = render_rule(&input, &params, captures != 0, |index| {
+            let value = env
+                .call_method(
+                    &resolve,
+                    "apply",
+                    "(I)Ljava/lang/Object;",
+                    &[JValue::Int(index)],
+                )
+                .ok()?
+                .l()
+                .ok()?;
+            if value.is_null() {
+                return None;
+            }
+            let chars = env.auto_local(JCharArray::from(value));
+            crate::content::read(&env, &chars)
+        })?;
+        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
+        env.set_char_array_region(&output, 0, &text).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptParts(
     env: JNIEnv,
     _object: JObject,
@@ -362,18 +398,35 @@ pub(crate) fn ranges(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_interleave(
-    env: JNIEnv,
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_branches(
+    mut env: JNIEnv,
     _object: JObject,
-    lengths: jni::objects::JIntArray,
+    input: JCharArray,
+    code: jboolean,
+    scalar: jboolean,
+    keep_empty: jboolean,
+    read: JObject,
 ) -> jintArray {
     let result = (|| {
-        let mut sizes = vec![0; env.get_array_length(&lengths).ok()? as usize];
-        env.get_int_array_region(&lengths, 0, &mut sizes).ok()?;
-        let pairs = interleave(&sizes);
-        let output = env.new_int_array(pairs.len().try_into().ok()?).ok()?;
-        env.set_int_array_region(&output, 0, &pairs).ok()?;
-        Some(output.into_raw())
+        let input = crate::content::read(&env, &input)?;
+        let order = branches(
+            &input,
+            code != 0,
+            scalar != 0,
+            keep_empty != 0,
+            |start, end| {
+                env.call_method(
+                    &read,
+                    "applyAsInt",
+                    "(II)I",
+                    &[JValue::Int(start), JValue::Int(end)],
+                )
+                .ok()?
+                .i()
+                .ok()
+            },
+        )?;
+        crate::output_ints(&env, &order)
     })();
     result.unwrap_or(ptr::null_mut())
 }

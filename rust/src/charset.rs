@@ -187,6 +187,17 @@ fn single(input: &[u8], map: usize, grams: usize) -> u8 {
     }
 }
 
+pub(crate) fn script_text(input: &[u8]) -> &'static str {
+    // The source file recognizer samples 8,000 high-bit bytes, skipping ASCII.
+    let sample: Vec<u8> = input
+        .iter()
+        .copied()
+        .filter(|b| *b >= 128)
+        .take(8000)
+        .collect();
+    detect(&sample)
+}
+
 pub(crate) fn detect(input: &[u8]) -> &'static str {
     use Encoding::*;
     let sample = &input[..input.len().min(8000)];
@@ -260,6 +271,16 @@ pub(crate) fn detect(input: &[u8]) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn script_file_samples_skip_ascii_and_stop_after_eight_thousand_bytes() {
+        assert_eq!(script_text(b"ascii"), "UTF-8");
+        let sample = [b"\xb1A\xe0 \xc2\n\xeb".repeat(2000), vec![0xff; 9000]].concat();
+        assert_eq!(
+            script_text(&sample),
+            detect(&b"\xb1\xe0\xc2\xeb".repeat(2000))
+        );
+    }
+
     #[test]
     fn byte_order_marks_escapes_and_short_ambiguous_text() {
         assert_eq!(detect(b""), "UTF-8");

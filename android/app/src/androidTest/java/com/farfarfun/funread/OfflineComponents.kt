@@ -86,7 +86,20 @@ internal fun offlineComponents(upgrade: Boolean): String = buildString {
         assertEquals(suffix == "fileProvider", provider.grantUriPermissions)
         val keys = provider.metaData?.keySet().orEmpty().sorted()
         check("androidx.emoji2.text.EmojiCompatInitializer" !in keys)
-        appendLine("$authority $name grant=${provider.grantUriPermissions} metadata=$keys")
+        val metadata = if (suffix == "androidx-startup") {
+            val shared = listOf(
+                "androidx.lifecycle.ProcessLifecycleInitializer", "androidx.profileinstaller.ProfileInstallerInitializer",
+                "okhttp3.internal.platform.PlatformInitializer"
+            )
+            val removed = listOf("com.king.logx.initialize.LogXInitializer", "splitties.init.AppCtxInitializer")
+            val expected = if (upgrade) shared else (shared + removed).sorted()
+            assertEquals(expected, keys)
+            instrumentation.sendStatus(2, android.os.Bundle().apply {
+                putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\n$authority metadata=$keys\n")
+            })
+            "shared=$shared originalOnly=$removed"
+        } else keys.toString()
+        appendLine("$authority $name grant=${provider.grantUriPermissions} metadata=$metadata")
     }
     val media = pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0)
         .single { it.activityInfo.name == "$prefix.receiver.MediaButtonReceiver" }.activityInfo

@@ -10,7 +10,6 @@ import com.farfarfun.funread.api.Artwork
 import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CancellationException
-import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
@@ -51,7 +50,7 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
     class PhotoPanel : ReaderPane("photo") {
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf("preview" to R.string.preview_image_by_click)
-        override fun getTransparencyMode() = TransparencyMode.transparent
+        override fun settings() = mapOf("canvas" to requireContext().getColor(R.color.background))
 
         override suspend fun handle(call: MethodCall): Any {
             require(call.method == "image")

@@ -10,7 +10,6 @@ import com.farfarfun.funread.api.originalChineseNumber
 import com.farfarfun.funread.help.book.OriginalContentHelp
 import com.farfarfun.funread.help.book.contentParagraphs
 import com.farfarfun.funread.help.book.duplicateTitleEnd
-import com.farfarfun.funread.utils.toStringArray
 import com.farfarfun.funread.help.book.normalizeRuleLines
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.lookupPagePosition
@@ -29,7 +28,7 @@ class ChapterParityTest {
     @Test
     fun reverseContentKeepsTheOriginalCodePointBoundaries() {
         for (text in listOf("", "甲😀\n乙𠮷", "\uD800", "\uDC01a\uD800", "😀\uDC01\uD800", "e\u0301")) {
-            val expected = text.toStringArray().reversed().joinToString("")
+            val expected = text.codePoints().toArray().reversed().joinToString("") { String(Character.toChars(it)) }
             assertEquals(expected, checkNotNull(NativeCore.reverseChapterText(text.toCharArray())).concatToString())
         }
     }

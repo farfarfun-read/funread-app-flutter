@@ -3,7 +3,6 @@ package com.farfarfun.funread.utils
 import android.text.TextUtils
 import com.farfarfun.funread.model.NativeCore
 import org.jsoup.Jsoup
-import java.io.File
 
 /**
  * 自动获取文件的编码
@@ -52,44 +51,5 @@ object EncodingDetect {
         return getEncode(bytes)
     }
 
-    fun getEncode(bytes: ByteArray): String = NativeCore.detectCharset(bytes)
-
-    /**
-     * 得到文件的编码
-     */
-    fun getEncode(filePath: String): String {
-        return getEncode(File(filePath))
-    }
-
-    /**
-     * 得到文件的编码
-     */
-    fun getEncode(file: File): String {
-        val tempByte = getFileBytes(file)
-        if (tempByte.isEmpty()) {
-            return "UTF-8"
-        }
-        return getEncode(tempByte)
-    }
-
-    private fun getFileBytes(file: File): ByteArray {
-        val byteArray = ByteArray(8000)
-        var pos = 0
-        try {
-            file.inputStream().buffered().use {
-                while (pos < byteArray.size) {
-                    val n = it.read(byteArray, pos, 1)
-                    if (n == -1) {
-                        break
-                    }
-                    if (byteArray[pos] < 0) {
-                        pos++
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            System.err.println("Error: $e")
-        }
-        return byteArray.copyOf(pos)
-    }
+    fun getEncode(bytes: ByteArray): String = NativeCore.detectCharset(bytes, scriptFile = false)
 }

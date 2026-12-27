@@ -15,7 +15,7 @@ void main() {
     const channel = MethodChannel('funread/photo');
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') return {'labels': {'preview': '预览'}};
+      if (call.method == 'config') return {'canvas': 0xfff6f7fb, 'labels': {'preview': '预览'}};
       return {'width': 640, 'height': 240, 'bytes': coverFixture()['image']};
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -25,6 +25,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(const MaterialApp(home: PhotoPanel()));
     await tester.pumpAndSettle();
+    final canvas = find.descendant(of: find.byType(PhotoPanel), matching: find.byType(ColoredBox));
+    expect(tester.widget<ColoredBox>(canvas.first).color, const Color(0xfff6f7fb));
     final image = find.byType(Image);
     expect(tester.getSize(image), const Size(320, 120));
     expect(tester.getTopLeft(image), const Offset(0, 100));

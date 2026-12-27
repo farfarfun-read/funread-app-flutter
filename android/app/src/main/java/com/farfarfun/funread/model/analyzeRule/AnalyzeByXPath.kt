@@ -12,7 +12,7 @@ import org.seimicrawler.xpath.JXNode
 
 @Keep
 class AnalyzeByXPath(doc: Any) {
-    private var jxNode: Any = parse(doc)
+    private val jxNode: Any = parse(doc)
 
     private fun parse(doc: Any): Any {
         return when (doc) {
@@ -50,94 +50,13 @@ class AnalyzeByXPath(doc: Any) {
     }
 
     internal fun getElements(xPath: String): List<JXNode>? {
-
         if (xPath.isEmpty()) return null
-
-        val jxNodes = ArrayList<JXNode>()
-        val ruleAnalyzes = RuleAnalyzer(xPath)
-        val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
-
-        if (rules.size == 1) {
-            return getResult(rules[0])
-        } else {
-            val results = ArrayList<List<JXNode>>()
-            for (rl in rules) {
-                val temp = getElements(rl)
-                if (!temp.isNullOrEmpty()) {
-                    results.add(temp)
-                    if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") {
-                        break
-                    }
-                }
-            }
-            if (results.size > 0) {
-                if ("%%" == ruleAnalyzes.elementsType) {
-                    interleave(results) { jxNodes.add(it) }
-                } else {
-                    for (temp in results) {
-                        jxNodes.addAll(temp)
-                    }
-                }
-            }
-        }
-        return jxNodes
+        return branches(xPath, read = ::getElements) ?: getResult(xPath)
     }
 
-    internal fun getStringList(xPath: String): List<String> {
+    internal fun getStringList(xPath: String): List<String> =
+        branches(xPath, read = ::getStringList) ?: getResult(xPath).orEmpty().map { it.asString() }
 
-        val result = ArrayList<String>()
-        val ruleAnalyzes = RuleAnalyzer(xPath)
-        val rules = ruleAnalyzes.splitRule("&&", "||", "%%")
-
-        if (rules.size == 1) {
-            getResult(xPath)?.map {
-                result.add(it.asString())
-            }
-            return result
-        } else {
-            val results = ArrayList<List<String>>()
-            for (rl in rules) {
-                val temp = getStringList(rl)
-                if (temp.isNotEmpty()) {
-                    results.add(temp)
-                    if (temp.isNotEmpty() && ruleAnalyzes.elementsType == "||") {
-                        break
-                    }
-                }
-            }
-            if (results.size > 0) {
-                if ("%%" == ruleAnalyzes.elementsType) {
-                    interleave(results) { result.add(it) }
-                } else {
-                    for (temp in results) {
-                        result.addAll(temp)
-                    }
-                }
-            }
-        }
-        return result
-    }
-
-    fun getString(rule: String): String? {
-        val ruleAnalyzes = RuleAnalyzer(rule)
-        val rules = ruleAnalyzes.splitRule("&&", "||")
-        if (rules.size == 1) {
-            getResult(rule)?.let {
-                return TextUtils.join("\n", it)
-            }
-            return null
-        } else {
-            val textList = arrayListOf<String>()
-            for (rl in rules) {
-                val temp = getString(rl)
-                if (!temp.isNullOrEmpty()) {
-                    textList.add(temp)
-                    if (ruleAnalyzes.elementsType == "||") {
-                        break
-                    }
-                }
-            }
-            return textList.joinToString("\n")
-        }
-    }
+    fun getString(rule: String): String? =
+        branchText(rule, read = ::getString) ?: getResult(rule)?.let { TextUtils.join("\n", it) }
 }

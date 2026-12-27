@@ -10,8 +10,6 @@ import cn.hutool.core.net.URLEncodeUtil
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 import java.io.File
-import java.lang.Character.codePointCount
-import java.lang.Character.offsetByCodePoints
 import java.util.regex.Pattern
 
 fun String?.safeTrim() = if (this.isNullOrBlank()) null else this.trim()
@@ -107,22 +105,6 @@ fun String.isChinese(): Boolean {
     val p = Pattern.compile("[\u4e00-\u9fa5]")
     val m = p.matcher(this)
     return m.find()
-}
-
-/**
- * 将字符串拆分为单个字符,包含emoji
- */
-fun CharSequence.toStringArray(): Array<String> {
-    var codePointIndex = 0
-    return try {
-        Array(codePointCount(this, 0, length)) {
-            val start = codePointIndex
-            codePointIndex = offsetByCodePoints(this, start, 1)
-            substring(start, codePointIndex)
-        }
-    } catch (e: Exception) {
-        split("").toTypedArray()
-    }
 }
 
 fun String.encodeURI(): String = URLEncodeUtil.encodeQuery(this)

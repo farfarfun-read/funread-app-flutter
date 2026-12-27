@@ -33,6 +33,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkWrite(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptFile(
+    mut env: JNIEnv,
+    _object: JObject,
+    root: JString,
+    name: jni::objects::JCharArray,
+    child: jni::sys::jboolean,
+) -> jni::sys::jstring {
+    let result = (|| {
+        let root = String::from(env.get_string(&root).ok()?);
+        let name = String::from_utf16(&crate::content::read(&env, &name)?).ok()?;
+        let path = crate::api::maintenance::script_file(root.as_ref(), &name, child != 0)?;
+        Some(env.new_string(path.to_str()?).ok()?.into_raw())
+    })();
+    result.unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_deletePath(
     env: JNIEnv,
     _object: JObject,

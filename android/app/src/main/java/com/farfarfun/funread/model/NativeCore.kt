@@ -118,14 +118,17 @@ internal object NativeCore {
     external fun escapeFields(input: CharArray): ByteArray?
     external fun formRanges(input: CharArray): IntArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
-    external fun detectCharset(bytes: ByteArray): String
+    external fun detectCharset(bytes: ByteArray, scriptFile: Boolean): String
+    external fun scriptFile(root: String, name: CharArray, child: Boolean): String?
     external fun fontTables(bytes: ByteArray): Array<Any>?
     external fun fontMap(table: ByteArray): IntArray?
     external fun webTarget(scheme: ByteArray, page: Int): Int
     external fun usePageTitle(title: CharArray, url: CharArray, current: CharArray, rss: Boolean): Boolean
     external fun webBack(custom: Boolean, canGoBack: Boolean, history: Int, fullscreen: Boolean): Int
     external fun webViewString(json: CharArray, trimQuotes: Boolean): CharArray?
-    external fun replaceFont(codePairs: IntArray, filter: Boolean): CharArray?
+    external fun fontBlank(code: Int): Boolean
+    external fun replaceFont(text: CharArray, filter: Boolean, missing: Int,
+        lookup: java.util.function.IntUnaryOperator): CharArray?
     external fun listPrefix(rule: CharArray, rss: Boolean): Int
     external fun sourcePage(count: Int, first: Boolean, seen: Boolean, nextChapter: Boolean): Int
     external fun sourceLines(text: CharArray, indent: Boolean): CharArray?
@@ -147,13 +150,16 @@ internal object NativeCore {
     external fun innerRules(rule: CharArray, json: Boolean, resolve: (CharArray) -> CharArray): CharArray?
     external fun putRanges(input: CharArray): IntArray?
     external fun replacementFields(input: CharArray): IntArray?
+    external fun renderRule(input: CharArray, params: IntArray, captures: Boolean,
+        resolve: java.util.function.IntFunction<CharArray>): CharArray?
     external fun ruleParams(input: CharArray, unicodeDigits: Boolean): IntArray?
     external fun pageUrl(input: CharArray, page: Int, extraBreaks: Boolean): CharArray?
     external fun selectorSpecs(rule: CharArray): IntArray?
     external fun selectorText(values: Array<CharArray>): CharArray?
     external fun selectorAttributes(values: Array<CharArray>): IntArray?
     external fun selectorIndexes(size: Int, specs: IntArray): IntArray?
-    external fun interleave(lengths: IntArray): IntArray?
+    external fun branches(input: CharArray, code: Boolean, scalar: Boolean, keepEmpty: Boolean,
+        read: java.util.function.IntBinaryOperator): IntArray?
     external fun completeRule(rule: CharArray, previous: CharArray, kind: Int, imageClasses: CharArray): String?
     external fun debugTarget(input: CharArray): Int
     external fun rssDebugStep(empty: Boolean, articles: Boolean, description: Boolean, content: Boolean): Int

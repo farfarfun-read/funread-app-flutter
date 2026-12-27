@@ -17,7 +17,7 @@ import org.seimicrawler.xpath.JXNode
 @Keep
 class AnalyzeByJSoup(doc: Any) {
 
-    private var element: Element = parse(doc)
+    private val element: Element = parse(doc)
 
     private fun parse(doc: Any): Element {
         if (doc is Element) {
@@ -39,140 +39,37 @@ class AnalyzeByJSoup(doc: Any) {
      */
     internal fun getElements(rule: String) = getElements(element, rule)
 
-    /**
-     * 合并内容列表,得到内容
-     */
-    internal fun getString(ruleStr: String): String? {
-        if (ruleStr.isEmpty()) {
-            return null
-        }
-        val list = getStringList(ruleStr)
-        if (list.isEmpty()) {
-            return null
-        }
-        if (list.size == 1) {
-            return list.first()
-        }
-        return list.joinToString("\n")
-    }
+    internal fun getString(ruleStr: String): String? =
+        getStringList(ruleStr).takeIf { it.isNotEmpty() }?.joinToString("\n")
 
+    internal fun getString0(ruleStr: String) = getStringList(ruleStr).firstOrNull().orEmpty()
 
-    /**
-     * 获取一个字符串
-     */
-    internal fun getString0(ruleStr: String) =
-        getStringList(ruleStr).let { if (it.isEmpty()) "" else it[0] }
-
-    /**
-     * 获取所有内容列表
-     */
     internal fun getStringList(ruleStr: String): List<String> {
-
-        val textS = ArrayList<String>()
-
-        if (ruleStr.isEmpty()) return textS
-
-        //拆分规则
-        val sourceRule = SourceRule(ruleStr)
-
-        if (sourceRule.elementsRule.isEmpty()) {
-
-            textS.add(element.data() ?: "")
-
-        } else {
-
-            val ruleAnalyzes = RuleAnalyzer(sourceRule.elementsRule)
-            val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%")
-
-            val results = ArrayList<List<String>>()
-            for (ruleStrX in ruleStrS) {
-
-                val temp: ArrayList<String>? =
-                    if (sourceRule.isCss) {
-                        val lastIndex = ruleStrX.lastIndexOf('@')
-                        getResultLast(
-                            element.select(ruleStrX.substring(0, lastIndex)),
-                            ruleStrX.substring(lastIndex + 1)
-                        )
-                    } else {
-                        getResultList(ruleStrX)
-                    }
-
-                if (!temp.isNullOrEmpty()) {
-                    results.add(temp)
-                    if (ruleAnalyzes.elementsType == "||") break
-                }
-            }
-            if (results.size > 0) {
-                if ("%%" == ruleAnalyzes.elementsType) {
-                    interleave(results) { textS.add(it) }
-                } else {
-                    for (temp in results) {
-                        textS.addAll(temp)
-                    }
-                }
-            }
+        if (ruleStr.isEmpty()) return emptyList()
+        val source = SourceRule(ruleStr)
+        val rule = source.elementsRule
+        if (rule.isEmpty()) return listOf(element.data() ?: "")
+        fun read(part: String): List<String>? {
+            if (!source.isCss) return getResultList(part)
+            val last = part.lastIndexOf('@')
+            return getResultLast(element.select(part.substring(0, last)), part.substring(last + 1))
         }
-        return textS
+        return branches(rule, read = ::read) ?: read(rule).orEmpty()
     }
 
-    /**
-     * 获取Elements
-     */
-    private fun getElements(temp: Element?, rule: String): Elements {
-
-        if (temp == null || rule.isEmpty()) return Elements()
-
-        val elements = Elements()
-
-        val sourceRule = SourceRule(rule)
-        val ruleAnalyzes = RuleAnalyzer(sourceRule.elementsRule)
-        val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%")
-
-        val elementsList = ArrayList<Elements>()
-        if (sourceRule.isCss) {
-            for (ruleStr in ruleStrS) {
-                val tempS = temp.select(ruleStr)
-                elementsList.add(tempS)
-                if (tempS.size > 0 && ruleAnalyzes.elementsType == "||") {
-                    break
-                }
-            }
-        } else {
-            for (ruleStr in ruleStrS) {
-
-                val rs = selectorSteps(ruleStr)
-
-                val el = if (rs.size > 1) {
-                    val el = Elements()
-                    el.add(temp)
-                    for (rl in rs) {
-                        val es = Elements()
-                        for (et in el) {
-                            es.addAll(getElements(et, rl))
-                        }
-                        el.clear()
-                        el.addAll(es)
-                    }
-                    el
-                } else selectElements(temp, ruleStr)
-
-                elementsList.add(el)
-                if (el.size > 0 && ruleAnalyzes.elementsType == "||") {
-                    break
-                }
-            }
+    private fun getElements(temp: Element, rule: String): Elements {
+        if (rule.isEmpty()) return Elements()
+        val source = SourceRule(rule)
+        fun read(part: String): Elements {
+            if (source.isCss) return temp.select(part)
+            val steps = selectorSteps(part)
+            if (steps.size == 1) return selectElements(temp, part)
+            var elements = Elements(temp)
+            for (step in steps) elements = elements.flatMapTo(Elements()) { getElements(it, step) }
+            return elements
         }
-        if (elementsList.size > 0) {
-            if ("%%" == ruleAnalyzes.elementsType) {
-                interleave(elementsList) { elements.add(it) }
-            } else {
-                for (es in elementsList) {
-                    elements.addAll(es)
-                }
-            }
-        }
-        return elements
+        val parts = branches(source.elementsRule, keepEmpty = true, read = ::read)
+        return if (parts == null) read(source.elementsRule) else Elements(parts)
     }
 
     /**

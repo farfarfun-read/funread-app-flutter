@@ -28,8 +28,5 @@ class QueryTTF(buffer: ByteArray) {
     fun getGlyfIdByUnicode(code: Int) = unicodeToGlyphId[code] ?: 0
     fun getGlyfByUnicode(code: Int) = unicodeToGlyph[code]
     fun getUnicodeByGlyf(glyph: String?) = glyphToUnicode[glyph] ?: 0
-    fun isBlankUnicode(code: Int) = when (code) {
-        9, 32, 160, 0x2002, 0x2003, 0x2007, in 0x200a..0x200d, 0x202f, 0x205f -> true
-        else -> false
-    }
+    fun isBlankUnicode(code: Int) = NativeCore.fontBlank(code)
 }

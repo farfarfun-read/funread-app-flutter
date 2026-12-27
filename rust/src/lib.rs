@@ -96,10 +96,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detectCharset
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
+    script_file: jni::sys::jboolean,
 ) -> jni::sys::jstring {
     env.convert_byte_array(input)
         .ok()
-        .and_then(|data| env.new_string(charset::detect(&data)).ok())
+        .and_then(|data| {
+            let encoding = if script_file != 0 {
+                charset::script_text(&data)
+            } else {
+                charset::detect(&data)
+            };
+            env.new_string(encoding).ok()
+        })
         .map_or(ptr::null_mut(), |s| s.into_raw())
 }
 

@@ -17,6 +17,36 @@ pub(super) fn directory(path: &Path, name: &str) -> io::Result<bool> {
     }
 }
 
+pub(crate) fn script_file(root: &Path, name: &str, child: bool) -> Option<std::path::PathBuf> {
+    if !root.is_absolute()
+        || root.parent().is_none()
+        || !root.symlink_metadata().ok()?.is_dir()
+        || name.contains('\0')
+    {
+        return None;
+    }
+    let mut path = root.to_path_buf();
+    // Download paths begin with '/' but are relative to the application's cache.
+    for part in Path::new(name.trim_start_matches('/')).components() {
+        match part {
+            Component::CurDir => continue,
+            Component::ParentDir if path != root => {
+                path.pop();
+            }
+            Component::Normal(segment) => {
+                path.push(segment);
+                match path.symlink_metadata() {
+                    Ok(meta) if !meta.is_symlink() => (),
+                    Err(e) if e.kind() == ErrorKind::NotFound => (),
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        }
+    }
+    (!child || path != root).then_some(path)
+}
+
 pub(crate) fn writable(dir: &Path) -> io::Result<bool> {
     use std::io::{Read, Write};
     let mut probe = tempfile::Builder::new()
@@ -102,6 +132,33 @@ pub(crate) fn clear(web: bool, first: &Path, second: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn scripts_only_consume_cache_children() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("cache");
+        fs::create_dir(&root)?;
+        symlink(temp.path(), root.join("link"))?;
+        for name in ["", "/", ".", "new/.."] {
+            assert_eq!(script_file(&root, name, false), Some(root.clone()));
+            assert_eq!(script_file(&root, name, true), None);
+        }
+        for name in [
+            "..",
+            "../cache",
+            "link/other",
+            "link/../cache",
+            "new/../../other",
+            "a\0b",
+        ] {
+            assert_eq!(script_file(&root, name, false), None);
+        }
+        assert_eq!(
+            script_file(&root, "/new/../雪", true),
+            Some(root.join("雪"))
+        );
+        Ok(())
+    }
 
     #[test]
     fn probe_and_delete_keep_unrelated_files_and_do_not_follow_links() -> io::Result<()> {
