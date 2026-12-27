@@ -1,6 +1,6 @@
 package com.farfarfun.funread.web.utils
 
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.web.webEndpoint
 
 internal object WebAsset {
@@ -8,13 +8,13 @@ internal object WebAsset {
     fun entry(path: String) = webEndpoint("ENTRY", path) ?: path
 
     fun path(path: String): String {
-        val relative = NativeCore.assetPath(path.toCharArray())
+        val relative = RowReference.assetPath(path.toCharArray())
             ?: throw SecurityException("Invalid asset path")
         return relative.concatToString()
     }
 
     fun mime(path: String): String {
         val extension = path.substringAfterLast('.', "").lowercase()
-        return checkNotNull(NativeCore.assetMime(extension.toByteArray()))
+        return checkNotNull(RowReference.assetMime(extension.toByteArray()))
     }
 }

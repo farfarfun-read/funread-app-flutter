@@ -7,8 +7,7 @@ internal class PageImage(val src: String, val width: Float, val height: Float)
 // A view over one row of Rust's page buffer. Text and coordinates stay in the page.
 @Keep
 class TextLine internal constructor(
-    private val page: TextPage, private val index: Int, internal val row: Int,
-    private val firstImage: Int
+    private val page: TextPage, private val index: Int, internal val row: Int
 ) {
     private val data = page.layout
     private val vertical = 3 + 5 * index
@@ -43,11 +42,5 @@ class TextLine internal constructor(
         for (i in 0 until columnCount) {
             if (isImage || isInline(i)) page.images.add(PageImage(sources.next(), right(i) - left(i), height))
         }
-    }
-
-    internal fun image(i: Int): String? = when {
-        isImage -> page.images[firstImage].src
-        isInline(i) -> page.images[firstImage + (0 until i).count(::isInline)].src
-        else -> null
     }
 }

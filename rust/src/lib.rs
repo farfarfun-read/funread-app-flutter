@@ -27,6 +27,7 @@ mod lan_assets;
 mod lan_bridge;
 mod layout;
 mod manga;
+#[cfg(not(target_os = "android"))]
 mod mobi;
 mod network;
 mod progress;

@@ -1,6 +1,6 @@
 package com.farfarfun.funread
 
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +24,7 @@ class UmdParityTest {
             val ends = offsets.drop(1) + random.nextInt()
             fun checkSlice(data: ByteArray, start: Int, end: Int, body: Boolean) {
                 val expected = decode(data, start, end, body)
-                val result = NativeCore.umdText(data, start, end, body)?.concatToString()
+                val result = RowReference.umdText(data, start, end, body)?.concatToString()
                 if (result != null) nativeReads++
                 assertEquals(expected, result ?: decode(data, start, end, body))
             }

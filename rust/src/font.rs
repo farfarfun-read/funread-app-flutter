@@ -1,4 +1,5 @@
 use crate::api::font::{files, replace_font};
+#[cfg(not(target_os = "android"))]
 use crate::cmap::cmap;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JCharArray, JObject, JObjectArray, JValue};
@@ -61,8 +62,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontTables(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fontMap(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_fontMap(
     env: JNIEnv,
     _object: JObject,
     table: JByteArray,

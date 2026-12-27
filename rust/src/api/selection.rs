@@ -1,4 +1,4 @@
-use super::pagination::{IMAGE, LEFT, number};
+use super::pagination::{IMAGE, INLINE, LEFT, number};
 
 // The v1.3.1 popup switches anchors at 500 physical pixels, independent of density.
 pub(crate) fn anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
@@ -196,8 +196,8 @@ pub(crate) fn viewport(
     ])
 }
 
-// Consume the same packed page buffer as the renderer. Report row, column, count and
-// whether the edge column is an image. A hit on an empty row stops the page search.
+// Report row, column, count and the one-based image index (zero for text).
+// A hit on an empty row stops the page search.
 pub(crate) fn page_hit(
     layout: &[i32],
     x: f32,
@@ -207,6 +207,7 @@ pub(crate) fn page_hit(
     half: i32,
 ) -> Option<[i32; 4]> {
     let (positions, mut rows) = geometry(layout)?;
+    let mut images = 0;
     for (index, &[_, _, top, _, bottom]) in positions.iter().enumerate() {
         let row = next_line(&mut rows)?;
         let kind = row[2];
@@ -222,6 +223,11 @@ pub(crate) fn page_hit(
             if block || kind & LEFT != 0 { 1.0 } else { 0.0 },
         ];
         if hit_line(&line, x, y, offset, drag, half) != 0 {
+            if block {
+                images += 1;
+            } else if kind & INLINE != 0 {
+                images += columns.iter().filter(|c| c[0] < 0).count();
+            }
             continue;
         }
         let column = column_at(
@@ -229,11 +235,20 @@ pub(crate) fn page_hit(
             x,
             drag,
         );
-        let edge = columns
-            .get(column.max(0) as usize)
-            .or_else(|| columns.last());
-        let image = block || edge.is_some_and(|c| c[0] < 0);
-        return Some([index as i32, column, columns.len() as i32, i32::from(image)]);
+        let edge = (column.max(0) as usize).min(columns.len().saturating_sub(1));
+        let image = if block {
+            images + 1
+        } else if columns.get(edge).is_some_and(|c| c[0] < 0) {
+            images + columns[..=edge].iter().filter(|c| c[0] < 0).count()
+        } else {
+            0
+        };
+        return Some([
+            index as i32,
+            column,
+            columns.len() as i32,
+            i32::try_from(image).ok()?,
+        ]);
     }
     Some([-1, -1, 0, 0])
 }
@@ -587,6 +602,23 @@ mod tests {
         assert_eq!(cursor, [0, 0, 0, 0, 0, 3, 2]);
         assert!(page_hit(&data[..15], 20., 4., 0., false, -1).is_none());
         assert_eq!(page_hit(&data, 20., 4., 0., false, -1), Some([0, -1, 3, 0]));
+    }
+
+    #[test]
+    fn hit_uses_page_image_order_across_rows() {
+        let mut data = page(true, &[10., 20., 30., 40.]);
+        data[10] |= INLINE;
+        data[19] = !1;
+        data[25] = !3;
+        assert_eq!(page_hit(&data, 35., 4., 0., false, -1), Some([0, 2, 3, 2]));
+        data[0] = 2;
+        data[7] = 12_f32.to_bits() as i32;
+        data.splice(
+            8..8,
+            [3, 2, 12_f32.to_bits() as i32, 0, 20_f32.to_bits() as i32],
+        );
+        data.extend([3, 1, IMAGE, 0, 40_f32.to_bits() as i32]);
+        assert_eq!(page_hit(&data, 20., 16., 0., false, -1), Some([1, 0, 1, 3]));
     }
 
     #[test]

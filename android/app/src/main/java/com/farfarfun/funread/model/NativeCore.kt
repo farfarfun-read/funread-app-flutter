@@ -99,8 +99,6 @@ internal object NativeCore {
     external fun lanStart(port: Int, socket: Boolean, cache: String, callback: Any, apks: Array<String>): Int
     external fun lanStop(port: Int)
     external fun lanReply(id: Long, code: Int, bytes: ByteArray?): Boolean
-    external fun lanOrigin(origin: String?, host: String?): Boolean
-    external fun webHostAllowed(origin: ByteArray, request: ByteArray, numericOnly: Boolean): Boolean
     external fun webEndpoint(method: ByteArray, path: ByteArray): String?
     external fun webServiceCommand(action: ByteArray, running: Boolean): Int
     external fun webDebugFrame(state: Int): Int
@@ -117,8 +115,6 @@ internal object NativeCore {
     ): Boolean
     external fun rssHtml(content: CharArray, style: CharArray): CharArray?
     external fun sourceFields(name: CharArray, url: CharArray, batch: Boolean): Boolean
-    external fun assetPath(path: CharArray): CharArray?
-    external fun assetMime(extension: ByteArray): String?
     external fun chinese(text: CharArray, traditional: Boolean, load: () -> ByteArray): CharArray?
     external fun clearChinese()
     external fun decodeHex(input: CharArray, error: IntArray): ByteArray?
@@ -132,7 +128,6 @@ internal object NativeCore {
     external fun detectCharset(bytes: ByteArray, scriptFile: Boolean): String
     external fun scriptFile(root: String, name: CharArray, child: Boolean): String?
     external fun fontTables(bytes: ByteArray): Array<Any>?
-    external fun fontMap(table: ByteArray): IntArray?
     external fun webTarget(scheme: ByteArray, page: Int): Int
     external fun usePageTitle(title: CharArray, url: CharArray, current: CharArray, rss: Boolean): Boolean
     external fun webBack(custom: Boolean, canGoBack: Boolean, history: Int, fullscreen: Boolean): Int
@@ -190,7 +185,6 @@ internal object NativeCore {
     external fun svgBitmap(data: ByteArray?, path: String?, width: Int, height: Int): android.graphics.Bitmap?
     external fun filterBitmap(input: android.graphics.Bitmap, output: android.graphics.Bitmap, radius: Int): Boolean
     external fun imageSample(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int
-    external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int
     external fun imageCacheMb(value: Int): Int
     external fun imageCapacity(limit: Int, used: Int, items: Int, incoming: Int): Int
     external fun keepAwake(seconds: Int, systemMs: Int, autoPage: Boolean): Long
@@ -219,21 +213,10 @@ internal object NativeCore {
         forward: Boolean, index: Int, pages: Int, complete: Boolean, chapter: Int, count: Int,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
-    external fun horizontalDrag(
-        sx: Float, sy: Float, x: Float, y: Float, pointers: Int, threshold: Int, direction: Int, last: Float
-    ): Int
-    external fun curlCorner(width: Int, height: Int, x: Float, y: Float, direction: Int): Int
-    external fun curlTouchY(height: Int, start: Float, y: Float, direction: Int): Float
-    external fun readerTouch(previous: Int, event: Int, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean): Int
-    external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
     external fun scrollStep(offset: Int, height: Float, viewport: Int, prev: Boolean, next: Boolean, output: IntArray): Boolean
     external fun readerFling(y: Int, velocity: Int, height: Int, density: Float, friction: Float): IntArray?
     external fun turnDuration(speed: Int, width: Int, height: Int, dx: Int, dy: Int): Int
     external fun scrollOffset(forward: Boolean, fullPage: Boolean, height: Int, top: Int, lineEdge: Float): Int
-    external fun turnDelta(
-        width: Int, height: Int, start: Float, x: Float, y: Float,
-        next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
-    ): IntArray?
     external fun scriptParts(input: CharArray, foldLongS: Boolean, skipColon: Boolean): IntArray?
     external fun evaluateUrl(input: CharArray, foldLongS: Boolean, resolve: (String, String) -> CharArray): String?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
@@ -255,9 +238,6 @@ internal object NativeCore {
     external fun reflow(
         source: CharArray, title: CharArray, unicode: Boolean, random: java.util.Random?
     ): CharArray?
-    external fun mergeDialogue(text: CharArray, quotes: IntArray, modes: IntArray, breaks: IntArray): CharArray?
-    external fun splitCandidates(text: CharArray, minimum: Int, trigger: Int): IntArray?
-    external fun reduceDialogue(text: CharArray): CharArray?
     external fun reverseChapterText(text: CharArray): CharArray?
     external fun contentRanges(text: CharArray, beforeRules: Boolean): IntArray?
     external fun pageKeyAction(
@@ -277,7 +257,6 @@ internal object NativeCore {
         pageIndex: Int, page: Int, start: Int, split: Boolean, last: Boolean, count: Int,
         fragments: IntArray, whole: IntArray
     ): IntArray?
-    external fun speechOffset(lengths: IntArray, position: Int): Int
     external fun mediaKey(action: Int, code: Int, chapters: Boolean): Int
     external fun speechControl(running: Boolean, paused: Boolean, scroll: Boolean, moved: Boolean): Int
     external fun playbackKey(action: Int, key: Int, repeat: Int, chapters: Boolean, audio: Boolean): Int
@@ -308,26 +287,10 @@ internal object NativeCore {
     external fun columnPosition(layout: IntArray, line: Int, column: Int): Int
     external fun readerViewport(layouts: Array<IntArray>, offsets: FloatArray, top: Int, bottom: Int,
         height: Int, textImages: Boolean): IntArray?
-    external fun pageHit(layout: IntArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): IntArray?
     external fun wordSelection(layout: IntArray, text: CharArray, row: Int, column: Int,
         breaks: (CharArray) -> IntArray): IntArray?
     external fun selectedText(layout: IntArray, text: CharArray, range: IntArray): CharArray?
     external fun autoPageState(state: Int, event: Int): Int
-    external fun autoPageStep(
-        state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean
-    ): Boolean
-    external fun palmDoc(input: ByteArray, size: Int): ByteArray?
-    external fun mobiHuffDictionary(records: Array<ByteArray>): ByteArray?
-    external fun mobiHuff(input: ByteArray, dictionary: java.nio.ByteBuffer, size: Int): ByteArray?
-    external fun pdbOffsets(table: ByteArray): IntArray?
-    external fun mobiHeader(data: ByteArray): IntArray?
-    external fun mobiCncx(data: ByteArray): IntArray?
-    external fun mobiIndexHeader(input: ByteArray): IntArray?
-    external fun mobiIndex(data: ByteArray, tags: ByteArray, controls: Int): IntArray?
-    external fun kf8Section(data: ByteArray, size: Int, parts: IntArray): ByteArray?
-    external fun mobiExth(data: ByteArray, start: Int): IntArray?
-    external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int, unicode: Boolean): IntArray?
-    external fun mobiContentEnd(input: ByteArray, flags: Int): Int
     external fun textChapters(input: java.io.InputStream, start: Long, end: Long, utf8: Boolean,
         count: java.util.function.ToIntFunction<ByteArray>): LongArray?
     external fun matchedChapters(input: java.io.InputStream, split: Boolean, scan: (ByteArray) -> IntArray): LongArray?
@@ -348,7 +311,6 @@ internal object NativeCore {
     external fun epubPaths(id: Long, path: String, next: String, fragment: Boolean): Array<String>?
     external fun validUmdDirectory(offsets: IntArray, count: Int, size: Int, end: Int): Boolean
     external fun documentLinks(ids: IntArray, mobi: Boolean): IntArray?
-    external fun umdText(bytes: ByteArray, start: Int, end: Int, body: Boolean): CharArray?
     external fun textBody(text: CharArray, title: CharArray, unicode: Boolean): CharArray?
     external fun titleEnd(text: CharArray, book: CharArray, title: CharArray, flexible: Boolean, unicode: Boolean): Int
     external fun fileCredits(stem: CharArray, extraBreaks: Boolean): IntArray?

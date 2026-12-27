@@ -1,6 +1,6 @@
 package com.farfarfun.funread.help.book
 
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import java.util.regex.Pattern
 import kotlin.math.max
 import kotlin.math.min
@@ -134,7 +134,7 @@ internal object OriginalContentHelp {
     ): ArrayList<Int> {
         val result = ArrayList<Int>()
         if (native) {
-            NativeCore.splitCandidates(str.toCharArray(), min, tigger)?.let { candidates ->
+            RowReference.splitCandidates(str.toCharArray(), min, tigger)?.let { candidates ->
                 var index = min + 1
                 while (index < candidates.size) {
                     val weight = if (index == min + 1) candidates[0] else 0

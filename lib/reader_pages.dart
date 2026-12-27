@@ -6,6 +6,25 @@ import 'api.dart';
 class ReaderPages {
   final _layouts = <int, _Layout>{};
 
+  // Send only the hit back to the host. The layout id guards against a page turn in flight.
+  Int32List? hit(Map frame, double x, double y, {bool drag = false}) {
+    final clip = frame['clip'] as List;
+    y -= frame['decor']['frame'][0] as int;
+    if (!drag && (x < clip[0] || x >= clip[2] || y < clip[1] || y >= clip[3])) return null;
+    final result = Int32List(4);
+    for (final page in frame['pages'] as List) {
+      final offset = page['offset'] as double;
+      if (page['index'] != 0 && offset >= frame['visibleHeight']) break;
+      final layout = _layouts[page['id']];
+      if (layout == null || !pageHit(layout.data, result, x, y, offset, drag, page['half'])) return null;
+      final row = result[0], column = result[1], count = result[2], image = result[3];
+      if (row < 0) continue;
+      if (count == 0 || (!drag && column < 0) || (drag && image != 0)) return null;
+      return Int32List.fromList([page['id'], page['index'], row, column, image]);
+    }
+    return null;
+  }
+
   Int32List cursor(Map frame, Int32List state) {
     final pages = frame['pages'] as List;
     var length = 3;

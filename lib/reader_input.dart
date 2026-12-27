@@ -13,9 +13,10 @@ enum _Action { ignore, press, clear, hold, move, select, tap, menu, release, end
 
 class ReaderInput extends StatefulWidget {
   const ReaderInput({super.key, required this.channel, required this.config, required this.ratio,
-    required this.onDrag, required this.selectionLayout});
+    required this.onDrag, required this.hit, required this.selectionLayout});
 
   final MethodChannel channel;
+  final Int32List? Function(Offset) hit;
   final Int32List Function(Int32List) selectionLayout;
   final ValueChanged<List?> onDrag;
   final List config;
@@ -32,6 +33,7 @@ class _ReaderInputState extends State<ReaderInput> {
   _Action _state = _Action.ignore;
   bool _selected = false;
   bool _moved = false;
+  Offset _down = Offset.zero;
   Offset _start = Offset.zero;
   double _y = 0;
   double _lastX = 0;
@@ -81,7 +83,7 @@ class _ReaderInputState extends State<ReaderInput> {
     // Selection depends on the exact glyph or image hit. Preserve events during the round trip.
     final pending = _waiting = <PointerEvent>[];
     try {
-      final state = await widget.channel.invokeMethod<Int32List>('hold');
+      final state = await widget.channel.invokeMethod<Int32List>('hold', widget.hit(_down));
       if (_waiting == pending) {
         _selected = state != null;
         if (state != null) _selection = (widget.selectionLayout(state), state);
@@ -116,7 +118,7 @@ class _ReaderInputState extends State<ReaderInput> {
       _drag = null;
       widget.onDrag(null);
       _direction = 0;
-      _start = point;
+      _down = _start = point;
       _y = point.dy;
       _speed = _scroll ? VelocityTracker.withKind(event.kind) : null;
       if (_next(_Event.down, Offset.zero) == _Action.clear) _selected = false;
@@ -160,7 +162,7 @@ class _ReaderInputState extends State<ReaderInput> {
     final action = _next(cancel ? _Event.cancel : _Event.up, point - _start);
     switch (action) {
       case _Action.tap:
-        _send('tap');
+        _send('tap', widget.hit(_down));
       case _Action.menu:
         _send('selectionMenu');
       case _Action.release:

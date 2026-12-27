@@ -64,7 +64,7 @@ data class TextPage(
         height = Float.fromBits(data[2])
         var row = 3 + 5 * data[0]
         repeat(data[0]) { index ->
-            val line = TextLine(this, index, row, images.size)
+            val line = TextLine(this, index, row)
             line.loadImages(sources)
             textLines.add(line)
             row = line.nextRow

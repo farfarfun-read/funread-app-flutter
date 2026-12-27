@@ -7,7 +7,7 @@ use std::ptr;
 use crate::output_ints as int_array;
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiIndexHeader(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiIndexHeader(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -20,7 +20,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiIndexHead
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiIndex(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiIndex(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -37,7 +37,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiIndex(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiCncx(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiCncx(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -50,7 +50,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiCncx(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_kf8Section(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_kf8Section(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -68,7 +68,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_kf8Section(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHeader(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiHeader(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -81,7 +81,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHeader(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiExth(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiExth(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -96,7 +96,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiExth(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pdbOffsets(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_pdbOffsets(
     env: JNIEnv,
     _object: JObject,
     table: JByteArray,
@@ -109,7 +109,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pdbOffsets(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiPageBreaks(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiPageBreaks(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -127,7 +127,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiPageBreak
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_palmDoc(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_palmDoc(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -142,7 +142,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_palmDoc(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHuffDictionary(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiHuffDictionary(
     mut env: JNIEnv,
     _object: JObject,
     records: JObjectArray,
@@ -164,7 +164,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHuffDicti
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHuff(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiHuff(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,
@@ -189,7 +189,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiHuff(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mobiContentEnd(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mobiContentEnd(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,

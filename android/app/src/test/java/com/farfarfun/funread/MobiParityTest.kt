@@ -6,7 +6,7 @@ import com.farfarfun.funread.lib.mobi.decompress.OriginalPalmDoc
 import com.farfarfun.funread.lib.mobi.MobiReader
 import com.farfarfun.funread.lib.mobi.readMobiEntryHeaders
 import com.farfarfun.funread.lib.mobi.readOriginalHeaders
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import java.nio.ByteBuffer
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
@@ -37,15 +37,15 @@ class MobiParityTest {
         fun compare(table: ByteBuffer, samples: List<ByteArray>) {
             val records = arrayOf(table.array(), literals, nested)
             val original = OriginalHuffcdic(records)
-            val packed = checkNotNull(NativeCore.mobiHuffDictionary(records))
+            val packed = checkNotNull(RowReference.mobiHuffDictionary(records))
             val dictionary = ByteBuffer.allocateDirect(packed.size).apply { put(packed); flip() }.asReadOnlyBuffer()
             for (input in samples) {
                 val expected = original.decompress(input)
-                assertArrayEquals(expected, NativeCore.mobiHuff(input, dictionary, expected.size))
-                if (expected.isNotEmpty()) assertNull(NativeCore.mobiHuff(input, dictionary, expected.size - 1))
+                assertArrayEquals(expected, RowReference.mobiHuff(input, dictionary, expected.size))
+                if (expected.isNotEmpty()) assertNull(RowReference.mobiHuff(input, dictionary, expected.size - 1))
             }
-            assertNull(NativeCore.mobiHuff(byteArrayOf(0), ByteBuffer.wrap(packed), 4096))
-            assertNull(NativeCore.mobiHuffDictionary(records.copyOfRange(0, 2)))
+            assertNull(RowReference.mobiHuff(byteArrayOf(0), ByteBuffer.wrap(packed), 4096))
+            assertNull(RowReference.mobiHuffDictionary(records.copyOfRange(0, 2)))
         }
         val random = Random(17480)
         compare(huff(0x382), List(128) { random.nextBytes(it % 32) } + byteArrayOf(0, 0, 0))
@@ -67,10 +67,10 @@ class MobiParityTest {
         header.put("INDX".toByteArray()).putInt(56).putInt(24, 2).putInt(52, 1)
         header.position(56)
         header.put("TAGX".toByteArray()).putInt(16).putInt(3)
-        assertArrayEquals(intArrayOf(2, 1, 3, 68, 72), NativeCore.mobiIndexHeader(header.array()))
-        for (length in 0 until 72) assertNull(NativeCore.mobiIndexHeader(header.array().copyOf(length)))
+        assertArrayEquals(intArrayOf(2, 1, 3, 68, 72), RowReference.mobiIndexHeader(header.array()))
+        for (length in 0 until 72) assertNull(RowReference.mobiIndexHeader(header.array().copyOf(length)))
         header.putInt(4, Int.MAX_VALUE)
-        assertNull(NativeCore.mobiIndexHeader(header.array()))
+        assertNull(RowReference.mobiIndexHeader(header.array()))
     }
 
     @Test
@@ -85,9 +85,9 @@ class MobiParityTest {
         data.put("IDXT".toByteArray()).putShort(56).putShort(68)
         val tags = byteArrayOf(1, 1, 1, 0, 6, 2, 6, 0)
         val expected = intArrayOf(56, 2, 1, 1, 1, 6, 4, 2, 3, 4, 128, 68, 2, 1, 0, 6, 2, 9, 10)
-        assertArrayEquals(expected, NativeCore.mobiIndex(data.array(), tags, 1))
-        assertNull(NativeCore.mobiIndex(data.array().copyOf(83), tags, 1))
-        assertNull(NativeCore.mobiIndex(data.array(), tags.copyOf(7), 1))
+        assertArrayEquals(expected, RowReference.mobiIndex(data.array(), tags, 1))
+        assertNull(RowReference.mobiIndex(data.array().copyOf(83), tags, 1))
+        assertNull(RowReference.mobiIndex(data.array(), tags.copyOf(7), 1))
     }
 
     @Test
@@ -102,8 +102,8 @@ class MobiParityTest {
             expected.addAll(listOf(key, bytes.position(), size))
             bytes.put(ByteArray(size))
         }
-        assertArrayEquals(expected.toIntArray(), NativeCore.mobiCncx(bytes.array().copyOf(bytes.position())))
-        assertNull(NativeCore.mobiCncx(bytes.array().copyOf(bytes.position() - 1)))
+        assertArrayEquals(expected.toIntArray(), RowReference.mobiCncx(bytes.array().copyOf(bytes.position())))
+        assertNull(RowReference.mobiCncx(bytes.array().copyOf(bytes.position() - 1)))
     }
 
     @Test
@@ -121,9 +121,9 @@ class MobiParityTest {
                 parts.addAll(listOf(at, offset, length))
                 expected.addAll(at, input.copyOfRange(size + offset, size + offset + length).asList())
             }
-            assertArrayEquals(expected.toByteArray(), NativeCore.kf8Section(input, size, parts.toIntArray()))
+            assertArrayEquals(expected.toByteArray(), RowReference.kf8Section(input, size, parts.toIntArray()))
         }
-        assertNull(NativeCore.kf8Section(byteArrayOf(1), 1, intArrayOf(0, 0)))
+        assertNull(RowReference.kf8Section(byteArrayOf(1), 1, intArrayOf(0, 0)))
     }
 
     @Test
@@ -138,16 +138,16 @@ class MobiParityTest {
             header.putInt(28, encoding).putInt(36, version)
             header.putInt(84, 264).putInt(88, 36)
             header.putInt(128, header.getInt(128) and 64.inv())
-            assertEquals(if (version >= 8) 24 else 19, NativeCore.mobiHeader(bytes)?.size)
+            assertEquals(if (version >= 8) 24 else 19, RowReference.mobiHeader(bytes)?.size)
             val direct = ByteBuffer.allocateDirect(bytes.size).put(bytes)
             val expected = reader.readOriginalHeaders(header.duplicate())
             assertEquals(expected, reader.readMobiEntryHeaders(direct))
             assertEquals(expected, reader.readMobiEntryHeaders(header))
             val slice = ByteBuffer.allocate(307).apply { position(7) }.slice().put(bytes)
             assertEquals(expected, reader.readMobiEntryHeaders(slice))
-            assertNull(NativeCore.mobiHeader(bytes.copyOf(299)))
+            assertNull(RowReference.mobiHeader(bytes.copyOf(299)))
             header.putInt(16, 0)
-            assertNull(NativeCore.mobiHeader(bytes))
+            assertNull(RowReference.mobiHeader(bytes))
         }
     }
 
@@ -159,9 +159,9 @@ class MobiParityTest {
         data.putInt(100).putInt(10).putShort(1)
         data.putInt(121).putInt(12).putInt(-1)
         val bytes = data.array().copyOf(data.position())
-        assertArrayEquals(intArrayOf(100, 20, 2, 121, 30, 4), NativeCore.mobiExth(bytes, 19))
-        assertNull(NativeCore.mobiExth(bytes, 0))
-        assertNull(NativeCore.mobiExth(bytes.copyOf(bytes.size - 1), 19))
+        assertArrayEquals(intArrayOf(100, 20, 2, 121, 30, 4), RowReference.mobiExth(bytes, 19))
+        assertNull(RowReference.mobiExth(bytes, 0))
+        assertNull(RowReference.mobiExth(bytes.copyOf(bytes.size - 1), 19))
     }
 
     @Test
@@ -178,7 +178,7 @@ class MobiParityTest {
                 val actual = mutableListOf<Int>()
                 for (base in data.indices step step) {
                     val block = data.copyOfRange(base, minOf(base + step, data.size))
-                    val ranges = checkNotNull(NativeCore.mobiPageBreaks(block, base, state, start, false))
+                    val ranges = checkNotNull(RowReference.mobiPageBreaks(block, base, state, start, false))
                     state = ranges[0]
                     start = ranges[1]
                     actual.addAll(ranges.drop(2))
@@ -195,10 +195,10 @@ class MobiParityTest {
             val bytes = random.nextBytes(count * 8)
             val buffer = ByteBuffer.wrap(bytes)
             val expected = IntArray(count) { buffer.getInt(it * 8) }
-            assertArrayEquals(expected, NativeCore.pdbOffsets(bytes))
-            assertNull(NativeCore.pdbOffsets(bytes + 0.toByte()))
+            assertArrayEquals(expected, RowReference.pdbOffsets(bytes))
+            assertNull(RowReference.pdbOffsets(bytes + 0.toByte()))
         }
-        assertNull(NativeCore.pdbOffsets(ByteArray(65536 * 8)))
+        assertNull(RowReference.pdbOffsets(ByteArray(65536 * 8)))
     }
 
     @Test
@@ -215,7 +215,7 @@ class MobiParityTest {
             val input = byteArrayOf(65, 66, 67, (code shr 8).toByte(), code.toByte())
             assertArrayEquals(original.decompress(input), decoder.decompress(input))
         }
-        assertNull(NativeCore.palmDoc(byteArrayOf(65, 66), 1))
+        assertNull(RowReference.palmDoc(byteArrayOf(65, 66), 1))
     }
 
     @Test
@@ -229,9 +229,9 @@ class MobiParityTest {
                 data += if (i % 2 == 0) random.nextBytes(1) + byteArrayOf(0x82.toByte())
                     else random.nextBytes(128) + byteArrayOf(0x81.toByte(), 2)
             }
-            assertEquals(content.size, NativeCore.mobiContentEnd(data, flags))
+            assertEquals(content.size, RowReference.mobiContentEnd(data, flags))
         }
-        assertEquals(-1, NativeCore.mobiContentEnd(byteArrayOf(), 2))
-        assertEquals(-1, NativeCore.mobiContentEnd(byteArrayOf(-1), 1))
+        assertEquals(-1, RowReference.mobiContentEnd(byteArrayOf(), 2))
+        assertEquals(-1, RowReference.mobiContentEnd(byteArrayOf(-1), 1))
     }
 }

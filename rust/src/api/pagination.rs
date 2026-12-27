@@ -124,7 +124,7 @@ impl Page {
 
 const TITLE: i32 = 1;
 pub(super) const LEFT: i32 = 2;
-const INLINE: i32 = 4;
+pub(super) const INLINE: i32 = 4;
 pub(super) const IMAGE: i32 = 8;
 
 enum Block {

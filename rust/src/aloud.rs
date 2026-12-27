@@ -346,8 +346,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechRanges(
     crate::rules::ranges(env, input, |text| speech_ranges(text, limit as usize))
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_speechOffset(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_speechOffset(
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,

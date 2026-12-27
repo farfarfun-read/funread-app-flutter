@@ -47,13 +47,13 @@ class ZhLinesTest {
                     previous || (y > 213 && y < 427) -> 641f
                     else -> 25f
                 }
-                assertEquals(corner, NativeCore.curlCorner(320, 641, x, y, dir.ordinal))
-                assertEquals(touch, NativeCore.curlTouchY(641, y, 25f, dir.ordinal), 0f)
+                assertEquals(corner, RowReference.curlCorner(320, 641, x, y, dir.ordinal))
+                assertEquals(touch, RowReference.curlTouchY(641, y, 25f, dir.ordinal), 0f)
             }
         }
-        assertEquals(-1, NativeCore.horizontalDrag(80f, 0f, 148f, 0f, 2, 25, 0, 74f))
-        assertEquals(0, NativeCore.horizontalDrag(80f, 0f, 150f, 0f, 2, 25, 0, 75f))
-        assertEquals(2, NativeCore.horizontalDrag(80f, 0f, 75f, 0f, 1, 25, 2, 73f))
+        assertEquals(-1, RowReference.horizontalDrag(80f, 0f, 148f, 0f, 2, 25, 0, 74f))
+        assertEquals(0, RowReference.horizontalDrag(80f, 0f, 150f, 0f, 2, 25, 0, 75f))
+        assertEquals(2, RowReference.horizontalDrag(80f, 0f, 75f, 0f, 1, 25, 2, 73f))
     }
 
     @Test
@@ -101,7 +101,7 @@ class ZhLinesTest {
             val raw = kotlin.math.ceil(kotlin.math.sqrt(w.toDouble() * h / 16384)).toInt()
             var rounded = 1
             while (rounded < raw) rounded = if (rounded < 8) rounded * 2 else rounded + 8
-            assertEquals(rounded, NativeCore.thumbnailSample(w, h, -1, 16384))
+            assertEquals(rounded, RowReference.thumbnailSample(w, h, -1, 16384))
         }
         for (value in -1..1025) assertEquals(if (value in 1..1024) value else 50, NativeCore.imageCacheMb(value))
         assertEquals(0xff253647.toInt(), NativeCore.paperColor(IntArray(3000) { if (it % 2 == 0) 0x112233 else 0x334455 }))

@@ -24,6 +24,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(ReaderInput(channel: channel, ratio: 2, config: [mode, 8, 100, selected],
+      hit: (point) => Int32List.fromList([42, 0, point.dy.toInt(), point.dx.toInt(), 0]),
       selectionLayout: (state) {
         int bits(double v) => Int32List.sublistView(Float32List.fromList([v])).first;
         final page = [
@@ -45,6 +46,7 @@ void main() {
     await finger.up();
     expect(actions(), ['press', 'tap']);
     expect(calls.first.arguments, [100.0, 120.0]);
+    expect(calls.last.arguments, [42, 0, 120, 100, 0]);
     await open(tester, selected: true);
     await tester.tapAt(const Offset(50, 60));
     expect(actions(), ['press']);
@@ -64,6 +66,7 @@ void main() {
     await finger.moveBy(const Offset(-40, 15));
     await finger.up();
     expect(actions(), ['press', 'hold']);
+    expect(calls.last.arguments, [42, 0, 120, 160, 0]);
     selection.complete(Int32List.fromList([-1, 0, 20, 400, 0, 0, 2, 0, 0, 2]));
     await tester.pump();
     expect(actions(), ['press', 'hold', 'cursorMove', 'selectionMenu']);

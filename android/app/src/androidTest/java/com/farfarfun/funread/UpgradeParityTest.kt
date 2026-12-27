@@ -70,6 +70,8 @@ import com.farfarfun.funread.ui.book.read.ReadBookViewModel
 import com.farfarfun.funread.ui.book.searchContent.SearchResult
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
+import com.farfarfun.funread.ui.book.read.page.entities.TextPos
+import java.util.concurrent.CompletableFuture
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.config.AutoReadDialog
 import com.farfarfun.funread.ui.book.read.config.ReadAloudConfigDialog
@@ -1051,7 +1053,7 @@ class UpgradeParityTest {
         }
     }
 
-    private fun selectionReport(view: ReadView) = buildString {
+    private fun selectionReport(view: ReadView, pane: androidx.fragment.app.Fragment?): CompletableFuture<String> {
         val page = view.curPage
         val lines = page.textPage.lines
         val rows = lines.indices.map { columns(page.textPage, it) }
@@ -1061,42 +1063,68 @@ class UpgradeParityTest {
         val columns = rows[row]
         val next = rows[row + 1]
         val text = rows.flatten().filter { it.text != null }
-        appendLine("page ${page.textPage.index} row $row")
-        try {
-            val y = page.headerHeight + (lines[row].lineTop + lines[row].lineBottom) / 2
-            var drags = 0
-            for (column in columns) {
-                for (x in listOf(column.start, (column.start + column.end) / 2, column.end)) {
+        val header = "page ${page.textPage.index} row $row"
+        val y = page.headerHeight + (lines[row].lineTop + lines[row].lineBottom) / 2
+        val points = columns.flatMap { listOf(it.start, (it.start + it.end) / 2, it.end) }
+        val hits = CompletableFuture<List<*>>()
+        if (pane != null) {
+            inspectFlutter(pane, "readerSurface", "selectionHits", points.map { listOf(it, y) }, hits)
+        } else {
+            val methods = listOf("longPress", "selectText").map {
+                page.javaClass.getMethod(it, Float::class.java, Float::class.java, Function1::class.java)
+            }
+            hits.complete(points.flatMap { x ->
+                methods.map { method ->
+                    var hit: IntArray? = null
+                    val record: (TextPos) -> Unit = { hit = intArrayOf(0, it.relativePagePos, it.lineIndex, it.columnIndex, 0) }
+                    method.invoke(page, x, y, record)
+                    hit
+                }
+            })
+        }
+        val report = buildString {
+            try {
+                page.cancelSelect()
+                fun select(start: Int, first: Int, end: Int, last: Int) {
+                    page.selectStartMoveIndex(0, start, first)
+                    page.selectEndMoveIndex(0, end, last)
+                    val mark = checkNotNull(page.createBookmark())
+                    assertEquals(page.selectedText, mark.bookText)
+                    appendLine("$start:$first-$end:$last ${mark.chapterIndex}:${mark.chapterPos} ${mark.chapterName}")
+                    appendLine(text.indices.filter { text[it].selected() })
+                    appendLine(page.selectedText.map { it.code })
+                }
+                select(row, 0, row, columns.lastIndex)
+                check("😀" in page.selectedText)
+                select(row, 1, row + 1, next.lastIndex)
+                select(row, columns.size, row + 1, 0)
+                select(row, 0, row + 1, -1)
+                select(row + 1, 0, row, 0)
+            } finally {
+                page.cancelSelect()
+            }
+            check(text.none { it.selected() })
+        }
+        return hits.thenApply { results ->
+            check(results.size == points.size * 2)
+            buildString {
+                appendLine(header)
+                var drags = 0
+                for ((i, x) in points.withIndex()) {
                     append("x ${x.toRawBits()}")
-                    page.longPress(x, y) { append(" press ${it.lineIndex}:${it.columnIndex}") }
-                    page.selectText(x, y) {
+                    val press = results[2 * i] as IntArray?
+                    if (press != null && press[4] == 0) append(" press ${press[2]}:${press[3]}")
+                    val drag = results[2 * i + 1] as IntArray?
+                    if (drag != null) {
                         drags++
-                        append(" drag ${it.lineIndex}:${it.columnIndex}")
+                        append(" drag ${drag[2]}:${drag[3]}")
                     }
                     appendLine()
                 }
+                check(drags > 0)
+                append(report)
             }
-            check(drags > 0)
-            page.cancelSelect()
-            fun select(start: Int, first: Int, end: Int, last: Int) {
-                page.selectStartMoveIndex(0, start, first)
-                page.selectEndMoveIndex(0, end, last)
-                val mark = checkNotNull(page.createBookmark())
-                assertEquals(page.selectedText, mark.bookText)
-                appendLine("$start:$first-$end:$last ${mark.chapterIndex}:${mark.chapterPos} ${mark.chapterName}")
-                appendLine(text.indices.filter { text[it].selected() })
-                appendLine(page.selectedText.map { it.code })
-            }
-            select(row, 0, row, columns.lastIndex)
-            check("😀" in page.selectedText)
-            select(row, 1, row + 1, next.lastIndex)
-            select(row, columns.size, row + 1, 0)
-            select(row, 0, row + 1, -1)
-            select(row + 1, 0, row, 0)
-        } finally {
-            page.cancelSelect()
         }
-        check(text.none { it.selected() })
     }
 
     private fun speechSettings(scenario: ActivityScenario<ReadBookActivity>) {
@@ -1561,15 +1589,15 @@ class UpgradeParityTest {
                 assertEquals(second, appDb.bookDao.getBook(url)?.durChapterPos)
                 savedPosition.writeText(second.toString())
             } else {
-                lateinit var selection: String
-                lateinit var curl: java.util.concurrent.CompletableFuture<String>
+                lateinit var selection: CompletableFuture<String>
+                lateinit var curl: CompletableFuture<String>
                 lateinit var bindings: String
                 it.onActivity { activity ->
                     val view = checkNotNull(activity.findViewById<ReadView>(R.id.read_view))
-                    selection = selectionReport(view)
                     val pane = if (phase == "upgrade") {
                         checkNotNull(activity.supportFragmentManager.findFragmentById(R.id.read_view))
                     } else null
+                    selection = selectionReport(view, pane)
                     curl = curlReport(view, pane)
                     bindings = tipsReport(view)
                     check(view.fillPage(PageDirection.PREV))
@@ -1579,7 +1607,7 @@ class UpgradeParityTest {
                     check(view.fillPage(PageDirection.NEXT))
                     assertEquals(expectedPosition, ReadBook.durChapterPos)
                 }
-                directory.resolve("$phase-selection.txt").writeText(selection)
+                directory.resolve("$phase-selection.txt").writeText(selection.get(10, java.util.concurrent.TimeUnit.SECONDS))
                 directory.resolve("$phase-curl.txt").writeText(curl.get(10, java.util.concurrent.TimeUnit.SECONDS))
                 directory.resolve("$phase-tips.txt").writeText(bindings)
                 val context = instrumentation.targetContext

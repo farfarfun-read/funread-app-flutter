@@ -49,7 +49,8 @@ internal fun sourceLoginFixture(original: Boolean = false, capture: (String) -> 
         ActivityScenario.launch<SourceLoginActivity>(intent).use {
             expectForm("CI First")
             capture("sourceLogin")
-            changeField("CI First", "CI Second")
+            changeFieldAndWait("CI First", "CI Second")
+            expectVisible("CI Second", absent = "CI First")
             clickLabel("Preview")
             awaitVariable("CI Second")
             assertEquals(before, source.getLoginInfoMap())
@@ -59,7 +60,8 @@ internal fun sourceLoginFixture(original: Boolean = false, capture: (String) -> 
         }
         ActivityScenario.launch<SourceLoginActivity>(intent).use {
             expectForm("CI Second")
-            changeField("CI Second", "discarded")
+            changeFieldAndWait("CI Second", "discarded")
+            expectVisible("discarded", absent = "CI Second")
         }
         assertEquals(after, source.getLoginInfoMap())
     } finally {

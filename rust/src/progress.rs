@@ -3,7 +3,9 @@ use crate::api::manga::manga_position;
 use crate::api::progress::*;
 use crate::java_text;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JCharArray, JDoubleArray, JIntArray, JObject, ReleaseMode};
+#[cfg(not(target_os = "android"))]
+use jni::objects::JDoubleArray;
+use jni::objects::{JByteArray, JCharArray, JIntArray, JObject, ReleaseMode};
 use jni::objects::{JLongArray, JObjectArray, JString, JValue};
 use jni::sys::{
     jboolean, jbyteArray, jcharArray, jdouble, jfloat, jint, jintArray, jlong, jobject,
@@ -350,8 +352,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_autoPageState
     api::auto_page::next_state(state, event)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_autoPageStep(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_autoPageStep(
     env: JNIEnv,
     _object: JObject,
     state: JDoubleArray,

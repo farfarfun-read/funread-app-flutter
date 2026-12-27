@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -180,7 +181,11 @@ void main() {
     expect(tester.renderObject<RenderParagraph>(find.text('Help')).didExceedMaxLines, isFalse);
     expect(tester.widget<EditableText>(fields.at(1)).obscureText, isTrue);
     expect(tester.getCenter(find.text('Help')).dy, greaterThan(tester.getCenter(find.text('Check')).dy));
-    await tester.enterText(fields.first, '一\n二');
+    await tester.tap(fields.first);
+    await tester.pumpAndSettle();
+    final editor = find.semantics.byAction(ui.SemanticsAction.setText).evaluate().first;
+    editor.owner!.performAction(editor.id, ui.SemanticsAction.setText, '一\n二');
+    await tester.pump();
     await tester.enterText(fields.last, 'last');
     await tester.tap(find.text('Check'));
     await tester.pumpAndSettle();
@@ -195,9 +200,11 @@ void main() {
       expect(calls.last.method, action.value);
       expect(calls.last.arguments, isNull);
     }
+    tester.widget<EditableText>(fields.last).controller.text = 'updated';
     await tester.tap(find.byTooltip('提交'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'submit');
-    expect(calls.last.arguments, {'values': values});
+    expect(calls.last.arguments, {'values': [...values.take(5), 'updated']});
+    expect(calls.first.arguments, {'index': 2, 'values': values});
   });
 }

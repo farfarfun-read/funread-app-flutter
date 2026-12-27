@@ -1,4 +1,6 @@
-use crate::lan::{Input, Server, allowed};
+#[cfg(not(target_os = "android"))]
+use crate::lan::allowed;
+use crate::lan::{Input, Server};
 use axum::body::Bytes;
 use jni::{
     JNIEnv, JavaVM,
@@ -185,8 +187,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanReply(
     sender.blocking_send((code as u16, data.into())).is_ok() as jboolean
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanOrigin(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_lanOrigin(
     mut env: JNIEnv,
     _obj: JObject,
     origin: JString,

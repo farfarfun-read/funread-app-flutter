@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.analyzeRule.QueryTTF
 import org.junit.Assert.assertArrayEquals
@@ -99,8 +100,8 @@ class FontParityTest {
                     expected.add(id)
                 }
             }
-            assertArrayEquals(expected.toIntArray(), NativeCore.fontMap(table.array()))
-            assertNull(NativeCore.fontMap(table.array().copyOf(length - 1)))
+            assertArrayEquals(expected.toIntArray(), RowReference.fontMap(table.array()))
+            assertNull(RowReference.fontMap(table.array().copyOf(length - 1)))
         }
     }
 }

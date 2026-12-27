@@ -29,12 +29,10 @@ import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.TextPageFactory
-import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
-import com.farfarfun.funread.utils.showDialogFragment
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -71,7 +69,6 @@ class PageView(context: Context) : View(context) {
     internal val selectionColor by lazy { context.getColor(R.color.btn_bg_press_2) }
     internal var surface: TextureView? = null
     private val callBack = activity as CallBack
-    private val visibleRect = ChapterProvider.visibleRect
     val selectStart = TextPos(0, -1, -1)
     private val selectEnd = TextPos(0, -1, -1)
     var textPage: TextPage = TextPage()
@@ -262,49 +259,6 @@ class PageView(context: Context) : View(context) {
         pageOffset = 0
     }
 
-    /**
-     * 长按
-     */
-    fun longPress(
-        x: Float,
-        y: Float,
-        select: (textPos: TextPos) -> Unit,
-    ) {
-        touch(x, y - headerHeight) { textPos, image ->
-            if (image != null) callBack.onImageLongPress(x, y - headerHeight, image)
-            else if (selectAble) select(textPos)
-        }
-    }
-
-    /**
-     * 单击
-     * @return true:已处理, false:未处理
-     */
-    fun onClick(x: Float, y: Float): Boolean {
-        if (!AppConfig.previewImageByClick) return false
-        var handled = false
-        touch(x, y - headerHeight) { _, column ->
-            if (column != null) {
-                activity?.showDialogFragment(PhotoDialog(column))
-                handled = true
-            }
-        }
-        return handled
-    }
-
-    /**
-     * 选择文字
-     */
-    fun selectText(
-        x: Float,
-        y: Float,
-        select: (textPos: TextPos) -> Unit,
-    ) {
-        touch(x, y - headerHeight, drag = true) { textPos, column ->
-            if (column == null) select(textPos)
-        }
-    }
-
     internal fun cursorState(anchor: TextPos = selectStart) = intArrayOf(
         if (textPage.doublePage) width / 2 else -1, headerHeight, cursorWidth, ChapterProvider.visibleHeight,
         anchor.relativePagePos, anchor.lineIndex, anchor.columnIndex,
@@ -321,28 +275,6 @@ class PageView(context: Context) : View(context) {
         }
         moveStart(range[0], range[1], range[2])
         selectEndMoveIndex(range[3], range[4], range[5])
-    }
-
-    private fun touch(
-        x: Float,
-        y: Float,
-        drag: Boolean = false,
-        touched: (TextPos, String?) -> Unit
-    ) {
-        if (!drag && !visibleRect.contains(x, y)) return
-        for (relativePos in 0..2) {
-            val offset = relativeOffset(relativePos)
-            if (relativePos > 0 && (!callBack.isScroll || offset >= ChapterProvider.visibleHeight)) return
-            val page = relativePage(relativePos)
-            if (page.layout.isEmpty()) continue
-            val half = if (page.doublePage) width / 2 else -1
-            val (row, index, count, image) = checkNotNull(NativeCore.pageHit(page.layout, x, y, offset, drag, half))
-            if (row < 0) continue
-            if (count == 0 || (index < 0 && !drag)) return
-            val column = if (image == 0) null else page.getLine(row).image(index.coerceIn(0, count - 1))
-            touched(TextPos(relativePos, row, index), column)
-            return
-        }
     }
 
     internal fun viewport(textImages: Boolean): IntArray {
@@ -496,7 +428,6 @@ class PageView(context: Context) : View(context) {
         fun onScrollLimit()
         val isScroll: Boolean
         var isSelectingSearchResult: Boolean
-        fun onImageLongPress(x: Float, y: Float, src: String)
         fun onCancelSelect()
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
     }

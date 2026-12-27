@@ -7,8 +7,46 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun lanOrigin(origin: String?, host: String?): Boolean
+    external fun webHostAllowed(origin: ByteArray, request: ByteArray, numericOnly: Boolean): Boolean
+    external fun assetPath(path: CharArray): CharArray?
+    external fun assetMime(extension: ByteArray): String?
+    external fun fontMap(table: ByteArray): IntArray?
+    external fun thumbnailSample(width: Int, height: Int, side: Int, pixels: Int): Int
+    external fun horizontalDrag(
+        sx: Float, sy: Float, x: Float, y: Float, pointers: Int, threshold: Int, direction: Int, last: Float
+    ): Int
+    external fun curlCorner(width: Int, height: Int, x: Float, y: Float, direction: Int): Int
+    external fun curlTouchY(height: Int, start: Float, y: Float, direction: Int): Float
+    external fun readerTouch(previous: Int, event: Int, dx: Float, dy: Float, slop: Int, selected: Boolean, dragged: Boolean): Int
+    external fun pageDrag(deltaX: Float, deltaY: Float, slopSquared: Int): Boolean
+    external fun turnDelta(
+        width: Int, height: Int, start: Float, x: Float, y: Float,
+        next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
+    ): IntArray?
+    external fun mergeDialogue(text: CharArray, quotes: IntArray, modes: IntArray, breaks: IntArray): CharArray?
+    external fun splitCandidates(text: CharArray, minimum: Int, trigger: Int): IntArray?
+    external fun reduceDialogue(text: CharArray): CharArray?
+    external fun speechOffset(lengths: IntArray, position: Int): Int
+    external fun autoPageStep(
+        state: DoubleArray, height: Int, seconds: Int, elapsed: Long, scroll: Boolean
+    ): Boolean
+    external fun palmDoc(input: ByteArray, size: Int): ByteArray?
+    external fun mobiHuffDictionary(records: Array<ByteArray>): ByteArray?
+    external fun mobiHuff(input: ByteArray, dictionary: java.nio.ByteBuffer, size: Int): ByteArray?
+    external fun pdbOffsets(table: ByteArray): IntArray?
+    external fun mobiHeader(data: ByteArray): IntArray?
+    external fun mobiCncx(data: ByteArray): IntArray?
+    external fun mobiIndexHeader(input: ByteArray): IntArray?
+    external fun mobiIndex(data: ByteArray, tags: ByteArray, controls: Int): IntArray?
+    external fun kf8Section(data: ByteArray, size: Int, parts: IntArray): ByteArray?
+    external fun mobiExth(data: ByteArray, start: Int): IntArray?
+    external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int, unicode: Boolean): IntArray?
+    external fun mobiContentEnd(input: ByteArray, flags: Int): Int
+    external fun umdText(bytes: ByteArray, start: Int, end: Int, body: Boolean): CharArray?
     external fun selectionActions(pageAndLines: IntArray): ByteArray?
     external fun visibleLines(lines: FloatArray, offset: Float, start: Int, end: Int): ByteArray?
+    external fun pageHit(layout: IntArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): IntArray?
     external fun hitLine(bounds: FloatArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): Int
     external fun hitColumn(bounds: FloatArray, x: Float, drag: Boolean): Int
     external fun textChapterEnds(input: ByteArray, length: Int): IntArray?

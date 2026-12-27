@@ -201,6 +201,16 @@ external bool pageDrag(double x, double y, int threshold);
 @Native<Int32 Function(Float, Int32)>(symbol: 'funread_fling_pixels', isLeaf: true)
 external int flingPixels(double time, int distance);
 
+@Native<Bool Function(Pointer<Int32>, Size, Pointer<Int32>, Float, Float, Float, Bool, Int32)>(
+  symbol: 'funread_page_hit', isLeaf: true)
+external bool _pageHit(Pointer<Int32> data, int count, Pointer<Int32> result,
+    double x, double y, double offset, bool drag, int half);
+
+bool pageHit(Int32List data, Int32List result, double x, double y, double offset, bool drag, int half) {
+  if (data.length < 3 || result.length != 4) return false;
+  return _pageHit(data.address, data.length, result.address, x, y, offset, drag, half);
+}
+
 @Native<Bool Function(Pointer<Int32>, Size, Pointer<Int32>, Float, Float)>(
   symbol: 'funread_drag_cursor', isLeaf: true)
 external bool _dragCursor(Pointer<Int32> rows, int count, Pointer<Int32> range, double x, double y);

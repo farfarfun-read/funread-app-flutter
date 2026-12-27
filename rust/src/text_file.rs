@@ -2,7 +2,9 @@ use crate::api::text_file::*;
 use crate::{ints, output_ints};
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JIntArray, JObject, JValue};
-use jni::sys::{jboolean, jcharArray, jint, jintArray, jlong, jlongArray};
+#[cfg(not(target_os = "android"))]
+use jni::sys::jcharArray;
+use jni::sys::{jboolean, jint, jintArray, jlong, jlongArray};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -101,8 +103,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_matchedChapte
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_umdText(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_umdText(
     env: JNIEnv,
     _object: JObject,
     input: JByteArray,

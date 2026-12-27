@@ -442,7 +442,7 @@ class ProgressParityTest {
                     if (tmp < 0) break
                     expected = tmp
                 }
-                assertEquals(expected, NativeCore.speechOffset(lengths, position))
+                assertEquals(expected, RowReference.speechOffset(lengths, position))
             }
         }
     }
@@ -545,10 +545,10 @@ class ProgressParityTest {
         val offsets = floatArrayOf(-14f, 6.5f, 38.5f)
         assertArrayEquals(intArrayOf(1, 0, 69, -43),
             NativeCore.readerViewport(pages, offsets, 5, 105, 100, false))
-        assertArrayEquals(intArrayOf(0, 0, 1, 0), NativeCore.pageHit(pages[1], 11f, 7f, 6.5f, false, -1))
-        assertArrayEquals(intArrayOf(-1, -1, 0, 0), NativeCore.pageHit(pages[1], 11f, 6.5f, 6.5f, false, -1))
+        assertArrayEquals(intArrayOf(0, 0, 1, 0), RowReference.pageHit(pages[1], 11f, 7f, 6.5f, false, -1))
+        assertArrayEquals(intArrayOf(-1, -1, 0, 0), RowReference.pageHit(pages[1], 11f, 6.5f, 6.5f, false, -1))
         assertNull(NativeCore.readerViewport(pages, floatArrayOf(), 5, 105, 100, false))
-        assertNull(NativeCore.pageHit(pages[0].copyOf(13), 15f, 10f, 0f, true, -1))
+        assertNull(RowReference.pageHit(pages[0].copyOf(13), 15f, 10f, 0f, true, -1))
     }
 
     @Test

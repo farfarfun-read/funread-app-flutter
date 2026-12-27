@@ -14,7 +14,7 @@ class SourceLoginFields extends StatefulWidget {
 
 class _LoginState extends State<SourceLoginFields> {
   static const _channel = MethodChannel('funread/sourceLogin');
-  final _values = <String?>[];
+  final _fields = <TextEditingController?>[];
   Map? _config;
 
   @override
@@ -27,17 +27,21 @@ class _LoginState extends State<SourceLoginFields> {
     final config = await _channel.invokeMapMethod('config');
     if (!mounted || config == null) return;
     for (final row in config['rows']) {
-      _values.add(row['value']);
+      final input = row['type'] == 'text' || row['type'] == 'password';
+      _fields.add(input ? TextEditingController(text: row['value']) : null);
     }
     setState(() => _config = config);
   }
 
   Future<void> _send([int? index]) => _channel.invokeMethod<void>(
-    index == null ? 'submit' : 'button', {'values': _values, 'index': ?index});
+    index == null ? 'submit' : 'button',
+    {'values': [for (final field in _fields) field?.text], 'index': ?index});
 
   @override
   void dispose() {
-    _values.clear();
+    for (final field in _fields) {
+      field?.dispose();
+    }
     super.dispose();
   }
 
@@ -86,11 +90,10 @@ class _LoginState extends State<SourceLoginFields> {
               flush();
               final index = row['index'] as int;
               controls.add(Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 0), child: TextFormField(
-                key: ValueKey(index), initialValue: _values[index], obscureText: secret,
+                key: ValueKey(index), controller: _fields[index], obscureText: secret,
                 autocorrect: false, enableSuggestions: !secret, maxLines: secret ? 1 : null,
                 cursorColor: accent, style: TextStyle(fontSize: 18, height: 1.17, color: text, letterSpacing: 0),
                 decoration: ruleInput(row['title'], accent),
-                onChanged: (value) => _values[index] = value,
               )));
             }
             flush();

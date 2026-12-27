@@ -43,6 +43,30 @@ void main() {
     expect(range, [0, 0, 2, 1, 0, 2, 2]);
   });
 
+  test('presses use the painted layout, clipping, image order and original relative page number', () {
+    final pages = ReaderPages();
+    final frame = <String, dynamic>{
+      'decor': {'frame': [10]}, 'visibleHeight': 100,
+      'clip': [10, 0, 90, 105], 'ink': false, 'optimize': true, 'underline': false,
+      'wordSpacing': true, 'layouts': {7: _layout('▩字▩', 6, [~1, 2, ~3]), 8: _layout(' ', 8, [])},
+      'pages': [
+        {..._page(7, images: [42, 43], offset: 23.5), 'index': 1, 'half': -1},
+        {..._page(8, images: [44], offset: 62), 'index': 2, 'half': -1},
+      ],
+    };
+    pages.update(frame);
+    expect(pages.hit(frame, 20, 45.5), isNull);
+    expect(pages.hit(frame, 20, 46), [7, 1, 0, 0, 1]);
+    expect(pages.hit(frame, 40, 46), isNull);
+    expect(pages.hit(frame, 55, 46), [7, 1, 0, 1, 0]);
+    expect(pages.hit(frame, 85, 46), [7, 1, 0, 2, 2]);
+    expect(pages.hit(frame, 90, 46), isNull);
+    expect(pages.hit(frame, 20, 85), [8, 2, 0, 0, 1]);
+    expect(pages.hit(frame, 20, 85, drag: true), isNull);
+    frame['visibleHeight'] = 62;
+    expect(pages.hit(frame, 20, 85), isNull);
+  });
+
   test('visible columns include both handles and omit unselected pages and image-only hits', () {
     final pages = ReaderPages();
     final frame = <String, dynamic>{

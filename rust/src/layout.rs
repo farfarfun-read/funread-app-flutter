@@ -245,8 +245,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     )
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageDrag(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_pageDrag(
     _env: JNIEnv,
     _object: JObject,
     delta_x: jfloat,
@@ -378,8 +379,9 @@ pub unsafe extern "C" fn funread_curl_geometry(
     unsafe { output.write(page_motion::curl_geometry(width, cx, cy, x, y)) };
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_turnDelta(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_turnDelta(
     env: JNIEnv,
     _object: JObject,
     width: jint,
@@ -572,8 +574,33 @@ pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_hitColumn(
     result.unwrap_or(i32::MIN)
 }
 
+/// # Safety
+/// Flutter supplies count layout integers and four separate writable result integers.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageHit(
+pub unsafe extern "C" fn funread_page_hit(
+    data: *const i32,
+    count: usize,
+    result: *mut [i32; 4],
+    x: f32,
+    y: f32,
+    offset: f32,
+    drag: bool,
+    half: i32,
+) -> bool {
+    if data.is_null() || result.is_null() || count > isize::MAX as usize / 4 {
+        return false;
+    }
+    let layout = unsafe { std::slice::from_raw_parts(data, count) };
+    let Some(hit) = page_hit(layout, x, y, offset, drag, half) else {
+        return false;
+    };
+    unsafe { result.write(hit) };
+    true
+}
+
+#[cfg(not(target_os = "android"))]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_pageHit(
     env: JNIEnv,
     _object: JObject,
     layout: JIntArray,
@@ -692,8 +719,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_imageSample(
     crate::api::images::sample(width, height, target_width, target_height)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_thumbnailSample(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_thumbnailSample(
     _env: JNIEnv,
     _object: JObject,
     width: jint,
@@ -1129,8 +1157,9 @@ pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_pageBreak(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerTouch(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_readerTouch(
     _env: JNIEnv,
     _object: JObject,
     previous: jint,
@@ -1144,8 +1173,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerTouch(
     page_motion::touch(previous, event, [dx, dy], slop, selected != 0, dragged != 0) as jint
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_horizontalDrag(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_horizontalDrag(
     _env: JNIEnv,
     _object: JObject,
     sx: jfloat,
@@ -1160,8 +1190,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_horizontalDra
     page_motion::horizontal_drag([sx, sy], [x, y], pointers, threshold, direction, last)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlCorner(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_curlCorner(
     _env: JNIEnv,
     _object: JObject,
     width: jint,
@@ -1173,8 +1204,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlCorner(
     page_motion::corner([width, height], x, y, direction).unwrap_or(-1)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_curlTouchY(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_curlTouchY(
     _env: JNIEnv,
     _object: JObject,
     height: jint,

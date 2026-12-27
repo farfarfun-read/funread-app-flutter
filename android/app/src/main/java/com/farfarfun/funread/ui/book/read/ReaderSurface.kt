@@ -25,6 +25,7 @@ import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.page.TurnPage
 import com.farfarfun.funread.ui.book.read.page.PageView
+import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.book.read.page.entities.PageImage
@@ -172,8 +173,23 @@ class ReaderSurface : ReaderPane("readerSurface") {
                     "release" -> reader.motion.release(args)
                 }
             }
-            "hold" -> return reader?.onLongPress()
-            "tap" -> reader?.onSingleTapUp()
+            "hold", "tap" -> {
+                val reader = reader ?: return null
+                val hit = call.arguments as? IntArray
+                var image: String? = null
+                if (hit != null) {
+                    if (hit.size != 5) return null
+                    val (id, index, row, column, picture) = hit
+                    if (index !in 0..2 || (index != 0 && !reader.isScroll)) return null
+                    val page = reader.curPage.relativePage(index)
+                    if (layoutIds[page.layout] != id) return null
+                    val line = page.lines.getOrNull(row) ?: return null
+                    if (column !in 0 until line.columnCount) return null
+                    if (picture != 0) image = page.images.getOrNull(picture - 1)?.src ?: return null
+                    if (call.method == "hold") return reader.onLongPress(TextPos(index, row, column), image)
+                }
+                if (call.method == "tap") reader.onSingleTapUp(image)
+            }
             "selectionMenu" -> reader?.callBack?.showTextActionMenu()
             "cancelGesture" -> reader?.autoPager?.resume()
             "scroll" -> {
@@ -317,6 +333,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             }
             pages.add(mapOf(
                 "id" to id, "index" to index, "offset" to offset, "message" to page.isMsgPage,
+                "half" to if (page.doublePage) text.width / 2 else -1,
                 "first" to page.reading.first, "last" to page.reading.last,
                 "highlight" to page.highlight, "range" to page.selection,
                 "images" to page.images.map { image ->
@@ -335,6 +352,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "optimize" to AppConfig.optimizeRender, "ink" to AppConfig.isEInkMode,
             "underline" to (ReadBookConfig.config.underline && ReadBook.book?.isImage != true),
             "wordSpacing" to (Build.VERSION.SDK_INT >= 26 && wordSpacingWorking),
+            "visibleHeight" to ChapterProvider.visibleHeight,
             "clip" to listOf(clip.left, clip.top, clip.right, clip.bottom),
             "body" to type(ChapterProvider.contentPaint), "title" to type(ChapterProvider.titlePaint),
             "color" to ReadBookConfig.textColor, "accent" to ThemeConfig.palette.accent,

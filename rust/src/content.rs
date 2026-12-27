@@ -237,8 +237,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_stripCredit(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeDialogue(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_mergeDialogue(
     env: JNIEnv,
     _object: JObject,
     text: JCharArray,
@@ -265,8 +266,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mergeDialogue
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_splitCandidates(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_splitCandidates(
     env: JNIEnv,
     _object: JObject,
     text: JCharArray,
@@ -284,8 +286,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_splitCandidat
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_reduceDialogue(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_reduceDialogue(
     env: JNIEnv,
     _object: JObject,
     text: JCharArray,

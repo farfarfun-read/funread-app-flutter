@@ -22,6 +22,8 @@ import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
+import com.farfarfun.funread.ui.book.read.page.entities.TextPos
+import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
@@ -123,29 +125,34 @@ class ReadView(context: Context) :
     /**
      * 长按选择
      */
-    internal fun onLongPress(): IntArray? = runCatching {
-        var anchor: IntArray? = null
-        curPage.longPress(startX, startY) { textPos ->
-            val page = curPage.relativePage(textPos.relativePagePos)
-            val range = NativeCore.wordSelection(page.layout, page.text.toCharArray(),
-                textPos.lineIndex, textPos.columnIndex) { paragraph ->
-                boundary.setText(paragraph.concatToString())
-                generateSequence { boundary.next().takeUnless { it == BreakIterator.DONE } }.toList().toIntArray()
-            }
-            if (range == null) curPage.selectWord(textPos, textPos)
-            else curPage.selectWord(textPos.copy(lineIndex = range[0], columnIndex = range[1]),
-                textPos.copy(lineIndex = range[2], columnIndex = range[3]))
-            isTextSelected = true
-            anchor = curPage.cursorState(textPos)
+    internal fun onLongPress(textPos: TextPos, image: String?): IntArray? = runCatching {
+        if (image != null) {
+            callBack.onImageLongPress(startX, startY - curPage.headerHeight, image)
+            return@runCatching null
         }
-        anchor
+        if (!curPage.selectAble) return@runCatching null
+        val page = curPage.relativePage(textPos.relativePagePos)
+        val range = NativeCore.wordSelection(page.layout, page.text.toCharArray(),
+            textPos.lineIndex, textPos.columnIndex) { paragraph ->
+            boundary.setText(paragraph.concatToString())
+            generateSequence { boundary.next().takeUnless { it == BreakIterator.DONE } }.toList().toIntArray()
+        }
+        if (range == null) curPage.selectWord(textPos, textPos)
+        else curPage.selectWord(textPos.copy(lineIndex = range[0], columnIndex = range[1]),
+            textPos.copy(lineIndex = range[2], columnIndex = range[3]))
+        isTextSelected = true
+        curPage.cursorState(textPos)
     }.getOrNull()
 
     /**
      * 单击
      */
-    internal fun onSingleTapUp() {
-        if (isTextSelected || curPage.onClick(startX, startY)) return
+    internal fun onSingleTapUp(image: String?) {
+        if (isTextSelected) return
+        if (image != null && AppConfig.previewImageByClick) {
+            activity?.showDialogFragment(PhotoDialog(image))
+            return
+        }
         val action = tapAction(startX, startY, width, height, motion.interrupted, BaseReadAloudService.isPlay())
         when (action) {
             0 -> {
@@ -297,6 +304,7 @@ class ReadView(context: Context) :
         val isInitFinish: Boolean
         fun showActionMenu()
         fun screenOffTimerStart()
+        fun onImageLongPress(x: Float, y: Float, src: String)
         fun showTextActionMenu()
         fun autoPageStop()
         fun openChapterList()

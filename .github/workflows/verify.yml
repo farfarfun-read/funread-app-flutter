@@ -281,9 +281,12 @@ jobs:
                       print(entry.filename, entry.compress_size, "of", entry.file_size)
                       if entry.compress_type != zipfile.ZIP_DEFLATED:
                           sys.exit(f"Uncompressed native library {entry.filename}")
+                      if entry.filename.endswith("/libfunread_core.so") and b"Java_com_farfarfun_funread_api_RowReference_" in apk.read(entry):
+                          sys.exit(f"Host test bindings in {entry.filename}")
               retired = (b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;",
                          b"Lcom/google/android/material/appbar/AppBarLayout;",
                          b"Lcom/google/android/material/snackbar/Snackbar;",
+                         b"Lcom/farfarfun/funread/api/RowReference;",
                          b"Lcom/farfarfun/funread/databinding/",
                          b"Lcom/farfarfun/funread/ui/book/read/MangaMenu;",
                          b"Lcom/farfarfun/funread/ui/book/read/ReadControls;",

@@ -5,7 +5,7 @@ import com.farfarfun.funread.help.storage.BackupAES
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.api.unpackStyle
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import com.script.rhino.ClassNameMatcher
 import com.script.rhino.RhinoClassShutter
 import org.junit.Assert.assertEquals
@@ -125,17 +125,17 @@ class SecurityRegressionTest {
 
     @Test
     fun httpServer_isAllowedOrigin_blocksPublicOriginsAndAllowsLocalAndLan() {
-        assertTrue(NativeCore.lanOrigin(null, "127.0.0.1:1122"))
-        assertTrue(NativeCore.lanOrigin("http://127.0.0.1:1122", "127.0.0.1:1122"))
-        assertTrue(NativeCore.lanOrigin("http://localhost:8080", "127.0.0.1:1122"))
-        assertTrue(NativeCore.lanOrigin("http://192.168.1.25:1122", "192.168.1.25:1122"))
-        assertTrue(NativeCore.lanOrigin("http://10.0.0.5:1122", "10.0.0.5:1122"))
-        assertTrue(NativeCore.lanOrigin("http://172.16.0.10:1122", "172.16.0.10:1122"))
+        assertTrue(RowReference.lanOrigin(null, "127.0.0.1:1122"))
+        assertTrue(RowReference.lanOrigin("http://127.0.0.1:1122", "127.0.0.1:1122"))
+        assertTrue(RowReference.lanOrigin("http://localhost:8080", "127.0.0.1:1122"))
+        assertTrue(RowReference.lanOrigin("http://192.168.1.25:1122", "192.168.1.25:1122"))
+        assertTrue(RowReference.lanOrigin("http://10.0.0.5:1122", "10.0.0.5:1122"))
+        assertTrue(RowReference.lanOrigin("http://172.16.0.10:1122", "172.16.0.10:1122"))
 
-        assertFalse(NativeCore.lanOrigin("https://evil.example.com", "192.168.1.25:1122"))
-        assertFalse(NativeCore.lanOrigin("http://8.8.8.8", "192.168.1.25:1122"))
-        assertFalse(NativeCore.lanOrigin("null", "127.0.0.1:1122"))
-        assertFalse(NativeCore.lanOrigin("javascript:alert(1)", "127.0.0.1:1122"))
+        assertFalse(RowReference.lanOrigin("https://evil.example.com", "192.168.1.25:1122"))
+        assertFalse(RowReference.lanOrigin("http://8.8.8.8", "192.168.1.25:1122"))
+        assertFalse(RowReference.lanOrigin("null", "127.0.0.1:1122"))
+        assertFalse(RowReference.lanOrigin("javascript:alert(1)", "127.0.0.1:1122"))
     }
 
     @Test

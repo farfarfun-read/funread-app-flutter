@@ -77,7 +77,7 @@ class ChapterParityTest {
             for (suffix in listOf("", "\n", "\n“结束”\n")) {
                 val text = "$a\n$b\n$c$suffix"
                 val expected = OriginalContentHelp.reduceLength(StringBuilder(text)).toString()
-                val actual = checkNotNull(NativeCore.reduceDialogue(text.toCharArray())).concatToString()
+                val actual = checkNotNull(RowReference.reduceDialogue(text.toCharArray())).concatToString()
                 assertEquals(text, expected, actual)
             }
         }
@@ -119,7 +119,7 @@ class ChapterParityTest {
             val modes = IntArray(quotes.size) { random.nextInt(9) - 4 }
             val breaks = if (text.isEmpty()) emptyList() else List(random.nextInt(12)) { random.nextInt(text.length) }
             val expected = OriginalContentHelp.mergeDialogue(StringBuilder(text), quotes, modes, breaks)
-            val actual = NativeCore.mergeDialogue(text.toCharArray(), quotes.toIntArray(), modes, breaks.toIntArray())
+            val actual = RowReference.mergeDialogue(text.toCharArray(), quotes.toIntArray(), modes, breaks.toIntArray())
             assertEquals(text, expected, checkNotNull(actual).concatToString())
         }
     }

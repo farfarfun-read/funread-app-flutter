@@ -6,7 +6,7 @@ import com.farfarfun.funread.lib.mobi.entities.MobiEntryHeaders
 import com.farfarfun.funread.lib.mobi.entities.MobiHeader
 import com.farfarfun.funread.lib.mobi.entities.PalmDocHeader
 import com.farfarfun.funread.lib.mobi.utils.readString
-import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.lib.mobi.utils.readUInt32
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
@@ -17,13 +17,13 @@ internal fun MobiReader.readMobiEntryHeaders(buffer: ByteBuffer): MobiEntryHeade
     } else {
         ByteArray(buffer.limit()).also { buffer.duplicate().apply { position(0) }.get(it) }
     }
-    val fields = requireNotNull(NativeCore.mobiHeader(bytes)) { "Invalid MOBI header" }
+    val fields = requireNotNull(RowReference.mobiHeader(bytes)) { "Invalid MOBI header" }
     val palmdoc = PalmDocHeader(fields[0], fields[1], fields[2], fields[3])
     val mobi = readMobiHeader(buffer, fields)
     val exth = if (mobi.exthFlag and 64 != 0) {
         val start = mobi.length + 16
         require(start in 16..bytes.size) { "Invalid EXTH position" }
-        val records = requireNotNull(NativeCore.mobiExth(bytes, start)) { "Invalid EXTH header" }
+        val records = requireNotNull(RowReference.mobiExth(bytes, start)) { "Invalid EXTH header" }
         buffer.position(start)
         readExth(buffer.slice(), records)
     } else emptyMap()

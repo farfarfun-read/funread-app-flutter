@@ -121,8 +121,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cookieRanges(
     crate::rules::ranges(env, input, cookie_ranges)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webHostAllowed(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_webHostAllowed(
     env: JNIEnv,
     _object: JObject,
     origin: JByteArray,
@@ -141,8 +142,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_webHostAllowe
     web_host_allowed(origin, &request, numeric_only != 0) as jboolean
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetPath(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_assetPath(
     env: JNIEnv,
     _object: JObject,
     path: JCharArray,
@@ -158,8 +160,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetPath(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assetMime(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_assetMime(
     env: JNIEnv,
     _object: JObject,
     extension: JByteArray,

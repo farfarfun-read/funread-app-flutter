@@ -199,6 +199,13 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       if (kDebugMode && call.method == 'motion') {
         return [_paging?.first, _ink?.isActive == true, _automatic.isActive];
       }
+      if (kDebugMode && call.method == 'selectionHits') {
+        return [
+          for (final point in call.arguments as List)
+            for (final drag in [false, true])
+              _pages.hit(_frame!, point[0], point[1], drag: drag),
+        ];
+      }
       if (kDebugMode && call.method == 'curlFrames') {
         return [for (final sample in call.arguments as List) curlGeometry(sample)];
       }
@@ -365,6 +372,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
           painter: ReaderTextPainter(data, family, scale, _images, _imageRevision, _release, _reveal),
           child: Stack(fit: StackFit.expand, children: [
             if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale,
+              hit: (point) => _pages.hit(data, point.dx, point.dy),
               onDrag: _move, selectionLayout: (state) => _pages.cursor(data, state)),
             for (final handle in data['handles'] ?? const []) _handle(handle, scale),
           ]),
