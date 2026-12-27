@@ -61,7 +61,7 @@ def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=3
                     x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
                     center = (x + right) // 2, (y + bottom) // 2
                     if hold:
-                        shell("input", "swipe", *center, *center, 750)
+                        shell("input", "swipe", *center, *center, 1200)
                     else:
                         shell("input", "tap", *center)
                     time.sleep(.5)
@@ -331,13 +331,13 @@ def paired_session(check):
     ):
         check(name, local_book, name, (FIXTURES / fixture).read_bytes(), expected)
     check("pages.pdf", pdf)
-    locate("关闭服务", tap=True, scroll=True)
+    locate("^关闭服务$", tap=True, scroll=True)
     locate("开启服务", tap=True)
     new_address, new_token = locate(code, scroll=True).groups()
     assert new_token != token
     assert web(new_address, "getBookshelf", token)[0] == 403
     assert web(new_address, "getBookshelf", new_token)[0] == 200
-    locate("关闭服务", tap=True, scroll=True)
+    locate("^关闭服务$", tap=True, scroll=True)
     back()
 
 
