@@ -77,6 +77,12 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        38 => {
+            let (text, mode): (String, i32) = serde_json::from_slice(bytes).ok()?;
+            let tokens = rules::split_rule(&text.encode_utf16().collect::<Vec<_>>(), mode, false);
+            let parts: Vec<_> = tokens.iter().map(|s| String::from_utf16_lossy(s)).collect();
+            serde_json::to_string(&parts)
+        }
         37 => {
             use base64::{Engine, engine::general_purpose::STANDARD};
             let input: String = serde_json::from_slice(bytes).ok()?;

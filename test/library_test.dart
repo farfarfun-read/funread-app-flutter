@@ -360,6 +360,40 @@ void main() {
     expect((await db.rssHistory()).single['record'], link);
   });
 
+  test('XPath attributes, CSS fallbacks, JSON slices and recursive predicates', () {
+    const doc = '<ul><li><a href="a">甲</a></li><li><a href="b">乙</a></li></ul>';
+    final rows = sourceRows(
+      doc,
+      Uri.parse('https://example.org/'),
+      {'list': '@XPath://ul/li', 'name': '@XPath:.//a/text()', 'path': '@XPath:.//a/@href'},
+      'list',
+      {'name': 'name', 'link': 'path'},
+    );
+    expect(rows, [
+      {'name': '甲', 'link': 'https://example.org/a'},
+      {'name': '乙', 'link': 'https://example.org/b'},
+    ]);
+    final values = {
+      'groups': [
+        {
+          'books': [
+            {'price': 3, 'name': 'a'},
+            {'price': 5, 'name': 'b'},
+          ],
+        },
+      ],
+      'backup': 'yes',
+      'users': [1, 2, 3, 4],
+    };
+    expect(sourceField(values, r'$..books[?(@.price >= 4)].name'), 'b');
+    expect(sourceField(values, r'$.users[-1,0]'), '4\n1');
+    expect(sourceField(values, r'$.users[1:4:2]'), '2\n4');
+    expect(sourceField(values, r'$.users[::2]%%$.users[1::2]'), '1\n2\n3\n4');
+    expect(sourceField(values, r'$.missing||$.backup'), 'yes');
+    expect(sourceField(values, r'$.backup&&$.users[-1]'), 'yes\n4');
+    expect(() => sourceField(values, r'$.users[::0]'), throwsFormatException);
+  });
+
   test('JSON and HTML source fields retain order and resolve relative links', () {
     final base = Uri.parse('https://example.org/index/');
     final feeds = sourceRows(

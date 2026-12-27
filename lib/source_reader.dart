@@ -7,6 +7,9 @@ import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
 import 'source_session.dart';
+import 'package:xml/xml.dart' as xml;
+import 'package:xml/xpath.dart';
+
 import 'api.dart';
 
 Uri sourceUri(String path, [Uri? base]) {
@@ -350,25 +353,91 @@ Map<String, String> sourceCategories(Map source, bool rss) {
   return categories;
 }
 
+Iterable<dynamic> _descendants(dynamic root) sync* {
+  final stack = [root];
+  while (stack.isNotEmpty) {
+    final item = stack.removeLast();
+    yield item;
+    if (item is List) stack.addAll(item.reversed);
+    if (item is Map) stack.addAll(item.values.toList().reversed);
+  }
+}
+
 List<dynamic> _jsonPath(dynamic root, String rule) {
   var values = [root];
   var path = rule.replaceFirst(RegExp(r'^\$'), '');
-  final step = RegExp(r'''^(?:\.?([\w\-*\u0080-\uffff]+)|\[['"]?([^\]'"]+)['"]?\])''');
+  final step = RegExp(r'''^(?:\.?([\w\-*\u0080-\uffff]+)|\[((?:[^\]'"]|'[^']*'|"[^"]*")*)\])''');
   while (path.isNotEmpty) {
+    final deep = path.startsWith('..');
+    if (deep) path = path.substring(2);
     final match = step.matchAsPrefix(path);
     if (match == null) throw FormatException('无法解析 JSON 路径 $rule');
-    final field = match[1] ?? match[2]!;
+    final token = match[1] ?? match[2]!;
+    final filter = RegExp(r'''^\?\(@\.([\w.-]+)(?:\s*(==|!=|<=|>=|<|>)\s*(.+))?\)$''').firstMatch(token);
     final next = [];
-    for (final value in values) {
-      if (field == '*') {
-        if (value is List) next.addAll(value);
-        if (value is Map) next.addAll(value.values);
-      } else if (value is Map && value.containsKey(field)) {
-        next.add(value[field]);
-      } else if (value is List) {
-        final index = int.tryParse(field);
-        if (index != null && index >= 0 && index < value.length) next.add(value[index]);
+    for (final value in deep ? values.expand(_descendants) : values) {
+      if (filter != null && value is List) {
+        final raw = filter[3]?.trim();
+        final expected = raw == null
+            ? null
+            : raw.startsWith("'") && raw.endsWith("'")
+            ? raw.substring(1, raw.length - 1)
+            : jsonDecode(raw);
+        for (final item in value) {
+          final result = _jsonPath(item, filter[1]!);
+          final actual = result.firstOrNull;
+          if (switch (filter[2]) {
+            '==' => actual == expected,
+            '!=' => actual != expected,
+            '>' => actual is num && expected is num && actual > expected,
+            '>=' => actual is num && expected is num && actual >= expected,
+            '<' => actual is num && expected is num && actual < expected,
+            '<=' => actual is num && expected is num && actual <= expected,
+            _ => result.isNotEmpty,
+          }) {
+            next.add(item);
+            if (next.length > 100000) throw const FormatException('规则结果过多');
+          }
+        }
+        continue;
       }
+      for (final part in RegExp(r'''(?:[^,'"]|'[^']*'|"[^"]*")+''').allMatches(token)) {
+        final key = part[0]!.trim();
+        final quoted = key.length >= 2 && (key.startsWith('"') || key.startsWith("'"));
+        final field = quoted ? key.substring(1, key.length - 1) : key;
+        if (key == '*') {
+          if (value is List) next.addAll(value);
+          if (value is Map) next.addAll(value.values);
+        } else if (value is Map && value.containsKey(field)) {
+          next.add(value[field]);
+        } else if (value is List) {
+          final length = value.length;
+          if (key.contains(':')) {
+            final parts = key.split(':');
+            final stride = parts.length == 3 ? int.parse(parts[2]) : 1;
+            if (stride == 0 || stride < -0x7fffffff || stride > 0x7fffffff || parts.length > 3)
+              throw const FormatException('无效的数组切片');
+            int bound(String s, int fallback) {
+              if (s.isEmpty) return fallback;
+              final n = int.parse(s);
+              return (n < 0 ? n + length : n).clamp(stride > 0 ? 0 : -1, stride > 0 ? length : length - 1);
+            }
+
+            final start = bound(parts.first, stride > 0 ? 0 : length - 1);
+            final end = bound(parts[1], stride > 0 ? length : -1);
+            for (var i = start; stride > 0 ? i < end : i > end; i += stride) {
+              next.add(value[i]);
+            }
+          } else {
+            var at = int.tryParse(field);
+            if (at != null) {
+              if (at < 0) at += length;
+              if (at >= 0 && at < length) next.add(value[at]);
+            }
+          }
+        }
+      }
+      if (next.length > 100000) throw const FormatException('规则结果过多');
     }
     path = path.substring(match.end);
     values = next;
@@ -376,12 +445,74 @@ List<dynamic> _jsonPath(dynamic root, String rule) {
   return values;
 }
 
-List<dynamic> _select(dynamic root, String path) {
+final _xpathPrefix = RegExp(r'^@xpath:', caseSensitive: false);
+bool _xpathRule(String path) => path.startsWith(_xpathPrefix) || path.startsWith('/') || path.startsWith('./');
+
+List<dynamic> _xpath(Node root, String path) {
+  final elements = <xml.XmlNode, Element>{};
+  xml.XmlElement convert(Element node) {
+    final element = xml.XmlElement(
+      xml.XmlName(node.localName!),
+      [for (final attr in node.attributes.entries) xml.XmlAttribute(xml.XmlName(attr.key.toString()), attr.value)],
+      [
+        for (final child in node.nodes)
+          if (child is Element) convert(child) else if (child is Text) xml.XmlText(child.data),
+      ],
+    );
+    elements[element] = node;
+    return element;
+  }
+
+  final xml.XmlNode context;
+  if (root is Document) {
+    context = xml.XmlDocument([convert(root.documentElement!)]);
+  } else {
+    context = convert(root as Element);
+    if (path.startsWith('/')) path = '.$path';
+  }
+  return [
+    for (final item in context.xpathEvaluate(path).take(100000))
+      if (item is xml.XmlElement)
+        elements[item]!
+      else if (item is xml.XmlAttribute)
+        item.value
+      else if (item is xml.XmlText)
+        item.value
+      else
+        item.toString(),
+  ];
+}
+
+List<dynamic> _branches(String rule, List<dynamic> Function(String) read) {
+  if (!rule.contains('&&') && !rule.contains('||') && !rule.contains('%%')) return read(rule);
+  final parts = ruleParts(rule, 3);
+  if (parts.length <= 2) return read(rule);
+  final lists = <List<dynamic>>[];
+  for (final part in parts.skip(1)) {
+    final rows = read(part.trim());
+    if (parts.first == '||' && rows.isNotEmpty) return rows;
+    lists.add(rows);
+  }
+  if (parts.first != '%%') return lists.expand((items) => items).toList();
+  final result = [];
+  for (var i = 0; ; i++) {
+    final size = result.length;
+    for (final items in lists) {
+      if (i < items.length) result.add(items[i]);
+    }
+    if (result.length == size) return result;
+  }
+}
+
+List<dynamic> _select(dynamic root, String path) => _branches(path, (part) => _selectOne(root, part));
+
+List<dynamic> _selectOne(dynamic root, String path) {
   path = path.trim().replaceFirst(RegExp(r'^@(css|json):', caseSensitive: false), '');
   if (path.isEmpty) return [root];
   if (root is! Element && root is! Document) return _jsonPath(root, path);
+  if (_xpathRule(path)) return _xpath(root, path.replaceFirst(_xpathPrefix, ''));
   var rows = [root];
-  for (var selector in path.split('@')) {
+  for (var selector in path.contains('@') ? ruleParts(path, 1).skip(1) : [path]) {
     if (selector.isEmpty) continue;
     final index = RegExp(r'\.(-?\d+)$').firstMatch(selector);
     if (index != null) selector = selector.substring(0, index.start);
@@ -450,19 +581,20 @@ String _value(dynamic row, String? expression, _Rules context) {
 String _plainField(dynamic row, String? expression) {
   if (expression == null || expression.isEmpty) return '';
   final sections = expression.split('##');
-  for (var path in sections.first.split('||')) {
+  final results = _branches(sections.first, (path) {
     final dom = row is Element || row is Document;
     var field = 'text';
-    if (dom) {
+    if (dom && !_xpathRule(path)) {
       path = path.replaceFirst(RegExp(r'^@css:', caseSensitive: false), '');
-      final i = path.lastIndexOf('@');
+      final parts = path.contains('@') ? ruleParts(path, 1) : const <String>[];
+      final i = parts.length > 2 ? path.length - parts.last.length - 1 : -1;
       if (i >= 0 || ['text', 'textNodes', 'ownText', 'html', 'all', 'href', 'src', 'title'].contains(path)) {
         field = path.substring(i + 1);
         path = i == -1 ? '' : path.substring(0, i);
       }
     }
     final values = <String>[];
-    for (final item in _select(row, path)) {
+    for (final item in _selectOne(row, path)) {
       if (item == null) continue;
       if (item is! Element) {
         values.add(item is Document ? _text(item.body!) : item.toString());
@@ -484,9 +616,9 @@ String _plainField(dynamic row, String? expression) {
         (match) => replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (id) => match.group(int.parse(id[1]!)) ?? ''),
       );
     }
-    if (value.isNotEmpty) return value.trim();
-  }
-  return '';
+    return value.trim().isEmpty ? [] : value.trim().split('\n');
+  });
+  return results.join('\n');
 }
 
 dynamic _document(String body) {

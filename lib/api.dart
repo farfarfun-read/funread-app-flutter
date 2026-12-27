@@ -146,6 +146,7 @@ dynamic sourceScript(String code, Map variables, {String library = '', bool url=
   return result.single;
 }
 
+List<String> ruleParts(String text,int mode)=>_process<List>(38,jsonEncode([text,mode])).cast<String>();
 List<int> scriptParts(String text) => _process<List>(30,jsonEncode(text)).cast<int>();
 
 List<int> audioSequence(int mode, int index, int count, int draw) =>

@@ -20,6 +20,7 @@ dependencies:
   receive_intent: ^0.2.8
   uri_content: ^4.0.1
   file_selector: ^1.1.0
+  xml: ^7.1.0
   html: ^0.15.8
   webview_flutter: ^4.14.1
   audio_service: ^0.18.19
