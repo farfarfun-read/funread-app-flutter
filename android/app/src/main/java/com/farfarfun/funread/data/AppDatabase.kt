@@ -7,6 +7,7 @@ import com.farfarfun.funread.data.dao.*
 import android.icu.util.ULocale
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
+import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.help.book.isLocal
@@ -30,6 +31,8 @@ val appDb by lazy { AppDatabase(appCtx, AppDatabase.DATABASE_NAME, true) }
 private val json = GsonBuilder().disableHtmlEscaping().create()
 
 internal class BookDetails(val book: Book, val shelved: Boolean)
+
+internal class SearchSources(val selection: String, val rows: List<BookSourcePart>)
 
 internal class ReaderData(
     val book: Book, val source: BookSource?, val count: Int, val index: Int,
@@ -129,6 +132,11 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     internal fun <T> sources(page: String, query: String, shortcut: Int, read: Row.() -> T) =
         decodeRows(call("sources", page, arrayOf<Any>(query, shortcut)), read)
 
+    internal fun searchSources(selection: String): SearchSources {
+        val result = call("searchSources", selection)
+        return SearchSources(result.getString(0), decodeRows(result.getJSONArray(1), Row::readBookSourcePart))
+    }
+
     internal fun sourceGroups(page: String): List<String> {
         val groups = call("groups", page)
         return List(groups.length()) { groups.getString(it) }.sortedWith(Collator.getInstance(ULocale.SIMPLIFIED_CHINESE))
@@ -147,6 +155,9 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
 
     internal fun pendingProgress(files: List<Array<Any>>) =
         decodeRows(call("pendingProgress", args = files), Row::readBook)
+
+    internal fun fileOwner(path: String, alias: String?, name: String) =
+        call("fileOwner", args = arrayOf(path, alias, name)).firstRow(Row::readBook)
 
     internal fun bookDetails(name: String, author: String, url: String): BookDetails? {
         val data = call("details", args = arrayOf(name, author, url.ifBlank { "" }))
@@ -208,6 +219,8 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
 
     internal fun exportRss(rows: List<RssSource>) =
         decodeRows(changeRules("exportRss", false, rows), Row::readRssSource)
+
+    internal fun replacementJson() = request("allReplacements", "", null)
 
     internal fun exportReplacements(rows: List<*>) = transaction {
         request("rules", "exportReplacements", arrayOf(rows))

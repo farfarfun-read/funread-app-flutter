@@ -177,6 +177,14 @@ impl Store {
         Self::read_rows(&mut stmt, params_from_iter(args), first)
     }
 
+    // Reuse the caller's write transaction when reading several query results together.
+    fn read_snapshot(&self) -> rusqlite::Result<Option<rusqlite::Transaction<'_>>> {
+        self.db
+            .is_autocommit()
+            .then(|| self.db.unchecked_transaction())
+            .transpose()
+    }
+
     fn read_rows(
         stmt: &mut rusqlite::Statement<'_>,
         args: impl rusqlite::Params,
@@ -354,10 +362,13 @@ impl Store {
                 }
             }
             "pendingProgress" => return self.pending_progress(args),
+            "fileOwner" => return self.file_owner(args),
+            "allReplacements" => return self.all_replacements(),
             "details" => return self.find_details(args),
             "directory" => return self.directory(key, args),
             "audioChapter" => return self.audio_chapter(args),
             "reader" => return self.reader(key, args),
+            "searchSources" => return self.search_sources(key),
             "sources" => return self.filtered_sources(key, args),
             "groups" => return Ok(serde_json::to_vec(&self.source_groups(key)?)?),
             "shelf" | "rules" => {

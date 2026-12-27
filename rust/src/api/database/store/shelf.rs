@@ -288,6 +288,45 @@ mod tests {
     }
 
     #[test]
+    fn refresh_queue_and_failure_writes_match_reader_eligibility() -> Result<()> {
+        let db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        let q = &db.catalog.queries;
+        let mut requests = db.db.prepare(&q["Book.refreshUrls"])?;
+        let mut fail = db.db.prepare(&q["Book.refreshFailed"])?;
+        for (kind, source, enabled) in [
+            (8, "src", true),
+            (0, "src", true),
+            (0, "loc_book", true),
+            (0, "webDav::a", true),
+            (256, "src", true),
+            (1032, "src", true),
+            (8, "src", false),
+            (24, "src", true),
+        ] {
+            db.db.execute("INSERT OR REPLACE INTO books(bookUrl,name,type,origin,canUpdate,lastCheckTime) VALUES('a','book',?,?,?,42)", (kind,source,enabled))?;
+            let eligible = books::refresh_allowed(kind, enabled, books::is_local(kind, source));
+            assert_eq!(requests.exists([])?, eligible);
+            assert_eq!(fail.execute(("a", source, "book", "", 41))?, 0);
+            let expected = if eligible {
+                books::refresh_type(kind, false)
+            } else {
+                kind
+            };
+            assert_eq!(
+                fail.execute(("a", source, "book", "", 42))?,
+                usize::from(expected != kind)
+            );
+            assert_eq!(fail.execute(("a", source, "book", "", 42))?, 0);
+            assert_eq!(
+                db.db
+                    .query_row("SELECT type FROM books", [], |row| row.get::<_, i32>(0))?,
+                expected
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn mask_reuse_stale_edits_and_group_order_are_transactional() -> Result<()> {
         let mut s = sample();
         let create = r#"[null,"读书",-1,true,null]"#.as_bytes();

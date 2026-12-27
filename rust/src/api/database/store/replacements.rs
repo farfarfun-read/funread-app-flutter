@@ -83,7 +83,43 @@ impl Replacement {
     }
 }
 
+fn export(rows: &[Replacement]) -> Result<Vec<u8>> {
+    Ok(crate::codec::pretty_json(&rows, false)?.into_bytes())
+}
+
 impl Store {
+    pub(super) fn all_replacements(&self) -> Result<Vec<u8>> {
+        let mut stmt = self
+            .db
+            .prepare_cached(&self.catalog.queries["ReplaceRule.all"])?;
+        let rows = stmt
+            .query_map([], Replacement::read)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        export(&rows)
+    }
+
+    fn write_replacement(&self, query: &str, draft: Replacement) -> Result<()> {
+        self.db.execute(
+            &self.catalog.queries[query],
+            params![
+                draft.id,
+                draft.name,
+                draft.group,
+                draft.pattern,
+                draft.replacement,
+                draft.scope,
+                draft.scope_title,
+                draft.scope_content,
+                draft.exclude_scope,
+                draft.is_enabled,
+                draft.is_regex,
+                draft.timeout_millisecond,
+                draft.order
+            ],
+        )?;
+        Ok(())
+    }
+
     fn read_replacement(&self, id: i64) -> Result<Option<Replacement>> {
         let mut statement = self
             .db
@@ -133,34 +169,21 @@ impl Store {
                     (Some(_), None) => return Err("规则已删除，请重新打开".into()),
                     (None, Some(_)) => return Err("规则已存在，请勿覆盖".into()),
                     (None, None) => {
-                        let max: Option<i32> =
-                            self.db
-                                .query_row(&sql["ReplaceRule.maxOrder"], [], |r| r.get(0))?;
-                        draft.order = max
-                            .unwrap_or_default()
+                        draft.order = self
+                            .edge("ReplaceRule", false)?
                             .checked_add(1)
                             .ok_or("规则序号超出范围")?;
                         "replace_rules.insert"
                     }
                 };
-                self.db.execute(
-                    &sql[query],
-                    params![
-                        draft.id,
-                        draft.name,
-                        draft.group,
-                        draft.pattern,
-                        draft.replacement,
-                        draft.scope,
-                        draft.scope_title,
-                        draft.scope_content,
-                        draft.exclude_scope,
-                        draft.is_enabled,
-                        draft.is_regex,
-                        draft.timeout_millisecond,
-                        draft.order
-                    ],
-                )?;
+                self.write_replacement(query, draft)?;
+            }
+            "webReplacement" => {
+                let (mut row,): (Replacement,) = serde_json::from_slice(input)?;
+                if row.order == i32::MIN {
+                    row.order = self.edge("ReplaceRule", false)?.wrapping_add(1);
+                }
+                self.write_replacement("replace_rules.insert", row)?;
             }
             "timeoutReplacement" => {
                 let (base,): (Replacement,) = serde_json::from_slice(input)?;
@@ -178,10 +201,7 @@ impl Store {
                 for row in &mut rows {
                     *row = self.selected_replacement(row)?;
                 }
-                let text = serde_json::to_string_pretty(&rows)?
-                    .replace('\u{2028}', "\\u2028")
-                    .replace('\u{2029}', "\\u2029");
-                return Ok(text.into_bytes());
+                return export(&rows);
             }
             "moveReplacements" => {
                 let (rows, top, mode): (Vec<Replacement>, bool, i32) =
@@ -221,6 +241,32 @@ impl Store {
 mod tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn web_rules_replace_by_id_and_append_only_when_order_is_unset() -> Result<()> {
+        let mut db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        assert_eq!(db.call("allReplacements", "", &[])?, b"[]");
+        db.db.execute(
+            "INSERT INTO replace_rules(id,name,pattern,sortOrder) VALUES(1,'old','p',6)",
+            [],
+        )?;
+        let mut rule: Value = serde_json::from_str(&db.replacement(1)?)?;
+        db.call("begin", "", &[])?;
+        for (id, order) in [(2, i32::MIN), (1, 4)] {
+            rule["id"] = json!(id);
+            rule["order"] = json!(order);
+            rule["name"] = json!("新😀\u{2029}");
+            db.call("rules", "webReplacement", &serde_json::to_vec(&[&rule])?)?;
+        }
+        db.call("commit", "", &[])?;
+        let text = String::from_utf8(db.call("allReplacements", "", &[])?)?;
+        assert!(text.contains("新😀\\u2029"));
+        let all: Value = serde_json::from_str(&text)?;
+        assert_eq!(all.as_array().unwrap().len(), 2);
+        assert_eq!(all[0]["order"], 4);
+        assert_eq!(all[1]["order"], 7);
+        Ok(())
+    }
 
     #[test]
     fn export_and_move_share_the_editor_snapshot_check() -> Result<()> {

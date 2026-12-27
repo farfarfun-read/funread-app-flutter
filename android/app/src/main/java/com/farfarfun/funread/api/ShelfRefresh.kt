@@ -38,11 +38,11 @@ internal class ShelfQueue {
     fun running(key: String) = key in active
 
     fun add(books: List<Book>) {
-        for (book in books) {
-            if (book.refreshAllowed() && !running(book.bookUrl)) {
-                waiting.add(book.bookUrl)
-            }
-        }
+        for (book in books) if (book.refreshAllowed()) addUrl(book.bookUrl)
+    }
+
+    fun addUrl(url: String) {
+        if (!running(url)) waiting.add(url)
     }
 
     fun take(limit: Int): String? {
@@ -73,15 +73,15 @@ internal class ShelfRefresh(
 
     fun request(books: List<Book>?) {
         scope.launch {
-            val rows = try {
-                books ?: withContext(IO) { appDb.bookDao.hasUpdateBooks }
+            val urls = try {
+                if (books == null) withContext(IO) { appDb.bookDao.refreshUrls } else null
             } catch (e: Exception) {
                 ensureActive()
                 AppLog.put("读取书架失败", e)
                 return@launch
             }
             if (pending == 0) workers = IO.limitedParallelism(AppConfig.threadCount.coerceIn(1, AppConst.MAX_THREAD))
-            queue.add(rows)
+            if (books != null) queue.add(books) else checkNotNull(urls).forEach(queue::addUrl)
             count(pending)
             if (pending > 0) {
                 if (cache?.isActive == true) CacheBook.setWorkingState(false)
@@ -131,15 +131,8 @@ internal class ShelfRefresh(
 }
 
 internal fun markRefreshFailed(previous: Book) {
-    appDb.runInTransaction {
-        val dao = appDb.bookDao
-        val current = dao.getBook(previous.bookUrl) ?: return@runInTransaction
-        if (current.origin != previous.origin || current.name != previous.name ||
-            current.author != previous.author || !current.refreshAllowed() ||
-            current.lastCheckTime != previous.lastCheckTime) return@runInTransaction
-        val type = refreshType(current.type, false)
-        if (type != current.type) dao.setUpdates(current.bookUrl, true, type)
-    }
+    appDb.execute("Book.refreshFailed", previous.bookUrl, previous.origin, previous.name,
+        previous.author, previous.lastCheckTime)
 }
 
 private suspend fun refreshChapters(key: String) {

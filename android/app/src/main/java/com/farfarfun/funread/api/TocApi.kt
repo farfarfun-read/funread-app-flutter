@@ -188,8 +188,6 @@ private suspend fun parseDirectory(source: Book, request: Book, split: Boolean?,
 }
 
 internal fun Book.checkLocalTarget(uri: Uri) {
-    val keys = if (uri.scheme == "file") listOfNotNull(uri.path, uri.toString()) else listOf(uri.toString())
-    for (key in keys) {
-        check(key == bookUrl || !appDb.bookDao.has(key)) { "目标书籍已存在" }
-    }
+    val path = if (uri.scheme == "file") uri.path else null
+    check(!appDb.boolean("Book.fileConflict", bookUrl, path, uri.toString())) { "目标书籍已存在" }
 }

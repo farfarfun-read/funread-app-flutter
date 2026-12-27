@@ -21,8 +21,6 @@ interface SearchBookDao {
 
     fun insert(vararg searchBook: SearchBook): List<Long> = database.batch("searchBooks.insert", searchBook, ::bindSearchBook)
 
-    fun deleteCandidate(url: String, origin: String, time: Long) { database.execute("SearchBook.deleteCandidate", url, origin, time) }
-
     fun clear(name: String, author: String) { database.execute("SearchBook.clear", name, author) }
 
     fun clearExpired(time: Long) { database.execute("SearchBook.clearExpired", time) }

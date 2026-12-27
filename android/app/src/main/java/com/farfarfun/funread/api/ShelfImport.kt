@@ -22,13 +22,12 @@ import kotlinx.coroutines.ensureActive
 
 internal enum class ShelfInput { Invalid, Url, Json }
 
-internal fun insertShelfBook(book: Book, atTop: Boolean = false) = insertShelfBook(book, atTop, null)
-
-private fun insertShelfBook(book: Book, atTop: Boolean, selection: ShelfGroupSelection?) {
+internal fun insertShelfBook(book: Book, atTop: Boolean = false, selection: ShelfGroupSelection? = null): Boolean {
     val saved = appDb.changeBook("importBook", book, DetailWrite.Save.ordinal, atTop,
-        selection?.mask, selection?.names.orEmpty()) ?: return
+        selection?.mask, selection?.names.orEmpty()) ?: return false
     book.group = saved.group
     book.order = saved.order
+    return true
 }
 
 internal suspend fun addShelfUrls(input: String, progress: (Int) -> Unit): Int {

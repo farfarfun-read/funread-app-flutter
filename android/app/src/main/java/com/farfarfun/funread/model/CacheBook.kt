@@ -3,7 +3,7 @@ package com.farfarfun.funread.model
 import android.content.Context
 import com.farfarfun.funread.api.cacheRetry
 import com.farfarfun.funread.api.enqueueChapters
-import com.farfarfun.funread.api.editedBook
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.api.readerChapter
 import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.constant.AppLog
@@ -58,13 +58,11 @@ object CacheBook {
         val chapterUrl: String, val title: String, val base: String, val start: Long?, val end: Long?
     ) {
         fun checkCurrent(source: BookSource, book: Book, chapter: BookChapter) {
-            val row = readerChapter(url, index)
             if (book.bookUrl != url || book.origin != origin || book.name != name || book.author != author ||
                 source.bookSourceUrl != origin ||
-                source.lastUpdateTime != sourceTime || editedBook(url)?.sameSourceBook(book) != true ||
+                source.lastUpdateTime != sourceTime ||
                 chapter.bookUrl != url || chapter.index != index || chapter.url != chapterUrl ||
-                row == null || row.url != chapterUrl || row.title != chapter.title || row.baseUrl != base ||
-                row.start != start || row.end != end) {
+                chapter.start != start || chapter.end != end || appDb.checkedChapter(book, chapter)?.baseUrl != base) {
                 throw ChangedChapter()
             }
         }

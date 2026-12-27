@@ -13,8 +13,6 @@ interface BookDao {
 
     fun currentGroups(url: String): Long? = database.nullableLong("Book.currentGroups", url)
 
-    fun setUpdates(url: String, enabled: Boolean, type: Int) { database.execute("Book.setUpdates", enabled, type, url) }
-
     fun setGroups(url: String, groups: Long) { database.execute("Book.setGroups", groups, url) }
 
     fun setCover(url: String, cover: String?) { database.execute("Book.setCover", cover, url) }
@@ -78,7 +76,7 @@ interface BookDao {
 
     val webBooks: List<Book> get() = database.rows("Book.webBooks", read = Row::readBook)
 
-    val hasUpdateBooks: List<Book> get() = database.rows("Book.hasUpdateBooks", read = Row::readBook)
+    val refreshUrls: List<String> get() = database.rows("Book.refreshUrls", read = Row::text)
 
     val all: List<Book> get() = database.rows("Book.all", read = Row::readBook)
 
@@ -87,10 +85,6 @@ interface BookDao {
     val allBookUrls: List<String> get() = database.rows("Book.allBookUrls", read = Row::text)
 
     val allBookCount: Int get() = database.int("Book.allBookCount")
-
-    val minOrder: Int get() = database.int("Book.minOrder")
-
-    val maxOrder: Int get() = database.int("Book.maxOrder")
 
     fun has(bookUrl: String): Boolean = database.boolean("Book.has", bookUrl)
 

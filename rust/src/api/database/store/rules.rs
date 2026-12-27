@@ -508,7 +508,7 @@ impl Store {
                 }
                 self.reorder("ReplaceRule", "id", updates, renumber)?;
             }
-            "saveReplacement" | "timeoutReplacement" | "deleteReplacements"
+            "saveReplacement" | "webReplacement" | "timeoutReplacement" | "deleteReplacements"
             | "enableReplacements" | "moveReplacements" | "exportReplacements" => {
                 return self.change_replacements(key, input);
             }

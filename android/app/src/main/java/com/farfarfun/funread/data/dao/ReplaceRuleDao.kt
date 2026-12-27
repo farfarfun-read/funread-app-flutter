@@ -6,8 +6,6 @@ import com.farfarfun.funread.data.entities.ReplaceRule
 interface ReplaceRuleDao {
     val database: AppDatabase
 
-    val maxOrder: Int get() = database.int("ReplaceRule.maxOrder")
-
     val all: List<ReplaceRule> get() = database.rows("ReplaceRule.all", read = Row::readReplaceRule)
 
     val allEnabled: List<ReplaceRule> get() = database.rows("ReplaceRule.allEnabled", read = Row::readReplaceRule)

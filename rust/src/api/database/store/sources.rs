@@ -41,6 +41,67 @@ fn same_feed(row: &rusqlite::Row<'_>, base: &Value) -> Result<bool> {
 }
 
 impl Store {
+    pub(super) fn search_sources(&self, selection: &str) -> Result<Vec<u8>> {
+        let _snapshot = self.read_snapshot()?;
+        let q = &self.catalog.queries;
+        let mut groups = Vec::new();
+        let mut urls = HashSet::new();
+        let mut results = Vec::new();
+        let explicit = selection.split_once("::");
+        let sql = if explicit.is_some() {
+            "BookSource.getBookSourcePart"
+        } else {
+            "BookSource.getEnabledPartByGroup"
+        };
+        let mut stmt = self.db.prepare_cached(&q[sql])?;
+        let mut load = |name: &str, args: &[&str]| -> Result<()> {
+            let mut rows = stmt.query(params_from_iter(args))?;
+            let mut found = false;
+            while let Some(row) = rows.next()? {
+                found = true;
+                if urls.insert(row.get::<_, String>("bookSourceUrl")?) {
+                    let mut bytes = Vec::new();
+                    Self::append_row(&mut bytes, row)?;
+                    results.push((row.get::<_, i32>("customOrder")?, bytes));
+                }
+            }
+            if found {
+                groups.push(name.to_owned());
+            }
+            Ok(())
+        };
+        if let Some((_, url)) = explicit {
+            load(selection, &[url])?;
+        } else {
+            let mut seen = HashSet::new();
+            let text: Vec<_> = selection.encode_utf16().collect();
+            for range in crate::api::search::scope_names(&text).chunks_exact(2) {
+                let group = String::from_utf16(&text[range[0] as usize..range[1] as usize])?;
+                if seen.insert(group.clone()) {
+                    load(&group, &[group.as_str(); 4])?;
+                }
+            }
+        }
+        let mut out = vec![b'['];
+        serde_json::to_writer(&mut out, &groups.join(","))?;
+        out.push(b',');
+        if results.is_empty() {
+            let mut all = self.db.prepare_cached(&q["BookSource.allEnabledPart"])?;
+            out.extend(Self::read_rows(&mut all, [], false)?);
+        } else {
+            out.push(b'[');
+            serde_json::to_writer(&mut out, &stmt.column_names().collect::<Vec<_>>())?;
+            // Equal priorities retain the order of the first matching group.
+            results.sort_by_key(|row| row.0);
+            for (_, row) in results {
+                out.extend(row);
+            }
+            out.push(b']');
+        }
+        out.push(b']');
+        Ok(out)
+    }
+
     pub(super) fn selected_sources(&self, books: bool, rows: &[Value]) -> Result<Vec<Selection>> {
         let (key, group, message) = if books {
             (
@@ -297,6 +358,68 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_counts_wrap_and_preview_books_are_excluded_from_search_marks() -> Result<()> {
+        let db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        let q = &db.catalog.queries;
+        db.db.execute_batch("INSERT INTO books(bookUrl,name,author,type) VALUES('a','雪','山',8),('b','preview','山',1032);
+            INSERT INTO search_keywords(word,usage,lastUseTime) VALUES ('old',2147483647,1)")?;
+        for (word, count) in [("雪", 1), ("雪", 2), ("old", i32::MIN)] {
+            db.db
+                .execute(&q["SearchKeyword.record"], (word, 4294967298_i64))?;
+            assert_eq!(
+                db.db.query_row(&q["SearchKeyword.get"], [word], |row| Ok((
+                    row.get::<_, i32>("usage")?,
+                    row.get::<_, i64>("lastUseTime")?
+                )))?,
+                (count, 4294967298)
+            );
+        }
+        assert!(db.db.query_row(&q["Book.hasTitle"], ["preview"], |row| {
+            row.get::<_, bool>(0)
+        })?);
+        let keys = db
+            .db
+            .prepare(&q["Book.searchKeys"])?
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        assert_eq!(keys, ["a", "雪", "雪-山"]);
+        Ok(())
+    }
+
+    #[test]
+    fn search_scope_keeps_group_order_and_explicit_disabled_sources() -> Result<()> {
+        let mut db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        db.db.execute_batch("INSERT INTO book_sources(bookSourceUrl,bookSourceName,bookSourceGroup,bookSourceType,lastUpdateTime,respondTime,weight,enabled,customOrder)
+            VALUES ('a','A','snow',0,1,0,0,1,4),('b','B','雪,other',0,1,0,0,1,4),('c','C','雪,snow',0,1,0,0,1,1),('d','D','雪',0,1,0,0,0,1)")?;
+        let mut check = |input, normalized, expected: &[&str]| -> Result<()> {
+            let data: Value = serde_json::from_slice(&db.call("searchSources", input, &[])?)?;
+            assert_eq!(data[0], normalized);
+            let rows = data[1].as_array().unwrap();
+            let index = rows[0]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|v| v == "bookSourceUrl")
+                .unwrap();
+            let actual: Vec<_> = rows[1..]
+                .iter()
+                .map(|row| row[index].as_str().unwrap())
+                .collect();
+            assert_eq!(actual, expected);
+            Ok(())
+        };
+        check(
+            " 雪,missing,snow,雪,other ",
+            "雪,snow,other",
+            &["c", "b", "a"],
+        )?;
+        check("D::d", "D::d", &["d"])?;
+        check("missing", "", &["c", "a", "b"])?;
+        check("D::deleted", "", &["c", "a", "b"])?;
+        Ok(())
+    }
 
     #[test]
     fn feed_actions_validate_scripts_and_clear_only_the_selected_cache() -> Result<()> {

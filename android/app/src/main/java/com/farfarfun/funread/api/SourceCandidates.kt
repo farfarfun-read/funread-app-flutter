@@ -31,9 +31,9 @@ internal suspend fun candidateSources(origin: String?, old: List<SearchBook>): L
     if (origin != null) return listOfNotNull(dao.getBookSourcePart(origin))
     val context = coroutineContext
     if (old.isNotEmpty()) appDb.runInTransaction {
-        for (row in old) {
+        appDb.batch("SearchBook.deleteCandidate", old.toTypedArray()) { row ->
             context.ensureActive()
-            appDb.searchBookDao.deleteCandidate(row.bookUrl, row.origin, row.time)
+            arrayOf<Any?>(row.bookUrl, row.origin, row.time)
         }
         context.ensureActive()
     }

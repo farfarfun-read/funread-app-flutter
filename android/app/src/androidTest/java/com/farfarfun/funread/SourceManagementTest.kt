@@ -133,6 +133,7 @@ class SourceManagementTest {
             saveReplacementRule(initial, edited)
             val saved = replacementRule(key)
             check(saved.order == -222 && !saved.isEnabled && saved.group == "$group-renamed")
+            org.junit.Assert.assertEquals(GSON.toJson(appDb.replaceRuleDao.all), appDb.replacementJson().decodeToString())
             val exported = appDb.exportReplacements(listOf(saved)).decodeToString()
             org.junit.Assert.assertEquals(GSON.toJson(listOf(saved)), exported)
             check(runCatching { appDb.exportReplacements(listOf(initial)) }.isFailure)

@@ -92,16 +92,34 @@ impl Store {
         Ok(Some(Value::Object(book)))
     }
 
+    pub(super) fn file_owner(&self, input: &[u8]) -> Result<Vec<u8>> {
+        let (path, alias, name): (String, Option<String>, String) = serde_json::from_slice(input)?;
+        let mut stmt = self
+            .db
+            .prepare_cached(&self.catalog.queries["Book.fileOwner"])?;
+        let mut rows = stmt.query((path, alias))?;
+        let Some(row) = rows.next()? else {
+            return Ok(b"[]".to_vec());
+        };
+        let error = "文件地址已被其他书籍使用";
+        if !books::is_local(row.get("type")?, row.get_ref("origin")?.as_str()?)
+            || row.get_ref("originName")?.as_str()? != name
+        {
+            return Err(error.into());
+        }
+        let mut out = Vec::new();
+        Self::append_record(&mut out, row)?;
+        if rows.next()?.is_some() {
+            return Err(error.into());
+        }
+        Ok(out)
+    }
+
     pub(super) fn find_details(&self, input: &[u8]) -> Result<Vec<u8>> {
         let (name, author, url): (String, String, String) = serde_json::from_slice(input)?;
         let identity = &[name.as_str(), author.as_str()][..];
         let address = &[url.as_str()][..];
-        // Keep all fallback queries on one read snapshot, including calls inside a write.
-        let _snapshot = self
-            .db
-            .is_autocommit()
-            .then(|| self.db.unchecked_transaction())
-            .transpose()?;
+        let _snapshot = self.read_snapshot()?;
         for (key, args) in [
             ("Book.getBookByNameAndAuthor", identity),
             ("Book.getBook", address),
@@ -479,6 +497,38 @@ mod tests {
         let result = db.call("shelf", key, &input);
         db.call(if result.is_ok() { "commit" } else { "rollback" }, "", &[])?;
         result
+    }
+
+    #[test]
+    fn file_owner_checks_both_path_spellings_without_stealing_another_book() -> Result<()> {
+        let mut db = store()?;
+        let input = br#"["/a","file:///a","a"]"#;
+        assert_eq!(db.call("fileOwner", "", input)?, b"[]");
+        db.db.execute(
+            "UPDATE books SET bookUrl='file:///a',type=256,originName='a' WHERE bookUrl='b'",
+            [],
+        )?;
+        assert_ne!(db.call("fileOwner", "", input)?, b"[]");
+        assert!(
+            db.call("fileOwner", "", br#"["file:///a",null,"wrong"]"#)
+                .is_err()
+        );
+        assert!(db.call("fileOwner", "", br#"["a",null,""]"#).is_err());
+        let conflict = || {
+            db.db.query_row(
+                &db.catalog.queries["Book.fileConflict"],
+                ("file:///a", "/a", "file:///a"),
+                |r| r.get::<_, bool>(0),
+            )
+        };
+        assert!(!conflict()?);
+        db.db.execute(
+            "INSERT INTO books(bookUrl,name,type,originName) VALUES ('/a','other copy',256,'a')",
+            [],
+        )?;
+        assert!(conflict()?);
+        assert!(db.call("fileOwner", "", input).is_err());
+        Ok(())
     }
 
     #[test]

@@ -51,14 +51,7 @@ internal fun FileDoc.requireUnchanged() {
         this == FileDoc.fromUri(uri, false)) { "文件已变更，请刷新 $name" }
 }
 
-internal fun FileDoc.shelfOwner(): Book? {
-    val direct = editedBook(toString())
-    val alias = if (uri.scheme == "file") editedBook(uri.toString()) else null
-    check(direct == null || alias == null) { "文件地址已被其他书籍使用" }
-    val row = direct ?: alias
-    if (row != null) check(row.isLocal && row.originName == name) { "文件地址已被其他书籍使用" }
-    return row
-}
+internal fun FileDoc.shelfOwner() = appDb.fileOwner(toString(), if (uri.scheme == "file") uri.toString() else null, name)
 
 private fun FileDoc.lookup(name: String): FileDoc? {
     val directory = asFile() ?: return list { it.name == name }.orEmpty().also {
@@ -114,11 +107,7 @@ internal fun removeLocalBookFiles(book: Book, original: Boolean): Unit = synchro
 }
 
 private fun insertFileBook(book: Book) {
-    val dao = appDb.bookDao
-    // BookDao.insert uses REPLACE for both the URL and the unique (name, author) index.
-    check(!dao.has(book.bookUrl) && !dao.has(book.name, book.author)) { "书架已存在《${book.name}》" }
-    book.order = dao.minOrder - 1
-    dao.insert(book)
+    check(insertShelfBook(book, atTop = true)) { "书架已存在《${book.name}》" }
 }
 
 internal suspend fun addFolderFile(file: FileDoc, storage: String?) {
