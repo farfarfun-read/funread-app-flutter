@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.utils.splitNotBlank
 import com.farfarfun.funread.model.NativeCore
@@ -90,11 +91,11 @@ class SourceOrderTest {
             values.indices.sortedBy { values[it] }.forEachIndexed { rank, index ->
                 expected[index] = if (top) edge - 1 - rank else edge + 1 + rank
             }
-            assertArrayEquals(expected, NativeCore.edgeOrders(values, edge, top, 0))
+            assertArrayEquals(expected, RowReference.edgeOrders(values, edge, top, 0))
             assertArrayEquals(IntArray(size) { if (top) edge - 1 - it else edge + 1 + it },
-                NativeCore.edgeOrders(values, edge, top, 1))
+                RowReference.edgeOrders(values, edge, top, 1))
             assertArrayEquals(IntArray(size) { if (top) edge - size + it + 1 else edge + it },
-                NativeCore.edgeOrders(values, edge, top, 2))
+                RowReference.edgeOrders(values, edge, top, 2))
         }
     }
 
@@ -421,8 +422,8 @@ class SourceOrderTest {
         assertArrayEquals(intArrayOf(Int.MIN_VALUE, 2, Int.MAX_VALUE, 0, 5), renumberOrders(rows, moved))
         assertArrayEquals(intArrayOf(1, 2, 3, 4, 5), renumberOrders(rows, emptyMap()))
         assertArrayEquals(intArrayOf(), renumberOrders(emptyList(), moved))
-        assertEquals(null, NativeCore.renumberOrders(intArrayOf(1)))
-        assertEquals(null, NativeCore.renumberOrders(intArrayOf(2, 0)))
+        assertEquals(null, RowReference.renumberOrders(intArrayOf(1)))
+        assertEquals(null, RowReference.renumberOrders(intArrayOf(2, 0)))
     }
 
     @Test

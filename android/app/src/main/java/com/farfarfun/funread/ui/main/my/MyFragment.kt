@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderTab
-import com.farfarfun.funread.base.preferenceRows
+import com.farfarfun.funread.base.settingsLayout
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.ThemeConfig
@@ -62,12 +62,15 @@ class MyFragment : ReaderTab(), SharedPreferences.OnSharedPreferenceChangeListen
 
     private fun serviceState() = mapOf("running" to WebService.isRun, "address" to WebService.hostAddress)
 
+    private val items by lazy { requireContext().settingsLayout("main") }
+    private val theme get() = items.single { it.key == PreferKey.themeMode }
+
     override fun settings(): Map<String, Any> {
         return mapOf(
-            "rows" to requireContext().preferenceRows(R.xml.pref_main), "service" to serviceState(),
+            "rows" to items.map { it.row(requireContext()) }, "service" to serviceState(),
             "theme" to (getPrefString(PreferKey.themeMode) ?: "0"),
-            "choices" to resources.getStringArray(R.array.theme_mode).toList(),
-            "values" to resources.getStringArray(R.array.theme_mode_v).toList()
+            "choices" to theme.entries,
+            "values" to theme.values
         )
     }
 
@@ -88,7 +91,7 @@ class MyFragment : ReaderTab(), SharedPreferences.OnSharedPreferenceChangeListen
             "exit" -> activity?.finish()
             "themeMode" -> {
                 val mode = call.arguments as String
-                require(mode in resources.getStringArray(R.array.theme_mode_v))
+                require(theme.accepts("choose", mode))
                 putPrefString(PreferKey.themeMode, mode)
                 requireActivity().window.decorView.post { context?.let { ThemeConfig.applyDayNight(it) } }
             }

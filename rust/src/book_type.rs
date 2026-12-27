@@ -61,17 +61,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_updateType(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_assignGroups(
-    _env: JNIEnv,
-    _object: JObject,
-    current: jlong,
-    chosen: jlong,
-    append: jboolean,
-) -> jlong {
-    books::assign_groups(current, chosen, append != 0)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceChoice(
     _env: JNIEnv,
     _object: JObject,

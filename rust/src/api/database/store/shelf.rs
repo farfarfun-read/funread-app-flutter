@@ -127,7 +127,7 @@ impl Store {
     fn confirm_groups(&self, mask: i64, names: &BTreeMap<i64, String>) -> Result<()> {
         let mut bits = mask;
         while bits != 0 {
-            let id = bits & bits.wrapping_neg();
+            let id = bits.isolate_lowest_one();
             let name = names.get(&id).ok_or(RESELECT)?;
             if self.group(id)?.is_none_or(|g| g.name != *name) {
                 return Err(RESELECT.into());

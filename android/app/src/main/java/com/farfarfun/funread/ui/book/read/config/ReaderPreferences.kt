@@ -31,7 +31,7 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
     private val prefs get() = requireContext().defaultSharedPreferences
     private val items by lazy {
         prefs.unregisterOnSharedPreferenceChangeListener(this)
-        requireContext().settingsLayout(R.xml.pref_config_read).also {
+        requireContext().settingsLayout("read").also {
             if (isResumed) prefs.registerOnSharedPreferenceChangeListener(this)
         }
     }
@@ -48,14 +48,9 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
     private fun rows() = items.map { item ->
         val key = item.key
         val row = item.row(requireContext())
-        when {
-            key == null -> Unit
-            item.kind == "toggle" -> row["checked"] = prefs.getBoolean(key, false)
-            item.kind == "choice" -> row["entry"] = item.entries.getOrNull(item.values.indexOf(prefs.getString(key, null)))
-            key == PreferKey.pageTouchSlop -> {
-                val slop = ViewConfiguration.get(requireContext()).scaledTouchSlop
-                row["description"] = getString(R.string.page_touch_slop_summary, slop.toString())
-            }
+        if (key == PreferKey.pageTouchSlop) {
+            val slop = ViewConfiguration.get(requireContext()).scaledTouchSlop
+            row["description"] = getString(R.string.page_touch_slop_summary, slop.toString())
         }
         row
     }
@@ -114,15 +109,7 @@ open class ReaderPreferences : ReaderPane("settings"), SharedPreferences.OnShare
         val item = items.single { it.key == key }
         val picker = item.takeIf { it.kind == "choice" }
         when (call.method) {
-            "toggle" -> {
-                require(item.kind == "toggle")
-                prefs.edit().putBoolean(key, requireNotNull(call.argument<Boolean>("value"))).apply()
-            }
-            "choose" -> {
-                val value = requireNotNull(call.argument<String>("value"))
-                require(picker != null && value in picker.values)
-                prefs.edit().putString(key, value).apply()
-            }
+            "toggle", "choose" -> item.change(prefs, call.method, call.argument<Any>("value"))
             "tap" -> when {
                 picker != null -> return mapOf(
                     "title" to picker.title, "value" to prefs.getString(key, null),

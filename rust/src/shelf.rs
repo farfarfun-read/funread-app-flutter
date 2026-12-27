@@ -81,8 +81,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_fileOrder(
     result.unwrap_or(ptr::null_mut())
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_unusedGroup(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_unusedGroup(
     _env: JNIEnv,
     _object: JObject,
     used: jlong,

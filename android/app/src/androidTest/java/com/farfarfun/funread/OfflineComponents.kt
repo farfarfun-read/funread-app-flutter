@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 
 @Suppress("DEPRECATION")
-internal fun offlineComponents(): String = buildString {
+internal fun offlineComponents(upgrade: Boolean): String = buildString {
     append(bitmapFilters())
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
@@ -46,8 +46,15 @@ internal fun offlineComponents(): String = buildString {
     }
     val first = entry()
     assertEquals(welcome, first)
-    val icons = context.resources.getStringArray(R.array.icons)
-    assertEquals(listOf("ic_launcher", "launcher1"), icons.toList())
+    val icons = if (upgrade) {
+        val rows = org.json.JSONArray(checkNotNull(com.farfarfun.funread.model.NativeCore.settingsLayout("theme", 26)))
+        val choices = (0 until rows.length()).map { rows.getJSONObject(it) }
+            .single { it.optString("key") == "launcherIcon" }.getJSONArray("values")
+        List(choices.length()) { choices.getString(it) }
+    } else {
+        context.resources.getStringArray(context.resources.getIdentifier("icons", "array", pkg)).toList()
+    }
+    assertEquals(listOf("ic_launcher", "launcher1"), icons)
     try {
         for ((value, expected) in listOf(
             icons[1] to alternate, null to alternate, "" to alternate, "LAUNCHER1" to alternate,

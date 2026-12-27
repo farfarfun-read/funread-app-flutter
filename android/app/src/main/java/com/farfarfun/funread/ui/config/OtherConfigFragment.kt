@@ -30,7 +30,7 @@ import com.farfarfun.funread.utils.showDialogFragment
 /**
  * 其它设置
  */
-class OtherConfigFragment : SettingsFragment(R.xml.pref_config_other, R.string.other_setting) {
+class OtherConfigFragment : SettingsFragment("other", R.string.other_setting) {
 
     internal val viewModel by activityViewModels<ConfigViewModel>()
     private val packageManager = appCtx.packageManager

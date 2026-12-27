@@ -34,7 +34,7 @@ internal fun showShelfGroup(original: BookGroup, show: Boolean) {
 }
 
 internal fun reorderShelfGroups(changes: Map<BookGroup, Int>) {
-    appDb.changeShelf("orderGroups", changes.map { (group, order) -> arrayOf(bindBookGroup(group), order) })
+    appDb.changeShelf("orderGroups", changes.map { (group, order) -> arrayOf<Any?>(bindBookGroup(group), order) })
 }
 
 // A deleted id can be assigned to a new group while the picker is open.

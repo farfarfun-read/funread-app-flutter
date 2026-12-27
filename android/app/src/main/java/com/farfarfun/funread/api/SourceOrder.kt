@@ -19,7 +19,7 @@ internal fun reorderBookSources(changes: Map<BookSourcePart, Int>) {
     withBookSelection(changes.keys) { current ->
         appDb.changeRules("orderBooks", changes.entries.zip(current) { entry, row ->
             check(row.customOrder == entry.key.customOrder) { "书源排序已变更，请重新排序" }
-            arrayOf(row.bookSourceUrl, entry.value)
+            arrayOf<Any?>(row.bookSourceUrl, entry.value)
         })
     }
 }
@@ -43,28 +43,28 @@ internal fun moveReplaceRules(rules: List<ReplaceRule>, top: Boolean, mode: Orde
 }
 
 internal fun enableTxtTocRules(rows: List<TxtTocRule>, enabled: Boolean) {
-    appDb.batch("TxtTocRule.enable", rows.toTypedArray()) { arrayOf(enabled, it.id) }
+    appDb.batch("TxtTocRule.enable", rows.toTypedArray()) { arrayOf<Any?>(enabled, it.id) }
 }
 
 internal fun reorderTxtTocRules(changes: Map<TxtTocRule, Int>, renumber: Boolean = false) {
-    appDb.changeRules("orderToc", changes.map { (row, order) -> arrayOf(row.id, order) }, renumber)
+    appDb.changeRules("orderToc", changes.map { (row, order) -> arrayOf<Any?>(row.id, order) }, renumber)
 }
 
 internal fun enableReplaceRules(rows: List<ReplaceRule>, enabled: Boolean) {
     appDb.runInTransaction {
-        appDb.batch("ReplaceRule.enable", currentReplacementSelection(rows).toTypedArray()) { arrayOf(enabled, it.id) }
+        appDb.batch("ReplaceRule.enable", currentReplacementSelection(rows).toTypedArray()) { arrayOf<Any?>(enabled, it.id) }
     }
     ContentRules.invalidate()
 }
 
 internal fun reorderReplaceRules(changes: Map<ReplaceRule, Int>, renumber: Boolean = false) {
-    appDb.changeRules("orderReplacements", changes.map { (row, target) -> arrayOf(row.id, row.order, target) }, renumber)
+    appDb.changeRules("orderReplacements", changes.map { (row, target) -> arrayOf<Any?>(row.id, row.order, target) }, renumber)
     ContentRules.invalidate()
 }
 
 internal fun enableRssSources(rows: List<RssSource>, enabled: Boolean) {
     appDb.runInTransaction {
-        appDb.batch("RssSource.enable", currentRssSelection(rows).toTypedArray()) { arrayOf(enabled, it.sourceUrl) }
+        appDb.batch("RssSource.enable", currentRssSelection(rows).toTypedArray()) { arrayOf<Any?>(enabled, it.sourceUrl) }
     }
 }
 
@@ -75,15 +75,15 @@ internal fun reorderRssSources(changes: Map<RssSource, Int>, renumber: Boolean =
             check(entry.key.customOrder == entry.value || row.customOrder == entry.key.customOrder) {
                 "订阅源排序已变更，请重新排序"
             }
-            arrayOf(row.sourceUrl, entry.value)
+            arrayOf<Any?>(row.sourceUrl, entry.value)
         }, renumber)
     }
 }
 
 internal fun enableDictRules(rows: List<DictRule>, enabled: Boolean) {
-    appDb.batch("DictRule.enable", rows.toTypedArray()) { arrayOf(enabled, it.name) }
+    appDb.batch("DictRule.enable", rows.toTypedArray()) { arrayOf<Any?>(enabled, it.name) }
 }
 
 internal fun reorderDictRules(changes: Map<DictRule, Int>, renumber: Boolean = false) {
-    appDb.changeRules("orderDict", changes.map { (row, order) -> arrayOf(row.name, order) }, renumber)
+    appDb.changeRules("orderDict", changes.map { (row, order) -> arrayOf<Any?>(row.name, order) }, renumber)
 }

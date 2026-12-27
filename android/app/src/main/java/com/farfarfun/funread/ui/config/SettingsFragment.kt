@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.config
 
 import android.content.SharedPreferences
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import com.farfarfun.funread.R
@@ -17,13 +16,9 @@ import com.farfarfun.funread.ui.book.read.config.ReaderColorDialog
 import com.farfarfun.funread.utils.defaultSharedPreferences
 import io.flutter.plugin.common.MethodCall
 
-abstract class SettingsFragment(private val layout: Int, private val title: Int) : ReaderPane("settings") {
+abstract class SettingsFragment(private val layout: String, private val title: Int) : ReaderPane("settings") {
     protected val prefs get() = requireContext().defaultSharedPreferences
-    private val items by lazy {
-        requireContext().settingsLayout(layout).filterNot {
-            it.key == PreferKey.launcherIcon && Build.VERSION.SDK_INT < 26
-        }
-    }
+    private val items by lazy { requireContext().settingsLayout(layout) }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && items.any { it.key == key }) {
             changed(key)
@@ -56,8 +51,8 @@ abstract class SettingsFragment(private val layout: Int, private val title: Int)
     override fun settings(): Map<String, Any> = buildMap {
         put("rows", rows())
         put("title", getString(title))
-        if (layout == R.xml.pref_config_theme) put("mode", getString(R.string.theme_mode))
-        if (layout == R.xml.pref_config_backup) {
+        if (layout == "theme") put("mode", getString(R.string.theme_mode))
+        if (layout == "backup") {
             put("help", getString(R.string.help))
             put("helpIcon", requireContext().drawableBytes(R.drawable.ic_help))
             put("log", getString(R.string.log))
@@ -70,19 +65,11 @@ abstract class SettingsFragment(private val layout: Int, private val title: Int)
         return if (id == 0) null else requireContext().drawableBytes(id)
     }
 
-    private fun enabled(item: Setting) = item.dependency?.let { prefs.getBoolean(it, false) } ?: true
-
     private fun rows() = items.map { item ->
         val row = item.row(requireContext())
         val key = item.key ?: return@map row
         row["description"] = description(key, item.summary)
-        row["enabled"] = enabled(item)
-        when (item.kind) {
-            "toggle" -> row["checked"] = prefs.getBoolean(key, false)
-            "choice" -> row["entry"] = item.entries.getOrNull(item.values.indexOf(prefs.getString(key, null)))
-            "icons" -> row["icon"] = icon(prefs.getString(key, null))
-            "color" -> row["color"] = prefs.getInt(key, 0)
-        }
+        if (item.kind == "icons") row["icon"] = icon(prefs.getString(key, null))
         if (key == "web_dav_restore") row["hold"] = true
         row
     }
@@ -108,11 +95,11 @@ abstract class SettingsFragment(private val layout: Int, private val title: Int)
         }
         val key = requireNotNull(call.argument<String>("key"))
         val item = items.singleOrNull { it.key == key } ?: return null
-        if (!enabled(item)) return null
+        if (!item.enabled(prefs)) return null
         when (call.method) {
             "tap" -> when {
                 item.kind == "color" -> ReaderColorDialog.theme(this, key, prefs.getInt(key, 0))
-                item.kind == "text" || key == PreferKey.userAgent || key == "localPassword" -> edit(item)
+                item.kind == "text" -> edit(item)
                 item.values.isNotEmpty() -> {
                     val icons = item.kind == "icons"
                     capturePickerBack(null)
@@ -123,21 +110,16 @@ abstract class SettingsFragment(private val layout: Int, private val title: Int)
                 }
                 else -> action(key)
             }
-            "choose", "edit" -> {
+            "edit" -> {
+                require(item.accepts("edit"))
                 val value = requireNotNull(call.argument<String>("value"))
-                if (call.method == "choose") {
-                    require(value in item.values)
-                } else if (key == "localPassword") {
-                    LocalConfig.password = value
-                    return null
-                } else require(item.kind == "text" || key == PreferKey.userAgent)
-                if (key == PreferKey.userAgent && value.isBlank()) prefs.edit().remove(key).apply()
-                else prefs.edit().putString(key, value).apply()
+                when {
+                    key == "localPassword" -> LocalConfig.password = value
+                    key == PreferKey.userAgent && value.isBlank() -> prefs.edit().remove(key).apply()
+                    else -> prefs.edit().putString(key, value).apply()
+                }
             }
-            "toggle" -> {
-                require(item.kind == "toggle")
-                prefs.edit().putBoolean(key, requireNotNull(call.argument<Boolean>("value"))).apply()
-            }
+            "toggle", "choose" -> item.change(prefs, call.method, call.argument<Any>("value"))
             "saveTheme" -> {
                 val name = requireNotNull(call.argument<String>("name"))
                 when (key) {
@@ -152,8 +134,8 @@ abstract class SettingsFragment(private val layout: Int, private val title: Int)
     }
 
     internal fun saveColor(key: String, color: Int) {
-        val item = items.singleOrNull { it.key == key && it.kind == "color" } ?: return
-        if (this is ThemeConfigFragment && enabled(item) && validColor(key, color)) {
+        val item = items.singleOrNull { it.key == key && it.accepts("color") } ?: return
+        if (this is ThemeConfigFragment && item.enabled(prefs) && validColor(key, color)) {
             prefs.edit().putInt(key, color).apply()
         }
     }

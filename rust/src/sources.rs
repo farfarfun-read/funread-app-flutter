@@ -195,8 +195,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_filteredTieOr
     })
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_renumberOrders(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_renumberOrders(
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,
@@ -204,8 +205,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_renumberOrder
     order_array(&env, input, renumber_orders)
 }
 
+#[cfg(not(target_os = "android"))]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_edgeOrders(
+pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_edgeOrders(
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,

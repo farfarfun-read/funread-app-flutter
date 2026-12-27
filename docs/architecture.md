@@ -132,7 +132,7 @@ CI 的核心任务汇总 Rust 检查、Flutter 分析和组件测试结果。And
 - 正文命中、选区与裁切规则由 rust/src/api/selection.rs 决定，底部对齐归入 api/pages.rs。Android 传递行列坐标和偏移，Flutter 绘制选区。
 - 中文标点断行、字簇、字间距和溢出调整在 rust/src/api/typography.rs。Android 提供字体测量和 Layout 适配，原版断行算法仅用于 JVM 对照。ReadBook 的两处入口均使用 TextChapterLayout，已删除未被调用的同步排版器。
 - 双页模式、边距、插图定位、相邻章节切换与页眉页脚显示归入 api/pages.rs。平台给出屏幕尺寸、平板标识和字体单位，应用结果并执行翻章。自定义颜色由 Flutter 选色器编辑，宿主校验并保存。
-- 更多阅读设置复用 Flutter SettingsPanel，ReaderPreferences 只从 Android XML 读取标题、选项和默认值，绑定存储、窗口与事件。api/reader_settings.rs 按原版键分派实时刷新，决定常亮、定时和跟随系统。宿主通过 AndroidX PreferenceManager 维护 XML 默认值、依赖与事件。
+- 更多阅读设置复用 Flutter SettingsPanel，ReaderPreferences 从 Rust 获取设置项，绑定存储、窗口与事件。api/reader_settings.rs 按原版键分派实时刷新，决定常亮、定时和跟随系统。宿主通过 AndroidX PreferenceManager 维护 XML 默认值、依赖与事件。
 - EPUB 模板、章节标题锁标记、范围语法、逆序诊断、去重及分卷由 api/epub.rs 负责。api/epub_write.rs 按序写入章节、模板、缓存图片、NCX 和 OPF。导出仅写入私有暂存目录中的新文件，目录生成和刷新成功后由 FolderWrites 发布。ExportBookService 仍调度任务，BookExport.kt 从 SQLite 取章节、读取用户模板并处理 WebDAV 发送。
 - 翻页阈值、滚动重叠、水平与仿真翻页的终点、折页曲线与反射矩阵在 api/page_motion.rs。Android 负责接收触控和调度滚动，Flutter 负责裁切、阴影和逐帧绘制。
 - 正文搜索的匹配位置与跨行跨页计算归入 api/pages.rs，调用 content.rs 的 UTF-16 匹配。ReadBookActivity 等待分页结束并检查当前选中结果，避免使用已取消或过期的章节。
@@ -667,3 +667,9 @@ camera_android 0.10.13 在设备关闭回调中先检查再重复读取会话字
 每页包含 UTF-16 正文、整型数据和图片来源。整数与单精度坐标共用存储，按页头、各行位置和变长行数据排列。行首偏移取反表示段落结束，字形结束偏移取反表示行内图。Rust 标记图片位置，在等待图片加载时保留当前段，返回的图片地址直接用于预加载和正式绘制。
 
 Flutter 缓存屏幕内及翻页所需的布局，手柄按下时从同一份坐标读取字形边界。滚动位置、朗读行范围、搜索与选区掩码可单独更新。页面退出窗口即释放对应缓存。Android 的书签、选词和朗读位置按索引读取分页数据，测试包通过原版 APK 的对象取值进行对照。
+
+### 设置项及联动
+
+Rust preferences.json 定义个人页、关于、备份、主题、封面、欢迎页、其他、阅读和朗读的显示顺序、类型、选项值、默认值与依赖。preferences.rs 过滤系统不支持的操作，校验页面、键、动作和枚举值，计算删除图片时要恢复的选项。个人页与关于页不安装偏好默认值。
+
+Flutter 负责交互和绘制。Android 按当前语言和夜间模式解析资源名，写入 SharedPreferences 前再次检查依赖。选项名称和取值必须一一对应。密码和文本内容无需发给 Rust 校验。动态引用的图标、颜色、数组和译文列入资源压缩保留清单。

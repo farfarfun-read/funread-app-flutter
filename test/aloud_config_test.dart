@@ -105,7 +105,7 @@ void main() {
           'night': false,
           'items': [
             {'key': 'ignoreAudioFocus', 'title': '忽略焦点', 'summary': '焦点', 'value': ignore},
-            {'key': 'pauseReadAloudWhilePhoneCalls', 'title': '来电暂停', 'summary': '电话', 'value': true},
+            {'key': 'pauseReadAloudWhilePhoneCalls', 'title': '来电暂停', 'summary': '电话', 'value': true, 'enabled': ignore},
             {'key': 'appTtsEngine', 'title': '引擎', 'summary': '系统'},
             {'key': 'sysTtsConfig', 'title': '系统设置', 'summary': ''},
           ],

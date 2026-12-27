@@ -1,5 +1,7 @@
 package com.farfarfun.funread.model
 
+import com.farfarfun.funread.api.RowReference
+
 internal fun <T> renumberOrders(rows: List<T>, changes: Map<T, Int>): IntArray {
     // Resolve filtered overrides by entity key against the full, current SQLite order.
     val overrides = IntArray(rows.size * 2)
@@ -9,5 +11,5 @@ internal fun <T> renumberOrders(rows: List<T>, changes: Map<T, Int>): IntArray {
             overrides[index * 2 + 1] = it
         }
     }
-    return checkNotNull(NativeCore.renumberOrders(overrides))
+    return checkNotNull(RowReference.renumberOrders(overrides))
 }

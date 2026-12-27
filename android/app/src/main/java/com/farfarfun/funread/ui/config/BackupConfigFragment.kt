@@ -39,7 +39,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class BackupConfigFragment : SettingsFragment(R.xml.pref_config_backup, R.string.backup_restore) {
+class BackupConfigFragment : SettingsFragment("backup", R.string.backup_restore) {
 
     private val viewModel by activityViewModels<ConfigViewModel>()
     private val waitDialog by lazy { WaitDialog(requireContext()) }

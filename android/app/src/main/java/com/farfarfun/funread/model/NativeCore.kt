@@ -50,7 +50,6 @@ internal object NativeCore {
     external fun refreshAllowed(type: Int, enabled: Boolean, local: Boolean): Boolean
     external fun detailType(current: Int, action: Int): Int
     external fun wordCount(words: Int, raw: String?, scaled: DoubleArray): String?
-    external fun assignGroups(current: Long, chosen: Long, append: Boolean): Long
     external fun batchSourceDelay(local: Boolean, sameSource: Boolean, seconds: Int): Long
     external fun sourceChoice(current: Int, next: Int, sameUrl: Boolean): Int
     external fun sourceType(kind: Int): Int
@@ -84,7 +83,6 @@ internal object NativeCore {
     external fun shareHasLink(text: CharArray, unicodeSpaces: Boolean): Boolean
     external fun appendImportGroup(old: CharArray, group: CharArray): CharArray?
     external fun historyAction(value: CharArray, known: Boolean, remove: Boolean): Int
-    external fun unusedGroup(used: Long): Long
     external fun selectGroup(mask: Long, id: Long, checked: Boolean): Long
     external fun lanStart(port: Int, socket: Boolean, cache: String, callback: Any, apks: Array<String>): Int
     external fun lanStop(port: Int)
@@ -193,6 +191,8 @@ internal object NativeCore {
     external fun sliderLimits(panel: String): IntArray?
     external fun numberBounds(key: String): IntArray?
     external fun webServicePort(port: Int): Int
+    external fun settingsLayout(page: String, sdk: Int): String?
+    external fun settingAllowed(page: String, sdk: Int, key: String, action: String, choice: String): Boolean
     external fun readerSettingChange(key: String): String?
     external fun doublePage(mode: Int, wide: Boolean, tablet: Boolean, animation: Int, current: Boolean): Boolean
     external fun pageBounds(
@@ -429,10 +429,8 @@ internal object NativeCore {
     external fun candidateCache(used: Int, previous: Int, incoming: Int): Int
     external fun candidateDepth(info: Boolean, toc: Boolean, words: Boolean): Int
     external fun candidateChapter(text: CharArray): Int
-    external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?
     external fun sourceDragDirection(mode: Int, ascending: Boolean, byDomain: Boolean): Int
     external fun filteredTieOrders(orders: IntArray, from: Int, to: Int): IntArray?
-    external fun renumberOrders(overrides: IntArray): IntArray?
     external fun candidateOrder(rows: IntArray, details: Boolean): IntArray?
     external fun sourceScore(total: Int, previous: Int, score: Int): Int
     external fun sourceOrder(mode: Int, ascending: Boolean, values: LongArray, keys: Array<ByteArray>?): IntArray?

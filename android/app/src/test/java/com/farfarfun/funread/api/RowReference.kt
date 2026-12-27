@@ -7,6 +7,9 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun unusedGroup(used: Long): Long
+    external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?
+    external fun renumberOrders(overrides: IntArray): IntArray?
     external fun finishPage(
         data: IntArray, start: Int, length: Int, number: Int, step: Float,
         height: Int, bottom: Int, justify: Boolean

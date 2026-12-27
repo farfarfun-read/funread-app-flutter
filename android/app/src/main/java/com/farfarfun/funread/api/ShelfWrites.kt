@@ -17,7 +17,7 @@ internal fun setShelfGroups(urls: List<String>, chosen: Long, append: Boolean) {
 }
 
 internal fun setShelfGroups(targets: List<Book>, selection: ShelfGroupSelection, append: Boolean) {
-    val books = targets.map { arrayOf(it.bookUrl, it.origin, it.name, it.author, it.isLocal) }
+    val books = targets.map { arrayOf<Any?>(it.bookUrl, it.origin, it.name, it.author, it.isLocal) }
     appDb.changeShelf("assignGroups", books, selection.mask, selection.names, append)
 }
 

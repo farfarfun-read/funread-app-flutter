@@ -1,7 +1,8 @@
+use crate::api::preferences;
 use crate::api::theme::{export_style, style_assets};
 use jni::JNIEnv;
-use jni::objects::{JCharArray, JObject};
-use jni::sys::{jboolean, jbyteArray, jint};
+use jni::objects::{JCharArray, JObject, JString};
+use jni::sys::{jboolean, jbyteArray, jint, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -71,4 +72,39 @@ fn light_colors_ignore_alpha() {
         assert!(funread_color_light(color | 0x00ff00));
         assert!(!funread_color_light(color | 0xff00ff));
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_settingsLayout(
+    mut env: JNIEnv,
+    _object: JObject,
+    page: JString,
+    sdk: jint,
+) -> jstring {
+    let result = (|| {
+        let page: String = env.get_string(&page).ok()?.into();
+        let layout = preferences::layout(&page, sdk)?;
+        Some(env.new_string(layout).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_settingAllowed(
+    mut env: JNIEnv,
+    _object: JObject,
+    page: JString,
+    sdk: jint,
+    key: JString,
+    action: JString,
+    choice: JString,
+) -> jboolean {
+    let result = (|| {
+        let page: String = env.get_string(&page).ok()?.into();
+        let key: String = env.get_string(&key).ok()?.into();
+        let action: String = env.get_string(&action).ok()?.into();
+        let choice: String = env.get_string(&choice).ok()?.into();
+        Some(preferences::accepts(&page, sdk, &key, &action, &choice))
+    })();
+    result.unwrap_or(false).into()
 }

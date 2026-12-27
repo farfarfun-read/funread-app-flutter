@@ -20,7 +20,7 @@ import com.farfarfun.funread.utils.toastOnUi
 
 
 @Suppress("SameParameterValue")
-class ThemeConfigFragment : SettingsFragment(R.xml.pref_config_theme, R.string.theme_setting) {
+class ThemeConfigFragment : SettingsFragment("theme", R.string.theme_setting) {
 
     private val requestCodeBgLight = 121
     private val requestCodeBgDark = 122

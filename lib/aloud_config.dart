@@ -43,7 +43,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
 
   Future<void> _load() async {
     final revision = ++_revision;
-    // Room can refresh the engines while the first pair of icons is still decoding.
+    // SQLite can refresh the engines while the first pair of icons is still decoding.
     final defer = widget.engines && _config == null;
     if (defer) WidgetsBinding.instance.deferFirstFrame();
     try {
@@ -155,7 +155,6 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     if (config == null) return const SizedBox.shrink();
     final items = (config['items'] as List).cast<Map>();
     if (widget.engines) return _engines(config, items);
-    final ignoreFocus = items.any((row) => row['key'] == 'ignoreAudioFocus' && row['value'] == true);
     final accent = Color(config['accent']);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final height = _content.currentContext?.size?.height.ceil();
@@ -179,7 +178,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
       return Color(night ? 0x4dffffff : 0x43000000);
     });
     Widget preference(Map item) {
-      final enabled = item['key'] != 'pauseReadAloudWhilePhoneCalls' || ignoreFocus;
+      final enabled = item['enabled'] != false;
       final bool? value = item['value'];
       return MergeSemantics(child: InkWell(
         onTap: enabled ? () => _activate(item) : null,

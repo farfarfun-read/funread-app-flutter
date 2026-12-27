@@ -30,6 +30,7 @@ pub(crate) mod page_motion;
 pub(crate) mod pages;
 pub(crate) mod pagination;
 pub(crate) mod paragraph;
+pub(crate) mod preferences;
 pub(crate) mod progress;
 #[cfg(any(test, target_os = "android"))]
 pub(crate) mod raster;

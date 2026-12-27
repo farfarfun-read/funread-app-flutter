@@ -198,7 +198,7 @@ class UpgradeParityTest {
         },
         runCatching { waitDialogFixture(::screenshot) },
         runCatching { speechEngineFixture(::screenshot) },
-        runCatching { directory.resolve("$phase-components.txt").writeText(offlineComponents()) }
+        runCatching { directory.resolve("$phase-components.txt").writeText(offlineComponents(phase == "upgrade")) }
     )
 
     @Test

@@ -1,5 +1,6 @@
 package com.farfarfun.funread
 
+import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.api.ShelfQueue
 import com.farfarfun.funread.constant.BookType
 import com.farfarfun.funread.data.entities.Book
@@ -147,7 +148,7 @@ class ShelfOrderTest {
         for (mask in masks) {
             var free = 1L
             while (free and mask != 0L) free = free shl 1
-            assertEquals(free, NativeCore.unusedGroup(mask))
+            assertEquals(free, RowReference.unusedGroup(mask))
             for (bit in 0..62) {
                 val id = 1L shl bit
                 val checked = mask and id > 0

@@ -54,7 +54,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf("title" to R.string.aloud_config)
         private val prefs get() = requireContext().defaultSharedPreferences
-        private val switches = mutableSetOf<String>()
+        private val items by lazy { requireContext().settingsLayout("aloud") }
         private var ready = false
 
         private var engines = emptyList<HttpTTS>()
@@ -77,12 +77,12 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         }
 
         override fun settings(): Map<String, Any> {
-            val rows = requireContext().settingsLayout(R.xml.pref_config_aloud).mapNotNull { item ->
+            val rows = items.mapNotNull { item ->
                 val key = item.key ?: return@mapNotNull null
                 val summary = if (key == PreferKey.ttsEngine) speakEngineSummary else item.summary.orEmpty()
                 val row = mutableMapOf<String, Any>("key" to key, "title" to item.title, "summary" to summary)
                 if (item.kind == "toggle") {
-                    switches.add(key)
+                    row["enabled"] = item.enabled(prefs)
                     row["value"] = prefs.getBoolean(key, false)
                 }
                 row
@@ -108,7 +108,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             if (!ready || key == null) return
             if ((key == PreferKey.readAloudByPage || key == PreferKey.streamReadAloudAudio) &&
                 BaseReadAloudService.isRun) postEvent(EventBus.MEDIA_BUTTON, false)
-            if (key == PreferKey.ttsEngine || key in switches) channel.invokeMethod("changed", null)
+            if (key == PreferKey.ttsEngine || items.any { it.key == key && it.kind == "toggle" }) channel.invokeMethod("changed", null)
         }
 
         override fun upSpeakEngineSummary() {
@@ -122,10 +122,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
                 "sysTtsConfig" -> IntentHelp.openTTSSetting()
                 "set" -> {
                     val key = requireNotNull(call.argument<String>("key"))
-                    require(key in switches)
-                    if (key == PreferKey.pauseReadAloudWhilePhoneCalls &&
-                        !prefs.getBoolean(PreferKey.ignoreAudioFocus, false)) return null
-                    prefs.edit().putBoolean(key, requireNotNull(call.argument<Boolean>("value"))).apply()
+                    items.single { it.key == key }.change(prefs, "toggle", call.argument<Boolean>("value"))
                 }
                 else -> error("Unknown read aloud action")
             }

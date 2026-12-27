@@ -3,7 +3,7 @@ package com.farfarfun.funread.ui.about
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.base.preferenceRows
+import com.farfarfun.funread.base.settingsLayout
 import com.farfarfun.funread.constant.AppConst.appInfo
 import com.farfarfun.funread.utils.MenuExtensions
 import com.farfarfun.funread.utils.getCompatColor
@@ -26,7 +26,7 @@ class AboutActivity : ReaderFlutterActivity("about") {
         "menuColor" to MenuExtensions.getMenuColor(this),
         "summary" to getCompatColor(R.color.tv_text_summary),
         "version" to appInfo.versionName.trim(), "checking" to checking,
-        "rows" to preferenceRows(R.xml.about), "card" to getCompatColor(R.color.background_card),
+        "rows" to settingsLayout("about").map { it.row(this) }, "card" to getCompatColor(R.color.background_card),
         "pill" to getCompatColor(R.color.transparent10), "icon" to drawableBytes(R.mipmap.ic_launcher),
         "share" to drawableBytes(R.drawable.ic_share), "scoring" to drawableBytes(R.drawable.ic_scoring),
         "update" to drawableBytes(R.drawable.ic_update)
