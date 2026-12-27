@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ffi' show Abi;
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
@@ -44,6 +45,21 @@ part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
 const _cover = 'assets/image_cover_default.jpg';
+
+int releaseApk(List assets, Abi platform) {
+  final abi = switch (platform) {
+    Abi.androidArm64 => 'arm64-v8a',
+    Abi.androidArm => 'armeabi-v7a',
+    Abi.androidX64 => 'x86_64',
+    _ => null,
+  };
+  if (abi == null) return -1;
+  final variants = releaseAssets(assets);
+  for (final (index, asset) in assets.indexed) {
+    if (asset['name'] == 'funread-$abi.apk' && variants[index] == 'OFFICIAL') return index;
+  }
+  return -1;
+}
 
 class LibraryHome extends StatefulWidget {
   const LibraryHome({super.key});
@@ -354,8 +370,8 @@ class _LibraryHomeState extends State<LibraryHome> {
       if (book['origin'] != 'loc_book' && !await db.hasDirectory(url)) {
         if (!mounted) return;
         await _updateDirectory(book);
-        if (!mounted) return;
       }
+      if (!mounted) return;
       final int type = book['type'];
       final Widget page;
       if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
@@ -731,7 +747,7 @@ class _LibraryHomeState extends State<LibraryHome> {
                 );
                 final Map release = jsonDecode(body);
                 final List assets = release['assets'];
-                final index = releaseAssets(assets).indexOf('OFFICIAL');
+                final index = releaseApk(assets, Abi.current());
                 final String page = release['html_url'];
                 final String file = index < 0 ? page : assets[index]['browser_download_url'];
                 if (!page.startsWith('$project/releases/') || !file.startsWith('$project/releases/')) {

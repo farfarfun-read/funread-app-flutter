@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -313,6 +314,18 @@ void main() {
     expect(portableSettings({'night': true, 'password': 'secret', 'fontSize': 1000}), {'night': true});
   });
 
+  test('release downloads match the running Android architecture', () {
+    final assets = [
+      for (final abi in ['armeabi-v7a', 'arm64-v8a', 'x86_64'])
+        {'name': 'funread-$abi.apk', 'browser_download_url': 'https://example.org/$abi.apk'},
+    ];
+    expect(releaseApk(assets, Abi.androidArm64), 1);
+    expect(releaseApk(assets, Abi.androidArm), 0);
+    expect(releaseApk(assets, Abi.androidX64), 2);
+    assets.last['state'] = 'uploading';
+    expect(releaseApk(assets, Abi.androidX64), -1);
+  });
+
   test('numeric document URIs distinguish EPUB and archive headers from plain text', () {
     expect(sharedExtension('PK\x03\x04'.codeUnits), 'zip');
     expect(sharedExtension('${'PK\x03\x04'.padRight(30, '\x00')}mimetypeapplication/epub+zip'.codeUnits), 'epub');
@@ -328,6 +341,7 @@ void main() {
         <boolean name="privacy" value="true"/>
         <boolean name="showDiscovery" value="false"/>
         <string name="defaultHomePage">rss</string>
+        <string name="progressBarBehavior">chapter</string>
         <string name="webDavPassword">secret</string>
         <int name="bookGroupStyle" value="1"/>
         <int name="bookshelfLayout" value="999"/>
@@ -340,6 +354,7 @@ void main() {
     """);
     expect(settings['showDiscovery'], false);
     expect(settings['defaultHomePage'], 'rss');
+    expect(settings['readingStyle']['progressBarBehavior'], 'chapter');
     expect(settings['folders'], true);
     expect(settings.keys, isNot(contains('layout')));
     expect(settings.keys, isNot(contains('privacy')));

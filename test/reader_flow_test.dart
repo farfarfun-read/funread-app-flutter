@@ -77,13 +77,13 @@ class _Books extends Fake implements Library {
   }
 }
 
-Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size}) => MaterialApp(
+Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
     recordTime: false,
     fontSize: 20,
-    style: const {'seconds': 2},
+    style: {'seconds': 2, if (chapters) 'progressBarBehavior': 'chapter'},
     dark: false,
     onStyle: style ?? (_) {},
     onFontSize: size ?? (_) {},
@@ -265,6 +265,30 @@ void main() {
     expect(styles.single['animation'], 2);
     expect(_pages(tester).mode, 2);
     expect(_pages(tester).style.fontSize, 21);
+  });
+
+  testWidgets('chapter seek previews until release and asks once before moving', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db, chapters: true));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
+    Future<void> seek(double value) async {
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(value);
+      await tester.pump();
+      expect(find.text('章节跳转确认'), findsNothing);
+      slider.onChangeEnd!(value);
+      await tester.pumpAndSettle();
+    }
+    await seek(2);
+    await _tap(tester, find.text('取消'));
+    expect(db.saved.last, (0, 0));
+    await seek(2);
+    await _tap(tester, find.text('确定'));
+    expect(db.saved.last, (2, 0));
+    await _tap(tester, find.byType(ReadingPages));
+    await seek(1);
+    expect(db.saved.last, (1, 0));
   });
 
   testWidgets('narration settings keep the timer and page boundaries together', (tester) async {

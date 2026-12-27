@@ -30,7 +30,7 @@ Map<String, dynamic> androidPreferences(String xml) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when name == 'defaultHomePage':
+      case 'string' when name == 'defaultHomePage' || name == 'progressBarBehavior':
         values[name] = node.innerText;
     }
   }
@@ -54,6 +54,10 @@ Map<String, dynamic> androidSettings(Map values) {
     'nightLogo': values['welcomeShowIconDark'],
     'readingStyle': {
       'volume': values['volumeKeyPage'] ?? true,
+      'volumeKeyPageOnPlay': values['volumeKeyPageOnPlay'],
+      'keyPageOnLongPress': values['keyPageOnLongPress'],
+      'mouseWheelPage': values['mouseWheelPage'],
+      'progressBarBehavior': values['progressBarBehavior'],
       'converter': values['chineseConverterType'],
       'ttsFollowSys': values['ttsFollowSys'],
       'ttsSpeechRate': values['ttsSpeechRate'],

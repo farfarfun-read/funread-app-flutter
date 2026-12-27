@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -100,7 +101,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   ReadingText _display = ReadingText('', [], []);
   String _original = '';
   BookMatches? _matches;
-  Timer? _auto;
+  Timer? _auto, _wheel;
+  bool _confirmedSeek = false;
   String? _fontFamily;
   Map get _paper => readingPaper(_style, widget.dark);
   late Map _book;
@@ -142,6 +144,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _auto?.cancel();
+    _wheel?.cancel();
     _request++;
     _endSpeech();
     _voice?.dispose();
@@ -596,6 +599,54 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Widget _seekBar() {
+    final chapter = _style['progressBarBehavior'] == 'chapter';
+    final count = chapter ? _chapters.length : _starts.length;
+    if (count < 2) return const SizedBox.shrink();
+    final current = chapter ? _index : _page;
+    final generation = _request;
+    final layout = _layout;
+    var value = current;
+    return StatefulBuilder(
+      builder: (context, update) => Slider(
+        value: value.toDouble(),
+        max: count - 1.0,
+        divisions: count - 1,
+        label: chapter ? _chapters[value]['title'] : '第 ${value + 1} 页',
+        semanticFormatterCallback: (v) => '${v.round() + 1} / $count',
+        onChanged: (v) => update(() => value = v.round()),
+        onChangeEnd: (v) async {
+          final target = v.round();
+          if (target == current || generation != _request || layout != _layout) return;
+          if (!chapter) {
+            _turn(target - _page);
+            return;
+          }
+          if (!_confirmedSeek) {
+            final yes = await showDialog<bool>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: const Text('章节跳转确认'),
+                content: Text('确定跳转到「${_chapters[target]['title']}」？'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+                  TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+                ],
+              ),
+            );
+            if (!context.mounted || generation != _request) return;
+            if (yes != true) {
+              update(() => value = current);
+              return;
+            }
+            _confirmedSeek = true;
+          }
+          await _load(target);
+        },
+      ),
+    );
+  }
+
   void _turn(int delta) {
     if (_text == null || _layout == null) return;
     if (_narration != null) setState(_endSpeech);
@@ -1002,16 +1053,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       );
     }
+    final repeat = _style['keyPageOnLongPress'] == true;
     return CallbackShortcuts(
       bindings: {
-        if (_style['volume'] == true) ...{
-          const SingleActivator(LogicalKeyboardKey.audioVolumeUp): () => _turn(-1),
-          const SingleActivator(LogicalKeyboardKey.audioVolumeDown): () => _turn(1),
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _turn(-1),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _turn(1),
-        const SingleActivator(LogicalKeyboardKey.pageUp): () => _turn(-1),
-        const SingleActivator(LogicalKeyboardKey.pageDown): () => _turn(1),
+        for (final (key, delta) in [
+          if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] != false)) ...[
+            (LogicalKeyboardKey.audioVolumeUp, -1),
+            (LogicalKeyboardKey.audioVolumeDown, 1),
+          ],
+          (LogicalKeyboardKey.arrowLeft, -1),
+          (LogicalKeyboardKey.arrowRight, 1),
+          (LogicalKeyboardKey.pageUp, -1),
+          (LogicalKeyboardKey.pageDown, 1),
+        ])
+          SingleActivator(key, includeRepeats: repeat): () => _turn(delta),
       },
       child: Focus(
         autofocus: true,
@@ -1032,7 +1087,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         horizontal: (_style['padding'] ?? 20).toDouble(),
                         vertical: (_style['vertical'] ?? 38).toDouble(),
                       ),
-                      child: LayoutBuilder(builder: _pageView),
+                      child: Listener(
+                        onPointerSignal: (event) {
+                          if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
+                          if (event.scrollDelta.dy == 0) return;
+                          final generation = _request;
+                          _wheel?.cancel();
+                          _wheel = Timer(const Duration(milliseconds: 200), () {
+                            if (generation == _request && !_menu && ModalRoute.isCurrentOf(context) == true) {
+                              _turn(event.scrollDelta.dy.sign.toInt());
+                            }
+                          });
+                        },
+                        child: LayoutBuilder(builder: _pageView),
+                      ),
                     ),
                   ),
                   if ((_style['tips'] ?? 0) == 0)
@@ -1110,6 +1178,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           alignment: WrapAlignment.spaceEvenly,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            _seekBar(),
                             if (_images.isNotEmpty)
                               IconButton(
                                 tooltip: '本章插图',

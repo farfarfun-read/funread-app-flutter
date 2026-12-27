@@ -60,7 +60,12 @@ Map readingSettings(Map data) {
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
-    for (final key in ['volume', 'share', 'ttsFollowSys', 'readAloudByPage'])
+    if (['page', 'chapter'].contains(data['progressBarBehavior']))
+      'progressBarBehavior': data['progressBarBehavior'],
+    for (final key in [
+      'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
+      'share', 'ttsFollowSys', 'readAloudByPage',
+    ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
       'taps': List<int>.from(taps),
@@ -325,10 +330,22 @@ class _ReadingPanelState extends State<ReadingPanel> {
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
             ),
             SwitchListTile(
-              title: const Text('音量键翻页'),
-              value: _draft['volume'] == true,
-              onChanged: (v) => _action('volume', v),
+              title: const Text('进度条按章节跳转'),
+              subtitle: const Text('关闭时按当前章节的页码跳转'),
+              value: _draft['progressBarBehavior'] == 'chapter',
+              onChanged: (v) => _action('progressBarBehavior', v ? 'chapter' : 'page'),
             ),
+            for (final (key, title, fallback) in [
+              ('volume', '音量键翻页', true),
+              if (_draft['volume'] != false) ('volumeKeyPageOnPlay', '朗读时音量键翻页', true),
+              ('keyPageOnLongPress', '长按按键连续翻页', false),
+              ('mouseWheelPage', '鼠标滚轮翻页', true),
+            ])
+              SwitchListTile(
+                title: Text(title),
+                value: _draft[key] ?? fallback,
+                onChanged: (v) => _action(key, v),
+              ),
           ],
         ),
       ),

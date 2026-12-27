@@ -41,6 +41,8 @@ def screen(name):
 def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=30):
     until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
+    previous = None
+    reverse = False
     while time.monotonic() < until:
         # A splash window can hold focus before Android exposes an accessibility root.
         # A failed dump leaves either no XML or the previous screen on disk.
@@ -67,7 +69,13 @@ def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=3
         if scroll or slide:
             width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
             if scroll:
-                shell("input", "swipe", width // 2, height * 2 // 3, width // 2, height // 3, 400)
+                # Returning to a tab restores its scroll offset. Search back up at the end.
+                if raw == previous:
+                    reverse = True
+                previous = raw
+                top, bottom = height // 3, height * 2 // 3
+                start, end = (top, bottom) if reverse else (bottom, top)
+                shell("input", "swipe", width // 2, start, width // 2, end, 400)
             elif slide:
                 for node in tree.iter("node"):
                     if "词典" in node.get("content-desc", ""):
