@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:isolate';
+
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'api.dart';
 import 'source_session.dart';
 
 import 'notice.dart';
@@ -282,26 +286,101 @@ class WebLoginActions extends StatelessWidget {
   }
 }
 
+List<Map> loginRows(Object? raw) {
+  if (raw is String) {
+    if (raw.trim().isEmpty || raw.length > 65536) return [];
+    try {
+      raw = jsonDecode(raw);
+    } on FormatException {
+      return [];
+    }
+  }
+  if (raw is! List || raw.length > 32) return [];
+  final rows = <Map>[];
+  for (final item in raw.whereType<Map>()) {
+    final title = item['name'];
+    final type = item['type'] ?? 'text';
+    if (title is! String || title.isEmpty || title.length > 80 || !['password', 'text', 'button'].contains(type)) {
+      continue;
+    }
+    final style = item['style'];
+    rows.add({
+      'index': rows.length,
+      'title': title,
+      'type': type,
+      'value': '',
+      if (item['action'] is String) 'action': item['action'],
+      if (style is Map) ...{
+        if (style['layout_flexGrow'] case final num grow when grow > 0 && grow <= 100) 'grow': grow,
+        if (style['layout_flexBasisPercent'] case final num basis when basis >= 0 && basis <= 1) 'basis': basis,
+        'wrap': style['layout_wrapBefore'] == true,
+      },
+    });
+  }
+  return rows;
+}
+
+String loginCookie(Map source, List<Map> rows, List values, int? button) {
+  final origin = loginOrigin(source);
+  final fields = {
+    for (final (index, row) in rows.indexed)
+      if (row['type'] != 'button') row['title']: values[index],
+  };
+  if (jsonEncode(fields).length > 16384) throw const FormatException('登录信息过长');
+  final script = (source['loginUrl'] as String).trim()
+      .replaceFirst(RegExp(r'^(@js:|<js>)', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'</js>$', caseSensitive: false), '');
+  final action = button == null ? 'login();' : rows[button]['action'];
+  if (action is! String || action.isEmpty) throw const FormatException('未设置按钮动作');
+  try {
+    // Never replay a login form through the network-enabled source rule evaluator.
+    final header = sourceScript('''
+      let loginHeader;
+      source.getLoginInfo = () => JSON.stringify(result);
+      source.getLoginInfoMap = () => result;
+      source.putLoginHeader = value => loginHeader = typeof value === 'string' ? JSON.parse(value) : value;
+      $script
+      $action
+      ;loginHeader
+    ''', {
+      'source': {'variable': source[#variable] ?? ''},
+      'result': fields,
+      'baseUrl': origin.toString(),
+    }, library: source['jsLib'] ?? '');
+    if (header is Map && header.length == 1) {
+      return cookieHeader(header['Cookie'] ?? header['cookie']);
+    }
+  } catch (_) {
+    // Script errors and ajax arguments can contain passwords.
+  }
+  throw const FormatException('此表单仅支持本地生成 Cookie，请检查输入或改用手动登录');
+}
+
+Future<String> _formCookie(Map source, List<Map> rows, List values, int? button) =>
+    Isolate.run(() => loginCookie(source, rows, values, button));
+
 Future<void> showSourceLogin(BuildContext context, Map source) async {
   final origin = loginOrigin(source);
   if (![true, 1].contains(source['enabledCookieJar'])) throw const FormatException('请先在来源编辑页启用 Cookie');
   final String login = (source['loginUrl'] ?? '').trim();
-  final scripted = login.contains(RegExp(r'[@<]js', caseSensitive: false));
+  final scripted = login.contains(RegExp(r'^(@js:|<js>)|function\s+login\s*\(', caseSensitive: false));
+  final rows = scripted ? loginRows(source['loginUi']) : <Map>[];
   final uri = login.isEmpty || scripted ? origin : origin.resolve(login);
   final web =
       uri.scheme == 'https' &&
       uri.userInfo.isEmpty &&
-      uri.origin == origin.origin &&
-      !scripted;
+      uri.origin == origin.origin;
   final method = await showDialog<String>(
     context: context,
     builder: (dialog) => AlertDialog(
       title: const Text('登录到来源'),
       scrollable: true,
-      content: Text('$origin\n\n请确认网站可信。仅为当前来源保存 Cookie，最长 7 天。网页登录会使用系统 WebView 的网站数据。'),
+      content: Text('$origin\n\n请确认网站可信。仅为当前来源保存 Cookie，最长 7 天。网页登录会使用系统 WebView 的网站数据。'
+          '${rows.isEmpty ? '' : '\n来源表单会把输入交给来源脚本生成 Cookie。仅使用可信脚本，不保存表单内容。'}'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
         TextButton(onPressed: () => Navigator.pop(dialog, 'manual'), child: const Text('输入 Cookie')),
+        if (rows.isNotEmpty) FilledButton(onPressed: () => Navigator.pop(dialog, 'form'), child: const Text('来源表单')),
         if (web) FilledButton(onPressed: () => Navigator.pop(dialog, 'web'), child: const Text('网页登录')),
       ],
     ),
@@ -322,13 +401,33 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
         'background': colors.surface.toARGB32(),
         'primary': theme.primaryColor.toARGB32(),
         'accent': colors.primary.toARGB32(),
-        'rows': const [
+        'button': 0x63acacac,
+        'pressed': 0x63858585,
+        'rows': method == 'form' ? rows : const [
           {'index': 0, 'type': 'password', 'title': 'Cookie', 'value': ''},
         ],
       },
       action: (action, data) async {
         try {
-          await saveSession(source, action == 'remove' ? null : data!['values'][0]);
+          String? cookie;
+          if (action != 'remove') {
+            final List values = data!['values'];
+            final int? button = data['index'];
+            final link = button == null ? null : rows[button]['action'];
+            if (link is String && link.startsWith('https://')) {
+              final target = Uri.parse(link);
+              if (target.origin != origin.origin || target.userInfo.isNotEmpty) {
+                throw const FormatException('仅允许打开本站登录地址');
+              }
+              await Navigator.push<void>(dialog, MaterialPageRoute(builder: (_) => _LoginPage(source, target)));
+              return;
+            }
+            cookie = method == 'form'
+                ? await _formCookie(source, rows, values, button)
+                : values[0];
+          }
+          if (!dialog.mounted) return;
+          await saveSession(source, cookie);
           if (dialog.mounted) Navigator.pop(dialog);
         } catch (e) {
           if (dialog.mounted) {

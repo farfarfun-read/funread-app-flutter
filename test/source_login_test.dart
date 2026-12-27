@@ -9,6 +9,34 @@ import 'package:funread_app_flutter/source_session.dart';
 import 'package:funread_app_flutter/source_login.dart';
 
 void main() {
+  test('login form passes named values to local scripts and rejects outbound requests without leaking input', () {
+    final rows = loginRows(jsonEncode([
+      {'name': 'User'},
+      {'name': 'Pass', 'type': 'password'},
+      {'name': 'Apply', 'type': 'button', 'action': 'source.putLoginHeader({cookie:"user="+result.User})'},
+    ]));
+    expect(rows.map((row) => row['type']), ['text', 'password', 'button']);
+    expect(loginRows('{'), isEmpty);
+    final source = {
+      'bookSourceUrl': 'https://example.org',
+      'loginUrl': '@js:function login(){source.putLoginHeader(JSON.stringify({Cookie:"sid="+source.getLoginInfoMap().Pass}))}',
+    };
+    final input = ['reader', 'example-token', null];
+    expect(loginCookie(source, rows, input, null), 'sid=example-token');
+    expect(loginCookie(source, rows, input, 2), 'user=reader');
+    for (final code in [
+      'java.ajax(result.Pass)',
+      'source.putLoginHeader({Authorization:result.Pass})',
+      'throw new Error(result.Pass)',
+    ]) {
+      source['loginUrl'] = '<js>function login(){$code}</js>';
+      expect(
+        () => loginCookie(source, rows, input, null),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', isNot(contains(input[1])))),
+      );
+    }
+  });
+
   test('only the active source can use its HTTPS login and cookie values never become other headers', () {
     final target = Uri.parse('https://example.org/api');
     final source = {'bookSourceUrl': 'https://example.org/a', 'enabledCookieJar': 1, 'lastUpdateTime': 2};
