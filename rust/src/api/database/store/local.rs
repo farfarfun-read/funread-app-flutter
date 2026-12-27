@@ -346,7 +346,7 @@ fn markup(text: &str) -> Result<String> {
 }
 
 impl Store {
-    fn managed(&self, url: &str) -> Result<()> {
+    pub(super) fn managed(&self, url: &str) -> Result<()> {
         let root = Path::new(self.db.path().ok_or("未打开书库")?)
             .parent()
             .ok_or("无效书库")?

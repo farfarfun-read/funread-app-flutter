@@ -116,6 +116,9 @@ T _process<T>(int operation, String json) {
 @Native<Int32 Function(Float, Float, Float, Float, Float, Bool)>(symbol: 'funread_manga_tap', isLeaf: true)
 external int mangaTap(double x, double y, double width, double height, double density, bool disabled);
 
+String progressFile(Map book) => _process<String>(31,jsonEncode([book['name'],book['author']]));
+List<Map> davEntries(String xml) => _process<List>(12,xml).cast<Map>();
+
 dynamic sourceScript(String code, Map variables, {String library = '', bool url=false, int page=1}) {
   final result = _process<List>(29,jsonEncode({
     'script':code,'variables':variables,'library':library,'url':url,'page':page,

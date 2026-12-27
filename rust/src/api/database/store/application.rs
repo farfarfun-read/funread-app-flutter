@@ -71,6 +71,7 @@ impl Store {
     fn change(&self, action: &str, input: &[u8]) -> Result<Vec<u8>> {
         let queries = &self.catalog.queries;
         let count = match action {
+            "syncProgress" => return self.remote_progress(input),
             "cacheText" => self.store_text(input)?,
             "clearText" => {
                 let (url,): (String,) = serde_json::from_slice(input)?;

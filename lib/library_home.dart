@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'library_backup.dart';
 import 'library_audio.dart';
 import 'library_manga.dart';
 import 'library_offline.dart';
@@ -571,6 +572,28 @@ class _LibraryHomeState extends State<LibraryHome> {
     );
   }
 
+  Future<void> _backup() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReaderTheme(
+          config: _colors,
+          child: BackupScreen(
+            library: db,
+            directory: _directory,
+            settings: _options,
+            onSettings: (values) async {
+              if (!mounted || values.isEmpty) return;
+              _options.addAll(values);
+              await _save(values.keys.first, values.values.first);
+              if (mounted) await _reload();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _profile() => Scaffold(
     appBar: AppBar(
       title: const Text('我的'),
@@ -588,6 +611,7 @@ class _LibraryHomeState extends State<LibraryHome> {
           title: const Text('全部书签'),
           onTap: () => _records(bookmarks: true),
         ),
+        ListTile(leading: const Icon(Icons.cloud_sync_outlined), title: const Text('备份与恢复'), onTap: _backup),
         ListTile(leading: const Icon(Icons.history), title: const Text('阅读记录'), onTap: () => _records()),
         SwitchListTile(
           title: const Text('记录阅读时长'),

@@ -78,6 +78,14 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        31 => {
+            let (name, author): (String, String) = serde_json::from_slice(bytes).ok()?;
+            let path = progress::file_name(
+                &name.encode_utf16().collect::<Vec<_>>(),
+                &author.encode_utf16().collect::<Vec<_>>(),
+            );
+            serde_json::to_string(&String::from_utf16(&path).ok()?)
+        }
         29 => return Some(script::execute(bytes)),
         30 => return script::parts(bytes),
         27 => return aloud::utterances(bytes),

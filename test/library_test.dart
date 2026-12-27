@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 
@@ -60,6 +62,54 @@ void main() {
     await reopened.removeBook(book);
     expect(await reopened.directory(url), isEmpty);
     await expectLater(reopened.progress(book, chapter, 0, time + 1), throwsFormatException);
+  });
+
+  test('archives relocate private copies and repeated restore does not overwrite progress', () async {
+    final sourceDir = await root(), targetDir = await root();
+    final source = await open(sourceDir), target = await open(targetDir);
+    final path = '${sourceDir.path}/books/one/book.txt';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('第一章\n雪\n第二章\n风');
+    await source.importLocal(path, '冬.txt');
+    final archive = await source.backup({'layout': 2});
+    final copy = '${targetDir.path}/backups/one/copy.zip';
+    await File(copy).create(recursive: true);
+    await File(archive).copy(copy);
+    final restored = await target.restore(copy);
+    expect(restored['books'], 1);
+    expect(restored['settings'], {'layout': 2});
+    final book = (await target.books()).single;
+    expect(book['bookUrl'], startsWith(targetDir.path));
+    final chapters = await target.directory(book['bookUrl']);
+    expect(await target.localChapter(chapters.last), '第二章\n风');
+    final time = DateTime.now().millisecondsSinceEpoch;
+    await target.progress(book, chapters.last, 2, time);
+    expect((await target.restore(copy))['books'], 0);
+    expect((await target.books()).single['durChapterPos'], 2);
+    await expectLater(target.restore(archive), throwsFormatException);
+    expect(portableSettings({'night': true, 'password': 'secret', 'fontSize': 1000}), {'night': true});
+  });
+
+  test('WebDAV rejects credentials in URLs and only applies a matching later chapter', () async {
+    expect(() => Dav('http://example.org/', 'a', 'b'), throwsFormatException);
+    expect(() => Dav('https://a:b@example.org/', 'a', 'b'), throwsFormatException);
+    final dir = await root();
+    final db = await open(dir);
+    final path = '${dir.path}/books/one/book.txt';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('第一章\n水\n第二章\n月');
+    await db.importLocal(path, '水月.txt');
+    final book = (await db.books()).single;
+    final data = await db.syncProgress(book, null);
+    expect(data.first, 'upload');
+    final remote = jsonDecode(data[1]);
+    remote['durChapterIndex'] = 1;
+    remote['durChapterTitle'] = '错误';
+    await expectLater(db.syncProgress(book, jsonEncode(remote)), throwsFormatException);
+    remote['durChapterTitle'] = '第二章';
+    expect(await db.syncProgress(book, jsonEncode(remote)), ['download']);
+    await expectLater(db.syncProgress(book, jsonEncode(remote)), throwsFormatException);
+    expect((await db.books()).single['durChapterIndex'], 1);
   });
 
   test('feed changes invalidate pending refreshes, not saved articles', () async {

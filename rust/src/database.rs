@@ -186,6 +186,23 @@ pub(crate) fn library(input: &[u8]) -> String {
             let commit = Store::prepare_import(url, filename, time)?;
             return commit(committed(id)?.get_mut(&id).ok_or("Closed database")?);
         }
+        if action == "backup" {
+            let settings = serde_json::from_str(args.get())?;
+            let write = committed(id)?
+                .get(&id)
+                .ok_or("书库已关闭")?
+                .snapshot(settings)?;
+            return write();
+        }
+        if action == "restore" {
+            let (file,): (String,) = serde_json::from_str(args.get())?;
+            let root = committed(id)?.get(&id).ok_or("书库已关闭")?.backup_root()?;
+            let snapshot = Store::prepare_snapshot(root, &file)?;
+            return committed(id)?
+                .get_mut(&id)
+                .ok_or("书库已关闭")?
+                .restore_snapshot(snapshot);
+        }
         if action == "exportText" {
             let path = export_text(id, args.get())?;
             return Ok(format!("[{},[]]", serde_json::to_string(&path)?));

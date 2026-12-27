@@ -18,7 +18,9 @@ mod reader;
 mod replacements;
 mod rules;
 mod shelf;
+mod snapshot;
 mod sources;
+mod sync;
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
