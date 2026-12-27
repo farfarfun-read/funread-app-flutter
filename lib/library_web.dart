@@ -1,0 +1,355 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'api.dart';
+import 'library_offline.dart';
+import 'source_reader.dart';
+
+Map webSource(Map row) {
+  final result = {...row};
+  for (final key in [
+    'enabled',
+    'enabledExplore',
+    'enableJs',
+    'loadWithBaseUrl',
+    'singleUrl',
+    'enabledCookieJar',
+  ]) {
+    if (row[key] is int) result[key] = row[key] == 1;
+  }
+  for (final key in ['ruleBookInfo', 'ruleContent', 'ruleExplore', 'ruleSearch', 'ruleToc', 'ruleReview']) {
+    final value = row[key];
+    if (value is String && value.trimLeft().startsWith('{')) result[key] = jsonDecode(value);
+  }
+  return result;
+}
+
+class LibraryWeb {
+  LibraryWeb(this.db, this.directory);
+  final Library db;
+  final Directory directory;
+  final _active = <int>{};
+  late final String token = _token();
+  static String _token() {
+    final random = Random.secure();
+    return List.generate(8, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  bool _running = false;
+  Future<void> start(String address, int port) async {
+    final cache = await Directory('${directory.path}/uploads').create(recursive: true);
+    await webService(token, 'start', [address, port, cache.path]);
+    _running = true;
+    unawaited(_serve());
+  }
+
+  Future<void> stop() async {
+    _running = false;
+    _active.clear();
+    await webService(token, 'stop');
+  }
+
+  Future<void> _serve() async {
+    try {
+      while (_running) {
+        final event = await webService(token, 'next');
+        if (event == false || !_running) break;
+        if (event == null) continue;
+        final int id = event[0];
+        if (event.length == 1) {
+          _active.remove(id);
+          continue;
+        }
+        _active.add(id);
+        unawaited(_request(id, event[1], event[2], event[3], event[4], event[5]));
+      }
+    } finally {
+      if (_running) await stop();
+    }
+  }
+
+  Future<void> _request(int id, String method, String path, Map fields, String body, String? file) async {
+    bool live() => _running && _active.contains(id);
+    Future<bool> send(int code, String data, {bool binary = false}) async {
+      if (!live()) return false;
+      return await webService(token, 'send', [id, code, data, binary]) == true;
+    }
+
+    Future<void> json(Map data) async {
+      if (await send(200, 'application/json; charset=utf-8')) await send(0, jsonEncode(data));
+    }
+
+    try {
+      if (method == 'WS') {
+        final search = path == 'searchBook';
+        try {
+          final Map command = jsonDecode(body);
+          final String term = command['key'] ?? '';
+          if (path != 'rssSourceDebug' && term.trim().isEmpty) throw const FormatException('关键词不能为空');
+          if (search) {
+            final sources = (await db.allSources(
+              false,
+            )).where((s) => s['enabled'] == 1 && (s['searchUrl'] ?? '').isNotEmpty);
+            for (final source in sources) {
+              if (!live()) return;
+              try {
+                final rows = await onlineResults(source, source['searchUrl'], key: term);
+                if (!await send(
+                  0,
+                  jsonEncode([
+                    for (final r in rows) {...r, 'respondTime': source['respondTime']},
+                  ]),
+                ))
+                  return;
+              } on Exception {
+                continue;
+              }
+            }
+          } else {
+            final rss = path == 'rssSourceDebug';
+            final source = await db.source(rss, command['tag']);
+            final rows = rss
+                ? await subscribe(source, '', source['sourceUrl'])
+                : await onlineResults(source, source['searchUrl'], key: term);
+            await send(
+              0,
+              '共 ${rows.length} 条结果\n${rows.take(20).map((r) => r[rss ? 'title' : 'name']).join('\n')}',
+            );
+          }
+        } catch (e) {
+          if (!search) await send(0, '$e');
+        }
+        await send(1000, search ? 'Search finish' : '调试结束');
+        return;
+      }
+      Object? result;
+      try {
+        result = await handle(path, fields, body, file, live);
+      } catch (error) {
+        final message = error is FormatException ? error.message : '请求失败，请检查书籍、来源及网络';
+        await json({'isSuccess': false, 'errorMsg': message});
+        return;
+      }
+      if (result is Uint8List) {
+        if (await send(200, 'application/octet-stream')) {
+          for (var i = 0; i < result.length; i += 65536) {
+            if (!await send(
+              0,
+              base64Encode(Uint8List.sublistView(result, i, min(i + 65536, result.length))),
+              binary: true,
+            ))
+              break;
+          }
+        }
+      } else {
+        await json({'isSuccess': true, 'errorMsg': '', 'data': result ?? ''});
+      }
+    } finally {
+      if (_active.remove(id)) await webService(token, 'send', [id, 0, null, false]);
+    }
+  }
+
+  Future<Object?> handle(String path, Map fields, String body, String? file, bool Function() live) async {
+    String field(String key) => (fields[key] as List?)?.firstOrNull ?? '';
+    final url = field('url');
+    final rss = path.contains('Rss');
+    final config = File('${directory.path}/web-settings.json');
+    final dynamic data = body.isEmpty ? null : jsonDecode(body);
+    void guard() {
+      if (!live()) throw const FormatException('连接已断开');
+    }
+
+    guard();
+    switch (path) {
+      case '/getBookshelf':
+        return db.books();
+      case '/getReadConfig':
+        if (!await config.exists()) throw const FormatException('没有配置');
+        return config.readAsString();
+      case '/saveReadConfig':
+        if (data == null) {
+          if (await config.exists()) await config.delete();
+          return '';
+        }
+        if (data is! Map || body.length > 65536) throw const FormatException('无效的阅读配置');
+        final tmp = await File('${config.path}.${_token()}').writeAsString(body, flush: true);
+        await tmp.rename(config.path);
+        return '';
+      case '/getBookSource' || '/getRssSource':
+        return webSource(await db.source(rss, url));
+      case '/getBookSources' || '/getRssSources':
+        return (await db.allSources(rss)).map(webSource).toList();
+      case '/saveBookSource' || '/saveRssSource' || '/saveBookSources' || '/saveRssSources':
+        final batch = path.endsWith('Sources');
+        final rows = batch ? (data as List).cast<Map>() : [data as Map];
+        await db.importSources(rss, true, rows);
+        return batch ? rows : '';
+      case '/deleteBookSources' || '/deleteRssSources':
+        for (final row in data as List) {
+          final original = await db.source(rss, row[rss ? 'sourceUrl' : 'bookSourceUrl']);
+          if (original['lastUpdateTime'] != row['lastUpdateTime']) throw const FormatException('来源已变更，请刷新');
+          guard();
+          await db.removeSource(rss, original);
+        }
+        return '';
+      case '/getReplaceRules':
+        return jsonEncode(await db.replacements());
+      case '/testReplaceRule':
+        final rule = data['rule'];
+        return db.previewRule(rule is String ? jsonDecode(rule) : rule, data['text']);
+      case '/deleteReplaceRule' || '/saveReplaceRule':
+        final original = (await db.replacements()).where((r) => r['id'] == data['id']).firstOrNull;
+        guard();
+        if (path == '/deleteReplaceRule') {
+          if (original == null) throw const FormatException('规则已删除');
+          await db.changeReplacements([data], null);
+        } else {
+          await db.saveReplacement(original, data);
+        }
+        return '';
+      case '/getChapterList' || '/refreshToc' || '/getBookContent':
+        final book = await db.book(url);
+        if (book == null) throw const FormatException('未找到书籍');
+        final local = book['origin'] == 'loc_book';
+        final source = local ? null : await db.source(false, book['origin']);
+        if (path == '/refreshToc' && source != null) {
+          final rows = await onlineDirectory(source, book);
+          guard();
+          await db.onlineBook(book, rows, source['lastUpdateTime'], previous: book['lastCheckTime']);
+        }
+        final rows = await db.readingDirectory(book);
+        if (path != '/getBookContent') return rows;
+        final index = rows.indexWhere((r) => r['index'] == int.tryParse(field('index')));
+        if (index < 0) throw const FormatException('未找到章节');
+        return chapterText(db, book, source, rows, index);
+      case '/saveBookProgress':
+        final book = await db.named(data['name'], data['author']);
+        if (book == null) throw const FormatException('未找到书籍');
+        final rows = await db.readingDirectory(book);
+        final row = rows.where((r) => r['index'] == data['durChapterIndex']).firstOrNull;
+        if (row == null || row['title'] != data['durChapterTitle']) throw const FormatException('目录已变更，请刷新');
+        final int time = data['durChapterTime'];
+        if (time > DateTime.now().millisecondsSinceEpoch + 300000) throw const FormatException('请检查设备时间');
+        guard();
+        await db.progress(book, row, data['durChapterPos'], time);
+        return '';
+      case '/saveBook':
+        final source = await db.source(false, data['origin']);
+        final details = await onlineDetails(source, data);
+        final rows = await onlineDirectory(source, details);
+        guard();
+        await db.onlineBook(details, rows, source['lastUpdateTime']);
+        return '';
+      case '/deleteBook':
+        await db.removeBook(data);
+        return '';
+      case '/addLocalBook':
+        if (file == null) throw const FormatException('fileData 不能为空');
+        await importPrivateBook(db, directory, field('fileName'), (path) async {
+          await File(file).copy(path);
+          guard();
+        });
+        return true;
+      case '/cover' || '/image':
+        final image = field('path');
+        final book = await db.book(url.isEmpty ? image : url);
+        final link = path == '/cover' && book != null ? (book['customCoverUrl'] ?? book['coverUrl'] ?? '') : image;
+        sourceUri(link);
+        return sourceImage(link, const {});
+      default:
+        throw const FormatException('未知的网页请求');
+    }
+  }
+}
+
+class WebPanel extends StatefulWidget {
+  const WebPanel({super.key, required this.db, required this.directory});
+  final Library db;
+  final Directory directory;
+  @override
+  State<WebPanel> createState() => _WebPanelState();
+}
+
+class _WebPanelState extends State<WebPanel> {
+  LibraryWeb? _service;
+  String? _address, _error;
+  bool _busy = false;
+  String _port = '1122';
+  @override
+  void dispose() {
+    _service?.stop();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_service != null) {
+        await _service!.stop();
+        _service = null;
+      } else {
+        final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
+        final ip = interfaces
+            .expand((i) => i.addresses)
+            .map((ip) => ip.address)
+            .where((ip) => RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)').hasMatch(ip))
+            .firstOrNull;
+        if (ip == null) throw const FormatException('请先连接可信的局域网');
+        final service = LibraryWeb(widget.db, widget.directory);
+        final port = int.parse(_port);
+        if (!mounted) return;
+        await service.start(ip, port);
+        if (!mounted) {
+          await service.stop();
+          return;
+        }
+        _address = 'http://$ip:$port/';
+        _service = service;
+      }
+    } catch (error) {
+      _error = '$error';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('局域网 Web 服务')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('仅在可信网络开启。使用 HTTP 明文传输，持连接码的设备可以读写书架、阅读进度和来源（包括来源内的请求头与脚本）。退出此页自动关闭。'),
+        if (_service == null)
+          TextFormField(
+            initialValue: _port,
+            enabled: !_busy,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: '端口（1024–65530）'),
+            onChanged: (value) => _port = value,
+          ),
+        if (_service != null) ...[
+          const SizedBox(height: 18),
+          SelectableText('在电脑浏览器中打开 $_address\n连接码 ${_service!.token}'),
+          TextButton.icon(
+            icon: const Icon(Icons.copy),
+            label: const Text('复制带连接码的链接'),
+            onPressed: () => Clipboard.setData(ClipboardData(text: '${_address}?pair=${_service!.token}')),
+          ),
+        ],
+        if (_error != null) SelectableText(_error!),
+        const SizedBox(height: 24),
+        FilledButton(onPressed: _busy ? null : _toggle, child: Text(_service == null ? '开启服务' : '关闭服务')),
+      ],
+    ),
+  );
+}

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,34 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'source_reader.dart';
+
+const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3'];
+
+Future<String> importPrivateBook(
+  Library db,
+  Directory directory,
+  String name,
+  Future<void> Function(String) save,
+) async {
+  final ext = name.split('.').last.toLowerCase();
+  if (!name.contains('.') ||
+      name.contains(RegExp(r'[/\\\x00]')) ||
+      name.length > 512 ||
+      !bookExtensions.contains(ext)) {
+    throw const FormatException('文件名或电子书类型无效');
+  }
+  final parent = await Directory('${directory.path}/books').create(recursive: true);
+  final stage = await parent.createTemp();
+  final path = '${stage.path}/book.$ext';
+  try {
+    await save(path);
+    return await db.importLocal(path, name);
+  } catch (_) {
+    // A lost reply may follow a successful commit. Never discard a published private copy.
+    if (await db.book(path) == null) await stage.delete(recursive: true);
+    rethrow;
+  }
+}
 
 Future<String> chapterText(
   Library db,

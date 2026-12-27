@@ -31,9 +31,13 @@ impl Server {
         let runtime = Builder::new_current_thread().enable_all().build()?;
         let listener = {
             let _guard = runtime.enter();
-            let (socket, address) = match TcpSocket::new_v6() {
-                Ok(socket) => (socket, SocketAddr::from(([0u16; 8], port))),
-                Err(_) => (TcpSocket::new_v4()?, SocketAddr::from(([0u8; 4], port))),
+            let (socket, address) = if let Some(ip) = bridge.bind {
+                (TcpSocket::new_v4()?, SocketAddr::from((ip, port)))
+            } else {
+                match TcpSocket::new_v6() {
+                    Ok(socket) => (socket, SocketAddr::from(([0u16; 8], port))),
+                    Err(_) => (TcpSocket::new_v4()?, SocketAddr::from(([0u8; 4], port))),
+                }
             };
             socket.set_reuseaddr(true)?;
             socket.bind(address)?;
@@ -142,12 +146,64 @@ fn nosniff(response: &mut Response) {
     );
 }
 
+fn paired(headers: &HeaderMap, token: &str) -> bool {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(';'))
+        .any(|s| s.trim().strip_prefix("funread=") == Some(token))
+}
+
 async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Response {
     let Ok(origin) = origin(request.headers()) else {
         let mut response = plain(StatusCode::FORBIDDEN, "Forbidden origin");
         nosniff(&mut response);
         return response;
     };
+    if let Some(token) = &server.bridge.token {
+        let Some(host) = request
+            .headers()
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|h| h.parse::<SocketAddr>().ok())
+        else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        if Some(host.ip()) != server.bridge.bind.map(std::net::IpAddr::V4) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if !server.sockets
+            && request.method() == Method::GET
+            && request.uri().path() == "/"
+            && request
+                .uri()
+                .query()
+                .is_some_and(|q| q.strip_prefix("pair=") == Some(token.as_str()))
+        {
+            let mut response = axum::response::Redirect::to("/").into_response();
+            let cookie = format!("funread={token}; Path=/; HttpOnly; SameSite=Strict");
+            response
+                .headers_mut()
+                .insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).unwrap());
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response.headers_mut().insert(
+                header::REFERRER_POLICY,
+                HeaderValue::from_static("no-referrer"),
+            );
+            return response;
+        }
+        if !paired(request.headers(), token) {
+            if !server.sockets && request.method() == Method::GET && request.uri().path() == "/" {
+                let mut response = axum::response::Html(r#"<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>趣读</title><form><label>请输入趣读的连接码 <input required name="pair" autocomplete="off"></label><button>连接</button></form></html>"#).into_response();
+                nosniff(&mut response);
+                return response;
+            }
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
     let path = percent_encoding::percent_decode_str(request.uri().path())
         .decode_utf8_lossy()
         .into_owned();
@@ -192,7 +248,7 @@ async fn serve(State(server): State<Arc<Listener>>, request: Request) -> Respons
     let Some(mut call) = server.bridge.dispatch(method.as_str(), &path, &input) else {
         return plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
     };
-    let Some((status, mime)) = call.recv().await else {
+    let Ok(Some((status, mime))) = timeout(Duration::from_secs(120), call.recv()).await else {
         return plain(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error");
     };
     let Ok(status) = StatusCode::from_u16(status) else {
@@ -286,7 +342,12 @@ async fn read_input(request: Request, cache: &Path) -> Result<Input, StatusCode>
                     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
                     .into_parts();
                 let mut output = tokio::fs::File::from_std(file);
+                let mut size = 0_usize;
                 while let Some(chunk) = read_part(field.chunk()).await? {
+                    size += chunk.len();
+                    if size > 512 << 20 {
+                        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+                    }
                     output
                         .write_all(&chunk)
                         .await
@@ -368,6 +429,7 @@ async fn session(mut socket: WebSocket, server: Arc<Listener>, endpoint: String)
                     Some(Ok(_)) => continue,
                     _ => break,
                 };
+                if data.len()>1024*1024 { break; }
                 drop(current.take());
                 current = server.bridge.dispatch("WS", &endpoint, &Input { data, ..Input::default() });
                 if current.is_none() { break; }

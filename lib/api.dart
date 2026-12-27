@@ -271,3 +271,9 @@ Float32List? turnLayers(int width, double offset, bool forward, bool cover) {
   final output = Float32List(3);
   return _turnLayers(width, offset, forward, cover, output.address) ? output : null;
 }
+
+Future<dynamic> webService(String token, String command, [Object? payload]) => Isolate.run(() {
+  final response = _process<Object?>(31, jsonEncode([token, command, payload]));
+  if (response is Map) throw FormatException(response['error']);
+  return response;
+});

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 
@@ -101,6 +102,55 @@ void main() {
     await expectLater(db.saveReplacement(rule, {...draft, 'pattern': '('}), throwsFormatException);
     await db.changeReplacements([rule], null);
     expect(await db.replacements(), isEmpty);
+  });
+
+  test('paired loopback browser reads the book store and rejected uploads cannot name paths', () async {
+    final folder = await root();
+    final db = await open(folder);
+    final service = LibraryWeb(db, folder);
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = socket.port;
+    await socket.close();
+    await service.start('127.0.0.1', port);
+    addTearDown(service.stop);
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final url = Uri.parse('http://127.0.0.1:$port/');
+    final denied = await (await client.getUrl(url.resolve('getBookshelf'))).close();
+    expect(denied.statusCode, 403);
+    await denied.drain<void>();
+    final login = await client.getUrl(url.resolve('?pair=${service.token}'));
+    login.followRedirects = false;
+    final response = await login.close();
+    expect(response.statusCode, 303);
+    final cookie = response.cookies.single;
+    expect(cookie.httpOnly, isTrue);
+    await response.drain<void>();
+    final request = await client.getUrl(url.resolve('getBookshelf'));
+    request.cookies.add(cookie);
+    final result = jsonDecode(await (await request.close()).transform(utf8.decoder).join());
+    expect(result['isSuccess'], true);
+    expect(result['data'], isEmpty);
+    await expectLater(
+      service.handle(
+        '/addLocalBook',
+        {
+          'fileName': ['../x.txt'],
+        },
+        '',
+        'x',
+        () => true,
+      ),
+      throwsFormatException,
+    );
+    final ws = await WebSocket.connect(
+      'ws://127.0.0.1:${port + 1}/searchBook',
+      headers: {'Cookie': 'funread=${service.token}'},
+    );
+    ws.add('{"key":"书"}');
+    await ws.drain<void>();
+    expect(ws.closeCode, 1000);
+    expect(ws.closeReason, 'Search finish');
   });
 
   test('archives relocate private copies and repeated restore does not overwrite progress', () async {

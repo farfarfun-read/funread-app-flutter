@@ -16,6 +16,7 @@ import 'library_offline.dart';
 import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
+import 'library_web.dart';
 import 'reader_cover.dart';
 import 'reader_theme.dart';
 import 'shelf.dart';
@@ -206,26 +207,14 @@ class _LibraryHomeState extends State<LibraryHome> {
     if (_importing) return;
     setState(() => _importing = true);
     try {
-      const formats = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3'];
       final files = await openFiles(
-        acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: formats)],
+        acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: bookExtensions)],
       );
-      final parent = await Directory('${_directory.path}/books').create(recursive: true);
       for (final file in files) {
         if (!mounted) return;
-        final ext = file.name.split('.').last.toLowerCase();
-        if (!formats.contains(ext)) {
-          _report('不支持 ${file.name}');
-          continue;
-        }
-        final stage = await parent.createTemp();
-        final path = '${stage.path}/book.$ext';
         try {
-          await file.saveTo(path);
-          await db.importLocal(path, file.name);
+          await importPrivateBook(db, _directory, file.name, file.saveTo);
         } catch (error) {
-          // Only discard a private copy when the transaction definitely did not publish it.
-          if (mounted && await db.book(path) == null) await stage.delete(recursive: true);
           _report('${file.name}  $error');
         }
       }
@@ -700,6 +689,19 @@ class _LibraryHomeState extends State<LibraryHome> {
               builder: (_) => ReaderTheme(
                 config: _colors,
                 child: LibraryRules(library: db, colors: _colors),
+              ),
+            ),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.wifi),
+          title: const Text('局域网 Web 服务'),
+          onTap: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ReaderTheme(
+                config: _colors,
+                child: WebPanel(db: db, directory: _directory),
               ),
             ),
           ),

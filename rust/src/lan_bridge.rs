@@ -25,10 +25,16 @@ type Packet = (u16, Bytes);
 static REPLIES: LazyLock<Mutex<HashMap<i64, mpsc::Sender<Packet>>>> = LazyLock::new(Mutex::default);
 
 pub(crate) struct Bridge {
-    vm: JavaVM,
-    callback: GlobalRef,
+    transport: Transport,
+    pub bind: Option<std::net::Ipv4Addr>,
+    pub token: Option<String>,
     pub cache: PathBuf,
     pub assets: Arc<crate::lan_assets::Assets>,
+}
+
+enum Transport {
+    Android(JavaVM, GlobalRef),
+    Flutter(std::sync::mpsc::SyncSender<String>),
 }
 
 pub(crate) struct Exchange {
@@ -54,43 +60,68 @@ impl Drop for Exchange {
     fn drop(&mut self) {
         self.receiver.close();
         if REPLIES.lock().unwrap().remove(&self.id).is_some() {
-            self.bridge.invoke(|env| {
-                env.call_method(
-                    &self.bridge.callback,
-                    "cancel",
-                    "(J)V",
-                    &[JValue::Long(self.id)],
-                )?;
-                Ok(())
-            });
+            match &self.bridge.transport {
+                Transport::Flutter(sender) => {
+                    let _ = sender.try_send(format!("[{}]", self.id));
+                }
+                Transport::Android(vm, callback) => {
+                    invoke(vm, |env| {
+                        env.call_method(callback, "cancel", "(J)V", &[JValue::Long(self.id)])?;
+                        Ok(())
+                    });
+                }
+            }
         }
     }
 }
 
-impl Bridge {
-    fn invoke(&self, action: impl FnOnce(&mut JNIEnv) -> jni::errors::Result<()>) -> bool {
-        let Ok(mut env) = self.vm.attach_current_thread() else {
-            return false;
-        };
-        if env.with_local_frame(12, action).is_err() {
-            let _ = env.exception_describe();
-            let _ = env.exception_clear();
-            return false;
-        }
-        true
+fn invoke(vm: &JavaVM, action: impl FnOnce(&mut JNIEnv) -> jni::errors::Result<()>) -> bool {
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return false;
+    };
+    if env.with_local_frame(12, action).is_err() {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+        return false;
     }
+    true
+}
 
+impl Bridge {
     pub fn dispatch(self: &Arc<Self>, method: &str, path: &str, input: &Input) -> Option<Exchange> {
         static NEXT: AtomicI64 = AtomicI64::new(1);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel(8);
-        REPLIES.lock().unwrap().insert(id, sender);
+        {
+            let mut replies = REPLIES.lock().unwrap();
+            if replies.len() >= 24 {
+                return None;
+            }
+            replies.insert(id, sender);
+        }
         let call = Exchange {
             id,
             bridge: self.clone(),
             receiver,
         };
-        self.invoke(|env| {
+        if let Transport::Flutter(sender) = &self.transport {
+            let body = std::str::from_utf8(&input.data).ok()?;
+            let message = serde_json::to_string(&(
+                id,
+                method,
+                path,
+                &input.fields,
+                body,
+                input.file.as_ref().map(|p| p.to_string_lossy()),
+            ))
+            .ok()?;
+            sender.try_send(message).ok()?;
+            return Some(call);
+        }
+        let Transport::Android(vm, callback) = &self.transport else {
+            return None;
+        };
+        invoke(vm, |env| {
             let method = env.new_string(method)?;
             let path = env.new_string(path)?;
             let fields = env.new_string(serde_json::to_string(&input.fields).unwrap())?;
@@ -100,7 +131,7 @@ impl Bridge {
                 None => JObject::null(),
             };
             env.call_method(
-                &self.callback,
+                callback,
                 "request",
                 "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;)V",
                 &[
@@ -137,8 +168,9 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_lanStart(
             paths.push(PathBuf::from(String::from(env.get_string(&entry)?)));
         }
         let bridge = Bridge {
-            vm: env.get_java_vm()?,
-            callback: env.new_global_ref(callback)?,
+            transport: Transport::Android(env.get_java_vm()?, env.new_global_ref(callback)?),
+            bind: None,
+            token: None,
             cache: cache.into(),
             assets: Arc::new(crate::lan_assets::Assets::new(paths)),
         };
@@ -208,4 +240,132 @@ pub extern "system" fn Java_com_farfarfun_funread_api_RowReference_lanOrigin(
         return 0;
     };
     allowed(&origin.to_string_lossy(), &host.to_string_lossy()) as jboolean
+}
+
+struct Session {
+    events: Arc<Mutex<std::sync::mpsc::Receiver<String>>>,
+    http: Server,
+    sockets: Server,
+}
+
+static SESSION: Mutex<Option<(String, Session)>> = Mutex::new(None);
+
+fn packages() -> Vec<PathBuf> {
+    // Android maps the installed APK before Flutter starts. Split APKs may hold assets.
+    let mut paths: Vec<_> = std::fs::read_to_string("/proc/self/maps")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_whitespace().last())
+        .filter(|path| {
+            path.starts_with("/data/app/")
+                && path.contains("/com.farfarfun.funread")
+                && path.ends_with(".apk")
+        })
+        .map(PathBuf::from)
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+pub(crate) fn control(input: &[u8]) -> String {
+    fn request(input: &[u8]) -> Result<String, Box<dyn std::error::Error>> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let (token, command, args): (&str, &str, &serde_json::value::RawValue) =
+            serde_json::from_slice(input)?;
+        let mut session = SESSION.lock().unwrap();
+        if command == "start" {
+            if session.is_some() {
+                return Err("服务已启动".into());
+            }
+            let (ip, port, cache): (std::net::Ipv4Addr, u16, PathBuf) =
+                serde_json::from_str(args.get())?;
+            if !(1024..=65530).contains(&port)
+                || !(ip.is_private() || ip.is_loopback())
+                || token.len() != 16
+                || !token.bytes().all(|b| b.is_ascii_hexdigit())
+                || !cache.is_dir()
+            {
+                return Err("服务参数无效".into());
+            }
+            let paths = packages();
+            if cfg!(target_os = "android") && paths.is_empty() {
+                return Err("无法定位离线网页资源".into());
+            }
+            let assets = Arc::new(crate::lan_assets::Assets::new(paths));
+            let (tx, rx) = std::sync::mpsc::sync_channel(24);
+            let bridge = || Bridge {
+                transport: Transport::Flutter(tx.clone()),
+                token: Some(token.into()),
+                bind: Some(ip),
+                cache: cache.clone(),
+                assets: assets.clone(),
+            };
+            let (_, http) = Server::start(port, false, bridge())?;
+            let (_, sockets) = match Server::start(port + 1, true, bridge()) {
+                Ok(server) => server,
+                Err(error) => {
+                    http.stop();
+                    return Err(error.into());
+                }
+            };
+            *session = Some((
+                token.into(),
+                Session {
+                    events: Arc::new(Mutex::new(rx)),
+                    http,
+                    sockets,
+                },
+            ));
+            return Ok("true".into());
+        }
+        let Some((_, current)) = session.as_ref().filter(|(key, _)| key == token) else {
+            return Ok("false".into());
+        };
+        match command {
+            "stop" => {
+                let (_, current) = session.take().unwrap();
+                drop(session);
+                current.http.stop();
+                current.sockets.stop();
+                Ok("true".into())
+            }
+            "next" => {
+                let events = current.events.clone();
+                drop(session);
+                let result = events
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(15));
+                Ok(match result {
+                    Ok(event) => event,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => "null".into(),
+                    Err(_) => "false".into(),
+                })
+            }
+            "send" => {
+                drop(session);
+                let (id, code, data, binary): (i64, u16, Option<String>, bool) =
+                    serde_json::from_str(args.get())?;
+                let Some(data) = data else {
+                    return Ok(REPLIES.lock().unwrap().remove(&id).is_some().to_string());
+                };
+                let sender = REPLIES.lock().unwrap().get(&id).cloned();
+                let Some(sender) = sender else {
+                    return Ok("false".into());
+                };
+                let bytes = if binary {
+                    STANDARD.decode(data)?
+                } else {
+                    data.into_bytes()
+                };
+                Ok(sender
+                    .blocking_send((code, bytes.into()))
+                    .is_ok()
+                    .to_string())
+            }
+            _ => Err("未知的网页服务操作".into()),
+        }
+    }
+    request(input).unwrap_or_else(|e| serde_json::json!({"error":e.to_string()}).to_string())
 }
