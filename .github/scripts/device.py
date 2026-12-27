@@ -104,6 +104,11 @@ def launch():
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         focus = shell("dumpsys", "window", "displays")
+        if any("mCurrentFocus=" in line and "Application Not Responding: com.google.android.apps.nexuslauncher" in line
+               for line in focus.splitlines()):
+            locate("^Pixel Launcher isn.t responding$", timeout=6)
+            locate("^Wait$", tap=True, timeout=6)
+            continue
         if any("mCurrentFocus=" in line and f"{APP}/" in line and
                ("AudioServiceActivity" in line or alias in line) for line in focus.splitlines()):
             break
@@ -455,6 +460,25 @@ def legacy_restore():
     locate("^确定$", tap=True)
     locate("原版备份已合并")
     screen("legacy-merge")
+    locate("^本地导入原版账号$", tap=True, scroll=True)
+    pick_document("backup.zip", "导入原版远程书库")
+    locate("原版本地备份密码", tap=True)
+    shell("input", "text", "ciPass")
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        back()
+    locate("^读取账号$", tap=True)
+    locate("example.invalid", tap=True)
+    assert "ciSecret" not in (OUT / "last.xml").read_text()
+    locate("^保存到其他远程书库$", tap=True)
+    locate("已保存 1 个远程书库")
+    back()
+    locate(labels["backup_restore"], tap=True, scroll=True)
+    locate("CIWebDAV", scroll=True)
+    screen("legacy-account")
+    locate("^删除$", tap=True, scroll=True)
+    locate("移除「CIWebDAV」")
+    locate("^移除$", tap=True)
+    locate("已移除连接配置", scroll=True)
     back()
     back()
     locate("LegacyBook", tap=True, scroll=True)

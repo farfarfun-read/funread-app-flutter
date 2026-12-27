@@ -22,6 +22,16 @@ with ZipFile(assets / "backup.zip", "w") as archive:
         durChapterIndex=1, durChapterPos=0, durChapterTitle="第二章", type=264,
     )]))
     archive.writestr("config.xml", "<map/>")
+    archive.writestr("servers.json", subprocess.check_output(["node", "-e", """
+        const crypto = require('node:crypto');
+        const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
+        const key = crypto.pbkdf2Sync('ciPass', salt, 100000, 32, 'sha256');
+        const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+        const config = JSON.stringify({url:'https://example.invalid/', username:'ci', password:'ciSecret'});
+        const data = JSON.stringify([{name:'CIWebDAV', type:'WEBDAV', config}]);
+        const bytes = Buffer.concat([salt, iv, cipher.update(data), cipher.final(), cipher.getAuthTag()]);
+        process.stdout.write('v2:' + bytes.toString('base64'));
+    """]))
 (assets / "legacy.txt").write_text("第一章\nBefore\n第二章\nLegacy resumed", encoding="utf-8")
 
 with wave.open(str(assets / "ci.wav"), "wb") as sound:
