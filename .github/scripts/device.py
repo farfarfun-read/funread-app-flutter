@@ -3,6 +3,7 @@ from http.client import HTTPResponse
 import json
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 from threading import Timer
 import time
@@ -514,6 +515,64 @@ def shared_archive():
         shell("content", "delete", "--uri", uri)
 
 
+def offline_audio():
+    # Only the disposable debug install permits run-as. Seed the cache with no live book source.
+    assert APP == "com.farfarfun.funread.debug"
+    shell("am", "force-stop", APP)
+    root = "databases/"
+    db = root + "funread.db"
+    key = "00000000-0000-4000-8000-000000000001"
+    directory = root + "media/" + key
+    shell("run-as", APP, "mkdir", "-p", directory)
+    adb("shell", "-T", "run-as", APP, "tee", directory + "/0", data=(FIXTURES / "ci.wav").read_bytes())
+    path = FIXTURES / "funread.db"
+    files = shell("run-as", APP, "ls", root).splitlines()
+    for suffix in ("", "-wal"):
+        if path.name + suffix in files:
+            Path(str(path) + suffix).write_bytes(adb("exec-out", "run-as", APP, "cat", db + suffix))
+    url = "https://audio.example.invalid/book"
+    track = url + "/track"
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            conn.execute("INSERT INTO books(bookUrl,name,type,origin,totalChapterNum,durChapterPos) VALUES(?,?,32,?,1,65000)",
+                         (url, "OfflineAudio", "https://audio.example.invalid"))
+            conn.execute("INSERT INTO chapters(bookUrl,url,title,[index],baseUrl,isVolume,isVip,isPay) VALUES(?,?,?,0,?,0,0,0)",
+                         (url, track, "OfflineTrack", url))
+            conn.execute("INSERT INTO caches(key,value,deadline) VALUES(?,?,0)",
+                         (f"media:{len(url)}:{url}:{track}", json.dumps([key, 1, True])))
+        assert conn.execute("pragma integrity_check").fetchall() == [("ok",)]
+    finally:
+        conn.close()
+    shell("run-as", APP, "rm", "-f", db + "-shm", db + "-wal")
+    data = path.read_bytes()
+    assert adb("shell", "-T", "run-as", APP, "tee", db, data=data) == data
+    launch()
+    locate("OfflineAudio", tap=True, scroll=True)
+    locate("OfflineTrack")
+    locate("02:00")
+    locate("暂停")
+    # Send the OS media button while the app is in the background.
+    shell("input", "keyevent", "HOME")
+    shell("cmd", "media_session", "dispatch", "pause")
+    time.sleep(1)
+    launch()
+    locate("^播放$")
+    locate(r"01:[0-5]\d")
+    screen("offline-audio-paused")
+    locate("更多选项", tap=True)
+    locate("停止播放", tap=True)
+    locate("OfflineAudio")
+    shell("am", "force-stop", APP)
+    launch()
+    locate("OfflineAudio", tap=True, scroll=True)
+    locate("暂停", tap=True)
+    locate(r"01:[0-5]\d")
+    screen("offline-audio-resumed")
+    locate("更多选项", tap=True)
+    locate("停止播放", tap=True)
+
+
 def upgrade():
     baseline = Path("build/baseline.apk")
     adb("install", baseline, timeout=120)
@@ -632,6 +691,8 @@ def run():
         check(name, archive_import, name, title)
     check("shared-archive", shared_archive)
     check("legacy-restore", legacy_restore)
+    if APP.endswith(".debug"):
+        check("offline-audio", offline_audio)
     assert "pair-upload" not in failures, failures
     assert not failures, failures
     assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
