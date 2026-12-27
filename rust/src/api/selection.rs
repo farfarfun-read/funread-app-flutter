@@ -150,6 +150,31 @@ fn columns(row: &[i32]) -> &[[i32; 3]] {
     data.as_chunks::<3>().0
 }
 
+// Build the host index while the page is still in Rust. Only image requests need
+// dimensions on Android. The renderer already has all the column coordinates.
+pub(crate) fn page_index(layout: &[i32], image_count: usize) -> Option<Vec<i32>> {
+    let (positions, mut rows) = geometry(layout)?;
+    let mut index = vec![0; positions.len()];
+    for (line, &[_, _, top, _, bottom]) in positions.iter().enumerate() {
+        index[line] = i32::try_from(layout.len() - rows.len()).ok()?;
+        let row = next_line(&mut rows)?;
+        let block = row[2] == IMAGE;
+        if !block && row[2] & INLINE == 0 {
+            continue;
+        }
+        for &[value, left, right] in columns(row) {
+            if block || value < 0 {
+                index.extend([
+                    (number(right) - number(left)).to_bits() as i32,
+                    (number(bottom) - number(top)).to_bits() as i32,
+                ]);
+            }
+        }
+    }
+    (rows.is_empty() && index.len() == positions.len().checked_add(image_count.checked_mul(2)?)?)
+        .then_some(index)
+}
+
 fn decoded(value: i32) -> usize {
     (if value < 0 { !value } else { value }) as usize
 }
@@ -618,6 +643,14 @@ mod tests {
             [3, 2, 12_f32.to_bits() as i32, 0, 20_f32.to_bits() as i32],
         );
         data.extend([3, 1, IMAGE, 0, 40_f32.to_bits() as i32]);
+        let index = page_index(&data, 3).unwrap();
+        assert_eq!(&index[..2], &[13, 33]);
+        assert_eq!(
+            index[2..].iter().copied().map(number).collect::<Vec<_>>(),
+            [10., 12., 10., 12., 40., 8.]
+        );
+        assert!(page_index(&data, 2).is_none());
+        assert!(page_index(&data[..data.len() - 1], 3).is_none());
         assert_eq!(page_hit(&data, 20., 16., 0., false, -1), Some([1, 0, 1, 3]));
     }
 

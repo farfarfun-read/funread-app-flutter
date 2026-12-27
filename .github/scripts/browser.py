@@ -980,7 +980,7 @@ def replay(browser, version, checkout):
                 page.goto("about:blank")
                 page.goto(base + "/flutter/#/")
                 expect(page).to_have_title("书架")
-                page.wait_for_timeout(650)
+                wait_for_card(book["name"])
                 page.mouse.click(117, 139)
                 type_field(found["name"])
                 page.keyboard.press("Enter")
@@ -995,7 +995,7 @@ def replay(browser, version, checkout):
                     page.goto("about:blank")
                     with page.expect_response(base + "/getBookshelf"):
                         page.goto(base + "/flutter/#/")
-                    page.wait_for_timeout(400)
+                    wait_for_card(found["name"])
                     page.get_by_role("button", name=found["name"], exact=True).click()
                     expect(page).to_have_title("在线雪原 | 第一章")
                     assert page.evaluate("sessionStorage.isSeachBook") == "true"
@@ -1013,7 +1013,6 @@ def replay(browser, version, checkout):
                 expect(page).to_have_title("书架")
                 assert page.evaluate("sessionStorage.getItem('isSeachBook')") is None
             assert len([entry for entry in writes if entry[0] == "/deleteBook"]) == 1
-            page.wait_for_timeout(450)
             # A removed recent book searches by name. A malformed batch must not expose partial cards.
             wait_for_card(book["name"])
             before = len(writes)

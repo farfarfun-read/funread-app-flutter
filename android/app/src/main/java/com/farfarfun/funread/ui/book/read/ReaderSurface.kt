@@ -183,14 +183,12 @@ class ReaderSurface : ReaderPane("readerSurface") {
                     if (index !in 0..2 || (index != 0 && !reader.isScroll)) return null
                     val page = reader.curPage.relativePage(index)
                     if (layoutIds[page.layout] != id) return null
-                    val line = page.lines.getOrNull(row) ?: return null
-                    if (column !in 0 until line.columnCount) return null
+                    if (column !in 0 until page.columnCount(row)) return null
                     if (picture != 0) image = page.images.getOrNull(picture - 1)?.src ?: return null
                     if (call.method == "hold") return reader.onLongPress(TextPos(index, row, column), image)
                 }
                 if (call.method == "tap") reader.onSingleTapUp(image)
             }
-            "selectionMenu" -> reader?.callBack?.showTextActionMenu()
             "cancelGesture" -> reader?.autoPager?.resume()
             "scroll" -> {
                 val args = call.arguments as List<*>
@@ -207,7 +205,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                     (view as? ViewGroup)?.descendants?.filterIsInstance<TextureView>()?.firstOrNull()
                 reader?.invalidate()
             }
-            "cursorDown", "cursorMove", "cursorUp", "cursorCancel" -> {
+            "cursorDown", "cursorMove", "cursorUp", "cursorCancel", "selectionMenu" -> {
                 val reader = reader?.takeIf { it.isTextSelected } ?: return null
                 val host = activity as? ReadBookActivity ?: return null
                 when (call.method) {
@@ -216,7 +214,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                         return reader.curPage.cursorState()
                     }
                     "cursorMove" -> reader.curPage.setRange(call.arguments as IntArray)
-                    "cursorUp" -> host.showTextActionMenu()
+                    "cursorUp", "selectionMenu" -> host.textActionMenu.show()
                 }
             }
             "numbers" -> {
@@ -285,11 +283,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
         val added = mutableMapOf<Int, List<Any>>()
         val frame = pageFrame(text, visible, layouts, added).toMutableMap()
         frame["input"] = reader.input()
-        frame["handles"] = listOf(text.startHandle, text.endHandle).mapIndexedNotNull { index, rect ->
-            if (rect == null) return@mapIndexedNotNull null
-            val label = getString(if (index == 0) R.string.select_start else R.string.select_end)
-            listOf(index, rect.left, rect.top, rect.width(), rect.height(), label)
-        }
+        if (reader.isTextSelected) frame["handleStyle"] = text.handleStyle()
         var turn = emptyMap<String, Any>()
         val motion = reader.motion
         motion.scroll?.let { frame["scroll"] = it }

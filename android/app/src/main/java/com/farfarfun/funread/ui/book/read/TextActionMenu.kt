@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.book.read
 
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.getPrefBoolean
 
 class TextActionMenu(private val host: ReadBookActivity, callBack: TextActionCallback) {
@@ -13,13 +12,8 @@ class TextActionMenu(private val host: ReadBookActivity, callBack: TextActionCal
 
     fun dismiss() = menu.dismissPopup(image = false)
 
-    fun show(startX: Int, startTopY: Int, startBottomY: Int, endX: Int, endBottomY: Int) {
-        val anchor = NativeCore.selectionAnchor(expanded, startTopY, startBottomY, endBottomY)
+    fun show() {
         val items = actions.menuItems
-        menu.showPopup(
-            items.map { it.title }, if (anchor == 2) endX else startX,
-            when (anchor) { 0 -> startTopY; 1 -> startBottomY; else -> endBottomY },
-            above = anchor == 0, expanded = expanded, hold = actions::toggleSpeech
-        ) { actions.run(items[it]) }
+        menu.showPopup(items.map { it.title }, expanded, hold = actions::toggleSpeech) { actions.run(items[it]) }
     }
 }

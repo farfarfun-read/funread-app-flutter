@@ -5,7 +5,7 @@ internal interface LayoutHost {
     fun loadImages(sources: Array<String>)
     fun widths(text: String, title: Boolean): FloatArray
     fun lineEnds(text: String, title: Boolean): IntArray?
-    fun page(text: String, images: Array<String>, data: IntArray)
+    fun page(text: String, images: Array<String>, data: IntArray, offsets: IntArray)
 }
 
 @androidx.annotation.Keep
@@ -188,7 +188,6 @@ internal object NativeCore {
     external fun imageCacheMb(value: Int): Int
     external fun imageCapacity(limit: Int, used: Int, items: Int, incoming: Int): Int
     external fun keepAwake(seconds: Int, systemMs: Int, autoPage: Boolean): Long
-    external fun selectionAnchor(expanded: Boolean, top: Int, bottom: Int, end: Int): Int
     external fun readerBrightness(visible: Boolean, automatic: Boolean, value: Int): Float
     // previous, next, maximum, position, release (0 ignore, 1 page, 2 confirm, 3 chapter).
     external fun readerSeek(mode: String, chapter: Int, chapters: Int, page: Int, pages: Int,
@@ -323,7 +322,7 @@ internal object NativeCore {
     external fun readingLabel(chapter: Int, total: Int, page: Int, count: Int, formatted: String): String
     external fun messagePage(
         text: CharArray, widths: FloatArray, lines: IntArray, origin: Int, width: Int, font: Float,
-        top: Int, height: Int, measured: Int
+        top: Int, height: Int, measured: Int, offsets: IntArray
     ): IntArray?
     external fun pageTips(chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String): Array<String>
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double

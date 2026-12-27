@@ -67,6 +67,28 @@ void main() {
     expect(pages.hit(frame, 20, 85), isNull);
   });
 
+  test('handles span a line ending and a block image on the next page', () {
+    final pages = ReaderPages();
+    final frame = <String, dynamic>{
+      'decor': {'frame': [7]}, 'handleStyle': [24, 'start', 'end', false],
+      'clip': [0, 0, 400, 400], 'ink': false, 'optimize': true, 'underline': false,
+      'wordSpacing': true, 'layouts': {1: _layout('abc', 2, [1, 2, 3]), 2: _layout(' ', 8, [])},
+      'pages': [
+        {..._page(1, offset: -1.5), 'highlight': 1, 'range': Int32List.fromList([0, 0, 0, 3, 1, 0, -1])},
+        {..._page(2, offset: 43, images: [9]), 'highlight': 1, 'range': Int32List.fromList([1, 0, 0, 3, 1, 0, -1])},
+      ],
+    };
+    pages.update(frame);
+    final handles = frame['handles'] as List<ReaderHandle>;
+    expect(handles.first.lineTop, 17.5);
+    expect(handles.first.bounds, const Rect.fromLTWH(76, 49.5, 24, 24));
+    expect(handles.last.bounds, const Rect.fromLTWH(10, 94, 24, 24));
+    frame['layouts'] = {};
+    frame['handleStyle'][3] = true;
+    pages.update(frame);
+    expect((frame['handles'] as List<ReaderHandle>).first.bounds.left, 46);
+  });
+
   test('visible columns include both handles and omit unselected pages and image-only hits', () {
     final pages = ReaderPages();
     final frame = <String, dynamic>{
@@ -210,7 +232,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       if (call.method == 'cursorDown') {
-        return Int32List.fromList([-1, 0, 48, 400, 0, 0, 0, 0, 0, 3]);
+        return Int32List.fromList([-1, 29, 48, 400, 0, 0, 2, 0, 0, 3]);
       }
       return null;
     });
@@ -267,7 +289,10 @@ void main() {
       expect(find.semantics.byLabel(label).evaluate(), hasLength(1));
     }
     expect(calls.last.method, 'numbers');
-    frame['handles'] = [[0, 24.0, 40.0, 48, 48, '开始'], [1, 96.0, 40.0, 48, 48, '结束']];
+    frame['handleStyle'] = [48, '开始', '结束', false];
+    frame['pages'] = [
+      {..._page(2), 'index': 0, 'highlight': 1, 'range': Int32List.fromList([0, 0, 0, 2, 0, 0, 3])},
+    ];
     await send();
     expect(painted, paints
       ..path(color: const Color(0xff990000))
@@ -275,18 +300,18 @@ void main() {
     expect(find.semantics.byLabel('开始').evaluate(), hasLength(1));
     expect(find.semantics.byLabel('结束').evaluate(), hasLength(1));
     final ratio = tester.view.devicePixelRatio;
-    final drag = await tester.startGesture(const Offset(48, 64) / ratio);
-    await drag.moveTo(const Offset(120, 70) / ratio);
+    final drag = await tester.startGesture(const Offset(16, 97) / ratio);
+    await drag.moveTo(const Offset(120, 100) / ratio);
     await drag.up();
     await tester.pump();
     final cursor = calls.where((c) => c.method.startsWith('cursor')).toList();
     expect(cursor.map((c) => c.method), ['cursorDown', 'cursorMove', 'cursorUp']);
     expect(cursor[1].arguments, [0, 0, 3, 0, 0, 3, 0]);
-    final endDrag = await tester.startGesture(const Offset(120, 64) / ratio);
+    final endDrag = await tester.startGesture(const Offset(224, 97) / ratio);
     await endDrag.cancel();
     await tester.pump();
     expect(calls.last.method, 'cursorCancel');
-    frame['handles'] = [];
+    frame.remove('handleStyle');
     await send();
     expect(painted, isNot(paints..path()));
     frame['layouts'] = {3: _layout(' ', 8, [])};

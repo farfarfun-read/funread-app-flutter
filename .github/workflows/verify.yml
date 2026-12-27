@@ -286,6 +286,7 @@ jobs:
               retired = (b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;",
                          b"Lcom/google/android/material/appbar/AppBarLayout;",
                          b"Lcom/google/android/material/snackbar/Snackbar;",
+                         b"Lcom/farfarfun/funread/ui/book/read/page/entities/TextLine;",
                          b"Lcom/farfarfun/funread/api/RowReference;",
                          b"Lcom/farfarfun/funread/databinding/",
                          b"Lcom/farfarfun/funread/ui/book/read/MangaMenu;",

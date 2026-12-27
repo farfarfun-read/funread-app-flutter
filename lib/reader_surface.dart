@@ -248,7 +248,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       if (call.method != 'frame') return null;
       final data = call.arguments as Map;
       _pages.update(data);
-      if ((data['handles'] as List?)?.isEmpty == true) {
+      if ((data['handles'] as List).isEmpty) {
         _drag = null;
         _cursor = null;
       }
@@ -316,7 +316,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
     return (_pages.cursor(frame, state), Int32List.fromList([...state.skip(4), edge]));
   }
 
-  Widget _handle(List handle, double scale) {
+  Widget _handle(ReaderHandle handle, double scale) {
     void finish(PointerEvent event) {
       if (_drag != event.pointer) return;
       _drag = null;
@@ -329,17 +329,17 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
     }
 
     return Positioned(
-      key: ValueKey(handle[0]),
-      left: handle[1] / scale, top: handle[2] / scale,
-      width: handle[3] / scale, height: handle[4] / scale,
+      key: ValueKey(handle.edge),
+      left: handle.bounds.left / scale, top: handle.bounds.top / scale,
+      width: handle.bounds.width / scale, height: handle.bounds.height / scale,
       child: Semantics(
-        label: handle[5], container: true,
+        label: handle.label, container: true,
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (event) {
             if (_drag != null) return;
             _drag = event.pointer;
-            _cursor = _beginCursor(handle[0]);
+            _cursor = _beginCursor(handle.edge);
           },
           onPointerMove: (event) {
             if (_drag != event.pointer) return;
@@ -359,6 +359,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final data = _frame;
+    final handles = data?['handles'] as List<ReaderHandle>? ?? const <ReaderHandle>[];
     final scale = MediaQuery.devicePixelRatioOf(context);
 
     final family = _family ?? switch (data?['system']) {
@@ -374,10 +375,10 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
             if (data['input'] != null) ReaderInput(channel: _channel, config: data['input'], ratio: scale,
               hit: (point) => _pages.hit(data, point.dx, point.dy),
               onDrag: _move, selectionLayout: (state) => _pages.cursor(data, state)),
-            for (final handle in data['handles'] ?? const []) _handle(handle, scale),
+            for (final handle in handles) _handle(handle, scale),
           ]),
         ),
-        if (_menu) const ReaderMenuPanel(),
+        if (_menu) ReaderMenuPanel(handles: handles),
         if (_search) const ReaderSearchPanel(),
         if (_navigation case final int color) Positioned(
           bottom: 0, left: 0, right: 0, height: MediaQuery.viewPaddingOf(context).bottom,
@@ -402,12 +403,12 @@ class ReaderTextPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _paintTurn(canvas, size);
-    for (final handle in data['handles'] ?? const []) {
-      final left = handle[0] == 0;
+    for (final handle in data['handles'] as List<ReaderHandle>) {
+      final left = handle.edge == 0;
       final top = left ? 4.0 : 4.208;
       canvas.save();
-      canvas.translate(handle[1] / scale, handle[2] / scale);
-      canvas.scale(handle[3] / (24 * scale), handle[4] / (24 * scale));
+      canvas.translate(handle.bounds.left / scale, handle.bounds.top / scale);
+      canvas.scale(handle.bounds.width / (24 * scale), handle.bounds.height / (24 * scale));
       if (!left) {
         canvas.translate(24, 0);
         canvas.scale(-1, 1);

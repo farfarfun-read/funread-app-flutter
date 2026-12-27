@@ -12,33 +12,34 @@ import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.em
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import java.text.DecimalFormat
 
+internal class PageImage(val src: String, val width: Float, val height: Float)
+
 /**
  * 页面信息
  */
 @Keep
-@Suppress("unused", "MemberVisibilityCanBePrivate")
-data class TextPage(
+class TextPage(
     var index: Int = 0,
     var text: String = appCtx.getString(R.string.data_loading),
     var title: String = appCtx.getString(R.string.data_loading),
-    private val textLines: ArrayList<TextLine> = arrayListOf(),
     var chapterSize: Int = 0,
     var chapterIndex: Int = 0,
-    var height: Float = 0f,
-    var leftLineSize: Int = 0
+    var height: Float = 0f
 ) {
 
     companion object {
         val readProgressFormatter = DecimalFormat("0.0%")
     }
 
-    val lines: List<TextLine> get() = textLines
-    val lineSize: Int get() = textLines.size
+    internal var offsets = IntArray(0)
+        private set
+    internal val lineCount get() = layout.firstOrNull() ?: 0
     val charSize: Int get() = text.length.coerceAtLeast(1)
-    val chapterPosition: Int get() = textLines.first().chapterPosition
+    val chapterPosition: Int get() = layout[3]
     internal var layout = IntArray(0)
         private set
-    internal val images = arrayListOf<PageImage>()
+    internal var images = emptyList<PageImage>()
+        private set
     internal var reading = IntRange.EMPTY
         private set
     internal var selection: IntArray? = null
@@ -52,32 +53,35 @@ data class TextPage(
     var textChapter = emptyTextChapter
     val pageSize get() = textChapter.pageSize
 
-    fun getLine(index: Int): TextLine {
-        return textLines.getOrElse(index) {
-            textLines.last()
-        }
+    internal fun columnCount(line: Int): Int {
+        if (line !in 0 until lineCount) return 0
+        val row = offsets[line]
+        return if (layout[row + 2] == 8) 1 else layout[row + 10]
     }
 
-    internal fun load(data: IntArray, sources: Iterator<String>): TextPage {
+    internal fun pagePosition(line: Int): Int {
+        val position = layout[offsets[line]]
+        return if (position < 0) position.inv() else position
+    }
+
+    internal fun load(data: IntArray, offsets: IntArray, sources: Array<String>): TextPage {
+        check(offsets.size == data[0] + 2 * sources.size)
         layout = data
-        leftLineSize = data[1]
+        this.offsets = offsets
         height = Float.fromBits(data[2])
-        var row = 3 + 5 * data[0]
-        repeat(data[0]) { index ->
-            val line = TextLine(this, index, row)
-            line.loadImages(sources)
-            textLines.add(line)
-            row = line.nextRow
+        if (sources.isNotEmpty()) images = List(sources.size) { i ->
+            val at = data[0] + 2 * i
+            PageImage(sources[i], Float.fromBits(offsets[at]), Float.fromBits(offsets[at + 1]))
         }
-        check(row == data.size && !sources.hasNext())
         return this
     }
 
     @Suppress("DEPRECATION")
     fun format(): TextPage {
-        if (textLines.isEmpty()) isMsgPage = true
+        if (lineCount == 0) isMsgPage = true
         if (!isMsgPage || ChapterProvider.viewWidth <= 0) return this
-        textLines.clear()
+        offsets = IntArray(0)
+        images = emptyList()
         layout = IntArray(0)
         clearMarks(true)
         removePageAloudSpan()
@@ -100,11 +104,12 @@ data class TextPage(
                 span.copyInto(advances, start)
             }
         }
+        val rows = IntArray(lines.lineCount)
         val data = checkNotNull(NativeCore.messagePage(text.toCharArray(), advances, bounds,
             ChapterProvider.paddingLeft, width, paint.textSize, ChapterProvider.paddingTop,
-            ChapterProvider.visibleHeight, lines.height))
+            ChapterProvider.visibleHeight, lines.height, rows))
         isCompleted = true
-        return load(data, emptyList<String>().iterator())
+        return load(data, rows, emptyArray())
     }
 
     fun removePageAloudSpan(): TextPage {
@@ -138,12 +143,5 @@ data class TextPage(
         val offset = NativeCore.columnPosition(layout, lineIndex, columnIndex)
         if (offset == Int.MIN_VALUE) throw IndexOutOfBoundsException("column $columnIndex")
         return offset
-    }
-
-    /**
-     * @return 页面所在章节
-     */
-    fun getTextChapter(): TextChapter {
-        return textChapter
     }
 }

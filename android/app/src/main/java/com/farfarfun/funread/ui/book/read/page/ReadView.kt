@@ -21,7 +21,6 @@ import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
@@ -137,8 +136,8 @@ class ReadView(context: Context) :
             boundary.setText(paragraph.concatToString())
             generateSequence { boundary.next().takeUnless { it == BreakIterator.DONE } }.toList().toIntArray()
         }
-        if (range == null) curPage.selectWord(textPos, textPos)
-        else curPage.selectWord(textPos.copy(lineIndex = range[0], columnIndex = range[1]),
+        if (range == null) curPage.select(textPos, textPos)
+        else curPage.select(textPos.copy(lineIndex = range[0], columnIndex = range[1]),
             textPos.copy(lineIndex = range[2], columnIndex = range[3]))
         isTextSelected = true
         curPage.cursorState(textPos)
@@ -287,10 +286,6 @@ class ReadView(context: Context) :
         return curPage.selectedText
     }
 
-    fun getReadAloudPos(): Pair<Int, TextLine>? {
-        return curPage.getReadAloudPos()
-    }
-
     fun onPageChange() = runOnUI {
         autoPager.reset()
         postInvalidateOnAnimation()
@@ -305,7 +300,6 @@ class ReadView(context: Context) :
         fun showActionMenu()
         fun screenOffTimerStart()
         fun onImageLongPress(x: Float, y: Float, src: String)
-        fun showTextActionMenu()
         fun autoPageStop()
         fun openChapterList()
         fun addBookmark()

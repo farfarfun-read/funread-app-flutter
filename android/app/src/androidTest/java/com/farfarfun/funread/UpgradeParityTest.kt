@@ -1014,23 +1014,54 @@ class UpgradeParityTest {
 
     private class Column(val start: Float, val end: Float, val text: String?, val selected: () -> Boolean)
 
-    private fun columns(page: TextPage, row: Int): List<Column> {
-        val line = page.lines[row]
-        if (phase == "upgrade") {
+    private class LineSample(val top: Float, val bottom: Float, val metrics: String, val original: Any?)
+
+    private fun lines(page: TextPage): List<LineSample> {
+        if (phase != "upgrade") {
+            val lines = page.javaClass.getMethod("getLines").invoke(page) as List<*>
+            return lines.map { value ->
+                val line = checkNotNull(value)
+                fun get(name: String) = line.javaClass.getMethod("get$name").invoke(line)
+                val top = get("LineTop") as Float
+                val bottom = get("LineBottom") as Float
+                val metrics = listOf(get("ParagraphNum"), get("ChapterPosition"), get("PagePosition"),
+                    top, get("LineBase"), bottom, get("IndentWidth"), get("WordSpacing"),
+                    get("ExtraLetterSpacing"), get("ExtraLetterSpacingOffsetX")).joinToString(" ")
+                LineSample(top, bottom, metrics, line)
+            }
+        }
+        val data = page.layout
+        return List(page.lineCount) { row ->
+            val at = 3 + 5 * row
+            val start = page.offsets[row]
+            fun number(i: Int) = Float.fromBits(data[i])
+            fun width(i: Int) = if (data[start + 2] == 8) 0f else number(start + i)
+            val top = number(at + 2)
+            val bottom = number(at + 4)
+            val metrics = listOf(data[at + 1], data[at], page.pagePosition(row), top,
+                number(at + 3), bottom, width(4), width(6), width(7), width(8)).joinToString(" ")
+            LineSample(top, bottom, metrics, null)
+        }
+    }
+
+    private fun columns(page: TextPage, row: Int, line: LineSample): List<Column> {
+        if (line.original == null) {
             val data = page.layout
-            val base = line.row
+            val base = page.offsets[row]
+            val image = data[base + 2] == 8
             fun end(i: Int): Int {
                 if (i < 0) return 0
                 val value = data[base + 11 + 3 * i]
                 return if (value < 0) value.inv() else value
             }
-            return List(line.columnCount) { i ->
+            return List(page.columnCount(row)) { i ->
                 val word = when {
-                    line.isImage || data[base + 11 + 3 * i] < 0 -> null
+                    image || data[base + 11 + 3 * i] < 0 -> null
                     i < Float.fromBits(data[base + 5]).toInt() -> "　"
-                    else -> page.text.substring(line.pagePosition + end(i - 1), line.pagePosition + end(i))
+                    else -> page.text.substring(page.pagePosition(row) + end(i - 1), page.pagePosition(row) + end(i))
                 }
-                Column(line.left(i), line.right(i), word) {
+                val left = if (image) base + 3 else base + 12 + 3 * i
+                Column(Float.fromBits(data[left]), Float.fromBits(data[left + 1]), word) {
                     val bounds = page.selection
                     bounds != null && page.highlight and 1 != 0 &&
                         (bounds[0] > bounds[1] || bounds[0] == bounds[1] &&
@@ -1041,7 +1072,7 @@ class UpgradeParityTest {
             }
         }
         // Only the original APK has the per-glyph Android objects.
-        val list = line.javaClass.getMethod("getColumns").invoke(line) as List<*>
+        val list = line.original.javaClass.getMethod("getColumns").invoke(line.original) as List<*>
         return list.map { item ->
             val column = checkNotNull(item)
             val type = column.javaClass
@@ -1055,8 +1086,8 @@ class UpgradeParityTest {
 
     private fun selectionReport(view: ReadView, pane: androidx.fragment.app.Fragment?): CompletableFuture<String> {
         val page = view.curPage
-        val lines = page.textPage.lines
-        val rows = lines.indices.map { columns(page.textPage, it) }
+        val lines = lines(page.textPage)
+        val rows = lines.mapIndexed { row, line -> columns(page.textPage, row, line) }
         val row = rows.indices.first { i ->
             i < rows.lastIndex && rows[i].any { "😀" in it.text.orEmpty() }
         }
@@ -1064,7 +1095,7 @@ class UpgradeParityTest {
         val next = rows[row + 1]
         val text = rows.flatten().filter { it.text != null }
         val header = "page ${page.textPage.index} row $row"
-        val y = page.headerHeight + (lines[row].lineTop + lines[row].lineBottom) / 2
+        val y = page.headerHeight + (lines[row].top + lines[row].bottom) / 2
         val points = columns.flatMap { listOf(it.start, (it.start + it.end) / 2, it.end) }
         val hits = CompletableFuture<List<*>>()
         if (pane != null) {
@@ -1086,8 +1117,14 @@ class UpgradeParityTest {
             try {
                 page.cancelSelect()
                 fun select(start: Int, first: Int, end: Int, last: Int) {
-                    page.selectStartMoveIndex(0, start, first)
-                    page.selectEndMoveIndex(0, end, last)
+                    val from = TextPos(0, start, first)
+                    val to = TextPos(0, end, last)
+                    if (pane == null) {
+                        page.javaClass.getMethod("selectStartMoveIndex", TextPos::class.java).invoke(page, from)
+                        page.javaClass.getMethod("selectEndMoveIndex", TextPos::class.java).invoke(page, to)
+                    } else {
+                        page.select(from, to)
+                    }
                     val mark = checkNotNull(page.createBookmark())
                     assertEquals(page.selectedText, mark.bookText)
                     appendLine("$start:$first-$end:$last ${mark.chapterIndex}:${mark.chapterPos} ${mark.chapterName}")
@@ -1500,11 +1537,9 @@ class UpgradeParityTest {
             val positions = buildString {
                 for (page in layout.pages) {
                     appendLine("page ${page.index} ${page.chapterPosition} ${page.charSize}")
-                    for ((row, line) in page.lines.withIndex()) {
-                        appendLine("line ${line.paragraphNum} ${line.chapterPosition} ${line.pagePosition} " +
-                            "${line.lineTop} ${line.lineBase} ${line.lineBottom} ${line.indentWidth} " +
-                            "${line.wordSpacing} ${line.extraLetterSpacing} ${line.extraLetterSpacingOffsetX}")
-                        val cells = columns(page, row)
+                    for ((row, line) in lines(page).withIndex()) {
+                        appendLine("line ${line.metrics}")
+                        val cells = columns(page, row, line)
                         appendLine(cells.joinToString(" ") { "${it.start.toRawBits()}:${it.end.toRawBits()}" })
                         appendLine((-1..cells.size).joinToString(" ") { page.getPosByLineColumn(row, it).toString() })
                     }
@@ -1536,10 +1571,15 @@ class UpgradeParityTest {
                 }
                 instrumentation.runOnMainSync {
                     for (page in layout.pages) {
+                        val samples = lines(page)
                         for (pos in listOf(-1, 0, page.charSize / 2, page.charSize - 1, page.charSize)) {
                             page.upPageAloudSpan(pos)
                             appendLine("span ${page.index} $pos " +
-                                page.lines.indices.filter { page.lines[it].isReadAloud })
+                                samples.indices.filter { row ->
+                                    val line = samples[row].original
+                                    if (line == null) row in page.reading
+                                    else line.javaClass.getMethod("isReadAloud").invoke(line) == true
+                                })
                         }
                         page.removePageAloudSpan()
                     }

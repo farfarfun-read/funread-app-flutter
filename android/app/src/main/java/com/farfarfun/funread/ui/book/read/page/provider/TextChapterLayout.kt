@@ -200,9 +200,9 @@ class TextChapterLayout(
                 return IntArray(layout.lineCount, layout::getLineEnd)
             }
 
-            override fun page(text: String, images: Array<String>, data: IntArray) {
+            override fun page(text: String, images: Array<String>, data: IntArray, offsets: IntArray) {
                 context.ensureActive()
-                onPageCompleted(TextPage(text = text).load(data, images.iterator()))
+                onPageCompleted(TextPage(text = text).load(data, offsets, images))
             }
         }
         val contents = bookContent.textList

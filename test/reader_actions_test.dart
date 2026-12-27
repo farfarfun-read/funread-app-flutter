@@ -15,9 +15,12 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     Future<void> show(int revision, bool expanded) async {
       await tester.pumpWidget(MaterialApp(home: ReaderActions(
-        key: ValueKey(revision), channel: channel, more: '更多', data: {
+        key: ValueKey(revision), channel: channel, more: '更多', handles: const [
+          (edge: 0, label: '开始', bounds: Rect.fromLTWH(99951, 456, 48, 48), lineTop: 0.0),
+          (edge: 1, label: '结束', bounds: Rect.fromLTWH(200, 502, 48, 48), lineTop: 470.0),
+        ], data: {
           'items': ['替换', '复制', '书签', '朗读', '词典', '搜索', '浏览器', '分享', '分享'],
-          'card': 0xffffffff, 'color': 0xff000000, 'above': true, 'x': 99999, 'y': 0,
+          'card': 0xffffffff, 'color': 0xff000000, 'image': <int>[],
           'revision': revision, 'expanded': expanded,
         })));
       await tester.pumpAndSettle();
@@ -42,7 +45,7 @@ void main() {
     expect(find.text('朗读'), findsOneWidget);
     await tester.pumpWidget(const MaterialApp(home: ReaderActions(
       channel: channel, more: '更多', data: {
-        'items': ['保存'], 'image': true, 'x': 0, 'y': 0, 'revision': 3,
+        'items': ['保存'], 'image': [0, 0], 'revision': 3,
         'card': 0xffffffff, 'color': 0xff000000,
       })));
     final imageCard = tester.getRect(card.first);
@@ -53,6 +56,8 @@ void main() {
     await tester.tapAt(const Offset(200, 300));
     expect(calls.last, [3, 'dismiss']);
     await show(2, true);
+    expect(tester.getRect(card.first).top, closeTo(550 / tester.view.devicePixelRatio, .01));
+    expect(tester.getRect(card.first).left, closeTo(200 / tester.view.devicePixelRatio, .01));
     expect(find.byTooltip('更多'), findsNothing);
     expect(find.text('朗读'), findsOneWidget);
     expect(find.text('搜索'), findsOneWidget);

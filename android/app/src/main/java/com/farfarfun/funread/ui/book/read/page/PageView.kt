@@ -3,7 +3,6 @@ package com.farfarfun.funread.ui.book.read.page
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.MotionEvent
@@ -24,7 +23,6 @@ import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
-import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
@@ -33,8 +31,6 @@ import com.farfarfun.funread.utils.activity
 import com.farfarfun.funread.utils.dpToPx
 import com.farfarfun.funread.utils.navigationBarHeight
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal class TurnPage(val page: TextPage) {
@@ -69,17 +65,12 @@ class PageView(context: Context) : View(context) {
     internal val selectionColor by lazy { context.getColor(R.color.btn_bg_press_2) }
     internal var surface: TextureView? = null
     private val callBack = activity as CallBack
-    val selectStart = TextPos(0, -1, -1)
-    private val selectEnd = TextPos(0, -1, -1)
+    private var selectStart = TextPos(0, -1, -1)
+    private var selectEnd = TextPos(0, -1, -1)
+    private var beforeLine = false
     var textPage: TextPage = TextPage()
         private set
     var longScreenshot = false
-    internal var startHandle: RectF? = null
-        private set
-    internal var endHandle: RectF? = null
-        private set
-    internal var selectionTop = 0f
-        private set
     //滚动参数
     private val pageFactory get() = callBack.pageFactory
     private val scrollResult = IntArray(3)
@@ -259,6 +250,9 @@ class PageView(context: Context) : View(context) {
         pageOffset = 0
     }
 
+    internal fun handleStyle() = listOf(cursorWidth, context.getString(R.string.select_start),
+        context.getString(R.string.select_end), beforeLine)
+
     internal fun cursorState(anchor: TextPos = selectStart) = intArrayOf(
         if (textPage.doublePage) width / 2 else -1, headerHeight, cursorWidth, ChapterProvider.visibleHeight,
         anchor.relativePagePos, anchor.lineIndex, anchor.columnIndex,
@@ -270,11 +264,10 @@ class PageView(context: Context) : View(context) {
         for (index in intArrayOf(0, 3)) {
             val page = range[index]
             if (page !in 0..2 || (page > 0 && !callBack.isScroll)) return
-            val line = relativePage(page).lines.getOrNull(range[index + 1]) ?: return
-            if (line.columnCount == 0 || range[index + 2] !in -1..line.columnCount) return
+            val count = relativePage(page).columnCount(range[index + 1])
+            if (count == 0 || range[index + 2] !in -1..count) return
         }
-        moveStart(range[0], range[1], range[2])
-        selectEndMoveIndex(range[3], range[4], range[5])
+        select(TextPos(range[0], range[1], range[2]), TextPos(range[3], range[4], range[5]))
     }
 
     internal fun viewport(textImages: Boolean): IntArray {
@@ -290,79 +283,26 @@ class PageView(context: Context) : View(context) {
             ChapterProvider.paddingTop, ChapterProvider.visibleBottom, ChapterProvider.visibleHeight, textImages))
     }
 
-    fun getReadAloudPos(): Pair<Int, TextLine>? {
+    internal fun getReadAloudPos(): Triple<Int, Int, Int>? {
         val (page, line) = viewport(false)
         if (page < 0) return null
         val source = relativePage(page)
-        return source.chapterIndex to source.lines[line]
+        if (line !in 0 until source.lineCount) return null
+        return Triple(source.chapterIndex, source.layout[3 + 5 * line], source.pagePosition(line))
     }
 
-    /**
-     * 选择开始文字
-     */
-    fun selectStartMoveIndex(relativePagePos: Int, lineIndex: Int, charIndex: Int) {
-        moveStart(relativePagePos, lineIndex, charIndex)
-        upSelectChars()
-    }
-
-    private fun moveStart(
-        relativePagePos: Int,
-        lineIndex: Int,
-        charIndex: Int,
-    ) {
-        selectStart.relativePagePos = relativePagePos
-        selectStart.lineIndex = lineIndex
-        selectStart.columnIndex = max(0, charIndex)
-        val textLine = relativePage(relativePagePos).getLine(lineIndex)
-        val column = if (charIndex in 0 until textLine.columnCount) charIndex else textLine.columnCount - 1
-        upSelectedStart(
-            if (charIndex < textLine.columnCount) textLine.left(column) else textLine.right(column),
-            textLine.lineBottom + relativeOffset(relativePagePos),
-            textLine.lineTop + relativeOffset(relativePagePos)
-        )
-    }
-
-    internal fun selectWord(start: TextPos, end: TextPos) {
-        moveStart(start.relativePagePos, start.lineIndex, start.columnIndex)
-        selectEndMoveIndex(end.relativePagePos, end.lineIndex, end.columnIndex)
-    }
-
-    /**
-     * 选择结束文字
-     */
-    fun selectEndMoveIndex(
-        relativePage: Int,
-        lineIndex: Int,
-        charIndex: Int,
-    ) {
-        selectEnd.relativePagePos = relativePage
-        selectEnd.lineIndex = lineIndex
-        val textLine = relativePage(relativePage).getLine(lineIndex)
-        selectEnd.columnIndex = min(charIndex, textLine.columnCount - 1)
-        val column = if (charIndex in 0 until textLine.columnCount) charIndex else textLine.columnCount - 1
-        upSelectedEnd(
-            if (charIndex > -1) textLine.right(column) else textLine.left(column),
-            textLine.lineBottom + relativeOffset(relativePage)
-        )
-        upSelectChars()
-    }
-
-    private fun upSelectChars() {
-        if (!selectStart.isSelected() && !selectEnd.isSelected()) return
+    internal fun select(start: TextPos, end: TextPos, search: Boolean = false) {
+        val page = relativePage(end.relativePagePos)
+        if (page.lineCount == 0) return
+        val count = page.columnCount(end.lineIndex.coerceIn(0, page.lineCount - 1))
+        beforeLine = start.columnIndex < 0
+        selectStart = if (beforeLine) start.copy(columnIndex = 0) else start
+        selectEnd = if (end.columnIndex < count) end else end.copy(columnIndex = count - 1)
         val last = if (callBack.isScroll) 2 else 0
         for (relativePos in 0..last) {
-            relativePage(relativePos).setSelection(relativePos, selectStart, selectEnd, callBack.isSelectingSearchResult)
+            relativePage(relativePos).setSelection(relativePos, selectStart, selectEnd, search)
         }
         postInvalidate()
-    }
-
-    private fun upSelectedStart(x: Float, y: Float, top: Float) {
-        selectionTop = top + headerHeight
-        startHandle = RectF(x - cursorWidth, y + headerHeight, x, y + headerHeight + cursorWidth)
-    }
-
-    private fun upSelectedEnd(x: Float, y: Float) {
-        endHandle = RectF(x, y + headerHeight, x + cursorWidth, y + headerHeight + cursorWidth)
     }
 
     fun cancelSelect(clearSearchResult: Boolean = false) {
@@ -370,10 +310,9 @@ class PageView(context: Context) : View(context) {
         for (relativePos in 0..last) {
             relativePage(relativePos).clearMarks(clearSearchResult)
         }
-        startHandle = null
-        endHandle = null
-        selectStart.reset()
-        selectEnd.reset()
+        selectStart = TextPos(0, -1, -1)
+        selectEnd = selectStart
+        beforeLine = false
         postInvalidate()
         callBack.onCancelSelect()
     }
@@ -427,7 +366,6 @@ class PageView(context: Context) : View(context) {
         val pageFactory: TextPageFactory
         fun onScrollLimit()
         val isScroll: Boolean
-        var isSelectingSearchResult: Boolean
         fun onCancelSelect()
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
     }

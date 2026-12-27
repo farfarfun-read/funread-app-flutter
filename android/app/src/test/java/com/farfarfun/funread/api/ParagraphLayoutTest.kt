@@ -93,10 +93,13 @@ class ParagraphLayoutTest {
     @Test
     fun centeredMessageKeepsJoinersAndRejectsShortMetrics() {
         val sizes = widths(phrase)
+        val offsets = IntArray(2)
         fun page(input: FloatArray, end: Int = phrase.length) = NativeCore.messagePage(
             phrase.toCharArray(), input, intArrayOf(end, 0, 15, 23, end, 23, 38, 46),
-            11, 186, 14f, 4, 123, 46)
+            11, 186, 14f, 4, 123, 46, offsets)
         val row = Typography(checkNotNull(page(sizes)))
+        assertEquals(13, offsets.first())
+        assertEquals(0, checkNotNull(page(sizes))[offsets.last() + 10])
         assertEquals(2, row.int())
         assertEquals(0, row.int())
         assertEquals(123f.toBits(), row.int())

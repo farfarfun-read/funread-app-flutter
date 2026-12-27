@@ -79,7 +79,7 @@ class ReadMenu(internal val context: ReadBookActivity) {
     }
 
     internal fun showPopup(
-        items: List<String>, x: Int, y: Int, above: Boolean, expanded: Boolean,
+        items: List<String>, expanded: Boolean, image: List<Int> = emptyList(),
         hold: (() -> Unit)? = null, select: (Int) -> Unit
     ) {
         if (barVisible || items.isEmpty()) return
@@ -87,8 +87,7 @@ class ReadMenu(internal val context: ReadBookActivity) {
         if (hold == null) context.onBackPressedDispatcher.addCallback(context, imageBack)
         revision++
         popup = mapOf(
-            "revision" to revision, "items" to items, "x" to x, "y" to y, "above" to above,
-            "expanded" to expanded, "image" to (hold == null),
+            "revision" to revision, "items" to items, "expanded" to expanded, "image" to image,
             "card" to context.getColor(R.color.background_card),
             "color" to context.getColor(R.color.primaryText)
         )

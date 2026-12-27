@@ -7,7 +7,7 @@ use crate::api::paragraph::Frame;
 use crate::api::reader_settings;
 #[cfg(not(target_os = "android"))]
 use crate::api::selection::{hit_column, hit_line, selection_actions, visible_line};
-use crate::api::selection::{page_hit, viewport};
+use crate::api::selection::{page_hit, page_index, viewport};
 #[cfg(not(target_os = "android"))]
 use crate::api::typography::Paragraph;
 use jni::JNIEnv;
@@ -659,15 +659,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_readerBrightn
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionAnchor(
-    _env: JNIEnv,
-    _object: JObject,
-    expanded: jboolean,
-    top: jint,
-    bottom: jint,
-    end: jint,
-) -> jint {
-    crate::api::selection::anchor(expanded != 0, top, bottom, end)
+pub extern "C" fn funread_selection_anchor(expanded: bool, top: i32, bottom: i32, end: i32) -> i32 {
+    crate::api::selection::anchor(expanded, top, bottom, end)
 }
 
 #[unsafe(no_mangle)]
@@ -861,6 +854,9 @@ impl Host for AndroidLayout<'_, '_> {
         let env = &mut self.env;
         let value = crate::java_text(env, &text)?;
         let value = env.auto_local(value);
+        let index = page_index(data, images.len())?;
+        let offsets = env.auto_local(env.new_int_array(index.len().try_into().ok()?).ok()?);
+        env.set_int_array_region(&offsets, 0, &index).ok()?;
         let sources = crate::html::strings(env, images)?;
         let sources = env.auto_local(sources);
         let positions = env.auto_local(env.new_int_array(data.len().try_into().ok()?).ok()?);
@@ -868,11 +864,12 @@ impl Host for AndroidLayout<'_, '_> {
         env.call_method(
             &self.host,
             "page",
-            "(Ljava/lang/String;[Ljava/lang/String;[I)V",
+            "(Ljava/lang/String;[Ljava/lang/String;[I[I)V",
             &[
                 JValue::Object(&value),
                 JValue::Object(&sources),
                 JValue::Object(&positions),
+                JValue::Object(&offsets),
             ],
         )
         .ok()?;
@@ -1105,6 +1102,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messagePage(
     top: jint,
     height: jint,
     measured: jint,
+    offsets: JIntArray,
 ) -> jintArray {
     let result = (|| {
         let (units, advances) = measured_text(&env, text, widths)?;
@@ -1123,6 +1121,11 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_messagePage(
             height,
             measured,
         )?;
+        let index = page_index(&data, 0)?;
+        if env.get_array_length(&offsets).ok()? as usize != index.len() {
+            return None;
+        }
+        env.set_int_array_region(&offsets, 0, &index).ok()?;
         crate::output_ints(&env, &data)
     })();
     result.unwrap_or(ptr::null_mut())

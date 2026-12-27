@@ -68,6 +68,7 @@ import com.farfarfun.funread.ui.book.read.config.TipConfigDialog.Companion.TIP_D
 import com.farfarfun.funread.ui.book.read.page.PageView
 import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
+import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
@@ -210,10 +211,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     override val readMenu by lazy(LazyThreadSafetyMode.NONE) { ReadMenu(this) }
     override val searchMenu = SearchMenu(this)
     var isShowingSearchResult = false
-    override var isSelectingSearchResult = false
-        set(value) {
-            field = value && isShowingSearchResult
-        }
     private val timeBatteryReceiver = TimeBatteryReceiver()
     private var keepLightSeconds = 0
     private var loadStates: Boolean = false
@@ -578,17 +575,6 @@ class ReadBookActivity : BaseReadBookActivity(),
         val surface = supportFragmentManager.findFragmentById(R.id.read_view)
         if (event.actionMasked != MotionEvent.ACTION_MOVE) (surface as? ReaderSurface)?.updateControls()
         return surface?.view?.dispatchTouchEvent(event) == true
-    }
-
-    /**
-     * 显示文本操作菜单
-     */
-    override fun showTextActionMenu() {
-        val page = readView.curPage
-        val left = page.startHandle ?: return
-        val right = page.endHandle ?: return
-        textActionMenu.show(left.right.toInt(), page.selectionTop.toInt(), left.bottom.toInt(),
-            right.left.toInt(), right.bottom.toInt())
     }
 
     /**
@@ -1004,19 +990,19 @@ class ReadBookActivity : BaseReadBookActivity(),
             SpeechControl.Start -> ReadBook.readAloud()
             SpeechControl.StartAtVisibleLine -> {
                 pageChanged = false
-                val pos = readView.getReadAloudPos()
+                val pos = readView.curPage.getReadAloudPos()
                 if (pos == null) {
                     ReadBook.readAloud()
                     return
                 }
-                val (index, line) = pos
+                val (index, chapterPosition, pagePosition) = pos
                 if (ReadBook.durChapterIndex != index) {
-                    ReadBook.openChapter(index, line.chapterPosition, false) {
-                        ReadBook.readAloud(startPos = line.pagePosition)
+                    ReadBook.openChapter(index, chapterPosition, false) {
+                        ReadBook.readAloud(startPos = pagePosition)
                     }
                 } else {
-                    ReadBook.durChapterPos = line.chapterPosition
-                    ReadBook.readAloud(startPos = line.pagePosition)
+                    ReadBook.durChapterPos = chapterPosition
+                    ReadBook.readAloud(startPos = pagePosition)
                 }
             }
         }
@@ -1170,19 +1156,14 @@ class ReadBookActivity : BaseReadBookActivity(),
             if (page < 0 || column < 0) return@launch
             ReadBook.skipToPage(page) {
                 if (!current()) return@skipToPage
-                isSelectingSearchResult = true
-                try {
-                    val view = readView.curPage
-                    view.selectStartMoveIndex(0, line, column)
-                    when (more) {
-                        0 -> view.selectEndMoveIndex(0, line, column + viewModel.searchContentQuery.length - 1)
-                        1 -> view.selectEndMoveIndex(0, line + 1, tail)
-                        -1 -> view.selectEndMoveIndex(1, 0, tail)
-                    }
-                    readView.isTextSelected = true
-                } finally {
-                    isSelectingSearchResult = false
+                val end = when (more) {
+                    0 -> TextPos(0, line, column + viewModel.searchContentQuery.length - 1)
+                    1 -> TextPos(0, line + 1, tail)
+                    -1 -> TextPos(1, 0, tail)
+                    else -> return@skipToPage
                 }
+                readView.curPage.select(TextPos(0, line, column), end, search = true)
+                readView.isTextSelected = true
             }
         }
     }

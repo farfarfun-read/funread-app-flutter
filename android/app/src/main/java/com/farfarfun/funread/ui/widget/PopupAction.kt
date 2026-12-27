@@ -14,7 +14,7 @@ class PopupAction(private val host: ReadBookActivity) {
 
     fun showImage(x: Int, y: Int) {
         val options = items
-        menu.showPopup(options.map { it.title }, x, y, above = true, expanded = true) {
+        menu.showPopup(options.map { it.title }, expanded = true, image = listOf(x, y)) {
             onActionClick?.invoke(options[it].value)
         }
     }

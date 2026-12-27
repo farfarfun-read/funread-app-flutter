@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import 'reader_actions.dart';
 import 'reader_menu_overlay.dart';
+import 'reader_pages.dart';
 import 'reader_theme.dart';
 
 class ReaderMenuPanel extends StatefulWidget {
-  const ReaderMenuPanel({super.key});
+  const ReaderMenuPanel({super.key, this.handles = const []});
+  final List<ReaderHandle> handles;
 
   @override
   State<ReaderMenuPanel> createState() => _ReaderMenuState();
@@ -49,7 +51,8 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
     final data = {...snapshot.data!, ..._state};
     final popup = data['popup'] as Map?;
     if (popup != null && popup.isNotEmpty) {
-      return ReaderActions(key: ValueKey(popup['revision']), data: popup, channel: _channel, more: data['more']);
+      return ReaderActions(key: ValueKey(popup['revision']), data: popup, channel: _channel,
+        handles: widget.handles, more: data['more']);
     }
     return ReaderMenuView(data: data, channel: _channel);
   });

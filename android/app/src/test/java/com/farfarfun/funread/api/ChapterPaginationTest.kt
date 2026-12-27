@@ -39,8 +39,15 @@ class ChapterPaginationTest {
         override fun lineEnds(text: String, title: Boolean) =
             if (text == "甲乙丙丁戊") intArrayOf(1, 2, 3, 4, 5) else intArrayOf(text.length)
 
-        override fun page(text: String, images: Array<String>, data: IntArray) {
+        override fun page(text: String, images: Array<String>, data: IntArray, offsets: IntArray) {
             if (fail != null) throw fail
+            assertEquals(data[0] + images.size * 2, offsets.size)
+            var row = 3 + data[0] * 5
+            repeat(data[0]) {
+                assertEquals(row, offsets[it])
+                row += if (data[row + 2] == 8) 5 else 11 + 3 * data[row + 10]
+            }
+            assertEquals(data.size, row)
             pages += Page(text, images.toList(), data)
         }
 

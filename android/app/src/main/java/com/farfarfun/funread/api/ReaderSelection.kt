@@ -15,8 +15,8 @@ internal class ReaderSelection private constructor(
     companion object {
         fun capture(page: TextPage, start: TextPos): ReaderSelection? {
             val book = ReadBook.book ?: return null
-            val line = page.lines.getOrNull(start.lineIndex) ?: return null
-            if (start.relativePagePos !in 0..2 || start.columnIndex !in 0..line.columnCount) return null
+            if (start.relativePagePos !in 0..2 || start.lineIndex !in 0 until page.lineCount ||
+                start.columnIndex !in 0..page.columnCount(start.lineIndex)) return null
             val chapter = page.textChapter
             if (page.isMsgPage || chapter.chapter.bookUrl != book.bookUrl ||
                 chapter.getPage(page.index) !== page ||

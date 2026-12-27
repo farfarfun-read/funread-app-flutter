@@ -1,6 +1,9 @@
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'api.dart';
+
+typedef ReaderHandle = ({int edge, Rect bounds, double lineTop, String label});
 
 // Keep only layouts referenced by this frame. A turn can share a page with the scrolling viewport.
 class ReaderPages {
@@ -56,6 +59,7 @@ class ReaderPages {
     final used = <int>{};
     for (final view in [frame, frame['neighbor'] as Map?].nonNulls) {
       final lines = <ReaderLine>[];
+      view['handles'] = <ReaderHandle>[];
       final images = <Map>[];
       for (final page in view['pages'] as List) {
         final id = page['id'] as int;
@@ -84,6 +88,7 @@ class _Layout {
     final ids = page['images'] as List;
     final range = page['range'] as Int32List?;
     final highlight = page['highlight'] as int;
+    final style = view['handleStyle'] as List?;
     var row = 3 + data[0] * 5;
     var image = 0;
     for (var i = 0; i < data[0]; i++) {
@@ -94,6 +99,23 @@ class _Layout {
       final kind = data[row + 2];
       final block = kind == 8;
       final count = block ? 1 : data[row + 10];
+      if (style != null && range != null && highlight & 1 != 0 && count > 0) {
+        for (var edge = 0; edge < 2; edge++) {
+          final pos = 1 + edge * 3;
+          if (range[0] != range[pos] || i != range[pos + 1].clamp(0, data[0] - 1)) continue;
+          final start = edge == 0;
+          final col = start && style[3] == true ? -1 : range[pos + 2];
+          final index = col >= 0 && col < count ? col : count - 1;
+          final left = block ? row + 3 : row + 12 + index * 3;
+          final x = values[(start ? col < count : col < 0) ? left : left + 1];
+          final size = (style[0] as int).toDouble();
+          final header = view['decor']['frame'][0] as int;
+          (view['handles'] as List<ReaderHandle>).add((
+            edge: edge, label: style[1 + edge] as String, lineTop: top + header,
+            bounds: Rect.fromLTWH(start ? x - size : x, bottom + header, size, size),
+          ));
+        }
+      }
       if (block || kind & 4 != 0) {
         for (var j = 0; j < count; j++) {
           final index = block ? row + 3 : row + 12 + j * 3;
