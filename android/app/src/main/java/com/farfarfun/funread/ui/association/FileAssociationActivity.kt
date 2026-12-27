@@ -1,7 +1,6 @@
 package com.farfarfun.funread.ui.association
 
 import android.os.Bundle
-import android.view.View
 import com.farfarfun.funread.base.ReaderPane
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
@@ -20,7 +19,7 @@ import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toastOnUi
 
-class FileAssociationActivity : VMBaseActivity<FileAssociationViewModel>(layoutId = R.layout.activity_translucence) {
+class FileAssociationActivity : VMBaseActivity<FileAssociationViewModel>() {
     override val viewModel by viewModels<FileAssociationViewModel>()
 
     private val picker = registerForActivityResult(HandleFileContract()) { result ->
@@ -38,8 +37,7 @@ class FileAssociationActivity : VMBaseActivity<FileAssociationViewModel>(layoutI
     }
 
     private fun hideLoading() {
-        checkNotNull(screenRoot.findViewById<View>(R.id.file_loading)).visibility = View.GONE
-        supportFragmentManager.findFragmentById(R.id.file_loading)?.let {
+        supportFragmentManager.findFragmentById(R.id.fl_fragment)?.let {
             supportFragmentManager.beginTransaction().remove(it).commitAllowingStateLoss()
         }
     }
@@ -50,8 +48,8 @@ class FileAssociationActivity : VMBaseActivity<FileAssociationViewModel>(layoutI
             startActivity<OnLineImportActivity> { this.data = data }
             return finish()
         }
-        if (supportFragmentManager.findFragmentById(R.id.file_loading) == null) {
-            supportFragmentManager.beginTransaction().add(R.id.file_loading, Loading()).commitNow()
+        if (supportFragmentManager.findFragmentById(R.id.fl_fragment) == null) {
+            supportFragmentManager.beginTransaction().add(R.id.fl_fragment, Loading()).commitNow()
         }
         viewModel.successLive.observe(this) {
             hideLoading()

@@ -101,6 +101,48 @@ pub(crate) fn source_lines(text: &[u16], indent: bool) -> Vec<u16> {
     result
 }
 
+// Alternating charset and filename. An empty charset marks an unencoded filename.
+pub(crate) fn disposition_names(raw: &[u16]) -> Option<Vec<Vec<u16>>> {
+    let mut pairs = Vec::new();
+    for part in raw.split(|&c| c == b';' as u16) {
+        let contains = |key: &str| {
+            part.windows(key.len())
+                .any(|word| word.iter().copied().eq(key.encode_utf16()))
+        };
+        if !contains("filename") {
+            continue;
+        }
+        let start = part.iter().position(|&c| c == 61).map_or(0, |i| i + 1);
+        let value = crate::codec::trim_utf16(&part[start..]);
+        let mut name = value.strip_prefix(&[34]).unwrap_or(value).to_vec();
+        match name.as_slice() {
+            [.., 34] => {
+                name.pop();
+            }
+            // Java's end anchor also matches before a trailing NEXT LINE.
+            [.., 34, 0x85] => {
+                name.remove(name.len() - 2);
+            }
+            _ => {}
+        }
+        let mut charset = Vec::new();
+        if contains("filename*") {
+            let delimiter = |s: &[u16]| s == [39, 39];
+            let end = name.windows(2).position(delimiter)?;
+            if end == 0 {
+                return None;
+            }
+            charset.extend_from_slice(&name[..end]);
+            name.drain(..end + 2);
+            if let Some(end) = name.windows(2).position(delimiter) {
+                name.truncate(end);
+            }
+        }
+        pairs.extend([charset, name]);
+    }
+    Some(pairs)
+}
+
 pub(crate) fn query_fields(input: &[u16]) -> Option<Vec<String>> {
     let query = String::from_utf16(input).ok()?;
     let mut fields = Vec::new();

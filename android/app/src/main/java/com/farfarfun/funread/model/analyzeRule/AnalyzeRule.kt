@@ -366,7 +366,7 @@ class AnalyzeRule(
         }
 
         fun makeUpRule(result: Any?) {
-            rule = prepared.text.renderRule(prepared.params, result) { kind, text ->
+            val fields = prepared.renderRule(result) { kind, text ->
                 when (kind) {
                     -3 -> getString(getOrCreateSingleSourceRule(text))
                     -2 -> get(text)
@@ -379,7 +379,10 @@ class AnalyzeRule(
                     else -> error("无效规则参数")
                 }
             }
-            if ("##" in rule) splitReplacement() else rule = rule.trim()
+            rule = fields[0]
+            if (fields.size >= 2) replaceRegex = fields[1]
+            if (fields.size >= 3) replacement = fields[2]
+            if (fields.size == 4) replaceFirst = true
         }
 
         fun getParamSize() = prepared.params.size / 3

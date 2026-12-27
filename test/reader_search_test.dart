@@ -7,6 +7,27 @@ import 'package:funread_app_flutter/reader_surface.dart';
 import 'package:funread_app_flutter/reader_search.dart';
 
 void main() {
+  testWidgets('menu background covers the system navigation inset only while visible', (tester) async {
+    const surface = MethodChannel('funread/readerSurface');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(surface, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(surface, null));
+    await tester.pumpWidget(const MaterialApp(home: MediaQuery(
+      data: MediaQueryData(viewPadding: EdgeInsets.only(bottom: 24)), child: ReaderSurface())));
+    Future<void> navigation(int? color) async {
+      await messenger.handlePlatformMessage(surface.name,
+        surface.codec.encodeMethodCall(MethodCall('navigation', color)), null);
+      await tester.pump();
+    }
+    const bg = 0xff293744;
+    final strip = find.byWidgetPredicate((w) => w is ColoredBox && w.color == const Color(bg));
+    await navigation(bg);
+    expect(tester.getSize(strip).height, 24);
+    expect(tester.getBottomLeft(strip), tester.getBottomLeft(find.byType(ReaderSurface)));
+    await navigation(null);
+    expect(strip, findsNothing);
+  });
+
   testWidgets('reading search shows updated chapter and dispatches every control', (tester) async {
     const channel = MethodChannel('funread/readerSearch');
     final messenger = tester.binding.defaultBinaryMessenger;

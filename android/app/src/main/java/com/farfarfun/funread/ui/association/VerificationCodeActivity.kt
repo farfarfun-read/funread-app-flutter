@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.association
 
-import com.farfarfun.funread.R
 import android.os.Bundle
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.constant.SourceType
@@ -10,7 +9,7 @@ import com.farfarfun.funread.utils.showDialogFragment
  * 验证码
  */
 class VerificationCodeActivity :
-    BaseActivity(layoutId = R.layout.activity_translucence) {
+    BaseActivity() {
 
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {

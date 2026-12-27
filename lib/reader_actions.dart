@@ -68,6 +68,9 @@ class _Placement extends SingleChildLayoutDelegate {
   final bool above;
 
   @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
+
+  @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
     anchor.dx.clamp(0.0, size.width - childSize.width).toDouble(),
     (anchor.dy - (above ? childSize.height : 0)).clamp(0.0, size.height - childSize.height).toDouble(),

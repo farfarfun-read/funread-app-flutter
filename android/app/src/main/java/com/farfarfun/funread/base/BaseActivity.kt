@@ -11,7 +11,7 @@ import androidx.annotation.RequiresApi
 import androidx.fragment.app.FragmentActivity
 import android.view.View
 import androidx.annotation.IdRes
-import androidx.annotation.LayoutRes
+import com.farfarfun.funread.R
 import androidx.fragment.app.FragmentContainerView
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.utils.isNightMode
@@ -32,21 +32,16 @@ import com.farfarfun.funread.utils.windowSize
 
 
 abstract class BaseActivity(
-    @IdRes private val paneId: Int = 0,
-    @LayoutRes private val layoutId: Int = 0,
+    @IdRes private val paneId: Int = R.id.fl_fragment,
     private val lightStatusIcons: Boolean = false,
     private val imageBg: Boolean = true
 ) : FragmentActivity() {
 
-    protected val screenRoot: View by lazy(LazyThreadSafetyMode.NONE) {
-        if (layoutId != 0) layoutInflater.inflate(layoutId, null) else {
-            require(paneId != 0)
-            FragmentContainerView(this).apply { id = paneId }
+    protected open val screenRoot: View by lazy(LazyThreadSafetyMode.NONE) {
+        FragmentContainerView(this).apply {
+            id = paneId
+            if (paneId == R.id.fl_fragment) setBackgroundResource(R.color.transparent50)
         }
-    }
-
-    protected fun <T : View> screenView(@IdRes id: Int) = lazy(LazyThreadSafetyMode.NONE) {
-        checkNotNull(screenRoot.findViewById<T>(id))
     }
 
     val isInMultiWindow get() = isInMultiWindowMode

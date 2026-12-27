@@ -268,15 +268,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_innerRules(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_replacementFields(
-    env: JNIEnv,
-    _object: JObject,
-    input: JCharArray,
-) -> jintArray {
-    ranges(env, input, replacement_fields)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prepareRule(
     mut env: JNIEnv,
     _object: JObject,
@@ -299,6 +290,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prepareRule(
             }
             Some(digit)
         })?;
+        let fixed = match rule.params.as_slice() {
+            [_] | [_, 0, _, _] => crate::html::strings(&mut env, replacement_fields(&rule.text))?,
+            _ => JObjectArray::default(),
+        };
         let text = java_text(&mut env, &rule.text)?;
         let params = env.new_int_array(rule.params.len().try_into().ok()?).ok()?;
         env.set_int_array_region(&params, 0, &rule.params).ok()?;
@@ -307,12 +302,13 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_prepareRule(
         Some(
             env.new_object(
                 "com/farfarfun/funread/model/RuleTemplate",
-                "(ILjava/lang/String;[I[I)V",
+                "(ILjava/lang/String;[I[I[Ljava/lang/String;)V",
                 &[
                     JValue::Int(rule.mode),
                     JValue::Object(&text),
                     JValue::Object(&params),
                     JValue::Object(&puts),
+                    JValue::Object(&fixed),
                 ],
             )
             .ok()?
@@ -330,7 +326,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_renderRule(
     params: jni::objects::JIntArray,
     captures: jboolean,
     resolve: JObject,
-) -> jcharArray {
+) -> jobjectArray {
     let result = (|| {
         let input = crate::content::read(&env, &input)?;
         let params = crate::ints(&env, &params)?;
@@ -351,9 +347,43 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_renderRule(
             let chars = env.auto_local(JCharArray::from(value));
             crate::content::read(&env, &chars)
         })?;
-        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
-        env.set_char_array_region(&output, 0, &text).ok()?;
-        Some(output.into_raw())
+        Some(crate::html::strings(&mut env, replacement_fields(&text))?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_evaluateUrl(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JCharArray,
+    fold_long_s: jboolean,
+    resolve: JObject,
+) -> jni::sys::jstring {
+    let result = (|| {
+        let units = crate::content::read(&env, &input)?;
+        let text = evaluate_url(&units, fold_long_s != 0, |script, previous| {
+            let script = java_text(&mut env, script)?;
+            let script = env.auto_local(script);
+            let previous = java_text(&mut env, previous)?;
+            let previous = env.auto_local(previous);
+            let result = env
+                .call_method(
+                    &resolve,
+                    "invoke",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[JValue::Object(&script), JValue::Object(&previous)],
+                )
+                .ok()?
+                .l()
+                .ok()?;
+            if result.is_null() {
+                return None;
+            }
+            let chars = env.auto_local(JCharArray::from(result));
+            crate::content::read(&env, &chars)
+        })?;
+        Some(java_text(&mut env, &text)?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
 }
@@ -364,11 +394,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptParts(
     _object: JObject,
     input: JCharArray,
     fold_long_s: jboolean,
-    url: jboolean,
     skip_colon: jboolean,
 ) -> jintArray {
     ranges(env, input, |units| {
-        script_parts(units, fold_long_s != 0, url != 0, skip_colon != 0)
+        script_parts(units, fold_long_s != 0, false, skip_colon != 0)
     })
 }
 

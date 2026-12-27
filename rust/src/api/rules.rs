@@ -417,35 +417,44 @@ fn put_and_replacement_offsets_use_different_stages_of_the_rule() {
     assert!(prepare_rule(&input, -1, false, |_| Some(-1)).is_none());
 }
 
-pub(crate) fn replacement_fields(input: &[u16]) -> Vec<i32> {
-    let mut result = Vec::with_capacity(7);
-    let mut start = 0;
+pub(crate) fn replacement_fields(input: &[u16]) -> Vec<Vec<u16>> {
+    let mut fields = Vec::with_capacity(4);
+    let mut rest = input;
     loop {
-        let end = input[start..]
+        let end = rest
             .windows(2)
             .position(|s| s == [35, 35])
-            .map_or(input.len(), |n| start + n);
-        let mut last = end;
-        if result.is_empty() {
-            while start < last && crate::codec::kotlin_space(input[start]) {
-                start += 1;
-            }
-            while last > start && crate::codec::kotlin_space(input[last - 1]) {
-                last -= 1;
-            }
+            .unwrap_or(rest.len());
+        let mut field = &rest[..end];
+        if fields.is_empty() {
+            field = crate::codec::trim_utf16(field);
         }
-        result.extend([start as i32, last as i32]);
-        if end == input.len() {
+        fields.push(field.to_vec());
+        if end == rest.len() {
             break;
         }
-        if result.len() == 6 {
-            // A third delimiter enables first-match extraction even if the tail is empty.
-            result.push(1);
+        if fields.len() == 3 {
+            // Presence of a fourth field requests the first match, regardless of its content.
+            fields.push(Vec::new());
             break;
         }
-        start = end + 2;
+        rest = &rest[end + 2..];
     }
-    result
+    fields
+}
+
+#[test]
+fn replacement_splits_after_expansion_and_only_trims_the_selector() {
+    let input: Vec<u16> = "　a ## (.*) ## $1 ##ignored".encode_utf16().collect();
+    let fields: Vec<_> = replacement_fields(&input)
+        .iter()
+        .map(|s| String::from_utf16(s).unwrap())
+        .collect();
+    assert_eq!(fields, ["a", " (.*) ", " $1 ", ""]);
+    assert_eq!(
+        replacement_fields(&[0xd800, 35, 35]),
+        [vec![0xd800], vec![]]
+    );
 }
 
 // First flag selects regex mode. Each triple stores type, start and exclusive end.
@@ -557,6 +566,8 @@ pub(crate) fn render_rule(
     Some(parts.concat())
 }
 
+const URL_RESULT: [u16; 7] = [64, 114, 101, 115, 117, 108, 116]; // @result
+
 // Each triple is a literal (0), JS (1) or URL template (2), then its UTF-16 bounds.
 pub(crate) fn script_parts(
     input: &[u16],
@@ -582,8 +593,8 @@ pub(crate) fn script_parts(
         if start < end {
             let template = url
                 && input[start..end]
-                    .windows(7)
-                    .any(|s| s.iter().copied().eq("@result".encode_utf16()));
+                    .windows(URL_RESULT.len())
+                    .any(|s| s == URL_RESULT);
             parts.extend([if template { 2 } else { 0 }, start as i32, end as i32]);
         }
     };
@@ -595,6 +606,38 @@ pub(crate) fn script_parts(
     }
     literal(&mut parts, start, input.len());
     parts
+}
+
+pub(crate) fn evaluate_url(
+    input: &[u16],
+    fold_long_s: bool,
+    mut evaluate: impl FnMut(&[u16], &[u16]) -> Option<Vec<u16>>,
+) -> Option<Vec<u16>> {
+    use std::borrow::Cow;
+    let mut result = Cow::Borrowed(input);
+    for &[kind, start, end] in script_parts(input, fold_long_s, true, false)
+        .as_chunks::<3>()
+        .0
+    {
+        let text = input.get(start as usize..end as usize)?;
+        result = match kind {
+            0 => Cow::Borrowed(text),
+            1 => Cow::Owned(evaluate(text, &result)?),
+            2 => Cow::Owned(super::content::replace_literal(text, &URL_RESULT, &result)?),
+            _ => return None,
+        };
+    }
+    Some(result.into_owned())
+}
+
+#[test]
+fn source_url_scripts_receive_the_last_template_result() {
+    let input: Vec<u16> = " 雪<js>1</js>@result@result@js:2".encode_utf16().collect();
+    let output = evaluate_url(&input, false, |script, previous| {
+        Some([previous, script].concat())
+    });
+    assert_eq!(String::from_utf16(&output.unwrap()).unwrap(), "雪1雪12");
+    assert!(evaluate_url(&input, false, |_, _| None).is_none());
 }
 
 fn js_ranges(input: &[u16], fold_long_s: bool) -> Vec<[i32; 3]> {

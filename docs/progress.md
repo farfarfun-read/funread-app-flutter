@@ -882,3 +882,5 @@
 | [d3789e59 回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52059380173) | 独立浏览器和设备 10/12 组通过，含阅读、导入、来源和设置 | 弹窗组为 photoZoom。设备浏览器在原版 APK 回放 RSS 时连续三次收到关闭后的数据帧，未执行后续 Vue 搜索。仅对原版这一特定错误增加短暂退避和至多两次重试，继续保存每次错误证据 |
 | [bef02397 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52060659479) | 核心通过，Gradle 9.9.4 启动成功 | AGP 9 拒绝将 Provider 直接交给 SourceSet。宿主和设备未验证。改为传入构建目录下的实际文件路径，保留解压和相机源码准备任务依赖 |
 | 正文合并绘制 | 移除两个原生菜单视图、两个独立 Flutter 入口和两份 Fragment。正文同一个引擎显示搜索栏和菜单。图片弹窗外点击与搜索箭头触摸由 Flutter 处理 | 增加操作面板收起、边界点击、复用正文容器和 DEX 检查。对照 APK 的原菜单只在测试中访问。待合批验证 |
+| [63170695 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52061405006) | Gradle 9.9.4 打包与宿主测试 5 分 56 秒，三架构调试包 166569944 字节。Rust 349 项、独立浏览器及设备浏览器通过，固定原版 APK 已缓存 | 旧工程单独运行 Gradle 8.13。Flutter 192/193，图片弹窗外点击误选第一项。设备弹窗对照仍有 photoZoom 像素差异 |
+| 书源脚本、下载及页面容器 | Rust 处理脚本 URL 拼接、静态和动态替换字段及下载文件名。去除最后 5 份 Android 布局，Flutter 接管正文导航栏背景和文件加载定位，修正图片弹窗尺寸 | 增加 289 组响应头对照、脚本失败中断、替换字段复用、导航栏高度和点击边界断言。宿主保留网页、Toast、系统手势及字符集解码。待合批验证 |

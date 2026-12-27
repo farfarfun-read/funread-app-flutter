@@ -278,10 +278,16 @@ class RuleParityTest {
             }
             assertEquals(input, stripped, compiled.text)
             val parts = input.split("##")
-            val fields = checkNotNull(NativeCore.replacementFields(input.toCharArray()))
-            assertEquals(input, parts.size > 3, fields.size == 7)
-            val actual = List(fields.size / 2) { input.substring(fields[it * 2], fields[it * 2 + 1]) }
-            assertEquals(input, listOf(parts.first().trim()) + parts.drop(1).take(2), actual)
+            val fields = checkNotNull(NativeCore.renderRule(
+                input.toCharArray(), intArrayOf(0, 0, 0, input.length), false
+            ) { error("literal") })
+            assertEquals(input, parts.size > 3, fields.size == 4)
+            assertEquals(input, listOf(parts.first().trim()) + parts.drop(1).take(2), fields.take(3))
+            compiled.fixed?.let { cached ->
+                val plain = stripped.split("##")
+                assertEquals(input, plain.size > 3, cached.size == 4)
+                assertEquals(input, listOf(plain.first().trim()) + plain.drop(1).take(2), cached.take(3))
+            }
         }
     }
 
@@ -530,14 +536,23 @@ class RuleParityTest {
     fun ruleSubstitutionsEvaluateRightToLeftAndPreserveUnboundCaptures() {
         val input = "\$0:\$1:\$2:\$99:@get:{key}{{@CSS:a}}{{$.b}}{{$[1]}}{{//x}}{{1}}"
         val calls = mutableListOf<Pair<Int, String>>()
-        fun render(result: Any?) = input.renderRule(prepare(input).params, result) { kind, text ->
+        fun render(result: Any?) = prepare(input).renderRule(result) { kind, text ->
             calls.add(kind to text)
             calls.size.toString()
-        }
+        }.single()
         assertEquals("\$0:雪😀:::654321", render(listOf("all", "雪😀", null)))
         assertEquals(listOf(-1 to "1", -3 to "//x", -3 to "$[1]", -3 to "$.b", -3 to "@CSS:a", -2 to "key"), calls)
         calls.clear()
         assertEquals("\$0:\$1:\$2:\$99:654321", render(null))
+    }
+
+    @Test
+    fun replacementCanComeFromAScriptAndLiteralRulesReuseTheirFields() {
+        val rule = prepare("a{{1}}")
+        assertTrue(rule.fixed == null)
+        assertEquals(listOf("a", "x", " y", ""), rule.renderRule(null) { _, _ -> "##x## y##" }.toList())
+        val fixed = prepare(" a ## x ##")
+        assertEquals(listOf("a", " x ", ""), fixed.renderRule(null) { _, _ -> error("literal") }.toList())
     }
 
     @Test

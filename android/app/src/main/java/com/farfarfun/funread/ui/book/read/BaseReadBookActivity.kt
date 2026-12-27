@@ -11,8 +11,6 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.viewModels
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updateLayoutParams
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.CharsetSetting
@@ -35,11 +33,9 @@ import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.getPrefString
-import com.farfarfun.funread.utils.gone
 import com.farfarfun.funread.utils.isTv
 import com.farfarfun.funread.utils.setLightStatusBar
 import com.farfarfun.funread.utils.setNavigationBarColorAuto
-import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
 import java.time.LocalDate
 
@@ -47,13 +43,15 @@ import java.time.LocalDate
  * 阅读界面
  */
 abstract class BaseReadBookActivity :
-    VMBaseActivity<ReadBookViewModel>(layoutId = R.layout.activity_book_read, imageBg = false) {
+    VMBaseActivity<ReadBookViewModel>(imageBg = false) {
 
     override val viewModel by viewModels<ReadBookViewModel>()
-    protected val readView by screenView<ReadView>(R.id.read_view)
+    final override val screenRoot by lazy(LazyThreadSafetyMode.NONE) {
+        ReadView(this).apply { id = R.id.read_view }
+    }
+    protected val readView get() = screenRoot
     internal abstract val readMenu: ReadMenu
     internal abstract val searchMenu: SearchMenu
-    protected val readerNavigation by screenView<View>(R.id.navigation_bar)
 
     protected val menuLayoutIsVisible
         get() = bottomDialog > 0 || readMenu.barVisible || searchMenu.bottomMenuVisible
@@ -74,17 +72,9 @@ abstract class BaseReadBookActivity :
         setOrientation()
         upLayoutInDisplayCutoutMode()
         super.onCreate(savedInstanceState)
-        readerNavigation.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.updateLayoutParams {
-                height = insets.bottom
-            }
-            windowInsets
-        }
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        readerNavigation.setBackgroundColor(bottomBackground)
         viewModel.permissionDenialLiveData.observe(this) {
             if (it == null || !viewModel.beginAuthorization(it)) return@observe
             selectBookFolderResult.launch {
@@ -211,26 +201,17 @@ abstract class BaseReadBookActivity :
         window.decorView.systemUiVisibility = flag
     }
 
-    override fun upNavigationBarColor() {
-        upNavigationBar()
-        when {
-            readMenu.barVisible -> super.upNavigationBarColor()
-            searchMenu.bottomMenuVisible -> super.upNavigationBarColor()
-            bottomDialog > 0 -> super.upNavigationBarColor()
-            !AppConfig.immNavigationBar -> super.upNavigationBarColor()
-            else -> setNavigationBarColorAuto(ReadBookConfig.bgMeanColor)
+    internal val navigationBackground: Int?
+        get() = when {
+            readMenu.barVisible -> readMenu.menuBgColor
+            menuLayoutIsVisible -> bottomBackground
+            else -> null
         }
-    }
 
-    @SuppressLint("RtlHardcoded")
-    private fun upNavigationBar() {
-        val navBgColor = if (readMenu.barVisible) {
-            readMenu.menuBgColor
-        } else {
-            bottomBackground
-        }
-        readerNavigation.setBackgroundColor(navBgColor)
-        readerNavigation.gone(!menuLayoutIsVisible)
+    override fun upNavigationBarColor() {
+        readerSurface?.updateNavigation()
+        if (menuLayoutIsVisible || !AppConfig.immNavigationBar) super.upNavigationBarColor()
+        else setNavigationBarColorAuto(ReadBookConfig.bgMeanColor)
     }
 
     /**

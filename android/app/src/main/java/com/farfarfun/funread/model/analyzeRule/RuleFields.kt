@@ -1,24 +1,16 @@
 package com.farfarfun.funread.model.analyzeRule
 
-import com.farfarfun.funread.model.analyzeRule.AnalyzeRule.SourceRule
 import com.farfarfun.funread.model.NativeCore
+import com.farfarfun.funread.model.RuleTemplate
 
-internal fun String.renderRule(params: IntArray, result: Any?, eval: (Int, String) -> String): String {
-    if (params.size == 1 || (params.size == 4 && params[1] == 0)) return this
-    return checkNotNull(NativeCore.renderRule(toCharArray(), params, result is List<*>) { i ->
+internal fun RuleTemplate.renderRule(result: Any?, eval: (Int, String) -> String): Array<String> {
+    fixed?.let { return it }
+    return checkNotNull(NativeCore.renderRule(text.toCharArray(), params, result is List<*>) { i ->
         val kind = params[i]
         val value = if (kind > 0) ((result as List<*>).getOrNull(kind) as String?).orEmpty()
-            else eval(kind, substring(params[i + 1], params[i + 2]))
+            else eval(kind, text.substring(params[i + 1], params[i + 2]))
         value.toCharArray()
-    }).concatToString()
-}
-
-internal fun SourceRule.splitReplacement() {
-    val fields = checkNotNull(NativeCore.replacementFields(rule.toCharArray()))
-    if (fields.size >= 4) replaceRegex = rule.substring(fields[2], fields[3])
-    if (fields.size >= 6) replacement = rule.substring(fields[4], fields[5])
-    if (fields.size == 7) replaceFirst = true
-    rule = rule.substring(fields[0], fields[1])
+    })
 }
 
 internal fun literalReplacement(result: String, replaceRegex: String, replacement: String, first: Boolean): String? {

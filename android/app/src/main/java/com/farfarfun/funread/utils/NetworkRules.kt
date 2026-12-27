@@ -22,10 +22,6 @@ internal fun sourceBaseUrl(url: String): String? {
 
 internal fun queryFields(query: String) = NativeCore.queryFields(query.toCharArray())
 
-internal fun cleanDownloadType(raw: String) = checkNotNull(NativeCore.downloadType(raw.toCharArray())).concatToString()
-
-internal fun downloadSuffix(url: String) = checkNotNull(NativeCore.urlSuffix(url.toCharArray())).concatToString()
-
 internal fun escapeUnits(src: String) = checkNotNull(NativeCore.escape(src.toCharArray())).toString(Charsets.US_ASCII)
 
 internal fun encodeBase64Bytes(bytes: ByteArray, flags: Int) =

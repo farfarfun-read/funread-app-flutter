@@ -41,7 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-internal val ReadBookActivity.readerSurface: ReaderSurface?
+internal val BaseReadBookActivity.readerSurface: ReaderSurface?
     get() = supportFragmentManager.findFragmentById(R.id.read_view) as? ReaderSurface
 
 internal fun ReadBookActivity.installReaderSurface() {
@@ -123,6 +123,10 @@ class ReaderSurface : ReaderPane("readerSurface") {
         super.onDestroyView()
     }
 
+    internal fun updateNavigation() {
+        if (ready) channel.invokeMethod("navigation", host.navigationBackground)
+    }
+
     internal fun updateControls() {
         if (!ready) return
         val capture = reader?.curPage?.longScreenshot == true
@@ -151,6 +155,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 lastFrame = null
                 layoutIds.clear()
                 ready = true
+                updateNavigation()
                 updateControls()
                 pendingNotice?.let { notice(it) }
                 pendingNotice = null

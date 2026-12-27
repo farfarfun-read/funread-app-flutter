@@ -2,11 +2,13 @@
 
 package com.farfarfun.funread.utils
 
-import android.view.LayoutInflater
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import kotlin.math.ceil
+import android.widget.FrameLayout
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.Gravity
+import kotlin.math.roundToInt
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
@@ -20,17 +22,23 @@ fun Context.toastOnUi(message: Int, duration: Int = Toast.LENGTH_SHORT) {
     toastOnUi(getString(message), duration)
 }
 
-@SuppressLint("InflateParams")
 @Suppress("DEPRECATION")
 fun Context.toastOnUi(message: CharSequence?, duration: Int = Toast.LENGTH_SHORT) {
     runOnUI {
         kotlin.runCatching {
             toast?.cancel()
-            toast = Toast(this)
-            val isLight = ColorUtils.isColorLight(bottomBackground)
-            val root = LayoutInflater.from(this).inflate(R.layout.view_toast, null)
-            val tvText = checkNotNull(root.findViewById<TextView>(R.id.tv_text))
-            toast?.view = root
+            val root = FrameLayout(this)
+            val density = resources.displayMetrics.density
+            val color = getPrimaryTextColor(ColorUtils.isColorLight(bottomBackground))
+            val label = TextView(this).apply {
+                id = R.id.tv_text
+                gravity = Gravity.CENTER_HORIZONTAL
+                val side = (16 * density).roundToInt()
+                setPadding(side, (8 * density).roundToInt(), side, (10 * density).roundToInt())
+                setTextColor(color)
+                text = message
+            }
+            root.addView(label, WRAP_CONTENT, WRAP_CONTENT)
             // Keep the rounded card's shadow insets on pre-Android 11 custom toasts.
             val radius = 10f.dpToPx()
             val shadow = 2f.dpToPx()
@@ -38,15 +46,16 @@ fun Context.toastOnUi(message: CharSequence?, duration: Int = Toast.LENGTH_SHORT
             val x = ceil(shadow + corner).toInt()
             val y = ceil(1.5 * shadow + corner).toInt()
             root.setPadding(x, y, x, y)
-            tvText.background = GradientDrawable().apply {
+            label.background = GradientDrawable().apply {
                 cornerRadius = radius
                 setColor(bottomBackground)
             }
-            tvText.elevation = shadow
-            tvText.setTextColor(getPrimaryTextColor(isLight))
-            tvText.text = message
-            toast?.duration = duration
-            toast?.show()
+            label.elevation = shadow
+            toast = Toast(this).also {
+                it.view = root
+                it.duration = duration
+                it.show()
+            }
         }
     }
 }

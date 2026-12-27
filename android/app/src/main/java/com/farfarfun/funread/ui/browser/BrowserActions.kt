@@ -1,12 +1,10 @@
 package com.farfarfun.funread.ui.browser
 
-import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
-import android.util.AttributeSet
+import android.webkit.WebView
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.FragmentActivity
 import androidx.core.view.WindowInsetsCompat
@@ -26,14 +24,25 @@ import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
-abstract class WebActivity<VM : ViewModel> : VMBaseActivity<VM>(layoutId = R.layout.activity_web_view) {
-    protected val webView by screenView<VisibleWebView>(R.id.web_view)
-    protected val customWebView by screenView<FrameLayout>(R.id.custom_web_view)
-    protected val webContent by screenView<FrameLayout>(R.id.ll_view)
+abstract class WebActivity<VM : ViewModel> : VMBaseActivity<VM>() {
+    protected val webView by lazy(LazyThreadSafetyMode.NONE) { VisibleWebView(this) }
+    protected val customWebView by lazy(LazyThreadSafetyMode.NONE) { FrameLayout(this) }
+    protected val webContent by lazy(LazyThreadSafetyMode.NONE) { webView.withBrowserActions() }
+    final override val screenRoot by lazy(LazyThreadSafetyMode.NONE) {
+        FrameLayout(this).apply {
+            addView(webContent)
+            addView(customWebView)
+        }
+    }
+}
+
+internal fun WebView.withBrowserActions() = FrameLayout(context).apply {
+    addView(this@withBrowserActions.apply { id = R.id.web_view })
+    addView(WebOverlay(this@withBrowserActions).apply { id = R.id.browser_actions })
 }
 
 // A gesture that starts in the document stays with WebView, including pinch and text selection.
-class WebOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
+private class WebOverlay(val web: WebView) : FrameLayout(web.context) {
     var noticeTop = Int.MAX_VALUE
     var toolbarBottom = 0
 
@@ -94,7 +103,7 @@ class BrowserActions : ReaderPane("browserActions") {
 
     private fun layout() {
         val container = overlay ?: return
-        val web = checkNotNull((container.parent as ViewGroup).findViewById<View>(R.id.web_view))
+        val web = container.web
         val attrs = requireContext().obtainStyledAttributes(intArrayOf(android.R.attr.actionBarSize))
         bar = try { attrs.getDimensionPixelSize(0, 0) } finally { attrs.recycle() }
         val top = if (hidden) 0 else bar + inset

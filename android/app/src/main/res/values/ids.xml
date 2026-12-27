@@ -9,6 +9,10 @@
     <item name="dialog_flutter_content" type="id" />
     <item name="source_fields" type="id" />
     <item name="photo_view" type="id" />
+    <item name="read_view" type="id" />
+    <item name="web_view" type="id" />
+    <item name="browser_actions" type="id" />
+    <item name="tv_text" type="id" />
     <item name="arrange_books" type="id" />
     <item name="book_edit_body" type="id" />
     <item name="book_info_body" type="id" />

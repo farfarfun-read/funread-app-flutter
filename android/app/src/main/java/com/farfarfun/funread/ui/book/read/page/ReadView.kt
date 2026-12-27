@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.view.View
 import android.os.Build
-import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -38,8 +37,8 @@ import java.util.Locale
 /**
  * 阅读视图
  */
-class ReadView(context: Context, attrs: AttributeSet) :
-    FrameLayout(context, attrs),
+class ReadView(context: Context) :
+    FrameLayout(context),
     LayoutProgressListener {
 
     val callBack: CallBack get() = activity as CallBack
@@ -71,11 +70,9 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     init {
         addView(curPage)
-        if (!isInEditMode) {
-            upBg()
-            upPageAnim()
-            upPageSlopSquare()
-        }
+        upBg()
+        upPageAnim()
+        upPageSlopSquare()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

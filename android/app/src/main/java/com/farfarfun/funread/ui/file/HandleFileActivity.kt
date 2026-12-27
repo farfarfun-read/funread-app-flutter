@@ -26,7 +26,7 @@ import com.farfarfun.funread.utils.toastOnUi
 import java.io.File
 
 class HandleFileActivity :
-    VMBaseActivity<HandleFileViewModel>(layoutId = R.layout.activity_translucence),
+    VMBaseActivity<HandleFileViewModel>(),
     FilePickerDialog.CallBack {
 
     override val viewModel by viewModels<HandleFileViewModel>()

@@ -2,14 +2,13 @@ package com.farfarfun.funread.base
 
 import androidx.lifecycle.ViewModel
 import androidx.annotation.IdRes
-import androidx.annotation.LayoutRes
+import com.farfarfun.funread.R
 
 abstract class VMBaseActivity<VM : ViewModel>(
-    @IdRes paneId: Int = 0,
-    @LayoutRes layoutId: Int = 0,
+    @IdRes paneId: Int = R.id.fl_fragment,
     lightStatusIcons: Boolean = false,
     imageBg: Boolean = true
-) : BaseActivity(paneId, layoutId, lightStatusIcons, imageBg) {
+) : BaseActivity(paneId, lightStatusIcons, imageBg) {
 
     protected abstract val viewModel: VM
 

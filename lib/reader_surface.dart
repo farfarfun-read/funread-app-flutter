@@ -31,6 +31,7 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
   int _imageRevision = 0;
   bool _painted = false;
   bool _loadingNumbers = false;
+  int? _navigation;
   bool _menu = false;
   bool _search = false;
   bool _showingNotice = false;
@@ -201,6 +202,10 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
       if (kDebugMode && call.method == 'curlFrames') {
         return [for (final sample in call.arguments as List) curlGeometry(sample)];
       }
+      if (call.method == 'navigation') {
+        setState(() => _navigation = call.arguments as int?);
+        return null;
+      }
       if (call.method == 'controls') {
         final flags = call.arguments as List;
         setState(() {
@@ -365,6 +370,10 @@ class _ReaderSurfaceState extends State<ReaderSurface> with TickerProviderStateM
         ),
         if (_menu) const ReaderMenuPanel(),
         if (_search) const ReaderSearchPanel(),
+        if (_navigation case final int color) Positioned(
+          bottom: 0, left: 0, right: 0, height: MediaQuery.viewPaddingOf(context).bottom,
+          child: IgnorePointer(child: ColoredBox(color: Color(color))),
+        ),
       ]),
     );
   }

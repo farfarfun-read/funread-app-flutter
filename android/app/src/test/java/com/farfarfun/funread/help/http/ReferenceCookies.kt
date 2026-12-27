@@ -1,7 +1,7 @@
 package com.farfarfun.funread.help.http
 
-import com.farfarfun.funread.constant.AppPattern.equalsRegex
-import com.farfarfun.funread.constant.AppPattern.semicolonRegex
+private val semicolonRegex = ";".toRegex()
+private val equalsRegex = "=".toRegex()
 
 internal fun legacyCookieToMap(cookie: String): MutableMap<String, String> {
     val cookieMap = mutableMapOf<String, String>()

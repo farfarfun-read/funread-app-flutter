@@ -164,7 +164,7 @@ class FunRead extends StatelessWidget {
       "/speakEngines" => const AloudConfigPanel.engines(),
       "/pageKeys" => const PageKeysPanel(),
       "/photo" => const PhotoPanel(),
-      "/fileLoading" => const FileLoading(),
+      "/fileLoading" => const Center(child: FileLoading()),
       "/wait" => const WaitPanel(),
       "/shelfLink" => const WaitPanel(shelfLink: true),
       "/readerBackground" => const ReaderBackground(),

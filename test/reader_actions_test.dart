@@ -45,6 +45,9 @@ void main() {
         'items': ['保存'], 'image': true, 'x': 0, 'y': 0, 'revision': 3,
         'card': 0xffffffff, 'color': 0xff000000,
       })));
+    final imageCard = tester.getRect(card.first);
+    expect(imageCard.contains(const Offset(200, 300)), isFalse);
+    expect(imageCard.contains(tester.getCenter(find.text('保存'))), isTrue);
     await tester.tap(find.text('保存'));
     expect(calls.last, [3, 'choose', 0]);
     await tester.tapAt(const Offset(200, 300));

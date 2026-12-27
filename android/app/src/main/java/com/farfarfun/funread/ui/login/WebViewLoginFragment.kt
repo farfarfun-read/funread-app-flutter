@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import com.farfarfun.funread.ui.browser.withBrowserActions
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
@@ -26,7 +29,9 @@ import com.farfarfun.funread.utils.WebPage
 import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.openUrl
 
-class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
+class WebViewLoginFragment : Fragment() {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) =
+        WebView(requireContext()).withBrowserActions()
 
     private val loginPage get() = checkNotNull(requireView().findViewById<WebView>(R.id.web_view))
     private val viewModel by activityViewModels<SourceLoginViewModel>()

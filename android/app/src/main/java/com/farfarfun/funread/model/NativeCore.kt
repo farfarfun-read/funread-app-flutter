@@ -9,7 +9,10 @@ internal interface LayoutHost {
 }
 
 @androidx.annotation.Keep
-internal class RuleTemplate(val mode: Int, val text: String, val params: IntArray, val puts: IntArray)
+internal class RuleTemplate(
+    val mode: Int, val text: String, val params: IntArray, val puts: IntArray,
+    val fixed: Array<String>?
+)
 
 internal object NativeCore {
     init {
@@ -138,6 +141,7 @@ internal object NativeCore {
     external fun sourcePage(count: Int, first: Boolean, seen: Boolean, nextChapter: Boolean): Int
     external fun sourceLines(text: CharArray, indent: Boolean): CharArray?
     external fun sourceWait(key: String, rate: CharArray?, now: Long): Int
+    external fun dispositionNames(header: CharArray): Array<String>?
     external fun queryFields(input: CharArray): Array<String>?
     external fun isEncoded(input: CharArray, query: Boolean): Boolean
     external fun linkKind(input: CharArray, extraBreaks: Boolean): Int
@@ -153,9 +157,8 @@ internal object NativeCore {
 
     external fun prepareRule(input: CharArray, mode: Int, json: Boolean, unicodeDigits: Boolean): RuleTemplate?
     external fun innerRules(rule: CharArray, json: Boolean, resolve: (CharArray) -> CharArray): CharArray?
-    external fun replacementFields(input: CharArray): IntArray?
     external fun renderRule(input: CharArray, params: IntArray, captures: Boolean,
-        resolve: java.util.function.IntFunction<CharArray>): CharArray?
+        resolve: java.util.function.IntFunction<CharArray>): Array<String>?
     external fun pageUrl(input: CharArray, page: Int, extraBreaks: Boolean): CharArray?
     external fun selectorSpecs(rule: CharArray): IntArray?
     external fun selectorText(values: Array<CharArray>): CharArray?
@@ -229,7 +232,8 @@ internal object NativeCore {
         width: Int, height: Int, start: Float, x: Float, y: Float,
         next: Boolean, cancel: Boolean, simulation: Boolean, right: Boolean, bottom: Boolean
     ): IntArray?
-    external fun scriptParts(input: CharArray, foldLongS: Boolean, url: Boolean, skipColon: Boolean): IntArray?
+    external fun scriptParts(input: CharArray, foldLongS: Boolean, skipColon: Boolean): IntArray?
+    external fun evaluateUrl(input: CharArray, foldLongS: Boolean, resolve: (String, String) -> CharArray): String?
     external fun exploreRanges(input: CharArray, rss: Boolean = false): IntArray?
     external fun splitRule(input: CharArray, mode: Int, code: Boolean): Array<String>?
     // Triples of UTF-16 offsets: match, preview start and exclusive preview end.

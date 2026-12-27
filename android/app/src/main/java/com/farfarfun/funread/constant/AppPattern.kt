@@ -1,15 +1,9 @@
 package com.farfarfun.funread.constant
 
 import com.farfarfun.funread.api.imageRanges
-import java.util.regex.Pattern
 import com.farfarfun.funread.model.NativeCore
 
-@Suppress("RegExpRedundantEscape", "unused")
 object AppPattern {
-    val JS_PATTERN: Pattern =
-        Pattern.compile("<js>([\\w\\W]*?)</js>|@js:([\\w\\W]*)", Pattern.CASE_INSENSITIVE)
-    val EXP_PATTERN: Pattern = Pattern.compile("\\{\\{([\\w\\W]*?)\\}\\}")
-
     //匹配格式化后的图片格式
     internal data class ImageTag(val start: Int, val end: Int, val src: String)
 
@@ -54,9 +48,4 @@ object AppPattern {
     val rnRegex = Regex("[\\r\\n]")
 
     val xmlContentTypeRegex = "(application|text)/\\w*\\+?xml.*".toRegex()
-
-    val semicolonRegex = ";".toRegex()
-
-    val equalsRegex = "=".toRegex()
-
 }

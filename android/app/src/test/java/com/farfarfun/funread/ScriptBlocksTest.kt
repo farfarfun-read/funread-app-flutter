@@ -1,12 +1,29 @@
 package com.farfarfun.funread
 
-import com.farfarfun.funread.constant.AppPattern.JS_PATTERN
+import java.util.regex.Pattern
 import com.farfarfun.funread.model.analyzeRule.forEachRulePart
 import com.farfarfun.funread.model.analyzeRule.evaluateUrl
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ScriptBlocksTest {
+    private val JS_PATTERN: Pattern =
+        Pattern.compile("<js>([\\w\\W]*?)</js>|@js:([\\w\\W]*)", Pattern.CASE_INSENSITIVE)
+
+    @Test
+    fun scriptFailuresStopUrlExpansion() {
+        val failure = IllegalStateException("source failed")
+        val calls = mutableListOf<String>()
+        val result = runCatching {
+            "a<js>first</js>@result@js:second".evaluateUrl { body, previous ->
+                calls.add("$previous:$body")
+                throw failure
+            }
+        }
+        assertEquals(failure, result.exceptionOrNull())
+        assertEquals(listOf("a:first"), calls)
+    }
+
     @Test
     fun scriptOffsetsAndBodiesMatchBothPatternGroups() {
         val parts = listOf("", "\u0000", "😀", "汉\n", "\ud800", "<js>", "<JS></js>", "</jS>",

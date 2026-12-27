@@ -8,12 +8,11 @@ import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.utils.showDialogFragment
 
 
-class SourceLoginActivity : VMBaseActivity<SourceLoginViewModel>(paneId = R.id.fl_fragment) {
+class SourceLoginActivity : VMBaseActivity<SourceLoginViewModel>() {
 
     override val viewModel by viewModels<SourceLoginViewModel>()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        screenRoot.setBackgroundResource(R.color.transparent50)
         viewModel.initData(intent, success = { source ->
             initView(source)
         }, error = {

@@ -47,6 +47,55 @@ import org.junit.Test
 
 class ProgressParityTest {
     @Test
+    fun downloadNamesMatchDispositionHeaders() {
+        fun expected(raw: String) = runCatching {
+            val names = hashSetOf<String>()
+            for (field in raw.split(';').filter { it.contains("filename") }) {
+                val value = field.substringAfter('=').trim()
+                    .replace("^\"".toRegex(), "").replace("\"$".toRegex(), "")
+                if ("filename*" in field) {
+                    val parts = value.split("''")
+                    names.add(java.net.URLDecoder.decode(parts[1], parts[0]))
+                } else {
+                    names.add(value)
+                }
+            }
+            names.firstOrNull()
+        }.getOrNull()
+        val parts = listOf("attachment", "Filename=a", "filename", "filename=", "filename=　书.txt ",
+            " filename=\"中文😀.epub\"", "filename=unpaired\udfff\"\u0085", "filename=a=b",
+            "filename*=UTF-8''a+b%2B%20c''x", "filename*=GBK''%CA%E9", "filename*=\"UTF-8''\"",
+            "filename*=''oops", "filename*=bad", "filename*=UTF-8''%xx", "filename*=bad''a",
+            "filename=filename*''a", "filename=\"first;second\"")
+        for (a in parts) for (b in parts) {
+            val raw = "$a;$b"
+            assertEquals(raw, expected(raw), runCatching { UrlUtil.dispositionName(raw) }.getOrNull())
+        }
+    }
+
+    private fun replaceReservedChar(text: String): String {
+        return text.replace("%", "%25")
+            .replace(" ", "%20")
+            .replace("\"", "%22")
+            .replace("#", "%23")
+            .replace("&", "%26")
+            .replace("(", "%28")
+            .replace(")", "%29")
+            .replace("+", "%2B")
+            .replace(",", "%2C")
+            .replace("/", "%2F")
+            .replace(":", "%3A")
+            .replace(";", "%3B")
+            .replace("<", "%3C")
+            .replace("=", "%3D")
+            .replace(">", "%3E")
+            .replace("?", "%3F")
+            .replace("@", "%40")
+            .replace("\\", "%5C")
+            .replace("|", "%7C")
+    }
+
+    @Test
     fun audioModesWrapAndPausedPlaybackDoesNotRestart() {
         assertEquals(listOf(1, 2, 3, 0), AudioPlay.PlayMode.entries.map { NativeCore.nextAudioMode(it.ordinal) })
         for (ready in listOf(true, false)) for (flags in 0..7) {
@@ -937,7 +986,7 @@ class ProgressParityTest {
     fun webDavSelectionMatchesTheOriginalReverseScanAndLastDuplicateWinsMap() {
         val random = kotlin.random.Random(131)
         val keys = listOf("书_作者", "a/b_😀", "a:b_😀", " %2F_&", "x_\uD800", "_")
-        fun filename(key: String) = UrlUtil.replaceReservedChar(key.replace(fileNameRegex2, "_")) + ".json"
+        fun filename(key: String) = replaceReservedChar(key.replace(fileNameRegex2, "_")) + ".json"
         val names = keys.map(::filename) + listOf("backup", "backup2.zip", "Backup", "other")
         val times = listOf(Long.MIN_VALUE, -1L, 0L, 1L, Long.MAX_VALUE)
         repeat(200) { n ->
@@ -972,7 +1021,7 @@ class ProgressParityTest {
         )
         for (name in parts) for (author in parts) {
             val key = "${name}_$author"
-            val expected = UrlUtil.replaceReservedChar(key.replace(fileNameRegex2, "_")) + ".json"
+            val expected = replaceReservedChar(key.replace(fileNameRegex2, "_")) + ".json"
             val actual = NativeCore.progressFileName(name.toCharArray(), author.toCharArray())
             assertEquals(expected, actual?.concatToString())
         }

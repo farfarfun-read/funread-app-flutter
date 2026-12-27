@@ -126,6 +126,18 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_sourceWait(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_dispositionNames(
+    mut env: JNIEnv,
+    _object: JObject,
+    header: JCharArray,
+) -> jobjectArray {
+    crate::content::read(&env, &header)
+        .and_then(|raw| disposition_names(&raw))
+        .and_then(|names| crate::html::strings(&mut env, names))
+        .map_or(ptr::null_mut(), |names| names.into_raw())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_queryFields(
     mut env: JNIEnv,
     _object: JObject,
