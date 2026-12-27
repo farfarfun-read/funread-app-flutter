@@ -27,6 +27,7 @@ abstract class ImportRows : ReaderListDialog(fullWidth = true, height = 172) {
         override fun shouldAttachEngineToActivity() = false
         override val labels get() = mapOf(
             "title" to host.title, "open" to R.string.open, "more" to R.string.more_menu,
+            "all" to R.string.select_all_count, "clearAll" to R.string.select_cancel_count,
             "new" to R.string.select_new_source, "updated" to R.string.select_update_source,
             "name" to R.string.keep_original_name, "keepGroup" to R.string.keep_group,
             "enabled" to R.string.keep_enable
@@ -36,7 +37,6 @@ abstract class ImportRows : ReaderListDialog(fullWidth = true, height = 172) {
 
         private fun snapshot(index: Int?) = buildMap<String, Any> {
             put("revision", ++revision)
-            put("count", host.countLabel)
             put("busy", host.model.busy)
             host.message?.let { put("error", it) }
             if (host.rules.groups != null) put("group", host.groupLabel)
@@ -63,7 +63,14 @@ abstract class ImportRows : ReaderListDialog(fullWidth = true, height = 172) {
                     ready = true
                     return snapshot(null)
                 }
-                "toggle" -> host.toggle(call.arguments as Int)
+                "selection" -> if (!host.model.busy) {
+                    // Retain changed checkboxes across Android view recreation.
+                    val checked = requireNotNull(call.argument<Boolean>("checked"))
+                    val changes = requireNotNull(call.argument<IntArray>("indices"))
+                    val rows = host.model.rows
+                    require(changes.all { it in rows.indices })
+                    changes.forEach { rows[it].selected = checked }
+                }
                 "open" -> host.open(call.arguments as Int)
                 "menu" -> if (call.arguments == true) capturePickerBack(host.dialog) else releasePickerBack()
                 else -> host.action(call.method)

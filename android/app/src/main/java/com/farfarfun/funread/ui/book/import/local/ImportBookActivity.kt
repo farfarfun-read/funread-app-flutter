@@ -14,8 +14,7 @@ import com.farfarfun.funread.api.SourceRequests
 import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.ui.book.import.BaseImportBookActivity
 import com.farfarfun.funread.ui.book.import.finishImport
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -172,27 +171,23 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     private fun initRootPath(path: String) {
         val revision = rootRevision
         showEmpty(true)
-        PermissionsCompat.Builder()
-            .addPermissions(*Permissions.Group.STORAGE)
-            .rationale(R.string.tip_perm_request_storage)
-            .onGranted {
-                if (revision != rootRevision || isFinishing || isDestroyed) return@onGranted
-                kotlin.runCatching {
-                    val file = File(path)
-                    if (!file.isDirectory) {
-                        showEmpty(true)
-                        selectFolder.launch()
-                    } else {
-                        viewModel.subDocs.clear()
-                        viewModel.rootDoc = FileDoc.fromFile(file)
-                        upPath()
-                    }
-                }.onFailure {
+        requestStorage {
+            if (revision != rootRevision || isFinishing || isDestroyed) return@requestStorage
+            kotlin.runCatching {
+                val file = File(path)
+                if (!file.isDirectory) {
                     showEmpty(true)
                     selectFolder.launch()
+                } else {
+                    viewModel.subDocs.clear()
+                    viewModel.rootDoc = FileDoc.fromFile(file)
+                    upPath()
                 }
+            }.onFailure {
+                showEmpty(true)
+                selectFolder.launch()
             }
-            .request()
+        }
     }
 
     private fun upSort(sort: Int) {

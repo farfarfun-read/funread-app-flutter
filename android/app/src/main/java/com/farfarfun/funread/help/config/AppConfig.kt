@@ -6,6 +6,7 @@ import android.os.Build
 import com.farfarfun.funread.BuildConfig
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.PreferKey
+import com.farfarfun.funread.lib.cronet.CronetLoader
 import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefInt
 import com.farfarfun.funread.utils.getPrefLong
@@ -41,6 +42,8 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
+            PreferKey.cronet -> if (isCronet) CronetLoader.prepare()
+
             PreferKey.themeMode -> {
                 themeMode = appCtx.getPrefString(PreferKey.themeMode, "0")
                 isEInkMode = themeMode == "3"

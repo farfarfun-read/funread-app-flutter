@@ -6,8 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.importImage
 import com.farfarfun.funread.constant.PreferKey
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.putPrefString
@@ -33,6 +32,5 @@ internal fun Fragment.setConfigImage(key: String, uri: Uri, success: () -> Unit 
         }
     }
     if (uri.isContentScheme()) save()
-    else PermissionsCompat.Builder().addPermissions(*Permissions.Group.STORAGE)
-        .rationale(R.string.get_storage_per).onGranted { save() }.request()
+    else requestStorage(R.string.get_storage_per, allowed = ::save)
 }

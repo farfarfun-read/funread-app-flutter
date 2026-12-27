@@ -12,10 +12,10 @@ import com.farfarfun.funread.help.ReplaceAnalyzer
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.isJsonArray
 import com.farfarfun.funread.utils.isJsonObject
-import com.google.gson.JsonParser
 import java.io.InputStream
 
 internal class ImportRow<T, L>(val item: T, val local: L?, val name: String, val state: String, var selected: Boolean)
@@ -140,21 +140,11 @@ internal val rssImports = RuleImports<RssSource, RssSource>(
     insert = SourceRegistry::insertRssSource
 )
 
-// Old rule lists can omit IDs. Millisecond defaults collide when Gson constructs several rows at once.
 private fun numberedRules(text: String): String {
     if (!text.isJsonArray()) return text
-    val items = JsonParser.parseString(text).asJsonArray
-    val used = items.mapNotNull { it.asJsonObject["id"]?.takeUnless { id -> id.isJsonNull }?.asLong }.toHashSet()
-    var next = System.currentTimeMillis()
-    var changed = false
-    for (item in items) {
-        val row = item.asJsonObject
-        if (row["id"]?.isJsonNull == false) continue
-        while (!used.add(next)) next++
-        row.addProperty("id", next++)
-        changed = true
-    }
-    return if (changed) items.toString() else text
+    return requireNotNull(NativeCore.numberedRules(text.toCharArray(), System.currentTimeMillis())) {
+        "无效的规则或编号"
+    }.concatToString()
 }
 
 internal val replaceImports = RuleImports<ReplaceRule, ReplaceRule>(

@@ -79,14 +79,6 @@ internal class ImportViewModel<T : Any, L : Any>(
             saved = true
         }
     }
-
-    fun select(state: String?) {
-        if (busy) return
-        val matching = if (state == null) rows else rows.filter { it.state == state }
-        val selected = !matching.all { it.selected }
-        matching.forEach { it.selected = selected }
-        changed.value = null
-    }
 }
 
 abstract class ImportDialog<T : Any, L : Any> internal constructor(
@@ -106,11 +98,6 @@ abstract class ImportDialog<T : Any, L : Any> internal constructor(
     internal val source get() = rules.sources != null
     internal val groupLabel: String get() = if (model.group.isBlank()) getString(R.string.diy_source_group)
         else (if (model.append) "+" else "") + getString(R.string.diy_edit_source_group_title, model.group)
-    internal val countLabel: String get() {
-        val size = model.rows.size
-        val count = model.rows.count { it.selected }
-        return getString(if (count == size) R.string.select_cancel_count else R.string.select_all_count, count, size)
-    }
     internal val message get() = model.error ?: if (!model.busy && model.rows.isEmpty()) getString(R.string.wrong_format) else null
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -130,13 +117,6 @@ abstract class ImportDialog<T : Any, L : Any> internal constructor(
         }
     }
 
-    internal fun toggle(index: Int) {
-        if (model.busy) return
-        val row = model.rows.getOrNull(index) ?: return
-        row.selected = !row.selected
-        render(index)
-    }
-
     internal fun open(index: Int) {
         if (model.busy) return
         val item = model.rows.getOrNull(index)?.item ?: return
@@ -152,9 +132,6 @@ abstract class ImportDialog<T : Any, L : Any> internal constructor(
         if (model.busy) return
         when (key) {
             "ok" -> model.save()
-            "all" -> model.select(null)
-            "new" -> if (book) model.select("新增")
-            "updated" -> if (book) model.select("更新")
             "group" -> editGroup()
             "name" -> if (source) putPrefBoolean(PreferKey.importKeepName, !AppConfig.importKeepName)
             "keepGroup" -> if (source) putPrefBoolean(PreferKey.importKeepGroup, !AppConfig.importKeepGroup)

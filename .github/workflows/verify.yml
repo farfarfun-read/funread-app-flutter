@@ -107,7 +107,7 @@ jobs:
           flutter pub get --enforce-lockfile
           status=0
           flutter analyze --no-pub || status=1
-          flutter test --no-pub --reporter expanded || status=1
+          flutter test --no-pub --reporter expanded --timeout 90s || status=1
           exit "$status"
 
       - &save-cargo

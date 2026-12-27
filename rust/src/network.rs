@@ -5,6 +5,58 @@ use jni::sys::{jboolean, jbyteArray, jcharArray, jint, jintArray, jlong, jobject
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cronetLibrary(
+    mut env: JNIEnv,
+    _object: JObject,
+    version: JString,
+) -> jobjectArray {
+    let result = (|| {
+        let values = cronet_library(
+            std::env::consts::ARCH,
+            &env.get_string(&version).ok()?.to_string_lossy(),
+        )?;
+        let output = env
+            .new_object_array(3, "java/lang/String", JObject::null())
+            .ok()?;
+        for (i, value) in values.iter().enumerate() {
+            env.set_object_array_element(&output, i as i32, env.new_string(value).ok()?)
+                .ok()?;
+        }
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_cronetResponse(
+    mut env: JNIEnv,
+    _object: JObject,
+    protocol: JString,
+    encodings: JString,
+    length: JString,
+    status: jint,
+    method: JString,
+) -> jni::sys::jlongArray {
+    let result = (|| {
+        let protocol = env.get_string(&protocol).ok()?;
+        let encodings = env.get_string(&encodings).ok()?;
+        let length = env.get_string(&length).ok()?;
+        let method = env.get_string(&method).ok()?;
+        let values = cronet_response(
+            &protocol.to_string_lossy(),
+            &encodings.to_string_lossy(),
+            &length.to_string_lossy(),
+            status,
+            &method.to_string_lossy(),
+        )?;
+        let output = env.new_long_array(4).ok()?;
+        env.set_long_array_region(&output, 0, &values).ok()?;
+        Some(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_listPrefix(
     env: JNIEnv,
     _object: JObject,

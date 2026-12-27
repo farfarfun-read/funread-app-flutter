@@ -16,8 +16,7 @@ import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.ui.book.read.ReadBookActivity
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.isContentScheme
@@ -169,10 +168,6 @@ abstract class ReaderBackgroundDialog(layout: Int) : BaseDialogFragment(layout) 
             }
         }
         if (uri.isContentScheme()) saveImage()
-        else PermissionsCompat.Builder()
-            .addPermissions(*Permissions.Group.STORAGE)
-            .rationale(R.string.get_storage_per)
-            .onGranted(::saveImage)
-            .request()
+        else requestStorage(R.string.get_storage_per, allowed = ::saveImage)
     }
 }

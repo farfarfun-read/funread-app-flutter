@@ -38,8 +38,7 @@ import com.farfarfun.funread.constant.Status
 import com.farfarfun.funread.help.MediaHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.api.Artwork
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestAccess
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.api.changeSpeechOnCall
 import com.farfarfun.funread.api.speechPlayback
@@ -593,17 +592,14 @@ abstract class BaseReadAloudService : BaseService(),
         try {
             block.invoke()
         } catch (_: SecurityException) {
-            PermissionsCompat.Builder()
-                .addPermissions(Permissions.READ_PHONE_STATE)
-                .rationale(R.string.read_aloud_read_phone_state_permission_rationale)
-                .onGranted {
-                    try {
-                        block.invoke()
-                    } catch (_: SecurityException) {
-                        LogUtils.d(TAG, "Grant read phone state permission fail.")
-                    }
+            requestAccess(arrayOf(android.Manifest.permission.READ_PHONE_STATE),
+                R.string.read_aloud_read_phone_state_permission_rationale) {
+                try {
+                    block.invoke()
+                } catch (_: SecurityException) {
+                    LogUtils.d(TAG, "Grant read phone state permission fail.")
                 }
-                .request()
+            }
         }
     }
 

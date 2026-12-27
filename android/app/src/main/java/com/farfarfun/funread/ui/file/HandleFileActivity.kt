@@ -16,8 +16,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.utils.SelectImageContract
 import com.farfarfun.funread.utils.checkWrite
 import com.farfarfun.funread.utils.externalFiles
@@ -227,19 +226,7 @@ class HandleFileActivity :
     }
 
     private fun checkPermissions(success: (() -> Unit)? = null) {
-        PermissionsCompat.Builder()
-            .addPermissions(*Permissions.Group.STORAGE)
-            .rationale(R.string.tip_perm_request_storage)
-            .onGranted {
-                success?.invoke()
-            }
-            .onDenied {
-                finish()
-            }
-            .onError {
-                finish()
-            }
-            .request()
+        requestStorage(denied = { finish() }) { success?.invoke() }
     }
 
     override fun onResult(data: Intent) {

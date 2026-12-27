@@ -11,8 +11,7 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileDoc
@@ -115,15 +114,7 @@ class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
     }
 
     private fun loadFontFilesByPermission(path: String) {
-        PermissionsCompat.Builder()
-            .addPermissions(*Permissions.Group.STORAGE)
-            .rationale(R.string.tip_perm_request_storage)
-            .onGranted {
-                loadFontFiles(
-                    FileDoc.fromFile(File(path))
-                )
-            }
-            .request()
+        requestStorage { loadFontFiles(FileDoc.fromFile(File(path))) }
     }
 
     private fun loadFontFiles(fileDoc: FileDoc) {

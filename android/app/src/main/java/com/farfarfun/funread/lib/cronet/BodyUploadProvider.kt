@@ -1,67 +1,64 @@
 package com.farfarfun.funread.lib.cronet
 
-import androidx.annotation.Keep
 import okhttp3.RequestBody
 import okio.Buffer
+import okio.BufferedSource
+import okio.Pipe
+import okio.buffer
 import org.chromium.net.UploadDataProvider
+import org.chromium.net.UploadDataProviders
 import org.chromium.net.UploadDataSink
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.ExecutorService
 
-@Keep
-class BodyUploadProvider(private val body: RequestBody) : UploadDataProvider(), AutoCloseable {
-
-    private val buffer = Buffer()
-
-    @Volatile
-    private var filled: Boolean = false
-
-    init {
-        fillBuffer()
+internal fun uploadProvider(body: RequestBody, executor: ExecutorService): UploadDataProvider {
+    val size = body.contentLength()
+    if (size in 0..BUFFER_SIZE.toLong() && !body.isOneShot()) {
+        val buffer = Buffer()
+        body.writeTo(buffer)
+        if (buffer.size != size) throw IOException("Unexpected upload size")
+        return UploadDataProviders.create(buffer.readByteArray())
     }
+    return object : UploadDataProvider() {
+        private var source: BufferedSource? = null
+        private var remaining = size
 
-    private fun fillBuffer() {
-        try {
-            buffer.clear()
-            filled = true
-            body.writeTo(buffer)
-            buffer.flush()
-        } catch (e: IOException) {
-            e.printStackTrace()
+        private fun stream(): BufferedSource {
+            val pipe = Pipe(BUFFER_SIZE.toLong())
+            executor.execute {
+                try {
+                    pipe.sink.buffer().use { body.writeTo(it) }
+                } catch (_: Exception) {
+                    pipe.cancel()
+                }
+            }
+            return pipe.source.buffer().also { source = it }
         }
-    }
 
-    @Throws(IOException::class)
-    override fun getLength(): Long {
-        return body.contentLength()
-    }
+        override fun getLength() = size
 
-    @Throws(IOException::class)
-    override fun read(uploadDataSink: UploadDataSink, byteBuffer: ByteBuffer) {
-        if (!filled) {
-            fillBuffer()
+        override fun read(sink: UploadDataSink, buffer: ByteBuffer) {
+            require(buffer.hasRemaining())
+            val count = (source ?: stream()).read(buffer)
+            if (size >= 0) {
+                if (count < 0 || count > remaining) throw IOException("Unexpected upload size")
+                remaining -= count
+            }
+            sink.onReadSucceeded(count < 0)
         }
-        check(byteBuffer.hasRemaining()) { "Cronet passed a buffer with no bytes remaining" }
-        var read: Int
-        var bytesRead = 0
-        while (bytesRead == 0) {
-            read = buffer.read(byteBuffer)
-            bytesRead += read
+
+        override fun rewind(sink: UploadDataSink) {
+            if (body.isOneShot()) throw IOException("Cannot replay a one-shot upload")
+            source?.close()
+            source = null
+            remaining = size
+            sink.onRewindSucceeded()
         }
-        uploadDataSink.onReadSucceeded(false)
-    }
 
-    @Throws(IOException::class)
-    override fun rewind(uploadDataSink: UploadDataSink) {
-        check(body.isOneShot()) { "Okhttp RequestBody is oneShot" }
-        filled = false
-        fillBuffer()
-        uploadDataSink.onRewindSucceeded()
-    }
-
-    @Throws(IOException::class)
-    override fun close() {
-        buffer.close()
-        super.close()
+        override fun close() {
+            source?.close()
+            super.close()
+        }
     }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -40,8 +41,8 @@ void main() {
       final items = storedRows((store, 'servers'));
       expect(items, [for (final key in ids) {'id': key, 'name': 'Duplicate'}]);
       var done = false;
-      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall(
-        'rows', {'revision': ++revision, 'store': store})), (_) => done = true);
+      unawaited(messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall(
+        'rows', {'revision': ++revision, 'store': store})), (_) => done = true));
       for (var i = 0; i < 100 && !done; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();

@@ -45,7 +45,7 @@ import com.farfarfun.funread.help.config.ThemeConfig.applyDayNight
 import com.farfarfun.funread.help.config.ThemeConfig.applyDayNightInit
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.api.Artwork
-import com.farfarfun.funread.help.http.Cronet
+import com.farfarfun.funread.lib.cronet.CronetLoader
 import com.farfarfun.funread.help.http.clearProxyClientCache
 import com.farfarfun.funread.help.rhino.NativeBaseSource
 import com.farfarfun.funread.api.MaintenanceApi
@@ -108,7 +108,7 @@ class App : Application() {
             }
             AppFreezeMonitor.init(this@App)
             DispatchersMonitor.init()
-            launch { Cronet.preDownload() }
+            if (AppConfig.isCronet) CronetLoader.prepare()
             launch { installGmsTlsProvider(appCtx) }
             //初始化封面
             BookCover.toString()

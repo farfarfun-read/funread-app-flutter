@@ -18,8 +18,7 @@ import com.farfarfun.funread.help.storage.Backup
 import com.farfarfun.funread.help.storage.Restore
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.ui.about.AppLogDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
@@ -167,13 +166,7 @@ class BackupConfigFragment : SettingsFragment("backup", R.string.backup_restore)
     }
 
     private fun backupUsePermission(path: String) {
-        PermissionsCompat.Builder()
-            .addPermissions(*Permissions.Group.STORAGE)
-            .rationale(R.string.tip_perm_request_storage)
-            .onGranted {
-                backup(path)
-            }
-            .request()
+        requestStorage { backup(path) }
     }
 
     fun restore() {

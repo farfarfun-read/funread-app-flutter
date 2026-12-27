@@ -425,6 +425,53 @@ fn integer(value: Value, small: bool) -> Option<Value> {
     Some(Value::Number(n.to_string()))
 }
 
+// Reserve explicit IDs across the entire batch before assigning any missing ones.
+pub(crate) fn numbered_rules(input: &[u16], mut next: i64) -> Option<Text> {
+    let (Value::Array(mut rows), _) = read(input)? else {
+        return None;
+    };
+    let id: Text = "id".encode_utf16().collect();
+    let mut used = HashSet::new();
+    let mut missing = Vec::new();
+    for row in &mut rows {
+        let Value::Object(fields) = row else {
+            return None;
+        };
+        let mut keys = fields.iter().enumerate().filter(|(_, (key, _))| key == &id);
+        let index = keys.next().map(|(i, _)| i);
+        if keys.next().is_some() {
+            return None;
+        }
+        let index = index.unwrap_or_else(|| {
+            fields.push((id.clone(), Value::Null));
+            fields.len() - 1
+        });
+        let value = &mut fields[index].1;
+        match value {
+            Value::Null => missing.push(value),
+            Value::String(text) => {
+                used.insert(String::from_utf16(text).ok()?.parse::<i64>().ok()?);
+            }
+            Value::Number(number) => {
+                used.insert(number.parse::<i64>().ok()?);
+            }
+            _ => return None,
+        }
+    }
+    if missing.is_empty() {
+        return Some(input.to_vec());
+    }
+    for value in missing {
+        while !used.insert(next) {
+            next = next.wrapping_add(1);
+        }
+        *value = Value::Number(next.to_string());
+    }
+    let mut out = Vec::with_capacity(input.len());
+    Value::Array(rows).compact(&mut out);
+    Some(out)
+}
+
 pub(crate) fn request_options(input: &[u16]) -> Option<[Value; 13]> {
     let (Value::Object(rows), lenient) = read(input)? else {
         return None;
@@ -516,6 +563,22 @@ mod tests {
         assert_eq!(fields[6], None);
         let deep = format!("{}{}", "[".repeat(256), "]".repeat(256));
         assert!(read(&units(&deep)).is_none());
+    }
+
+    #[test]
+    fn import_ids_avoid_later_explicit_values_and_preserve_large_ids() {
+        let input = units(r#"[{name:"雪"},{id:null},{id:4},{id:"5"},{id:9223372036854775807}]"#);
+        assert_eq!(
+            numbered_rules(&input, 4),
+            Some(units(
+                r#"[{"name":"雪","id":6},{"id":7},{"id":4},{"id":"5"},{"id":9223372036854775807}]"#
+            ))
+        );
+        for invalid in ["[null]", "[{id:1,id:2}]", "[{id:'bad'}]", "[{id:1.2}]"] {
+            assert!(numbered_rules(&units(invalid), 0).is_none());
+        }
+        let input = units("[ {id:-3}, {id:4} ]");
+        assert_eq!(numbered_rules(&input, 4), Some(input));
     }
 
     #[test]

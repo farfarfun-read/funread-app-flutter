@@ -1,21 +1,15 @@
 package com.farfarfun.funread.lib.cronet
 
-import androidx.annotation.Keep
 import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.help.http.CookieManager.cookieJarHeader
+import com.farfarfun.funread.utils.asIOException
 import com.farfarfun.funread.utils.printOnDebug
-import okhttp3.Call
-import okhttp3.CookieJar
-import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 
-@Keep
-@Suppress("unused")
-class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
-
+internal object CronetInterceptor : Interceptor {
     @Throws(IOException::class)
     override fun intercept(chain: Interceptor.Chain): Response {
         if (chain.call().isCanceled()) {
@@ -23,7 +17,7 @@ class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
         }
         val original: Request = chain.request()
         //Cronet未初始化
-        if (!CronetLoader.install() || cronetEngine == null) {
+        if (!CronetLoader.ready || cronetEngine == null) {
             return chain.proceed(original)
         }
         val cronetException: Exception
@@ -49,8 +43,11 @@ class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
                 newReq = CookieManager.loadRequest(newReq)
             }
 
-            return proceedWithCronet(newReq, chain.call(), chain.readTimeoutMillis())!!
+            return CronetCallback(newReq, chain.call(), chain.readTimeoutMillis()).execute()
         } catch (e: Exception) {
+            if (chain.call().isCanceled() || original.body?.isOneShot() == true) {
+                throw e as? IOException ?: e.asIOException()
+            }
             cronetException = e
             //不能抛出错误,抛出错误会导致应用崩溃
             //遇到Cronet处理有问题时的情况，如证书过期等等，回退到okhttp处理
@@ -67,24 +64,4 @@ class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
             throw e
         }
     }
-
-    @Throws(IOException::class)
-    private fun proceedWithCronet(request: Request, call: Call, readTimeoutMillis: Int): Response? {
-        val callBack = CronetCallback(request, call, readTimeoutMillis)
-        buildRequest(request, callBack)?.let {
-            return callBack.waitForDone(it)
-        }
-        return null
-    }
-
-
-    /** Returns a 'Cookie' HTTP request header with all cookies, like `a=b; c=d`. */
-    private fun getCookie(url: HttpUrl): String = buildString {
-        val cookies = cookieJar.loadForRequest(url)
-        cookies.forEachIndexed { index, cookie ->
-            if (index > 0) append("; ")
-            append(cookie.name).append('=').append(cookie.value)
-        }
-    }
-
 }

@@ -18,6 +18,14 @@ import org.junit.Test
 
 class ImportParityTest {
     @Test
+    fun ruleIdsReserveLaterEntriesBeforeFillingGaps() {
+        val input = """[{name:"雪😀"},{id:"7"},{id:null},{id:8}]"""
+        assertEquals("""[{"name":"雪😀","id":9},{"id":"7"},{"id":10},{"id":8}]""",
+            NativeCore.numberedRules(input.toCharArray(), 7)?.concatToString())
+        assertEquals(null, NativeCore.numberedRules("[1]".toCharArray(), 7))
+    }
+
+    @Test
     fun fileNamesRejectPathTraversalAndPreserveUnicode() {
         for (name in listOf("　", ".", "..", "dir/", "/root", "../x", "a\\b", "x\u0000y", "雪😀", "abc", ".text")) {
             val expected = name.isNotBlank() && name != "." && name != ".." && name == java.io.File(name).name &&

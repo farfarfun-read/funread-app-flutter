@@ -11,7 +11,7 @@ void main() {
     final calls = <MethodCall>[];
     final store = testStore('keyboardAssists', [[0, '甲', 'text', 1], [0, '乙', '', 2]]);
     Future<void> settle() async {
-      await tester.pumpAndSettle();
+      await tester.pump();
       bool ready() => find.byWidgetPredicate((w) =>
           w is IconButton && w.tooltip == '添加' && w.onPressed != null).evaluate().isNotEmpty;
       for (var i = 0; i < 100 && !ready(); i++) {
@@ -19,6 +19,7 @@ void main() {
         await tester.pump();
       }
       expect(ready(), isTrue);
+      await tester.pumpAndSettle();
     }
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {

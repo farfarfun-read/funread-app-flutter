@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -90,15 +91,15 @@ void main() {
     final before = actions.length;
     rows.insert(0, rows.removeLast());
     handle = store();
-    await messenger.handlePlatformMessage(channel.name,
-      channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {});
+    unawaited(messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {}));
     await waitForOrder();
     list.onReorderItem!(0, 1);
     expect(actions.length, before);
     rows.insert(0, rows.removeLast());
     handle = store();
-    await messenger.handlePlatformMessage(channel.name,
-      channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {});
+    unawaited(messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {}));
     await waitForOrder();
     list.onReorderStart!(0);
     list.onReorderItem!(0, 1);

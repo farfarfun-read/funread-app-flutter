@@ -12,13 +12,11 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.help.LifecycleHelp
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestAccess
 import com.farfarfun.funread.utils.LogUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlin.coroutines.CoroutineContext
 
@@ -100,20 +98,11 @@ abstract class BaseService : LifecycleService() {
      * 检测通知权限和后台权限
      */
     private fun checkPermission() {
-        PermissionsCompat.Builder()
-            .addPermissions(Permissions.POST_NOTIFICATIONS)
-            .rationale(R.string.notification_permission_rationale)
-            .onGranted {
-                if (lifecycleScope.isActive) {
-                    startForegroundNotification()
-                }
-            }
-            .request()
+        requestAccess(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+            R.string.notification_permission_rationale, allowed = ::startForegroundNotification)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PermissionsCompat.Builder()
-                .addPermissions(Permissions.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .rationale(R.string.ignore_battery_permission_rationale)
-                .request()
+            requestAccess(arrayOf(android.Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS),
+                R.string.ignore_battery_permission_rationale)
         }
     }
 }

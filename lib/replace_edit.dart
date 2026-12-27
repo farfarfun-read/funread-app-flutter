@@ -35,7 +35,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
       if (!mounted) return;
       switch (call.method) {
         case 'keys':
-          setState(() => _keys = keyboardKeys(call.arguments));
+          setState(() { _keys = keyboardKeys(call.arguments); });
         case 'fill':
           _fill(call.arguments);
         case 'insert':

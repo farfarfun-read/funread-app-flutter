@@ -2,17 +2,12 @@ package com.farfarfun.funread.help.http
 
 import androidx.collection.LruCache
 import com.farfarfun.funread.constant.AppConst
-import com.farfarfun.funread.help.CacheManager
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.ProgressManager.LISTENER
 import com.farfarfun.funread.help.http.CookieManager.cookieJarHeader
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.utils.NetworkUtils
 import okhttp3.ConnectionSpec
-import okhttp3.Cookie
-import okhttp3.CookieJar
 import okhttp3.Credentials
-import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -26,28 +21,6 @@ private val proxyClientCache: LruCache<String, OkHttpClient> by lazy {
 
 private val PROXY_REGEX = Regex("^(http|socks4|socks5)://([^:@\\s]+):(\\d{2,5})(@[^@]*@[^@]*)?$")
 
-val cookieJar by lazy {
-    object : CookieJar {
-
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            return emptyList()
-        }
-
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            if (cookies.isEmpty()) return
-            //临时保存 书源启用cookie选项再添加到数据库
-            val cookieBuilder = StringBuilder()
-            cookies.forEachIndexed { index, cookie ->
-                if (index > 0) cookieBuilder.append(";")
-                cookieBuilder.append(cookie.name).append('=').append(cookie.value)
-            }
-            val domain = NetworkUtils.getSubDomain(url.toString())
-            CacheManager.putMemory("${domain}_cookieJar", cookieBuilder.toString())
-        }
-
-    }
-}
-
 val okHttpClient: OkHttpClient by lazy {
     val specs = arrayListOf(
         ConnectionSpec.MODERN_TLS,
@@ -60,7 +33,6 @@ val okHttpClient: OkHttpClient by lazy {
         .writeTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
-        //.cookieJar(cookieJar = cookieJar)
         .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory, SSLHelper.unsafeTrustManager)
         .retryOnConnectionFailure(true)
         .hostnameVerifier(SSLHelper.unsafeHostnameVerifier)
@@ -96,7 +68,7 @@ val okHttpClient: OkHttpClient by lazy {
             }
             networkResponse
         }
-    builder.addInterceptor(Cronet.route)
+    builder.addInterceptor(cronetRoute)
     builder.addInterceptor(DecompressInterceptor)
     builder.build().apply {
         val okHttpName =
@@ -190,7 +162,7 @@ fun getProxyClient(proxy: String? = null): OkHttpClient {
     if (host.isNotEmpty()) {
         val builder = okHttpClient.newBuilder()
         // Cronet cannot honor this client-specific proxy.
-        builder.interceptors().remove(Cronet.route)
+        builder.interceptors().remove(cronetRoute)
         if (type == "http") {
             builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
         } else {

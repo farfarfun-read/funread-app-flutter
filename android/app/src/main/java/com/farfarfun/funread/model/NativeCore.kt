@@ -73,8 +73,11 @@ internal object NativeCore {
     external fun packBytes(name: String, data: ByteArray): ByteArray?
     external fun unpackFiles(input: String, root: String, backup: Boolean, check: Runnable?)
     external fun backupPlan(groups: Array<String>): ByteArray?
+    external fun cronetLibrary(version: String): Array<String>?
+    external fun cronetResponse(protocol: String, encodings: String, length: String, status: Int, method: String): LongArray?
     external fun importRoute(path: String, host: String): String?
     external fun editorInput(kind: Int, text: CharArray): Int
+    external fun numberedRules(text: CharArray, next: Long): CharArray?
     external fun importKind(keys: Array<String>): String?
     external fun pickerActions(mode: Int): IntArray?
     external fun pickerTypes(extensions: Array<String>): ByteArray?

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +18,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   Map? _config;
   Map _state = const {};
   List _rows = [];
+  int _count = 0;
   String? _error;
 
   @override
@@ -40,9 +43,13 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       _state = data;
       if (data['rows'] != null) {
         _rows = data['rows'];
+        _count = _rows.where((row) => row[2] == true).length;
       } else {
         final index = data['index'] as int;
-        if (index >= 0 && index < _rows.length) _rows[index] = data['row'];
+        if (index >= 0 && index < _rows.length) {
+          if (_rows[index][2] != data['row'][2]) _count += data['row'][2] ? 1 : -1;
+          _rows[index] = data['row'];
+        }
       }
     });
   }
@@ -78,6 +85,26 @@ class _ImportRowsState extends State<ImportRowsPanel> {
 
   String label(String key) => _config!['labels'][key];
 
+  String get _countLabel => label(_count == _rows.length ? 'clearAll' : 'all')
+      .replaceAll(r'%1$d', '$_count').replaceAll(r'%2$d', '${_rows.length}');
+
+  void _select({int? index, String? state}) {
+    if (_state['busy'] == true) return;
+    final matches = index == null
+        ? [for (var i = 0; i < _rows.length; i++) if (state == null || _rows[i][1] == state) i]
+        : [index];
+    final checked = matches.any((i) => !_rows[i][2]);
+    final changes = [for (final i in matches) if (_rows[i][2] != checked) i];
+    if (changes.isEmpty) return;
+    setState(() {
+      for (final i in changes) {
+        _rows[i][2] = checked;
+      }
+      _count += checked ? changes.length : -changes.length;
+    });
+    _send('selection', {'checked': checked, 'indices': Int32List.fromList(changes)});
+  }
+
   Future<void> _menu(BuildContext anchor) async {
     final keys = [if (_state['book'] == true) ...['new', 'updated'], 'name', 'keepGroup', 'enabled'];
     final items = <Map>[
@@ -88,7 +115,12 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     try {
       if (!anchor.mounted) return;
       final id = await readerActionMenu(anchor, items);
-      if (mounted && id != null) await _send(keys[id]);
+      if (!mounted || id == null) return;
+      switch (keys[id]) {
+        case 'new': _select(state: '新增');
+        case 'updated': _select(state: '更新');
+        default: await _send(keys[id]);
+      }
     } finally {
       if (mounted) await _send('menu', false);
     }
@@ -116,7 +148,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     final config = _config!;
     final secondary = TextStyle(color: Color(config['secondary']), fontSize: 14);
     final row = _rows[index] as List;
-    void toggle() => _send('toggle', index);
+    void toggle() => _select(index: index);
     return Padding(padding: const EdgeInsets.only(left: 8, right: 20), child: Row(children: [
       Expanded(child: MergeSemantics(child: InkWell(
         onTap: toggle,
@@ -162,8 +194,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         else if (_state['error'] == null) const Spacer(),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
           Expanded(child: Align(alignment: Alignment.centerLeft, child: _rows.isEmpty ? null :
-            TextButton(onPressed: busy ? null : () => _send('all'),
-              child: Text(_state['count'], style: TextStyle(color: accent), maxLines: 2)))),
+            TextButton(onPressed: busy ? null : _select,
+              child: Text(_countLabel, style: TextStyle(color: accent), maxLines: 2)))),
           TextButton(onPressed: busy && _rows.isNotEmpty ? null : () => _send('cancel'),
             child: Text(label('cancel'), style: TextStyle(color: secondary))),
           TextButton(onPressed: busy || _rows.isEmpty ? null : () => _send('ok'),

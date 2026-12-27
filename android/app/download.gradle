@@ -4,7 +4,7 @@ import java.security.MessageDigest
 apply plugin: 'de.undercouch.download'
 
 def BASE_PATH = "https://storage.googleapis.com/chromium-cronet/android/" + CronetVersion + "/Release/cronet/"
-def assetsDir = projectDir.toString() + "/src/main/assets"
+def manifestFile = rootProject.file("../rust/src/api/cronet.json")
 def libPath = projectDir.toString() + "/cronetlib"
 def soPath = projectDir.toString() + "/so"
 
@@ -69,49 +69,20 @@ tasks.register('downloadX86_64', Download) {
     onlyIfModified true
 }
 /**
- * 下载Cronet的x86 so
- */
-tasks.register('downloadX86', Download) {
-    src BASE_PATH + "libs/x86/libcronet." + CronetVersion + ".so"
-    dest soPath + "/x86.so"
-    overwrite true
-    onlyIfModified true
-}
-
-/**
  * 更新Cronet版本时执行这个task
  * 先更改gradle.properties 里面的版本号，然后再执行
  * gradlew app:downloadCronet
  */
 tasks.register('downloadCronet') {
-    dependsOn downloadJar, downloadARM64, downloadARMv7, downloadX86_64, downloadX86
+    dependsOn downloadJar, downloadARM64, downloadARMv7, downloadX86_64
 
     doLast {
         def manifest = new LinkedHashMap<String, String>()
-        def files = new File(soPath).listFiles() ?: new File[0]
-        files.sort { it.name }.each { File file ->
-            if (file.isFile() && file.name.endsWith(".so")) {
-                def abi = file.name.replace(".so", "")
-                println abi
-                manifest.put(abi, generateSHA256(file))
-            }
+        ["arm64-v8a", "armeabi-v7a", "x86_64"].each { abi ->
+            manifest.put(abi, generateSHA256(new File(soPath, abi + ".so")))
         }
         manifest.put("version", CronetVersion.toString())
 
-        def json = JsonOutput.toJson(manifest)
-        println json
-
-        println assetsDir
-        def f1 = new File(assetsDir + "/cronet.json")
-        if (!f1.exists()) {
-            f1.parentFile.mkdirs()
-            f1.createNewFile()
-        }
-        f1.text = json
-
+        manifestFile.text = JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + "\n"
     }
-
-
 }
-
-

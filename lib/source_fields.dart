@@ -34,7 +34,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       }
       if (!mounted) return;
       if (call.method == 'fields') _display(call.arguments);
-      if (call.method == 'keys') setState(() => _keys = keyboardKeys(call.arguments));
+      if (call.method == 'keys') setState(() { _keys = keyboardKeys(call.arguments); });
       if (call.method == 'insert') _insert(call.arguments as String);
     });
     _load();

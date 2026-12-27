@@ -69,6 +69,7 @@ import com.farfarfun.funread.ui.about.ReadRecordActivity
 import com.farfarfun.funread.model.ImageProvider
 import com.farfarfun.funread.ui.widget.dialog.PhotoDialog
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
+import com.farfarfun.funread.lib.permission.requestAccess
 import com.farfarfun.funread.ui.about.AboutActivity
 import com.farfarfun.funread.ui.about.UpdateDialog
 import com.farfarfun.funread.help.update.AppUpdate
@@ -1128,6 +1129,33 @@ class ReaderScreensTest {
     fun launchAndDeclinePrivacyPolicy() = launchFixture {}
 
     @Test
+    fun permissionResultsStayWithTheirRequester() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val phone = android.Manifest.permission.READ_PHONE_STATE
+        val rationale = R.string.read_aloud_read_phone_state_permission_rationale
+        val answers = java.util.concurrent.LinkedBlockingQueue<String>()
+        ActivityScenario.launch(AboutActivity::class.java).use { scenario ->
+            expectVisible("GPL-3.0")
+            val before = context.checkSelfPermission(phone)
+            scenario.onActivity { host ->
+                host.requestAccess(arrayOf(phone), rationale, denied = { answers.add("denied") }) {
+                    answers.add("phone")
+                }
+                host.requestAccess(arrayOf(android.Manifest.permission.INTERNET), rationale) { answers.add("internet") }
+            }
+            if (before != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                expectVisible(context.getString(rationale))
+                check(answers.isEmpty())
+                clickLabel(context.getString(R.string.dialog_cancel), ignoreCase = true)
+                assertEquals("denied", answers.poll(10, java.util.concurrent.TimeUnit.SECONDS))
+            } else assertEquals("phone", answers.poll(10, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("internet", answers.poll(10, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(before, context.checkSelfPermission(phone))
+            check(answers.isEmpty())
+        }
+    }
+
+    @Test
     fun dismissPermissionRationale() = permissionFixture {}
 
     @Test
@@ -1665,7 +1693,7 @@ class ReaderScreensTest {
         try {
             ActivityScenario.launch(RuleSubActivity::class.java).use {
                 expectVisible(row.name)
-                dao.update(row.copy(name = "Changed subscription", type = 2))
+                com.farfarfun.funread.api.saveSubscription(row, "Changed subscription", row.url, 2)
                 expectVisible("Changed subscription")
             }
         } finally {

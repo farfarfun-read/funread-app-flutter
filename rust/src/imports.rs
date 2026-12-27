@@ -7,6 +7,18 @@ use jni::sys::{jboolean, jcharArray, jint, jintArray, jstring};
 use std::ptr;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_numberedRules(
+    env: JNIEnv,
+    _object: JObject,
+    text: JCharArray,
+    next: jni::sys::jlong,
+) -> jcharArray {
+    crate::content::try_transform(env, text, |_, input| {
+        crate::api::rule_json::numbered_rules(input, next)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_editorInput(
     env: JNIEnv,
     _object: JObject,

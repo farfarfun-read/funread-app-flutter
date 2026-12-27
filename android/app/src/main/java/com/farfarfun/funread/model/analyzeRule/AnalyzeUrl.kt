@@ -409,17 +409,7 @@ class AnalyzeUrl(
      * urlOption临时cookie > 数据库cookie
      */
     internal fun setCookie() {
-        val cookie = kotlin.run {
-            /* 每次调用getXX cookieJar已经保存过了
-            if (enabledCookieJar) {
-                val key = "${domain}_cookieJar"
-                CacheManager.getFromMemory(key)?.let {
-                    return@run it
-                }
-            }
-            */
-            CookieStore.getCookie(domain)
-        }
+        val cookie = CookieStore.getCookie(domain)
         if (cookie.isNotEmpty()) {
             mergeCookies(cookie, headerMap["Cookie"])?.let {
                 headerMap.put("Cookie", it)
@@ -429,22 +419,6 @@ class AnalyzeUrl(
             headerMap[CookieManager.cookieJarHeader] = "1"
         } else {
             headerMap.remove(CookieManager.cookieJarHeader)
-        }
-    }
-
-    /**
-     * 保存cookieJar中的cookie在访问结束时就保存,不等到下次访问
-     */
-    private fun saveCookie() {
-        //书源启用保存cookie时 添加内存中的cookie到数据库
-        if (enabledCookieJar) {
-            val key = "${domain}_cookieJar"
-            CacheManager.getFromMemory(key)?.let {
-                if (it is String) {
-                    CookieStore.replaceCookie(domain, it)
-                    CacheManager.deleteMemory(key)
-                }
-            }
         }
     }
 

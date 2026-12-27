@@ -12,8 +12,7 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.lib.permission.Permissions
-import com.farfarfun.funread.lib.permission.PermissionsCompat
+import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.canRead
 import com.farfarfun.funread.utils.isContentScheme
@@ -91,12 +90,9 @@ class FileAssociationActivity : VMBaseActivity<ActivityTranslucenceBinding, File
         if (data.isContentScheme() && data.canRead()) {
             viewModel.dispatchIntent(data)
         } else {
-            PermissionsCompat.Builder()
-                .addPermissions(*Permissions.Group.STORAGE)
-                .rationale(R.string.tip_perm_request_storage)
-                .onGranted { viewModel.dispatchIntent(data) }
-                .onDenied { viewModel.errorLive.value = "请求存储权限失败。" }
-                .request()
+            requestStorage(denied = { viewModel.errorLive.value = "请求存储权限失败。" }) {
+                viewModel.dispatchIntent(data)
+            }
         }
     }
 }

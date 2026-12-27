@@ -231,7 +231,7 @@ class _SearchHitState extends State<_SearchHit> {
     future: _row,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return IconButton(onPressed: () => setState(() => _row = _read()),
+        return IconButton(onPressed: () => setState(() { _row = _read(); }),
             icon: const Icon(Icons.refresh), tooltip: widget.retry);
       }
       final row = snapshot.data;

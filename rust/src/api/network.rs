@@ -2,6 +2,71 @@ use super::imports::http_url;
 use crate::encoding::{Encoding, base64_decode, base64_encode, encode, query_value};
 pub(crate) use crate::encoding::{encoded_field, escape};
 
+pub(crate) fn cronet_library(arch: &str, version: &str) -> Option<[String; 3]> {
+    let abi = match arch {
+        "aarch64" => "arm64-v8a",
+        "arm" => "armeabi-v7a",
+        "x86_64" => "x86_64",
+        _ => return None,
+    };
+    let pins: serde_json::Value = serde_json::from_str(include_str!("cronet.json")).ok()?;
+    let digest = pins[abi].as_str()?;
+    if pins["version"] != version
+        || digest.len() != 64
+        || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let url = format!(
+        "https://storage.googleapis.com/chromium-cronet/android/{version}/Release/cronet/libs/{abi}/libcronet.{version}.so"
+    );
+    Some([abi.into(), url, digest.into()])
+}
+
+// OkHttp protocol, body length, remove decoded headers, redirect as GET.
+pub(crate) fn cronet_response(
+    protocol: &str,
+    encodings: &str,
+    length: &str,
+    status: i32,
+    method: &str,
+) -> Option<[i64; 4]> {
+    let name = protocol.to_ascii_lowercase();
+    let protocol = if name.contains("h3") || name.contains("quic") {
+        4
+    } else if name.contains("spdy") {
+        3
+    } else if name.contains("h2") {
+        2
+    } else {
+        i64::from(name.contains("1.1"))
+    };
+    let mut encodings = encodings
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .peekable();
+    let decoded = encodings.peek().is_some()
+        && encodings.all(|s| {
+            matches!(
+                s.to_ascii_lowercase().as_str(),
+                "br" | "deflate" | "gzip" | "x-gzip"
+            )
+        });
+    let length = if method == "HEAD" {
+        0
+    } else if decoded {
+        -1
+    } else {
+        length.parse::<i64>().ok().filter(|n| *n >= 0).unwrap_or(-1)
+    };
+    if matches!(status, 204 | 205) && length > 0 {
+        return None;
+    }
+    let get = matches!(status, 300..=303) && !matches!(method, "GET" | "HEAD" | "PROPFIND");
+    Some([protocol, length, i64::from(decoded), i64::from(get)])
+}
+
 // A leading minus reverses the list. Only the book and TOC grammars consume '+'.
 pub(crate) fn list_prefix(rule: &[u16], rss: bool) -> i32 {
     let reverse = rule.first() == Some(&45);
@@ -166,6 +231,46 @@ pub(crate) fn convert(bytes: Vec<u8>, mode: i32) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cronet_only_loads_the_pinned_library_for_the_running_process() {
+        let pins: serde_json::Value = serde_json::from_str(include_str!("cronet.json")).unwrap();
+        let version = pins["version"].as_str().unwrap();
+        for (arch, abi) in [
+            ("aarch64", "arm64-v8a"),
+            ("arm", "armeabi-v7a"),
+            ("x86_64", "x86_64"),
+        ] {
+            let [target, url, digest] = cronet_library(arch, version).unwrap();
+            assert_eq!(target, abi);
+            assert!(url.ends_with(&format!("/{abi}/libcronet.{version}.so")));
+            assert_eq!(digest.len(), 64);
+            assert!(cronet_library(arch, "wrong").is_none());
+        }
+        assert!(cronet_library("x86", version).is_none());
+    }
+
+    #[test]
+    fn cronet_headers_match_the_body_and_redirect_method() {
+        let headers = |p, e, status, method| cronet_response(p, e, "123", status, method);
+        assert_eq!(
+            headers("h3-29", "gzip, BR", 200, "GET"),
+            Some([4, -1, 1, 0])
+        );
+        assert_eq!(headers("QUIC", "", 205, "HEAD"), Some([4, 0, 0, 0]));
+        assert_eq!(
+            headers("spdy", "gzip,unknown", 302, "POST"),
+            Some([3, 123, 0, 1])
+        );
+        assert_eq!(headers("h2", "", 307, "POST"), Some([2, 123, 0, 0]));
+        assert_eq!(
+            headers("HTTP/1.1", "", 303, "PROPFIND"),
+            Some([1, 123, 0, 0])
+        );
+        assert_eq!(headers("", ", ", 308, "PUT"), Some([0, 123, 0, 0]));
+        assert!(headers("h2", "", 204, "GET").is_none());
+        assert!(headers("h2", "", 205, "GET").is_none());
+    }
 
     #[test]
     fn rule_links_distinguish_inline_content_from_relative_paths() {
