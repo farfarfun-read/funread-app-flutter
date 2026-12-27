@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:markdown/markdown.dart' as md;
 
@@ -22,10 +21,18 @@ class DocumentFactory extends WidgetFactory {
 }
 
 class ReaderDocument extends StatefulWidget {
-  const ReaderDocument({super.key, required this.channel, required this.content,
-    required this.markdown, required this.color, this.notes = false});
+  const ReaderDocument({
+    super.key,
+    required this.link,
+    this.resize,
+    required this.content,
+    required this.markdown,
+    required this.color,
+    this.notes = false,
+  });
 
-  final MethodChannel channel;
+  final Future<void> Function(String) link;
+  final ValueChanged<int>? resize;
   final String content;
   final bool markdown;
   final Color color;
@@ -61,37 +68,45 @@ class _ReaderDocumentState extends State<ReaderDocument> {
       final height = 115 + size.height.ceil().clamp(0, 360);
       if (height == _height) return;
       _height = height.toInt();
-      widget.channel.invokeMethod<void>('height', _height);
+      widget.resize?.call(_height!);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     _resize();
-    return Scrollbar(child: SingleChildScrollView(
-      child: NotificationListener<SizeChangedLayoutNotification>(
-        onNotification: (_) {
-          _resize();
-          return false;
-        },
-        child: SizeChangedLayoutNotifier(child: SizedBox(
-          key: _body, width: double.infinity,
-          child: Padding(
-            padding: widget.notes ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
-                : const EdgeInsets.all(12),
-            child: SelectionArea(child: HtmlWidget(
-              _html,
-              factoryBuilder: DocumentFactory.new,
-              textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: 1.35),
-              onTapUrl: (url) async {
-                if (url.startsWith('#')) return false;
-                await widget.channel.invokeMethod<void>('link', url);
-                return true;
-              },
-            )),
+    return Scrollbar(
+      child: SingleChildScrollView(
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            _resize();
+            return false;
+          },
+          child: SizeChangedLayoutNotifier(
+            child: SizedBox(
+              key: _body,
+              width: double.infinity,
+              child: Padding(
+                padding: widget.notes
+                    ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
+                    : const EdgeInsets.all(12),
+                child: SelectionArea(
+                  child: HtmlWidget(
+                    _html,
+                    factoryBuilder: DocumentFactory.new,
+                    textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: 1.35),
+                    onTapUrl: (url) async {
+                      if (url.startsWith('#')) return false;
+                      await widget.link(url);
+                      return true;
+                    },
+                  ),
+                ),
+              ),
+            ),
           ),
-        )),
+        ),
       ),
-    ));
+    );
   }
 }

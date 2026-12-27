@@ -6,32 +6,65 @@ import 'package:funread_app_flutter/audio.dart';
 
 void main() {
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {
-    const channel = MethodChannel('funread/audio');
-    final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
-    const actions = ['changeSource', 'more', 'login', 'copyUrl', 'editSource', 'wakeLock', 'log', 'timer', 'mode', 'slower', 'prev', 'play', 'pause', 'next', 'faster', 'chapters', 'LIST_END_STOP'];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'artwork') return pixel;
-      if (call.method == 'config') {
-        return {
-          'text': 0xff222222, 'background': 0xffffffff, 'secondary': 0xff222222, 'accent': 0xff006622,
-          'labels': {'minutes': '%d min', for (final key in actions) key: key},
-          'icons': {for (final key in actions) key: pixel},
-          'values': {'book': 'Book', 'speed': 1.1, 'title': '音频', 'duration': 4200000, 'prev': false,
-            'position': 12345, 'buffer': 23456, 'track': 1},
-        };
-      }
-      calls.add(call);
-      if (call.method == 'menu') return {'login': calls.where((c) => c.method == 'menu').length > 1, 'wakeLock': true};
-      if (call.method == 'timer') return 15;
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    const actions = [
+      'changeSource',
+      'more',
+      'login',
+      'copyUrl',
+      'editSource',
+      'wakeLock',
+      'log',
+      'timer',
+      'mode',
+      'slower',
+      'prev',
+      'play',
+      'pause',
+      'next',
+      'faster',
+      'chapters',
+      'LIST_END_STOP',
+    ];
+    final config = <String, dynamic>{
+      'text': 0xff222222,
+      'background': 0xffffffff,
+      'secondary': 0xff222222,
+      'accent': 0xff006622,
+      'labels': {'minutes': '%d min', for (final key in actions) key: key},
+      'icons': {for (final key in actions) key: pixel},
+      'values': {
+        'book': 'Book',
+        'speed': 1.1,
+        'title': '音频',
+        'duration': 4200000,
+        'prev': false,
+        'position': 12345,
+        'buffer': 23456,
+        'track': 1,
+      },
+    };
+    config['fallback'] = pixel;
+    final state = Map<String, dynamic>.from(config['values']);
+    Future<void> show([Map changes = const {}]) => tester.pumpWidget(
+      MaterialApp(
+        home: AudioView(
+          config: config,
+          values: {...(state..addAll(changes))},
+          menu: () => calls.add(const MethodCall('menu')),
+          send: (method, [value]) async {
+            calls.add(MethodCall(method, value));
+            return method == 'timer' ? 15 : null;
+          },
+        ),
+      ),
+    );
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(const MaterialApp(home: AudioScreen()));
+    await show();
     await tester.pumpAndSettle();
     for (var i = 0; i < 100 && find.byTooltip('play').evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -48,8 +81,7 @@ void main() {
     expect(find.text('1:10:00'), findsOneWidget);
     expect(find.text('00:12'), findsOneWidget);
     seek().onChanged!(3661987);
-    await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-      const MethodCall('update', {'position': 20000, 'playing': true})), null);
+    await show({'position': 20000, 'playing': true});
     await tester.pumpAndSettle();
     expect(find.text('1:01:01'), findsOneWidget);
     expect(seek().value, 3661987);
@@ -58,8 +90,7 @@ void main() {
     expect(calls.single.arguments, {'track': 1, 'position': 3661987});
     final previous = seek();
     previous.onChanged!(420000);
-    await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-      const MethodCall('update', {'track': 2, 'position': 4000})), null);
+    await show({'track': 2, 'position': 4000});
     await tester.pumpAndSettle();
     previous.onChangeEnd!(420000);
     await tester.pump();
@@ -94,16 +125,7 @@ void main() {
     expect(calls.last.method, 'changeSource');
     await tester.tap(find.byTooltip('more'));
     await tester.pumpAndSettle();
-    expect(find.text('login'), findsNothing);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
-    await tester.tap(find.text('wakeLock'));
-    await tester.pumpAndSettle();
-    expect(calls.last.method, 'wakeLock');
-    await tester.tap(find.byTooltip('more'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('login'));
-    await tester.pumpAndSettle();
-    expect(calls.last.method, 'login');
+    expect(calls.last.method, 'menu');
     await tester.tap(find.byType(BackButton));
     expect(calls.last.method, 'back');
   });

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import traceback
 from urllib.parse import urlencode
 from xml.etree import ElementTree
 
@@ -28,7 +29,7 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def locate(value, *, tap=False):
+def locate(value, *, tap=False, scroll=False, slide=False):
     until = time.monotonic() + 30
     pattern = re.compile(value, re.I)
     while time.monotonic() < until:
@@ -44,6 +45,17 @@ def locate(value, *, tap=False):
                     shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
                     time.sleep(.5)
                 return found
+        if scroll or slide:
+            width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+            if scroll:
+                shell("input", "swipe", width // 2, height * 2 // 3, width // 2, height // 3, 400)
+            elif slide:
+                for node in ElementTree.fromstring(raw).iter("node"):
+                    if "词典" in node.get("content-desc", ""):
+                        _, top, _, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                        y = (top + bottom) // 2
+                        shell("input", "swipe", width * 4 // 5, y, width // 5, y, 400)
+                        break
         time.sleep(.25)
     raise AssertionError(f"Missing accessibility label {value!r}")
 
@@ -86,7 +98,7 @@ def web(address, path, token=None, payload=None, mime="application/json"):
 
 
 def paired_session():
-    locate("局域网 Web 服务", tap=True)
+    locate("局域网 Web 服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
     pair = locate(r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})")
     address, token = pair.groups()
@@ -108,7 +120,7 @@ def paired_session():
     assert len(rows) == 3 and "雪" in rows[0]["title"], rows
     page = json.loads(web(address, "getBookContent?" + query + "&index=0", token)[2])["data"]
     assert "甲😀乙" in page
-    locate("关闭服务", tap=True)
+    locate("关闭服务", tap=True, scroll=True)
     back()
 
 
@@ -122,17 +134,47 @@ def run():
     locate("^" + labels["agree"] + "$", tap=True)
     locate(labels["bookshelf"])
     screen("shelf")
-    tab("discovery")
-    locate("搜索网络书籍")
-    tab("rss")
-    locate("筛选")
-    tab("my")
-    locate("规则管理", tap=True)
-    for title in ("替换规则", "TXT 目录", "词典", "辅助按键"):
-        locate(title, tap=True)
+    failures = []
+
+    def check(name, action):
+        print("Checking", name, flush=True)
+        try:
+            action()
+        except Exception:
+            failures.append(name)
+            traceback.print_exc()
+            screen(f"failure-{name}")
+            shell("am", "force-stop", APP)
+            launch()
+
+    def profile(title, expected):
+        tab("my")
+        locate(title, tap=True, scroll=True)
+        locate(expected)
         screen(title)
-    back()
-    paired_session()
+        back()
+        back()
+
+    def rules():
+        tab("my")
+        locate("规则管理", tap=True, scroll=True)
+        for title in ("替换规则", "TXT 目录", "词典", "辅助按键", "在线朗读"):
+            locate("^" + title, tap=True, slide=True)
+            if title == "辅助按键":
+                locate("按键排序")
+            screen(title)
+        back()
+        back()
+
+    check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
+    check("subscriptions", lambda: (tab("rss"), locate("筛选")))
+    check("bookmarks", lambda: profile("全部书签", "暂无书签"))
+    check("rules", rules)
+    check("subscriptions-editor", lambda: profile("规则订阅", "点击右上角添加规则订阅"))
+    check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
+    check("about", lambda: profile("关于 FunRead", "基线 v1.3.1"))
+    check("pair-upload", lambda: (tab("my"), paired_session()))
+    assert "pair-upload" not in failures, failures
     back()
     locate("UMD", tap=True)
     locate("第一章")
@@ -142,6 +184,7 @@ def run():
     launch()
     locate("UMD")
     screen("reopened")
+    assert not failures, failures
     assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
 
 

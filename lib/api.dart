@@ -292,6 +292,7 @@ Float32List? turnLayers(int width, double offset, bool forward, bool cover) {
   return _turnLayers(width, offset, forward, cover, output.address) ? output : null;
 }
 
+List releaseAssets(List assets)=>_process<List>(6,jsonEncode([false,assets]));
 List svgPixels(Uint8List data)=>_process<List>(37,jsonEncode(base64Encode(data)));
 
 Uint8List qrPixels(String text) => base64Decode(_process<String>(34, jsonEncode(text)));

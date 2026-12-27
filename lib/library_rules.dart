@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'keyboard_assists.dart';
+import 'rule_edit.dart';
 import 'source_fields.dart';
 import 'replace_edit.dart';
 
@@ -129,19 +131,74 @@ class _LibraryRulesState extends State<LibraryRules> {
       );
       return;
     }
-    final draft = await _form(_tabs[tab], row, switch (tab) {
-      1 => {'name': '名称', 'rule': '章节标题正则表达式', 'example': '示例'},
-      2 => {'name': '名称', 'urlRule': '查询地址，使用 {{key}} 作为查词占位符', 'showRule': '显示规则'},
-      _ => {'key': '按键文字', 'value': '插入内容'},
-    });
-    if (draft == null) return;
     if (tab == 3) {
+      final draft = await _form(_tabs[tab], row, {'key': '按键文字', 'value': '插入内容'});
+      if (draft == null) return;
       if (draft['key'].trim().isEmpty) throw const FormatException('请填写按键文字');
       await db.editKey({'action': 'save', 'index': ?index, ...draft});
-    } else {
-      if (draft['name'].trim().isEmpty) throw const FormatException('请填写名称');
-      await db.saveRule(tab == 1, row, draft);
+      return;
     }
+    final toc = tab == 1;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => RuleEditPanel(
+        config: {
+          ...widget.colors,
+          'card': widget.colors['background'],
+          'labels': {
+            'title': _tabs[tab],
+            'name': '名称',
+            'save': '保存',
+            'cancel': '取消',
+            'more': '更多',
+            'copy': '复制',
+            'paste': '粘贴',
+            if (toc) ...{
+              'regex': '章节标题正则表达式',
+              'example': '示例',
+            } else ...{
+              'url': '查询地址，使用 {{key}} 作为查词占位符',
+              'show': '显示规则',
+            },
+          },
+        },
+        base: row,
+        copy: (text) => Clipboard.setData(ClipboardData(text: text)),
+        paste: () async => (await Clipboard.getData(Clipboard.kTextPlain))?.text,
+        cancel: () => Navigator.pop(dialog),
+        save: (draft) async {
+          if (draft['name'].trim().isEmpty) throw const FormatException('请填写名称');
+          await db.saveRule(toc, row, draft);
+          if (dialog.mounted) Navigator.pop(dialog);
+          return true;
+        },
+      ),
+    );
+  }
+
+  Future<void> _orderKeys() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => KeyboardAssists(
+          config: {
+            ...widget.colors,
+            'labels': const {
+              'add': '添加',
+              'title': '辅助按键',
+              'edit': '编辑',
+              'ok': '确定',
+              'cancel': '取消',
+              'delete': '删除',
+              'retry': '重试',
+            },
+          },
+          load: () => db.rules('keyboardAssists'),
+          change: db.editKey,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _rows = _load());
   }
 
   Future<void> _act(String method, [Map? row, int? index]) async {
@@ -207,6 +264,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     appBar: AppBar(
       title: const Text('规则管理'),
       actions: [
+        if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
         IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy')),
         IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
       ],

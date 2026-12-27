@@ -187,7 +187,7 @@ class _PlainTextState extends State<PlainTextPanel> {
             ))),
         ])),
       if (config['content'] != null)
-        Expanded(child: ReaderDocument(channel: _panel, content: config['content'],
+        Expanded(child: ReaderDocument(link: (url) => _panel.invokeMethod<void>('link', url), content: config['content'],
           markdown: config['markdown'], color: Color(config['secondary'])))
       else
         Expanded(child: SizedBox(width: double.infinity, child: Scrollbar(child: SingleChildScrollView(

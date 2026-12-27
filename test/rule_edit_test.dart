@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_edit.dart';
+import 'package:funread_app_flutter/api.dart';
 
 import 'store.dart';
 
@@ -17,29 +18,32 @@ Future<void> waitForFields(WidgetTester tester, String text) async {
 
 void main() {
   testWidgets('server editor masks credentials and preserves the draft on write failure', (tester) async {
-    const channel = MethodChannel('funread/ruleEdit');
-    final messenger = tester.binding.defaultBinaryMessenger;
     final row = {'name': 'CI', 'url': 'https://ci.invalid', 'username': '雪', 'password': ' test '};
     final saves = <Map>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-          'card': 0xffffffff, 'text': 0xff111111, 'serverType': 'WEBDAV',
-          'labels': {for (final key in ['title', 'name', 'save', 'cancel']) key: key},
-          'save': base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-        };
-      }
-      if (call.method == 'load') return row;
-      if (call.method == 'save') {
-        saves.add(call.arguments as Map);
-        return saves.length > 1;
-      }
-      fail('Unexpected action ${call.method}');
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: RuleEditPanel()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RuleEditPanel(
+          config: {
+            'background': 0xffffffff,
+            'primary': 0xff000000,
+            'accent': 0xff444444,
+            'card': 0xffffffff,
+            'text': 0xff111111,
+            'serverType': 'WEBDAV',
+            'labels': {
+              for (final key in ['title', 'name', 'save', 'cancel']) key: key,
+            },
+          },
+          base: row,
+          cancel: () {},
+          save: (value) async {
+            saves.add(value);
+            return saves.length > 1;
+          },
+        ),
+      ),
+    );
+
     await tester.pumpAndSettle();
     final fields = find.byType(TextField);
     expect(fields, findsNWidgets(4));
@@ -54,29 +58,35 @@ void main() {
   });
 
   testWidgets('TXT rule validation keeps the draft open for correction', (tester) async {
-    const channel = MethodChannel('funread/ruleEdit');
-    final messenger = tester.binding.defaultBinaryMessenger;
     final saves = <Map>[];
-    final store = testStore('txtTocRules', [[-8, '雪', '[', 'Part 1', -9, false]]);
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-          'card': 0xffffffff, 'text': 0xff111111, 'editing': true, 'original': '-8',
-          'labels': {for (final key in ['title', 'name', 'regex', 'example', 'save', 'more', 'cancel']) key: key},
-          'save': base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-        };
-      }
-      if (call.method == 'store') return store;
-      if (call.method == 'save') {
-        saves.add(call.arguments as Map);
-        return saves.length > 1;
-      }
-      fail('Unexpected action ${call.method}');
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: RuleEditPanel()));
+    final store = testStore('txtTocRules', [
+      [-8, '雪', '[', 'Part 1', -9, false],
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RuleEditPanel(
+          config: {
+            'background': 0xffffffff,
+            'primary': 0xff000000,
+            'accent': 0xff444444,
+            'card': 0xffffffff,
+            'text': 0xff111111,
+            'editing': true,
+            'original': '-8',
+            'labels': {
+              for (final key in ['title', 'name', 'regex', 'example', 'save', 'more', 'cancel']) key: key,
+            },
+          },
+          base: storedRule((store, true, '-8')),
+          cancel: () {},
+          save: (value) async {
+            saves.add(value);
+            return saves.length > 1;
+          },
+        ),
+      ),
+    );
+
     await waitForFields(tester, '雪');
     await tester.tap(find.byTooltip('save'));
     await tester.pumpAndSettle();
@@ -84,35 +94,62 @@ void main() {
     await tester.tap(find.byTooltip('save'));
     await tester.pumpAndSettle();
     expect(saves.first['rule'], '[');
-    expect(saves.last, {'id': -8, 'name': '雪', 'rule': '^Part [0-9]+', 'example': 'Part 1', 'serialNumber': -9, 'enable': false});
+    expect(saves.last, {
+      'id': -8,
+      'name': '雪',
+      'rule': '^Part [0-9]+',
+      'example': 'Part 1',
+      'serialNumber': -9,
+      'enable': false,
+    });
   });
 
-  testWidgets('dictionary edit copies drafts, ignores invalid paste and retains a draft after a failed save', (tester) async {
-    const channel = MethodChannel('funread/ruleEdit');
-    final messenger = tester.binding.defaultBinaryMessenger;
+  testWidgets('dictionary edit copies drafts, ignores invalid paste and retains a draft after a failed save', (
+    tester,
+  ) async {
     final calls = <MethodCall>[];
-    final store = testStore('dictRules', [['雪', '{{key}}', '', false, 7]]);
+    final store = testStore('dictRules', [
+      ['雪', '{{key}}', '', false, 7],
+    ]);
     final original = {'name': '雪', 'urlRule': '{{key}}', 'showRule': '', 'enabled': false, 'sortNumber': 7};
-    final pasted = {'name': '山海', 'urlRule': '{{key}}\n😀', 'showRule': '@CSS:span@text', 'enabled': false, 'sortNumber': 7};
+    final pasted = {
+      'name': '山海',
+      'urlRule': '{{key}}\n😀',
+      'showRule': '@CSS:span@text',
+      'enabled': false,
+      'sortNumber': 7,
+    };
     var valid = false;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-          'card': 0xffffffff, 'text': 0xff111111, 'editing': true, 'original': '雪',
-          'labels': {for (final key in ['title', 'name', 'url', 'show', 'save', 'copy', 'paste', 'more', 'cancel']) key: key},
-          'save': base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-        };
-      }
-      if (call.method == 'store') return store;
-      if (call.method == 'paste') return valid ? jsonEncode({...pasted, 'enabled': true, 'sortNumber': 0}) : 'bad';
-      calls.add(call);
-      if (call.method == 'save') throw PlatformException(code: 'disk full');
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: RuleEditPanel()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RuleEditPanel(
+          config: {
+            'background': 0xffffffff,
+            'primary': 0xff000000,
+            'accent': 0xff444444,
+            'card': 0xffffffff,
+            'text': 0xff111111,
+            'editing': true,
+            'original': '雪',
+            'labels': {
+              for (final key in ['title', 'name', 'url', 'show', 'save', 'copy', 'paste', 'more', 'cancel'])
+                key: key,
+            },
+          },
+          base: storedRule((store, false, '雪')),
+          cancel: () {},
+          save: (value) async {
+            calls.add(MethodCall('save', value));
+            throw PlatformException(code: 'disk full');
+          },
+          copy: (text) async {
+            calls.add(MethodCall('copy', text));
+          },
+          paste: () async => valid ? jsonEncode({...pasted, 'enabled': true, 'sortNumber': 0}) : 'bad',
+        ),
+      ),
+    );
+
     await waitForFields(tester, '雪');
     expect(find.text('雪'), findsOneWidget);
     expect(tester.getSize(find.byType(TextField).first).height, greaterThanOrEqualTo(57));
@@ -123,15 +160,13 @@ void main() {
       await tester.tap(find.text(key));
       await tester.pumpAndSettle();
     }
+
     await menu('copy');
     expect(calls.single.method, 'copy');
     expect(jsonDecode(calls.single.arguments), {...original, 'name': '  风  '});
     await menu('paste');
-    for (var i = 0; i < 100 && calls.last.method != 'invalid'; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump();
-    }
-    expect(calls.last.method, 'invalid');
+    await waitForFields(tester, '剪贴板内容不是规则');
+    expect(find.text('剪贴板内容不是规则'), findsOneWidget);
     expect(find.text('  风  '), findsOneWidget);
     valid = true;
     await menu('paste');

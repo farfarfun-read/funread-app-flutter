@@ -12,6 +12,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:receive_intent/receive_intent.dart';
 import 'package:uri_content/uri_content.dart';
 
+import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
+
+import 'about.dart';
+import 'document.dart';
 import 'api.dart';
 import 'bookmarks.dart';
 import 'records.dart';
@@ -25,9 +29,10 @@ import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
 import 'library_web.dart';
+import 'main_navigation.dart';
 import 'photo.dart';
 import 'qr_actions.dart';
-import 'reader_cover.dart';
+import 'cover_text.dart';
 import 'reader_theme.dart';
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
@@ -65,14 +70,15 @@ class _LibraryHomeState extends State<LibraryHome> {
   String get _period => _options['night'] == true ? 'night' : 'day';
   Map<String, dynamic> _labels = {};
   String _label(String key, String fallback) => _labels[key] ?? fallback;
-  int _selected = 0;
+  bool get _folders => _options['folders'] == true;
+  bool get _root => _folders && _group == -100;
   int _request = 0;
   List<Map> _groups = [];
   List? _items;
   String? _error;
   bool _importing = false, _reading = false;
 
-  int get _group => _options['group'] ?? -1;
+  int get _group => _options['group'] ?? (_folders ? -100 : -1);
   int get _sort => _options['sort'] ?? 0;
   int get _layout => _options['layout'] ?? 0;
   Library get db => _library!;
@@ -226,7 +232,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       final items = await db.shelf({
         'group': _group,
         'sort': _groupSort(groups),
-        'folders': false,
+        'folders': _folders,
         'showTime': _options['time'] != false,
         'showUnread': _options['unread'] != false,
       });
@@ -234,7 +240,12 @@ class _LibraryHomeState extends State<LibraryHome> {
       setState(() {
         _error = null;
         _groups = groups;
-        _items = items;
+        _items = [
+          if (_root)
+            for (final g in groups)
+              if (g['groupId'] != -100) {'folder': g['groupId'], 'name': g['groupName']},
+          ...items,
+        ];
       });
     } catch (error) {
       if (mounted && request == _request) setState(() => _error = error.toString());
@@ -504,6 +515,10 @@ class _LibraryHomeState extends State<LibraryHome> {
           await _read((value as Map)['key']);
         case 'info':
           await _info((value as Map)['key']);
+        case 'folder':
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+          await _save('group', value as int);
+          await _reload();
         case 'tab':
           if (_scroll.hasClients) _scroll.jumpTo(0);
           await _save('group', (value as Map)['id']);
@@ -530,6 +545,10 @@ class _LibraryHomeState extends State<LibraryHome> {
               await _manage(groups: true);
             case 8:
               await _refreshShelf();
+            case 9:
+              _options.remove('group');
+              await _save('folders', !_folders);
+              await _reload();
             case 5:
               await Navigator.push<void>(
                 context,
@@ -575,17 +594,22 @@ class _LibraryHomeState extends State<LibraryHome> {
       'fast': true,
       'refresh': _groups.where((g) => g['groupId'] == _group).firstOrNull?['enableRefresh'] != 0,
       'group': _group,
-      'folderTitle': '',
+      'folderTitle': _folders && !_root
+          ? (_groups.where((g) => g['groupId'] == _group).firstOrNull?['groupName'] ?? '')
+          : '',
       'position': _groups.indexWhere((row) => row['groupId'] == _group).clamp(0, _groups.length),
       'tabs': [
-        for (final row in _groups) {'id': row['groupId'], 'name': row['groupName']},
+        if (!_folders)
+          for (final row in _groups) {'id': row['groupId'], 'name': row['groupName']},
       ],
     },
     scroll: _scroll,
     loading: _refreshing,
     invoke: _action,
     onNextPage: () => _pages.jumpToPage(1),
-    cover: (item) => _artwork(item['cover'], item['name'], item['author'], item['origin'], item['key']),
+    cover: (item) => item['folder'] != null
+        ? Icon(Icons.folder, size: 56, color: Color(_colors['accent']!))
+        : _artwork(item['cover'], item['name'], item['author'], item['origin'], item['key']),
     config: {
       ...theme,
       'search': 0,
@@ -596,7 +620,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         'more': _label('more_options', '更多选项'),
         'cover': _label('img_cover', '封面'),
       },
-      'actions': const {
+      'actions': {
         1: '导入本地书籍',
         2: '新建分组',
         3: '切换布局',
@@ -604,10 +628,106 @@ class _LibraryHomeState extends State<LibraryHome> {
         5: '搜索网络书籍',
         6: '书架管理',
         7: '分组管理',
+        9: _folders ? '使用分组标签' : '使用文件夹',
         8: '更新当前书架',
       },
     },
   );
+
+  Future<void> _about() async {
+    const project = 'https://github.com/farfarfun-read/funread-app-flutter';
+    final palette = {
+      ..._colors,
+      'card': _colors['background'],
+      'pill': 0x33a0a0a0,
+      'summary': _colors['secondary'],
+      'menuColor': 0xffffffff,
+    };
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (route) => AboutScreen(
+          config: {
+            ...palette,
+            'version': '基线 v1.3.1',
+            'labels': const {
+              'title': '关于',
+              'name': 'FunRead',
+              'description': '趣读 Flutter 与 Rust 独立版，基于 FunRead 1.3.1',
+              'license': 'GPL-3.0',
+              'check_update': '检查更新',
+              'checking': '检查中',
+              'update_log': '更新记录',
+              'share': '分享',
+              'scoring': '项目主页',
+            },
+            'rows': const [
+              {'key': 'help', 'title': '使用帮助'},
+              {'key': 'privacy', 'title': '隐私政策'},
+              {'key': 'licenses', 'title': '开源许可'},
+              {'key': 'issues', 'title': '问题反馈'},
+              {'key': 'project', 'title': '项目主页', 'description': project},
+            ],
+          },
+          invoke: (key) async {
+            Future<void> link(String url) => openWeb(route, db, 'FunRead', url);
+            switch (key) {
+              case 'help':
+                await _showText('帮助', 'web/help/md/appHelp.md');
+              case 'privacy':
+                await _showText('隐私政策', 'privacyPolicy.md');
+              case 'licenses':
+                showLicensePage(context: route, applicationName: 'FunRead');
+              case 'share':
+                await SharePlus.instance.share(ShareParams(text: project));
+              case 'issues':
+                await link('$project/issues');
+              case 'update_log':
+                await link('$project/releases');
+              case 'check_update':
+                final (_, body) = await sourceDocument(
+                  'https://api.github.com/repos/farfarfun-read/funread-app-flutter/releases/latest',
+                );
+                final Map release = jsonDecode(body);
+                final List assets = release['assets'];
+                final index = releaseAssets(assets).indexOf('OFFICIAL');
+                final String page = release['html_url'];
+                final String file = index < 0 ? page : assets[index]['browser_download_url'];
+                if (!page.startsWith('$project/releases/') || !file.startsWith('$project/releases/'))
+                  throw const FormatException('发布地址无效');
+                if (!route.mounted) return;
+                await showDialog<void>(
+                  context: route,
+                  builder: (dialog) => Dialog(
+                    child: SizedBox(
+                      height: 475,
+                      child: UpdatePanel(
+                        config: {
+                          ...palette,
+                          'title': '最新发布 ${release['tag_name']}',
+                          'content': release['body'] ?? '',
+                          'labels': const {'download': '下载', 'page': '发布页面', 'now': '分享下载链接'},
+                        },
+                        link: link,
+                        open: (download) async {
+                          if (download) {
+                            await SharePlus.instance.share(ShareParams(text: file));
+                          } else {
+                            await link(page);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              default:
+                await link(project);
+            }
+          },
+        ),
+      ),
+    );
+  }
 
   Future<void> _showText(String title, String file) async {
     final text = await rootBundle.loadString('$_assets/$file');
@@ -618,7 +738,12 @@ class _LibraryHomeState extends State<LibraryHome> {
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(title)),
           body: SafeArea(
-            child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(text)),
+            child: ReaderDocument(
+              content: text,
+              markdown: file.endsWith('.md'),
+              color: Color(_colors['text']!),
+              link: (url) => openWeb(context, db, title, url),
+            ),
           ),
         ),
       ),
@@ -886,6 +1011,7 @@ class _LibraryHomeState extends State<LibraryHome> {
               if (mounted) await _reload();
             },
           ),
+        ListTile(leading: const Icon(Icons.info_outline), title: const Text('关于 FunRead'), onTap: _about),
         ListTile(
           leading: const Icon(Icons.privacy_tip_outlined),
           title: const Text('隐私政策'),
@@ -955,46 +1081,30 @@ class _LibraryHomeState extends State<LibraryHome> {
     final theme = _colors;
     return ReaderTheme(
       config: theme,
-      child: PopScope(
-        canPop: _selected == 0,
-        onPopInvokedWithResult: (done, _) {
-          if (!done && _pages.hasClients) _pages.jumpToPage(0);
+      child: MainNavigation(
+        controller: _pages,
+        loading: _importing,
+        accent: Color(theme['accent']!),
+        inFolder: _folders && !_root,
+        up: () => _action('folder', -100),
+        home: () {
+          if (_scroll.hasClients) _scroll.jumpTo(0);
         },
-        child: Scaffold(
-          body: Stack(
-            children: [
-              PageView(
-                controller: _pages,
-                onPageChanged: (index) => setState(() => _selected = index),
-                children: [
-                  _shelf(theme),
-                  LibrarySources(library: db, rss: false, read: _read),
-                  LibrarySources(library: db, rss: true, read: _read),
-                  _profile(),
-                ],
-              ),
-              if (_importing) const SafeArea(child: LinearProgressIndicator()),
-            ],
+        pages: [
+          _shelf(theme),
+          LibrarySources(library: db, rss: false, read: _read),
+          LibrarySources(library: db, rss: true, read: _read),
+          _profile(),
+        ],
+        tabs: [
+          BottomNavigationBarItem(
+            icon: const Icon(Icons.library_books_outlined),
+            label: _label('bookshelf', '书架'),
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            type: BottomNavigationBarType.fixed,
-            currentIndex: _selected,
-            selectedItemColor: Color(theme['accent']!),
-            onTap: (index) {
-              if (index == 0 && _selected == 0 && _scroll.hasClients) _scroll.jumpTo(0);
-              _pages.jumpToPage(index);
-            },
-            items: [
-              BottomNavigationBarItem(
-                icon: const Icon(Icons.library_books_outlined),
-                label: _label('bookshelf', '书架'),
-              ),
-              BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
-              BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
-              BottomNavigationBarItem(icon: const Icon(Icons.person_outline), label: _label('my', '我的')),
-            ],
-          ),
-        ),
+          BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
+          BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
+          BottomNavigationBarItem(icon: const Icon(Icons.person_outline), label: _label('my', '我的')),
+        ],
       ),
     );
   }
