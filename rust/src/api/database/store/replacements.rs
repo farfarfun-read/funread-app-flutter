@@ -176,7 +176,7 @@ impl Store {
             .prepare_cached(&self.catalog.queries["ReplaceRule.findEnabledByScope"])?
             .query_map((name, origin, name, origin), Replacement::read)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(move |mut text, title| {
+        Ok(move |mut text: String, title: bool| {
             for rule in &rules {
                 if if title {
                     rule.scope_title

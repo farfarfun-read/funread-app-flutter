@@ -63,11 +63,12 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
       if (call.method == 'update') {
         final revision = call.arguments['revision'] as int;
         final store = call.arguments['store'] as int;
-        if (_store == store && revision < _revision) return;
+        if (_store == store && revision < _revision) return null;
         _store = store;
         _revision = revision;
         _refresh();
       }
+      return null;
     });
     _configure();
   }

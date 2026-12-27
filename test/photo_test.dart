@@ -64,7 +64,7 @@ void main() {
           decode: (value) async {
             requests.add('decode');
             expect(value, bytes);
-            return coverFixture()['image'];
+            return coverFixture()['image'] as Uint8List;
           },
         ),
       ),

@@ -27,23 +27,6 @@ Iterable<(int, String)> narrationSegments(String text, int position) sync* {
   }
 }
 
-class _VoiceClip extends StreamAudioSource {
-  _VoiceClip(this.data, this.mime);
-  final Uint8List data;
-  final String mime;
-  @override
-  Future<StreamAudioResponse> request([int? start, int? end]) async {
-    final from = start ?? 0, to = end ?? data.length;
-    return StreamAudioResponse(
-      sourceLength: data.length,
-      contentLength: to - from,
-      offset: from,
-      stream: Stream.value(Uint8List.sublistView(data, from, to)),
-      contentType: mime,
-    );
-  }
-}
-
 class LibraryReader extends StatefulWidget {
   const LibraryReader({
     super.key,
@@ -349,8 +332,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final voices = <Map>[];
       try {
         final available = await tts.getVoices;
-        if (available is List)
+        if (available is List) {
           voices.addAll(available.whereType<Map>().where((v) => v['name'] is String && v['locale'] is String));
+        }
       } on PlatformException {
         // Some Android engines only expose their default voice.
       }
@@ -488,7 +472,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             });
             if (!mounted || request != _speech) return;
             final player = _voice ??= AudioPlayer();
-            await player.setAudioSource(_VoiceClip(bytes, engine['contentType'] ?? 'audio/mpeg'));
+            await player.setAudioSource(
+              AudioSource.uri(Uri.dataFromBytes(bytes, mimeType: engine['contentType'] ?? 'audio/mpeg')),
+            );
             if (!mounted || request != _speech) return;
             await player.play();
             if (mounted && request == _speech) await player.pause();
@@ -566,7 +552,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final request = _request;
       final next = readingSettings(result);
       final display = await ReadingText.create(_original, next);
-      final font = await readingFont(next['font'] ?? 0);
+      final font = await readingFont(next['font'] ?? 0, selected: result['selectedFont']);
       if (!mounted || request != _request) return;
       setState(() {
         _style = next;

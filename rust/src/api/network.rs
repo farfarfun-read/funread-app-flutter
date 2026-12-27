@@ -1,6 +1,8 @@
 use super::imports::http_url;
+#[cfg(test)]
+use crate::encoding::query_text;
 use crate::encoding::{Encoding, base64_decode, base64_encode, encode, query_value};
-pub(crate) use crate::encoding::{encoded_field, escape, query_text};
+pub(crate) use crate::encoding::{encoded_field, escape};
 
 pub(crate) fn cronet_library(arch: &str, version: &str) -> Option<[String; 3]> {
     let abi = match arch {

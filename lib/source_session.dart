@@ -7,8 +7,9 @@ const _storage = FlutterSecureStorage();
 
 Uri loginOrigin(Map source) {
   final url = Uri.parse(source['bookSourceUrl'] ?? source['sourceUrl']);
-  if (url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty)
+  if (url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty) {
     throw const FormatException('登录需要 HTTPS 来源地址');
+  }
   return Uri.parse(url.origin);
 }
 
@@ -16,8 +17,9 @@ String _id(Map source) =>
     'login.${base64Url.encode(utf8.encode(jsonEncode([source['bookSourceUrl'], source['sourceUrl']])))}';
 
 String cookieHeader(String raw) {
-  if (raw.isEmpty || raw.length > 8192 || raw.contains(RegExp(r'[^\x20-\x7e]')))
+  if (raw.isEmpty || raw.length > 8192 || raw.contains(RegExp(r'[^\x20-\x7e]'))) {
     throw const FormatException('Cookie 格式无效');
+  }
   final pairs = <String>[];
   for (final part in raw.split(';')) {
     if (part.trim().isEmpty) continue;
@@ -52,8 +54,9 @@ bool canUseSession(Map source, Uri target) {
       target.userInfo.isNotEmpty ||
       source[#session] != true ||
       source['lastUpdateTime'] is! int ||
-      ![1, true].contains(source['enabledCookieJar']))
+      ![1, true].contains(source['enabledCookieJar'])) {
     return false;
+  }
   try {
     return loginOrigin(source).origin == target.origin;
   } on FormatException {
@@ -68,7 +71,8 @@ Future<String?> sourceCookie(Map source, Uri target) async {
   final List value = jsonDecode(raw);
   if (value[0] != target.origin ||
       value[1] != source['lastUpdateTime'] ||
-      value[2] <= DateTime.now().millisecondsSinceEpoch)
+      value[2] <= DateTime.now().millisecondsSinceEpoch) {
     return null;
+  }
   return cookieHeader(value[3]);
 }

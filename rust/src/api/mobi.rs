@@ -1,7 +1,6 @@
 mod book;
 mod records;
 pub(crate) use book::Mobi;
-pub(crate) use records::Pdb;
 pub(crate) mod huff;
 
 fn index_number(data: &[u8], pos: &mut usize) -> Option<usize> {

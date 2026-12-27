@@ -137,7 +137,7 @@ class Dav {
     final rows = <Map>[];
     for (final entry in davEntries(xml)) {
       String link = entry['href'];
-      if (link.startsWith(root.origin + '/')) link = link.substring(root.origin.length);
+      if (link.startsWith('${root.origin}/')) link = link.substring(root.origin.length);
       if (!link.startsWith(prefix)) continue;
       final name = link.substring(prefix.length).replaceFirst(RegExp(r'/$'), '');
       if (name.isEmpty) continue;
@@ -377,8 +377,9 @@ class _BackupScreenState extends State<BackupScreen> {
             acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: bookExtensions)],
           );
           if (file == null) return null;
-          if (!bookExtensions.contains(file.name.split('.').last.toLowerCase()) || await file.length() > 8 << 30)
+          if (!bookExtensions.contains(file.name.split('.').last.toLowerCase()) || await file.length() > 8 << 30) {
             throw const FormatException('文件类型或大小不支持');
+          }
           await dav._send('PUT', dav.path([...names, file.name]), selected: file, create: true);
         case 'delete':
           if (row!['deletable'] != true || !mounted) return null;

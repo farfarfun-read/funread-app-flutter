@@ -142,8 +142,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                             'chapterName',
                             'bookText',
                             'content',
-                          ].any((k) => entry[k].toString().contains(widget.query)))
+                          ].any((k) => entry[k].toString().contains(widget.query))) {
                         return const SizedBox.shrink();
+                      }
                       return Column(children: [_entry(entry), const ReaderDivider()]);
                     },
                   ),
@@ -172,7 +173,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 }
 
 class BookmarkEditorPanel extends StatefulWidget {
-  const BookmarkEditorPanel({required this.item, required this.write});
+  const BookmarkEditorPanel({super.key, required this.item, required this.write});
 
   final Map<String, dynamic> item;
   final Future<void> Function(String, Map<String, dynamic>) write;

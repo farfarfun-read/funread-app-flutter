@@ -218,7 +218,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           ],
         );
         if (file == null) return;
-        await readingFont(3, selected: file);
+        _draft['selectedFont'] = file;
       }
       if (!mounted) return;
       setState(() {

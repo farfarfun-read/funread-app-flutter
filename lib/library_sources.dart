@@ -462,7 +462,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           ),
         ),
       );
-      if (!mounted) return;
+      if (!mounted || action == null) return;
       switch (action) {
         case '编辑':
           await _editor(row);
@@ -561,7 +561,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       appBar: AppBar(
         title: Text(
           _manage
-              ? '${_kind}管理'
+              ? '$_kind管理'
               : _filter.isNotEmpty
               ? _filter
               : rss
@@ -646,8 +646,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                                 ? Checkbox(
                                     value: _selected.containsKey(row['key']),
                                     onChanged: (_) => setState(() {
-                                      if (_selected.remove(row['key']) == null)
+                                      if (_selected.remove(row['key']) == null) {
                                         _selected[row['key']] = row['original'];
+                                      }
                                     }),
                                   )
                                 : Icon(rss ? Icons.rss_feed : Icons.menu_book),
@@ -761,8 +762,9 @@ class _OnlineSearchState extends State<OnlineSearch> {
                 if (old != null &&
                     (row['name'] != old['name'] ||
                         row['author'] != old['author'] ||
-                        row['bookUrl'] == old['bookUrl']))
+                        row['bookUrl'] == old['bookUrl'])) {
                   continue;
+                }
                 if (_seen.add(row['bookUrl'])) _items.add((source, row));
               }
             });
@@ -791,7 +793,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
       if (!mounted) return;
       if (saved != null) {
         if (old != null) throw const FormatException('目标书籍已在书架中');
-        return widget.read(row['bookUrl']);
+        return await widget.read(row['bookUrl']);
       }
       final future = onlineDetails(source, row);
       final book = await showModalBottomSheet<Map>(
@@ -870,10 +872,11 @@ class _OnlineSearchState extends State<OnlineSearch> {
             child: ListView.builder(
               itemCount: _items.length + 1,
               itemBuilder: (context, i) {
-                if (i == _items.length)
+                if (i == _items.length) {
                   return _loading || _items.isEmpty
                       ? const SizedBox.shrink()
                       : TextButton(onPressed: () => _search(_term, more: true), child: const Text('下一页'));
+                }
                 final (source, row) = _items[i];
                 return ListTile(
                   title: Text(row['name']),
@@ -1071,8 +1074,9 @@ Future<void> openWeb(BuildContext context, Library db, String title, String url,
   final saved = article == null ? null : await db.favorite(article['origin'], url);
   if (!context.mounted) return;
   await db.readArticle(url, title);
-  if (context.mounted)
+  if (context.mounted) {
     await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, starred: saved != null));
+  }
 }
 
 class _WebPage extends StatefulWidget {

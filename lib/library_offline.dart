@@ -183,6 +183,7 @@ class _OfflineBookState extends State<OfflineBook> {
         if (yes != true || !mounted) return;
         await db.clearText(url);
         if (media) await cleanMedia(db);
+        if (!mounted || generation != _request) return;
         _cached.clear();
         return;
       }
@@ -232,6 +233,7 @@ class _OfflineBookState extends State<OfflineBook> {
       }
       if (!mounted || generation != _request || _failed.isNotEmpty) return;
       if (media) await cleanMedia(db);
+      if (!mounted || generation != _request) return;
       if (action == 'TXT' || action == 'EPUB') {
         final path = await db.exportText(
           widget.book,

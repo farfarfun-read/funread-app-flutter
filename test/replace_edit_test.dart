@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/replace_edit.dart';
 
-import 'package:funread_app_flutter/keyboard_assists.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'store.dart';
 
@@ -63,7 +62,7 @@ void main() {
         base: row,
         pattern: 'fresh',
         regex: false,
-        keys: keyboardKeys(keys),
+        keys: Future.value(storedRows((keys, 'keyboardAssists')).where((row) => row['type'] == 0).toList()),
         config: {
           'background': 0xffffffff,
           'primary': 0xff000000,

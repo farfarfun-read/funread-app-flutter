@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -106,8 +105,9 @@ class LibraryWeb {
                   jsonEncode([
                     for (final r in rows) {...r, 'respondTime': source['respondTime']},
                   ]),
-                ))
+                )) {
                   return;
+                }
               } on Exception {
                 continue;
               }
@@ -140,8 +140,9 @@ class LibraryWeb {
               0,
               base64Encode(Uint8List.sublistView(result, i, min(i + 65536, result.length))),
               binary: true,
-            ))
+            )) {
               break;
+            }
           }
         }
       } else {
@@ -389,7 +390,7 @@ class _WebPanelState extends State<WebPanel> {
               label: '局域网配对二维码',
               child: CustomPaint(
                 size: const Size.square(256),
-                painter: _PairCode('${_address}?pair=${_service!.token}'),
+                painter: _PairCode('$_address?pair=${_service!.token}'),
               ),
             ),
           ),
@@ -397,7 +398,7 @@ class _WebPanelState extends State<WebPanel> {
           TextButton.icon(
             icon: const Icon(Icons.copy),
             label: const Text('复制带连接码的链接'),
-            onPressed: () => Clipboard.setData(ClipboardData(text: '${_address}?pair=${_service!.token}')),
+            onPressed: () => Clipboard.setData(ClipboardData(text: '$_address?pair=${_service!.token}')),
           ),
         ],
         if (_error != null) SelectableText(_error!),

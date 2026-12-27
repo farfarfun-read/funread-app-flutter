@@ -247,8 +247,9 @@ extension _ShelfActions on _LibraryHomeState {
               return PopScope(
                 canPop: !busy && !dirty,
                 onPopInvokedWithResult: (done, _) async {
-                  if (!done && !busy && dirty && await _confirm('放弃未保存的排序？') && route.mounted)
+                  if (!done && !busy && dirty && await _confirm('放弃未保存的排序？') && route.mounted) {
                     Navigator.pop(route);
+                  }
                 },
                 child: Scaffold(
                   appBar: AppBar(

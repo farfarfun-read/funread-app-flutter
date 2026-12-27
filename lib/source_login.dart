@@ -330,7 +330,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
           await saveSession(source, action == 'remove' ? null : data!['values'][0]);
           if (dialog.mounted) Navigator.pop(dialog);
         } catch (e) {
-          if (dialog.mounted)
+          if (dialog.mounted) {
             await showDialog<void>(
               context: dialog,
               builder: (alert) => AlertDialog(
@@ -339,6 +339,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
                 actions: [TextButton(onPressed: () => Navigator.pop(alert), child: const Text('关闭'))],
               ),
             );
+          }
         }
       },
     ),
@@ -401,10 +402,11 @@ class _LoginPageState extends State<_LoginPage> {
       await saveSession(widget.source, cookies.map((c) => '${c.name}=${c.value}').join('; '));
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : '无法保存来源登录状态')));
+      }
     } finally {
       saving = false;
     }

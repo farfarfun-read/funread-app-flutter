@@ -98,7 +98,7 @@ class _RuleEditState extends State<RuleEditPanel> {
           row = widget.base;
           _original = row ??= {'order': toc ? -1 : 0, 'enabled': true};
         }
-        if (!mounted || row == null) return;
+        if (!mounted) return;
         for (final key in keys.entries) {
           _fields.putIfAbsent(key.key, TextEditingController.new).text = row[key.value] ?? '';
         }

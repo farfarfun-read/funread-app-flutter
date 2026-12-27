@@ -470,7 +470,7 @@ impl Store {
         pages: Option<usize>,
     ) -> Result<impl FnOnce(&mut Store) -> Result<String>> {
         let dir = Directory::read(Path::new(&url), &filename, patterns, pages)?;
-        Ok(move |store| {
+        Ok(move |store: &mut Store| {
             store.import_target(&url)?;
             store.begin()?;
             let write = || -> Result<()> {

@@ -49,7 +49,7 @@ void main() {
     };
     config['fallback'] = pixel;
     final state = Map<String, dynamic>.from(config['values']);
-    Future<void> show([Map changes = const {}]) => tester.pumpWidget(
+    Future<void> show([Map<String, dynamic> changes = const {}]) => tester.pumpWidget(
       MaterialApp(
         home: AudioView(
           config: config,

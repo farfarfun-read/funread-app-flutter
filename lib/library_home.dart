@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Intent;
 import 'package:flutter/services.dart';
 import 'package:flutter_dynamic_icon_plus/flutter_dynamic_icon_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -197,8 +197,9 @@ class _LibraryHomeState extends State<LibraryHome> {
         if (!_reading &&
             !_importing &&
             _refreshing.isEmpty &&
-            (tables.contains('books') || tables.contains('book_groups')))
+            (tables.contains('books') || tables.contains('book_groups'))) {
           _reload();
+        }
       });
       await _reload();
       if (mounted && _error == null && await _listen()) return;
@@ -693,8 +694,9 @@ class _LibraryHomeState extends State<LibraryHome> {
                 final index = releaseAssets(assets).indexOf('OFFICIAL');
                 final String page = release['html_url'];
                 final String file = index < 0 ? page : assets[index]['browser_download_url'];
-                if (!page.startsWith('$project/releases/') || !file.startsWith('$project/releases/'))
+                if (!page.startsWith('$project/releases/') || !file.startsWith('$project/releases/')) {
                   throw const FormatException('发布地址无效');
+                }
                 if (!route.mounted) return;
                 await showDialog<void>(
                   context: route,

@@ -43,30 +43,31 @@ class _MangaStatusState extends State<MangaStatusPanel> {
         if (!mounted || config == null) return null;
         return showNumberPicker(context, config, call.arguments);
       }
-      if (!mounted) return;
+      if (!mounted) return null;
       if (call.method == 'dismissPicker') {
         final navigator = Navigator.of(context);
         if (navigator.canPop()) navigator.pop();
-        return;
+        return null;
       }
       if (call.method == 'chapters') {
         setState(() => _rows = MangaRows(call.arguments as List));
-        return;
+        return null;
       }
       if (call.method == 'progress') {
         final pair = call.arguments as List;
         _pages.currentState?.progress(pair[0], pair[1]);
-        return;
+        return null;
       }
       if (call.method == 'scroll') {
         _pages.currentState?.scroll(call.arguments as int);
-        return;
+        return null;
       }
-      if (call.method != 'state') return;
+      if (call.method != 'state') return null;
       final next = call.arguments as Map;
       if (_latest == null || next['revision'] > _latest!['revision']) {
         setState(() => _latest = next);
       }
+      return null;
     });
     _config = _channel.invokeMapMethod('config');
   }

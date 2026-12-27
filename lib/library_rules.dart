@@ -116,10 +116,12 @@ class _LibraryRulesState extends State<LibraryRules> {
             rss: false,
             speech: true,
             save: (draft) async {
-              if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://'))
+              if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://')) {
                 throw const FormatException('请填写名称和 HTTPS 语音地址');
-              if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map)
+              }
+              if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map) {
                 throw const FormatException('请求头必须为 JSON 对象');
+              }
               await db.saveSpeech(row, {
                 ...draft,
                 'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
@@ -240,8 +242,9 @@ class _LibraryRulesState extends State<LibraryRules> {
                       ],
                     ),
                   ) !=
-                  true)
+                  true) {
             return;
+          }
           final bool? enabled = method == 'delete' ? null : row![tab == 0 ? 'isEnabled' : 'enabled'] != true;
           if (tab == 0) {
             await db.changeReplacements([row!], enabled);

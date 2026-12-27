@@ -60,20 +60,22 @@ class _EditBookScreenState extends State<EditBookScreen> {
       } else {
         setState(() => _importingCover = true);
         final path = action == 'refresh' ? _path : await widget.pick(action == 'choose');
-        if (mounted && path != null)
+        if (mounted && path != null) {
           setState(() {
             _preview = path;
             _fields['cover']!.text = _display(path);
           });
+        }
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _saving = false;
           _importingCover = false;
         });
+      }
     }
   }
 

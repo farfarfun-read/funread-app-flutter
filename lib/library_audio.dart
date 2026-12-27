@@ -499,8 +499,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
     if (!mounted) return;
     try {
       if (action == '复制音频链接' && handler.link != null) await Clipboard.setData(ClipboardData(text: handler.link!));
-      if (action == '添加书签')
+      if (action == '添加书签') {
         await widget.library.bookmark(handler.chapter, handler.position, handler.chapter['title'], '');
+      }
       if (action == '停止播放') await _send('stop');
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));

@@ -59,8 +59,9 @@ extension _Incoming on _LibraryHomeState {
     if (uri.scheme != 'content' ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        uri.host.startsWith('com.farfarfun.funread'))
+        uri.host.startsWith('com.farfarfun.funread')) {
       throw const FormatException('只允许打开系统分享的外部文件');
+    }
     var name = uri.pathSegments.lastOrNull?.split('/').last ?? '';
     if (!name.contains('.')) name = '书籍.txt';
     final accepted = await showDialog<bool>(
@@ -180,8 +181,9 @@ extension _Incoming on _LibraryHomeState {
     if (!await _confirm(
           '将导入 ${rows.length} 项 $kind，已有来源将保留。来源中可能包含脚本，请确认可信。\n\n${rows.take(5).map((r) => r['bookSourceName'] ?? r['sourceName'] ?? r['themeName'] ?? r['name'] ?? '').join('\n')}',
         ) ||
-        !mounted)
+        !mounted) {
       return;
+    }
     if (kind == 'bookSource' || kind == 'rssSource') {
       final count = await db.importSources(kind == 'rssSource', false, rows);
       _report('已新增 $count 个来源');

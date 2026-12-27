@@ -252,7 +252,7 @@ class Library {
     {
       'action': enabled == null ? 'delete' : 'enable',
       'ids': [row['id']],
-      if (enabled != null) 'enabled': enabled,
+      'enabled': ?enabled,
     },
   ]);
   Future<void> editKey(Map edit) => _call('keyboard', [edit]);

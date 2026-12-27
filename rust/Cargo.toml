@@ -15,7 +15,7 @@ fancy-regex = "0.22.0"
 regex = "1.13.2"
 resvg = { version = "0.51.0", default-features = false, features = ["memmap-fonts", "raster-images"] }
 rxing = { version = "0.9.4", default-features = false, features = ["encoding_rs", "encoders", "decoders", "full_barcode_format_support"] }
-rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "collation"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache", "collation", "fallible_uint"] }
 base64 = "0.22.1"
 icu_collator = "2.4.1"
 icu_locale = "2.4.1"

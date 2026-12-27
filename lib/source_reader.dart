@@ -65,8 +65,9 @@ Future<T> evaluateSource<T>(Map source, T Function(Map source) evaluate) async {
     try {
       return await Isolate.run(() => evaluate(input));
     } on ScriptRequest catch (request) {
-      if (replies.length >= 6 || replies.containsKey(request.address) || DateTime.now().isAfter(deadline))
+      if (replies.length >= 6 || replies.containsKey(request.address) || DateTime.now().isAfter(deadline)) {
         throw const FormatException('脚本请求次数或时间超限');
+      }
       final target = scriptUri(request.address, source);
       final (_, bytes, charset) = await _request(target.toString(), source: source, script: true);
       final response = await _decode(bytes, charset);
@@ -303,8 +304,9 @@ Future<(Uri, Uint8List, String)> _request(
       await for (final chunk in response) {
         if (bytes.length + chunk.length > (script ? 4 << 20 : 16 << 20)) throw const FormatException('响应过大');
         bytes.add(chunk);
-        if (response.contentLength > 0)
+        if (response.contentLength > 0) {
           progress?.call((bytes.length * 100 ~/ response.contentLength).clamp(0, 100));
+        }
       }
       final charset = options['charset'] ?? response.headers.contentType?.charset ?? '';
       final data = bytes.takeBytes();
@@ -415,8 +417,9 @@ List<dynamic> _jsonPath(dynamic root, String rule) {
           if (key.contains(':')) {
             final parts = key.split(':');
             final stride = parts.length == 3 ? int.parse(parts[2]) : 1;
-            if (stride == 0 || stride < -0x7fffffff || stride > 0x7fffffff || parts.length > 3)
+            if (stride == 0 || stride < -0x7fffffff || stride > 0x7fffffff || parts.length > 3) {
               throw const FormatException('无效的数组切片');
+            }
             int bound(String s, int fallback) {
               if (s.isEmpty) return fallback;
               final n = int.parse(s);
@@ -452,8 +455,11 @@ List<dynamic> _xpath(Node root, String path) {
   final elements = <xml.XmlNode, Element>{};
   xml.XmlElement convert(Element node) {
     final element = xml.XmlElement(
-      xml.XmlName(node.localName!),
-      [for (final attr in node.attributes.entries) xml.XmlAttribute(xml.XmlName(attr.key.toString()), attr.value)],
+      xml.XmlName.parts(node.localName!),
+      [
+        for (final attr in node.attributes.entries)
+          xml.XmlAttribute(xml.XmlName.parts(attr.key.toString()), attr.value),
+      ],
       [
         for (final child in node.nodes)
           if (child is Element) convert(child) else if (child is Text) xml.XmlText(child.data),
@@ -472,14 +478,7 @@ List<dynamic> _xpath(Node root, String path) {
   }
   return [
     for (final item in context.xpathEvaluate(path).take(100000))
-      if (item is xml.XmlElement)
-        elements[item]!
-      else if (item is xml.XmlAttribute)
-        item.value
-      else if (item is xml.XmlText)
-        item.value
-      else
-        item.toString(),
+      if (item is XPathNode && item.node is xml.XmlElement) elements[item.node]! else item.stringValue,
   ];
 }
 

@@ -44,10 +44,11 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
     _setChoices([
       for (final e in widget.choices.entries) [e.key, '${e.key}::${e.value}'],
     ]);
-    if (!widget.book)
+    if (!widget.book) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _submit('');
       });
+    }
   }
 
   @override
@@ -104,11 +105,12 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
     } else if (name == 'clear') {
       ++_run;
       await _stream?.cancel();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _logs.clear();
           _state['loading'] = false;
         });
+      }
     } else {
       _submit(_query.text.isEmpty ? widget.keyword : _query.text, raw: name == 'raw');
     }
