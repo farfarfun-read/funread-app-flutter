@@ -272,9 +272,13 @@ void main() {
     await tester.pumpWidget(_reader(db));
     await tester.pumpAndSettle();
     await _menu(tester, '自动翻页');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump(const Duration(seconds: 4));
     expect(db.saved.last, (0, 0));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     for (final expected in [1, 2, 2]) {
       await tester.pump(const Duration(seconds: 2));

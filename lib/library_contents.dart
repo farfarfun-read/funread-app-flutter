@@ -4,6 +4,22 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'toc.dart';
 
+// Keep the reader semantics tree stable until the modal barrier is gone.
+Future<T?> readerSheet<T>(BuildContext context, Widget child) async {
+  Future<dynamic>? dismissed;
+  final value = await showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) {
+      dismissed = ModalRoute.of(sheet)?.completed;
+      return child;
+    },
+  );
+  await dismissed;
+  return value;
+}
+
 Future<(int, int)?> chooseChapter(
   BuildContext context,
   Library db,
@@ -11,11 +27,9 @@ Future<(int, int)?> chooseChapter(
   List<Map> chapters,
   int index,
 ) async {
-  return showModalBottomSheet<(int, int)>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (_) => FractionallySizedBox(
+  return readerSheet<(int, int)>(
+    context,
+    FractionallySizedBox(
       heightFactor: .85,
       child: TocScreen(
         entries: chapters,

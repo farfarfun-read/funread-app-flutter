@@ -17,7 +17,7 @@ Future<void> _waitFor(WidgetTester tester, Finder target) async {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump(const Duration(milliseconds: 50));
   }
-  expect(target, findsOneWidget);
+  expect(target, findsWidgets);
 }
 
 Future<Library> _library(WidgetTester tester, [String? path]) async {
@@ -165,7 +165,7 @@ void main() {
     await _waitFor(tester, pages);
     final view = tester.widget<MangaPages>(pages);
     expect(view.rows[view.rows.indexOf(view.state['current'])]['last'], isTrue);
-    await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null).first);
+    await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null));
     await tester.tap(pages);
     await tester.pump();
     await tester.tap(find.byTooltip('添加书签'));

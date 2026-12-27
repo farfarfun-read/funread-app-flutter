@@ -627,11 +627,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _settings() async {
     if (_narration != null) setState(_endSpeech);
-    final result = await showModalBottomSheet<Map>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (_) => ReadingPanel(style: _style, dark: widget.dark, size: _font),
+    final result = await readerSheet<Map>(
+      context,
+      ReadingPanel(style: _style, dark: widget.dark, size: _font),
     );
     if (result == null || !mounted) return;
     try {
