@@ -608,6 +608,25 @@ void main() {
     expect(await other.exists(), isTrue);
   });
 
+  test('rule variables share one row without executing saved text or leaking across rows', () {
+    final rows = sourceRows(
+      '{"items":[{"n":"{{throw 1}}"},{"n":"乙"}]}',
+      Uri.parse('https://example.org'),
+      {
+        'list': r'$.items[*]',
+        'before': '@get:{a}',
+        'name': r'@put:{"n":"$.n"}@get:{n}',
+        'copy': "@js:java.put('a', java.get('n') + java.get('bookName'))",
+        'after': '@get:{a}',
+      },
+      'list',
+      {'before': 'before', 'name': 'name', 'copy': 'copy', 'after': 'after'},
+      book: {'name': '书'},
+    );
+    expect(rows.first['after'], '{{throw 1}}书');
+    expect(rows.last, {'before': '', 'name': '乙', 'copy': '乙书', 'after': '乙书'});
+  });
+
   test('script requests stay inside the source and replay only supplied content', () async {
     const source = {'bookSourceUrl': 'https://example.org/base'};
     expect(scriptUri('/a', source).toString(), 'https://example.org/a');

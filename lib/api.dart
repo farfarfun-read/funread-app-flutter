@@ -151,11 +151,21 @@ class ScriptRequest implements Exception {
   String toString()=>'此规则需要额外的网络请求';
 }
 
-dynamic sourceScript(String code, Map variables, {String library = '', bool url=false, int page=1,Map replies=const {}}) {
+dynamic sourceScript(String code, Map variables, {
+  String library = '',
+  bool url = false,
+  int page = 1,
+  Map replies = const {},
+  void Function(Map<String, String>)? onPut,
+}) {
   final result = _process<List>(29,jsonEncode({
     'script':code,'variables':variables,'library':library,'url':url,'page':page,'replies':replies,
   }));
   if(result.length==2 && result.first=='ajax')throw ScriptRequest(result.last);
+  if (result.length == 3 && result.first == 'variables') {
+    onPut?.call(Map<String, String>.from(result.last));
+    return result[1];
+  }
   if(result.isEmpty) throw const FormatException('书源脚本执行失败或超出限制');
   return result.single;
 }

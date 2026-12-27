@@ -36,6 +36,8 @@ Map _map(Object? value) {
   return jsonDecode(value as String) as Map;
 }
 
+final _put = RegExp(r'@put:(\{[^}]+\})', caseSensitive: false);
+final _get = RegExp(r'@get:\{([^}]+)\}', caseSensitive: false);
 final _script = RegExp(r'@js:|<js>', caseSensitive: false);
 
 Uri scriptUri(String address, Map source) {
@@ -77,6 +79,20 @@ class _Rules {
   final Map? chapter, book, article;
   final String? nextChapter;
   final _elapsed = Stopwatch();
+  Map<String, String> values = {};
+
+  void put(Map<String, String> changes) {
+    values.addAll(changes);
+    if (values.length > 128 || jsonEncode(values).length > 65536) {
+      throw const FormatException('书源变量超出限制');
+    }
+  }
+
+  String get(String key) => switch (key) {
+    'bookName' when book != null => book!['name'] ?? '',
+    'title' when chapter != null => chapter!['title'] ?? '',
+    _ => values[key] ?? '',
+  };
 
   dynamic run(String code, dynamic value, {dynamic src, bool url = false, int page = 1, String key = ''}) {
     if (_elapsed.elapsedMilliseconds > 3000) throw const FormatException('本页书源脚本运行超时');
@@ -90,6 +106,7 @@ class _Rules {
             for (final field in ['sourceUrl', 'sourceName', 'bookSourceUrl', 'bookSourceName', 'bookSourceType'])
               if (source[field] != null) field: source[field],
           },
+          'ruleValues': values,
           'result': value,
           'src': src,
           'page': page,
@@ -101,6 +118,7 @@ class _Rules {
           'book': book,
           'nextChapterUrl': nextChapter,
         },
+        onPut: put,
         replies: source[#replies] ?? const {},
         library: source['jsLib'] ?? '',
         url: url,
@@ -595,14 +613,26 @@ String sourceField(dynamic row, String? expression) => _value(row, expression, _
 
 String _value(dynamic row, String? expression, _Rules context) {
   if (expression == null || expression.isEmpty) return '';
+  if (_put.hasMatch(expression)) {
+    expression = expression.replaceAllMapped(_put, (match) {
+      final rules = Map<String, String>.from(jsonDecode(match[1]!));
+      for (final entry in rules.entries) {
+        context.put({entry.key: _value(row, entry.value, context)});
+      }
+      return '';
+    });
+    if (expression.isEmpty) return '';
+  }
   if (_script.hasMatch(expression)) {
     final result = context.apply(row, expression, list: false);
     if (result == null) return '';
     return result is List ? result.join('\n') : result.toString();
   }
-  if (expression.contains('{{')) {
-    return expression.replaceAllMapped(RegExp(r'\{\{(.*?)\}\}', dotAll: true), (m) {
-      final text = m[1]!.trim();
+  if (expression.contains('{{') || _get.hasMatch(expression)) {
+    // Substitute saved text only after identifying code, so values never become scripts.
+    return expression.replaceAllMapped(RegExp(r'@get:\{([^}]+)\}|\{\{(.*?)\}\}', dotAll: true, caseSensitive: false), (m) {
+      if (m[1] != null) return context.get(m[1]!);
+      final text = m[2]!.trim();
       if (text.startsWith('@') || text.startsWith(r'$.')) return _plainField(row, text);
       final raw = row is Element
           ? row.outerHtml
@@ -689,13 +719,17 @@ List<Map> _sourceRows(
   final List rows = _script.hasMatch(path)
       ? context.apply(root, path, list: true, body: body)
       : _select(root, path);
-  return [
-    for (final row in expression.startsWith('-') ? rows.reversed : rows)
-      <String, dynamic>{
-        for (final entry in fields.entries)
-          entry.key: _field(row, rules[entry.value], context.base, entry.key, context),
-      },
-  ];
+  final shared = context.values;
+  final results = <Map>[];
+  for (final row in expression.startsWith('-') ? rows.reversed : rows) {
+    context.values = {...shared};
+    results.add(<String, dynamic>{
+      for (final entry in fields.entries)
+        entry.key: _field(row, rules[entry.value], context.base, entry.key, context),
+    });
+  }
+  context.values = shared;
+  return results;
 }
 
 String _field(dynamic row, String? rule, Uri base, String key, [_Rules? scope]) {
