@@ -88,7 +88,9 @@ extension _ShelfActions on _LibraryHomeState {
     if (!mounted || !await _confirm(
       '将向已启用的书源发送 ${titles.length} 个书名，仅添加书名和作者相符的结果。已有书籍会保留。\n\n'
       '${titles.take(5).map((item) => item.$1).join('\n')}',
-    ) || !mounted) return;
+    ) || !mounted) {
+      return;
+    }
     final group = _group;
     var added = 0, ungrouped = 0;
     var stopped = false;

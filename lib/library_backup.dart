@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'file_manager.dart';
+import 'servers.dart';
 import 'library_offline.dart';
 import 'manga_settings.dart';
 import 'restore_ignore.dart';
@@ -519,6 +520,8 @@ class _BackupScreenState extends State<BackupScreen> {
       },
     ),
   );
+  static const _serversKey = 'funread.webdav.servers';
+  Map<String, dynamic> _servers = {};
   bool _automatic = false;
   final _address = TextEditingController(text: 'https://dav.jianguoyun.com/dav/');
   final _user = TextEditingController();
@@ -535,6 +538,8 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _load() async {
     try {
+      final saved = await _storage.read(key: _serversKey);
+      if (saved != null) _servers = jsonDecode(saved);
       final raw = await _storage.read(key: _key);
       if (!mounted || raw == null) return;
       final settings = jsonDecode(raw);
@@ -543,7 +548,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _password.text = settings[2];
       _automatic = settings.length == 4 && settings[3] == true;
     } catch (e) {
-      _status = '读取账号失败  $e';
+      _status = '读取账号失败，请检查安全存储';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -724,6 +729,40 @@ class _BackupScreenState extends State<BackupScreen> {
     );
   }
 
+  Future<void> _server(String name, {List<String>? settings, bool browse = false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _status = '';
+    });
+    try {
+      final values = browse ? _servers[name] : settings;
+      if (values != null) {
+        final dav = _dav = Dav(values[0], values[1], values[2]);
+        if (browse) {
+          await _browse(dav);
+          return;
+        }
+        await dav.backups();
+      }
+      final updated = {..._servers};
+      if (settings == null) {
+        updated.remove(name);
+      } else {
+        updated[name] = settings;
+      }
+      await _storage.write(key: _serversKey, value: jsonEncode(updated));
+      _servers = updated;
+      _status = settings == null ? '已移除连接配置' : '已连接并保存书库';
+    } catch (error) {
+      _status = error is FormatException ? error.message : '书库操作失败，请检查连接和安全存储';
+    } finally {
+      _dav?.close();
+      _dav = null;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _run(String action) async {
     if (_busy) return;
     setState(() {
@@ -838,6 +877,16 @@ class _BackupScreenState extends State<BackupScreen> {
                 for (final action in ['保存账号', '忘记账号', '远程书库', '同步阅读进度', '远程备份', '远程恢复'])
                   TextButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
               ],
+            ),
+            const Divider(),
+            IgnorePointer(
+              ignoring: _busy,
+              child: ServersPanel(
+                names: _servers.keys.toList(),
+                save: (name, url, user, password) => _server(name, settings: [url, user, password]),
+                open: (name) => _server(name, browse: true),
+                remove: (name) => _server(name),
+              ),
             ),
           ],
         ),
