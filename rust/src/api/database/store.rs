@@ -12,6 +12,7 @@ mod bookshelf;
 pub(crate) use bookshelf::ShelfQuery;
 mod details;
 mod local;
+mod offline;
 mod online;
 mod reader;
 mod replacements;

@@ -477,7 +477,7 @@ impl Store {
                 }
                 _ => return Err("无法识别电子书格式".into()),
             };
-            Ok(format!("[{},[]]", serde_json::to_string(&text)?))
+            Ok(text)
         })
     }
 }
@@ -502,7 +502,7 @@ fn picker_import_preserves_offsets_and_commits_only_complete_books() -> Result<(
         .enumerate()
     {
         let read = db.chapter_file(url.into(), index as i32, &format!("{url}#{index}"))?;
-        assert_eq!(serde_json::from_str::<Value>(&read()?)?[0], text);
+        assert_eq!(read()?, text);
     }
     Ok(())
 }

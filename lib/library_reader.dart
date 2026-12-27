@@ -8,7 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'api.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
-import 'source_reader.dart';
+import 'library_offline.dart';
 
 class LibraryReader extends StatefulWidget {
   const LibraryReader({
@@ -188,16 +188,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text = null;
     });
     try {
-      final String body;
-      if (_book['origin'] == 'loc_book') {
-        body = await db.localChapter(_chapter);
-      } else if (_chapter['isVolume'] == 1) {
-        body = '';
-      } else {
-        if (_source == null) throw const FormatException('未找到当前书源');
-        final String? next = index + 1 < _chapters.length ? _chapters[index + 1]['url'] : null;
-        body = await onlineChapter(_source!, _chapter, next);
-      }
+      final body = await chapterText(db, _book, _source, _chapters, index);
       if (!mounted || request != _request) return;
       setState(() {
         _text = body.isEmpty ? _chapter['title'] : body;

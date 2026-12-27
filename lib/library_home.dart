@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'api.dart';
 import 'library_audio.dart';
 import 'library_manga.dart';
+import 'library_offline.dart';
 import 'library_reader.dart';
 import 'library_sources.dart';
 import 'reader_cover.dart';
@@ -251,7 +252,14 @@ class _LibraryHomeState extends State<LibraryHome> {
           children: [
             ListTile(title: Text(book['name']), subtitle: Text([book['author'], book['originName']].join('  '))),
             if (book['intro'] != null) Padding(padding: const EdgeInsets.all(16), child: Text(book['intro'])),
-            for (final action in ['阅读', '置顶', '分组', if (book['origin'] != 'loc_book') '更新目录', '移出书架'])
+            for (final action in [
+              '阅读',
+              '置顶',
+              '分组',
+              if (book['origin'] != 'loc_book') '更新目录',
+              if ((book['type'] as int) & 8 != 0) '离线、搜索与导出',
+              '移出书架',
+            ])
               ListTile(title: Text(action), onTap: () => Navigator.pop(context, action)),
           ],
         ),
@@ -295,6 +303,17 @@ class _LibraryHomeState extends State<LibraryHome> {
           ),
         );
         if (selected != null) await db.setGroups([url], selected);
+      case '离线、搜索与导出':
+        final choice = await Navigator.push<(int, int)>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReaderTheme(
+              config: _colors,
+              child: OfflineBook(library: db, book: book),
+            ),
+          ),
+        );
+        if (mounted && choice != null) await _read(url, chapter: choice.$1, position: choice.$2);
       case '更新目录':
         final source = await db.source(false, book['origin']);
         final chapters = await onlineDirectory(source, book);

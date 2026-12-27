@@ -38,6 +38,123 @@ fn committed(id: i64) -> Result<std::sync::MutexGuard<'static, HashMap<i64, Stor
         .map_err(|_| "Database lock failed")?)
 }
 
+fn export_text(id: i64, input: &str) -> Result<String> {
+    use crate::api::{
+        epub_write::{Writer, escape},
+        progress,
+    };
+    use std::{fs, io::Write};
+    #[derive(serde::Deserialize)]
+    struct Export {
+        url: String,
+        origin: String,
+        title: String,
+        author: String,
+        description: String,
+        date: String,
+        uuid: String,
+        epub: bool,
+        entries: Vec<(i32, String, String, bool)>,
+    }
+    let task: Export = serde_json::from_str(input)?;
+    if task.entries.is_empty() {
+        return Err("请选择章节".into());
+    }
+    let root = committed(id)?.get(&id).ok_or("书库已关闭")?.export_root()?;
+    fs::create_dir_all(&root)?;
+    // Sharing apps can open a file after the chooser has closed. Collect older copies on later exports.
+    for entry in fs::read_dir(&root)?.flatten() {
+        if entry.file_name().to_string_lossy().starts_with("share-")
+            && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            && entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age.as_secs() > 86400)
+        {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    let directory = tempfile::Builder::new()
+        .prefix("share-")
+        .tempdir_in(&root)?;
+    let suffix = if task.epub { "epub" } else { "txt" };
+    let name = progress::export_file_name(
+        task.title.encode_utf16().collect(),
+        None,
+        0,
+        &suffix.encode_utf16().collect::<Vec<_>>(),
+    );
+    let name = String::from_utf16(&name)?;
+    if name.contains(['/', '\\', '\0']) {
+        return Err("无效的导出文件名".into());
+    }
+    let path = directory.path().join(name);
+    let mut file = fs::File::create_new(&path)?;
+    let mut writer = if task.epub {
+        Some(Writer::new(file.try_clone()?)?)
+    } else {
+        writeln!(file, "{}  {}", task.title, task.author)?;
+        None
+    };
+    for (index, key, title, volume) in task.entries {
+        let body = if volume && task.origin != "loc_book" {
+            String::new()
+        } else if task.origin == "loc_book" {
+            let load = committed(id)?.get(&id).ok_or("书库已关闭")?.chapter_file(
+                task.url.clone(),
+                index,
+                &key,
+            )?;
+            load()?
+        } else {
+            committed(id)?
+                .get(&id)
+                .ok_or("书库已关闭")?
+                .cached_text(&task.url, index, &key)?
+                .ok_or("请先完成章节缓存")?
+        };
+        let body = if body
+            .lines()
+            .next()
+            .is_some_and(|line| line.trim() == title.trim())
+        {
+            body.split_once('\n').map_or("", |(_, rest)| rest)
+        } else {
+            &body
+        };
+        if let Some(writer) = writer.as_mut() {
+            let html = format!(
+                r#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{0}</title></head><body><h1>{0}</h1><p>{1}</p></body></html>"#,
+                escape(&title),
+                escape(body).replace('\n', "</p><p>")
+            );
+            writer.add(
+                &format!("chapter-{index}.xhtml"),
+                html.as_bytes(),
+                Some(&title),
+                volume,
+            )?;
+        } else {
+            writeln!(file, "\n{title}\n{body}")?;
+        }
+    }
+    if let Some(writer) = writer {
+        writer.finish([
+            task.title,
+            task.author,
+            task.description,
+            task.date,
+            task.uuid,
+        ])?;
+    }
+    file.sync_all()?;
+    let result = path.to_str().ok_or("无效的导出路径")?.to_owned();
+    let _ = directory.keep();
+    Ok(result)
+}
+
 // A request, including its transaction, stays on one isolate thread.
 pub(crate) fn library(input: &[u8]) -> String {
     fn request(input: &[u8]) -> Result<String> {
@@ -69,13 +186,17 @@ pub(crate) fn library(input: &[u8]) -> String {
             let commit = Store::prepare_import(url, filename, time)?;
             return commit(committed(id)?.get_mut(&id).ok_or("Closed database")?);
         }
+        if action == "exportText" {
+            let path = export_text(id, args.get())?;
+            return Ok(format!("[{},[]]", serde_json::to_string(&path)?));
+        }
         if action == "localChapter" {
             let (url, index, key): (String, i32, String) = serde_json::from_str(args.get())?;
             let read = committed(id)?
                 .get(&id)
                 .ok_or("Closed database")?
                 .chapter_file(url, index, &key)?;
-            return read();
+            return Ok(format!("[{},[]]", serde_json::to_string(&read()?)?));
         }
         let mut stores = committed(id)?;
         if action == "close" {

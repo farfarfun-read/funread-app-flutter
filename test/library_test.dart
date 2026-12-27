@@ -41,6 +41,22 @@ void main() {
     final state = await reopened.reader('text', url);
     expect([state['index'], state['position']], [0, 6]);
     expect((await reopened.marks(book)).single['content'], '笔记');
+    const uid = 'da2ae509-44fb-4e60-ac8d-636667d40244';
+    final text = File(await reopened.exportText(book, chapters, false, uid));
+    expect(await text.readAsString(), contains('第二章\n海'));
+    final epub = File(await reopened.exportText(book, chapters, true, uid));
+    expect((await epub.readAsBytes()).take(2), [80, 75]);
+    await expectLater(
+      reopened.exportText(
+        book,
+        [
+          {...chapters.first, 'url': 'stale'},
+        ],
+        true,
+        uid,
+      ),
+      throwsFormatException,
+    );
     await reopened.removeBook(book);
     expect(await reopened.directory(url), isEmpty);
     await expectLater(reopened.progress(book, chapter, 0, time + 1), throwsFormatException);

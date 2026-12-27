@@ -42,6 +42,11 @@ impl Store {
                 "pendingProgress" => self.pending_progress(input)?,
                 "replacements" => self.all_replacements()?,
                 "searchSources" => self.search_sources(serde_json::from_slice(input)?)?,
+                "cachedPages" => self.cached_pages(input)?,
+                "cachedText" => {
+                    let (url, index, key): (String, i32, String) = serde_json::from_slice(input)?;
+                    serde_json::to_vec(&self.cached_text(&url, index, &key)?)?
+                }
                 "settings" => {
                     let (page, sdk): (&str, i32) = serde_json::from_slice(input)?;
                     crate::api::preferences::layout(page, sdk)
@@ -66,6 +71,11 @@ impl Store {
     fn change(&self, action: &str, input: &[u8]) -> Result<Vec<u8>> {
         let queries = &self.catalog.queries;
         let count = match action {
+            "cacheText" => self.store_text(input)?,
+            "clearText" => {
+                let (url,): (String,) = serde_json::from_slice(input)?;
+                self.clear_text(&url)?
+            }
             "importSources" => self.import_sources(input)?,
             "onlineBook" => self.online_book(input)?,
             "removeSelected" => {
@@ -132,6 +142,7 @@ impl Store {
             "removeBook" => {
                 let (url, origin, name, author): (String, String, String, String) =
                     serde_json::from_slice(input)?;
+                self.clear_text(&url)?;
                 let count = self.db.execute(
                     "DELETE FROM books WHERE bookUrl=? AND origin=? AND name=? AND author=?",
                     (url, origin, name, author),

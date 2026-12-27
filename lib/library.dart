@@ -170,6 +170,33 @@ class Library {
 
   Future<String> importLocal(String url, String filename) async =>
       await _call('importLocal', [url, filename, DateTime.now().millisecondsSinceEpoch]);
+  Future<Set<int>> cachedPages(String url) async => Set<int>.from(await _call('cachedPages', [url]));
+  Future<String?> cachedText(Map chapter) async =>
+      await _call('cachedText', [chapter['bookUrl'], chapter['index'], chapter['url']]);
+  Future<void> cacheText(Map source, Map chapter, String text) => _call('cacheText', [
+    chapter['bookUrl'],
+    chapter['index'],
+    chapter['url'],
+    source['bookSourceUrl'],
+    source['lastUpdateTime'],
+    text,
+  ]);
+  Future<void> clearText(String url) => _call('clearText', [url]);
+  Future<String> exportText(Map book, List<Map> chapters, bool epub, String uuid) async =>
+      await _call('exportText', [
+        book['bookUrl'],
+        book['origin'],
+        book['name'],
+        book['author'],
+        book['customIntro'] ?? book['intro'] ?? '',
+        DateTime.now().toUtc().toIso8601String().substring(0, 10),
+        uuid,
+        epub,
+        [
+          for (final chapter in chapters)
+            [chapter['index'], chapter['url'], chapter['title'], chapter['isVolume'] == 1],
+        ],
+      ]);
   Future<String> localChapter(Map entry) async =>
       await _call('localChapter', [entry['bookUrl'], entry['index'], entry['url']]);
   Future<void> removeBook(Map book) =>
