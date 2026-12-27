@@ -1,13 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 
 import 'manga_settings.dart';
 import 'api.dart';
 
-const _channel = MethodChannel('funread/mangaStatus');
+typedef MangaImage = Future<Uint8List?> Function(int id, int token);
 
 // Only the visible slivers need rows, even when a chapter has thousands of images.
 class MangaRows {
@@ -58,7 +58,13 @@ class MangaRows {
 }
 
 class MangaPages extends StatefulWidget {
-  const MangaPages({super.key, required this.rows, required this.state});
+  const MangaPages({super.key, required this.rows, required this.state, required this.load,
+    required this.cancel, required this.onCenter, required this.onMenu, required this.onMore});
+
+  final MangaImage load;
+  final ValueChanged<int> cancel;
+  final void Function(int id, int jump) onCenter;
+  final VoidCallback onMenu, onMore;
 
   final MangaRows rows;
   final Map state;
@@ -186,7 +192,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
         if (!(Offset.zero & box.size).contains(box.globalToLocal(point))) continue;
         if (_reported != entry.key) {
           _reported = entry.key;
-          _channel.invokeMethod<void>('center', {'id': entry.key, 'jump': widget.state['jump']});
+          widget.onCenter(entry.key, widget.state['jump']);
         }
         break;
       }
@@ -233,7 +239,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
           : _PageImage(
               key: ValueKey(id), tones: _tones,
               id: id, size: size, horizontal: horizontal, last: row['last'],
-              downloads: _downloads, nextToken: () => ++_token,
+              downloads: _downloads, nextToken: () => ++_token, load: widget.load, cancel: widget.cancel,
               matrix: _matrix,
             ),
     );
@@ -243,7 +249,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
     final status = widget.state['tail'];
     return SizedBox(width: size.width, height: 48, child: Center(child: switch (status) {
       'end' => const Text('暂无章节了！', style: TextStyle(color: Colors.white)),
-      'retry' => TextButton(onPressed: () => _channel.invokeMethod<void>('more'),
+      'retry' => TextButton(onPressed: widget.onMore,
         child: const Text('加载失败，点击重试', style: TextStyle(color: Colors.white))),
       'loading' => const CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
       _ => const SizedBox.shrink(),
@@ -296,7 +302,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
           switch (mangaTap(point.dx, point.dy, size.width, size.height,
               MediaQuery.devicePixelRatioOf(context), widget.state['disableClick'])) {
             case 0:
-              _channel.invokeMethod<void>('menu');
+              widget.onMenu();
             case 1:
               scroll(-1);
             case 2:
@@ -317,7 +323,11 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
 
 class _PageImage extends StatefulWidget {
   const _PageImage({super.key, required this.id, required this.size, required this.horizontal,
-    required this.last, required this.tones, required this.matrix, required this.downloads, required this.nextToken});
+    required this.last, required this.tones, required this.matrix, required this.downloads, required this.nextToken,
+    required this.load, required this.cancel});
+
+  final MangaImage load;
+  final ValueChanged<int> cancel;
 
   final int id;
   final Size size;
@@ -349,9 +359,9 @@ class _PageImageState extends State<_PageImage> {
       if (mounted && _percent != value) setState(() => _percent = value);
     };
     try {
-      final bytes = await _channel.invokeMethod<Uint8List>('image', {'id': widget.id, 'token': _token});
+      final bytes = await widget.load(widget.id, _token);
       if (mounted) setState(() { _bytes = bytes; _failed = bytes == null; });
-    } on PlatformException {
+    } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) widget.downloads.remove(_token);
@@ -360,7 +370,7 @@ class _PageImageState extends State<_PageImage> {
 
   @override
   void dispose() {
-    if (widget.downloads.remove(_token) != null) _channel.invokeMethod<void>('cancel', _token);
+    if (widget.downloads.remove(_token) != null) widget.cancel(_token);
     super.dispose();
   }
 

@@ -93,6 +93,11 @@ class _MangaStatusState extends State<MangaStatusPanel> {
         return Material(color: Color(config['paper'] ?? config['background']), child: Stack(
           fit: StackFit.expand, children: [
             if (rows.chapters.isNotEmpty) MangaPages(key: _pages, rows: rows,
+              load: (id, token) => _channel.invokeMethod<Uint8List>('image', {'id': id, 'token': token}),
+              cancel: (token) => _channel.invokeMethod<void>('cancel', token),
+              onCenter: (id, jump) => _channel.invokeMethod<void>('center', {'id': id, 'jump': jump}),
+              onMore: () => _channel.invokeMethod<void>('more'),
+              onMenu: () => _channel.invokeMethod<void>('menu'),
               state: {...state, ...mangaPresentation(state)}),
             if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
               child: _Footer(state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),

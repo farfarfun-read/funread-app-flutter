@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'library_audio.dart';
+import 'library_manga.dart';
 import 'library_reader.dart';
 import 'library_sources.dart';
 import 'reader_cover.dart';
@@ -193,22 +195,44 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   Future<void> _read(String url, {int? chapter, int? position}) async {
     if (!mounted) return;
-    final theme = ReaderTheme(
-      config: _colors,
-      child: LibraryReader(
-        library: db,
-        url: url,
-        chapter: chapter,
-        position: position,
-        recordTime: _options['record'] != false,
-        fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
-        onFontSize: (size) => _save('fontSize', size),
-      ),
-    );
     if (_reading) return;
     _reading = true;
     try {
-      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => theme));
+      final book = await db.book(url);
+      if (book == null) throw const FormatException('书籍已删除');
+      if (!mounted) return;
+      final int type = book['type'];
+      final Widget page;
+      if (type & 32 != 0) {
+        page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors);
+      } else if (type & 64 != 0) {
+        page = LibraryManga(
+          library: db,
+          url: url,
+          chapter: chapter,
+          position: position,
+          flags: _options['mangaFlags'] ?? 0,
+          onFlags: (value) => _save('mangaFlags', value),
+        );
+      } else {
+        page = LibraryReader(
+          library: db,
+          url: url,
+          chapter: chapter,
+          position: position,
+          recordTime: _options['record'] != false,
+          fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
+          onFontSize: (size) => _save('fontSize', size),
+        );
+      }
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReaderTheme(config: _colors, child: page),
+        ),
+      );
+    } catch (error) {
+      _report(error);
     } finally {
       _reading = false;
       if (mounted) await _reload();

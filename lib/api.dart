@@ -116,6 +116,14 @@ T _process<T>(int operation, String json) {
 @Native<Int32 Function(Float, Float, Float, Float, Float, Bool)>(symbol: 'funread_manga_tap', isLeaf: true)
 external int mangaTap(double x, double y, double width, double height, double density, bool disabled);
 
+List<int> audioSequence(int mode, int index, int count, int draw) =>
+    _process<List>(28,jsonEncode([mode,index,count,draw])).cast<int>();
+
+List<String> utterances(String text) => _process<List>(27,jsonEncode(text)).cast<String>();
+
+List mangaChapter(List<String> links, bool volume, bool hide, int position) =>
+    _process<List>(26, jsonEncode([links, volume, hide, position]));
+
 Map mangaPresentation(Map state) => _process<Map>(21, jsonEncode([
   state['flags'], state['visible'], state['menu'], state['loading'], state['speed'], state['threshold'],
 ]));

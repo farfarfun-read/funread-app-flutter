@@ -16,6 +16,10 @@ dependencies:
   file_selector: ^1.1.0
   html: ^0.15.8
   webview_flutter: ^4.14.1
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  just_audio: ^0.10.6
+  flutter_tts: ^4.2.5
   camera: ^0.12.2
   # Camera2 does not return a CameraX provider across a closing engine.
   camera_android: ^0.10.13

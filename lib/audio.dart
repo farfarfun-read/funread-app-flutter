@@ -16,7 +16,6 @@ class AudioScreen extends StatefulWidget {
 class _AudioState extends State<AudioScreen> {
   Map? _config;
   final Map _values = {};
-  int? _drag;
   String? _error;
 
   @override
@@ -26,9 +25,6 @@ class _AudioState extends State<AudioScreen> {
       if (mounted && call.method == 'update') {
         final changes = call.arguments as Map;
         setState(() {
-          if (changes.containsKey('track') && changes['track'] != _values['track']) {
-            _drag = null;
-          }
           _values.addAll(changes);
         });
       }
@@ -68,12 +64,13 @@ class _AudioState extends State<AudioScreen> {
     }
   }
 
-  Future<void> _send(String action, [Object? value]) async {
+  Future<int?> _send(String action, [Object? value]) async {
     try {
       final result = await _channel.invokeMethod(action, value);
-      if (action == 'timer' && mounted) _timer((result as int).clamp(0, 180));
+      return action == 'timer' ? result as int? : null;
     } on PlatformException catch (e) {
       if (mounted) setState(() => _error = e.message ?? e.code);
+      return null;
     }
   }
 
@@ -102,6 +99,39 @@ class _AudioState extends State<AudioScreen> {
     }
   }
 
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
+    if (_config == null) return const SizedBox.shrink();
+    return AudioView(config: _config!, values: {..._values}, send: _send, menu: _menu);
+  }
+}
+
+class AudioView extends StatefulWidget {
+  const AudioView({super.key, required this.config, required this.values, required this.send, required this.menu});
+  final Map config, values;
+  final Future<int?> Function(String, [Object?]) send;
+  final VoidCallback menu;
+
+  @override
+  State<AudioView> createState() => _AudioViewState();
+}
+
+class _AudioViewState extends State<AudioView> {
+  int? _drag;
+  Map get _values => widget.values;
+
+  @override
+  void didUpdateWidget(AudioView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.values['track'] != _values['track']) _drag = null;
+  }
+
+  Future<void> _send(String action, [Object? value]) async {
+    final minutes = await widget.send(action, value);
+    if (action == 'timer' && mounted && minutes != null) _timer(minutes.clamp(0,180));
+  }
+
   Widget _seekBar(Slider slider) => SizedBox(height: 25, child: SliderTheme(
     data: SliderThemeData(
       trackHeight: 2,
@@ -114,7 +144,7 @@ class _AudioState extends State<AudioScreen> {
   ));
 
   void _timer(int minutes) {
-    final config = _config!;
+    final config = widget.config;
     final String template = config['labels']['minutes'];
     showGeneralDialog<void>(
       context: context, barrierDismissible: true, barrierColor: Colors.transparent,
@@ -147,9 +177,7 @@ class _AudioState extends State<AudioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    final c = _config;
-    if (c == null) return const SizedBox.shrink();
+    final c = widget.config;
     final labels = c['labels'], icons = c['icons'];
     final cover = _values['cover'] ?? c['fallback'];
     final int? track = _values['track'];
@@ -161,6 +189,7 @@ class _AudioState extends State<AudioScreen> {
     final play = playing ? 'pause' : 'play';
     final int minutes = _values['minutes'] ?? 0;
     Widget icon(String key, [Color color = Colors.white, double size = 24]) =>
+        icons[key] is IconData ? Icon(icons[key], color: color, size: size) :
         Image.memory(icons[key], width: size, height: size, fit: BoxFit.contain,
           color: color, excludeFromSemantics: true);
     Widget button(String action) {
@@ -189,8 +218,8 @@ class _AudioState extends State<AudioScreen> {
             const SizedBox(width: 24),
             Expanded(child: Text(_values['book'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500))),
-            IconButton(tooltip: labels['changeSource'], icon: icon('changeSource'), onPressed: () => _send('changeSource')),
-            IconButton(tooltip: labels['more'], icon: const Icon(Icons.more_vert, color: Colors.white), onPressed: _menu),
+            if (labels['changeSource'] != null) IconButton(tooltip: labels['changeSource'], icon: icon('changeSource'), onPressed: () => _send('changeSource')),
+            IconButton(tooltip: labels['more'], icon: const Icon(Icons.more_vert, color: Colors.white), onPressed: widget.menu),
           ])),
           Expanded(child: Stack(children: [
             if (cover != null)

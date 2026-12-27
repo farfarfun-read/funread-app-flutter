@@ -1,0 +1,375 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'library_contents.dart';
+import 'manga_pages.dart';
+import 'source_reader.dart';
+
+class LibraryManga extends StatefulWidget {
+  const LibraryManga({
+    super.key,
+    required this.library,
+    required this.url,
+    required this.flags,
+    required this.onFlags,
+    this.chapter,
+    this.position,
+  });
+  final Library library;
+  final String url;
+  final int flags;
+  final ValueChanged<int> onFlags;
+  final int? chapter, position;
+  @override
+  State<LibraryManga> createState() => _LibraryMangaState();
+}
+
+class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver {
+  late final db = widget.library;
+  final _pages = GlobalKey<MangaPagesState>();
+  final _downloads = <int, VoidCallback>{};
+  final _sections = <int, Map>{};
+  final _pending = <int>{};
+  final _failed = <int>{};
+  late Map _source, _book;
+  List<Map> _chapters = [];
+  int _index = 0, _page = 0, _current = 0, _jump = 0, _nextId = 1;
+  int _generation = 0;
+  late int _flags = widget.flags;
+  bool _menu = false, _visible = true;
+  String? _error;
+  Future<void> _writes = Future.value();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _open();
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    WidgetsBinding.instance.removeObserver(this);
+    for (final cancel in _downloads.values) {
+      cancel();
+    }
+    _downloads.clear();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      setState(() => _visible = state == AppLifecycleState.resumed);
+
+  Future<void> _open() async {
+    try {
+      final state = await db.reader('manga', widget.url);
+      if (state['source'] == null) throw const FormatException('漫画来源已删除');
+      final chapters = await db.directory(widget.url);
+      if (!mounted) return;
+      if (chapters.isEmpty) throw const FormatException('漫画目录为空');
+      _book = state['book'];
+      _source = state['source'];
+      _chapters = chapters;
+      _go(widget.chapter ?? state['index'], widget.position ?? state['position']);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  void _go(int index, int position) {
+    _generation++;
+    _pending.clear();
+    _failed.clear();
+    _sections.clear();
+    setState(() {
+      _menu = false;
+      _error = null;
+      _index = index.clamp(0, _chapters.length - 1);
+      _page = position;
+    });
+    _fetch(_index, initial: true);
+  }
+
+  Future<void> _fetch(int index, {bool initial = false}) async {
+    if (index < 0 || index >= _chapters.length || _sections.containsKey(index) || !_pending.add(index)) return;
+    final generation = _generation;
+    final chapter = _chapters[index];
+    _failed.remove(index);
+    try {
+      final links = await onlineMedia(_source, chapter, audio: false);
+      if (!mounted || generation != _generation || (index - _index).abs() > 1) return;
+      final result = mangaChapter(links, chapter['isVolume'] == 1, false, initial ? _page : 0);
+      final images = [for (final int i in result[3]) links[i]];
+      final first = _nextId;
+      final size = images.isEmpty ? 1 : images.length + 2;
+      _nextId += size;
+      setState(() {
+        _sections[index] = {
+          'kind': result[0],
+          'first': first,
+          'title': chapter['title'],
+          'count': images.length,
+          'images': images,
+          'end': first + size,
+        };
+        if (initial) {
+          _page = result[1];
+          _current = first + (result[2] as int);
+          _jump++;
+        }
+      });
+      if (initial) {
+        _save();
+        _nearby();
+      }
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _failed.add(index);
+        if (initial) _error = '$error';
+      });
+    } finally {
+      if (mounted && generation == _generation) setState(() => _pending.remove(index));
+    }
+  }
+
+  void _nearby() {
+    _sections.removeWhere((key, _) => (key - _index).abs() > 1);
+    _fetch(_index - 1);
+    _fetch(_index + 1);
+  }
+
+  MapEntry<int, Map>? _section(int id) =>
+      _sections.entries.where((entry) => entry.value['first'] <= id && id < entry.value['end']).firstOrNull;
+
+  Future<Uint8List?> _image(int id, int token) async {
+    final item = _section(id)?.value;
+    if (item == null) return null;
+    final String link = item['images'][id - (item['first'] as int) - 1];
+    try {
+      return await sourceImage(
+        link,
+        _source,
+        progress: (value) => _pages.currentState?.progress(token, value),
+        cancel: (callback) => _downloads[token] = callback,
+      );
+    } finally {
+      _downloads.remove(token);
+    }
+  }
+
+  void _center(int id, int jump) {
+    if (jump != _jump || id == _current) return;
+    final entry = _section(id);
+    if (entry == null) return;
+    final section = entry.value;
+    final int count = section['count'];
+    final changed = _index != entry.key;
+    setState(() {
+      _index = entry.key;
+      _current = id;
+      _page = count == 0 ? 0 : (id - (section['first'] as int) - 1).clamp(0, count - 1);
+    });
+    _save();
+    if (changed) _nearby();
+  }
+
+  void _save() {
+    final chapter = _chapters[_index], position = _page;
+    final time = DateTime.now().millisecondsSinceEpoch;
+    _writes = _writes.then((_) => db.progress(_book, chapter, position, time)).catchError((Object error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('保存失败  $error')));
+    });
+  }
+
+  Future<void> _contents() async {
+    final choice = await chooseChapter(context, db, _book, _chapters, _index);
+    if (mounted && choice != null) _go(choice.$1, choice.$2);
+  }
+
+  void _option(int option) {
+    setState(() {
+      if (option < 3) {
+        _flags = (_flags & ~3) | option;
+      } else if (option == 4 || option == 8) {
+        _flags = (_flags & ~12) | (_flags & option == 0 ? option : 0);
+      } else {
+        _flags ^= option;
+      }
+    });
+    widget.onFlags(_flags);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null || _sections.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('漫画')),
+        body: Center(
+          child: _error == null
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!),
+                    TextButton(
+                      onPressed: _chapters.isEmpty ? _open : () => _go(_index, _page),
+                      child: const Text('重试'),
+                    ),
+                    if (_chapters.isNotEmpty) TextButton(onPressed: _contents, child: const Text('目录')),
+                  ],
+                ),
+        ),
+      );
+    }
+    final keys = _sections.keys.toList()..sort();
+    final rows = MangaRows([for (final index in keys) _sections[index]!]);
+    final int count = _sections[_index]!['count'];
+    final state = {
+      'flags': _flags,
+      'visible': _visible,
+      'menu': _menu,
+      'loading': false,
+      'speed': 10,
+      'threshold': 128,
+      'color': '',
+      'jump': _jump,
+      'current': _current,
+      'tail': keys.last == _chapters.length - 1
+          ? 'end'
+          : _failed.contains(keys.last + 1)
+          ? 'retry'
+          : _pending.contains(keys.last + 1)
+          ? 'loading'
+          : '',
+    };
+    return PopScope(
+      canPop: !_menu,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) setState(() => _menu = false);
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              MangaPages(
+                key: _pages,
+                rows: rows,
+                state: {...state, ...mangaPresentation(state)},
+                load: _image,
+                cancel: (token) => _downloads.remove(token)?.call(),
+                onCenter: _center,
+                onMenu: () => setState(() => _menu = true),
+                onMore: () => _fetch(keys.last + 1),
+              ),
+              if (!_menu)
+                Positioned(
+                  left: 12,
+                  bottom: 4,
+                  right: 12,
+                  child: IgnorePointer(
+                    child: Text(
+                      '${_chapters[_index]['title']}    ${count == 0 ? 0 : _page + 1}/$count    ${_index + 1}/${_chapters.length}',
+                      maxLines: 1,
+                      style: const TextStyle(color: Colors.white, backgroundColor: Colors.black54),
+                    ),
+                  ),
+                ),
+              if (_menu) ...[
+                GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _menu = false)),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: AppBar(
+                    title: Text(_book['name']),
+                    actions: [
+                      PopupMenuButton<int>(
+                        onSelected: _option,
+                        itemBuilder: (_) => [
+                          for (final entry in const {
+                            0: '手动翻页',
+                            1: '定时翻页',
+                            2: '自动滚动',
+                            4: '墨水屏',
+                            8: '灰度',
+                            16: '横向翻页',
+                            32: '关闭动画',
+                            64: '取消吸附',
+                            128: '禁用缩放',
+                            256: '禁用点击翻页',
+                          }.entries)
+                            CheckedPopupMenuItem(
+                              value: entry.key,
+                              checked: entry.key < 3 ? _flags & 3 == entry.key : _flags & entry.key != 0,
+                              child: Text(entry.value),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Material(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (count > 1)
+                          Slider(
+                            value: _page.toDouble(),
+                            max: (count - 1).toDouble(),
+                            divisions: count - 1,
+                            label: '${_page + 1}/$count',
+                            onChanged: (value) {
+                              setState(() {
+                                _page = value.round();
+                                _current = (_sections[_index]!['first'] as int) + 1 + _page;
+                                _jump++;
+                              });
+                            },
+                            onChangeEnd: (_) => _save(),
+                          ),
+                        Row(
+                          children: [
+                            IconButton(tooltip: '目录', onPressed: _contents, icon: const Icon(Icons.list)),
+                            IconButton(
+                              tooltip: '上一章',
+                              onPressed: _index > 0 ? () => _go(_index - 1, 0) : null,
+                              icon: const Icon(Icons.skip_previous),
+                            ),
+                            Expanded(
+                              child: Text(
+                                _chapters[_index]['title'],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '下一章',
+                              onPressed: _index + 1 < _chapters.length ? () => _go(_index + 1, 0) : null,
+                              icon: const Icon(Icons.skip_next),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

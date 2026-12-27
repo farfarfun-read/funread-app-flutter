@@ -249,6 +249,36 @@ pub(crate) fn silent_paragraph(types: &[u8]) -> bool {
     !types.is_empty() && !types.iter().any(|t| (1..=11).contains(t))
 }
 
+pub(super) fn utterances(bytes: &[u8]) -> Option<String> {
+    let text: String = serde_json::from_slice(bytes).ok()?;
+    let units: Vec<_> = text.encode_utf16().collect();
+    let mut result = Vec::new();
+    for &[start, end] in speech_ranges(&units, usize::MAX).as_chunks::<2>().0 {
+        let mut rest = &units[start as usize..end as usize];
+        while !rest.is_empty() {
+            // Android TTS accepts at most 4000 UTF-16 units per utterance.
+            let mut len = rest.len().min(4000);
+            if (0xd800..=0xdbff).contains(&rest[len - 1]) {
+                len -= 1;
+            }
+            let text = String::from_utf16(&rest[..len]).ok()?;
+            if !text.trim().is_empty() {
+                result.push(text);
+            }
+            rest = &rest[len..];
+        }
+    }
+    serde_json::to_string(&result).ok()
+}
+
+#[test]
+fn tts_never_splits_an_emoji_across_engine_requests() {
+    let line = format!("{}😀\n\n尾", "a".repeat(3999));
+    let rows = utterances(&serde_json::to_vec(&line).unwrap()).unwrap();
+    let values: Vec<String> = serde_json::from_str(&rows).unwrap();
+    assert_eq!(values, ["a".repeat(3999), "😀".to_owned(), "尾".to_owned()]);
+}
+
 pub(crate) fn speech_ranges(text: &[u16], limit: usize) -> Vec<i32> {
     let mut ranges = Vec::new();
     let mut start = 0;

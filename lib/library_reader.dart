@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:flutter_tts/flutter_tts.dart';
+
 import 'api.dart';
+import 'library_audio.dart';
+import 'library_contents.dart';
 import 'source_reader.dart';
 
 class LibraryReader extends StatefulWidget {
@@ -71,6 +75,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int _page = 0;
   int? _started;
   Future<void> _writes = Future.value();
+  FlutterTts? _tts;
+  int _speech = 0;
+  bool _speaking = false;
+  double _rate = .5;
   bool _active = true;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
@@ -85,6 +93,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _request++;
+    _endSpeech();
     _stop();
     super.dispose();
   }
@@ -95,6 +104,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (_active) {
       _start();
     } else {
+      if (_speaking) {
+        _endSpeech();
+        setState(() {});
+      }
       _stop();
     }
   }
@@ -157,7 +170,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _load(int index, {int position = 0, bool last = false}) async {
+  Future<void> _load(int index, {int position = 0, bool last = false, bool speaking = false}) async {
+    if (!speaking && _speaking) _endSpeech();
     if (index < 0 || index >= _chapters.length) {
       _message(index < 0 ? '已经是第一章' : '已经是最后一章');
       return;
@@ -201,8 +215,65 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  void _endSpeech() {
+    _speech++;
+    _speaking = false;
+    _tts?.stop().catchError((Object error) {
+      _message('朗读停止失败  $error');
+      return 0;
+    });
+  }
+
+  Future<void> _speak() async {
+    if (_speaking) {
+      setState(_endSpeech);
+      return;
+    }
+    final request = ++_speech;
+    setState(() {
+      _speaking = true;
+      _menu = false;
+    });
+    try {
+      await pauseAudio();
+      if (!mounted || request != _speech) return;
+      final tts = _tts ??= FlutterTts();
+      await tts.awaitSpeakCompletion(true);
+      while (mounted && request == _speech && _text != null) {
+        if (_layout == null) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || request != _speech || _layout == null) break;
+        }
+        await tts.setSpeechRate(_rate);
+        for (final text in utterances(_pageText)) {
+          if (!mounted || request != _speech) return;
+          final ok = await tts.speak(text, focus: true);
+          if (!mounted || request != _speech) return;
+          if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+        }
+        if (!mounted || request != _speech) return;
+        if (_page + 1 < _starts.length) {
+          setState(() {
+            _page++;
+            _position = _starts[_page];
+          });
+          _save();
+        } else if (_index + 1 < _chapters.length) {
+          await _load(_index + 1, speaking: true);
+        } else {
+          break;
+        }
+      }
+    } catch (error) {
+      if (mounted && request == _speech) _message('朗读失败  $error');
+    } finally {
+      if (mounted && request == _speech) setState(() => _speaking = false);
+    }
+  }
+
   void _turn(int delta) {
     if (_text == null || _layout == null) return;
+    if (_speaking) setState(_endSpeech);
     final next = _page + delta;
     if (next < 0 || next >= _starts.length) {
       _load(_index + delta, last: delta < 0);
@@ -255,14 +326,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _contents() async {
     try {
-      final marks = await db.marks(_book);
-      if (!mounted) return;
-      final jump = await showModalBottomSheet<(int, int)>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (_) => _Contents(entries: _chapters, marks: marks, index: _index),
-      );
+      final jump = await chooseChapter(context, db, _book, _chapters, _index);
       if (mounted && jump != null) await _load(jump.$1, position: jump.$2);
     } catch (error) {
       _message('$error');
@@ -402,6 +466,24 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         leading: BackButton(onPressed: () => Navigator.pop(context)),
                         actions: [
                           IconButton(
+                            tooltip: _speaking ? '停止朗读' : '朗读',
+                            onPressed: _speak,
+                            icon: Icon(_speaking ? Icons.stop : Icons.record_voice_over),
+                          ),
+                          PopupMenuButton<double>(
+                            tooltip: '朗读语速',
+                            icon: const Icon(Icons.speed),
+                            onSelected: (value) => setState(() => _rate = value),
+                            itemBuilder: (_) => [
+                              for (final value in [.25, .4, .5, .6, .75, 1.0])
+                                CheckedPopupMenuItem(
+                                  value: value,
+                                  checked: value == _rate,
+                                  child: Text('${value * 2} 倍'),
+                                ),
+                            ],
+                          ),
+                          IconButton(
                             tooltip: '添加书签',
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
@@ -448,96 +530,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Contents extends StatefulWidget {
-  const _Contents({required this.entries, required this.marks, required this.index});
-  final List<Map> entries, marks;
-  final int index;
-
-  @override
-  State<_Contents> createState() => _ContentsState();
-}
-
-class _ContentsState extends State<_Contents> {
-  late final _scroll = ScrollController(initialScrollOffset: widget.index * 56.0);
-  String _query = '';
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = widget.entries.indexed.where((e) => e.$2['title'].toString().contains(_query)).toList();
-    return FractionallySizedBox(
-      heightFactor: .85,
-      child: DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          appBar: AppBar(
-            title: const TabBar(
-              tabs: [
-                Tab(text: '目录'),
-                Tab(text: '书签'),
-              ],
-            ),
-          ),
-          body: TabBarView(
-            children: [
-              Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: TextField(
-                      decoration: const InputDecoration(hintText: '搜索章节'),
-                      onChanged: (value) {
-                        if (_scroll.hasClients) _scroll.jumpTo(0);
-                        setState(() => _query = value);
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      controller: _scroll,
-                      itemExtent: 56,
-                      itemCount: rows.length,
-                      itemBuilder: (context, i) {
-                        final (index, row) = rows[i];
-                        return ListTile(
-                          title: Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
-                          selected: index == widget.index,
-                          onTap: () => Navigator.pop(context, (index, 0)),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              if (widget.marks.isEmpty)
-                const Center(child: Text('暂无书签'))
-              else
-                ListView.builder(
-                  itemCount: widget.marks.length,
-                  itemBuilder: (context, i) {
-                    final mark = widget.marks[i];
-                    final index = widget.entries.indexWhere((row) => row['index'] == mark['chapterIndex']);
-                    return ListTile(
-                      title: Text(mark['chapterName']),
-                      enabled: index >= 0,
-                      subtitle: Text([mark['bookText'], mark['content']].join('\n').trim(), maxLines: 4),
-                      onTap: () => Navigator.pop(context, (index, mark['chapterPos'] as int)),
-                    );
-                  },
-                ),
-            ],
           ),
         ),
       ),

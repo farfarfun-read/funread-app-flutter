@@ -115,6 +115,24 @@ void main() {
     expect(publicAddress(InternetAddress('1.1.1.1')), isTrue);
   });
 
+  test('manga keeps nonadjacent repeats and audio stops at the last chapter', () {
+    expect(mangaChapter(['a', 'a', 'b', 'a'], false, false, 99), [
+      1,
+      2,
+      3,
+      [0, 2, 3],
+    ]);
+    expect(mangaChapter([], true, false, 2), [2, 0, 0, []]);
+    expect(audioSequence(0, 5, 6, 4), [1, -1]);
+    expect(audioSequence(3, 5, 6, 4), [0, 0]);
+    expect(audioSequence(2, 5, 6, 4), [3, 4]);
+    expect(utterances('第一段\r\n\n第二段'), ['第一段\r', '第二段']);
+    expect(mediaLinks('<img src="/1"><img data-src="2">', Uri.parse('https://example.org/book/'), false), [
+      'https://example.org/1',
+      'https://example.org/book/2',
+    ]);
+  });
+
   testWidgets('reflow preserves full text and surrogate pairs', (_) async {
     final text = List.filled(10, '甲😀乙\r\n第二行\n').join();
     for (final width in [110.0, 200.0]) {

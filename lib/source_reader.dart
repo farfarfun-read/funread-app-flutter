@@ -52,6 +52,28 @@ String _substitute(String raw, String keyword, int page) {
 }
 
 Future<(Uri, String)> sourceDocument(String path, {Map source = const {}, int page = 1, String key = ''}) async {
+  final (base, data, charset) = await _request(path, source: source, page: page, key: key);
+  return (base, await _decode(data, charset));
+}
+
+Future<Uint8List> sourceImage(
+  String path,
+  Map source, {
+  void Function(int percent)? progress,
+  void Function(void Function())? cancel,
+}) async {
+  final (_, bytes, _) = await _request(path, source: source, progress: progress, cancel: cancel);
+  return bytes;
+}
+
+Future<(Uri, Uint8List, String)> _request(
+  String path, {
+  required Map source,
+  int page = 1,
+  String key = '',
+  void Function(int percent)? progress,
+  void Function(void Function())? cancel,
+}) async {
   final parts = path.indexOf(RegExp(r',\s*\{'));
   final address = parts == -1 ? path : path.substring(0, parts);
   final options = parts == -1 ? const {} : _map(path.substring(parts + 1));
@@ -69,7 +91,8 @@ Future<(Uri, String)> sourceDocument(String path, {Map source = const {}, int pa
       uri.port,
     );
   };
-  Future<(Uri, String)> fetch() async {
+  cancel?.call(() => client.close(force: true));
+  Future<(Uri, Uint8List, String)> fetch() async {
     var target = url;
     var method = (options['method'] ?? 'GET').toString().toUpperCase();
     if (!{'GET', 'POST'}.contains(method)) throw const FormatException('请求方法不支持');
@@ -106,10 +129,12 @@ Future<(Uri, String)> sourceDocument(String path, {Map source = const {}, int pa
       await for (final chunk in response) {
         if (bytes.length + chunk.length > 16 << 20) throw const FormatException('响应过大');
         bytes.add(chunk);
+        if (response.contentLength > 0)
+          progress?.call((bytes.length * 100 ~/ response.contentLength).clamp(0, 100));
       }
       final charset = options['charset'] ?? response.headers.contentType?.charset ?? '';
       final data = bytes.takeBytes();
-      return (target, await _decode(data, charset));
+      return (target, data, charset as String);
     }
     throw const FormatException('重定向过多');
   }
@@ -364,6 +389,31 @@ Future<List<Map>> onlineDirectory(Map source, Map book) async {
   }
   if (chapters.isEmpty) throw const FormatException('未找到章节');
   return chapters;
+}
+
+List<String> mediaLinks(String value, Uri base, bool audio) {
+  final tags = html.parseFragment(value).querySelectorAll(audio ? 'audio[src],source[src]' : 'img');
+  final raw = tags.isEmpty
+      ? const LineSplitter().convert(value)
+      : tags.map((e) => e.attributes['data-src'] ?? e.attributes['src'] ?? '');
+  return [
+    for (final item in raw)
+      if (item.trim().isNotEmpty) sourceUri(item, base).toString(),
+  ];
+}
+
+Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio}) async {
+  final rules = _map(source['ruleContent']);
+  final String url = chapter['url'];
+  if (chapter['isVolume'] == 1) return [];
+  if ((rules['content'] ?? '').isEmpty) return [sourceUri(url).toString()];
+  final (base, body) = await sourceDocument(url, source: source);
+  return Isolate.run(() {
+    final value = sourceField(_document(body), rules['content']);
+    final links = mediaLinks(value, base, audio);
+    if (links.isEmpty) throw FormatException(audio ? '没有可播放的音频' : '没有可阅读的图片');
+    return links;
+  });
 }
 
 Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async {

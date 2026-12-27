@@ -171,6 +171,16 @@ pub(crate) fn presentation(input: &[u8]) -> serde_json::Result<String> {
     }))
 }
 
+pub(super) fn chapter(bytes: &[u8]) -> Option<String> {
+    let (sources, volume, hide, position): (Vec<String>, bool, bool, i32) =
+        serde_json::from_slice(bytes).ok()?;
+    let rows = chapter_rows(sources.len().try_into().ok()?, volume, hide, |i| {
+        Some(sources[i as usize].encode_utf16().collect())
+    })?;
+    let [page, anchor] = manga_position(0, position, (rows.len() - 1).try_into().ok()?, hide);
+    serde_json::to_string(&(rows[0], page, anchor, &rows[1..])).ok()
+}
+
 // Header: images only, chapter boundaries, or a single volume title. Then source indices.
 pub(crate) fn chapter_rows(
     count: i32,

@@ -77,6 +77,15 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         21 => manga::presentation(bytes),
         23 => return pages::measured_pages(bytes),
         24 => return feeds::parse(bytes),
+        27 => return aloud::utterances(bytes),
+        28 => {
+            let [mode, index, count, draw]: [i32; 4] = serde_json::from_slice(bytes).ok()?;
+            serde_json::to_string(&(
+                aloud::next_audio_mode(mode),
+                aloud::next_audio(mode, index, count, draw),
+            ))
+        }
+        26 => return manga::chapter(bytes),
         25 => return feeds::decode(bytes),
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
