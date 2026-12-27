@@ -155,7 +155,7 @@ android {
 
     sourceSets {
         main.jniLibs.srcDir(new File(codecDir, "jni"))
-        // The same test APK supplies identical cover samples to both installed apps.
+        // Only the instrumentation APK supplies the original Room schemas and cover samples.
         androidTest.assets.srcDirs("schemas", "../../assets")
     }
     lint {

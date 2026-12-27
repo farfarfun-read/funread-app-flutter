@@ -3,6 +3,7 @@ package com.farfarfun.funread.model
 import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.api.ReaderSession
 import com.farfarfun.funread.api.sameContentSource
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.api.readerChapter
 import com.farfarfun.funread.api.saveReaderPosition
 import com.farfarfun.funread.api.ReadRecordApi
@@ -541,9 +542,7 @@ object ReadBook : CoroutineScope by MainScope() {
         scope: CoroutineScope, book: Book, chapter: BookChapter, content: String,
         update: Boolean, reset: Boolean, replace: Boolean
     ) {
-        val current = readerChapter(book.bookUrl, chapter.index)
-        if (current == null || current.url != chapter.url || current.title != chapter.title ||
-            current.start != chapter.start || current.end != chapter.end) throw CancellationException("目录已变更")
+        if (appDb.checkedChapter(book, chapter) == null) throw CancellationException("目录已变更")
         val processor = ContentProcessor.get(book.name, book.origin)
         val title = chapter.getDisplayTitle(processor.getTitleReplaceRules(), book.getUseReplaceRule())
         val contents = processor.getContent(book, chapter, content, includeTitle = false)

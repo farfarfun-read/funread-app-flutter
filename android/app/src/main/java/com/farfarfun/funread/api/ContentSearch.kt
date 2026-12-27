@@ -1,6 +1,7 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.help.book.BookHelp
@@ -71,9 +72,9 @@ internal class ContentSearch(val book: Book) {
     }
 
     suspend fun current(result: SearchResult): Boolean {
-        if (editedBook(book.bookUrl)?.sameSourceBook(book) != true || !result.belongsTo(book)) return false
-        val row = readerChapter(book.bookUrl, result.chapterIndex) ?: return false
-        if (!result.matchesChapter(row)) return false
+        val chapter = result.chapter ?: return false
+        if (!result.belongsTo(book) || chapter.index != result.chapterIndex) return false
+        val row = appDb.checkedChapter(book, chapter) ?: return false
         return matches(result.query, row, result.replaced).getOrNull(result.resultCountWithinChapter) == result
     }
 }

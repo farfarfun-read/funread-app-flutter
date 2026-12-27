@@ -485,19 +485,23 @@ mod tests {
     fn details_prioritize_the_shelf_and_skip_deleted_sources_for_name_lookup() -> Result<()> {
         let mut db = store()?;
         db.db.execute_batch("INSERT INTO book_sources(bookSourceUrl,bookSourceName,bookSourceType,lastUpdateTime,respondTime,weight)
-            VALUES ('src','Source',0,1,0,0);
+            VALUES ('src','Source',0,1,0,0),('first','First',0,1,0,0);
             INSERT INTO searchBooks(bookUrl,origin,originName,type,name,author,tocUrl,time,originOrder)
-            VALUES ('gone','missing','M',0,'found','author','',0,1),('valid','src','S',0,'found','author','',0,2);
+            VALUES ('gone','first','First',0,'found','author','',0,1),('valid','src','S',0,'found','author','',0,2);
             UPDATE books SET type=1032 WHERE bookUrl='b'")?;
-        let mut find = |name, author, url| -> Result<Value> {
+        let find = |db: &mut Store, name: &str, author: &str, url: &str| -> Result<Value> {
             let args = serde_json::to_vec(&(name, author, url))?;
             Ok(serde_json::from_slice(&db.call("details", "", &args)?)?)
         };
-        assert_eq!(find("雪", "", "b")?[0], true);
-        assert_eq!(find("found", "author", "b")?[0], false);
-        assert_eq!(find("missing", "", "")?, json!([]));
-        for (url, expected) in [("gone", "gone"), ("", "valid")] {
-            let data = find("found", "author", url)?;
+        assert_eq!(find(&mut db, "雪", "", "b")?[0], true);
+        assert_eq!(find(&mut db, "found", "author", "b")?[0], false);
+        assert_eq!(find(&mut db, "missing", "", "")?, json!([]));
+        for (url, expected) in [("valid", "valid"), ("", "gone"), ("gone", "valid")] {
+            if url == "gone" {
+                db.db
+                    .execute("DELETE FROM book_sources WHERE bookSourceUrl='first'", [])?;
+            }
+            let data = find(&mut db, "found", "author", url)?;
             assert!(data[0].is_null());
             let index = data[1][0]
                 .as_array()

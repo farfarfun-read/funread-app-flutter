@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -33,10 +34,33 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
   Size _pixels = Size.zero;
   Offset _center = Offset.zero;
 
-  Future<Map> _load() async {
+  Future<Size> _size(MemoryImage image) async {
+    final stream = image.resolve(ImageConfiguration.empty);
+    final size = Completer<Size>();
+    final listener = ImageStreamListener((info, _) {
+      size.complete(Size(info.image.width.toDouble(), info.image.height.toDouble()));
+      info.dispose();
+    }, onError: (error, trace) => size.completeError(error, trace));
+    stream.addListener(listener);
+    try {
+      return await size.future;
+    } finally {
+      stream.removeListener(listener);
+    }
+  }
+
+  Future<({MemoryImage image, String label})> _load() async {
     final config = (await _channel.invokeMapMethod('config'))!;
-    config.addAll((await _channel.invokeMapMethod('image'))!);
-    return config;
+    final bytes = (await _channel.invokeMethod<Uint8List>('image'))!;
+    var image = MemoryImage(bytes);
+    try {
+      _pixels = await _size(image);
+    } catch (_) {
+      if (!mounted) rethrow;
+      image = MemoryImage((await _channel.invokeMethod<Uint8List>('decode', bytes))!);
+      _pixels = await _size(image);
+    }
+    return (image: image, label: config['labels']['preview'] as String);
   }
 
   @override
@@ -180,7 +204,6 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
           _motion.stop();
           _view = view;
           _ratio = ratio;
-          _pixels = Size(data['width'].toDouble(), data['height'].toDouble());
           _center = view.center(Offset.zero);
           _scale = 1;
           _degrees = 0;
@@ -190,10 +213,10 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
           ..rotateZ(_degrees * math.pi / 180)
           ..scaleByDouble(_scale * _fit, _scale * _fit, 1, 1)
           ..translateByDouble(-_pixels.width / ratio / 2, -_pixels.height / ratio / 2, 0, 1);
-        final image = Image.memory(data['bytes'], fit: BoxFit.fill, filterQuality: FilterQuality.low,
+        final image = Image(image: data.image, fit: BoxFit.fill, filterQuality: FilterQuality.low,
           excludeFromSemantics: true,
           frameBuilder: (_, child, frame, _) => frame == null ? const SizedBox.shrink()
-              : Semantics(image: true, label: data['labels']['preview'], child: child),
+              : Semantics(image: true, label: data.label, child: child),
           errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
         return GestureDetector(
           behavior: HitTestBehavior.opaque,

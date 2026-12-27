@@ -13,7 +13,7 @@ import com.farfarfun.funread.utils.FileDoc
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import com.farfarfun.funread.base.png
 
 class FontAdapter : ReaderPane("fonts") {
     companion object {
@@ -80,9 +80,7 @@ class FontAdapter : ReaderPane("fonts") {
             val bitmap = Bitmap.createBitmap(width, lines.height, Bitmap.Config.ARGB_8888)
             try {
                 lines.draw(Canvas(bitmap))
-                val bytes = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
-                bytes.toByteArray()
+                bitmap.png()
             } finally {
                 bitmap.recycle()
             }

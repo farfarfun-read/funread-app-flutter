@@ -9,6 +9,7 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.RssSource
+import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.model.NativeCore
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.Dispatchers.IO
@@ -160,6 +161,22 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
         val current = checkNotNull(data.getJSONArray(0).firstRow(Row::readBook))
         val chapters = if (withChapters) decodeRows(data.getJSONArray(1), Row::readBookChapter) else emptyList()
         return current to chapters
+    }
+
+    internal fun audioChapter(url: String, start: Int, limit: Int) =
+        checkNotNull(call("audioChapter", args = arrayOf<Any>(url, start, limit)).firstRow(Row::readBookChapter))
+
+    internal fun checkedChapter(book: Book, chapter: BookChapter, required: Boolean = false): BookChapter? {
+        val data = call("first", "BookChapter.checked", arrayOf<Any?>(book.bookUrl, book.origin, book.name,
+            book.author, book.isLocal, chapter.index, chapter.url, chapter.title, chapter.start, chapter.end))
+        val status = data.optJSONArray(1)?.getInt(0)
+        if (status == 1 && chapter.bookUrl == book.bookUrl) return data.firstRow(Row::readBookChapter)
+        if (!required) return null
+        error(when (status) {
+            null -> "书籍已变更"
+            -1 -> "章节已删除"
+            else -> "章节已变更，请重新打开"
+        })
     }
 
     internal fun reader(mode: String, url: String?, active: Int? = null): ReaderData? {

@@ -7,7 +7,7 @@ import com.farfarfun.funread.api.AudioAction
 import com.farfarfun.funread.api.audioAction
 import com.farfarfun.funread.api.audioNavigation
 import com.farfarfun.funread.api.audioMillis
-import com.farfarfun.funread.api.readerChapter
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.api.sameSourceBook
 import com.farfarfun.funread.api.sameContentSource
 import com.farfarfun.funread.data.ReaderData
@@ -158,13 +158,9 @@ object AudioPlay : CoroutineScope by MainScope() {
         val request = ++playRequest
         upLoading(true)
         loading = Coroutine.async(this, start = CoroutineStart.LAZY) {
-            var index = start
-            var chapter = checkNotNull(readerChapter(book.bookUrl, index)) { "目录已变更" }
-            while (chapter.isVolume && index + 1 < total) {
-                ensureActive()
-                chapter = checkNotNull(readerChapter(book.bookUrl, ++index)) { "目录已变更" }
-            }
-            check(!chapter.isVolume) { "当前分卷没有音频章节" }
+            val chapter = appDb.audioChapter(book.bookUrl, start, total)
+            ensureActive()
+            val index = chapter.index
             val target = AudioTrack(book, chapter, "")
             withContext(Main) {
                 check(playRequest == request && AudioPlay.book === book && bookSource === source)

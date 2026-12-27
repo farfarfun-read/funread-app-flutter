@@ -114,6 +114,8 @@ void main() {
     await tester.tap(find.text('https://example.com'));
     await tester.longPress(find.text('First'));
     await tester.pumpAndSettle();
+    final modal = find.byType(ModalBarrier);
+    expect(tester.widget<ModalBarrier>(modal.last).color, const Color(0x99000000));
     expect(find.text('Open in browser?'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

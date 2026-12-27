@@ -5,6 +5,8 @@
   "BookChapter.getChapterListByBookUrlAndStartAndEnd": "select * from chapters where bookUrl = ? and `index` >= ? and `index` <= ? order by `index`",
   "BookChapter.getChapter": "select * from chapters where bookUrl = ? and `index` = ?",
   "BookChapter.getChapterByBookUrlAndTitle": "select * from chapters where bookUrl = ? and `title` = ?",
+  "BookChapter.nextUrl": "SELECT coalesce((SELECT url FROM chapters WHERE bookUrl=?1 AND [index]=?2),(SELECT url FROM chapters WHERE bookUrl=?1 AND [index]=0))",
+  "BookChapter.checked": "SELECT CASE WHEN c.url IS NULL THEN -1 WHEN c.url=?7 AND c.title=?8 AND c.[start] IS ?9 AND c.[end] IS ?10 THEN 1 ELSE 0 END AS matches,c.* FROM books b LEFT JOIN chapters c ON b.bookUrl=c.bookUrl AND c.[index]=?6 WHERE b.bookUrl=?1 AND b.origin=?2 AND b.name=?3 AND b.author=?4 AND ((b.type & 256) != 0 OR (b.type=0 AND (b.origin='loc_book' OR b.origin GLOB 'webDav::*')))=?5",
   "BookChapter.cacheCurrent": "SELECT EXISTS(SELECT 1 FROM chapters WHERE bookUrl=?1 AND [index]=?2 AND url=?3 AND title=?4 AND (?5=0 OR ([start] IS ?6 AND [end] IS ?7))) OR (NOT EXISTS(SELECT 1 FROM chapters WHERE bookUrl=?1) AND (?8=0 OR EXISTS(SELECT 1 FROM books WHERE bookUrl=?1)))",
   "BookChapter.currentMedia": "SELECT s.* FROM books b JOIN chapters c ON c.bookUrl=b.bookUrl LEFT JOIN book_sources s ON ?8 AND s.bookSourceUrl=b.origin WHERE b.bookUrl=?1 AND b.origin=?2 AND b.name=?3 AND b.author=?4 AND (b.type & 96)=(?5 & 96) AND c.[index]=?6 AND c.url=?7 AND (?8=0 OR s.bookSourceUrl IS NOT NULL) AND ((b.type & 256) != 0 OR (b.type=0 AND (b.origin='loc_book' OR b.origin GLOB 'webDav::*')))=?9",
   "BookChapter.getChapterCount": "select count(url) from chapters where bookUrl = ?",

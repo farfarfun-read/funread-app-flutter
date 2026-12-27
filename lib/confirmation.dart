@@ -78,12 +78,12 @@ Future<bool?> showReaderPrompt(BuildContext context, MethodChannel channel, Map 
   try {
     return await showDialog<bool>(
       context: context,
-      barrierColor: ink ? Colors.transparent : Colors.black54,
+      barrierColor: ink ? Colors.transparent : const Color(0x99000000),
       animationStyle: ink ? AnimationStyle.noAnimation : null,
       builder: (context) => Center(child: FractionallySizedBox(widthFactor: .95,
         child: Material(
           borderRadius: BorderRadius.circular(12), clipBehavior: Clip.antiAlias,
-          elevation: ink ? 0 : 6,
+          elevation: ink ? 0 : 24,
           child: _content(config, (action) {
             if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, action == 'ok');
           }, alert: true),

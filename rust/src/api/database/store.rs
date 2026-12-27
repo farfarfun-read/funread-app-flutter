@@ -356,6 +356,7 @@ impl Store {
             "pendingProgress" => return self.pending_progress(args),
             "details" => return self.find_details(args),
             "directory" => return self.directory(key, args),
+            "audioChapter" => return self.audio_chapter(args),
             "reader" => return self.reader(key, args),
             "sources" => return self.filtered_sources(key, args),
             "groups" => return Ok(serde_json::to_vec(&self.source_groups(key)?)?),

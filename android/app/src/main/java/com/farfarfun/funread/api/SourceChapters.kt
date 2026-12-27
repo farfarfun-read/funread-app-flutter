@@ -2,6 +2,7 @@ package com.farfarfun.funread.api
 
 import com.farfarfun.funread.appCtx
 import com.farfarfun.funread.R
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -73,7 +74,7 @@ internal class SourceChapter(private val book: Book, private val chapter: BookCh
 
     fun nextUrl(explicit: String?): String? {
         if (!explicit.isNullOrEmpty()) return explicit
-        return readerChapter(book.bookUrl, chapter.index + 1)?.url ?: readerChapter(book.bookUrl, 0)?.url
+        return appDb.text("BookChapter.nextUrl", book.bookUrl, chapter.index + 1)
     }
 
     suspend fun proposeTitle(title: String?) {

@@ -8,7 +8,7 @@ import android.view.ViewGroup
 import androidx.core.view.descendants
 import android.view.ViewTreeObserver
 import android.graphics.Bitmap
-import java.io.ByteArrayOutputStream
+import com.farfarfun.funread.base.png
 import java.util.IdentityHashMap
 import android.net.Uri
 import android.os.Build
@@ -224,7 +224,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
             "image" -> {
                 if (background != null && call.arguments == backgroundId) {
                     val bitmap = background ?: return null
-                    return withContext(Dispatchers.IO) { encode(bitmap) }
+                    return withContext(Dispatchers.IO) { bitmap.png() }
                 }
                 val book = imageBook ?: return null
                 if (ReadBook.book !== book) return null
@@ -233,7 +233,7 @@ class ReaderSurface : ReaderPane("readerSurface") {
                 val width = column.width.toInt().coerceAtLeast(1)
                 val height = column.height.toInt().coerceAtLeast(1)
                 return withContext(Dispatchers.IO) {
-                    encode(ImageProvider.getImage(book, src, width, height))
+                    ImageProvider.getImage(book, src, width, height).png()
                 }
             }
             "font" -> {
@@ -253,11 +253,6 @@ class ReaderSurface : ReaderPane("readerSurface") {
         val face = paint.typeface
         val weight = if (Build.VERSION.SDK_INT >= 28) face?.weight ?: 400 else if (face?.isBold == true) 700 else 400
         return mapOf("size" to paint.textSize, "weight" to weight, "spacing" to paint.letterSpacing * paint.textSize)
-    }
-
-    private fun encode(bitmap: Bitmap) = ByteArrayOutputStream().use {
-        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
-        it.toByteArray()
     }
 
     private fun pageDecor(page: PageView, neighbor: TurnPage?): Map<String, Any> {

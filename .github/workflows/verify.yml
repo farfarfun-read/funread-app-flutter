@@ -272,9 +272,19 @@ jobs:
             grep -Fx "lib/$abi/libflutter.so" "$RUNNER_TEMP/apk.txt"
             grep -Fx "lib/$abi/libfunread_core.so" "$RUNNER_TEMP/apk.txt"
           done
-          python3 - "$apk" <<'PY'
+          python3 - "$apk" build/app/outputs/apk/androidTest/app/debug/*.apk <<'PY'
           import os, sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as apk:
+          from pathlib import Path
+          with zipfile.ZipFile(sys.argv[1]) as apk, zipfile.ZipFile(sys.argv[2]) as tests:
+              schemas = "assets/com.farfarfun.funread.data.AppDatabase/"
+              if any(path.startswith(schemas) for path in apk.namelist()):
+                  sys.exit("Test schemas in application APK")
+              for version in range(1, 76):
+                  path = f"{schemas}{version}.json"
+                  if path not in tests.namelist():
+                      sys.exit(f"Missing instrumentation fixture {path}")
+              if tests.read(schemas + "75.json") != Path("rust/src/api/database/75.json").read_bytes():
+                  sys.exit("Rust database schema differs from the v1.3.1 fixture")
               print("APK bytes", os.path.getsize(sys.argv[1]))
               for entry in apk.infolist():
                   if entry.filename.startswith("lib/") and entry.filename.endswith(".so"):
@@ -289,6 +299,7 @@ jobs:
                          b"Lcom/farfarfun/funread/ui/book/read/page/entities/TextLine;",
                          b"Lcom/farfarfun/funread/api/RowReference;",
                          b"Lcom/farfarfun/funread/databinding/",
+                         b"Lcom/farfarfun/funread/ui/book/read/ReaderPrompt;",
                          b"Lcom/farfarfun/funread/ui/book/read/MangaMenu;",
                          b"Lcom/farfarfun/funread/ui/book/read/ReadControls;",
                          b"Lcom/farfarfun/funread/ui/book/read/SearchMenu$Panel;",

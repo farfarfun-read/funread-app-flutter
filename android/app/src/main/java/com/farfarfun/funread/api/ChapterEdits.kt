@@ -20,13 +20,7 @@ internal class ChapterEdit(val book: Book, val chapter: BookChapter, private var
         return row
     }
 
-    internal fun current(): BookChapter {
-        check(editedBook(book.bookUrl)?.sameSourceBook(book) == true) { "书籍已变更" }
-        val row = checkNotNull(readerChapter(book.bookUrl, chapter.index)) { "章节已删除" }
-        check(row.url == chapter.url && row.title == chapter.title &&
-            row.start == chapter.start && row.end == chapter.end) { "章节已变更，请重新打开" }
-        return row
-    }
+    internal fun current() = checkNotNull(appDb.checkedChapter(book, chapter, required = true))
 
     fun rename(title: String, verify: () -> Unit = {}): ChapterEdit = editTocCache(book) { cache ->
         verify()

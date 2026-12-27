@@ -1,12 +1,8 @@
 package com.farfarfun.funread.ui.widget.dialog
 
-import android.content.Context
-import android.graphics.drawable.Drawable
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.base.isGif
 import com.farfarfun.funread.base.png
 import com.farfarfun.funread.api.Artwork
-import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CancellationException
 import io.flutter.embedding.android.TransparencyMode
@@ -50,37 +46,31 @@ class PhotoDialog() : BaseDialogFragment(paneId = R.id.photo_view) {
         override val labels = mapOf("preview" to R.string.preview_image_by_click)
         override fun getTransparencyMode() = TransparencyMode.transparent
 
-        override suspend fun handle(call: MethodCall): Any {
-            require(call.method == "image")
+        override suspend fun handle(call: MethodCall): ByteArray {
+            require(call.method == "image" || call.method == "decode")
             val host = requireParentFragment()
             val container = host.requireView()
             val args = host.requireArguments()
             val context = requireContext().applicationContext
+            val src = requireNotNull(args.getString("src"))
             val data = withContext(IO) {
-                load(context, requireNotNull(args.getString("src")), args.getString("sourceOrigin"))
+                if (call.method == "image") {
+                    ImageProvider.get(src)?.takeUnless { it.isRecycled }?.let { return@withContext it.png() }
+                }
+                val file = ReadBook.book?.let { BookHelp.getImage(it, src) }?.takeIf { it.exists() }
+                try {
+                    if (call.method == "image") file?.readBytes() ?: Artwork.bytes(src, args.getString("sourceOrigin"))
+                    else Artwork.bitmap(call.arguments as ByteArray).png()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    val fallback = if (file == null) BookCover.defaultDrawable
+                        else requireNotNull(context.getDrawable(R.drawable.image_loading_error))
+                    fallback.toBitmap().png()
+                }
             }
             check(host.view === container && view != null)
-            return mapOf("width" to data.width, "height" to data.height, "bytes" to data.bytes)
-        }
-
-        private class Photo(val width: Int, val height: Int, val bytes: ByteArray) {
-            constructor(image: Bitmap) : this(image.width, image.height, image.png())
-            constructor(image: Drawable) : this(image.toBitmap())
-        }
-
-        private suspend fun load(context: Context, src: String, origin: String?): Photo {
-            ImageProvider.get(src)?.takeUnless { it.isRecycled }?.let { return Photo(it) }
-            val file = ReadBook.book?.let { BookHelp.getImage(it, src) }?.takeIf { it.exists() }
-            return try {
-                val data = file?.readBytes() ?: Artwork.bytes(src, origin)
-                val image = Artwork.bitmap(data)
-                if (data.isGif()) Photo(image.width, image.height, data) else Photo(image)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                Photo(if (file == null) BookCover.defaultDrawable
-                    else requireNotNull(context.getDrawable(R.drawable.image_loading_error)))
-            }
+            return data
         }
     }
 }

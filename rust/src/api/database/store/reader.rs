@@ -30,6 +30,29 @@ impl Store {
         Ok(out)
     }
 
+    pub(super) fn audio_chapter(&self, input: &[u8]) -> Result<Vec<u8>> {
+        let (url, start, limit): (String, i32, i32) = serde_json::from_slice(input)?;
+        if !(0..limit).contains(&start) {
+            return Err("目录已变更".into());
+        }
+        let mut stmt = self.db.prepare_cached(
+            &self.catalog.queries["BookChapter.getChapterListByBookUrlAndStartAndEnd"],
+        )?;
+        let mut rows = stmt.query(params![url, start, limit - 1])?;
+        for index in start..limit {
+            let row = rows.next()?.ok_or("目录已变更")?;
+            if row.get::<_, i32>("index")? != index {
+                return Err("目录已变更".into());
+            }
+            if !row.get::<_, bool>("isVolume")? {
+                let mut out = Vec::new();
+                Self::append_record(&mut out, row)?;
+                return Ok(out);
+            }
+        }
+        Err("当前分卷没有音频章节".into())
+    }
+
     pub(super) fn reader(&self, mode: &str, args: &[u8]) -> Result<Vec<u8>> {
         let (url, active, today): (String, Option<i32>, bookshelf::Day) =
             serde_json::from_slice(args)?;
@@ -202,6 +225,65 @@ mod tests {
         assert!(!current("one", "title", true, None, Some(8))?);
         assert!(!current("one", "title", true, Some(3), Some(9))?);
         assert!(current("one", "title", false, None, None)?);
+        Ok(())
+    }
+
+    #[test]
+    fn audio_skips_only_contiguous_volumes_in_the_visible_range() -> Result<()> {
+        let mut db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        db.db.execute_batch("INSERT INTO books(bookUrl,name,origin) VALUES ('b','book','src');
+            INSERT INTO chapters(url,title,isVolume,baseUrl,bookUrl,[index],isVip,isPay)
+            VALUES ('intro','I',1,'','b',0,0,0),('part','II',1,'','b',1,0,0),('one','雪',0,'','b',2,0,0)")?;
+        let data: Value = serde_json::from_slice(&db.call("audioChapter", "", br#"["b",0,3]"#)?)?;
+        assert_eq!(data[1][0], "one");
+        assert_eq!(
+            db.call("audioChapter", "", br#"["b",0,2]"#)
+                .unwrap_err()
+                .to_string(),
+            "当前分卷没有音频章节"
+        );
+        db.db.execute("DELETE FROM chapters WHERE url='part'", [])?;
+        assert_eq!(
+            db.call("audioChapter", "", br#"["b",0,3]"#)
+                .unwrap_err()
+                .to_string(),
+            "目录已变更"
+        );
+        let next = |index| {
+            db.db.query_row(
+                &db.catalog.queries["BookChapter.nextUrl"],
+                params!["b", index],
+                |r| r.get::<_, String>(0),
+            )
+        };
+        assert_eq!(next(1)?, "intro");
+        assert_eq!(next(2)?, "one");
+        let checked = |title: &str, local: bool| {
+            db.db.query_row(
+                &db.catalog.queries["BookChapter.checked"],
+                params![
+                    "b",
+                    "src",
+                    "book",
+                    "",
+                    local,
+                    2,
+                    "one",
+                    title,
+                    None::<i64>,
+                    None::<i64>
+                ],
+                |r| r.get::<_, i32>(0),
+            )
+        };
+        assert_eq!(checked("雪", false)?, 1);
+        assert_eq!(checked("I", false)?, 0);
+        assert!(checked("雪", true).is_err());
+        db.db
+            .execute("UPDATE chapters SET [start]=0 WHERE url='one'", [])?;
+        assert_eq!(checked("雪", false)?, 0);
+        db.db.execute("DELETE FROM chapters WHERE url='one'", [])?;
+        assert_eq!(checked("雪", false)?, -1);
         Ok(())
     }
 

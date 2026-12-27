@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.book.read.config
 
 import com.farfarfun.funread.api.saveReaderOptions
 import android.content.DialogInterface
-import android.graphics.Bitmap
 import android.view.ViewGroup
 import androidx.core.graphics.drawable.toBitmap
 import com.farfarfun.funread.R
@@ -25,7 +24,7 @@ import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import com.farfarfun.funread.base.png
 
 class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
     override fun panel() = Panel()
@@ -152,10 +151,7 @@ class ReadStyleDialog : ReaderBottomDialog(440), FontSelectDialog.CallBack {
                     val item = styles.getOrNull(index) ?: return null
                     if (ReadBookConfig.configList.getOrNull(index) !== item) return null
                     if (call.method == "preview") return withContext(Dispatchers.IO) {
-                        val output = ByteArrayOutputStream()
-                        item.curBgDrawable(100, 150).toBitmap(100, 150)
-                            .compress(Bitmap.CompressFormat.PNG, 100, output)
-                        output.toByteArray()
+                        item.curBgDrawable(100, 150).toBitmap(100, 150).png()
                     }
                     changeStyle(index)
                     if (call.method == "edit") {

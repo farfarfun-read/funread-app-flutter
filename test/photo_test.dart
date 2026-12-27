@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,18 +7,55 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/photo.dart';
 import 'cover_fixture.dart';
 
+Future<void> waitForPhoto(WidgetTester tester) async {
+  for (var i = 0; i < 100 && find.byType(Image).evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+  }
+  expect(find.byType(Image), findsOneWidget);
+}
+
 void main() {
   test('photo settles with the same fit and zoom matrix as the device', () {
     expect(photoLeft(432.84632, 640, 288, 288 / 640, 2.5), closeTo(.8463936, .000001));
     expect(photoLeft(160, 640, 320, .5, 2.5), -240);
   });
 
+  testWidgets('unsupported preview asks the platform to render the same bytes once', (tester) async {
+    const channel = MethodChannel('funread/photo');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final bytes = Uint8List.fromList('<svg/>'.codeUnits);
+    final requests = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      requests.add(call.method);
+      if (call.method == 'config') return {'labels': {'preview': '预览'}};
+      if (call.method == 'image') return bytes;
+      expect(call.arguments, bytes);
+      return coverFixture()['image'];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: PhotoPanel()));
+    await waitForPhoto(tester);
+    expect(requests, ['config', 'image', 'decode']);
+  });
+
   testWidgets('preview fits source pixels, zooms at the tap, resists overscroll and rotates', (tester) async {
     const channel = MethodChannel('funread/photo');
+    final bytes = await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(640, 240);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      picture.dispose();
+      return png!.buffer.asUint8List();
+    });
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') return {'labels': {'preview': '预览'}};
-      return {'width': 640, 'height': 240, 'bytes': coverFixture()['image']};
+      expect(call.method, 'image');
+      return bytes;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     tester.view.devicePixelRatio = 2;
@@ -24,6 +63,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(const MaterialApp(home: PhotoPanel()));
+    await waitForPhoto(tester);
     await tester.pumpAndSettle();
     final image = find.byType(Image);
     expect(tester.getSize(image), const Size(320, 120));
