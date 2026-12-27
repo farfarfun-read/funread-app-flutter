@@ -42,7 +42,9 @@ flowchart LR
 
 ### Android 构建
 
-- Android 仅声明 Flutter 插件宿主、图标别名、媒体会话和系统入口。应用使用 Flutter 的自动注册机制，不维护 JVM 源码。Gradle 与 JDK 是构建 Android 工件所需的工具。
+- Android 仅声明 Flutter 插件宿主、图标别名、媒体会话和系统入口。应用使用 Flutter 的自动注册机制，不维护 JVM 源码。GitHub Actions 使用 JDK 21 运行 Gradle 和 Android Lint，应用的 Java 字节码目标仍为 17。
+- GitHub Actions 设置 `-Psplit-per-abi=true`，日常只传 `-Ptarget-platform=android-arm64`，Release 额外指定 `android-arm,android-x64`。Flutter Gradle 插件据此选择引擎、调用 Rust 构建钩子并输出独立 APK。验包检查每个文件的 ABI 目录、ELF 头和必需的原生库。
+- 设备检查只下载 ARM64 产物。Google APIs 的 x86_64 模拟器通过二进制翻译运行它，安装前核对系统 ABI 列表，安装后核对 `primaryCpuAbi=arm64-v8a`。正式签名仅在发布任务中使用，设备测试用临时密钥给未签名的 Release 副本签名。
 - 三个 Android ABI 共用一份 Dart 构建钩子。hook/build.dart 从 Flutter 提供的 C 编译器路径、目标架构和最低 API 生成 QuickJS 绑定所需的 Clang 参数。NDK 30 要求目标名称带 API 级别。native_toolchain_rust 会自行设置同名环境变量，因此需要从 RustBuilder 的 extraCargoEnvironmentVariables 传入。
 - 应用模块不启用 Kotlin 插件。Gradle 插件管理为依赖库指定 Kotlin 版本，使用外置 Kotlin 插件的第三方库与 AGP 内置插件不能同时处理同一模块。
 - 旧宿主专用路由已从应用入口撤下。部分专用 Flutter 页面仍有未接入的 MethodChannel 控制器及其单独测试，具体场景待逐项改为直接调用。原版页面映射和通过记录是历史对照。

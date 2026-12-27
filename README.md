@@ -28,9 +28,19 @@ Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-r
 
 Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中文与表情字体、表单和帮助文档随包提供。
 
-## 验证
+## Android 打包与验证
 
-编译、测试、打包使用 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml)。Core 和 API 分别运行 Rust 格式、Clippy 和单元测试。Flutter 的 Verify 通过 `refresh_packages` 更新移动端和网页的依赖锁文件，通过 `core_only` 单独执行 Flutter 分析与包含真实 API 的测试。完整流程只构建一次包含三种架构的调试 APK，device 选项复用该 APK 检查启动、导航和局域网传书。浏览器对照独立保留。设备报告包含页面截图和运行日志。只修订设备脚本时，可以用 device_apk_run 指定同分支通过 Android 校验的运行编号。复跑前会核对代码和资源未变更。
+编译、打包和测试在 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml) 进行。Core 和 API 各自运行 Rust 格式、Clippy 和单元测试。Flutter 的 Verify 负责界面、真实 API、浏览器对照和 Android 验证。
+
+| 场景 | APK 产物 | 设备验证 |
+| --- | --- | --- |
+| 日常开发 | 单独的 `arm64-v8a` 调试包 | 安装该包，检查启动、导航、配对、局域网传书、阅读和重启 |
+| 手动勾选 `release_apks` | 同一次 Gradle 构建生成三份独立的未签名 Release 包 | 仅给 `arm64-v8a` 的测试副本临时签名并安装，保留未签名产物 |
+| 发布 GitHub Release | `funread-arm64-v8a.apk`、`funread-armeabi-v7a.apk`、`funread-x86_64.apk` 和 `SHA256SUMS.txt` | 验证 ARM64 和浏览器，成功后才签名并附加到该版本 |
+
+现代安卓手机通常选择 `arm64-v8a`。`armeabi-v7a` 供 32 位 ARM 设备使用，`x86_64` 供对应架构的设备使用。后两种只在 Release 构建中检查分包及原生库，不运行设备测试。正式发布依赖仓库的 `RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS` 和 `RELEASE_KEY_PASSWORD`，缺少签名配置时不会上传 APK。
+
+`core_only` 单独执行 Flutter 分析和包含真实 API 的测试，`refresh_packages` 更新移动端和网页依赖锁文件。只修订设备脚本时，`device_apk_run` 可指定同分支通过验包的运行编号。复跑前会核对应用代码和资源未变更。设备报告包含截图和日志，模拟器使用 ARM64 二进制翻译，真机表现需单独验证。
 
 ## 关于 farfarfun-read
 

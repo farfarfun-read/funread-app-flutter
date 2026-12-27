@@ -1,5 +1,11 @@
 # 迁移记录
 
+## Android 分包
+
+日常验证仅构建 `arm64-v8a`。设备测试在 Google APIs 模拟器中核对 ARM64 安装结果，复用同一安装验证启动、导航、局域网传书、阅读和重启。启动占位窗口可能先获得焦点，等系统产生新的无障碍树后再检查页面。
+
+[Release 分包预演](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52124296456) 一次生成了三份未签名 APK，分别为 ARM64 91.5 MiB、ARMv7 86.0 MiB、x86_64 94.6 MiB。仅 ARM64 的临时签名副本做了设备验证。预演未使用正式密钥或上传到 GitHub Release。
+
 ## 同级三仓
 
 - `apps/funread-app-flutter` 保留界面、系统适配、Web 和构建入口，`apps/funread-app-api` 保留本机业务 API、SQLite 事务、局域网授权和所有 FFI 导出，`apps/funread-app-core` 提供格式、排版、图像与编码算法。集成方式见[当前架构](architecture.md#当前三仓结构)。
@@ -9,7 +15,7 @@
 ## Flutter 与 Rust 独立版本
 
 - 桌面、分享、扫码和文件入口统一进入 Flutter。移除应用自有 Kotlin 源码、Rhino、Cronet、旧 Gradle 依赖、自有 JNI 导出和 JVM 测试环境。Android 配置仅保留插件、资源、权限、签名、原生解压库和打包所需工具。
-- PDF、ZIP、RAR、7z 导入，PDF 书签进度，Rust 中文排序和配对二维码已接线。离线网页和三架构继续保留。文字资源移至 Flutter。当前有些控件仍只显示中文。
+- PDF、ZIP、RAR、7z 导入，PDF 书签进度，Rust 中文排序和配对二维码已接线。各包均保留离线网页，日常构建只生成 ARM64 包，Release 分三个架构交付。文字资源移至 Flutter。当前有些控件仍只显示中文。
 - 书架目录、来源和登录、订阅与收藏、阅读器、选区查词、语音、漫画页脚与滤镜、分组恢复和关于页面已接入独立入口。仍有未接入的旧宿主专用 Flutter 控制器和测试。它们不参与启动或运行。
 - [4773bb2a 的核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52115186886/job/161147045887)通过 Rust 格式、Clippy、385 项 Rust 测试、Flutter 分析和 229 项 Flutter 测试。部分测试仍使用旧页面的模拟消息，不能据此判断所有页面的实机表现。
 - [同一提交的 Android 构建](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52115186886/job/161147046278)通过离线资源、权限和 arm64-v8a、armeabi-v7a、x86_64 原生库检查。通用调试 APK 为 175,740,808 字节，包含三套 Flutter 引擎和 Rust 库、离线网页及字体。
