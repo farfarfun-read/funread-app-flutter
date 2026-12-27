@@ -31,6 +31,12 @@ const tapLabels = [
   '搜索正文',
   '同步阅读进度',
 ];
+const paperImages = [
+  '羊皮纸1.jpg', '羊皮纸2.jpg', '羊皮纸3.jpg', '羊皮纸4.jpg', '新羊皮纸.jpg',
+  '护眼漫绿.jpg', '边彩画布.jpg', '山水画.jpg', '山水墨影.jpg', '午后沙滩.jpg',
+  '清新时光.jpg', '明媚倾城.jpg', '宁静夜色.jpg', '深宫魅影.jpg',
+];
+
 const _papers = [
   {'name': '纸张', 'background': 0xfff4ecd7, 'color': 0xff31291d},
   {'name': '浅绿', 'background': 0xffdcecdc, 'color': 0xff1c3623},
@@ -53,6 +59,7 @@ Map readingSettings(Map data) {
   final styles = data['styles'];
   return {
     for (final entry in const {
+      'bgAlpha': (0, 100),
       'weight': (0, 2),
       'converter': (0, 2),
       'font': (0, 3),
@@ -96,7 +103,12 @@ Map readingSettings(Map data) {
         ))
       'styles': [
         for (final s in styles)
-          {'name': s['name'], 'color': s['color'] | 0xff000000, 'background': s['background'] | 0xff000000},
+          {
+            'name': s['name'],
+            'color': s['color'] | 0xff000000,
+            'background': s['background'] | 0xff000000,
+            if (paperImages.contains(s['image'])) 'image': s['image'],
+          },
       ],
   };
 }
@@ -257,6 +269,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         }
         final paper = {
           'name': name.trim(),
+          if (base['image'] != null) 'image': base['image'],
           'background': int.parse(colors[0], radix: 16) | 0xff000000,
           'color': int.parse(colors[1], radix: 16) | 0xff000000,
         };
@@ -372,6 +385,30 @@ class _ReadingPanelState extends State<ReadingPanel> {
               preview: (_) async => null,
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
             ),
+            ListTile(
+              title: const Text('阅读背景'),
+              trailing: DropdownButton<String>(
+                value: readingPaper(_draft, widget.dark)['image'] ?? '',
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('纯色')),
+                  for (final name in paperImages)
+                    DropdownMenuItem(value: name, child: Row(
+                      children: [
+                        Image.asset('assets/bg/$name', width: 32, height: 32, cacheWidth: 80, fit: BoxFit.cover),
+                        const SizedBox(width: 8),
+                        Text(name.split('.').first),
+                      ],
+                    )),
+                ],
+                onChanged: (value) => setState(() {
+                  final index = _paperIndex(_draft, widget.dark);
+                  _styles[index] = {..._styles[index], 'image': value};
+                  _draft['styles'] = _styles;
+                }),
+              ),
+            ),
+            if (paperImages.contains(readingPaper(_draft, widget.dark)['image']))
+              slider('bgAlpha', '背景不透明度', 100, 0, 100),
             ListTile(
               title: const Text('双页显示'),
               trailing: DropdownButton<String>(

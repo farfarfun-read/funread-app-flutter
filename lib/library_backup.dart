@@ -106,7 +106,8 @@ Map _androidLayout(Map values) {
   final styles = <Map>[];
   for (final row in [selected, ...configs.where((row) => row != selected)].whereType<Map>()) {
     for (final suffix in ['', 'Night']) {
-      final background = themeColor(row['bgStr$suffix']);
+      final image = row['bgType$suffix'] == 1 && paperImages.contains(row['bgStr$suffix']);
+      final background = image ? (suffix.isEmpty ? 0xffeeeeee : 0xff000000) : themeColor(row['bgStr$suffix']);
       final color = themeColor(row['textColor$suffix']);
       if (background == null || color == null || styles.length >= 16) continue;
       final name = row['name'];
@@ -114,11 +115,13 @@ Map _androidLayout(Map values) {
         'name': '${name is String && name.length <= 10 ? name : '纸张'}${suffix.isEmpty ? '' : '夜'}',
         'color': color,
         'background': background,
+        if (image) 'image': row['bgStr$suffix'],
       });
     }
   }
   return {
     'size': size,
+    'bgAlpha': layout['bgAlpha'],
     'weight': layout['textBold'],
     'underline': layout['underline'],
     'padding': layout['paddingLeft'],
@@ -140,8 +143,11 @@ Map androidBackupSettings(Map settings, List defaults) {
   final config = {
     ...defaults.first as Map,
     'name': day['name'],
-    'bgStr': hex(day['background']),
-    'bgStrNight': hex(night['background']),
+    'bgAlpha': style['bgAlpha'] ?? 100,
+    'bgType': day['image'] == null ? 0 : 1,
+    'bgTypeNight': night['image'] == null ? 0 : 1,
+    'bgStr': day['image'] ?? hex(day['background']),
+    'bgStrNight': night['image'] ?? hex(night['background']),
     'textColor': hex(day['color']),
     'textColorNight': hex(night['color']),
     'textSize': size,

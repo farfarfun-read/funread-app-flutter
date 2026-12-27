@@ -345,6 +345,23 @@ void main() {
     expect(() => shelfTitles([{'name': 123}]), throwsFormatException);
   });
 
+  test('only packaged reading backgrounds can be restored from Android styles', () {
+    for (final name in paperImages) {
+      expect(File('assets/bg/$name').existsSync(), isTrue);
+    }
+    final options = androidSettings({
+      'readConfig': [
+        {'bgType': 1, 'bgStr': '山水画.jpg', 'bgAlpha': 65, 'textColor': '#111111'},
+        {'bgType': 1, 'bgStr': '../private.jpg', 'textColor': '#111111'},
+      ],
+    });
+    expect(options['readingStyle']['styles'].single['image'], '山水画.jpg');
+    final config = androidBackupSettings(options, [{}])['readConfig'].first;
+    expect(config['bgType'], 1);
+    expect(config['bgAlpha'], 65);
+    expect(config['bgStr'], '山水画.jpg');
+  });
+
   test('Android shared layout, active papers and theme survive ZIP without external paths', () async {
     final db = await open(await root());
     final options = androidSettings({

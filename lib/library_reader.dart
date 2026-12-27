@@ -1119,6 +1119,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             body: SafeArea(
               child: Stack(
                 children: [
+                  if (_paper['image'] case final String image)
+                    Positioned.fill(
+                      child: Image.asset('assets/bg/$image', fit: BoxFit.fill, excludeFromSemantics: true,
+                          opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
+                    ),
                   Positioned.fill(
                     child: Padding(
                       padding: EdgeInsets.symmetric(
