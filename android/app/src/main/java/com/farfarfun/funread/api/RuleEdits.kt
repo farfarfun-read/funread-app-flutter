@@ -1,13 +1,10 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.data.appDb
-import com.farfarfun.funread.data.entities.DictRule
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.data.entities.TxtTocRule
 import java.util.regex.Pattern
 
 internal fun dictionaryRule(name: String) = appDb.dictRuleDao.getByName(name)
-internal fun tocRule(id: Long) = appDb.txtTocRuleDao.get(id)
 
 internal fun checkWrite(editing: Boolean, exists: Boolean, sameKey: Boolean, occupied: Boolean) {
     when (ruleWrite(editing, exists, sameKey, occupied)) {
@@ -18,31 +15,12 @@ internal fun checkWrite(editing: Boolean, exists: Boolean, sameKey: Boolean, occ
     }
 }
 
-internal fun saveDictionaryRule(original: String?, draft: DictRule) {
-    val dao = appDb.dictRuleDao
-    appDb.runInTransaction {
-        val current = original?.let(::dictionaryRule)
-        val same = original == draft.name
-        checkWrite(original != null, current != null, same, !same && dictionaryRule(draft.name) != null)
-        if (current == null) {
-            dao.insert(draft)
-        } else {
-            dao.edit(current.name, draft.name, draft.urlRule, draft.showRule)
-        }
-    }
-}
-
-internal fun saveTocRule(original: Long?, draft: TxtTocRule) {
-    require(draft.name.isNotEmpty()) { "名称不能为空" }
-    Pattern.compile(draft.rule, Pattern.MULTILINE)
-    val dao = appDb.txtTocRuleDao
-    appDb.runInTransaction {
-        require(original == null || original == draft.id)
-        val exists = tocRule(draft.id) != null
-        checkWrite(original != null, exists, original == draft.id, exists)
-        if (original == null) dao.insert(draft)
-        else dao.edit(original, draft.name, draft.rule, draft.example)
-    }
+internal fun saveRule(original: String?, toc: Boolean, draft: Map<String, Any>) {
+    if (toc) {
+        require((draft["name"] as String).isNotEmpty()) { "名称不能为空" }
+        Pattern.compile(draft["rule"] as String, Pattern.MULTILINE)
+        appDb.changeRules("saveToc", original?.toLong(), draft)
+    } else appDb.changeRules("saveDict", original, draft)
 }
 
 internal fun replacementRule(id: Long): ReplaceRule =

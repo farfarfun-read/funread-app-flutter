@@ -6,7 +6,6 @@ import com.farfarfun.funread.data.entities.TxtTocRule
 interface TxtTocRuleDao {
     val database: AppDatabase
 
-
     val all: List<TxtTocRule> get() = database.rows("TxtTocRule.all", read = Row::readTxtTocRule)
 
     val enabled: List<TxtTocRule> get() = database.rows("TxtTocRule.enabled", read = Row::readTxtTocRule)
@@ -20,8 +19,6 @@ interface TxtTocRuleDao {
     fun insert(vararg rule: TxtTocRule) { database.batch("txtTocRules.insert", rule, ::bindTxtTocRule) }
 
     fun update(vararg rule: TxtTocRule) { database.batch("txtTocRules.updateReplace", rule, ::bindTxtTocRule) }
-
-    fun edit(id: Long, name: String, rule: String, example: String?) { database.execute("TxtTocRule.edit", name, rule, example, id) }
 
     fun delete(vararg rule: TxtTocRule) { database.batch("txtTocRules.delete", rule) { arrayOf(it.id) } }
 

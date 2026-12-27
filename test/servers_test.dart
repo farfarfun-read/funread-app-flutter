@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/servers.dart';
+
+import 'store.dart';
 
 void main() {
   testWidgets('server actions use stable IDs after reorder and require confirmation', (tester) async {
@@ -31,8 +34,19 @@ void main() {
     await tester.pumpAndSettle();
     var revision = 0;
     Future<void> rows(List<int> ids) async {
+      final store = testStore('servers', [
+        for (final (i, key) in ids.indexed) [key, 'Duplicate', 'WEBDAV', 'private', i],
+      ]);
+      final items = storedRows((store, 'servers'));
+      expect(items, [for (final key in ids) {'id': key, 'name': 'Duplicate'}]);
+      var done = false;
       await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(MethodCall(
-        'rows', {'revision': ++revision, 'items': [for (final key in ids) {'id': key, 'name': 'Duplicate'}]})), null);
+        'rows', {'revision': ++revision, 'store': store})), (_) => done = true);
+      for (var i = 0; i < 100 && !done; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(done, isTrue);
       await tester.pumpAndSettle();
     }
     await rows([id, id + 1]);

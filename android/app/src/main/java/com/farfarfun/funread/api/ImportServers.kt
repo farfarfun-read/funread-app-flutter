@@ -25,7 +25,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.util.concurrent.Callable
 
-internal fun importServers() = appDb.serverDao.observeAll()
+internal fun importServer(id: Long, revision: Long): Server? = appDb.runInTransaction(Callable {
+    if (revision == appDb.revision("servers")) appDb.serverDao.get(id) else null
+})
 
 private fun Server.matches(row: Server?) = row != null && id == row.id && name == row.name &&
     type == row.type && config == row.config && sortNumber == row.sortNumber

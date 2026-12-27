@@ -4,16 +4,16 @@ import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
+import com.farfarfun.funread.api.importServer
+import com.farfarfun.funread.api.removeImportServer
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.api.chooseImportServer
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.AppConst.DEFAULT_WEBDAV_ID
-import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.data.entities.Server
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
@@ -23,7 +23,6 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,8 +30,6 @@ class ServersDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
     interface Callback {
         fun onDialogDismiss(tag: String)
     }
-
-    private val model by viewModels<ServersViewModel>()
 
     override fun onStart() {
         super.onStart()
@@ -51,8 +48,6 @@ class ServersDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
     }
 
     class Panel : ReaderPane("servers") {
-        private var servers = emptyList<Server>()
-        private var revision = 0
         private var observer: Job? = null
         private var closing = false
         override fun shouldAttachEngineToActivity() = false
@@ -73,25 +68,29 @@ class ServersDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
             val host = requireParentFragment() as ServersDialog
             if (closing) return null
             val id = call.argument<Number>("id")?.toLong()
-            if (id != null && call.argument<Int>("revision") != revision) return null
-            val selected = servers.find { it.id == id }
+            val revision = call.argument<Number>("revision")?.toLong()
+            if (id != null && revision != appDb.revision("servers")) return null
+            val selected = if (id == null || id == DEFAULT_WEBDAV_ID) null else {
+                withContext(IO) { importServer(id, requireNotNull(revision)) } ?: return null
+            }
             when (call.method) {
                 "ready" -> {
                     observer?.cancel()
                     observer = viewLifecycleOwner.lifecycleScope.launch {
-                        host.model.servers.catch {
-                            AppLog.put("服务器配置界面获取数据失败\n${it.localizedMessage}", it)
-                        }.collect { rows ->
-                            servers = rows
-                            revision++
-                            channel.invokeMethod("rows", mapOf("revision" to revision,
-                                "items" to rows.map { mapOf("id" to it.id, "name" to it.name) }))
+                        appDb.changes("servers").collect {
+                            val store = withContext(IO) { appDb.readHandle() }
+                            channel.invokeMethod("rows", mapOf("revision" to appDb.revision("servers"), "store" to store))
                         }
                     }
                 }
                 "add" -> host.showDialogFragment(ServerConfigDialog())
                 "edit" -> selected?.let { host.showDialogFragment(ServerConfigDialog(it.id)) }
-                "delete" -> selected?.let(host.model::delete)
+                "delete" -> if (selected != null) try {
+                    withContext(IO) { removeImportServer(selected) }
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    context?.toastOnUi(error.localizedMessage)
+                }
                 "default", "ok", "cancel" -> {
                     if (call.method == "ok" && selected == null && id != DEFAULT_WEBDAV_ID) return null
                     closing = true

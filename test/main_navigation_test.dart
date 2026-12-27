@@ -4,12 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/main_navigation.dart';
 
 import 'cover_fixture.dart';
+import 'store.dart';
 
 const _all = [0, 1, 2, 3];
 const _group = 1 << 35;
 const _shelf = {
   'tabs': [{'id': -1, 'name': '全部'}, {'id': _group, 'name': '分组'}],
-  'items': [], 'group': -1, 'layout': 0, 'position': 0,
+  'loading': [], 'sort': 0, 'showTime': false, 'showUnread': true, 'folders': false,
+  'folderRows': [], 'group': -1, 'layout': 0, 'position': 0,
 };
 
 class _Home {
@@ -20,6 +22,7 @@ class _Home {
 
   Future<void> open(int selected) async {
     final messenger = tester.binding.defaultBinaryMessenger;
+    final store = testStore('books', []);
     final icons = List.filled(4, coverFixture()['image']);
     final pages = {
       'navigation': {
@@ -47,6 +50,7 @@ class _Home {
     for (final page in pages.keys) {
       final channel = MethodChannel('funread/$page');
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (page == 'shelf' && call.method == 'store') return store;
         if (call.method == 'artwork') return coverFixture();
         if (call.method == 'config') {
           configs.add(page);
@@ -64,6 +68,19 @@ class _Home {
       data: MediaQueryData(padding: EdgeInsets.only(bottom: 20)),
       child: MainNavigation(),
     )));
+    await settle(selected == 0 ? 0 : null);
+  }
+
+  Future<void> settle(int? position) async {
+    if (position != null) {
+      final tabs = find.byWidgetPredicate((widget) =>
+          widget is DefaultTabController && widget.initialIndex == position);
+      for (var i = 0; i < 100 && tabs.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(tabs, findsOneWidget);
+    }
     await tester.pumpAndSettle();
   }
 
@@ -72,7 +89,7 @@ class _Home {
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
       channel.name, channel.codec.encodeMethodCall(MethodCall('update', state)), null,
     );
-    await tester.pumpAndSettle();
+    await settle(page == 'shelf' ? state['position'] : state['selected'] == 0 ? 0 : null);
   }
 
   Future<void> show(int selected, {List<int> pages = _all, int pending = 0}) =>
@@ -139,7 +156,9 @@ void main() {
     await home.open(0);
     await home.show(0, pages: pages);
     await home.swipe(-550);
-    expect(home.calls, [('shelf', 'tab', _group)]);
+    expect(home.calls.single.$1, 'shelf');
+    expect(home.calls.single.$2, 'tab');
+    expect(home.calls.single.$3, {'id': _group, 'count': 0});
     await home.send('shelf', {..._shelf, 'position': 1, 'group': _group});
     await home.swipe(-550);
     expect(home.calls.last, ('navigation', 'swipe', 2));

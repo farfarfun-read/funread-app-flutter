@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/rule_subscriptions.dart';
 
+import 'store.dart';
+
 void main() {
   testWidgets('subscription import, edit, add, reorder and delete use stable ids', (tester) async {
     const channel = MethodChannel('funread/subscriptions');
@@ -17,6 +19,24 @@ void main() {
       {'id': 9000000000, 'name': 'Novels', 'type': 0, 'url': 'https://example.invalid/1'},
       {'id': 12, 'name': 'News', 'type': 1, 'url': 'https://example.invalid/2'},
     ];
+    int store() => testStore('ruleSubs', [
+      for (final (index, row) in rows.indexed)
+        [row['id'], row['name'], row['url'], row['type'], index, false, 0],
+    ]);
+    var handle = store();
+    Future<void> waitForOrder() async {
+      bool ready() {
+        final a = find.text(rows.first['name'] as String), b = find.text(rows.last['name'] as String);
+        return a.evaluate().isNotEmpty && b.evaluate().isNotEmpty &&
+            tester.getTopLeft(a).dy < tester.getTopLeft(b).dy;
+      }
+      for (var i = 0; i < 100 && !ready(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(ready(), isTrue);
+      await tester.pumpAndSettle();
+    }
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
         return {
@@ -27,14 +47,14 @@ void main() {
           'add': pixel, 'edit': pixel, 'more': pixel,
         };
       }
-      if (call.method == 'all') return rows;
+      if (call.method == 'store') return handle;
       actions.add(call);
       if (reject && call.method == 'save') throw PlatformException(code: 'conflict', message: 'Already exists');
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: RuleSubscriptionsScreen()));
-    await tester.pumpAndSettle();
+    await waitForOrder();
     expect(tester.getTopLeft(find.text('News')).dy - tester.getTopLeft(find.text('Novels')).dy, 77);
     expect(find.byType(ImageIcon), findsNWidgets(5));
     await tester.tap(find.text('News'));
@@ -69,18 +89,20 @@ void main() {
     list.onReorderStart!(0);
     final before = actions.length;
     rows.insert(0, rows.removeLast());
+    handle = store();
     await messenger.handlePlatformMessage(channel.name,
       channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {});
-    await tester.pumpAndSettle();
+    await waitForOrder();
     list.onReorderItem!(0, 1);
     expect(actions.length, before);
     rows.insert(0, rows.removeLast());
+    handle = store();
     await messenger.handlePlatformMessage(channel.name,
       channel.codec.encodeMethodCall(const MethodCall('changed')), (_) {});
-    await tester.pumpAndSettle();
+    await waitForOrder();
     list.onReorderStart!(0);
     list.onReorderItem!(0, 1);
-    await tester.pumpAndSettle();
+    await waitForOrder();
     expect(actions.last.method, 'move');
     expect(actions.last.arguments, {'id': 9000000000, 'target': 12, 'order': [9000000000, 12]});
     await tester.tap(find.byTooltip('more').last);

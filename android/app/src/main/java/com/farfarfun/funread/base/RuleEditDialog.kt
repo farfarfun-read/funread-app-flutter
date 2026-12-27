@@ -4,7 +4,10 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import com.farfarfun.funread.R
-import com.farfarfun.funread.utils.GSON
+import com.farfarfun.funread.api.saveRule
+import com.farfarfun.funread.constant.AppLog
+import com.farfarfun.funread.data.appDb
+import java.util.regex.PatternSyntaxException
 import com.farfarfun.funread.utils.getClipText
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setLayout
@@ -14,13 +17,8 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
-abstract class RuleEditDialog : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
-    protected abstract val fieldLabels: Map<String, Int>
-    protected abstract val emptyClipboard: String
-    protected abstract fun load(): Map<String, String?>
-    protected abstract fun paste(text: String): Map<String, String?>?
-    protected abstract fun draft(call: MethodCall): Any
-    protected abstract suspend fun save(): Boolean
+abstract class RuleEditDialog(private val toc: Boolean) : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
+    private val original get() = arguments?.getString("original")
 
     override fun onStart() {
         super.onStart()
@@ -37,11 +35,16 @@ abstract class RuleEditDialog : BaseDialogFragment(R.layout.dialog_flutter_conte
         private val host get() = requireParentFragment() as RuleEditDialog
         override fun getTransparencyMode() = TransparencyMode.transparent
         override fun shouldAttachEngineToActivity() = false
-        override val labels get() = host.fieldLabels + mapOf(
+        override val labels get() = mapOf(
             "name" to R.string.name, "save" to R.string.action_save, "copy" to R.string.copy_rule,
             "paste" to R.string.paste_rule, "more" to R.string.more_menu
+        ) + if (host.toc) mapOf(
+            "title" to R.string.txt_toc_rule, "regex" to R.string.regex, "example" to R.string.example
+        ) else mapOf(
+            "title" to R.string.dict_rule, "url" to R.string.url_rule, "show" to R.string.show_rule
         )
         override fun settings() = mapOf(
+            "original" to host.original.orEmpty(), "editing" to (host.original != null),
             "card" to requireContext().getColor(R.color.background_card),
             "save" to requireContext().drawableBytes(R.drawable.ic_save)
         )
@@ -50,21 +53,24 @@ abstract class RuleEditDialog : BaseDialogFragment(R.layout.dialog_flutter_conte
             val dialog = host
             val context = requireContext()
             when (call.method) {
-                "load" -> return withContext(IO) { dialog.load() }
+                "store" -> return withContext(IO) { appDb.readHandle() }
                 "paste" -> {
                     val text = context.getClipText()
-                    if (text.isNullOrBlank()) {
-                        context.toastOnUi(dialog.emptyClipboard)
-                        return null
-                    }
-                    val fields = withContext(IO) { dialog.paste(text) }
-                    if (fields == null) context.toastOnUi("格式不对")
-                    return fields
+                    if (!text.isNullOrBlank()) return text
+                    context.toastOnUi(if (dialog.toc) "剪贴板为空" else "剪贴板没有内容")
                 }
-                "copy" -> context.sendToClip(GSON.toJson(dialog.draft(call)))
+                "invalid" -> context.toastOnUi("格式不对")
+                "copy" -> context.sendToClip(call.arguments as String)
                 "save" -> {
-                    dialog.draft(call)
-                    if (!dialog.save()) return false
+                    val key = dialog.original
+                    @Suppress("UNCHECKED_CAST")
+                    val draft = call.arguments as Map<String, Any>
+                    try {
+                        withContext(IO) { saveRule(key, dialog.toc, draft) }
+                    } catch (ex: PatternSyntaxException) {
+                        AppLog.put("正则语法错误或不支持(txt)：${ex.localizedMessage}", ex, true)
+                        return false
+                    }
                     dialog.dismissAllowingStateLoss()
                 }
                 "cancel" -> dialog.dismissAllowingStateLoss()

@@ -71,10 +71,10 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         5 => bookmarks::book_markdown(bytes),
         6 => update::assets(bytes),
         7 => manga::tones(bytes),
-        8 => return keyboard::edit(bytes),
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
         13 => return rule_json::editor_data(bytes),
+        16 => return rule_json::clipboard(bytes),
         15 => return sources::drag(bytes),
         _ => return None,
     }

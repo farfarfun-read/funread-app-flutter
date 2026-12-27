@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/replace_edit.dart';
 
 import 'cover_fixture.dart';
+import 'store.dart';
 
 void main() {
   testWidgets('replacement draft, keyboard toolbar and pasted fields', (tester) async {
@@ -43,11 +44,16 @@ void main() {
     await tester.showKeyboard(pattern);
     final controller = tester.widget<TextField>(pattern).controller!;
     controller.selection = const TextSelection(baseOffset: 3, extentOffset: 1);
-    await send('keys', [['插入', '雪😀']]);
+    await send('keys', testStore('keyboardAssists', [[0, '插入', '雪😀', 0], [1, '隐藏', 'x', 1]]));
     expect(find.text('插入'), findsNothing);
     tester.view.viewInsets = const FakeViewPadding(bottom: 120);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
+    for (var i = 0; i < 100 && find.text('插入').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('隐藏'), findsNothing);
     await tester.tap(find.text('插入'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('❓'));

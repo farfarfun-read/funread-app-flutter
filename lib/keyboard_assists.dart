@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/keyboardAssists');
@@ -15,6 +17,7 @@ class KeyboardAssists extends StatefulWidget {
 class _KeyboardAssistsState extends State<KeyboardAssists> {
   Map? _config;
   List<Map> _rows = [];
+  int _revision = 0;
   bool _busy = false;
   bool _failed = false;
   bool _editing = false;
@@ -41,13 +44,16 @@ class _KeyboardAssistsState extends State<KeyboardAssists> {
     setState(() => _busy = true);
     try {
       _config ??= await _channel.invokeMapMethod('config');
-      final rows = await _channel.invokeListMethod<Map>(action, data);
+      final state = (await _channel.invokeMapMethod(action,
+          data == null ? null : {...data, 'revision': _revision}))!;
+      final rows = await compute(storedRows, (state['store'] as int, 'keyboardAssists'));
       if (!mounted) return;
       setState(() {
-        _rows = rows!;
+        _revision = state['revision'];
+        _rows = rows;
         _failed = false;
       });
-    } on PlatformException {
+    } on Exception {
       if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -120,17 +126,33 @@ class _KeyboardAssistsState extends State<KeyboardAssists> {
   }
 }
 
+Future<List<Map>> keyboardKeys(int store) async {
+  if (store == 0) return [];
+  try {
+    final rows = await compute(storedRows, (store, 'keyboardAssists'));
+    return rows.where((row) => row['type'] == 0).toList();
+  } on FormatException {
+    return [];
+  }
+}
+
 class KeyboardBar extends StatelessWidget {
   const KeyboardBar({super.key, required this.channel, required this.rows, required this.insert});
 
   final MethodChannel channel;
-  final List<List> rows;
+  final Future<List<Map>>? rows;
   final ValueChanged<String> insert;
 
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
     if (inset <= 0) return const SizedBox.shrink();
+    return FutureBuilder<List<Map>>(
+      future: rows, builder: (context, snapshot) => _bar(context, inset, snapshot.data ?? const []),
+    );
+  }
+
+  Widget _bar(BuildContext context, double inset, List<Map> rows) {
     final theme = Theme.of(context);
     return Padding(padding: EdgeInsets.only(bottom: inset), child: Material(
       color: theme.cardColor,
@@ -146,12 +168,12 @@ class KeyboardBar extends StatelessWidget {
                   if (help) {
                     channel.invokeMethod<void>('keyboardHelp');
                   } else {
-                    final value = rows[index - 1][1] as String;
+                    final value = rows[index - 1]['value'] as String;
                     if (value.trim().isNotEmpty) insert(value);
                   }
                 },
                 child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(child: Text(help ? '❓' : rows[index - 1][0], maxLines: 1,
+                  child: Center(child: Text(help ? '❓' : rows[index - 1]['key'], maxLines: 1,
                     style: const TextStyle(fontSize: 14)))))));
         },
       )),

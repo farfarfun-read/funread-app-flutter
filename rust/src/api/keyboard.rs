@@ -1,17 +1,18 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Key {
-    r#type: i32,
-    key: String,
-    value: String,
-    serial_no: i32,
+pub(crate) struct Key {
+    #[serde(default, rename = "type")]
+    pub(crate) kind: i32,
+    pub(crate) key: String,
+    pub(crate) value: String,
+    pub(crate) serial_no: i32,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
-enum Change {
+pub(crate) enum Change {
     Save {
         index: Option<usize>,
         key: String,
@@ -26,14 +27,13 @@ enum Change {
     },
 }
 
-pub(crate) fn edit(input: &[u8]) -> Option<String> {
-    let (mut rows, change): (Vec<Key>, Change) = serde_json::from_slice(input).ok()?;
+pub(crate) fn edit(mut rows: Vec<Key>, change: Change) -> Option<Vec<Key>> {
     match change {
         Change::Save { index, key, value } => {
             let (kind, serial_no) = if let Some(i) = index {
                 rows.get(i)?;
                 let old = rows.remove(i);
-                (old.r#type, old.serial_no)
+                (old.kind, old.serial_no)
             } else {
                 (
                     0,
@@ -41,9 +41,9 @@ pub(crate) fn edit(input: &[u8]) -> Option<String> {
                 )
             };
             // The original Room primary key is (type, key), with REPLACE on conflict.
-            rows.retain(|row| row.r#type != kind || row.key != key);
+            rows.retain(|row| row.kind != kind || row.key != key);
             rows.push(Key {
-                r#type: kind,
+                kind,
                 key,
                 value,
                 serial_no,
@@ -64,7 +64,7 @@ pub(crate) fn edit(input: &[u8]) -> Option<String> {
             }
         }
     }
-    serde_json::to_string(&rows).ok()
+    Some(rows)
 }
 
 #[cfg(test)]
@@ -75,8 +75,11 @@ mod tests {
     #[test]
     fn saves_reorders_and_rejects_stale_indices() {
         let apply = |rows: &Value, change| {
-            let bytes = serde_json::to_vec(&(rows, change)).unwrap();
-            edit(&bytes).map(|text| serde_json::from_str::<Value>(&text).unwrap())
+            let updated = edit(
+                serde_json::from_value(rows.clone()).ok()?,
+                serde_json::from_value(change).ok()?,
+            )?;
+            serde_json::to_value(updated).ok()
         };
         let first = apply(&json!([]), json!({"action":"save","key":"甲","value":"😀"})).unwrap();
         let rows = apply(&first, json!({"action":"save","key":"乙","value":""})).unwrap();

@@ -98,6 +98,8 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
         result
     }
 
+    internal fun revision(table: String) = revisions.value[table] ?: 0L
+
     internal fun changes(vararg tables: String, emitInitialState: Boolean = true) =
         revisions.map { current -> tables.map { current[it] } }.distinctUntilChanged()
             .drop(if (emitInitialState) 0 else 1)

@@ -33,7 +33,12 @@ String? scanCode(Uint8List bytes, int width, int height, int stride, {required b
   }
 }
 
-List<Map> storedRules((int, String) request) =>
+Map? storedRule((int, bool, String) request) =>
+    _process<List>(14, jsonEncode([request.$1, request.$2, request.$3])).firstOrNull as Map?;
+
+Map? clipboardRule(String input) => _process<Map?>(16, jsonEncode(input));
+
+List<Map> storedRows((int, String) request) =>
     _process<List>(14, jsonEncode([request.$1, request.$2])).cast<Map>();
 
 Map<String, Object> ruleMove(Map snapshot, List<Map> rows, int from, int to) {

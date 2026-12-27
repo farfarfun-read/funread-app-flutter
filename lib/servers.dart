@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 class ServersPanel extends StatefulWidget {
@@ -15,7 +17,7 @@ class _ServersState extends State<ServersPanel> {
   Map? _config;
   List<Map> _rows = [];
   int? _selected;
-  int _revision = 0;
+  int _revision = -1;
   String? _error;
 
   @override
@@ -23,11 +25,18 @@ class _ServersState extends State<ServersPanel> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (!mounted || call.method != 'rows' || call.arguments['revision'] <= _revision) return;
-      setState(() {
-        _revision = call.arguments['revision'];
-        _rows = List<Map>.from(call.arguments['items']);
-        if (!_rows.any((row) => row['id'] == _selected)) _selected = -1;
-      });
+      final revision = call.arguments['revision'] as int;
+      try {
+        final rows = await compute(storedRows, (call.arguments['store'] as int, 'servers'));
+        if (!mounted || revision <= _revision) return;
+        setState(() {
+          _revision = revision;
+          _rows = rows;
+          if (!_rows.any((row) => row['id'] == _selected)) _selected = -1;
+        });
+      } on FormatException catch (e) {
+        if (mounted && revision > _revision) setState(() => _error = e.message);
+      }
     });
     _load();
   }

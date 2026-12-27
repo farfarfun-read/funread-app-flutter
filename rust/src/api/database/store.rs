@@ -1,7 +1,7 @@
 use super::{CATALOG, Catalog, DATABASE_OPEN};
+use crate::api::keyboard::{self, Key};
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, params, params_from_iter};
-use serde::Deserialize;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::thread::{self, ThreadId};
@@ -19,16 +19,6 @@ pub(crate) struct Store {
     owner: Option<ThreadId>,
     depth: usize,
     failed: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Key {
-    #[serde(default, rename = "type")]
-    kind: i32,
-    key: String,
-    value: String,
-    serial_no: i32,
 }
 
 fn arguments(values: Vec<serde_json::Value>) -> Result<Vec<Value>> {
@@ -261,15 +251,61 @@ impl Store {
         })
     }
 
+    fn keyboard(&self) -> Result<Vec<Key>> {
+        let mut stmt = self
+            .db
+            .prepare_cached(&self.catalog.queries["KeyboardAssists.all"])?;
+        Ok(stmt
+            .query_map([], |row| {
+                Ok(Key {
+                    kind: row.get("type")?,
+                    key: row.get("key")?,
+                    value: row.get("value")?,
+                    serial_no: row.get("serialNo")?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn edit_keyboard(&self, input: &[u8]) -> Result<()> {
+        use std::collections::HashSet;
+        let (change,): (keyboard::Change,) = serde_json::from_slice(input)?;
+        let rows = self.keyboard()?;
+        let next = keyboard::edit(rows.clone(), change).ok_or("无效的辅助按键")?;
+        let previous: HashSet<_> = rows.iter().collect();
+        let current: HashSet<_> = next.iter().collect();
+        let sql = &self.catalog.queries;
+        let mut delete = self.db.prepare_cached(&sql["keyboardAssists.delete"])?;
+        let mut insert = self.db.prepare_cached(&sql["keyboardAssists.insert"])?;
+        for key in previous.difference(&current) {
+            delete.execute((key.kind, &key.key))?;
+        }
+        for key in next.iter().filter(|row| !previous.contains(row)) {
+            insert.execute((key.kind, &key.key, &key.value, key.serial_no))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn view(&self, page: &str) -> Result<String> {
         if self.in_transaction() || !self.db.is_autocommit() {
             return Err("Cannot read uncommitted rows".into());
         }
         let query = |key: &str| self.db.prepare_cached(&self.catalog.queries[key]);
         match page {
+            "servers" => {
+                let mut stmt = self
+                    .db
+                    .prepare_cached("SELECT id, name FROM servers ORDER BY sortNumber")?;
+                let rows = stmt.query_map([], |row| {
+                    Ok(serde_json::json!({"id":row.get::<_,i64>(0)?, "name":row.get::<_,String>(1)?}))
+                })?.collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(serde_json::to_string(&rows)?)
+            }
+            "keyboardAssists" => Ok(serde_json::to_string(&self.keyboard()?)?),
+            "ruleSubs" => self.subscriptions(),
             "bookmarks" => crate::api::bookmarks::stored(query("Bookmark.all")?),
             "favorites" => crate::api::favorites::stored(query("RssStar.list")?),
-            "dictRules" | "txtTocRules" => self.rule_list(page == "txtTocRules"),
+            "dictRules" | "txtTocRules" => self.rule_list(page == "txtTocRules", None),
             _ => Err("Unknown database view".into()),
         }
     }

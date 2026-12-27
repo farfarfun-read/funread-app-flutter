@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -7,25 +6,10 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'reader_theme.dart';
+import 'rule_edit.dart';
 import 'selection_bar.dart';
 
 const _channel = MethodChannel('funread/rules');
-
-Uint8List exportRules(List<Map> rows, bool toc) {
-  final result = [
-    for (final row in rows)
-      if (toc) {
-        'id': int.parse(row['id']), 'name': row['name'], 'rule': row['rule'],
-        if (row['example'] != null) 'example': row['example'],
-        'serialNumber': row['order'], 'enable': row['enabled'],
-      } else {
-        'name': row['name'], 'urlRule': row['urlRule'], 'showRule': row['showRule'],
-        'enabled': row['enabled'], 'sortNumber': row['order'],
-      },
-  ];
-  return utf8.encode(const JsonEncoder.withIndent('  ').convert(result)
-      .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029'));
-}
 
 class RuleListScreen extends StatefulWidget {
   const RuleListScreen({super.key});
@@ -150,7 +134,7 @@ class _RuleListState extends State<RuleListScreen> {
         _dirty = false;
         final config = _config!;
         final store = await _channel.invokeMethod<int>('store');
-        final rows = await compute(storedRules, (store!, config['stored'] as String));
+        final rows = await compute(storedRows, (store!, config['stored'] as String));
         if (!mounted || _dirty) continue;
         final picker = config['picker'] == true;
         final selected = {for (final row in _rows) if (row['selected']) row['id']};
@@ -190,7 +174,7 @@ class _RuleListState extends State<RuleListScreen> {
 
   void _batch(int revision, {String? action, int? item}) {
     if (_config!['stored'] == null) {
-      _send('batch', {'revision': revision, if (action != null) 'action': action, if (item != null) 'item': item});
+      _send('batch', {'revision': revision, 'action': ?action, 'item': ?item});
       return;
     }
     if (_selection?['revision'] != revision) return;

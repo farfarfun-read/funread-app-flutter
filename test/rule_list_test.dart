@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/rule_edit.dart';
 import 'package:funread_app_flutter/rule_list.dart';
 
 import 'store.dart';
@@ -42,14 +43,14 @@ void main() {
       [-9223372036854775808, '雪', '^A', null, 3, true],
       [42, '雪', '^B', 'B', -2, false],
     ]);
-    final rows = storedRules((store, 'txtTocRules'));
+    final rows = storedRows((store, 'txtTocRules'));
     expect(rows.first['id'], '42');
     expect(jsonDecode(utf8.decode(exportRules(rows, true))), [
       {'id': 42, 'name': '雪', 'rule': '^B', 'example': 'B', 'serialNumber': -2, 'enable': false},
       {'id': -9223372036854775808, 'name': '雪', 'rule': '^A', 'serialNumber': 3, 'enable': true},
     ]);
     final dict = testStore('dictRules', [['雪', 'u', 'r', true, 2]]);
-    expect(jsonDecode(utf8.decode(exportRules(storedRules((dict, 'dictRules')), false))), [
+    expect(jsonDecode(utf8.decode(exportRules(storedRows((dict, 'dictRules')), false))), [
       {'name': '雪', 'urlRule': 'u', 'showRule': 'r', 'enabled': true, 'sortNumber': 2},
     ]);
   });

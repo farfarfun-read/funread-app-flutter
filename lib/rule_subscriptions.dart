@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show compute, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/subscriptions');
@@ -44,13 +45,16 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     final request = ++_request;
     try {
       final config = _config ?? await _channel.invokeMapMethod('config');
-      final rows = await _channel.invokeListMethod<Map>('all');
+      final store = await _channel.invokeMethod<int>('store');
+      final rows = await compute(storedRows, (store!, 'ruleSubs'));
       if (!mounted || request != _request) return;
       setState(() {
         _config = config;
-        _rows = rows!.toList();
+        _rows = rows.toList();
         _error = null;
       });
+    } on FormatException catch (error) {
+      if (mounted && request == _request) setState(() => _error = error.message);
     } on PlatformException catch (error) {
       if (mounted && request == _request) setState(() => _error = error.message ?? error.code);
     }

@@ -22,8 +22,7 @@ import com.farfarfun.funread.api.setShelfOrder
 import com.farfarfun.funread.api.setShelfUpdates
 import com.farfarfun.funread.api.reorderReplaceRules
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.api.saveDictionaryRule
-import com.farfarfun.funread.api.saveTocRule
+import com.farfarfun.funread.api.saveRule
 import com.farfarfun.funread.data.entities.TxtTocRule
 import android.app.Activity
 import android.content.Intent
@@ -613,6 +612,10 @@ class UpgradeParityTest {
         }
 
         val dict = appDb.dictRuleDao
+        fun saveDictionaryRule(original: String?, row: DictRule) = saveRule(original, false,
+            mapOf("name" to row.name, "urlRule" to row.urlRule, "showRule" to row.showRule))
+        fun saveTocRule(original: Long, row: TxtTocRule) = saveRule(original.toString(), true,
+            mapOf("name" to row.name, "id" to row.id, "rule" to row.rule))
         val row = DictRule(name = "CI stale dictionary")
         check(dict.getByName(row.name) == null)
         try {

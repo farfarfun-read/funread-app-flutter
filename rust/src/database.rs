@@ -36,11 +36,15 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     enum Request<'a> {
         List(i64, &'a str),
         Records(i64, i32, String),
+        Rule(i64, bool, String),
         Shelf(i64, ShelfQuery),
     }
     let request: Request<'_> = serde_json::from_slice(input)?;
     let id = match request {
-        Request::List(id, _) | Request::Records(id, ..) | Request::Shelf(id, _) => id,
+        Request::List(id, _)
+        | Request::Records(id, ..)
+        | Request::Shelf(id, _)
+        | Request::Rule(id, ..) => id,
     };
     let stores = STORES.lock().map_err(|_| "Database lock failed")?;
     let stores = COMMITTED
@@ -52,6 +56,7 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     // SQLite's localized collation calls Android ICU on the querying thread.
     let mut env = VM.get().map(JavaVM::attach_current_thread).transpose()?;
     let result = match request {
+        Request::Rule(_, toc, id) => db.rule_list(toc, Some(&id)),
         Request::List(_, page) => db.view(page),
         Request::Shelf(_, request) => db.shelf_rows(&request).and_then(|rows| {
             drop(stores);

@@ -153,7 +153,7 @@ internal fun checkRuleImports() = runBlocking {
         check(dao.all.map { it.id }.filter { it == first.id || it == second.id } == listOf(second.id, first.id))
         check(runCatching { moveSubscription(order, second.id, first.id) }.isFailure)
         check(runCatching { saveSubscription(first, name, second.url, 1) }.isFailure)
-        val saved = saveSubscription(first, "订阅", url, 2)
+        val saved = checkNotNull(dao.get(saveSubscription(first, "订阅", url, 2)))
         check(currentSubscription(saved).customOrder == -998)
         check(runCatching { deleteSubscription(first) }.isFailure)
         check(runCatching { saveSubscription(first, name, url, 1) }.isFailure)

@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.api.ImportRows
+import com.farfarfun.funread.api.importServer
 import com.farfarfun.funread.api.ImportServerEdit
 import com.farfarfun.funread.api.StoredBookRemote
 import com.farfarfun.funread.api.addDownloadedFile
@@ -71,9 +72,12 @@ internal fun checkFolderImport() = runBlocking(IO) {
         check(runCatching { StoredBookRemote(originUrl.replace("ci.invalid", "else.invalid")) }.isFailure)
         check(runCatching { remoteBookDestination(url, "../other.txt") }.isFailure)
         check(remoteBookDestination(url, "a#b?.txt") == "${url}a%23b%3F.txt")
+        val revision = appDb.revision("servers")
+        check(importServer(server.id, revision)?.name == server.name)
         val edit = ImportServerEdit(server.id)
         val stale = ImportServerEdit(server.id)
         val changed = edit.save("updated", url, "reader", "changed")
+        check(importServer(server.id, revision) == null)
         check(runCatching { location.requireCurrent() }.isFailure)
         check(runCatching { stale.save("old", url, "reader", "old") }.isFailure)
         check(runCatching { removeImportServer(server) }.isFailure)

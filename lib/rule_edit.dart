@@ -1,9 +1,28 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 const _channel = MethodChannel('funread/ruleEdit');
+
+Map<String, Object> _payload(Map row, bool toc) => toc ? {
+  'id': int.parse(row['id']), 'name': row['name'], 'rule': row['rule'],
+  'example': ?row['example'],
+  'serialNumber': row['order'], 'enable': row['enabled'],
+} : {
+  'name': row['name'], 'urlRule': row['urlRule'], 'showRule': row['showRule'],
+  'enabled': row['enabled'], 'sortNumber': row['order'],
+};
+
+String _pretty(Object data) => const JsonEncoder.withIndent('  ').convert(data)
+    .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
+
+Uint8List exportRules(List<Map> rows, bool toc) =>
+    utf8.encode(_pretty([for (final row in rows) _payload(row, toc)]));
 
 class RuleEditPanel extends StatefulWidget {
   const RuleEditPanel({super.key});
@@ -15,6 +34,7 @@ class RuleEditPanel extends StatefulWidget {
 class _RuleEditState extends State<RuleEditPanel> {
   final _fields = <String, TextEditingController>{};
   Map? _config;
+  Map? _original;
   String? _error;
   bool _saving = false;
 
@@ -35,24 +55,59 @@ class _RuleEditState extends State<RuleEditPanel> {
   Future<void> _action(String method) async {
     if (_saving) return;
     try {
+      final config = _config ?? (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      final server = config['serverType'] != null;
+      final toc = config['labels']['regex'] != null;
+      final keys = server ? const {'name': 'name', 'url': 'url', 'username': 'username', 'password': 'password'}
+          : toc ? const {'name': 'name', 'regex': 'rule', 'example': 'example'}
+          : const {'name': 'name', 'url': 'urlRule', 'show': 'showRule'};
       if (method == 'load' || method == 'paste') {
-        final config = _config ?? await _channel.invokeMapMethod('config');
-        final row = await _channel.invokeMapMethod(method);
+        Map? row;
+        if (server) {
+          row = await _channel.invokeMapMethod('load');
+        } else if (method == 'paste') {
+          final text = await _channel.invokeMethod<String>('paste');
+          if (text == null || !mounted) return;
+          row = await compute(clipboardRule, text);
+          if (row == null && mounted) await _channel.invokeMethod<void>('invalid');
+        } else {
+          if (config['editing'] == true) {
+            final store = await _channel.invokeMethod<int>('store');
+            row = await compute(storedRule, (store!, toc, config['original'] as String));
+          }
+          _original = row ??= {'order': toc ? -1 : 0, 'enabled': true};
+        }
         if (!mounted || row == null) return;
-        final keys = config!['serverType'] != null ? ['name', 'url', 'username', 'password']
-            : config['labels']['regex'] == null ? ['name', 'url', 'show'] : ['name', 'regex', 'example'];
-        for (final key in keys) {
-          _fields.putIfAbsent(key, TextEditingController.new).text = row[key] ?? '';
+        for (final key in keys.entries) {
+          _fields.putIfAbsent(key.key, TextEditingController.new).text = row[key.value] ?? '';
         }
         setState(() {
           _config = config;
           _error = null;
         });
-      } else {
-        if (method == 'save') setState(() => _saving = true);
-        final accepted = await _channel.invokeMethod<bool>(method,
-          method == 'cancel' ? null : _fields.map((key, value) => MapEntry(key, value.text)));
-        if (mounted && accepted == false) setState(() => _saving = false);
+        return;
+      }
+      if (method == 'save') setState(() => _saving = true);
+      Object? data;
+      if (method != 'cancel') {
+        final fields = {for (final key in keys.entries) key.value: _fields[key.key]!.text};
+        if (server) {
+          data = fields;
+        } else {
+          if (toc) _original!['id'] ??= DateTime.now().millisecondsSinceEpoch.toString();
+          final draft = _payload({..._original!, ...fields}, toc);
+          data = method == 'copy' ? _pretty(draft) : draft;
+        }
+      }
+      final accepted = await _channel.invokeMethod<bool>(method, data);
+      if (mounted && accepted == false) setState(() => _saving = false);
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = e.message;
+        });
       }
     } on PlatformException catch (e) {
       if (!mounted) return;

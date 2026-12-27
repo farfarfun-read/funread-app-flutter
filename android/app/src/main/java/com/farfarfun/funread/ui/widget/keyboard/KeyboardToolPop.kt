@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.widget.keyboard
 
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
-import com.farfarfun.funread.api.keyboardKeys
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.base.ReaderChoiceDialog
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -31,9 +31,8 @@ abstract class KeyboardPane(page: String) : ReaderPane(page) {
     protected fun watchKeys() {
         if (keys?.isActive == true || activity !is KeyboardToolPop.CallBack) return
         keys = viewLifecycleOwner.lifecycleScope.launch {
-            keyboardKeys().catch { emit(emptyList()) }.collect {
-                channel.invokeMethod("keys", it)
-            }
+            appDb.observe("keyboardAssists") { appDb.readHandle() }
+                .catch { emit(0L) }.collect { channel.invokeMethod("keys", it) }
         }
     }
 

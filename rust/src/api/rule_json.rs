@@ -365,6 +365,31 @@ pub(crate) fn editor_data(input: &[u8]) -> Option<String> {
     let Some(value) = rule_data(&text.encode_utf16().collect::<Vec<_>>(), false) else {
         return Some("null".into());
     };
+    Some(encoded(value))
+}
+
+pub(crate) fn clipboard(input: &[u8]) -> Option<String> {
+    let text: String = serde_json::from_slice(input).ok()?;
+    let Some((Value::Object(rows), _)) = read(&text.encode_utf16().collect::<Vec<_>>()) else {
+        return Some("null".into());
+    };
+    let fields = rows
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let label = String::from_utf16(&k).ok()?;
+            if !matches!(
+                label.as_str(),
+                "name" | "rule" | "example" | "urlRule" | "showRule"
+            ) {
+                return None;
+            }
+            Some((k, v.text().map_or(Value::Null, Value::String)))
+        })
+        .collect();
+    Some(encoded(Value::Object(fields)))
+}
+
+fn encoded(value: Value) -> String {
     let mut compact = Vec::new();
     value.compact(&mut compact);
     let mut json = String::new();
@@ -374,7 +399,7 @@ pub(crate) fn editor_data(input: &[u8]) -> Option<String> {
             Err(e) => json.push_str(&format!("\\u{:04x}", e.unpaired_surrogate())),
         }
     }
-    Some(json)
+    json
 }
 
 fn integer(value: Value, small: bool) -> Option<Value> {
@@ -491,6 +516,17 @@ mod tests {
         assert_eq!(fields[6], None);
         let deep = format!("{}{}", "[".repeat(256), "]".repeat(256));
         assert!(read(&units(&deep)).is_none());
+    }
+
+    #[test]
+    fn clipboard_converts_only_editor_fields_to_text() {
+        let pasted = |s: &str| clipboard(&serde_json::to_vec(s).unwrap()).unwrap();
+        assert_eq!(pasted("[{name:'x'}]"), "null");
+        assert_eq!(pasted("bad"), "null");
+        assert_eq!(
+            pasted("{name:3.0, rule:{k:'value'},example:null,enable:false}"),
+            r#"{"name":"3.0","rule":"{\"k\":\"value\"}","example":null}"#
+        );
     }
 
     #[test]

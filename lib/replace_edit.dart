@@ -20,7 +20,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
   };
   final _focus = <String, FocusNode>{};
   final _flags = {'regex': false, 'title': false, 'content': true};
-  List<List> _keys = [];
+  Future<List<Map>>? _keys;
   Map? _config;
   int? _session;
   String? _error;
@@ -35,7 +35,7 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
       if (!mounted) return;
       switch (call.method) {
         case 'keys':
-          setState(() => _keys = List<List>.from(call.arguments));
+          setState(() => _keys = keyboardKeys(call.arguments));
         case 'fill':
           _fill(call.arguments);
         case 'insert':

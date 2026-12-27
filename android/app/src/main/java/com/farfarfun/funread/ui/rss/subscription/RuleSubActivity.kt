@@ -7,8 +7,7 @@ import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.api.currentSubscription
 import com.farfarfun.funread.api.deleteSubscription
 import com.farfarfun.funread.api.moveSubscription
-import com.farfarfun.funread.api.ruleSubscriptionChanges
-import com.farfarfun.funread.api.ruleSubscriptions
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.api.saveSubscription
 import com.farfarfun.funread.data.entities.RuleSub
 import com.farfarfun.funread.ui.association.ImportBookSourceDialog
@@ -38,14 +37,12 @@ class RuleSubActivity : ReaderFlutterActivity("subscriptions") {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         lifecycleScope.launch {
-            ruleSubscriptionChanges().collect { channel.invokeMethod("changed", null) }
+            appDb.changes("ruleSubs", emitInitialState = false).collect { channel.invokeMethod("changed", null) }
         }
     }
 
     override suspend fun handle(call: MethodCall): Any? = withContext(IO) {
-        if (call.method == "all") return@withContext ruleSubscriptions().map {
-            mapOf("id" to it.id, "name" to it.name, "url" to it.url, "type" to it.type)
-        }
+        if (call.method == "store") return@withContext appDb.readHandle()
         val id = call.argument<Number>("id")?.toLong()
         val before = call.argument<Map<String, Any>>("before")?.let {
             require((it["id"] as Number).toLong() == id)

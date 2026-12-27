@@ -379,7 +379,6 @@ internal object NativeCore {
     const val FAVORITE_EDIT = 4
     const val BOOK_MARKDOWN = 5
     const val RELEASE_ASSETS = 6
-    const val KEYBOARD_EDIT = 8
     const val SOURCE_DRAFT = 10
     external fun openStore(path: String, defaults: Boolean, locale: String, collator: android.icu.text.Collator): Long
     external fun store(handle: Long, action: String, key: String, input: ByteArray): ByteArray

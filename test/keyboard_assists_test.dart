@@ -3,10 +3,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/keyboard_assists.dart';
 
+import 'store.dart';
+
 void main() {
   testWidgets('keyboard edits, cancellation and reordering use the confirmed list', (tester) async {
     const channel = MethodChannel('funread/keyboardAssists');
     final calls = <MethodCall>[];
+    final store = testStore('keyboardAssists', [[0, '甲', 'text', 1], [0, '乙', '', 2]]);
+    Future<void> settle() async {
+      await tester.pumpAndSettle();
+      bool ready() => find.byWidgetPredicate((w) =>
+          w is IconButton && w.tooltip == '添加' && w.onPressed != null).evaluate().isNotEmpty;
+      for (var i = 0; i < 100 && !ready(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(ready(), isTrue);
+    }
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'config') {
@@ -18,14 +31,11 @@ void main() {
       }
       if (call.method == 'open' || call.method == 'close') return null;
       calls.add(call);
-      return [
-        {'type': 0, 'key': '甲', 'value': 'text'},
-        {'type': 0, 'key': '乙', 'value': ''},
-      ];
+      return {'store': store, 'revision': calls.length};
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.pumpWidget(const MaterialApp(home: KeyboardAssists()));
-    await tester.pumpAndSettle();
+    await settle();
     await tester.tap(find.text('甲'));
     await tester.pumpAndSettle();
     expect(find.text('text'), findsOneWidget);
@@ -37,17 +47,17 @@ void main() {
     await tester.enterText(find.byType(TextFormField).first, '丙');
     await tester.enterText(find.byType(TextFormField).last, '😀');
     await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
+    await settle();
     expect(calls.last.method, 'save');
-    expect(calls.last.arguments, {'key': '丙', 'value': '😀'});
+    expect(calls.last.arguments, {'revision': 1, 'key': '丙', 'value': '😀'});
     await tester.tap(find.byTooltip('删除').last);
-    await tester.pumpAndSettle();
+    await settle();
     expect(calls.last.method, 'delete');
-    expect(calls.last.arguments, {'index': 1});
+    expect(calls.last.arguments, {'revision': 2, 'index': 1});
     expect(find.text('乙'), findsOneWidget);
     tester.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 1);
-    await tester.pumpAndSettle();
+    await settle();
     expect(calls.last.method, 'move');
-    expect(calls.last.arguments, {'index': 0, 'target': 1});
+    expect(calls.last.arguments, {'revision': 3, 'index': 0, 'target': 1});
   });
 }

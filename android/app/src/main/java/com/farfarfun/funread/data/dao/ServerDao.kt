@@ -2,12 +2,9 @@ package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.data.entities.Server
-import kotlinx.coroutines.flow.Flow
 
 interface ServerDao {
     val database: AppDatabase
-
-    fun observeAll(): Flow<List<Server>> = database.observe("servers") { database.rows("Server.observeAll", read = Row::readServer) }
 
     val all: List<Server> get() = database.rows("Server.all", read = Row::readServer)
 

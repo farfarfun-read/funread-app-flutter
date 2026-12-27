@@ -4,17 +4,40 @@ use rusqlite::{OptionalExtension, ToSql, types::FromSql};
 use std::collections::HashMap;
 use std::hash::Hash;
 
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Subscription {
+    id: i64,
+    name: String,
+    url: String,
+    #[serde(rename = "type")]
+    kind: i32,
+}
+
+impl Subscription {
+    fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            name: r.get("name")?,
+            url: r.get("url")?,
+            kind: r.get("type")?,
+        })
+    }
+}
+
 impl Store {
-    pub(super) fn rule_list(&self, toc: bool) -> Result<String> {
-        let key = if toc {
-            "TxtTocRule.all"
-        } else {
-            "DictRule.all"
+    pub(crate) fn rule_list(&self, toc: bool, id: Option<&str>) -> Result<String> {
+        let key = match (toc, id.is_some()) {
+            (true, true) => "TxtTocRule.get",
+            (false, true) => "DictRule.getByName",
+            (true, false) => "TxtTocRule.all",
+            (false, false) => "DictRule.all",
         };
         let mut stmt = self.db.prepare_cached(&self.catalog.queries[key])?;
-        let rows = stmt.query_map([], |r| {
+        let mut rows = stmt.query(rusqlite::params_from_iter(id))?;
+        let mut result = Vec::new();
+        while let Some(r) = rows.next()? {
             let name: String = r.get("name")?;
-            Ok(if toc {
+            let value = if toc {
                 serde_json::json!({
                     "id": r.get::<_, i64>("id")?.to_string(), "name": name,
                     "order": r.get::<_, i32>("serialNumber")?, "enabled": r.get::<_, bool>("enable")?,
@@ -26,9 +49,79 @@ impl Store {
                     "enabled": r.get::<_, bool>("enabled")?, "showRule": r.get::<_, String>("showRule")?,
                     "urlRule": r.get::<_, String>("urlRule")?,
                 })
-            })
-        })?.collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(serde_json::to_string(&rows)?)
+            };
+            result.push(value);
+        }
+        Ok(serde_json::to_string(&result)?)
+    }
+
+    fn save_rule(&self, toc: bool, input: &[u8]) -> Result<()> {
+        use crate::api::sources::rule_write;
+        let sql = &self.catalog.queries;
+        let check = |editing, exists, same, occupied| -> Result<()> {
+            match rule_write(editing, exists, same, occupied) {
+                0 => Ok(()),
+                1 => Err("规则已删除，请重新打开".into()),
+                _ => Err("规则已存在，请勿覆盖".into()),
+            }
+        };
+        if toc {
+            #[derive(serde::Deserialize)]
+            struct Draft {
+                id: i64,
+                name: String,
+                rule: String,
+                example: Option<String>,
+            }
+            let (original, row): (Option<i64>, Draft) = serde_json::from_slice(input)?;
+            if row.name.is_empty() {
+                return Err("名称不能为空".into());
+            }
+            if original.is_some_and(|id| id != row.id) {
+                return Err("目录规则编号不一致".into());
+            }
+            let exists = self
+                .db
+                .prepare_cached(&sql["TxtTocRule.get"])?
+                .exists([row.id])?;
+            check(original.is_some(), exists, original == Some(row.id), exists)?;
+            if original.is_some() {
+                self.db.execute(
+                    &sql["TxtTocRule.edit"],
+                    (row.name, row.rule, row.example, row.id),
+                )?;
+            } else {
+                self.db.execute(
+                    &sql["txtTocRules.insert"],
+                    (row.id, row.name, row.rule, row.example, -1, true),
+                )?;
+            }
+        } else {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Draft {
+                name: String,
+                url_rule: String,
+                show_rule: String,
+            }
+            let (original, row): (Option<String>, Draft) = serde_json::from_slice(input)?;
+            let mut lookup = self.db.prepare_cached(&sql["DictRule.getByName"])?;
+            let occupied = lookup.exists([&row.name])?;
+            if let Some(old) = original {
+                check(true, lookup.exists([&old])?, old == row.name, occupied)?;
+                self.db.execute(
+                    &sql["DictRule.edit"],
+                    (row.name, row.url_rule, row.show_rule, old),
+                )?;
+            } else {
+                check(false, false, false, occupied)?;
+                self.db.execute(
+                    &sql["dictRules.insert"],
+                    (row.name, row.url_rule, row.show_rule, true, 0),
+                )?;
+            }
+        }
+        Ok(())
     }
 
     fn edge(&self, table: &str, top: bool) -> Result<i32> {
@@ -139,6 +232,78 @@ impl Store {
         )
     }
 
+    pub(super) fn subscriptions(&self) -> Result<String> {
+        let rows = self
+            .db
+            .prepare_cached(&self.catalog.queries["RuleSub.all"])?
+            .query_map([], Subscription::read)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::to_string(&rows)?)
+    }
+
+    fn check_subscription(&self, original: &Subscription) -> Result<()> {
+        let current = self
+            .db
+            .query_row(
+                &self.catalog.queries["RuleSub.get"],
+                [original.id],
+                Subscription::read,
+            )
+            .optional()?;
+        if current.is_none_or(|row| {
+            row.name != original.name || row.url != original.url || row.kind != original.kind
+        }) {
+            return Err("规则订阅已变更，请重新打开".into());
+        }
+        Ok(())
+    }
+
+    fn save_subscription(&self, input: &[u8]) -> Result<Vec<u8>> {
+        let (before, name, url, kind, now, duplicate): (
+            Option<Subscription>,
+            String,
+            String,
+            i32,
+            i64,
+            String,
+        ) = serde_json::from_slice(input)?;
+        if !(0..=2).contains(&kind) {
+            return Err("未知订阅类型".into());
+        }
+        let sql = &self.catalog.queries;
+        if let Some(ref old) = before {
+            self.check_subscription(old)?;
+        }
+        if let Some(row) = self
+            .db
+            .query_row(&sql["RuleSub.findByUrl"], [&url], Subscription::read)
+            .optional()?
+            && before.as_ref().is_none_or(|old| row.id != old.id)
+        {
+            return Err(format!("{duplicate}({})", row.name).into());
+        }
+        let id = if let Some(old) = before {
+            self.db.execute(
+                "UPDATE ruleSubs SET name=?,url=?,type=? WHERE id=?",
+                (name, url, kind, old.id),
+            )?;
+            old.id
+        } else {
+            let mut id = now;
+            let mut lookup = self.db.prepare_cached(&sql["RuleSub.get"])?;
+            while lookup.exists([id])? {
+                id = id.checked_add(1).ok_or("订阅编号已用尽")?;
+            }
+            let order = self.edge("RuleSub", false)?.wrapping_add(1);
+            self.db.execute(
+                &sql["ruleSubs.insert"],
+                (id, name, url, kind, order, false, now),
+            )?;
+            id
+        };
+        Ok(serde_json::to_vec(&[id])?)
+    }
+
     fn move_subscription(&self, input: &[u8]) -> Result<()> {
         let (ids, id, target): (Vec<i64>, i64, i64) = serde_json::from_slice(input)?;
         let rows = self
@@ -168,6 +333,8 @@ impl Store {
 
     pub(super) fn rules(&self, key: &str, input: &[u8]) -> Result<Vec<u8>> {
         match key {
+            "keyboard" => self.edit_keyboard(input)?,
+            "saveDict" | "saveToc" => self.save_rule(key == "saveToc", input)?,
             "dictRules" | "txtTocRules" => {
                 #[derive(serde::Deserialize)]
                 #[serde(tag = "action", rename_all = "camelCase")]
@@ -274,6 +441,13 @@ impl Store {
                 }
                 self.reorder("ReplaceRule", "id", updates, renumber)?;
             }
+            "saveSubscription" => return self.save_subscription(input),
+            "deleteSubscription" => {
+                let (item,): (Subscription,) = serde_json::from_slice(input)?;
+                self.check_subscription(&item)?;
+                self.db
+                    .execute(&self.catalog.queries["ruleSubs.delete"], [item.id])?;
+            }
             "moveSubscription" => self.move_subscription(input)?,
             _ => return Err("Unknown rule command".into()),
         }
@@ -284,6 +458,126 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_edits_only_touch_the_matching_type() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch(
+            "INSERT INTO keyboardAssists VALUES (0,'a','1',1),(0,'b','2',2),(1,'b','3',3)",
+        )?;
+        s.call("begin", "", &[])?;
+        s.call(
+            "rules",
+            "keyboard",
+            br#"[{"action":"save","index":0,"key":"b","value":"new"}]"#,
+        )?;
+        s.call("commit", "", &[])?;
+        let rows: serde_json::Value = serde_json::from_str(&s.view("keyboardAssists")?)?;
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        assert_eq!(rows[0]["value"], "new");
+        assert_eq!(rows[1]["value"], "3");
+        Ok(())
+    }
+
+    #[test]
+    fn subscriptions_protect_current_rows_and_keep_background_update_state() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch("INSERT INTO ruleSubs VALUES (41,'first','a',0,-2,1,404)")?;
+        s.call("begin", "", &[])?;
+        let id = s.call(
+            "rules",
+            "saveSubscription",
+            br#"[null,"second","b",1,41,"duplicate"]"#,
+        )?;
+        assert_eq!(id, b"[42]");
+        s.call(
+            "rules",
+            "saveSubscription",
+            br#"[{"id":41,"name":"first","url":"a","type":0},"after","a",2,44,"duplicate"]"#,
+        )?;
+        s.call("commit", "", &[])?;
+        assert_eq!(
+            s.db.query_row(
+                "SELECT [update] FROM ruleSubs WHERE id=41 AND autoUpdate=1",
+                [],
+                |r| r.get::<_, i64>(0)
+            )?,
+            404
+        );
+        let rows: serde_json::Value = serde_json::from_str(&s.view("ruleSubs")?)?;
+        assert_eq!(rows[0]["type"], 2);
+        assert_eq!(rows[1]["name"], "second");
+        s.call("begin", "", &[])?;
+        assert!(
+            s.call(
+                "rules",
+                "saveSubscription",
+                br#"[null,"x","b",1,43,"duplicate"]"#
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("second")
+        );
+        s.call("rollback", "", &[])?;
+        s.call("begin", "", &[])?;
+        assert!(
+            s.call(
+                "rules",
+                "deleteSubscription",
+                br#"[{"id":41,"name":"first","url":"a","type":0}]"#
+            )
+            .is_err()
+        );
+        s.call("rollback", "", &[])?;
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&s.view("ruleSubs")?)?,
+            rows
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn edits_refuse_occupied_keys_and_preserve_active_flags_and_order() -> Result<()> {
+        let mut s = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        s.db.execute_batch("INSERT INTO dictRules VALUES ('old','u','s',0,15)")?;
+        let new = br#"[null,{"name":"new","urlRule":"u","showRule":"x"}]"#;
+        let toc = br#"[null,{"id":-9223372036854775808,"name":"A","rule":"^A"}]"#;
+        s.call("begin", "", &[])?;
+        s.call("rules", "saveDict", new)?;
+        s.call("rules", "saveToc", toc)?;
+        s.call(
+            "rules",
+            "saveDict",
+            br#"["old",{"name":"edited","urlRule":"","showRule":""}]"#,
+        )?;
+        s.call("commit", "", &[])?;
+        let edited: serde_json::Value = serde_json::from_str(&s.rule_list(false, Some("edited"))?)?;
+        assert_eq!(edited[0]["enabled"], false);
+        assert_eq!(edited[0]["order"], 15);
+        assert_eq!(s.rule_list(false, Some("old"))?, "[]");
+        assert!(
+            s.rule_list(true, Some("-9223372036854775808"))?
+                .contains("^A")
+        );
+        for (key, input) in [
+            ("saveDict", new.as_slice()),
+            ("saveToc", toc.as_slice()),
+            (
+                "saveDict",
+                br#"["old",{"name":"other","urlRule":"","showRule":""}]"#,
+            ),
+            (
+                "saveDict",
+                br#"["edited",{"name":"new","urlRule":"","showRule":""}]"#,
+            ),
+            ("saveToc", br#"[2,{"id":1,"name":"other","rule":""}]"#),
+        ] {
+            s.call("begin", "", &[])?;
+            assert!(s.call("rules", key, input).is_err());
+            s.call("rollback", "", &[])?;
+        }
+        Ok(())
+    }
 
     #[test]
     fn rule_list_keeps_signed_ids_and_edits_only_requested_fields() -> Result<()> {
