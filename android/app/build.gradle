@@ -72,7 +72,7 @@ android {
         applicationId "com.farfarfun.funread"
         minSdk = 24
         targetSdk 36
-        // Keep the installed version sequence of universal APKs.
+        // Flutter adds the ABI-specific offset to this base for split APKs.
         versionCode = (10016 + gitCommits) * 10
         versionName version
     }
@@ -120,7 +120,7 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        // Compress the three ABIs in the universal debug APK. Android extracts the device ABI.
+        // Keep the downloadable debug APK compressed.
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
         // The emulator suite does not request Vulkan validation layers.
         variant.packaging.jniLibs.excludes.add("**/libVkLayer_khronos_validation.so")

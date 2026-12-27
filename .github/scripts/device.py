@@ -10,7 +10,11 @@ import traceback
 from urllib.parse import urlencode
 from xml.etree import ElementTree
 
-APP = "com.farfarfun.funread.debug"
+APK, = Path("build/device-apk").glob("*.apk")
+APP = {
+    "app-arm64-v8a-app-debug.apk": "com.farfarfun.funread.debug",
+    "app-arm64-v8a-app-release.apk": "com.farfarfun.funread",
+}[APK.name]
 OUT = Path("build/device")
 OUT.mkdir(exist_ok=True, parents=True)
 labels = json.loads(Path("assets/strings/en.json").read_text())
@@ -70,7 +74,7 @@ def tab(key):
 
 
 def launch():
-    # The launcher alias uses the manifest namespace, without the debug application ID suffix.
+    # The launcher alias uses the manifest namespace for both build modes.
     alias = "com.farfarfun.funread.DEFAULT"
     result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                  "-c", "android.intent.category.LAUNCHER", "-n", f"{APP}/{alias}", timeout=60)
@@ -147,8 +151,14 @@ def paired_session():
 
 
 def run():
-    apk, = Path("build/app/outputs/apk/app/debug").glob("*.apk")
-    adb("install", "-r", apk, timeout=120)
+    supported = shell("getprop", "ro.product.cpu.abilist").split(",")
+    print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
+    assert "arm64-v8a" in supported, supported
+    adb("install", "-r", APK, timeout=120)
+    package = shell("dumpsys", "package", APP)
+    abi = re.search(r"primaryCpuAbi=(\S+)", package)
+    assert abi and abi[1] == "arm64-v8a", package[:1800]
+    print("Installed", APK.name, "primaryCpuAbi", abi[1], flush=True)
     shell("pm", "clear", APP)
     launch()
     locate(labels["privacy_policy"])

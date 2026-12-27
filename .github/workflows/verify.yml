@@ -3,6 +3,8 @@ name: Verify
 on:
   push:
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       refresh_packages:
@@ -15,13 +17,18 @@ on:
         type: boolean
         default: false
 
+      release_apks:
+        description: Build three unsigned Release APKs for review without publishing
+        type: boolean
+        default: false
+
       device_apk_run:
         description: Only rerun device checks using a verified APK from an unchanged application on this branch
         type: string
         default: ''
 
       device:
-        description: Exercise the installed APK on an emulator
+        description: Exercise the arm64-v8a APK on an Android emulator
         type: boolean
         default: true
 
@@ -30,10 +37,11 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.7'
+  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.release_apks) && 'release' || 'debug' }}
 
 jobs:
   core:
-    if: ${{ !inputs.device_apk_run }}
+    if: ${{ !inputs.device_apk_run && !inputs.release_apks }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -101,7 +109,7 @@ jobs:
 
   browser_parity:
     needs: android
-    if: ${{ !cancelled() && needs.android.outputs.web == 'success' }}
+    if: ${{ !cancelled() && !inputs.release_apks && needs.android.outputs.web == 'success' }}
     uses: ./.github/workflows/web.yml
     with:
       reuse: true
@@ -112,7 +120,7 @@ jobs:
       ready: ${{ steps.app.outcome }}
       web: ${{ steps.web.outcome }}
     concurrency:
-      group: android-${{ github.event_name }}-${{ github.ref }}
+      group: android-${{ github.event_name }}-${{ github.ref }}-${{ inputs.release_apks }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -140,7 +148,7 @@ jobs:
         run: |
           ndk=$(sed -n 's/^funreadNdkVersion=//p' android/gradle.properties)
           [[ "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "NDK_CACHE_PREFIX=ndk$ndk-" >> "$GITHUB_ENV"
+          echo "NDK_CACHE_PREFIX=ndk$ndk-$BUILD_MODE-" >> "$GITHUB_ENV"
           for key in ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT; do
             echo "$key=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
           done
@@ -180,106 +188,57 @@ jobs:
           path: browser/build/web/
           if-no-files-found: error
           retention-days: 5
-      - name: Build one Flutter APK for every device check
-        id: build
+      - name: Assemble arm64-v8a or all three Release splits in one Gradle invocation
         working-directory: android
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if git ls-files -- '*.kt' '*.java' '*.kts' | grep .; then
             echo "Application-owned JVM sources must not enter this build" >&2
             exit 1
           fi
-          ./gradlew --stacktrace --build-cache :app:assembleAppDebug
-      - name: Check packaged offline web assets and native libraries
-        id: packaged
-        if: ${{ !cancelled() && (steps.build.outcome == 'success' || hashFiles('build/app/outputs/apk/app/debug/*.apk') != '') }}
-        run: |
-          find .dart_tool/hooks_runner -name libfunread_app_api.so -print
-          shopt -s nullglob
-          apks=(build/app/outputs/apk/app/debug/*.apk)
-          [[ ${#apks[@]} == 1 ]]
-          apk="${apks[0]}"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/permissions.txt"
-          grep -Fq "android.permission.CAMERA" "$RUNNER_TEMP/permissions.txt"
-          if grep -Fq "android.permission.RECORD_AUDIO" "$RUNNER_TEMP/permissions.txt"; then
-            echo "The scanner must not request microphone access" >&2
-            exit 1
+          targets=android-arm64
+          if [[ "$BUILD_MODE" == release ]]; then
+            targets+=,android-arm,android-x64
           fi
-          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk.txt"
-          for file in index.html help/appHelp.html help/jsHelp.html help/css/highlight.min.css \
-              flutter_bootstrap.js flutter_service_worker.js main.dart.js canvaskit/{,chromium/}canvaskit.{js,wasm} \
-              assets/fonts/NotoSansCJKsc-Regular.otf assets/fonts/NotoSerifCJKsc-Regular.otf assets/fonts/NotoColorEmoji.ttf; do
-            grep -Fx "assets/web/flutter/$file" "$RUNNER_TEMP/apk.txt"
-          done
-          if grep -E '^assets/web/flutter/canvaskit/(.*\.js\.symbols|(skwasm(_heavy)?|wimp|webparagraph/canvaskit)\.(js|wasm))$' "$RUNNER_TEMP/apk.txt"; then
-            echo "Unexpected renderer or debug symbols in the APK" >&2
-            exit 1
-          fi
-          for file in image_funread.png image_rss.jpg; do
-            grep -Fx "assets/flutter_assets/assets/$file" "$RUNNER_TEMP/apk.txt"
-            if grep -Eq "^res/drawable[^/]*/$file$" "$RUNNER_TEMP/apk.txt"; then
-              echo "Duplicate Android drawable $file" >&2
-              exit 1
-            fi
-          done
-          if grep -Fq '/libVkLayer_khronos_validation.so' "$RUNNER_TEMP/apk.txt"; then
-            echo "Unexpected Vulkan validation layer in the debug APK" >&2
-            exit 1
-          fi
-          for table in s2t t2s; do
-            unzip -p "$apk" "assets/flutter_assets/assets/chinese/$table.txt" | cmp - "assets/chinese/$table.txt"
-          done
-          if grep -Eq '^(tc|assets/chinese)/(s2t|t2s|t2hk|t2tw)\.txt$' "$RUNNER_TEMP/apk.txt"; then
-            echo 'Duplicate conversion tables in the runtime classpath' >&2
-            exit 1
-          fi
-          if grep -Eq '/libfunread_(app_)?core[.]so$' "$RUNNER_TEMP/apk.txt"; then
-            echo "Core must only be linked inside the API" >&2
-            exit 1
-          fi
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            grep -Fx "lib/$abi/libarchive-jni.so" "$RUNNER_TEMP/apk.txt"
-            grep -Fx "lib/$abi/libflutter.so" "$RUNNER_TEMP/apk.txt"
-            grep -Fx "lib/$abi/libfunread_app_api.so" "$RUNNER_TEMP/apk.txt"
-          done
-          python3 - "$apk" <<'PY'
-          import os, sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as apk:
-              if any(path.startswith("assets/com.farfarfun.funread.data.AppDatabase") for path in apk.namelist()):
-                  sys.exit("Android database schemas in the application")
-              print("APK bytes", os.path.getsize(sys.argv[1]))
-              for entry in apk.infolist():
-                  if entry.filename.startswith("lib/") and entry.filename.endswith(".so"):
-                      print(entry.filename, entry.compress_size, "of", entry.file_size)
-                      if entry.compress_type != zipfile.ZIP_DEFLATED:
-                          sys.exit(f"Uncompressed native library {entry.filename}")
-                      if entry.filename.endswith("/libfunread_app_api.so") and b"Java_com_farfarfun_funread_" in apk.read(entry):
-                          sys.exit(f"Obsolete JVM bindings in {entry.filename}")
-              retired = (b"Lcom/farfarfun/funread/ui/", b"Lcom/farfarfun/funread/model/NativeCore;",
-                         b"Lcom/farfarfun/funread/App;", b"Lcom/script/rhino/",
-                         b"Lorg/mozilla/javascript/", b"Lorg/chromium/net/CronetEngine;",
-                         b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;")
-              for path in apk.namelist():
-                  if path.endswith(".dex"):
-                      dex = apk.read(path)
-                      for name in retired:
-                          if name in dex:
-                              sys.exit(f"Unexpected Android dependency {name!r}")
-          PY
+          args=()
+          if [[ -n "$RELEASE_TAG" ]]; then args+=("-PVERSION_NAME=$RELEASE_TAG"); fi
+          ./gradlew --stacktrace --build-cache -Psplit-per-abi=true "-Ptarget-platform=$targets" \
+            "${args[@]}" ":app:assembleApp${BUILD_MODE^}"
+      - name: Check split ABIs, ARM64 libraries, permissions and offline assets
+        run: python3 .github/scripts/check-apks.py
       - uses: actions/upload-artifact@v7
         id: app
-        if: ${{ !cancelled() && steps.packaged.outcome == 'success' }}
         with:
           compression-level: 0
-          name: funread-debug
+          name: funread-arm64-v8a
           overwrite: true
-          path: build/app/outputs/apk/app/debug/*.apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-app-*.apk
+          if-no-files-found: error
+          retention-days: 5
+      - uses: actions/upload-artifact@v7
+        if: env.BUILD_MODE == 'release'
+        with:
+          compression-level: 0
+          name: funread-armeabi-v7a
+          overwrite: true
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-app-release.apk
+          if-no-files-found: error
+          retention-days: 5
+      - uses: actions/upload-artifact@v7
+        if: env.BUILD_MODE == 'release'
+        with:
+          compression-level: 0
+          name: funread-x86_64
+          overwrite: true
+          path: build/app/outputs/flutter-apk/app-x86_64-app-release.apk
           if-no-files-found: error
           retention-days: 5
       - *save-cargo
 
   device:
     needs: android
-    if: ${{ !cancelled() && inputs.device && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.device) && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
     permissions:
       contents: read
       actions: read
@@ -308,15 +267,27 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.device_apk_run || github.run_id }}
-          name: funread-debug
-          path: build/app/outputs/apk/app/debug
-      - run: |
+          name: funread-arm64-v8a
+          path: build/device-apk
+      - name: Prepare only the ARM64 package and fixtures
+        run: |
+          # Sign the emulator's private copy of an unsigned Release build with a disposable key.
+          apk=build/device-apk/app-arm64-v8a-app-release.apk
+          if [[ -f "$apk" ]]; then
+            key="$RUNNER_TEMP/emulator.p12"
+            keytool -genkeypair -alias emulator -keystore "$key" -storepass ephemeral \
+              -keyalg RSA -keysize 2048 -validity 1 -dname CN=Emulator
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-pass pass:ephemeral "$apk"
+            rm "$key"
+          fi
           sudo chmod a+rw /dev/kvm
           python3 .github/scripts/archives.py
       - name: Run all device checks against the same installation
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          # Google APIs provides ARM64 binary translation on the hosted KVM runner.
+          target: google_apis
           arch: x86_64
           disable-animations: true
           script: python3 .github/scripts/device.py
@@ -327,3 +298,45 @@ jobs:
           path: build/device/
           retention-days: 7
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release'
+    needs: [core, android, device, browser_parity]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: funread-*
+          merge-multiple: true
+          path: unsigned
+      - name: Sign the three verified splits with the release key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          : "${RELEASE_KEYSTORE_BASE64:?Missing release keystore}" "${RELEASE_STORE_PASSWORD:?Missing store password}"
+          : "${RELEASE_KEY_ALIAS:?Missing release alias}" "${RELEASE_KEY_PASSWORD:?Missing key password}"
+          umask 077
+          key="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$key"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir signed
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="signed/funread-$abi.apk"
+            "$signer" sign --ks "$key" --ks-key-alias "$RELEASE_KEY_ALIAS" \
+              --ks-pass env:RELEASE_STORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD \
+              --out "$apk" "unsigned/app-$abi-app-release.apk"
+            "$signer" verify "$apk"
+          done
+          (cd signed && sha256sum *.apk > SHA256SUMS.txt)
+      - name: Attach APKs only to the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" signed/*.apk signed/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
