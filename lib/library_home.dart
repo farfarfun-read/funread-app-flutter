@@ -37,6 +37,7 @@ import 'cover_text.dart';
 import 'reader_theme.dart';
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
+import 'search_scope.dart';
 import 'source_reader.dart';
 import 'welcome.dart';
 
@@ -325,9 +326,11 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
+  void _setImporting(bool value) => setState(() => _importing = value);
+
   Future<void> _import() async {
     if (_importing) return;
-    setState(() => _importing = true);
+    _setImporting(true);
     try {
       final files = await openFiles(
         acceptedTypeGroups: [
@@ -350,7 +353,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       _report(error);
     } finally {
       if (mounted) {
-        setState(() => _importing = false);
+        _setImporting(false);
         await _reload();
       }
     }
@@ -630,6 +633,10 @@ class _LibraryHomeState extends State<LibraryHome> {
               await _manage(groups: true);
             case 8:
               await _refreshShelf();
+            case 10:
+              await _pickList();
+            case 11:
+              await _exportList();
             case 9:
               _options.remove('group');
               await _save('folders', !_folders);
@@ -715,6 +722,8 @@ class _LibraryHomeState extends State<LibraryHome> {
         7: '分组管理',
         9: _folders ? '使用分组标签' : '使用文件夹',
         8: '更新当前书架',
+        10: '导入书单',
+        11: '导出书单',
       },
     },
   );

@@ -335,6 +335,16 @@ void main() {
     expect(sharedExtension('PK'.codeUnits), 'txt');
   });
 
+  test('legacy shelf export hides file paths and import matches both title and author', () {
+    final rows = shelfList([
+      {'name': '雨', 'author': '甲', 'intro': 'a', 'customIntro': 'b', 'bookUrl': '/private', 'origin': 's'},
+      {'name': '雨', 'author': '乙'},
+    ]);
+    expect(rows.first, {'name': '雨', 'author': '甲', 'intro': 'b'});
+    expect(shelfTitles([...rows, ...rows, {'name': '  '}]), {('雨', '甲'), ('雨', '乙')});
+    expect(() => shelfTitles([{'name': 123}]), throwsFormatException);
+  });
+
   test('Android shared layout, active papers and theme survive ZIP without external paths', () async {
     final db = await open(await root());
     final options = androidSettings({

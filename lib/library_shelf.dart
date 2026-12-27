@@ -2,7 +2,143 @@ part of 'library_home.dart';
 
 const _sorts = ['最近阅读', '最新更新', '书名', '手动排序', '最近阅读或更新', '作者'];
 
+List<Map> shelfList(Iterable<Map> books) => [
+  for (final book in books)
+    {
+      'name': book['name'],
+      'author': book['author'] ?? '',
+      'intro': book['customIntro'] ?? book['intro'] ?? '',
+    },
+];
+
+Set<(String, String)> shelfTitles(List rows) {
+  final titles = <(String, String)>{};
+  for (final row in rows) {
+    if (row is! Map || row['name'] is! String || (row['author'] ?? '') is! String) {
+      throw const FormatException('书单需要书名和作者');
+    }
+    final String name = row['name'].trim(), author = (row['author'] ?? '').trim();
+    if (name.length > 512 || author.length > 512) throw const FormatException('书名或作者过长');
+    if (name.isNotEmpty) titles.add((name, author));
+  }
+  return titles;
+}
+
 extension _ShelfActions on _LibraryHomeState {
+  Future<void> _exportList([List<Map>? selected]) async {
+    final keys = {for (final row in _items!) row['key']};
+    final books = selected ?? (await db.books()).where((row) => keys.contains(row['bookUrl']));
+    final data = shelfList(books);
+    if (data.isEmpty) throw const FormatException('当前书架没有可导出的书籍');
+    if (!mounted || !await _confirm('导出 ${data.length} 本书的书名、作者和简介？不包含正文和阅读进度。')) return;
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(utf8.encode(jsonEncode(data)), mimeType: 'application/json')],
+      fileNameOverrides: ['books.json'],
+      title: '导出书单',
+    ));
+  }
+
+  Future<void> _pickList() async {
+    var input = '';
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('导入书单'),
+        content: TextField(
+          maxLines: 4,
+          onChanged: (text) => input = text.trim(),
+          decoration: const InputDecoration(hintText: '粘贴原版书单 JSON 或网址'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, ''), child: const Text('选择文件')),
+          TextButton(onPressed: () {
+            if (input.isNotEmpty) Navigator.pop(dialog, input);
+          }, child: const Text('下一步')),
+        ],
+      ),
+    );
+    if (!mounted || value == null) return;
+    var text = value;
+    if (text.isEmpty) {
+      final file = await openFile(acceptedTypeGroups: [const XTypeGroup(label: '书单', extensions: ['json', 'txt'])]);
+      if (file == null) return;
+      if (await file.length() > 8 << 20) throw const FormatException('书单过大');
+      text = await file.readAsString();
+    } else if (!text.startsWith('[')) {
+      final url = sourceUri(text);
+      if (!await _confirm('从 $url 下载书单？')) return;
+      text = (await sourceDocument(url.toString())).$2;
+    }
+    if (text.length > 8 << 20) throw const FormatException('书单过大');
+    final data = jsonDecode(text);
+    if (data is! List) throw const FormatException('请选择 JSON 数组格式的书单');
+    if (mounted) await _importList(data);
+  }
+
+  Future<void> _importList(List rows) async {
+    if (_importing) return;
+    final titles = shelfTitles(rows)..removeAll(shelfTitles(await db.books()));
+    if (titles.isEmpty) {
+      _report('书单中没有新书');
+      return;
+    }
+    final sources = (await db.allSources(false)).where(const SearchScope().accepts).toList();
+    if (sources.isEmpty) throw const FormatException('请先启用可搜索的书源');
+    if (!mounted || !await _confirm(
+      '将向已启用的书源发送 ${titles.length} 个书名，仅添加书名和作者相符的结果。已有书籍会保留。\n\n'
+      '${titles.take(5).map((item) => item.$1).join('\n')}',
+    ) || !mounted) return;
+    final group = _group;
+    var added = 0, ungrouped = 0;
+    var stopped = false;
+    _setImporting(true);
+    final notice = ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('正在匹配 ${titles.length} 本书'),
+      duration: const Duration(days: 1),
+      action: SnackBarAction(label: '停止', onPressed: () => stopped = true),
+    ));
+    try {
+      for (final (name, author) in titles) {
+        for (final row in sources) {
+          if (!mounted || stopped) return;
+          try {
+            final source = await db.runtimeSource(row);
+            final results = await onlineResults(source, source['searchUrl'], key: name);
+            bool matches(Map book) => book['name'] == name && (book['author'] ?? '') == author;
+            final found = results.where(matches).firstOrNull;
+            if (found == null || !mounted || stopped) continue;
+            final book = await onlineDetails(source, found);
+            if (!matches(book) || !mounted || stopped) continue;
+            final chapters = await onlineDirectory(source, book);
+            if (!mounted || stopped) return;
+            await db.onlineBook(book, chapters, source['lastUpdateTime']);
+            added++;
+            if (_userGroup(group)) {
+              try {
+                final saved = await db.book(book['bookUrl']);
+                if (saved != null) await db.assignGroups([saved], _groups, group, true);
+              } on Exception {
+                ungrouped++;
+              }
+            }
+            break;
+          } on Exception {
+            continue;
+          }
+        }
+      }
+    } finally {
+      if (mounted) {
+        notice.close();
+        _report('${stopped ? '已停止，' : ''}已加入 $added 本，未加入 ${titles.length - added} 本'
+            '${ungrouped == 0 ? '' : '，分组失败 $ungrouped 本'}');
+        _setImporting(false);
+        await _reload();
+      }
+    }
+  }
+
   int _groupSort(List<Map> groups) {
     final int? sort = groups.where((g) => g['groupId'] == _group).firstOrNull?['bookSort'];
     return sort != null && sort >= 0 && sort < _sorts.length ? sort : _sort;
@@ -211,6 +347,8 @@ extension _ShelfActions on _LibraryHomeState {
                 try {
                   final books = selected.toList();
                   switch (action) {
+                    case '导出书单':
+                      await _exportList(books);
                     case '分组':
                       await _assign(books);
                     case '启用更新':
@@ -285,7 +423,7 @@ extension _ShelfActions on _LibraryHomeState {
                           enabled: !busy && selected.isNotEmpty,
                           onSelected: (s) => execute(s),
                           itemBuilder: (_) => [
-                            for (final label in ['分组', '启用更新', '关闭更新', '移出书架'])
+                            for (final label in ['分组', '启用更新', '关闭更新', '导出书单', '移出书架'])
                               PopupMenuItem(value: label, child: Text(label)),
                           ],
                         ),

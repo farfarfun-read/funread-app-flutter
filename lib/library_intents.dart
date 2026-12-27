@@ -200,6 +200,11 @@ extension _Incoming on _LibraryHomeState {
     final data = jsonDecode(text);
     final rows = (data is List ? data : [data]).cast<Map>();
     if (rows.isEmpty) throw const FormatException('配置为空');
+    if (expected == null && data is List && rows.every((row) =>
+        row.containsKey('name') && row.keys.every(const {'name', 'author', 'intro'}.contains))) {
+      await _importList(rows);
+      return;
+    }
     final kinds = rows.map((row) => importKind(row.keys.cast<String>().toList())).toSet();
     if (kinds.length != 1 || kinds.single.isEmpty) throw const FormatException('配置类型无效或混合了不同类型');
     final kind = kinds.single;
