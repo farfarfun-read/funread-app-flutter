@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:xml/xml.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
@@ -17,7 +18,7 @@ import 'api.dart';
 
 const homePages = ['bookshelf', 'explore', 'rss', 'my'];
 
-Map<String, dynamic> androidPreferences(String xml) {
+Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
   final root = XmlDocument.parse(xml).rootElement;
   if (root.name.local != 'map') throw const FormatException('旧版偏好格式无效');
   final values = <String, Object?>{};
@@ -30,11 +31,11 @@ Map<String, dynamic> androidPreferences(String xml) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
+      case 'string' when const ['themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
         values[name] = node.innerText;
     }
   }
-  return androidSettings(values);
+  return androidSettings({...values, ...configs});
 }
 
 const _androidHome = {
@@ -68,15 +69,114 @@ const _androidReading = {
   'readAloudByPage': 'readAloudByPage',
 };
 
+int? themeColor(dynamic value) {
+  if (value is! String || !RegExp(r'^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(value)) return null;
+  return int.parse(value.substring(1), radix: 16) | 0xff000000;
+}
+
+const _palette = {'primary': 'colorPrimary', 'accent': 'colorAccent', 'background': 'colorBackground'};
+const _animations = [5, 2, 3, 4, 0];
+
+List<Map> _themes(List rows) => [
+  for (final row in rows.take(100).whereType<Map>())
+    if (row['themeName'] is String &&
+        row['themeName'].length <= 64 &&
+        _palette.keys.every((key) => themeColor(row['${key}Color']) != null))
+      {
+        'themeName': row['themeName'],
+        'isNightTheme': row['isNightTheme'] == true,
+        for (final key in _palette.keys) '${key}Color': row['${key}Color'],
+        'bottomBackground': themeColor(row['bottomBackground']) == null ? row['backgroundColor'] : row['bottomBackground'],
+      },
+];
+
+Map _androidLayout(Map values) {
+  final configs = values['readConfig'];
+  if (configs is! List || configs.isEmpty) return {};
+  final index = values['readStyleSelect'];
+  final selected = configs[index is int && index >= 0 && index < configs.length ? index : 0];
+  if (selected is! Map) return {};
+  final shared = values['shareReadConfig'];
+  final layout = values['shareLayout'] == true && shared is Map ? shared : selected;
+  final size = layout['textSize'];
+  final animation = layout['pageAnim'] ?? 0;
+  final styles = <Map>[];
+  for (final row in [selected, ...configs.where((row) => row != selected)].whereType<Map>()) {
+    for (final suffix in ['', 'Night']) {
+      final background = themeColor(row['bgStr$suffix']);
+      final color = themeColor(row['textColor$suffix']);
+      if (background == null || color == null || styles.length >= 16) continue;
+      final name = row['name'];
+      styles.add({
+        'name': '${name is String && name.length <= 10 ? name : '纸张'}${suffix.isEmpty ? '' : '夜'}',
+        'color': color,
+        'background': background,
+      });
+    }
+  }
+  return {
+    'size': size,
+    'weight': layout['textBold'],
+    'padding': layout['paddingLeft'],
+    'lines': layout['lineSpacingExtra'],
+    if (layout['paragraphIndent'] case final String indent when indent.trim().isEmpty) 'indent': indent.length,
+    if (layout['letterSpacing'] case final num spacing when spacing.abs() <= 1 && size is int && size >= 12 && size <= 48)
+      'letters': (spacing * size * 10).round(),
+    if (animation is int && animation >= 0 && animation < _animations.length) 'animation': _animations[animation],
+    if (styles.isNotEmpty) ...{'styles': styles, 'day': 0, 'night': styles.length > 1 ? 1 : 0},
+  };
+}
+
+Map androidBackupSettings(Map settings, List defaults) {
+  final values = portableSettings(settings);
+  final Map style = values['readingStyle'] ?? const {};
+  final day = readingPaper(style, false), night = readingPaper(style, true);
+  String hex(int color) => '#${color.toRadixString(16).padLeft(8, '0')}';
+  final size = (values['fontSize'] ?? 20).round();
+  final config = {
+    ...defaults.first as Map,
+    'name': day['name'],
+    'bgStr': hex(day['background']),
+    'bgStrNight': hex(night['background']),
+    'textColor': hex(day['color']),
+    'textColorNight': hex(night['color']),
+    'textSize': size,
+    'textBold': style['weight'] ?? 0,
+    'letterSpacing': (style['letters'] ?? 0) / (10 * size),
+    'lineSpacingExtra': style['lines'] ?? 16,
+    'paragraphIndent': '　' * (style['indent'] ?? 0),
+    'paddingLeft': style['padding'] ?? 16,
+    'paddingRight': style['padding'] ?? 16,
+    'pageAnim': style['animation'] == 1 ? 4 : _animations.indexOf(style['animation'] ?? 0),
+  };
+  return {
+    'xml': androidConfig(values, layout: true),
+    'readConfig': [config, ...defaults.skip(1)],
+    'shareReadConfig': config,
+    if (values['themeConfig'] case final List themes when themes.isNotEmpty) 'themeConfig': themes,
+  };
+}
+
 Map<String, dynamic> androidSettings(Map values) {
   if (values.isEmpty) return {};
+  final layout = _androidLayout(values);
   return portableSettings({
+    'fontSize': layout['size'],
+    if (values['themeMode'] == '2' || values['themeMode'] == '1') 'night': values['themeMode'] == '2',
+    'themeConfig': values['themeConfig'],
+    for (final night in [false, true])
+      if (_palette.values.any((key) => values.containsKey(night ? '${key}Night' : key)))
+        night ? 'nightPalette' : 'dayPalette': {
+          for (final entry in _palette.entries)
+            entry.key: values[night ? '${entry.value}Night' : entry.value],
+        },
     'time': false,
     'fast': false,
     for (final entry in _androidHome.entries)
       if (values.containsKey(entry.value)) entry.key: values[entry.value],
     'folders': values['bookGroupStyle'] == 1,
     'readingStyle': {
+      ...layout,
       'volume': true,
       for (final entry in _androidReading.entries)
         if (values.containsKey(entry.value)) entry.key: values[entry.value],
@@ -85,10 +185,17 @@ Map<String, dynamic> androidSettings(Map values) {
   });
 }
 
-String androidConfig(Map settings) {
+String androidConfig(Map settings, {bool layout = false}) {
   final values = portableSettings(settings);
   final Map style = values['readingStyle'] ?? const {};
   final fields = <String, dynamic>{
+    if (layout) ...{'readStyleSelect': 0, 'shareLayout': false},
+    if (values.containsKey('night')) 'themeMode': values['night'] ? '2' : '1',
+    for (final night in [false, true])
+      if (values[night ? 'nightPalette' : 'dayPalette'] case final Map palette)
+        for (final entry in _palette.entries)
+          if (palette[entry.key] case final int color)
+            night ? '${entry.value}Night' : entry.value: color.toSigned(32),
     for (final entry in _androidHome.entries) entry.value: values[entry.key],
     for (final entry in _androidReading.entries) entry.value: style[entry.key],
     if (values.containsKey('folders')) 'bookGroupStyle': values['folders'] == true ? 1 : 0,
@@ -110,6 +217,14 @@ String androidConfig(Map settings) {
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
+  if (values['themeConfig'] case final List themes) 'themeConfig': _themes(themes),
+  for (final period in ['dayPalette', 'nightPalette'])
+    if (values[period] case final Map palette)
+      period: {
+        for (final key in _palette.keys)
+          if (palette[key] case final int color when color >= -2147483648 && color <= 0xffffffff)
+            key: color.toUnsigned(32) | 0xff000000,
+      },
   for (final key in [
     'folders',
     'fast',
@@ -507,7 +622,7 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mounted) await widget.onSettings(pending == null ? portableSettings(settings) : androidSettings(settings));
       if (pending != null) {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
-            '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号和自定义主题资源。';
+            '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和背景图片。';
       }
       return '恢复完成，新增 ${result['books']} 本书';
     } finally {
@@ -647,7 +762,10 @@ class _BackupScreenState extends State<BackupScreen> {
             return;
           }
           final path = legacy
-              ? await widget.library.backupAndroid(androidConfig(widget.settings))
+              ? await widget.library.backupAndroid(androidBackupSettings(
+                  widget.settings,
+                  jsonDecode(await rootBundle.loadString('android/app/src/main/assets/defaultData/readConfig.json')),
+                ))
               : await widget.library.backup(portableSettings(widget.settings));
           final file = File(path);
           try {

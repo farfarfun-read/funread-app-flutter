@@ -159,7 +159,17 @@ class _LibraryHomeState extends State<LibraryHome> {
         final package = root.path.split('/').last;
         final legacy = File('${root.path}/shared_prefs/${package}_preferences.xml');
         try {
-          if (await legacy.exists()) _options = androidPreferences(await legacy.readAsString());
+          final configs = <String, dynamic>{};
+          for (final key in ['readConfig', 'shareReadConfig', 'themeConfig']) {
+            final file = File('${support.path}/$key.json');
+            if (!await file.exists() || await file.length() > 1024 * 1024) continue;
+            try {
+              configs[key] = jsonDecode(await file.readAsString());
+            } on FormatException {
+              _report('无法读取旧版 $key，已保留原文件');
+            }
+          }
+          _options = androidPreferences(await legacy.exists() ? await legacy.readAsString() : '<map/>', configs: configs);
         } catch (error) {
           _report('无法导入旧版偏好，已保留原文件  $error');
         }

@@ -170,6 +170,25 @@ class _ReadingPagesState extends State<ReadingPages> {
             size: Size.infinite,
           );
         }
+        if (widget.mode == 5) {
+          final previous = _page(from);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              forward ? child! : previous,
+              FractionalTranslation(
+                translation: Offset(forward ? -t : t - 1, 0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: widget.paper,
+                    boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black38)],
+                  ),
+                  child: forward ? previous : child,
+                ),
+              ),
+            ],
+          );
+        }
         if (widget.mode == 2) {
           return ClipRect(
             child: FractionalTranslation(translation: Offset((forward ? 1 : -1) * (1 - t), 0), child: child),

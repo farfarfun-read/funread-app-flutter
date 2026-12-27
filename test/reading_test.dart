@@ -217,6 +217,15 @@ void main() {
         ),
       ),
     );
+    await tester.pumpWidget(show(5, 0));
+    for (final index in [1, 0]) {
+      await tester.pumpWidget(show(5, index));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('甲😀'), findsOneWidget);
+      expect(find.text('乙'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text(index == 0 ? '甲😀' : '乙'), findsOneWidget);
+    }
     await tester.pumpWidget(show(3, 0));
     await tester.pumpWidget(show(3, 1));
     await tester.pump(const Duration(milliseconds: 175));

@@ -335,6 +335,45 @@ void main() {
     expect(sharedExtension('PK'.codeUnits), 'txt');
   });
 
+  test('Android shared layout, active papers and theme survive ZIP without external paths', () async {
+    final db = await open(await root());
+    final options = androidSettings({
+      'themeMode': '2',
+      'colorPrimaryNight': -1,
+      'readStyleSelect': 1,
+      'shareLayout': true,
+      'readConfig': [
+        {},
+        {'name': '雪', 'bgStr': '#ffffff', 'textColor': '#111111', 'bgStrNight': '#222222', 'textColorNight': '#eeeeee'},
+      ],
+      'shareReadConfig': {
+        'textSize': 25, 'textBold': 1, 'pageAnim': 0, 'paragraphIndent': '　　',
+        'letterSpacing': 0.04, 'textFont': '/private/font.ttf',
+      },
+      'themeConfig': [
+        {'themeName': '雪', 'primaryColor': '#ffffff', 'accentColor': '#aaaaaa', 'backgroundColor': '#eeeeee', 'token': 'secret'},
+      ],
+    });
+    final defaults = jsonDecode(await File('android/app/src/main/assets/defaultData/readConfig.json').readAsString());
+    final payload = androidBackupSettings(options, defaults);
+    expect(payload['readConfig'].length, greaterThanOrEqualTo(5));
+    expect(jsonEncode(payload), isNot(contains('secret')));
+    expect(jsonEncode(payload), isNot(contains('/private')));
+    final archive = await db.backupAndroid(payload);
+    final restored = androidSettings((await db.restore(archive))['settings']);
+    expect(restored['night'], true);
+    expect(restored['nightPalette'], {'primary': 0xffffffff});
+    expect(restored['themeConfig'].single['themeName'], '雪');
+    expect(restored['fontSize'], 25);
+    final style = restored['readingStyle'];
+    expect(style['animation'], 5);
+    expect(style['indent'], 2);
+    expect(style['letters'], 10);
+    expect(style['weight'], 1);
+    expect(readingPaper(style, true)['background'], 0xff222222);
+    expect(readingPaper(style, false)['color'], 0xff111111);
+  });
+
   test('Android preferences preserve supported options without importing secrets or consent', () {
     final settings = androidPreferences("""
       <map>

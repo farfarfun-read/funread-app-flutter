@@ -19,11 +19,6 @@ String importTarget(Uri uri) {
   return sourceUri(src).toString();
 }
 
-int? themeColor(dynamic value) {
-  if (value is! String || !RegExp(r'^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$').hasMatch(value)) return null;
-  return int.parse(value.substring(1), radix: 16) | 0xff000000;
-}
-
 String sharedExtension(List<int> bytes) {
   final header = String.fromCharCodes(bytes);
   if (header.startsWith('PK\x03\x04')) {
@@ -230,7 +225,10 @@ extension _Incoming on _LibraryHomeState {
     try {
       final themes =
           presets ??
-          (jsonDecode(await rootBundle.loadString('$_assets/defaultData/themeConfig.json')) as List).cast<Map>();
+          [
+            ...(_options['themeConfig'] as List? ?? []).cast<Map>(),
+            ...(jsonDecode(await rootBundle.loadString('$_assets/defaultData/themeConfig.json')) as List).cast<Map>(),
+          ];
       if (!mounted) return;
       final selected = await showDialog<Map>(
         context: context,

@@ -53,5 +53,6 @@ flutter:
     - android/app/src/main/assets/privacyPolicy.md
     - android/app/src/main/assets/web/help/md/appHelp.md
     - android/app/src/main/assets/defaultData/rssSources.json
+    - android/app/src/main/assets/defaultData/readConfig.json
     - android/app/src/main/assets/defaultData/themeConfig.json
     - assets/file/
