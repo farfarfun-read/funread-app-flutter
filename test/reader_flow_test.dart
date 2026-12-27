@@ -14,6 +14,8 @@ import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
 
 class _Books extends Fake implements Library {
+  @override
+  String get directoryPath => 'unused';
   final bookInfo = <String, dynamic>{
     'bookUrl': 'sample.txt',
     'name': '山海',

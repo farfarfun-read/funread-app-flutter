@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -107,7 +108,7 @@ Map readingSettings(Map data) {
             'name': s['name'],
             'color': s['color'] | 0xff000000,
             'background': s['background'] | 0xff000000,
-            if (paperImages.contains(s['image'])) 'image': s['image'],
+            if (s['image'] == 'custom' || paperImages.contains(s['image'])) 'image': s['image'],
           },
       ],
   };
@@ -159,12 +160,48 @@ class ReadingText {
   int rendered(int pos) => _map(_map(pos, conversion, 0), indents, 0);
 }
 
-String? _loadedFont;
-Future<String?> readingFont(int choice, {XFile? selected}) async {
+ImageProvider readingBackground(String root, Map style, bool dark) {
+  final image = readingPaper(style, dark)['image'];
+  if (image == 'custom') return FileImage(File('$root/paper-${_paperIndex(style, dark)}'));
+  return AssetImage('assets/bg/$image');
+}
+
+Future<void> savePaper(String root, int index, XFile selected) async {
+  if (await selected.length() > 20 << 20) throw const FormatException('背景图片不能超过 20 MB');
+  final target = File('$root/paper-$index');
+  final temp = File('${target.path}.tmp');
+  try {
+    await selected.saveTo(temp.path);
+    final buffer = await ui.ImmutableBuffer.fromFilePath(temp.path);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        if (descriptor.width * descriptor.height > 16000000) throw const FormatException('背景图片不能超过 1600 万像素');
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+    final image = await decodeImageFromList(await temp.readAsBytes());
+    image.dispose();
+    await temp.rename(target.path);
+    await FileImage(target).evict();
+  } finally {
+    if (await temp.exists()) await temp.delete();
+  }
+}
+
+String? _loadedFont, _fontRoot;
+Future<String?> readingFont(String root, int choice, {XFile? selected}) async {
   if (choice != 3) return <String?>[null, 'serif', 'monospace'][choice];
-  if (selected == null && _loadedFont != null) return _loadedFont;
-  final file = File('${(await getApplicationSupportDirectory()).path}/reader-font');
-  if (selected == null && !await file.exists()) return null;
+  if (selected == null && _fontRoot == root && _loadedFont != null) return _loadedFont;
+  final file = File('$root/reader-font');
+  if (selected == null && !await file.exists()) {
+    final previous = File('${(await getApplicationSupportDirectory()).path}/reader-font');
+    if (!await previous.exists()) return null;
+    selected = XFile(previous.path);
+  }
   if (selected != null && await selected.length() > 32 << 20) throw const FormatException('字体文件不能超过 32 MB');
   final data = selected == null ? await file.readAsBytes() : await selected.readAsBytes();
   if (data.length < 12 ||
@@ -177,6 +214,7 @@ Future<String?> readingFont(int choice, {XFile? selected}) async {
     final temp = await File('${file.path}.tmp').writeAsBytes(data, flush: true);
     await temp.rename(file.path);
   }
+  _fontRoot = root;
   return _loadedFont = name;
 }
 
@@ -269,7 +307,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         }
         final paper = {
           'name': name.trim(),
-          if (base['image'] != null) 'image': base['image'],
+          if (base['image'] != null && (key != 'add' || base['image'] != 'custom')) 'image': base['image'],
           'background': int.parse(colors[0], radix: 16) | 0xff000000,
           'color': int.parse(colors[1], radix: 16) | 0xff000000,
         };
@@ -281,6 +319,20 @@ class _ReadingPanelState extends State<ReadingPanel> {
         _draft['styles'] = _styles;
         key = 'select';
         value = index;
+      } else if (key == 'image') {
+        final index = _paperIndex(_draft, widget.dark);
+        if (value == 'custom') {
+          final file = await openFile(acceptedTypeGroups: [
+            const XTypeGroup(label: '背景图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
+          ]);
+          if (file == null || !mounted) return;
+          _draft['paper-$index'] = file;
+        }
+        setState(() {
+          _styles[index] = {..._styles[index], 'image': value};
+          _draft['styles'] = _styles;
+        });
+        return;
       } else if (key == 'font' && value == 3) {
         final file = await openFile(
           acceptedTypeGroups: [
@@ -391,6 +443,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 value: readingPaper(_draft, widget.dark)['image'] ?? '',
                 items: [
                   const DropdownMenuItem(value: '', child: Text('纯色')),
+                  const DropdownMenuItem(value: 'custom', child: Text('选择本地图片')),
                   for (final name in paperImages)
                     DropdownMenuItem(value: name, child: Row(
                       children: [
@@ -400,14 +453,10 @@ class _ReadingPanelState extends State<ReadingPanel> {
                       ],
                     )),
                 ],
-                onChanged: (value) => setState(() {
-                  final index = _paperIndex(_draft, widget.dark);
-                  _styles[index] = {..._styles[index], 'image': value};
-                  _draft['styles'] = _styles;
-                }),
+                onChanged: (value) => _action('image', value),
               ),
             ),
-            if (paperImages.contains(readingPaper(_draft, widget.dark)['image']))
+            if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
               slider('bgAlpha', '背景不透明度', 100, 0, 100),
             ListTile(
               title: const Text('双页显示'),

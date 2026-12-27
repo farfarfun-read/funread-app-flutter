@@ -216,7 +216,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
     try {
       try {
-        _fontFamily = await readingFont(_style['font'] ?? 0);
+        _fontFamily = await readingFont(db.directoryPath, _style['font'] ?? 0);
       } catch (error) {
         _style.remove('font');
         _message('字体载入失败，使用系统字体  $error');
@@ -793,7 +793,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final request = _request;
       final next = readingSettings(result);
       final display = await ReadingText.create(_original, next);
-      final font = await readingFont(next['font'] ?? 0, selected: result['selectedFont']);
+      final List styles = next['styles'] ?? const [];
+      for (final (i, paper) in styles.indexed) {
+        final file = result['paper-$i'];
+        if (file != null && paper['image'] == 'custom') await savePaper(db.directoryPath, i, file);
+      }
+      final font = await readingFont(db.directoryPath, next['font'] ?? 0, selected: result['selectedFont']);
       if (!mounted || request != _request) return;
       setState(() {
         _style = next;
@@ -1119,9 +1124,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             body: SafeArea(
               child: Stack(
                 children: [
-                  if (_paper['image'] case final String image)
+                  if (_paper['image'] != null)
                     Positioned.fill(
-                      child: Image.asset('assets/bg/$image', fit: BoxFit.fill, excludeFromSemantics: true,
+                      child: Image(image: readingBackground(db.directoryPath, _style, widget.dark),
+                          fit: BoxFit.fill, excludeFromSemantics: true, errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
                     ),
                   Positioned.fill(

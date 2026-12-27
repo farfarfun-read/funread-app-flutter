@@ -345,6 +345,26 @@ void main() {
     expect(() => shelfTitles([{'name': 123}]), throwsFormatException);
   });
 
+  test('managed papers are staged in native backups and fall back to color for Android', () async {
+    final folder = await root();
+    final db = await open(folder);
+    final options = portableSettings({
+      'readingStyle': {
+        'styles': [
+          {'image': 'custom', 'name': '本地', 'background': 0xff123456, 'color': 0xffffffff},
+        ],
+      },
+    });
+    final bytes = await File('assets/bg/山水画.jpg').readAsBytes();
+    await File('${folder.path}/paper-0').writeAsBytes(bytes);
+    final zip = await db.backup(options);
+    await db.restore(zip);
+    expect(await File('${File(zip).parent.path}/paper-0').readAsBytes(), bytes);
+    final config = androidBackupSettings(options, [{}])['readConfig'].first;
+    expect(config['bgType'], 0);
+    expect(config['bgStr'], '#ff123456');
+  });
+
   test('only packaged reading backgrounds can be restored from Android styles', () {
     for (final name in paperImages) {
       expect(File('assets/bg/$name').existsSync(), isTrue);

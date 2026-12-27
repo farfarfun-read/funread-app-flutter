@@ -144,10 +144,10 @@ Map androidBackupSettings(Map settings, List defaults) {
     ...defaults.first as Map,
     'name': day['name'],
     'bgAlpha': style['bgAlpha'] ?? 100,
-    'bgType': day['image'] == null ? 0 : 1,
-    'bgTypeNight': night['image'] == null ? 0 : 1,
-    'bgStr': day['image'] ?? hex(day['background']),
-    'bgStrNight': night['image'] ?? hex(night['background']),
+    'bgType': paperImages.contains(day['image']) ? 1 : 0,
+    'bgTypeNight': paperImages.contains(night['image']) ? 1 : 0,
+    'bgStr': paperImages.contains(day['image']) ? day['image'] : hex(day['background']),
+    'bgStrNight': paperImages.contains(night['image']) ? night['image'] : hex(night['background']),
     'textColor': hex(day['color']),
     'textColorNight': hex(night['color']),
     'textSize': size,
@@ -595,10 +595,10 @@ class _BackupScreenState extends State<BackupScreen> {
           title: Text(restore ? '合并备份？' : '创建备份？'),
           content: Text(
             restore
-                ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本，请仅恢复可信文件。'
+                ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本、字体和图片，恢复设置会替换对应资源，请仅恢复可信文件。'
                 : legacy
                 ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件、正文修改和账号。原版恢复时可能覆盖同名记录。文件未加密，请妥善保管。'
-                : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录和显示设置。备份文件未加密，请妥善保管。',
+                : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -727,12 +727,35 @@ class _BackupScreenState extends State<BackupScreen> {
       );
       final settings = result['settings'] as Map;
       final pending = result['androidLocalPending'];
-      if (mounted) await widget.onSettings(pending == null ? portableSettings(settings) : androidSettings(settings));
+      final options = pending == null ? portableSettings(settings) : androidSettings(settings);
+      var skipped = 0;
+      if (pending == null && options['readingStyle'] is Map) {
+        final style = options['readingStyle'] as Map;
+        if (style['font'] == 3) {
+          try {
+            await readingFont(widget.directory.path, 3, selected: XFile('${stage.path}/reader-font'));
+          } catch (_) {
+            style.remove('font');
+            skipped++;
+          }
+        }
+        final List styles = style['styles'] ?? const [];
+        for (final (index, paper) in styles.indexed) {
+          if (paper['image'] != 'custom') continue;
+          try {
+            await savePaper(widget.directory.path, index, XFile('${stage.path}/paper-$index'));
+          } catch (_) {
+            paper.remove('image');
+            skipped++;
+          }
+        }
+      }
+      if (mounted) await widget.onSettings(options);
       if (pending != null) {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
             '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和外部背景图片。';
       }
-      return '恢复完成，新增 ${result['books']} 本书';
+      return '恢复完成，新增 ${result['books']} 本书${skipped == 0 ? '' : '，跳过 $skipped 个无法载入的字体或背景'}';
     } finally {
       await stage.delete(recursive: true);
     }
