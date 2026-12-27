@@ -19,6 +19,9 @@ struct Request<'a> {
 }
 
 const HELPERS: &str = r#"
+if (globalThis.source && typeof source === 'object') {
+    source.getVariable = () => source.variable ?? '';
+}
 globalThis.java = Object.freeze({
     ajax(address) {
         const reply=cachedGet(String(address));

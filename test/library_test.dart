@@ -343,12 +343,19 @@ void main() {
       {'origin': origin, 'link': link, 'title': '标题', 'sort': '', 'group': '文', 'read': false},
     ];
     await db.saveArticles(source, '', articles);
+    await db.saveVariable(origin, '', '新闻');
+    await expectLater(db.saveVariable(origin, '', 'stale'), throwsFormatException);
+    final runtime = await db.runtimeSource(source);
+    expect(sourceUrlRule('@js:source.getVariable()', runtime, '', 1), '新闻');
+    await db.articleContent(source, link, '正文');
     await db.starArticle(origin, link);
     await db.readArticle(link, '标题');
     expect((await db.articles(origin, '')).single['read'], true);
     await db.removeSource(true, source);
     await expectLater(db.saveArticles(source, '', articles), throwsFormatException);
     expect(await db.articles(origin, ''), isEmpty);
+    expect((await db.favorite(origin, link))!['content'], '正文');
+    expect(await db.sourceVariable(origin), '');
     expect((await db.favorite(origin, link))!['title'], '标题');
     expect((await db.rssHistory()).single['record'], link);
   });

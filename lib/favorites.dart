@@ -1,14 +1,23 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import 'api.dart';
+import 'source_reader.dart';
 import 'reader_theme.dart';
 
-const _channel = MethodChannel('funread/favorites');
-
 class FavoritesScreen extends StatefulWidget {
-  const FavoritesScreen({super.key});
+  const FavoritesScreen({
+    super.key,
+    required this.groups,
+    required this.open,
+    required this.edit,
+    required this.remove,
+    required this.deleteGroup,
+    required this.clear,
+  });
+  final Future<Map> Function() groups;
+  final Future<void> Function(Map) open, edit, remove;
+  final Future<void> Function(String) deleteGroup;
+  final Future<void> Function() clear;
 
   @override
   State<FavoritesScreen> createState() => _FavoritesScreenState();
@@ -16,27 +25,33 @@ class FavoritesScreen extends StatefulWidget {
 
 class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderStateMixin {
   TabController? _tabs;
-  Map<dynamic, dynamic>? _config;
   Map<String, dynamic> _groups = {};
   List<String> _names = [];
   int _generation = 0;
   bool _failed = false;
 
-  String label(String key) => _config!['labels'][key] as String;
-  Color color(String key) => Color(_config![key] as int);
+  String label(String key) => const {
+    'title': '收藏夹',
+    'group': '分组',
+    'prompt': '提醒',
+    'confirm': '是否确认删除？',
+    'yes': '是',
+    'no': '否',
+    'deleteGroup': '删除当前分组',
+    'deleteAll': '删除全部',
+    'all': '全部',
+    'favorite': '收藏',
+    'cover': '封面',
+  }[key]!;
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'changed') await _load();
-    });
     _load();
   }
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
     _tabs?.dispose();
     super.dispose();
   }
@@ -44,10 +59,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
   Future<void> _load() async {
     final generation = ++_generation;
     try {
-      _config ??= (await _channel.invokeMapMethod('config'))!;
-      final store = await _channel.invokeMethod<int>('store');
-      if (!mounted || generation != _generation) return;
-      final groups = await compute(favoriteGroups, store!);
+      final groups = Map<String, dynamic>.from(await widget.groups());
       if (!mounted || generation != _generation) return;
       final names = groups.keys.toList();
       if (_tabs == null || !listEquals(names, _names)) {
@@ -57,7 +69,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
         _tabs = TabController(
           length: names.length,
           vsync: this,
-          initialIndex: index >= 0 ? index : old < names.length ? old : 0,
+          initialIndex: index >= 0
+              ? index
+              : old < names.length
+              ? old
+              : 0,
         );
       }
       setState(() {
@@ -70,15 +86,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
     }
   }
 
-  Future<void> _invoke(String method, [Object? argument]) async {
+  Future<void> _invoke(Future<void> Function() action) async {
     try {
-      await _channel.invokeMethod<void>(method, argument);
-    } on PlatformException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message ?? error.code)),
-        );
-      }
+      await action();
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -102,67 +115,95 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
       ),
     );
     if (confirmed == true && mounted) {
-      await _invoke(action, action == 'deleteGroup' ? current : item);
+      await _invoke(switch (action) {
+        'deleteGroup' => () => widget.deleteGroup(current!),
+        'delete' => () => widget.remove(item!),
+        _ => widget.clear,
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_failed) {
-      return Scaffold(body: Center(child: IconButton(
-        tooltip: MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
-        icon: const Icon(Icons.refresh), onPressed: _load,
-      )));
+      return Scaffold(
+        body: Center(
+          child: IconButton(
+            tooltip: MaterialLocalizations.of(context).refreshIndicatorSemanticLabel,
+            icon: const Icon(Icons.refresh),
+            onPressed: _load,
+          ),
+        ),
+      );
     }
     if (_tabs == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    final background = color('background');
-    return ReaderTheme(
-      config: _config!,
-      child: Scaffold(
-        backgroundColor: background,
-        appBar: AppBar(
-          leading: const BackButton(onPressed: SystemNavigator.pop),
-          title: Text(label('title')),
-          actions: [
-            PopupMenuButton<int>(
-              icon: _config!['groupIcon'] == null ? const Icon(Icons.groups)
-                  : ImageIcon(MemoryImage(_config!['groupIcon'])), tooltip: label('group'),
-              onSelected: (index) => _tabs!.animateTo(index),
-              itemBuilder: (_) => [
-                for (final (i, name) in _names.indexed)
-                  PopupMenuItem(value: i, child: Text(name)),
-              ],
-            ),
-            SizedBox(width: 40, child: PopupMenuButton<String>(
+    return Scaffold(
+      appBar: AppBar(
+        leading: const BackButton(),
+        title: Text(label('title')),
+        actions: [
+          PopupMenuButton<int>(
+            icon: const Icon(Icons.groups),
+            tooltip: label('group'),
+            onSelected: (index) => _tabs!.animateTo(index),
+            itemBuilder: (_) => [
+              for (final (i, name) in _names.indexed)
+                PopupMenuItem(value: i, child: Text(name.isEmpty ? '未分组' : name)),
+            ],
+          ),
+          SizedBox(
+            width: 40,
+            child: PopupMenuButton<String>(
               onSelected: _remove,
               itemBuilder: (_) => [
-                for (final key in ['deleteGroup', 'deleteAll'])
-                  PopupMenuItem(value: key, child: Text(label(key))),
+                for (final key in ['deleteGroup', 'deleteAll']) PopupMenuItem(value: key, child: Text(label(key))),
               ],
-            )),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            if (_names.length > 1)
+              TabBar(
+                controller: _tabs,
+                isScrollable: true,
+                labelColor: Theme.of(context).colorScheme.onSurface,
+                indicatorColor: Theme.of(context).colorScheme.primary,
+                tabs: [for (final name in _names) Tab(text: name.isEmpty ? '未分组' : name)],
+              ),
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  for (final name in _names)
+                    ListView.builder(
+                      key: PageStorageKey(name),
+                      itemCount: _groups[name].length,
+                      itemBuilder: (context, i) => Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: _article(_groups[name][i])),
+                              IconButton(
+                                tooltip: '编辑收藏',
+                                onPressed: () =>
+                                    _invoke(() => widget.edit({..._groups[name][i] as Map, 'group': name})),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                            ],
+                          ),
+                          const ReaderDivider(),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
-        body: SafeArea(top: false, child: Column(children: [
-          if (_names.length > 1)
-            TabBar(
-              controller: _tabs,
-              isScrollable: true,
-              labelColor: color('text'),
-              indicatorColor: color('accent'),
-              tabs: [for (final name in _names) Tab(text: name)],
-            ),
-          Expanded(child: TabBarView(controller: _tabs, children: [
-            for (final name in _names)
-              ListView.builder(
-                key: PageStorageKey(name),
-                itemCount: _groups[name].length,
-                itemBuilder: (context, i) => Column(children: [
-                  _article(_groups[name][i]),
-                  const ReaderDivider(),
-                ]),
-              ),
-          ])),
-        ])),
       ),
     );
   }
@@ -170,21 +211,49 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
   Widget _article(Map<String, dynamic> item) {
     final image = item['image'] as String?;
     return InkWell(
-      onTap: () => _invoke('open', item),
+      onTap: () => _invoke(() => widget.open(item)),
       onLongPress: () => _remove('delete', item),
-      child: SizedBox(height: 100, child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 17),
-        child: Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Text(item['title'], maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color('text')))),
-            Text(item['pubDate'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: color('secondary'))),
-          ])),
-          if (image != null && image.trim().isNotEmpty)
-            _Cover(key: ValueKey((item['origin'], item['link'], image)), item: item, label: label('cover')),
-        ]),
-      )),
+      child: SizedBox(
+        height: 100,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 17),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item['title'],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      item['pubDate'] ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontStyle: FontStyle.italic,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (image != null && image.trim().isNotEmpty)
+                _Cover(key: ValueKey((item['origin'], item['link'], image)), item: item, label: label('cover')),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -198,7 +267,7 @@ class _Cover extends StatefulWidget {
 }
 
 class _CoverState extends State<_Cover> {
-  late final image = _channel.invokeMethod<Uint8List>('image', widget.item);
+  late final image = sourceImage(widget.item['image'], const {});
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
@@ -208,7 +277,14 @@ class _CoverState extends State<_Cover> {
       if (bytes == null) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(left: 16),
-        child: Image.memory(bytes, width: 94, height: 68, fit: BoxFit.cover, semanticLabel: widget.label),
+        child: Image.memory(
+          bytes,
+          width: 94,
+          height: 68,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          semanticLabel: widget.label,
+        ),
       );
     },
   );

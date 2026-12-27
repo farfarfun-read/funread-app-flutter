@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_form.dart';
 import 'package:funread_app_flutter/source_fields.dart';
@@ -40,35 +37,30 @@ void main() {
   testWidgets('variable editor keeps raw text, clears and discards without saving', (tester) async {
     await tester.binding.setSurfaceSize(const Size(288, 320));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    const channel = MethodChannel('funread/variableEditor');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final calls = <MethodCall>[];
-    final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-    );
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'card': 0xffffffff,
-          'background': 0xffeeeeee,
-          'primary': 0xff000000,
-          'text': 0xff111111,
-          'accent': 0xff444444,
-          'secondary': 0xff888888,
-          'title': '设置变量',
-          'variable': '旧值',
-          'comment': '说明\nsource.getVariable()',
-          'labels': {'save': '保存', 'comment': '变量说明'},
-          'save': pixel,
-        };
-      }
-      calls.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final calls = <(String, dynamic)>[];
+    final config = {
+      'card': 0xffffffff,
+      'background': 0xffeeeeee,
+      'primary': 0xff000000,
+      'text': 0xff111111,
+      'accent': 0xff444444,
+      'secondary': 0xff888888,
+      'title': '设置变量',
+      'variable': '旧值',
+      'comment': '说明\nsource.getVariable()',
+      'labels': {'save': '保存', 'comment': '变量说明'},
+    };
+    Future<void> submit(String method, dynamic data) async {
+      calls.add((method, data));
+    }
+
     for (final value in [' 变更\n雪😀 ', '', null]) {
       calls.clear();
-      await tester.pumpWidget(MaterialApp(home: ReaderForm.variable(key: ValueKey(value))));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReaderForm.variable(config: config, submit: submit, key: ValueKey(value)),
+        ),
+      );
       for (var i = 0; i < 100 && find.byTooltip('保存').evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();
@@ -88,8 +80,8 @@ void main() {
         await tester.tap(find.byTooltip('保存'));
       }
       await tester.pumpAndSettle();
-      expect(calls.single.method, value == null ? 'cancel' : 'save');
-      expect(calls.single.arguments, value);
+      expect(calls.single.$1, value == null ? 'cancel' : 'save');
+      expect(calls.single.$2, value);
     }
   });
 

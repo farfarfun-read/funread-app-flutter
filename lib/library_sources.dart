@@ -10,6 +10,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'api.dart';
 import 'document.dart';
 import 'qr_actions.dart';
+import 'reader_form.dart';
+import 'favorites.dart';
 import 'check_source.dart';
 import 'source_fields.dart';
 import 'library_web.dart' show webSource;
@@ -182,12 +184,78 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final name = await _input(context, '订阅名称', feed.host);
           if (name != null) await _import(jsonEncode({'sourceName': name, 'sourceUrl': feed.toString()}));
         case '收藏夹':
+          await _push(
+            context,
+            FavoritesScreen(
+              groups: db.favorites,
+              open: (row) async {
+                final article = await db.favorite(row['origin'], row['link']);
+                if (article == null) throw const FormatException('收藏已删除');
+                if (mounted) await openWeb(context, db, row['title'], row['link'], article: article);
+              },
+              edit: (row) => _form(row, false),
+              remove: db.removeFavorite,
+              deleteGroup: db.deleteFavoriteGroup,
+              clear: db.clearFavorites,
+            ),
+          );
         case '浏览记录':
-          await _push(context, _FeedArchive(db: db, history: action == '浏览记录'));
+          await _push(context, _FeedArchive(db: db));
       }
     } catch (error) {
       if (mounted) _message(context, error);
     }
+  }
+
+  Future<void> _form(Map row, bool variable) async {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final value = variable ? await db.sourceVariable(row[_id]) : '';
+    if (!mounted) return;
+    final config = {
+      'primary': theme.primaryColor.toARGB32(),
+      'card': theme.cardColor.toARGB32(),
+      'background': scheme.surface.toARGB32(),
+      'text': scheme.onSurface.toARGB32(),
+      'accent': scheme.primary.toARGB32(),
+      'secondary': scheme.onSurfaceVariant.toARGB32(),
+      'group': row['group'],
+      'title': variable ? '设置变量' : row['title'],
+      'variable': value,
+      'comment': row['variableComment'] ?? '来源脚本可通过 source.getVariable() 读取。请勿填写密码或 Cookie。',
+      'labels': const {
+        'favorite': '收藏',
+        'title': '标题',
+        'groupName': '分组',
+        'delete': '删除',
+        'cancel': '取消',
+        'ok': '确定',
+        'save': '保存',
+        'comment': '变量说明',
+      },
+    };
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) {
+        Future<void> submit(String action, dynamic data) async {
+          if (action == 'save') {
+            if (variable) {
+              await db.saveVariable(row[_id], value, data);
+            } else {
+              final next = favoriteEdit(row, Map<String, String>.from(data));
+              await db.editFavorite(row, next['title'], next['group']);
+            }
+          } else if (action == 'delete') {
+            await db.removeFavorite(row);
+          }
+          if (dialog.mounted) Navigator.pop(dialog);
+        }
+
+        return variable
+            ? ReaderForm.variable(config: config, submit: submit)
+            : ReaderForm.favorite(config: config, submit: submit);
+      },
+    );
   }
 
   Widget _tools(List items) => Row(
@@ -297,7 +365,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         setState(() => _checks[id] = '校验中');
         String status;
         try {
-          await checkSource(row, rss, options, active).timeout(Duration(seconds: seconds));
+          await checkSource(await db.runtimeSource(row), rss, options, active).timeout(Duration(seconds: seconds));
           status = '正常  ${watch.elapsedMilliseconds} ms';
         } on TimeoutException {
           status = '超时';
@@ -313,6 +381,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   }
 
   Future<void> _debug(Map row) async {
+    row = await db.runtimeSource(row);
     final isFeed = rss;
     Map<String, String> choices = {};
     try {
@@ -374,6 +443,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               for (final text in [
                 '编辑',
                 '编辑 JSON',
+                '设置变量',
                 '分组',
                 '置顶',
                 '置底',
@@ -392,6 +462,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       switch (action) {
         case '编辑':
           await _editor(row);
+        case '设置变量':
+          await _form(row, true);
         case '编辑 JSON':
           await _push(
             context,
@@ -428,7 +500,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<void> _open(Map item) async {
     if (_manage) return _edit(item);
     try {
-      final source = await db.source(rss, item['key']);
+      final source = await db.runtimeSource(await db.source(rss, item['key']));
       if (!mounted) return;
       if (rss && source['singleUrl'] == 1) {
         await openWeb(context, db, item['name'], item['key']);
@@ -662,8 +734,9 @@ class _OnlineSearchState extends State<OnlineSearch> {
       var cursor = 0;
       Future<void> worker() async {
         while (mounted && request == _request && cursor < sources.length) {
-          final source = sources[cursor++];
+          var source = sources[cursor++];
           try {
+            source = await widget.library.runtimeSource(source);
             final rows = await onlineResults(
               source,
               widget.path ?? source['searchUrl'],
@@ -854,6 +927,17 @@ class _ArticlesState extends State<_Articles> {
     try {
       final row = await widget.db.article(origin, item['link']);
       if (row == null) throw const FormatException('文章已变更');
+      if ((row['content'] ?? '').isEmpty && (widget.source['ruleContent'] ?? '').trim().isNotEmpty) {
+        try {
+          final content = await articleText(widget.source, row);
+          if (content.isNotEmpty) {
+            await widget.db.articleContent(widget.source, row['link'], content);
+            row['content'] = content;
+          }
+        } catch (e) {
+          if (mounted) _message(context, '正文提取失败，显示摘要或原文。$e');
+        }
+      }
       if (!mounted) return;
       await openWeb(context, widget.db, row['title'], row['link'], article: row);
       if (mounted) await _load();
@@ -902,9 +986,8 @@ class _ArticlesState extends State<_Articles> {
 }
 
 class _FeedArchive extends StatefulWidget {
-  const _FeedArchive({required this.db, required this.history});
+  const _FeedArchive({required this.db});
   final Library db;
-  final bool history;
   @override
   State<_FeedArchive> createState() => _FeedArchiveState();
 }
@@ -912,21 +995,13 @@ class _FeedArchive extends StatefulWidget {
 class _FeedArchiveState extends State<_FeedArchive> {
   late Future<List<Map>> _rows = _load();
 
-  Future<List<Map>> _load() async {
-    if (widget.history) return widget.db.rssHistory();
-    final groups = await widget.db.favorites();
-    return [
-      for (final entry in groups.entries)
-        for (final row in entry.value as List) <String, dynamic>{...row, 'group': entry.key},
-    ];
-  }
+  Future<List<Map>> _load() => widget.db.rssHistory();
 
   Future<void> _open(Map row) async {
     try {
-      final article = widget.history ? null : await widget.db.favorite(row['origin'], row['link']);
       if (!mounted) return;
       final String link = row['record'] ?? row['link'];
-      await openWeb(context, widget.db, row['title'] ?? link, link, article: article);
+      await openWeb(context, widget.db, row['title'] ?? link, link);
       if (mounted) setState(() => _rows = _load());
     } catch (error) {
       if (mounted) _message(context, error);
@@ -956,10 +1031,8 @@ class _FeedArchiveState extends State<_FeedArchive> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.history ? '浏览记录' : '收藏夹'),
-      actions: [
-        if (widget.history) IconButton(tooltip: '清空', onPressed: _clear, icon: const Icon(Icons.delete_outline)),
-      ],
+      title: const Text('浏览记录'),
+      actions: [IconButton(tooltip: '清空', onPressed: _clear, icon: const Icon(Icons.delete_outline))],
     ),
     body: FutureBuilder<List<Map>>(
       future: _rows,

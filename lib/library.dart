@@ -99,6 +99,18 @@ class Library {
     return rows.single;
   }
 
+  Future<String> sourceVariable(String url) async => await _call('sourceVariable', [url]);
+  Future<void> saveVariable(String url, String old, String value) => _call('saveVariable', [url, old, value]);
+  Future<Map> runtimeSource(Map row) async {
+    final String? url = row['bookSourceUrl'] ?? row['sourceUrl'];
+    if (url == null || url.isEmpty) return row;
+    final value = await sourceVariable(url);
+    return {...row, #variable: value};
+  }
+
+  Future<void> articleContent(Map source, String link, String content) =>
+      _call('articleContent', [source['sourceUrl'], link, source['lastUpdateTime'], content]);
+
   Future<void> saveSubscription(Map? row, String name, String url, int type) => _call('saveSubscription', [
     row,
     name.trim(),
@@ -365,13 +377,14 @@ class Library {
       [date.year, date.month, date.day],
     ]);
     if (data.isEmpty) throw const FormatException('未找到书籍');
+    final row = data[5] == null ? null : _rows(data[5]).firstOrNull;
     return {
       'count': data[0],
       'index': data[1],
       'visible': data[2],
       'position': data[3],
       'book': _rows(data[4]).single,
-      'source': data[5] == null ? null : _rows(data[5]).firstOrNull,
+      'source': row == null ? null : await runtimeSource(row),
       if (data.length > 6) 'chapter': _rows(data[6]).firstOrNull,
     };
   }

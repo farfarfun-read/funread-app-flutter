@@ -160,7 +160,7 @@ extension _ShelfActions on _LibraryHomeState {
         try {
           book = await db.book(key);
           if (book == null || book['canUpdate'] != 1) continue;
-          final source = await db.source(false, book['origin']);
+          final source = await db.runtimeSource(await db.source(false, book['origin']));
           if (source['enabled'] != 1) continue;
           final chapters = await onlineDirectory(source, book);
           await db.onlineBook(

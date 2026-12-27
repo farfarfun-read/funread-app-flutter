@@ -193,7 +193,7 @@ class _OfflineBookState extends State<OfflineBook> {
         if (!_available(i) && action == '搜索') continue;
         try {
           if (!local && (!_available(i) || action == '重新下载')) {
-            source ??= await db.source(false, widget.book['origin']);
+            source ??= await db.runtimeSource(await db.source(false, widget.book['origin']));
           }
           if (media) {
             if (_chapters[i]['isVolume'] == 1) continue;

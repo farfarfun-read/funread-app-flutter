@@ -418,7 +418,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         );
         if (mounted && choice != null) await _read(url, chapter: choice.$1, position: choice.$2);
       case '更新目录':
-        final source = await db.source(false, book['origin']);
+        final source = await db.runtimeSource(await db.source(false, book['origin']));
         final chapters = await onlineDirectory(source, book);
         await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
         _report('目录已更新');

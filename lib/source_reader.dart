@@ -74,10 +74,10 @@ Future<T> evaluateSource<T>(Map source, T Function(Map source) evaluate) async {
 }
 
 class _Rules {
-  _Rules(this.source, this.base, {this.chapter, this.book, this.nextChapter});
+  _Rules(this.source, this.base, {this.chapter, this.book, this.nextChapter, this.article});
   final Map source;
   final Uri base;
-  final Map? chapter, book;
+  final Map? chapter, book, article;
   final String? nextChapter;
   final _elapsed = Stopwatch();
 
@@ -89,6 +89,7 @@ class _Rules {
         code,
         {
           'source': {
+            'variable': source[#variable] ?? '',
             for (final field in ['sourceUrl', 'sourceName', 'bookSourceUrl', 'bookSourceName', 'bookSourceType'])
               if (source[field] != null) field: source[field],
           },
@@ -97,6 +98,7 @@ class _Rules {
           'page': page,
           'key': key,
           'baseUrl': base.toString(),
+          'rssArticle': article,
           'chapter': chapter,
           'title': chapter?['title'],
           'book': book,
@@ -648,6 +650,14 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
     path = next;
   }
   return text.join('\n');
+}
+
+Future<String> articleText(Map source, Map article) async {
+  final (base, body) = await sourceDocument(article['link'], source: source);
+  return evaluateSource(
+    source,
+    (input) => _value(_document(body), input['ruleContent'], _Rules(input, base, article: article)),
+  );
 }
 
 Future<List<Map>> subscribe(Map source, String category, String path) async {

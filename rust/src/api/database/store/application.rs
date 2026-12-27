@@ -1,5 +1,5 @@
 use super::{Result, Store};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
 impl Store {
@@ -48,6 +48,10 @@ impl Store {
                 "cachedMedia" => self.media_list(input)?,
                 "liveMedia" => self.live_media()?,
                 "cachedPages" => self.cached_pages(input)?,
+                "sourceVariable" => {
+                    let (url,): (String,) = serde_json::from_slice(input)?;
+                    serde_json::to_vec(&self.source_variable(&url)?)?
+                }
                 "cachedText" => {
                     let (url, index, key): (String, i32, String) = serde_json::from_slice(input)?;
                     serde_json::to_vec(&self.cached_text(&url, index, &key)?)?
@@ -71,6 +75,18 @@ impl Store {
             }
         };
         Ok(format!("[{},[]]", std::str::from_utf8(&data)?))
+    }
+
+    fn source_variable(&self, url: &str) -> Result<String> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT value FROM caches WHERE key='sourceVariable_'||?",
+                [url],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_default())
     }
 
     fn change(&self, action: &str, input: &[u8]) -> Result<Vec<u8>> {
@@ -257,6 +273,30 @@ impl Store {
                     return Err("订阅源已变更，请重新打开".into());
                 }
                 return self.save_articles(input);
+            }
+            "saveVariable" => {
+                let (url, old, value): (String, String, String) = serde_json::from_slice(input)?;
+                if self.source_variable(&url)? != old || value.len() > 1024 * 1024 {
+                    return Err("变量已变更或过大".into());
+                }
+                let count=self.db.execute("INSERT OR REPLACE INTO caches(key,value,deadline) SELECT 'sourceVariable_'||?1,?2,0 WHERE EXISTS(SELECT 1 FROM book_sources WHERE bookSourceUrl=?1 UNION ALL SELECT 1 FROM rssSources WHERE sourceUrl=?1)",(&url,value))?;
+                if count != 1 {
+                    return Err("来源已删除".into());
+                }
+                count
+            }
+            "articleContent" => {
+                let (origin, link, revision, content): (String, String, i64, String) =
+                    serde_json::from_slice(input)?;
+                let count=self.db.execute("UPDATE rssArticles SET content=?1 WHERE origin=?2 AND link=?3 AND EXISTS(SELECT 1 FROM rssSources WHERE sourceUrl=?2 AND lastUpdateTime=?4 AND enabled=1)",params![content,origin,link,revision])?;
+                if count != 1 {
+                    return Err("文章或订阅源已变更".into());
+                }
+                self.db.execute(
+                    "UPDATE rssStars SET content=? WHERE origin=? AND link=?",
+                    params![content, origin, link],
+                )?;
+                count
             }
             "starArticle" => {
                 let (origin, link, time): (String, String, i64) = serde_json::from_slice(input)?;
