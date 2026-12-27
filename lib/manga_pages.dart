@@ -242,9 +242,19 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
       onPointerUp: _end,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapUp: (tap) => _channel.invokeMethod<void>('tap', [
-          tap.localPosition.dx, tap.localPosition.dy, size.width, size.height,
-        ]),
+        onTapUp: (tap) {
+          if (widget.state['menu'] == true || widget.state['loading'] == true) return;
+          final point = tap.localPosition;
+          switch (mangaTap(point.dx, point.dy, size.width, size.height,
+              MediaQuery.devicePixelRatioOf(context), widget.state['disableClick'])) {
+            case 0:
+              _channel.invokeMethod<void>('menu');
+            case 1:
+              scroll(-1);
+            case 2:
+              scroll(1);
+          }
+        },
         onDoubleTapDown: _zoom ? (event) => _doubleTap = event.localPosition : null,
         onDoubleTap: _zoom ? () => setState(() {
           _scale = _scale == 1 ? 2 : 1;

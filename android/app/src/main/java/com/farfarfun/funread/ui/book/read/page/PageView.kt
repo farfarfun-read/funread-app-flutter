@@ -244,8 +244,7 @@ class PageView(context: Context) : View(context) {
         scrollStep(pageOffset, textPage.height, ChapterProvider.visibleHeight,
             pageFactory.hasPrev(), pageFactory.hasNext(), scrollResult)
         val moved = when (scrollResult[0]) {
-            -1 -> pageFactory.moveToPrev(true)
-            1 -> pageFactory.moveToNext(true)
+            -1, 1 -> pageFactory.move(scrollResult[0] == 1)
             0 -> true
             else -> false
         }

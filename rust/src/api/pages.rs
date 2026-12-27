@@ -190,14 +190,22 @@ pub(crate) fn preview(relative: i32, index: i32, pages: i32, complete: bool) -> 
     }
 }
 
+fn has_neighbor(forward: bool, (chapter, count): (i32, i32)) -> bool {
+    if forward {
+        chapter < count.saturating_sub(1)
+    } else {
+        chapter > 0
+    }
+}
+
 pub(crate) fn available(
     relative: i32,
     index: i32,
     pages: i32,
     complete: bool,
-    neighbor: bool,
+    chapters: (i32, i32),
 ) -> bool {
-    neighbor
+    has_neighbor(relative > 0, chapters)
         || match relative {
             -1 => index > 0,
             1 => pages >= 0 && (!complete || index < pages - 1),
@@ -206,34 +214,36 @@ pub(crate) fn available(
         }
 }
 
-// A missing chapter has -1 pages. Zero means layout may still be running.
+// Return a page index, -1 to stay put, or -2 to cross the chapter boundary.
 pub(crate) fn turn(
     forward: bool,
     index: i32,
     pages: i32,
     complete: bool,
-    (has_neighbor, loaded, neighbor_complete): (bool, bool, bool),
+    chapters: (i32, i32),
+    (loaded, neighbor_complete): (bool, bool),
     scroll: bool,
 ) -> i32 {
     if pages < -1 {
-        return 0;
+        return -1;
     }
     if forward {
         if pages >= 0 && index < pages - 1 {
-            return i32::from(index >= 0);
+            return if index >= 0 { index + 1 } else { -1 };
         }
-        if !has_neighbor || (pages >= 0 && !complete) {
-            return 0;
-        }
-        if !loaded && (pages < 0 || scroll) {
-            return 0;
+        if (pages >= 0 && !complete) || (!loaded && (pages < 0 || scroll)) {
+            return -1;
         }
     } else if index > 0 {
-        return i32::from(pages >= 0);
-    } else if !has_neighbor || (!loaded && pages < 0) || (loaded && !neighbor_complete) {
-        return 0;
+        return if pages >= 0 { index - 1 } else { -1 };
+    } else if (!loaded && pages < 0) || (loaded && !neighbor_complete) {
+        return -1;
     }
-    2
+    if has_neighbor(forward, chapters) {
+        -2
+    } else {
+        -1
+    }
 }
 
 pub(crate) fn bounds(
@@ -519,9 +529,15 @@ mod tests {
         assert_eq!(preview(2, 1, 3, true), NextFirst);
         assert_eq!(preview(2, 2, 3, true), NextSecond);
         assert_eq!(preview(-1, 0, 3, true), PreviousLast);
-        assert!(available(1, 2, 3, false, false));
-        assert!(!available(1, 2, 3, true, false));
-        assert!(available(2, 2, 3, true, true));
+        assert_eq!(turn(true, 0, 2, false, (0, 1), (false, false), true), 1);
+        assert_eq!(turn(true, 1, 2, true, (0, 1), (true, true), false), -1);
+        assert_eq!(turn(true, 1, 2, true, (0, 2), (false, false), false), -2);
+        assert_eq!(turn(true, 1, 2, true, (0, 2), (false, false), true), -1);
+        assert_eq!(turn(false, 0, 2, true, (1, 2), (true, false), true), -1);
+        assert_eq!(turn(false, 0, 2, true, (1, 2), (true, true), true), -2);
+        assert!(available(1, 2, 3, false, (0, 1)));
+        assert!(!available(1, 2, 3, true, (0, 1)));
+        assert!(available(2, 2, 3, true, (0, 2)));
     }
 
     #[test]

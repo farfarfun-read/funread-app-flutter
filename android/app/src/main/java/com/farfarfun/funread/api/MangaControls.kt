@@ -21,8 +21,8 @@ internal enum class MangaOption(val menu: String, val setting: KMutableProperty0
 }
 
 internal class MangaControls {
-    private var auto = MangaAuto.Off
-    private var snapOption = false
+    private var auto = 0
+    val flags get() = MangaOption.entries.sumOf { if (checked(it)) it.mask else 0 }
 
     var prefetch: Int
         get() = AppConfig.mangaPreDownloadNum.coerceIn(0, 9999)
@@ -31,38 +31,24 @@ internal class MangaControls {
         get() = AppConfig.mangaAutoPageSpeed.coerceIn(1, 9999)
         set(value) { AppConfig.mangaAutoPageSpeed = value.coerceIn(1, 9999) }
 
-    fun motion(resumed: Boolean, menu: Boolean, loading: Boolean): MangaMotion =
-        mangaMotion(auto, resumed, menu, loading, AppConfig.enableMangaHorizontalScroll,
-            AppConfig.disableMangaPageAnim, AppConfig.disableHorizontalPageSnap, speed)
-            .also { snapOption = it.snapOption }
-
     fun visible(id: String) = when (id) {
-        "manga_auto_page_speed" -> auto != MangaAuto.Off
-        "disable_horizontal_page_snap" -> snapOption
+        "manga_auto_page_speed" -> auto != 0
+        "disable_horizontal_page_snap" -> AppConfig.enableMangaHorizontalScroll && !AppConfig.disableMangaPageAnim
         "epaper_manga_setting" -> AppConfig.enableMangaEInk
         else -> true
     }
 
-    private fun checked(option: MangaOption) = when (option) {
-        MangaOption.Page -> auto == MangaAuto.Page
-        MangaOption.Scroll -> auto == MangaAuto.Scroll
-        else -> checkNotNull(option.setting).get()
-    }
-
-    fun checked(id: String) = MangaOption.entries.firstOrNull { it.menu == id }?.let { checked(it) }
+    private fun checked(option: MangaOption) = option.setting?.get() ?: option.enabled(auto)
+    fun checks() = MangaOption.entries.associate { it.menu to checked(it) }
 
     fun toggle(id: String): MangaOption? {
         val option = MangaOption.entries.firstOrNull { it.menu == id } ?: return null
         if (!visible(id)) return null
-        val flags = MangaOption.entries.sumOf { if (checked(it)) it.mask else 0 }
-        val next = mangaToggle(flags, option.ordinal)
-        auto = when {
-            MangaOption.Page.enabled(next) -> MangaAuto.Page
-            MangaOption.Scroll.enabled(next) -> MangaAuto.Scroll
-            else -> MangaAuto.Off
-        }
+        val before = flags
+        val next = mangaToggle(before, option.ordinal)
+        auto = next and (MangaOption.Page.mask or MangaOption.Scroll.mask)
         for (entry in MangaOption.entries) {
-            if (entry.enabled(flags xor next)) entry.setting?.set(entry.enabled(next))
+            if (entry.enabled(before xor next)) entry.setting?.set(entry.enabled(next))
         }
         return option
     }

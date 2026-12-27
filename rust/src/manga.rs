@@ -2,7 +2,7 @@ use crate::api::manga::*;
 use crate::content::read;
 use jni::JNIEnv;
 use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray, ReleaseMode};
-use jni::sys::{jboolean, jfloat, jint, jintArray, jlong};
+use jni::sys::{jboolean, jint, jintArray, jlong};
 use std::ptr;
 
 #[unsafe(no_mangle)]
@@ -53,49 +53,6 @@ pub extern "C" fn funread_photo_drag(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoScroll(
-    _env: JNIEnv,
-    _object: JObject,
-    start: f32,
-    end: f32,
-    extent: f32,
-    delta: f32,
-) -> jboolean {
-    photo_scroll(start, end, extent, delta).into()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoRotation(
-    _env: JNIEnv,
-    _object: JObject,
-    degrees: f32,
-) -> f32 {
-    photo_rotation(degrees)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoOffset(
-    _env: JNIEnv,
-    _object: JObject,
-    start: f32,
-    end: f32,
-    extent: f32,
-) -> jint {
-    photo_offset(start, end, extent)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_photoResistance(
-    _env: JNIEnv,
-    _object: JObject,
-    overscroll: f32,
-    delta: f32,
-    limit: jint,
-) -> f32 {
-    photo_resistance(overscroll, delta, limit)
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaInk(
     mut env: JNIEnv,
     _object: JObject,
@@ -121,17 +78,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaLoad(
     images: jint,
 ) -> jint {
     load(current, index, volume != 0, length, images) as jint
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaFilter(
-    _env: JNIEnv,
-    _object: JObject,
-    ink: jboolean,
-    gray: jboolean,
-    threshold: jint,
-) -> jint {
-    filter(ink != 0, gray != 0, threshold)
 }
 
 #[unsafe(no_mangle)]
@@ -168,29 +114,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaToggle(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaMotion(
-    env: JNIEnv,
-    _object: JObject,
-    mode: jint,
-    visible: jboolean,
-    menu: jboolean,
-    loading: jboolean,
-    horizontal: jboolean,
-    no_animation: jboolean,
-    no_snap: jboolean,
-    speed: jint,
-) -> jintArray {
-    let flags = [visible, menu, loading, horizontal, no_animation, no_snap];
-    let state = motion(mode, flags.map(|flag| flag != 0), speed);
-    let result = (|| {
-        let output = env.new_int_array(4).ok()?;
-        env.set_int_array_region(&output, 0, &state).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaDownload(
     _env: JNIEnv,
     _object: JObject,
@@ -202,28 +125,21 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaDownload
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaTap(
-    _env: JNIEnv,
-    _object: JObject,
-    x: jfloat,
-    y: jfloat,
-    width: jint,
-    height: jint,
-    disabled: jboolean,
-) -> jint {
-    tap(x, y, width, height, disabled != 0)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaPan(
-    _env: JNIEnv,
-    _object: JObject,
-    scale: jfloat,
-    half: jint,
-    initial_half: jint,
-    offset: jfloat,
-) -> jfloat {
-    pan(scale, half, initial_half, offset)
+pub extern "C" fn funread_manga_tap(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    density: f32,
+    disabled: bool,
+) -> i32 {
+    tap(
+        x * density,
+        y * density,
+        (width * density) as i32,
+        (height * density) as i32,
+        disabled,
+    )
 }
 
 #[unsafe(no_mangle)]

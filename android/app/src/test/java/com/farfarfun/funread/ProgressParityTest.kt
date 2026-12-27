@@ -6,13 +6,8 @@ import com.farfarfun.funread.api.AutoPageState
 import com.farfarfun.funread.api.autoPageStep
 import com.farfarfun.funread.api.next
 import com.farfarfun.funread.api.mangaPageKey
-import com.farfarfun.funread.api.MangaAuto
-import com.farfarfun.funread.api.mangaMotion
 import com.farfarfun.funread.api.mangaToggle
-import com.farfarfun.funread.api.mangaFilter
 import com.farfarfun.funread.api.mangaRows
-import com.farfarfun.funread.api.mangaTap
-import com.farfarfun.funread.api.mangaPan
 import com.farfarfun.funread.help.http.ProgressManager
 import com.farfarfun.funread.api.ProgressAction
 import com.farfarfun.funread.api.PageSelection
@@ -247,32 +242,6 @@ class ProgressParityTest {
     }
 
     @Test
-    fun mangaGesturesKeepOriginalTapEdgesAndPanBounds() {
-        for (size in listOf(0, 320, 1081)) {
-            val a = size * .33f
-            val b = size * .66f
-            val points = listOf(-1f, 0f, Math.nextDown(a), a, Math.nextDown(b), b, size.toFloat(), Float.NaN)
-            for (x in points) for (y in points) for (disabled in listOf(true, false)) {
-                val expected = when {
-                    x >= a && x < b && y >= a && y < b -> 0
-                    !disabled && x >= 0 && x < a && y >= b && y < size -> 1
-                    !disabled && x >= b && x < size && y >= b && y < size -> 2
-                    else -> -1
-                }
-                assertEquals(expected, mangaTap(x, y, size, size, disabled))
-            }
-            for (scale in listOf(.5f, .91f, 1f, 1.5f, 3f)) {
-                val half = (size / scale.coerceAtMost(1f)).toInt() / 2
-                val limit = half * (scale - 1)
-                for (offset in listOf(-2000f, -1f, 0f, 125f, 2000f)) {
-                    val expected = if (scale < 1) (size / 2 - half).toFloat() else offset.coerceIn(-limit, limit)
-                    assertEquals(expected, mangaPan(scale, half, size / 2, offset), 0f)
-                }
-            }
-        }
-    }
-
-    @Test
     fun mangaChapterRowsRetainOnlyAdjacentDeduplicationAndVolumeTitles() {
         val values = listOf("", "相同", "😀", "\ud800", "\ud801")
         for (volume in listOf(false, true)) for (hidden in listOf(false, true)) {
@@ -285,42 +254,6 @@ class ProgressParityTest {
         }
         val large = List(2048) { (it / 2).toString() }
         assertEquals(listOf(0) + (0..2046 step 2), mangaRows(large, false, true).toList())
-    }
-
-    @Test
-    fun mangaTimerAndSnapFollowAllReaderAndMenuStates() {
-        for (mode in MangaAuto.entries) for (mask in 0 until 64) {
-            val visible = mask and 1 != 0
-            val menu = mask and 2 != 0
-            val loading = mask and 4 != 0
-            val horizontal = mask and 8 != 0
-            val noAnimation = mask and 16 != 0
-            val noSnap = mask and 32 != 0
-            for (speed in listOf(0, 1, 3, 15, 9999, Int.MAX_VALUE)) {
-                val state = mangaMotion(mode, visible, menu, loading, horizontal, noAnimation, noSnap, speed)
-                val running = if (visible && !menu && !loading) mode else MangaAuto.Off
-                assertEquals(running, state.running)
-                assertEquals(horizontal && !noAnimation, state.snapOption)
-                assertEquals(horizontal && !noAnimation && !noSnap && mode != MangaAuto.Scroll, state.snap)
-                val value = speed.coerceIn(1, 9999)
-                val millis = when (running) {
-                    MangaAuto.Page -> value * 1000
-                    MangaAuto.Scroll -> kotlin.math.ceil(16f / value * 10000).toInt()
-                    MangaAuto.Off -> 0
-                }
-                assertEquals(millis, state.millis)
-            }
-        }
-    }
-
-    @Test
-    fun mangaFiltersSurviveRestoringTheDisabledGrayFlag() {
-        for (threshold in listOf(-1, 0, 150, 255, 256)) {
-            assertEquals(threshold.coerceIn(0, 255), mangaFilter(true, false, threshold))
-            assertEquals(-1, mangaFilter(false, false, threshold))
-            assertEquals(-2, mangaFilter(false, true, threshold))
-            assertEquals(-2, mangaFilter(true, true, threshold))
-        }
     }
 
     @Test

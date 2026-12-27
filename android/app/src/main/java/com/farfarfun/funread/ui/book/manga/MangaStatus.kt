@@ -9,9 +9,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.use
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
-import com.farfarfun.funread.api.MangaMotion
-import com.farfarfun.funread.api.mangaFilter
-import com.farfarfun.funread.api.mangaTap
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.Artwork
 import kotlinx.coroutines.launch
@@ -69,14 +66,10 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var rows = emptyList<Map<String, Any>>()
     private var currentId = -1
     private var jump = 0
-    private var filter = -1
+    private var threshold = AppConfig.mangaEInkThreshold
     private var color = AppConfig.mangaColorFilter
-    private var horizontal = AppConfig.enableMangaHorizontalScroll
-    private var disableScale = AppConfig.disableMangaScale
-    private var disableClick = AppConfig.disableClickScroll
     private var prefetch = AppConfig.mangaPreDownloadNum
     private val preloaded = mutableMapOf<Int, Job>()
-    private var movement: MangaMotion? = null
     private var tail = "loading"
     private var connected = false
     private val images = mutableMapOf<Int, Job>()
@@ -128,10 +121,8 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     private fun snapshot() = mapOf(
-        "current" to currentId, "jump" to jump, "filter" to filter, "color" to color,
-        "horizontal" to horizontal, "disableScale" to disableScale, "tail" to tail,
-        "snap" to (movement?.snap == true), "mode" to (movement?.running?.ordinal ?: 0),
-        "millis" to (movement?.millis ?: 0), "instant" to AppConfig.disableMangaPageAnim,
+        "current" to currentId, "jump" to jump, "threshold" to threshold, "color" to color,
+        "tail" to tail, "flags" to host.controls.flags, "speed" to host.controls.speed, "visible" to host.resumed,
         "revision" to revision, "loading" to loading, "message" to message, "retry" to retry,
         "menu" to menu.showing, "footer" to footer,
         "clock" to DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
@@ -238,12 +229,13 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     internal fun applyFilter(value: Int = AppConfig.mangaEInkThreshold) {
-        filter = mangaFilter(AppConfig.enableMangaEInk, AppConfig.enableMangaGray, value)
+        threshold = value
         publish()
     }
 
-    internal fun motion(state: MangaMotion) {
-        movement = state
+    internal fun refresh(horizontalChanged: Boolean = false) {
+        if (horizontalChanged) jump++
+        menu.refresh()
         publish()
     }
 
@@ -254,18 +246,6 @@ class MangaStatus : ReaderPane("mangaStatus") {
     internal fun setPreloadCount(count: Int) {
         prefetch = count
         preload(-1)
-    }
-    internal fun setDisableClickScroll(disable: Boolean) { disableClick = disable }
-
-    internal fun setHorizontalScroll(enable: Boolean) {
-        horizontal = enable
-        jump++
-        publish()
-    }
-
-    internal fun setDisableMangaScale(disable: Boolean) {
-        disableScale = disable
-        publish()
     }
 
     internal fun startMore() {
@@ -348,16 +328,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
                 ReadManga.loadOrUpContent()
             }
             "center" -> if (call.argument<Int>("jump") == jump) centered(requireNotNull(call.argument<Int>("id")))
-            "tap" -> if (!loading && !menu.showing) {
-                val point = call.arguments as List<*>
-                val density = resources.displayMetrics.density
-                fun px(i: Int) = (point[i] as Number).toFloat() * density
-                when (mangaTap(px(0), px(1), px(2).toInt(), px(3).toInt(), disableClick)) {
-                    0 -> menu.runMenuIn()
-                    1 -> scrollPageTo(-1)
-                    2 -> scrollPageTo(1)
-                }
-            }
+            "menu" -> if (!loading && !menu.showing) menu.runMenuIn()
             "cancel" -> images.remove(call.arguments as Int)?.cancel()
             "image" -> {
                 val id = requireNotNull(call.argument<Int>("id"))

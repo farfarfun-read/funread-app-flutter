@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'reader_menu.dart';
@@ -72,7 +73,8 @@ class _MangaStatusState extends State<MangaStatusPanel> {
         final rows = _rows ?? config['rows'] as List? ?? const [];
         return Material(color: Color(config['paper'] ?? config['background']), child: Stack(
           fit: StackFit.expand, children: [
-            if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows, state: state),
+            if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows,
+              state: {...state, ...mangaPresentation(state)}),
             if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
               child: _Footer(config, state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
             Visibility(key: const ValueKey('menu'), visible: state['menu'] == true, maintainState: true,

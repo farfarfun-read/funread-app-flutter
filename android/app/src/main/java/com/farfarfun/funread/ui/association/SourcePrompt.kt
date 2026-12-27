@@ -40,8 +40,8 @@ abstract class SourcePrompt(@LayoutRes layout: Int) : BaseDialogFragment(layout)
 
     internal fun sourceAction(id: Int) {
         when (id) {
-            R.id.menu_disable_source -> changeSource(false)
-            R.id.menu_delete_source -> confirmDeleteSource()
+            R.string.disable_source -> changeSource(false)
+            R.string.delete_source -> confirmDeleteSource()
         }
     }
 

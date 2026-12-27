@@ -20,9 +20,7 @@ import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.service.BaseReadAloudService
 import com.farfarfun.funread.ui.book.read.ContentEditDialog
-import com.farfarfun.funread.ui.book.read.page.api.DataSource
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
-import com.farfarfun.funread.ui.book.read.page.entities.TextChapter
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
@@ -42,12 +40,13 @@ import java.util.Locale
  */
 class ReadView(context: Context, attrs: AttributeSet) :
     FrameLayout(context, attrs),
-    DataSource, LayoutProgressListener {
+    LayoutProgressListener {
 
     val callBack: CallBack get() = activity as CallBack
-    var pageFactory: TextPageFactory = TextPageFactory(this)
+    val pageFactory = TextPageFactory(this)
     internal val motion = ReaderMotion(this)
-    override var isScroll = false
+    var isScroll = false
+        private set
     val curPage = PageView(context)
     internal var prevPage: TurnPage? = null
         private set
@@ -212,18 +211,10 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 翻页动画完成后事件
      * @param direction 翻页方向
      */
-    fun fillPage(direction: PageDirection): Boolean {
-        return when (direction) {
-            PageDirection.PREV -> {
-                pageFactory.moveToPrev(true)
-            }
-
-            PageDirection.NEXT -> {
-                pageFactory.moveToNext(true)
-            }
-
-            else -> false
-        }
+    fun fillPage(direction: PageDirection): Boolean = when (direction) {
+        PageDirection.PREV -> pageFactory.move(false)
+        PageDirection.NEXT -> pageFactory.move(true)
+        PageDirection.NONE -> false
     }
 
     /**
@@ -246,7 +237,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * @param relativePosition 相对位置 -1 上一页 0 当前页 1 下一页
      * @param resetPageOffset 滚动阅读是是否重置位置
      */
-    override fun upContent(relativePosition: Int, resetPageOffset: Boolean) {
+    fun upContent(relativePosition: Int = 0, resetPageOffset: Boolean = true) {
         post {
             curPage.contentDescription = pageFactory.curPage.text
         }
@@ -328,29 +319,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     override fun onLayoutPageCompleted(index: Int, page: TextPage) {
         upProgressThrottle.invoke()
-    }
-
-    override val currentChapter: TextChapter?
-        get() {
-            return if (callBack.isInitFinish) ReadBook.textChapter(0) else null
-        }
-
-    override val nextChapter: TextChapter?
-        get() {
-            return if (callBack.isInitFinish) ReadBook.textChapter(1) else null
-        }
-
-    override val prevChapter: TextChapter?
-        get() {
-            return if (callBack.isInitFinish) ReadBook.textChapter(-1) else null
-        }
-
-    override fun hasNextChapter(): Boolean {
-        return ReadBook.durChapterIndex < ReadBook.simulatedChapterSize - 1
-    }
-
-    override fun hasPrevChapter(): Boolean {
-        return ReadBook.durChapterIndex > 0
     }
 
     interface CallBack {

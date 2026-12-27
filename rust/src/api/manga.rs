@@ -121,6 +121,24 @@ pub(crate) fn filter(ink: bool, gray: bool, threshold: i32) -> i32 {
     }
 }
 
+pub(crate) fn presentation(input: &[u8]) -> serde_json::Result<serde_json::Value> {
+    let (flags, visible, menu, loading, speed, threshold): (i32, bool, bool, bool, i32, i32) =
+        serde_json::from_slice(input)?;
+    let enabled = |index: u32| flags & (1 << index) != 0;
+    let horizontal = enabled(4);
+    let instant = enabled(5);
+    let [mode, _, snap, millis] = motion(
+        flags & 3,
+        [visible, menu, loading, horizontal, instant, enabled(6)],
+        speed,
+    );
+    Ok(serde_json::json!({
+        "mode": mode, "snap": snap != 0, "millis": millis,
+        "horizontal": horizontal, "instant": instant, "disableScale": enabled(7),
+        "disableClick": enabled(8), "filter": filter(enabled(2), enabled(3), threshold),
+    }))
+}
+
 // Header: images only, chapter boundaries, or a single volume title. Then source indices.
 pub(crate) fn chapter_rows(
     count: i32,
@@ -323,6 +341,92 @@ pub(crate) fn load(current: i32, index: i32, volume: bool, length: i32, images: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotation_snaps_only_beyond_half_a_quarter_turn() {
+        for quarter in -12..=12 {
+            for delta in [
+                -45.01_f32, -45.0, -44.99, -0.1, 0.0, 0.1, 44.99, 45.0, 45.01,
+            ] {
+                let degrees = (quarter * 90) as f32 + delta;
+                let steps = degrees / 90.0;
+                let expected = if steps.fract().abs() == 0.5 {
+                    steps as i32
+                } else {
+                    steps.round() as i32
+                };
+                assert_eq!(
+                    photo_rotation(degrees).to_bits(),
+                    (expected as f32 * 90.0).to_bits()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn photo_drag_stops_at_both_rounded_edges() {
+        let rounded = |v: f32| (v + 0.5).floor();
+        for extent in [1_f32, 320.0, 607.0, 1920.0] {
+            for start in [-200.0, -1.51, -1.5, -0.5, -0.49, 0.0, 0.5, 1.5] {
+                for end in [
+                    extent - 1.0,
+                    extent,
+                    extent + 0.49,
+                    extent + 0.5,
+                    extent + 200.0,
+                ] {
+                    for delta in [-200.0, -1.0, -0.5, -0.0, 0.0, 0.5, 1.0, 200.0] {
+                        let expected = end - start > extent
+                            && (delta >= 0.0 || rounded(start) - delta < 0.0)
+                            && (delta <= 0.0 || rounded(end) - delta > extent);
+                        assert_eq!(photo_scroll(start, end, extent, delta), expected);
+                    }
+                }
+            }
+            for length in [
+                0.5,
+                1.0,
+                extent / 2.0,
+                extent - 0.5,
+                extent,
+                extent + 1.0,
+                extent * 2.5,
+            ] {
+                let center = (extent - length) / 2.0;
+                for offset in [-extent, -2.0, -1.5, -0.5, 0.0, 0.5, 1.5, 2.0, extent] {
+                    let start = center + offset;
+                    let end = start + length;
+                    let expected = if length <= extent {
+                        if (rounded(start) - center).abs() >= 1.0 {
+                            offset as i32
+                        } else {
+                            0
+                        }
+                    } else {
+                        (start - start.clamp(extent - length, 0.0)) as i32
+                    };
+                    assert_eq!(photo_offset(start, end, extent), expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn photo_overscroll_keeps_float_rounding_and_sign() {
+        for limit in [105, 140, 210, 385, 560] {
+            for distance in [-2.0, -1.0, -0.75, -0.1, 0.0, 0.25, 1.0, 1.1, 2.0] {
+                let width = limit as f32;
+                let over = width * distance;
+                for delta in [-17.25, -0.0, 0.0, 0.125, 23.7] {
+                    let expected = delta * ((over.abs() - width).abs() / width);
+                    assert_eq!(
+                        photo_resistance(over, delta, limit).to_bits(),
+                        expected.to_bits()
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn scroll_pauses_and_never_overrides_disabled_snap() {

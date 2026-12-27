@@ -212,9 +212,10 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageAvailable
     index: jint,
     pages: jint,
     complete: jboolean,
-    neighbor: jboolean,
+    chapter: jint,
+    count: jint,
 ) -> jboolean {
-    pages::available(relative, index, pages, complete != 0, neighbor != 0) as jboolean
+    pages::available(relative, index, pages, complete != 0, (chapter, count)) as jboolean
 }
 
 #[unsafe(no_mangle)]
@@ -225,7 +226,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
     index: jint,
     pages: jint,
     complete: jboolean,
-    has_neighbor: jboolean,
+    chapter: jint,
+    count: jint,
     loaded: jboolean,
     neighbor_complete: jboolean,
     scroll: jboolean,
@@ -235,7 +237,8 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_pageTurn(
         index,
         pages,
         complete != 0,
-        (has_neighbor != 0, loaded != 0, neighbor_complete != 0),
+        (chapter, count),
+        (loaded != 0, neighbor_complete != 0),
         scroll != 0,
     )
 }

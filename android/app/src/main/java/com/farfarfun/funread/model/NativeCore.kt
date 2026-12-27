@@ -206,9 +206,10 @@ internal object NativeCore {
     ): IntArray?
     // 0 stays put, 1 turns a page, 2 changes chapter. Missing chapter has -1 pages.
     external fun pagePreview(relative: Int, index: Int, pages: Int, complete: Boolean): Int
-    external fun pageAvailable(relative: Int, index: Int, pages: Int, complete: Boolean, neighbor: Boolean): Boolean
+    external fun pageAvailable(relative: Int, index: Int, pages: Int, complete: Boolean,
+        chapter: Int, count: Int): Boolean
     external fun pageTurn(
-        forward: Boolean, index: Int, pages: Int, complete: Boolean, hasNeighbor: Boolean,
+        forward: Boolean, index: Int, pages: Int, complete: Boolean, chapter: Int, count: Int,
         loaded: Boolean, neighborComplete: Boolean, scroll: Boolean
     ): Int
     external fun horizontalDrag(
@@ -354,23 +355,12 @@ internal object NativeCore {
     ): IntArray?
     external fun pageTips(chapter: Int, total: Int, page: Int, count: Int, complete: Boolean, progress: String): Array<String>
     external fun readingRatio(chapter: Int, total: Int, page: Int, count: Int): Double
-    external fun photoScroll(start: Float, end: Float, extent: Float, delta: Float): Boolean
-    external fun photoRotation(degrees: Float): Float
-    external fun photoOffset(start: Float, end: Float, extent: Float): Int
-    external fun photoResistance(overScroll: Float, delta: Float, limit: Int): Float
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
     external fun imageRanges(text: CharArray): IntArray?
     external fun mangaToggle(flags: Int, option: Int): Int
-    external fun mangaMotion(
-        mode: Int, visible: Boolean, menu: Boolean, loading: Boolean, horizontal: Boolean,
-        noAnimation: Boolean, noSnap: Boolean, speed: Int
-    ): IntArray?
     external fun mangaRows(sources: Array<CharArray>, volume: Boolean, hidden: Boolean): IntArray?
     external fun mangaPreload(position: Int, previous: Int, count: Int, limit: Int): IntArray?
     external fun mangaDownload(bytes: Long, total: Long, complete: Boolean): Int
-    external fun mangaPan(scale: Float, half: Int, initialHalf: Int, offset: Float): Float
-    external fun mangaTap(x: Float, y: Float, width: Int, height: Int, disabled: Boolean): Int
-    external fun mangaFilter(ink: Boolean, gray: Boolean, threshold: Int): Int
     external fun mangaLoad(current: Int, index: Int, volume: Boolean, length: Int, images: Int): Int
     external fun mangaPosition(previous: Int, index: Int, count: Int, hideTitle: Boolean): IntArray?
     external fun progressTarget(remoteIndex: Int, remotePos: Int, index: Int, pos: Int, chapters: Int): Int

@@ -103,6 +103,13 @@ T _process<T>(int operation, String json) {
   }
 }
 
+@Native<Int32 Function(Float, Float, Float, Float, Float, Bool)>(symbol: 'funread_manga_tap', isLeaf: true)
+external int mangaTap(double x, double y, double width, double height, double density, bool disabled);
+
+Map mangaPresentation(Map state) => _process<Map>(21, jsonEncode([
+  state['flags'], state['visible'], state['menu'], state['loading'], state['speed'], state['threshold'],
+]));
+
 @Native<Float Function(Float, Int32, Int32, Float)>(symbol: 'funread_manga_pan', isLeaf: true)
 external double mangaPan(double scale, int half, int initialHalf, double offset);
 

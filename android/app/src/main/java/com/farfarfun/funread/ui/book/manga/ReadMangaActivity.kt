@@ -61,8 +61,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private var justInitData: Boolean = false
     private var syncDialog: Dialog? = null
-    private var resumed = false
-    private var menuVisible = false
+    internal var resumed = false
+        private set
     //打开目录返回选择章节返回结果
     private val tocActivity = registerForActivityResult(TocActivityResult()) {
         val key = viewModel.tocBook
@@ -99,7 +99,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         mangaStatus = MangaStatus.attach(this, binding)
         ReadManga.register(this)
-        mangaStatus.applyFilter()
         upSystemUiVisibility(false)
     }
 
@@ -152,7 +151,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     upInfoBar(list.getOrNull(pos))
                     mangaStatus.loaded(pos)
                     ReadManga.saveRead()
-                    updateMotion()
                     binding.mangaMenu.upSeekBar(
                         ReadManga.durChapterPos, chapter.imageCount
                     )
@@ -184,7 +182,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
         resumed = true
         networkChangedListener.register()
-        updateMotion()
+        mangaStatus.refresh()
     }
 
     override fun onPause() {
@@ -206,7 +204,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         networkChangedListener.unRegister()
         resumed = false
         justInitData = false
-        updateMotion()
+        mangaStatus.refresh()
     }
 
     override fun loadFail(msg: String, retry: Boolean) {
@@ -236,7 +234,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     private fun startLoading() {
         mangaStatus.showLoading()
-        updateMotion()
     }
 
     override fun showLoading() {
@@ -270,16 +267,11 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     internal fun runMangaCommand(id: String) {
         if (!controls.visible(id)) return
         when (controls.toggle(id)) {
-            MangaOption.NoScale -> mangaStatus.setDisableMangaScale(AppConfig.disableMangaScale)
-            MangaOption.NoClick -> mangaStatus.setDisableClickScroll(AppConfig.disableClickScroll)
-            MangaOption.Horizontal -> {
-                mangaStatus.setHorizontalScroll(AppConfig.enableMangaHorizontalScroll)
-                updateMotion()
-            }
             MangaOption.HideTitle -> ReadManga.loadContent()
             MangaOption.Ink, MangaOption.Gray -> mangaStatus.applyFilter()
-            MangaOption.Page, MangaOption.Scroll, MangaOption.NoSnap, MangaOption.NoAnimation -> updateMotion()
+            MangaOption.Horizontal -> return mangaStatus.refresh(horizontalChanged = true)
             null -> openMangaCommand(id)
+            else -> return mangaStatus.refresh()
         }
         binding.mangaMenu.refresh()
     }
@@ -325,7 +317,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     controls.speed
                 ) {
                     controls.speed = it
-                    updateMotion()
+                    mangaStatus.refresh()
                 }
             }
 
@@ -356,15 +348,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     fun upSystemUiVisibility(menuIsVisible: Boolean) {
         toggleSystemBar(menuIsVisible)
-        menuVisible = menuIsVisible
-        updateMotion()
-    }
-
-    private fun updateMotion() {
-        if (!::mangaStatus.isInitialized) return
-        val state = controls.motion(resumed, menuVisible, loadingViewVisible)
-        binding.mangaMenu.refresh()
-        mangaStatus.motion(state)
+        mangaStatus.refresh()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -392,14 +376,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-    }
-
-    private fun scrollToNext() {
-        mangaStatus.scrollPageTo(1)
-    }
-
-    private fun scrollToPrev() {
-        mangaStatus.scrollPageTo(-1)
     }
 
     private fun showNumberPickerDialog(
@@ -437,11 +413,9 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (mangaPageKey(keyCode)) {
-            -1 -> scrollToPrev()
-            1 -> scrollToNext()
-            else -> return super.onKeyDown(keyCode, event)
-        }
+        val direction = mangaPageKey(keyCode)
+        if (direction != -1 && direction != 1) return super.onKeyDown(keyCode, event)
+        mangaStatus.scrollPageTo(direction)
         return true
     }
 

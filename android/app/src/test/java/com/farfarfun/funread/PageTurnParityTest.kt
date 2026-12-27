@@ -4,8 +4,7 @@ import com.farfarfun.funread.api.legacyPageTurn
 import com.farfarfun.funread.api.legacyPagePreview
 import com.farfarfun.funread.api.legacyPageAvailable
 import com.farfarfun.funread.api.pagePreview
-import com.farfarfun.funread.api.pageAvailable
-import com.farfarfun.funread.api.pageTurn
+import com.farfarfun.funread.model.NativeCore
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,13 +18,19 @@ class PageTurnParityTest {
                         pagePreview(relative, index, pages, complete))
                     for (neighbor in listOf(false, true)) {
                         assertEquals(legacyPageAvailable(relative, index, pages, complete, neighbor),
-                            pageAvailable(relative, index, pages, complete, neighbor))
+                            NativeCore.pageAvailable(relative, index, pages, complete,
+                                if (neighbor && relative < 0) 1 else 0, if (neighbor) 2 else 1))
                     }
                 }
                 for (flags in 0 until 64) {
                     fun bit(n: Int) = flags and (1 shl n) != 0
-                    val expected = legacyPageTurn(bit(0), index, pages, bit(1), bit(2), bit(3), bit(4), bit(5))
-                    val actual = pageTurn(bit(0), index, pages, bit(1), bit(2), bit(3), bit(4), bit(5))
+                    val expected = when (legacyPageTurn(bit(0), index, pages, bit(1), bit(2), bit(3), bit(4), bit(5))) {
+                        1 -> if (bit(0)) index + 1 else index - 1
+                        2 -> -2
+                        else -> -1
+                    }
+                    val actual = NativeCore.pageTurn(bit(0), index, pages, bit(1),
+                        if (bit(2) && !bit(0)) 1 else 0, if (bit(2)) 2 else 1, bit(3), bit(4), bit(5))
                     assertEquals("index=$index pages=$pages flags=$flags", expected, actual)
                 }
             }

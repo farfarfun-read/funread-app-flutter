@@ -73,6 +73,7 @@ pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
         7 => manga::tones(bytes),
         19 => manga::footer(bytes),
         20 => return manga::matrix(bytes),
+        21 => manga::presentation(bytes),
         10 => return source_draft::edit(bytes),
         12 => return dav::listing(bytes),
         13 => return rule_json::editor_data(bytes),

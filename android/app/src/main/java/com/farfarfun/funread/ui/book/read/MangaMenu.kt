@@ -68,7 +68,7 @@ class MangaMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, at
         "title" to ReadManga.book?.name.orEmpty(),
         "revision" to revision, "animate" to animate, "closing" to closing,
         "actions" to labels.keys.filter(host.controls::visible),
-        "checks" to labels.keys.associateWith(host.controls::checked),
+        "checks" to host.controls.checks(),
         "titles" to mapOf(
             "pre_manga_number" to context.getString(R.string.pre_download_m, host.controls.prefetch),
             "manga_auto_page_speed" to context.getString(R.string.manga_auto_page_speed, host.controls.speed)
