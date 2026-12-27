@@ -9,7 +9,6 @@ import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.databinding.FlutterBookInfoBinding
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.book.isWebFile
 import com.farfarfun.funread.help.config.AppConfig
@@ -18,15 +17,13 @@ import com.farfarfun.funread.base.coverSettings
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.utils.ConvertUtils
 import com.farfarfun.funread.utils.FileDoc
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
-    override val binding by viewBinding(FlutterBookInfoBinding::inflate)
+class BookInfoActivity : BookInfoHost() {
     private var toc: String? = null
     private var group = ""
     private var kinds = emptyList<String>()
@@ -105,7 +102,7 @@ class BookInfoActivity : BookInfoHost<FlutterBookInfoBinding>() {
         private var ready = false
         override val labels = mapOf(
             "title" to R.string.book_info, "edit" to R.string.edit, "share" to R.string.share,
-            "overflow" to androidx.appcompat.R.string.abc_action_menu_overflow_description,
+            "overflow" to R.string.more_options,
             "cover" to R.string.img_cover, "toc" to R.string.view_toc,
             "source" to R.string.change_origin, "group" to R.string.change_group,
             "read" to R.string.reading, "add" to R.string.add_to_bookshelf,

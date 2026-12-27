@@ -18,7 +18,7 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 
-class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class PaddingConfigDialog : BaseDialogFragment() {
     override fun onStart() {
         super.onStart()
         dialog?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)

@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.farfarfun.funread.R
 import com.farfarfun.funread.api.GROUP_LIMIT_MESSAGE
 import com.farfarfun.funread.api.ShelfGroupSelection
 import com.farfarfun.funread.api.inShelfMask
@@ -40,7 +39,7 @@ class GroupSelectDialog() : BookGroupsDialog(select = true) {
     }
 }
 
-abstract class BookGroupsDialog(val select: Boolean) : BaseDialogFragment(BookGroupRows.layout(select)) {
+abstract class BookGroupsDialog(val select: Boolean) : BaseDialogFragment() {
     val viewModel: GroupViewModel by viewModels()
     private var groupId = 0L
     private var names: Map<Long, String>? = null

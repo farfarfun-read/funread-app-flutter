@@ -2,7 +2,6 @@ package com.farfarfun.funread.base
 
 import android.content.Context
 import android.content.res.Configuration
-import android.content.res.Resources
 import android.os.LocaleList
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.utils.getPrefInt
@@ -11,16 +10,16 @@ import com.farfarfun.funread.utils.sysConfiguration
 import java.util.*
 
 
-@Suppress("unused")
 object AppContextWrapper {
 
-    fun wrap(context: Context): Context {
-        val resources: Resources = context.resources
-        val configuration: Configuration = resources.configuration
-        val targetLocale = getSetLocale(context)
-        configuration.setLocales(LocaleList(targetLocale))
-        configuration.fontScale = getFontScale(context)
-        return context.createConfigurationContext(configuration)
+    fun wrap(context: Context, night: Boolean? = null): Context {
+        val config = Configuration()
+        config.setLocales(LocaleList(getSetLocale(context)))
+        config.fontScale = getFontScale(context)
+        if (night != null) {
+            config.uiMode = if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        }
+        return context.createConfigurationContext(config)
     }
 
     fun getFontScale(context: Context): Float {
@@ -42,18 +41,4 @@ object AppContextWrapper {
             else -> sysConfiguration.locales[0]
         }
     }
-
-    /**
-     * 判断App语言和设置语言是否相同
-     */
-    fun isSameWithSetting(context: Context): Boolean {
-        val locale = context.resources.configuration.locales[0]
-        val language = locale.language
-        val country = locale.country
-        val pfLocale = getSetLocale(context)
-        val pfLanguage = pfLocale.language
-        val pfCountry = pfLocale.country
-        return language == pfLanguage && country == pfCountry
-    }
-
 }

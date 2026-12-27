@@ -59,7 +59,7 @@ class RssHeaderPane : ReaderPane("rssSort") {
 
     override suspend fun handle(call: MethodCall) {
         when (call.method) {
-            "back" -> requireActivity().supportFinishAfterTransition()
+            "back" -> requireActivity().finishAfterTransition()
             "more" -> requireActivity().openOptionsMenu()
             "tab" -> if (call.argument<Int>("revision") == revision && !childFragmentManager.isStateSaved) {
                 (requireActivity() as RssSortActivity).selectTab(checkNotNull(call.argument<Int>("index")))

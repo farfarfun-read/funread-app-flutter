@@ -20,23 +20,18 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.base.readerChannel
-import com.farfarfun.funread.databinding.ActivityMangaBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.ui.book.read.MangaMenu
 import io.flutter.embedding.android.TransparencyMode
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
 import java.text.DateFormat
 import java.util.Date
 
 class MangaStatus : ReaderPane("mangaStatus") {
     companion object {
-        fun attach(host: ReadMangaActivity, binding: ActivityMangaBinding): MangaStatus {
+        fun attach(host: ReadMangaActivity): MangaStatus {
             val manager = host.supportFragmentManager
-            val id = binding.mangaMenu.id
+            val id = R.id.manga_menu
             return manager.findFragmentById(id) as? MangaStatus ?: MangaStatus().also {
                 manager.beginTransaction().add(id, it).commitNow()
             }
@@ -46,7 +41,8 @@ class MangaStatus : ReaderPane("mangaStatus") {
     override val restoreSystemBars = false
     override fun shouldAttachEngineToActivity() = false
     override fun getTransparencyMode() = TransparencyMode.transparent
-    override val labels = mapOf(
+    override val labels = MangaMenu.labels + mapOf(
+        "previous" to R.string.previous_chapter, "next" to R.string.next_chapter,
         "loading" to R.string.loading, "page" to R.string.manga_check_page_number,
         "chapter" to R.string.manga_check_chapter, "progress" to R.string.manga_check_progress
     )
@@ -70,33 +66,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var connected = false
     private val images = mutableMapOf<Int, Job>()
     private val host get() = requireActivity() as ReadMangaActivity
-    private val menu get() = checkNotNull(host.findViewById<MangaMenu>(R.id.manga_menu))
-    private var menuChannel: MethodChannel? = null
-
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        menuChannel = requireContext().readerChannel(
-            flutterEngine, lifecycleScope, "readerMenu",
-            MangaMenu.labels + mapOf("previous" to R.string.previous_chapter, "next" to R.string.next_chapter),
-            { menu.state() + menu.appearance() }
-        ) { call ->
-            when (call.method) {
-                "opened" -> capturePickerBack(null)
-                "closed" -> releasePickerBack()
-                else -> menu.onReadAction(call.method, call.arguments)
-            }
-        }
-    }
-
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        menuChannel?.setMethodCallHandler(null)
-        menuChannel = null
-        super.cleanUpFlutterEngine(flutterEngine)
-    }
-
-    internal fun refreshMenu() {
-        if (connected && !loading) menuChannel?.invokeMethod("state", menu.state())
-    }
+    private val menu get() = host.mangaMenu
 
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -121,6 +91,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
         "tail" to tail, "flags" to host.controls.flags, "speed" to host.controls.speed, "visible" to host.resumed,
         "revision" to revision, "loading" to loading, "message" to message, "retry" to retry,
         "menu" to menu.showing, "footer" to footer,
+        "controls" to if (menu.showing) menu.state() else null,
         "clock" to DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
     )
 
@@ -130,7 +101,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
         return mapOf(
             "rows" to rows, "paper" to context.getColor(R.color.book_ant_10),
             "background" to context.getColor(R.color.background), "ink" to AppConfig.isEInkMode,
-            "state" to snapshot()
+            "state" to snapshot(), "menuStyle" to menu.appearance()
         )
     }
 
@@ -226,7 +197,6 @@ class MangaStatus : ReaderPane("mangaStatus") {
 
     internal fun refresh(horizontalChanged: Boolean = false) {
         if (horizontalChanged) jump++
-        menu.refresh()
         publish()
     }
 
@@ -319,6 +289,10 @@ class MangaStatus : ReaderPane("mangaStatus") {
                 ReadManga.loadOrUpContent()
             }
             "center" -> if (call.argument<Int>("jump") == jump) centered(requireNotNull(call.argument<Int>("id")))
+            "opened" -> if (menu.showing) capturePickerBack(null)
+            "closed" -> releasePickerBack()
+            "back", "info", "dismiss", "previous", "next", "seekTo", "action", "hidden" ->
+                menu.onReadAction(call.method, call.arguments)
             "menu" -> if (!loading && !menu.showing) menu.runMenuIn()
             "cancel" -> images.remove(call.arguments as Int)?.cancel()
             "image" -> {

@@ -21,7 +21,6 @@ import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.data.entities.BookSource
-import com.farfarfun.funread.databinding.ActivityMangaBinding
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.storage.Backup
@@ -43,11 +42,10 @@ import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import com.farfarfun.funread.utils.toggleSystemBar
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 
-class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewModel>(),
+class ReadMangaActivity : VMBaseActivity<ReadMangaViewModel>(paneId = R.id.manga_menu),
     ReadManga.Callback, ChangeBookSourceDialog.CallBack,
     MangaColorFilterDialog.Callback, MangaEpaperDialog.Callback {
 
@@ -83,9 +81,10 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 ReadManga.loadOrUpContent()
             }
         }
-    override val binding by viewBinding(ActivityMangaBinding::inflate)
+    internal val mangaMenu = MangaMenu(this)
     override val viewModel by viewModels<ReadMangaViewModel>()
-    private lateinit var mangaStatus: MangaStatus
+    internal lateinit var mangaStatus: MangaStatus
+        private set
     private val loadingViewVisible get() = mangaStatus.loading
     private val df by lazy {
         DecimalFormat("0.0%")
@@ -97,7 +96,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        mangaStatus = MangaStatus.attach(this, binding)
+        mangaStatus = MangaStatus.attach(this)
         ReadManga.register(this)
         upSystemUiVisibility(false)
     }
@@ -112,7 +111,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     internal fun pageChanged(item: BaseMangaPage) {
         if (ReadManga.mCallback !== this || !ReadManga.visiblePage(item)) return
         if (item is MangaPage) {
-            binding.mangaMenu.upSeekBar(item.index, item.imageCount)
             upInfoBar(item)
         }
     }
@@ -151,9 +149,6 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                     upInfoBar(list.getOrNull(pos))
                     mangaStatus.loaded(pos)
                     ReadManga.saveRead()
-                    binding.mangaMenu.upSeekBar(
-                        ReadManga.durChapterPos, chapter.imageCount
-                    )
                 }
 
                 if (curFinish) mangaStatus.more(ReadManga.hasNextChapter, nextFinish)
@@ -268,18 +263,18 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         if (!controls.visible(id)) return
         when (controls.toggle(id)) {
             MangaOption.HideTitle -> ReadManga.loadContent()
-            MangaOption.Ink, MangaOption.Gray -> mangaStatus.applyFilter()
+            MangaOption.Ink, MangaOption.Gray -> return mangaStatus.applyFilter()
             MangaOption.Horizontal -> return mangaStatus.refresh(horizontalChanged = true)
             null -> openMangaCommand(id)
             else -> return mangaStatus.refresh()
         }
-        binding.mangaMenu.refresh()
+        mangaStatus.refresh()
     }
 
     private fun openMangaCommand(id: String) {
         when (id) {
             "change_source" -> {
-                binding.mangaMenu.runMenuOut()
+                mangaMenu.runMenuOut()
                 ReadManga.book?.let {
                     showDialogFragment(ChangeBookSourceDialog(it.name, it.author))
                 }
@@ -307,7 +302,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 ) {
                     controls.prefetch = it
                     mangaStatus.setPreloadCount(controls.prefetch)
-                    binding.mangaMenu.refresh()
+                    mangaStatus.refresh()
                 }
             }
 
@@ -326,7 +321,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             }
 
             "manga_color_filter" -> {
-                binding.mangaMenu.runMenuOut()
+                mangaMenu.runMenuOut()
                 showDialogFragment(MangaColorFilterDialog())
             }
 
@@ -357,12 +352,12 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         val isDown = action == 0
 
         if (keyCode == KeyEvent.KEYCODE_MENU) {
-            if (isDown && !binding.mangaMenu.canShowMenu) {
-                binding.mangaMenu.runMenuIn()
+            if (isDown && !mangaMenu.canShowMenu) {
+                mangaMenu.runMenuIn()
                 return true
             }
-            if (!isDown && !binding.mangaMenu.canShowMenu) {
-                binding.mangaMenu.canShowMenu = true
+            if (!isDown && !mangaMenu.canShowMenu) {
+                mangaMenu.canShowMenu = true
                 return true
             }
         }

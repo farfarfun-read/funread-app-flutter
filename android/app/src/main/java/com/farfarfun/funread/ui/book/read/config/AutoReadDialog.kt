@@ -21,7 +21,7 @@ import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.dpToPx
 import io.flutter.plugin.common.MethodCall
 
-abstract class ReaderBottomDialog(private val height: Int) : BaseDialogFragment(R.layout.dialog_flutter_content) {
+abstract class ReaderBottomDialog(private val height: Int) : BaseDialogFragment() {
     protected val reader get() = requireActivity() as ReadBookActivity
     protected abstract fun panel(): ReaderPane
 

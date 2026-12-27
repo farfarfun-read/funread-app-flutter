@@ -664,6 +664,7 @@ https://github.com/farfarfun-read/funread-app/releases</string>
     <string name="import_default_rule">Importar regras padrão</string>
     <string name="name">Nome</string>
     <string name="regex">Regex</string>
+    <string name="more_options">Mais opções</string>
     <string name="more_menu">Mais menu</string>
     <string name="reduce">Menos</string>
     <string name="plus">Mais</string>

@@ -7,10 +7,8 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.SystemClock
 import android.widget.TextView
-import androidx.appcompat.widget.Toolbar
 import androidx.core.view.children
 import android.webkit.WebView
-import androidx.appcompat.widget.SearchView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.farfarfun.funread.data.appDb
@@ -236,7 +234,7 @@ private fun changeSourceFixture(sources: Array<BookSource>, capture: (String) ->
                 var lightText = false
                 scenario.onActivity { host ->
                     lightText = !ColorUtils.isColorLight(host.primaryColor)
-                    val toolbar = dialog.requireView().findViewById<Toolbar>(R.id.tool_bar)
+                    val toolbar = dialog.requireView().findViewById<android.view.ViewGroup>(R.id.tool_bar)
                     if (toolbar == null) {
                         flutter = true
                         return@onActivity
@@ -387,9 +385,9 @@ internal fun sourceListFixture(capture: (String) -> Unit) {
                 // v1.3.1 consumes the first finish request while a filter is active.
                 it.finish()
                 check(!it.isFinishing)
-                it.findViewById<SearchView>(R.id.search_view)?.let { search ->
+                it.findViewById<android.view.View>(R.id.search_view)?.let { search ->
                     nativeSearch = true
-                    check(search.query.isEmpty())
+                    check((search.javaClass.getMethod("getQuery").invoke(search) as CharSequence).isEmpty())
                  }
             }
             if (!nativeSearch) {
@@ -661,9 +659,9 @@ internal fun <T : android.app.Activity> ActivityScenario<T>.filterManager(value:
     var native = false
     onActivity { activity ->
         val root = picker?.requireView() ?: activity.window.decorView
-        root.findViewById<SearchView>(R.id.search_view)?.let {
+        root.findViewById<android.view.View>(R.id.search_view)?.let {
             native = true
-            it.setQuery(value, false)
+            it.javaClass.getMethod("setQuery", CharSequence::class.java, java.lang.Boolean.TYPE).invoke(it, value, false)
         }
     }
     if (native) return

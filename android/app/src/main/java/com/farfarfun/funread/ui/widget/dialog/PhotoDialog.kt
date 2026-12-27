@@ -2,7 +2,6 @@ package com.farfarfun.funread.ui.widget.dialog
 
 import android.content.Context
 import android.graphics.drawable.Drawable
-import androidx.appcompat.content.res.AppCompatResources
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.isGif
 import com.farfarfun.funread.base.png
@@ -82,7 +81,7 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
                 throw e
             } catch (_: Exception) {
                 Photo(if (file == null) BookCover.defaultDrawable
-                    else requireNotNull(AppCompatResources.getDrawable(context, R.drawable.image_loading_error)))
+                    else requireNotNull(context.getDrawable(R.drawable.image_loading_error)))
             }
         }
     }

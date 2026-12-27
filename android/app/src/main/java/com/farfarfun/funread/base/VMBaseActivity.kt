@@ -1,16 +1,15 @@
 package com.farfarfun.funread.base
 
 import androidx.lifecycle.ViewModel
-import androidx.viewbinding.ViewBinding
-import com.farfarfun.funread.constant.Theme
+import androidx.annotation.IdRes
+import androidx.annotation.LayoutRes
 
-abstract class VMBaseActivity<VB : ViewBinding, VM : ViewModel>(
-    fullScreen: Boolean = true,
-    theme: Theme = Theme.Auto,
-    toolBarTheme: Theme = Theme.Auto,
-    transparent: Boolean = false,
+abstract class VMBaseActivity<VM : ViewModel>(
+    @IdRes paneId: Int = 0,
+    @LayoutRes layoutId: Int = 0,
+    lightStatusIcons: Boolean = false,
     imageBg: Boolean = true
-) : BaseActivity<VB>(fullScreen, theme, toolBarTheme, transparent, imageBg) {
+) : BaseActivity(paneId, layoutId, lightStatusIcons, imageBg) {
 
     protected abstract val viewModel: VM
 

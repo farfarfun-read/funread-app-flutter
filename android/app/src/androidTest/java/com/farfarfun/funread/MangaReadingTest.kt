@@ -19,7 +19,6 @@ import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.globalExecutor
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.ui.book.read.MangaMenu
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import org.junit.Assert.assertEquals
@@ -141,7 +140,16 @@ class MangaReadingTest {
                 expectVisible("2/4", absent = "offline comic retry")
                 awaitPage(1)
             }
-            scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuIn(false) }
+            fun menu(show: Boolean) = scenario.onActivity { activity ->
+                if (phase == "upgrade") {
+                    if (show) activity.mangaMenu.runMenuIn(false) else activity.mangaMenu.runMenuOut(false)
+                } else {
+                    val original = checkNotNull(activity.findViewById<android.view.View>(R.id.manga_menu))
+                    original.javaClass.getMethod(if (show) "runMenuIn" else "runMenuOut", Boolean::class.javaPrimitiveType)
+                        .invoke(original, false)
+                }
+            }
+            menu(true)
             expectVisible(context.getString(R.string.previous_chapter), context.getString(R.string.next_chapter))
             capture("mangaMenu")
             if (phase == "upgrade") {
@@ -162,7 +170,7 @@ class MangaReadingTest {
             awaitPage(2)
             tapReaderSlider(.42f)
             awaitPage(1)
-            scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuOut(false) }
+            menu(false)
             scenario.onActivity {
                 val filter = """{"a":0,"b":0,"g":128,"l":160,"r":0}"""
                 if (phase == "upgrade") it.updateColorFilter(filter, 160) else {

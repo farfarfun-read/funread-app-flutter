@@ -46,7 +46,7 @@ internal fun Context.fontPreview(item: FileDoc): Typeface? = runCatching {
 /**
  * 字体选择对话框
  */
-class FontSelectDialog : BaseDialogFragment(FontAdapter.layout) {
+class FontSelectDialog : BaseDialogFragment() {
     private val fontRegex = Regex("(?i).*\\.[ot]tf")
     private lateinit var adapter: FontAdapter
     private val selectFontDir = registerForActivityResult(HandleFileContract()) {

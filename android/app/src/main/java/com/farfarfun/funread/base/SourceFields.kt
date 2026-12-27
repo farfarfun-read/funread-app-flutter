@@ -62,7 +62,7 @@ open class SourceFields : KeyboardPane("sourceFields") {
             "save" to R.string.action_save, "debug" to R.string.debug_source,
             "saveLabel" to getString(R.string.action_save), "debugLabel" to getString(R.string.debug_source),
             "saveIcon" to drawableBytes(R.drawable.ic_save), "debugIcon" to drawableBytes(R.drawable.ic_bug_report),
-            "more" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description)
+            "more" to getString(R.string.more_options)
         )
     }
 

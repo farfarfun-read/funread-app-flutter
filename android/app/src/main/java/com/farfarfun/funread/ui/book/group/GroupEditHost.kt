@@ -18,7 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-abstract class GroupEditHost(layout: Int, fullScreen: Boolean) : BaseDialogFragment(layout, fullScreen) {
+abstract class GroupEditHost : BaseDialogFragment(adaptationSoftKeyboard = true) {
     private var saving = false
     @Suppress("DEPRECATION")
     val group by lazy { arguments?.getParcelable<BookGroup>("group") }

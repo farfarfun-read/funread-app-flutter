@@ -5,14 +5,9 @@ import androidx.activity.viewModels
 import androidx.fragment.app.Fragment
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.databinding.ActivityConfigBinding
-import com.farfarfun.funread.utils.observeEvent
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() {
+class ConfigActivity : VMBaseActivity<ConfigViewModel>(paneId = R.id.configFrameLayout) {
 
-    override val binding by viewBinding(ActivityConfigBinding::inflate)
     override val viewModel by viewModels<ConfigViewModel>()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -36,11 +31,5 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
             .commit()
     }
 
-    override fun observeLiveBus() {
-        super.observeLiveBus()
-        observeEvent<String>(EventBus.RECREATE) {
-            recreate()
-        }
-    }
-
+    override val recreateOnSettingsChange = true
 }

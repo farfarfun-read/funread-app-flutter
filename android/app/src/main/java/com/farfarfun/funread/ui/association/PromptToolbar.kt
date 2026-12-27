@@ -8,7 +8,7 @@ internal fun SourcePrompt.toolbar(verification: Boolean) = with(requireContext()
     buildMap<String, Any> {
         put("title", if (verification) getString(R.string.input_verification_code) else "跳转确认")
         put("subtitle", sourceName)
-        put("more", getString(androidx.appcompat.R.string.abc_action_menu_overflow_description))
+        put("more", getString(R.string.more_options))
         put("items", listOf(item(R.string.disable_source), item(R.string.delete_source)))
         if (verification) {
             put("action", item(R.string.ok))

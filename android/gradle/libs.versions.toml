@@ -1,6 +1,5 @@
 [versions]
 
-appcompat = "1.7.1"
 core = "1.17.0"
 fragment = "1.8.9"
 
@@ -57,7 +56,6 @@ activity-ktx = { module = "androidx.activity:activity-ktx", version.ref = "activ
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.9.1" }
 
 androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
-appcompat-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
 

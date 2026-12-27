@@ -19,7 +19,6 @@ import com.farfarfun.funread.base.CharsetSetting
 import com.farfarfun.funread.base.chooseCharset
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.databinding.ActivityBookReadBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
@@ -32,6 +31,7 @@ import com.farfarfun.funread.ui.book.read.config.BgTextConfigDialog
 import com.farfarfun.funread.ui.book.read.config.ClickActionConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PaddingConfigDialog
 import com.farfarfun.funread.ui.book.read.config.PageKeyDialog
+import com.farfarfun.funread.ui.book.read.page.ReadView
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.ColorUtils
 import com.farfarfun.funread.utils.getPrefString
@@ -41,19 +41,22 @@ import com.farfarfun.funread.utils.setLightStatusBar
 import com.farfarfun.funread.utils.setNavigationBarColorAuto
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import java.time.LocalDate
 
 /**
  * 阅读界面
  */
 abstract class BaseReadBookActivity :
-    VMBaseActivity<ActivityBookReadBinding, ReadBookViewModel>(imageBg = false) {
+    VMBaseActivity<ReadBookViewModel>(layoutId = R.layout.activity_book_read, imageBg = false) {
 
-    override val binding by viewBinding(ActivityBookReadBinding::inflate)
     override val viewModel by viewModels<ReadBookViewModel>()
+    protected val readView by screenView<ReadView>(R.id.read_view)
+    protected val readMenu by screenView<ReadMenu>(R.id.read_menu)
+    protected val searchMenu by screenView<SearchMenu>(R.id.search_menu)
+    protected val readerNavigation by screenView<View>(R.id.navigation_bar)
+
     protected val menuLayoutIsVisible
-        get() = bottomDialog > 0 || binding.readMenu.barVisible || binding.searchMenu.bottomMenuVisible
+        get() = bottomDialog > 0 || readMenu.barVisible || searchMenu.bottomMenuVisible
 
     var bottomDialog = 0
         set(value) {
@@ -71,7 +74,7 @@ abstract class BaseReadBookActivity :
         setOrientation()
         upLayoutInDisplayCutoutMode()
         super.onCreate(savedInstanceState)
-        binding.navigationBar.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+        readerNavigation.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.updateLayoutParams {
                 height = insets.bottom
@@ -81,7 +84,7 @@ abstract class BaseReadBookActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.navigationBar.setBackgroundColor(bottomBackground)
+        readerNavigation.setBackgroundColor(bottomBackground)
         viewModel.permissionDenialLiveData.observe(this) {
             if (it == null || !viewModel.beginAuthorization(it)) return@observe
             selectBookFolderResult.launch {
@@ -211,8 +214,8 @@ abstract class BaseReadBookActivity :
     override fun upNavigationBarColor() {
         upNavigationBar()
         when {
-            binding.readMenu.barVisible -> super.upNavigationBarColor()
-            binding.searchMenu.bottomMenuVisible -> super.upNavigationBarColor()
+            readMenu.barVisible -> super.upNavigationBarColor()
+            searchMenu.bottomMenuVisible -> super.upNavigationBarColor()
             bottomDialog > 0 -> super.upNavigationBarColor()
             !AppConfig.immNavigationBar -> super.upNavigationBarColor()
             else -> setNavigationBarColorAuto(ReadBookConfig.bgMeanColor)
@@ -221,13 +224,13 @@ abstract class BaseReadBookActivity :
 
     @SuppressLint("RtlHardcoded")
     private fun upNavigationBar() {
-        val navBgColor = if (binding.readMenu.barVisible) {
-            binding.readMenu.menuBgColor
+        val navBgColor = if (readMenu.barVisible) {
+            readMenu.menuBgColor
         } else {
             bottomBackground
         }
-        binding.navigationBar.setBackgroundColor(navBgColor)
-        binding.navigationBar.gone(!menuLayoutIsVisible)
+        readerNavigation.setBackgroundColor(navBgColor)
+        readerNavigation.gone(!menuLayoutIsVisible)
     }
 
     /**

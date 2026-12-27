@@ -10,7 +10,6 @@ import androidx.core.view.postDelayed
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.readerConfirmation
-import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.permission.requestStorage
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -20,10 +19,8 @@ import com.farfarfun.funread.utils.isFileScheme
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class FileAssociationActivity : VMBaseActivity<ActivityTranslucenceBinding, FileAssociationViewModel>() {
-    override val binding by viewBinding(ActivityTranslucenceBinding::inflate)
+class FileAssociationActivity : VMBaseActivity<FileAssociationViewModel>(layoutId = R.layout.activity_translucence) {
     override val viewModel by viewModels<FileAssociationViewModel>()
 
     private val picker = registerForActivityResult(HandleFileContract()) { result ->
@@ -41,7 +38,7 @@ class FileAssociationActivity : VMBaseActivity<ActivityTranslucenceBinding, File
     }
 
     private fun hideLoading() {
-        binding.fileLoading.visibility = View.GONE
+        checkNotNull(screenRoot.findViewById<View>(R.id.file_loading)).visibility = View.GONE
         supportFragmentManager.findFragmentById(R.id.file_loading)?.let {
             supportFragmentManager.beginTransaction().remove(it).commitAllowingStateLoss()
         }
@@ -63,7 +60,7 @@ class FileAssociationActivity : VMBaseActivity<ActivityTranslucenceBinding, File
         viewModel.errorLive.observe(this) {
             hideLoading()
             toastOnUi(it)
-            binding.root.postDelayed(2000) { finish() }
+            screenRoot.postDelayed(2000) { finish() }
         }
         viewModel.openBook.observe(this) {
             hideLoading()

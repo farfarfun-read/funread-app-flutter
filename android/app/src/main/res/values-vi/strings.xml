@@ -665,6 +665,7 @@ https://github.com/farfarfun-read/funread-app/releases</string>
     <string name="name">Tên</string>
     <string name="regex">Regex</string>
     <string name="example">Ví dụ</string>
+    <string name="more_options">Tùy chọn khác</string>
     <string name="more_menu">Menu khác</string>
     <string name="reduce">Trừ</string>
     <string name="plus">Cộng</string>

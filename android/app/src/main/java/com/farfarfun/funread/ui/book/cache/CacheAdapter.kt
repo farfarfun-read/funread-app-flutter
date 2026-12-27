@@ -4,7 +4,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.databinding.ActivityCacheBookBinding
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.model.CacheBook
 import io.flutter.embedding.android.RenderMode
@@ -19,7 +18,7 @@ class CacheAdapter(private val host: CacheActivity) {
         panel?.toolbar(subtitle)
     }
 
-    fun attach(binding: ActivityCacheBookBinding) {
+    fun attach() {
         if (panel == null) {
             host.supportFragmentManager.beginTransaction().add(R.id.cache_body, Books()).commitNow()
         }
@@ -89,7 +88,7 @@ class CacheAdapter(private val host: CacheActivity) {
                     ready = true
                     return header(host.subtitle) + ("rows" to snapshot())
                 }
-                "back" -> return host.supportFinishAfterTransition()
+                "back" -> return host.finishAfterTransition()
                 "menu" -> return host.exportActions()
                 "action" -> return host.runExportAction(call.arguments as? Int ?: return null)
                 "groups" -> return host.groupList.map { mapOf("id" to it.groupId, "title" to it.groupName) }

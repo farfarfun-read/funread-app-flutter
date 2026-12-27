@@ -39,7 +39,6 @@ internal class MangaControls {
     }
 
     private fun checked(option: MangaOption) = option.setting?.get() ?: option.enabled(auto)
-    fun checks() = MangaOption.entries.associate { it.menu to checked(it) }
 
     fun toggle(id: String): MangaOption? {
         val option = MangaOption.entries.firstOrNull { it.menu == id } ?: return null

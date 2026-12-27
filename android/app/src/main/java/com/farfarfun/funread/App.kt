@@ -42,7 +42,6 @@ import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ReadBookConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.help.config.ThemeConfig.applyDayNight
-import com.farfarfun.funread.help.config.ThemeConfig.applyDayNightInit
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.api.Artwork
 import com.farfarfun.funread.lib.cronet.CronetLoader
@@ -92,7 +91,7 @@ class App : Application() {
             )
         }
         oldConfig = Configuration(resources.configuration)
-        applyDayNightInit(this)
+        ThemeConfig.applyTheme(this)
         registerActivityLifecycleCallbacks(LifecycleHelp)
         defaultSharedPreferences.registerOnSharedPreferenceChangeListener(AppConfig)
         initRhino()

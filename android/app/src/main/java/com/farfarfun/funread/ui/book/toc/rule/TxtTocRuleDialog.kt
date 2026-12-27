@@ -7,7 +7,7 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.StoredRulesPane
 import com.farfarfun.funread.utils.setLayout
 
-class TxtTocRuleDialog() : BaseDialogFragment(R.layout.dialog_toc_regex) {
+class TxtTocRuleDialog() : BaseDialogFragment() {
     constructor(tocRegex: String?) : this() {
         arguments = Bundle().apply { putString("tocRegex", tocRegex) }
     }
@@ -21,8 +21,8 @@ class TxtTocRuleDialog() : BaseDialogFragment(R.layout.dialog_toc_regex) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        if (childFragmentManager.findFragmentById(R.id.toc_picker_body) == null) {
-            childFragmentManager.beginTransaction().add(R.id.toc_picker_body, Rules()).commitNow()
+        if (childFragmentManager.findFragmentById(R.id.dialog_flutter_content) == null) {
+            childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Rules()).commitNow()
         }
     }
 

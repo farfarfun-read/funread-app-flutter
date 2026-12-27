@@ -12,7 +12,6 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.rssSourceRows
 import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.databinding.ActivityRssSourceBinding
 import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.ui.association.ImportRssSourceDialog
 import com.farfarfun.funread.ui.file.HandleFileContract
@@ -24,7 +23,6 @@ import com.farfarfun.funread.utils.share
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,10 +34,9 @@ import kotlinx.coroutines.launch
 /**
  * 订阅源管理
  */
-abstract class RssSourceHost : VMBaseActivity<ActivityRssSourceBinding, RssSourceViewModel>(),
+abstract class RssSourceHost : VMBaseActivity<RssSourceViewModel>(paneId = R.id.rss_source_body),
     SelectionActions {
 
-    override val binding by viewBinding(ActivityRssSourceBinding::inflate)
     override val viewModel by viewModels<RssSourceViewModel>()
     private val importRecordKey = "rssSourceRecordKey"
     protected abstract val selection: List<RssSource>

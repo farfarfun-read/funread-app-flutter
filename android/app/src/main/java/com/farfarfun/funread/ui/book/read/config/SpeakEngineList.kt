@@ -10,7 +10,7 @@ import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.showDialogFragment
 import io.flutter.plugin.common.MethodCall
 
-abstract class SpeakEngineList : BaseDialogFragment(R.layout.dialog_flutter_content) {
+abstract class SpeakEngineList : BaseDialogFragment() {
     protected val viewModel: SpeakEngineViewModel by viewModels()
     protected lateinit var adapter: Panel
     protected var ttsEngine: String?

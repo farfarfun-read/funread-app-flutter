@@ -6,11 +6,8 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.api.externalImport
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.readerConfirmation
-import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class OnLineImportActivity : VMBaseActivity<ActivityTranslucenceBinding, OnLineImportViewModel>() {
-    override val binding by viewBinding(ActivityTranslucenceBinding::inflate)
+class OnLineImportActivity : VMBaseActivity<OnLineImportViewModel>(layoutId = R.layout.activity_translucence) {
     override val viewModel by viewModels<OnLineImportViewModel>()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {

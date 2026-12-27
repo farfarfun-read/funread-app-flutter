@@ -8,8 +8,6 @@ import io.flutter.plugin.common.MethodCall
 
 class BookGroupRows : RuleListPane<BookGroup>(picker = true) {
     companion object {
-        fun layout(select: Boolean) = R.layout.dialog_book_group_picker
-
         fun attach(dialog: BookGroupsDialog, view: View): BookGroupRows {
             val manager = dialog.childFragmentManager
             return manager.findFragmentById(view.id) as? BookGroupRows ?: BookGroupRows().also {

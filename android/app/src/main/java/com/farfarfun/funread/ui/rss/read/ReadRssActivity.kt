@@ -26,12 +26,11 @@ import androidx.lifecycle.lifecycleScope
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.RssDocument
-import com.farfarfun.funread.base.VMBaseActivity
+import com.farfarfun.funread.ui.browser.WebActivity
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.databinding.ActivityWebViewBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.CookieManager
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -62,7 +61,6 @@ import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.handleWebBack
 import com.farfarfun.funread.ui.browser.BrowserActions
 import com.farfarfun.funread.ui.browser.showBrowserMenu
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import com.farfarfun.funread.help.http.webViewContent
 import org.jsoup.Jsoup
@@ -73,10 +71,9 @@ import java.util.regex.PatternSyntaxException
 /**
  * rss阅读界面
  */
-class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>(),
+class ReadRssActivity : WebActivity<ReadRssViewModel>(),
     RssFavoritesDialog.Callback {
 
-    override val binding by viewBinding(ActivityWebViewBinding::inflate)
     override val viewModel by viewModels<ReadRssViewModel>()
 
     private var clearPreviousPage = false
@@ -105,8 +102,8 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
         initLiveData()
         viewModel.initData(intent)
         onBackPressedDispatcher.addCallback(this) {
-            val handled = binding.webView.handleWebBack(
-                binding.customWebView.size > 0, customWebViewCallback
+            val handled = webView.handleWebBack(
+                customWebView.size > 0, customWebViewCallback
             )
             if (!handled) finish()
         }
@@ -121,9 +118,9 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
         viewModel.tts?.stop()
         customWebViewCallback?.onCustomViewHidden()
         clearPreviousPage = true
-        binding.webView.stopLoading()
-        binding.webView.loadUrl("about:blank")
-        binding.webView.clearHistory()
+        webView.stopLoading()
+        webView.loadUrl("about:blank")
+        webView.clearHistory()
         actions.updateTitle(intent.getStringExtra("title"))
         viewModel.initData(intent)
     }
@@ -163,13 +160,13 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
             }
         }
         actions[R.string.open_in_browser] = {
-            binding.webView.url?.let { openUrl(it) } ?: toastOnUi("url null")
+            webView.url?.let { openUrl(it) } ?: toastOnUi("url null")
         }
         showBrowserMenu(actions)
     }
 
     internal fun shareArticle() {
-        val url = binding.webView.url ?: viewModel.rssArticle?.link
+        val url = webView.url ?: viewModel.rssArticle?.link
         if (url == null) toastOnUi(R.string.null_url) else share(url)
     }
 
@@ -189,7 +186,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
     }
 
     private fun initView() {
-        binding.root.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+        screenRoot.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val typeMask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             val insets = windowInsets.getInsets(typeMask)
             view.updatePadding(bottom = insets.bottom)
@@ -199,9 +196,9 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView() {
-        binding.webView.webChromeClient = CustomWebChromeClient()
-        binding.webView.webViewClient = CustomWebViewClient()
-        binding.webView.settings.apply {
+        webView.webChromeClient = CustomWebChromeClient()
+        webView.webViewClient = CustomWebViewClient()
+        webView.settings.apply {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             domStorageEnabled = true
             allowFileAccess = false
@@ -210,9 +207,9 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
             displayZoomControls = false
             setDarkeningAllowed(AppConfig.isNightTheme)
         }
-        binding.webView.addJavascriptInterface(RssThemeJsBridge(), "thisActivity")
-        binding.webView.setOnLongClickListener {
-            val hitTestResult = binding.webView.hitTestResult
+        webView.addJavascriptInterface(RssThemeJsBridge(), "thisActivity")
+        webView.setOnLongClickListener {
+            val hitTestResult = webView.hitTestResult
             if (hitTestResult.type == WebView.HitTestResult.IMAGE_TYPE ||
                 hitTestResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
             ) {
@@ -223,7 +220,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
             }
             return@setOnLongClickListener false
         }
-        binding.webView.setDownloadListener { url, _, contentDisposition, _, _ ->
+        webView.setDownloadListener { url, _, contentDisposition, _, _ ->
             val fileName = Download.guessFileName(this, url, contentDisposition) ?: return@setDownloadListener
             actions.notice(fileName, getString(R.string.action_download)) {
                 Download.start(this, url, fileName)
@@ -258,7 +255,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
         viewModel.document.observe(this) { document ->
             document ?: return@observe
             val page = viewModel.page ?: return@observe
-            val web = binding.webView
+            val web = webView
             web.settings.javaScriptEnabled = viewModel.rssSource?.enableJs == true
             when (document) {
                 is RssDocument.Html -> {
@@ -282,7 +279,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
     }
 
     internal fun refreshArticle() {
-        viewModel.refresh { binding.webView.reload() }
+        viewModel.refresh { webView.reload() }
     }
 
     internal fun favoriteArticle() {
@@ -297,8 +294,8 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
             actions.updateSpeech(false)
         } else {
             val page = viewModel.page ?: return
-            binding.webView.settings.javaScriptEnabled = true
-            binding.webView.evaluateJavascript("document.documentElement.outerHTML") {
+            webView.settings.javaScriptEnabled = true
+            webView.evaluateJavascript("document.documentElement.outerHTML") {
                 if (page !== viewModel.page) return@evaluateJavascript
                 val html = webViewContent(it)
                 viewModel.readAloud(
@@ -312,7 +309,7 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
 
     override fun onDestroy() {
         super.onDestroy()
-        binding.webView.destroy()
+        webView.destroy()
     }
 
     inner class CustomWebChromeClient : WebChromeClient() {
@@ -324,8 +321,8 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
 
         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
-            binding.llView.invisible()
-            binding.customWebView.addView(view)
+            webContent.invisible()
+            customWebView.addView(view)
             customWebViewCallback = callback
             keepScreenOn(true)
             toggleSystemBar(false)
@@ -333,8 +330,8 @@ class ReadRssActivity : VMBaseActivity<ActivityWebViewBinding, ReadRssViewModel>
 
         override fun onHideCustomView() {
             customWebViewCallback = null
-            binding.customWebView.removeAllViews()
-            binding.llView.visible()
+            customWebView.removeAllViews()
+            webContent.visible()
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             keepScreenOn(false)
             toggleSystemBar(true)

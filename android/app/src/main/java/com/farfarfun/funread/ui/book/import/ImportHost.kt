@@ -17,20 +17,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.file.HandleFileContract
 import com.farfarfun.funread.utils.FileDoc
 import com.farfarfun.funread.utils.startActivityForBook
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 abstract class ImportHost<VM : ViewModel> :
-    VMBaseActivity<ActivityImportBookBinding, VM>() {
+    VMBaseActivity<VM>(paneId = R.id.import_files) {
 
-    final override val binding by viewBinding(ActivityImportBookBinding::inflate)
 
     private var localBookTreeSelectListener: ((Boolean) -> Unit)? = null
     internal abstract val localFiles: Boolean

@@ -13,7 +13,7 @@ import android.os.ResultReceiver
 import android.provider.Settings
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.LifecycleOwner
@@ -94,7 +94,7 @@ internal fun LifecycleOwner.requestAccess(
     }
 }
 
-class PermissionActivity : AppCompatActivity() {
+class PermissionActivity : FragmentActivity() {
     companion object {
         const val KEY_RATIONALE = "KEY_RATIONALE"
         const val KEY_INPUT_PERMISSIONS = "KEY_INPUT_PERMISSIONS"

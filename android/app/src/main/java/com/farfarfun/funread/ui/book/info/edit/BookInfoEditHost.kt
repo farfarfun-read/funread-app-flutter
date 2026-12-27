@@ -1,7 +1,7 @@
 package com.farfarfun.funread.ui.book.info.edit
 
+import com.farfarfun.funread.R
 import android.os.Bundle
-import androidx.viewbinding.ViewBinding
 import androidx.activity.viewModels
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
@@ -16,8 +16,8 @@ import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
 import androidx.core.view.updatePadding
 
-abstract class BookInfoEditHost<VB : ViewBinding> :
-    VMBaseActivity<VB, BookInfoEditViewModel>(), ChangeCoverDialog.CallBack {
+abstract class BookInfoEditHost :
+    VMBaseActivity<BookInfoEditViewModel>(paneId = R.id.book_edit_body), ChangeCoverDialog.CallBack {
     override val viewModel by viewModels<BookInfoEditViewModel>()
     protected abstract fun upView(book: Book)
 
@@ -43,7 +43,7 @@ abstract class BookInfoEditHost<VB : ViewBinding> :
     }
 
     private fun initView() {
-        binding.root.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+        screenRoot.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val typeMask = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
             val insets = windowInsets.getInsets(typeMask)
             view.updatePadding(bottom = insets.bottom)

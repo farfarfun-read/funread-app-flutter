@@ -27,7 +27,7 @@ internal class SpeechToolbar(context: Context, editing: Boolean) {
         "title" to context.getString(R.string.speak_engine),
         "action" to context.item(actions.first()),
         "icon" to context.drawableBytes(if (editing) R.drawable.ic_save else R.drawable.ic_add),
-        "more" to context.getString(androidx.appcompat.R.string.abc_action_menu_overflow_description),
+        "more" to context.getString(R.string.more_options),
         "items" to actions.drop(1).map { context.item(it) }
     )
 

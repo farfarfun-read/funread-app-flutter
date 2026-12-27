@@ -65,7 +65,7 @@ class RemoteBookActivity : ImportHost<RemoteBookViewModel>(),
     }
 
     private fun initView() {
-        adapter = RemoteBookAdapter.attach(this, binding)
+        adapter = RemoteBookAdapter.attach(this)
         if (!LocalConfig.webDavBookHelpVersionIsLast) {
             showHelp("webDavBookHelp")
         }

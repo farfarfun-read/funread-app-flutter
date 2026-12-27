@@ -169,6 +169,14 @@ class BackupParityTest {
             check(!scratch.exists()) { "v1.3.1 startup cleanup did not complete" }
         }
         if (mode == "upgraded") {
+            val originalMode = context.resources.configuration.uiMode
+            for (night in listOf(true, false)) {
+                val wrapped = com.farfarfun.funread.base.AppContextWrapper.wrap(context, night)
+                val mode = wrapped.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+                assertEquals(if (night) android.content.res.Configuration.UI_MODE_NIGHT_YES
+                    else android.content.res.Configuration.UI_MODE_NIGHT_NO, mode)
+                assertEquals(originalMode, context.resources.configuration.uiMode)
+            }
             prefs.checkCases(custom = true)
             assertDisplaySettings(custom = true, unread = false)
             assertGrid(custom)

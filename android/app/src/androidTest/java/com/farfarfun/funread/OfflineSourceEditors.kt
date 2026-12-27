@@ -27,7 +27,7 @@ internal fun Activity.originalMenu(name: String, batch: Boolean = false): Boolea
     val id = resources.getIdentifier("menu_" + name, "id", packageName)
     check(id != 0) { name }
     val item = PopupMenu(this, window.decorView).menu.add(0, id, 0, "")
-    if (batch) (this as androidx.appcompat.widget.PopupMenu.OnMenuItemClickListener).onMenuItemClick(item)
+    if (batch) javaClass.getMethod("onMenuItemClick", android.view.MenuItem::class.java).invoke(this, item)
     else onOptionsItemSelected(item)
     return true
 }

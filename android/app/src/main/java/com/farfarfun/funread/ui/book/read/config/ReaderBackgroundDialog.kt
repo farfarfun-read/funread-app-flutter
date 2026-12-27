@@ -25,7 +25,7 @@ import com.farfarfun.funread.utils.postEvent
 import com.farfarfun.funread.utils.printOnDebug
 import com.farfarfun.funread.utils.toastOnUi
 
-abstract class ReaderBackgroundDialog(layout: Int) : BaseDialogFragment(layout) {
+abstract class ReaderBackgroundDialog : BaseDialogFragment() {
 
     companion object {
         const val TEXT_COLOR = 121

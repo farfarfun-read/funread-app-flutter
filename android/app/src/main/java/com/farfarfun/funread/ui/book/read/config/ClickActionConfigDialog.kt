@@ -16,7 +16,7 @@ import com.farfarfun.funread.utils.getCompatColor
 /**
  * 点击区域设置
  */
-class ClickActionConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class ClickActionConfigDialog : BaseDialogFragment() {
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {

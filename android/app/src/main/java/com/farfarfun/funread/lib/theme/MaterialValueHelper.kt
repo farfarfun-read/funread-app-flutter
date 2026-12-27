@@ -42,21 +42,6 @@ fun Context.getPrimaryDisabledTextColor(dark: Boolean): Int {
     }
 }
 
-@ColorInt
-fun Context.getSecondaryDisabledTextColor(dark: Boolean): Int {
-    return if (dark) {
-        ContextCompat.getColor(
-            this,
-            androidx.appcompat.R.color.secondary_text_disabled_material_light
-        )
-    } else {
-        ContextCompat.getColor(
-            this,
-            androidx.appcompat.R.color.secondary_text_disabled_material_dark
-        )
-    }
-}
-
 val Context.primaryColor: Int
     get() = ThemeStore.primaryColor(this)
 
@@ -81,9 +66,6 @@ val Context.secondaryTextColor: Int
 val Context.primaryDisabledTextColor: Int
     get() = getPrimaryDisabledTextColor(isDarkTheme)
 
-val Context.secondaryDisabledTextColor: Int
-    get() = getSecondaryDisabledTextColor(isDarkTheme)
-
 val Fragment.primaryColor: Int
     get() = ThemeStore.primaryColor(requireContext())
 
@@ -107,9 +89,6 @@ val Fragment.secondaryTextColor: Int
 
 val Fragment.primaryDisabledTextColor: Int
     get() = requireContext().getPrimaryDisabledTextColor(isDarkTheme)
-
-val Fragment.secondaryDisabledTextColor: Int
-    get() = requireContext().getSecondaryDisabledTextColor(isDarkTheme)
 
 val Context.buttonDisabledColor: Int
     get() = if (isDarkTheme) {

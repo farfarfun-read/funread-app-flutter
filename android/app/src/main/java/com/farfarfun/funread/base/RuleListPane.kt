@@ -65,7 +65,7 @@ abstract class RuleListPane<T>(
         )
         return sorting + mapOf(
             "hint" to getString(searchHint),
-            "overflow" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description),
+            "overflow" to getString(R.string.more_options),
             "checkable" to checkable,
             "groupLabel" to getString(if (bookOrder) R.string.group else R.string.menu_action_group),
             "groupActions" to groupActions.associateWith { getString(it) },

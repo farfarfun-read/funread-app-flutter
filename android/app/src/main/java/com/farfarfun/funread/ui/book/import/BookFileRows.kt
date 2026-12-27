@@ -6,7 +6,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.constant.AppConst
-import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.lib.theme.getPrimaryDisabledTextColor
 import com.farfarfun.funread.lib.theme.getPrimaryTextColor
@@ -16,10 +15,10 @@ import com.farfarfun.funread.utils.ConvertUtils
 import io.flutter.plugin.common.MethodCall
 
 internal inline fun <reified T : BookFileRows<*>> attachFiles(
-    host: FragmentActivity, binding: ActivityImportBookBinding, create: () -> T
+    host: FragmentActivity, create: () -> T
 ): T {
     val manager = host.supportFragmentManager
-    return manager.findFragmentById(binding.root.id) as? T ?: create().also {
+    return manager.findFragmentById(R.id.import_files) as? T ?: create().also {
         manager.beginTransaction().add(R.id.import_files, it).commitNow()
     }
 }
@@ -62,7 +61,7 @@ abstract class BookFileRows<T> : ReaderPane("importFiles") {
     override val labels = mapOf(
         "inverse" to R.string.revert_selection, "add" to R.string.add_to_bookshelf,
         "more" to R.string.more_menu, "parent" to R.string.go_back, "clear" to R.string.clear,
-        "sort" to R.string.sort, "overflow" to androidx.appcompat.R.string.abc_action_menu_overflow_description
+        "sort" to R.string.sort, "overflow" to R.string.more_options
     )
     override fun settings() = with(requireContext()) {
         val light = ColorUtils.isColorLight(bottomBackground)

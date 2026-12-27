@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class SearchScopeDialog : BaseDialogFragment() {
     interface Callback {
         fun onSearchScopeOk(searchScope: SearchScope)
     }

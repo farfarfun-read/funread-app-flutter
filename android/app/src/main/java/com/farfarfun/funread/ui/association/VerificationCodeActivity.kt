@@ -1,19 +1,17 @@
 package com.farfarfun.funread.ui.association
 
+import com.farfarfun.funread.R
 import android.os.Bundle
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.constant.SourceType
-import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 /**
  * 验证码
  */
 class VerificationCodeActivity :
-    BaseActivity<ActivityTranslucenceBinding>() {
+    BaseActivity(layoutId = R.layout.activity_translucence) {
 
-    override val binding by viewBinding(ActivityTranslucenceBinding::inflate)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         if (supportFragmentManager.fragments.isNotEmpty()) return

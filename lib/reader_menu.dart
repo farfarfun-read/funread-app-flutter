@@ -16,8 +16,6 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
   static const _channel = MethodChannel('funread/readerMenu');
   late final Future<Map?> _config;
   final _state = <Object?, Object?>{};
-  int? _drag;
-  List? _seekContext;
 
   @override
   void initState() {
@@ -59,12 +57,40 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
     if (popup != null && popup.isNotEmpty) {
       return ReaderActions(key: ValueKey(popup['revision']), data: popup, channel: _channel, more: data['more']);
     }
+    return ReaderMenuView(data: data, channel: _channel);
+  });
+}
+
+class ReaderMenuView extends StatefulWidget {
+  const ReaderMenuView({super.key, required this.data, required this.channel});
+  final Map data;
+  final MethodChannel channel;
+
+  @override
+  State<ReaderMenuView> createState() => _ReaderMenuViewState();
+}
+
+class _ReaderMenuViewState extends State<ReaderMenuView> {
+  int? _drag;
+  int? _released;
+  List? _seekContext;
+  MethodChannel get _channel => widget.channel;
+
+  @override
+  void didUpdateWidget(ReaderMenuView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.data.containsKey('position')) _released = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
     final manga = data['manga'] == true;
     final labels = data['labels'] as Map;
     final color = Color(data['text'] as int);
     final accent = Color(data['accent'] as int);
     final max = data['max'] as int;
-    final position = (_drag ?? data['position'] as int).clamp(0, max);
+    final position = (_drag ?? _released ?? data['position'] as int).clamp(0, max);
     final style = TextStyle(color: color, fontSize: 12, height: 17 / 12, letterSpacing: 0);
     Widget floating(String key) {
       final icon = switch (key) {
@@ -144,7 +170,7 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
                   onChangeEnd: (value) {
                     setState(() {
                       _drag = null;
-                      _state['position'] = value.round();
+                      _released = value.round();
                     });
                     if (!manga) _channel.invokeMethod<void>('seek', [_seekContext, value.round()]);
                     _seekContext = null;
@@ -160,5 +186,5 @@ class _ReaderMenuState extends State<ReaderMenuPanel> {
       ],
     ));
     return ReaderMenuOverlay(data: data, controls: controls, channel: _channel);
-  });
+  }
 }

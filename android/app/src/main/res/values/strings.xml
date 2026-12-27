@@ -679,6 +679,7 @@ https://github.com/farfarfun-read/funread-app/releases</string>
     <string name="name">Name</string>
     <string name="regex">Regex</string>
     <string name="example">Example</string>
+    <string name="more_options">More options</string>
     <string name="more_menu">More menu</string>
     <string name="reduce">Minus</string>
     <string name="plus">Plus</string>

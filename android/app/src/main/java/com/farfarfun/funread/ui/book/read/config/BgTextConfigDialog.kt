@@ -23,7 +23,7 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class BgTextConfigDialog : ReaderBackgroundDialog(R.layout.dialog_flutter_content) {
+class BgTextConfigDialog : ReaderBackgroundDialog() {
     private val panel get() = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as? Panel
     private var height = 328
 

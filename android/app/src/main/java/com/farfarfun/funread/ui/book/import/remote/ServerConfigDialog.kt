@@ -17,7 +17,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-class ServerConfigDialog() : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
+class ServerConfigDialog() : BaseDialogFragment(adaptationSoftKeyboard = true) {
     constructor(id: Long) : this() {
         arguments = Bundle().apply { putLong("id", id) }
     }

@@ -7,7 +7,6 @@ import com.farfarfun.funread.utils.readSnapshot
 import com.farfarfun.funread.utils.writeSnapshot
 import android.util.DisplayMetrics
 import androidx.annotation.Keep
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.graphics.toColorInt
 import com.farfarfun.funread.R
 import com.farfarfun.funread.constant.AppLog
@@ -58,24 +57,8 @@ object ThemeConfig {
 
     fun applyDayNight(context: Context) {
         applyTheme(context)
-        initNightMode()
         BookCover.upDefaultCover()
         postEvent(EventBus.RECREATE, "")
-    }
-
-    fun applyDayNightInit(context: Context) {
-        applyTheme(context)
-        initNightMode()
-    }
-
-    private fun initNightMode() {
-        val targetMode =
-            if (AppConfig.isNightTheme) {
-                AppCompatDelegate.MODE_NIGHT_YES
-            } else {
-                AppCompatDelegate.MODE_NIGHT_NO
-            }
-        AppCompatDelegate.setDefaultNightMode(targetMode)
     }
 
     fun getBgImage(context: Context, metrics: DisplayMetrics): Bitmap? {

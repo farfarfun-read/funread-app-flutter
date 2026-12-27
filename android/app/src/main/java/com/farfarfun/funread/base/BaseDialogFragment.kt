@@ -25,7 +25,7 @@ import kotlin.coroutines.CoroutineContext
 
 
 abstract class BaseDialogFragment(
-    @LayoutRes layoutID: Int,
+    @LayoutRes layoutID: Int = R.layout.dialog_flutter_content,
     private val adaptationSoftKeyboard: Boolean = false
 ) : DialogFragment(layoutID) {
 

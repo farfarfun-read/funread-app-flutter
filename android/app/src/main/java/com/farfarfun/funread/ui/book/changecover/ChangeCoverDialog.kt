@@ -13,7 +13,7 @@ import com.farfarfun.funread.base.resultCover
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 
-class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class ChangeCoverDialog() : BaseDialogFragment() {
     constructor(name: String, author: String) : this() {
         arguments = Bundle().apply {
             putString("name", name)

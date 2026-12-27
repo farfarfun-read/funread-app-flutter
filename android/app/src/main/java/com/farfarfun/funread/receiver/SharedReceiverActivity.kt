@@ -3,13 +3,13 @@ package com.farfarfun.funread.receiver
 import com.farfarfun.funread.appCtx
 import android.content.Intent
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
+import android.app.Activity
 import com.farfarfun.funread.ui.association.shareHasLink
 import com.farfarfun.funread.ui.book.search.SearchActivity
 import com.farfarfun.funread.ui.main.MainActivity
 import com.farfarfun.funread.utils.startActivity
 
-class SharedReceiverActivity : AppCompatActivity() {
+class SharedReceiverActivity : Activity() {
 
     private val receivingType = "text/plain"
 

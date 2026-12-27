@@ -19,7 +19,6 @@ import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
-import com.farfarfun.funread.databinding.ActivityChapterListBinding
 import com.farfarfun.funread.help.book.isLocalTxt
 import com.farfarfun.funread.lib.theme.bottomBackground
 import com.farfarfun.funread.ui.about.AppLogDialog
@@ -28,7 +27,6 @@ import com.farfarfun.funread.ui.book.toc.rule.TxtTocRuleDialog
 import com.farfarfun.funread.utils.longToastOnUi
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -39,8 +37,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class TocActivity : TocHost<ActivityChapterListBinding>() {
-    override val binding by viewBinding(ActivityChapterListBinding::inflate)
+class TocActivity : TocHost() {
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)

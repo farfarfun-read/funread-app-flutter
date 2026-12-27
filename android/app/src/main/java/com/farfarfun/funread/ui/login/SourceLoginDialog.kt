@@ -14,7 +14,6 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.BaseSource
 import com.farfarfun.funread.data.entities.rule.RowUi
-import com.farfarfun.funread.databinding.DialogLoginBinding
 import com.farfarfun.funread.base.readerConfirmation
 import com.farfarfun.funread.api.requireCurrentSource
 import com.farfarfun.funread.ui.about.AppLogDialog
@@ -24,7 +23,6 @@ import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -33,7 +31,6 @@ import kotlinx.coroutines.withContext
 
 class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
 
-    internal val binding by viewBinding(DialogLoginBinding::bind)
     internal var rows = emptyList<RowUi>()
         private set
     internal val source get() = viewModel.source

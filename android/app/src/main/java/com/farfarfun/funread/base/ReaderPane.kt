@@ -89,7 +89,7 @@ abstract class ReaderPane(private val page: String) : FlutterFragment() {
         if (restoreSystemBars && parentFragment !is androidx.fragment.app.DialogFragment &&
             parentFragment?.parentFragment !is androidx.fragment.app.DialogFragment
         ) {
-            view?.post { (activity as? BaseActivity<*>)?.setupSystemBar() }
+            view?.post { (activity as? BaseActivity)?.setupSystemBar() }
         }
     }
 

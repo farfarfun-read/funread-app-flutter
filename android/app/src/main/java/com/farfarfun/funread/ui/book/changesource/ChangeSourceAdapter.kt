@@ -1,6 +1,5 @@
 package com.farfarfun.funread.ui.book.changesource
 
-import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.base.readerChannel
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,16 +10,14 @@ import com.farfarfun.funread.data.entities.SearchBook
 import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.plugin.common.MethodCall
 
-internal fun sourceLayout(chapter: Boolean) = R.layout.dialog_change_source
-
 class ChangeSourceAdapter(private val host: SourceDialog) {
     private var books = emptyList<SearchBook>()
     val itemCount get() = books.size
-    private val panel get() = host.childFragmentManager.findFragmentById(R.id.change_source_results) as? Results
+    private val panel get() = host.childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as? Results
 
-    fun attach(@Suppress("UNUSED_PARAMETER") view: View) {
+    fun attach() {
         if (panel == null) {
-            host.childFragmentManager.beginTransaction().add(R.id.change_source_results, Results()).commitNow()
+            host.childFragmentManager.beginTransaction().add(R.id.dialog_flutter_content, Results()).commitNow()
         }
     }
 

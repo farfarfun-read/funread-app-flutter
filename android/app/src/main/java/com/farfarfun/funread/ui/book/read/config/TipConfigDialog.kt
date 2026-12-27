@@ -17,7 +17,7 @@ import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 
-class TipConfigDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class TipConfigDialog : BaseDialogFragment() {
     companion object {
         const val TIP_COLOR = 7897
         const val TIP_DIVIDER_COLOR = 7898

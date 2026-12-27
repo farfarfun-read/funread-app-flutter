@@ -4,17 +4,14 @@ import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.databinding.FlutterBookInfoEditBinding
 import com.farfarfun.funread.help.book.isAudio
 import com.farfarfun.funread.help.book.isImage
 import com.farfarfun.funread.base.coverSettings
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.readerImage
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
 
-class BookInfoEditActivity : BookInfoEditHost<FlutterBookInfoEditBinding>() {
-    override val binding by viewBinding(FlutterBookInfoEditBinding::inflate)
+class BookInfoEditActivity : BookInfoEditHost() {
     private val editor get() = supportFragmentManager.findFragmentById(R.id.book_edit_body) as? Editor
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {

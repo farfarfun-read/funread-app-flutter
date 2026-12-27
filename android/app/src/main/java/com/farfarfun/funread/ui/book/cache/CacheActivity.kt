@@ -19,7 +19,6 @@ import com.farfarfun.funread.api.shelfGroups
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.databinding.ActivityCacheBookBinding
 import com.farfarfun.funread.api.shelfGroupSort
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -38,7 +37,6 @@ import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startService
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
@@ -50,9 +48,8 @@ import kotlinx.coroutines.withContext
 /**
  * cache/download 缓存界面
  */
-class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>() {
+class CacheActivity : VMBaseActivity<CacheViewModel>(paneId = R.id.cache_body) {
 
-    override val binding by viewBinding(ActivityCacheBookBinding::inflate)
     override val viewModel by viewModels<CacheViewModel>()
 
     private val exportBookPathKey = "exportBookPath"
@@ -102,7 +99,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         groupId = savedInstanceState?.getLong("cacheGroup") ?: intent.getLongExtra("groupId", -1)
         exportTarget = savedInstanceState?.getString("exportTarget")
         folderOnly = savedInstanceState?.getBoolean("folderOnly", true) ?: true
-        adapter.attach(binding)
+        adapter.attach()
         initGroupData()
         initBookData()
     }

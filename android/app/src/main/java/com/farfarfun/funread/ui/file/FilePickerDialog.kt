@@ -20,7 +20,7 @@ import com.farfarfun.funread.utils.toastOnUi
 import io.flutter.plugin.common.MethodCall
 import java.io.File
 
-class FilePickerDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class FilePickerDialog : BaseDialogFragment() {
     companion object {
         const val tag = "FileChooserDialog"
 

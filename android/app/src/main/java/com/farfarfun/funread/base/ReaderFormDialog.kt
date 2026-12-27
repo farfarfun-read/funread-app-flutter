@@ -7,7 +7,7 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.embedding.android.TransparencyMode
 
-abstract class ReaderFormDialog : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
+abstract class ReaderFormDialog : BaseDialogFragment(adaptationSoftKeyboard = true) {
     protected abstract fun panel(): Editor
 
     override fun onStart() {

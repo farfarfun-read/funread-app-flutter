@@ -13,17 +13,13 @@ import com.farfarfun.funread.base.defaultCoverBytes
 import com.farfarfun.funread.base.readerImage
 import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.constant.Status
-import com.farfarfun.funread.constant.Theme
-import com.farfarfun.funread.databinding.FlutterAudioPlayBinding
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.service.AudioPlayService
 import com.farfarfun.funread.utils.observeEventSticky
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
 
 abstract class AudioPlayerView :
-    VMBaseActivity<FlutterAudioPlayBinding, AudioPlayViewModel>(toolBarTheme = Theme.Dark), AudioPlay.CallBack {
-    override val binding by viewBinding(FlutterAudioPlayBinding::inflate)
+    VMBaseActivity<AudioPlayViewModel>(paneId = R.id.audio_panel, lightStatusIcons = true), AudioPlay.CallBack {
     protected abstract fun playButton()
     protected abstract fun openChapters()
     private val values = mutableMapOf<String, Any?>()
@@ -52,6 +48,7 @@ abstract class AudioPlayerView :
     }
 
     protected fun initView() {
+        screenRoot.setBackgroundResource(R.color.background)
         panel = supportFragmentManager.findFragmentById(R.id.audio_panel) as? Player ?: Player().also {
             supportFragmentManager.beginTransaction().add(R.id.audio_panel, it).commitNow()
         }

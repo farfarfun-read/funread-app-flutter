@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class SourcePickerDialog : BaseDialogFragment() {
     override fun onStart() {
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -38,7 +38,7 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
         override fun shouldAttachEngineToActivity() = false
         override val labels = mapOf(
             "clear" to R.string.clear, "delay" to R.string.change_source_delay,
-            "overflow" to androidx.appcompat.R.string.abc_action_menu_overflow_description
+            "overflow" to R.string.more_options
         )
         override fun settings() = mapOf("hint" to getString(R.string.search_book_source))
 

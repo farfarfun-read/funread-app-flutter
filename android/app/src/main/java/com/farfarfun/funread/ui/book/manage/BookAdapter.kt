@@ -4,7 +4,6 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.api.inShelfMask
 import com.farfarfun.funread.base.RuleListPane
 import com.farfarfun.funread.data.entities.Book
-import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
 import com.farfarfun.funread.help.book.isLocal
 import com.farfarfun.funread.help.config.AppConfig
 import io.flutter.plugin.common.MethodCall
@@ -17,9 +16,9 @@ class BookAdapter : RuleListPane<Book>(searchHint = R.string.screen) {
     override fun checkedActions() = if (AppConfig.openBookInfoByClickTitle) checkable else emptyList()
 
     companion object {
-        fun attach(activity: BookshelfManageHost, binding: ActivityArrangeBookBinding): BookAdapter {
+        fun attach(activity: BookshelfManageHost): BookAdapter {
             val manager = activity.supportFragmentManager
-            return manager.findFragmentById(binding.root.id) as? BookAdapter ?: BookAdapter().also {
+            return manager.findFragmentById(R.id.arrange_books) as? BookAdapter ?: BookAdapter().also {
                 manager.beginTransaction().add(R.id.arrange_books, it).commitNow()
             }
         }

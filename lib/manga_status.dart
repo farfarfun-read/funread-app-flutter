@@ -6,6 +6,19 @@ import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'reader_menu.dart';
 
+Map _menuData(Map config, Map state) {
+  final controls = state['controls'] as Map;
+  final style = config['menuStyle'] as Map;
+  final options = style['options'] as List;
+  final flags = state['flags'] as int;
+  final count = controls['count'] as int;
+  return {
+    ...config, ...style, ...controls,
+    'max': count > 0 ? count - 1 : 0,
+    'checks': {for (var i = 0; i < options.length; i++) options[i]: flags & (1 << i) != 0},
+  };
+}
+
 class MangaStatusPanel extends StatefulWidget {
   const MangaStatusPanel({super.key});
 
@@ -77,8 +90,8 @@ class _MangaStatusState extends State<MangaStatusPanel> {
               state: {...state, ...mangaPresentation(state)}),
             if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
               child: _Footer(state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
-            Visibility(key: const ValueKey('menu'), visible: state['menu'] == true, maintainState: true,
-              child: const ReaderMenuPanel()),
+            if (state['menu'] == true)
+              ReaderMenuView(data: _menuData(config, state), channel: _channel),
           ],
         ));
       }

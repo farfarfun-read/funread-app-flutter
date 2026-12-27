@@ -21,7 +21,6 @@ import com.farfarfun.funread.constant.EventBus
 import com.farfarfun.funread.data.AppDatabase
 import com.farfarfun.funread.base.sourceShortcut
 import com.farfarfun.funread.data.entities.BookSourcePart
-import com.farfarfun.funread.databinding.ActivityBookSourceBinding
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.base.confirmRemoval
 import com.farfarfun.funread.model.CheckSource
@@ -44,7 +43,6 @@ import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,9 +63,8 @@ internal val sourceSorts = mapOf(
 /**
  * 书源管理界面
  */
-abstract class BookSourceHost : VMBaseActivity<ActivityBookSourceBinding, BookSourceViewModel>(),
+abstract class BookSourceHost : VMBaseActivity<BookSourceViewModel>(paneId = R.id.book_source_body),
     SelectionActions {
-    override val binding by viewBinding(ActivityBookSourceBinding::inflate)
     override val viewModel by viewModels<BookSourceViewModel>()
     private val importRecordKey = "bookSourceRecordKey"
     protected abstract val sources: List<BookSourcePart>

@@ -17,10 +17,8 @@ import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.core.view.size
 import com.farfarfun.funread.R
-import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.constant.AppConst.imagePathKey
-import com.farfarfun.funread.databinding.ActivityWebViewBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.lib.dialogs.SelectItem
@@ -41,13 +39,11 @@ import com.farfarfun.funread.utils.setDarkeningAllowed
 import com.farfarfun.funread.utils.startActivity
 import com.farfarfun.funread.utils.toggleSystemBar
 import com.farfarfun.funread.utils.handleWebBack
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.visible
 import com.farfarfun.funread.help.http.CookieManager as AppCookieManager
 
-class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
+class WebViewActivity : WebActivity<WebViewModel>() {
 
-    override val binding by viewBinding(ActivityWebViewBinding::inflate)
     override val viewModel by viewModels<WebViewModel>()
     private lateinit var actions: BrowserActions
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -69,14 +65,14 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             initWebView(url, headerMap)
             val html = page.html
             if (html.isNullOrEmpty()) {
-                binding.webView.loadUrl(url, headerMap)
+                webView.loadUrl(url, headerMap)
             } else {
-                binding.webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", url)
+                webView.loadDataWithBaseURL(url, html, "text/html", "utf-8", url)
             }
         }
         onBackPressedDispatcher.addCallback(this) {
-            val handled = binding.webView.handleWebBack(
-                binding.customWebView.size > 0, customWebViewCallback,
+            val handled = webView.handleWebBack(
+                customWebView.size > 0, customWebViewCallback,
                 if (isFullScreen) ::toggleFullScreen else null
             )
             if (!handled) finish()
@@ -104,7 +100,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     internal fun confirmBrowser() {
         if (viewModel.sourceVerificationEnable) {
-            viewModel.saveVerificationResult(binding.webView) { finish() }
+            viewModel.saveVerificationResult(webView) { finish() }
         } else {
             finish()
         }
@@ -121,9 +117,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView(url: String, headerMap: HashMap<String, String>) {
-        binding.webView.webChromeClient = CustomWebChromeClient()
-        binding.webView.webViewClient = CustomWebViewClient()
-        binding.webView.settings.apply {
+        webView.webChromeClient = CustomWebChromeClient()
+        webView.webViewClient = CustomWebViewClient()
+        webView.settings.apply {
             setDarkeningAllowed(AppConfig.isNightTheme)
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             domStorageEnabled = true
@@ -139,8 +135,8 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
         }
         AppCookieManager.applyToWebView(url)
-        binding.webView.setOnLongClickListener {
-            val hitTestResult = binding.webView.hitTestResult
+        webView.setOnLongClickListener {
+            val hitTestResult = webView.hitTestResult
             if (hitTestResult.type == WebView.HitTestResult.IMAGE_TYPE ||
                 hitTestResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
             ) {
@@ -151,7 +147,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             }
             return@setOnLongClickListener false
         }
-        binding.webView.setDownloadListener { downloadUrl, _, contentDisposition, _, _ ->
+        webView.setDownloadListener { downloadUrl, _, contentDisposition, _, _ ->
             val fileName = Download.guessFileName(this, downloadUrl, contentDisposition)
                 ?: return@setDownloadListener
             actions.notice(fileName, getString(R.string.action_download)) {
@@ -188,7 +184,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     override fun onDestroy() {
         super.onDestroy()
-        binding.webView.destroy()
+        webView.destroy()
     }
 
     inner class CustomWebChromeClient : WebChromeClient() {
@@ -200,16 +196,16 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
-            binding.llView.invisible()
-            binding.customWebView.addView(view)
+            webContent.invisible()
+            customWebView.addView(view)
             customWebViewCallback = callback
             keepScreenOn(true)
             toggleSystemBar(false)
         }
 
         override fun onHideCustomView() {
-            binding.customWebView.removeAllViews()
-            binding.llView.visible()
+            customWebView.removeAllViews()
+            webContent.visible()
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             keepScreenOn(false)
             toggleSystemBar(true)
@@ -236,7 +232,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                     if (it == "true") {
                         isCloudflareChallenge = true
                     } else if (isCloudflareChallenge && viewModel.sourceVerificationEnable) {
-                        viewModel.saveVerificationResult(binding.webView) {
+                        viewModel.saveVerificationResult(webView) {
                             finish()
                         }
                     }

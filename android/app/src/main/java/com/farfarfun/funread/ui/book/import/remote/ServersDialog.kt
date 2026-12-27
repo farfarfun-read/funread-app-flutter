@@ -26,7 +26,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ServersDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class ServersDialog : BaseDialogFragment() {
     interface Callback {
         fun onDialogDismiss(tag: String)
     }

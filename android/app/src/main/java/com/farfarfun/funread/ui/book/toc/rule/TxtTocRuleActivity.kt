@@ -4,11 +4,8 @@ import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.base.StoredRulesPane
-import com.farfarfun.funread.databinding.ActivityTxtTocRuleBinding
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class TxtTocRuleActivity : BaseActivity<ActivityTxtTocRuleBinding>() {
-    override val binding by viewBinding(ActivityTxtTocRuleBinding::inflate)
+class TxtTocRuleActivity : BaseActivity(paneId = R.id.toc_rule_body) {
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         if (supportFragmentManager.findFragmentById(R.id.toc_rule_body) == null) {

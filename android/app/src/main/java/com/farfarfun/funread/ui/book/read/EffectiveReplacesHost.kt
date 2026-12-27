@@ -2,7 +2,7 @@ package com.farfarfun.funread.ui.book.read
 
 import android.content.DialogInterface
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import android.app.Activity
 import androidx.fragment.app.activityViewModels
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.help.config.AppConfig
@@ -13,7 +13,7 @@ import com.farfarfun.funread.ui.replace.edit.ReplaceEditActivity
 import com.farfarfun.funread.R
 import com.farfarfun.funread.data.entities.ReplaceRule
 
-abstract class EffectiveReplacesHost(layout: Int) : BaseDialogFragment(layout) {
+abstract class EffectiveReplacesHost : BaseDialogFragment() {
     private val viewModel by activityViewModels<ReadBookViewModel>()
     private val chineseConvert = ReplaceRule(0, "繁简转换")
     private var isEdit = false
@@ -21,7 +21,7 @@ abstract class EffectiveReplacesHost(layout: Int) : BaseDialogFragment(layout) {
 
     private val editActivity =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == AppCompatActivity.RESULT_OK) {
+            if (it.resultCode == Activity.RESULT_OK) {
                 isEdit = true
             }
         }

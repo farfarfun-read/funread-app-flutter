@@ -14,7 +14,7 @@ import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 import java.util.concurrent.ExecutionException
 
-class GroupEditDialog() : GroupEditHost(R.layout.dialog_flutter_content, true) {
+class GroupEditDialog() : GroupEditHost() {
     constructor(bookGroup: BookGroup?) : this() { editGroup(bookGroup) }
     private val editor get() = childFragmentManager.findFragmentById(R.id.dialog_flutter_content) as? Editor
 

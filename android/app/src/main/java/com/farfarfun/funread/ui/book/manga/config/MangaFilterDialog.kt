@@ -16,7 +16,7 @@ import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
 
-abstract class MangaSettingsDialog : BaseDialogFragment(R.layout.dialog_flutter_content) {
+abstract class MangaSettingsDialog : BaseDialogFragment() {
     protected abstract fun panel(): ReaderPane
 
     protected fun resize(height: Int) {

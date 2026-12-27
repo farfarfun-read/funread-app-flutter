@@ -13,7 +13,6 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.databinding.ActivityTranslucenceBinding
 import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.lib.permission.requestStorage
@@ -24,14 +23,12 @@ import com.farfarfun.funread.utils.getJsonArray
 import com.farfarfun.funread.utils.isContentScheme
 import com.farfarfun.funread.utils.launch
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import java.io.File
 
 class HandleFileActivity :
-    VMBaseActivity<ActivityTranslucenceBinding, HandleFileViewModel>(),
+    VMBaseActivity<HandleFileViewModel>(layoutId = R.layout.activity_translucence),
     FilePickerDialog.CallBack {
 
-    override val binding by viewBinding(ActivityTranslucenceBinding::inflate)
     override val viewModel by viewModels<HandleFileViewModel>()
     private var mode = 0
 

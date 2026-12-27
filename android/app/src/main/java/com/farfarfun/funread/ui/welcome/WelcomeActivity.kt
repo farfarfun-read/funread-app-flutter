@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.welcome
 
+import com.farfarfun.funread.R
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
@@ -9,7 +10,6 @@ import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.constant.PreferKey
 import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.api.readerBook
-import com.farfarfun.funread.databinding.ActivityWelcomeBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.help.config.ThemeConfig
 import com.farfarfun.funread.lib.theme.backgroundColor
@@ -21,15 +21,13 @@ import com.farfarfun.funread.utils.getPrefBoolean
 import com.farfarfun.funread.utils.getPrefString
 import com.farfarfun.funread.utils.setStatusBarColorAuto
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import com.farfarfun.funread.utils.windowSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
+open class WelcomeActivity : BaseActivity(paneId = R.id.welcome_content) {
 
-    override val binding by viewBinding(ActivityWelcomeBinding::inflate)
 
     private var showText = true
     private var showIcon = true
@@ -39,14 +37,14 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
         if (intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0) {
             finish()
         } else {
-            binding.root.postDelayed(600) { if (!isFinishing && !isDestroyed) startMainActivity() }
-            showWelcome(binding, showText, showIcon)
+            screenRoot.postDelayed(600) { if (!isFinishing && !isDestroyed) startMainActivity() }
+            showWelcome(showText, showIcon)
         }
     }
 
     override fun setupSystemBar() {
         fullScreen()
-        setStatusBarColorAuto(backgroundColor, true, fullScreen)
+        setStatusBarColorAuto(backgroundColor, true)
         upNavigationBarColor()
     }
 

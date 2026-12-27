@@ -9,7 +9,6 @@ import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.databinding.FlutterReplaceEditBinding
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardPane
 import com.farfarfun.funread.ui.widget.keyboard.KeyboardToolPop
@@ -19,7 +18,6 @@ import com.farfarfun.funread.utils.getClipText
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
@@ -28,8 +26,7 @@ import kotlinx.coroutines.withContext
 /**
  * 编辑替换规则
  */
-class ReplaceEditActivity : BaseActivity<FlutterReplaceEditBinding>(), KeyboardToolPop.CallBack {
-    override val binding by viewBinding(FlutterReplaceEditBinding::inflate)
+class ReplaceEditActivity : BaseActivity(paneId = R.id.replace_edit_body), KeyboardToolPop.CallBack {
     private val editor get() = supportFragmentManager.findFragmentById(R.id.replace_edit_body) as? Editor
     private var session = 1L
 

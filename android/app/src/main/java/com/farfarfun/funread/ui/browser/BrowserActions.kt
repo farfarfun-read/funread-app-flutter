@@ -8,20 +8,29 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.ViewModel
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
+import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.chooseOption
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.login.WebViewLoginFragment
 import com.farfarfun.funread.ui.rss.read.ReadRssActivity
+import com.farfarfun.funread.ui.rss.read.VisibleWebView
 import com.farfarfun.funread.utils.setOnApplyWindowInsetsListenerCompat
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
+
+abstract class WebActivity<VM : ViewModel> : VMBaseActivity<VM>(layoutId = R.layout.activity_web_view) {
+    protected val webView by screenView<VisibleWebView>(R.id.web_view)
+    protected val customWebView by screenView<FrameLayout>(R.id.custom_web_view)
+    protected val webContent by screenView<FrameLayout>(R.id.ll_view)
+}
 
 // A gesture that starts in the document stays with WebView, including pinch and text selection.
 class WebOverlay(context: Context, attrs: AttributeSet?) : FrameLayout(context, attrs) {
@@ -59,7 +68,7 @@ class BrowserActions : ReaderPane("browserActions") {
     private var confirm: (() -> Unit)? = null
 
     override val labels = mapOf(
-        "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description,
+        "more" to R.string.more_options,
         "share" to R.string.share, "read" to R.string.read_aloud, "stop" to R.string.aloud_stop,
         "refresh" to R.string.refresh, "save" to R.string.out_favorites, "saved" to R.string.in_favorites
     )
@@ -86,7 +95,7 @@ class BrowserActions : ReaderPane("browserActions") {
     private fun layout() {
         val container = overlay ?: return
         val web = checkNotNull((container.parent as ViewGroup).findViewById<View>(R.id.web_view))
-        val attrs = requireContext().obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.actionBarSize))
+        val attrs = requireContext().obtainStyledAttributes(intArrayOf(android.R.attr.actionBarSize))
         bar = try { attrs.getDimensionPixelSize(0, 0) } finally { attrs.recycle() }
         val top = if (hidden) 0 else bar + inset
         container.toolbarBottom = top
@@ -198,7 +207,7 @@ class BrowserActions : ReaderPane("browserActions") {
     }
 }
 
-internal fun AppCompatActivity.showBrowserMenu(actions: Map<Int, () -> Unit>) {
+internal fun FragmentActivity.showBrowserMenu(actions: Map<Int, () -> Unit>) {
     val opened = intent
     chooseOption(R.string.more_menu, actions.keys.map { getString(it) }) { index ->
         if (intent === opened) actions.values.elementAtOrNull(index)?.invoke()

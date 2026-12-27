@@ -7,15 +7,12 @@ import kotlinx.coroutines.CancellationException
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
-import com.farfarfun.funread.databinding.FlutterVerificationBinding
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
 abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) {
-    val binding by viewBinding(FlutterVerificationBinding::bind)
     protected abstract fun submit(code: String)
     private lateinit var path: String
     private var origin: String? = null
@@ -47,7 +44,7 @@ abstract class VerificationPrompt : SourcePrompt(R.layout.flutter_verification) 
                 "image" -> {
                     ready = true
                     val context = requireContext()
-                    val width = host.binding.verificationPanel.width.takeIf { it > 0 }
+                    val width = checkNotNull(host.requireView().findViewById<android.view.View>(R.id.verification_panel)).width.takeIf { it > 0 }
                         ?: resources.displayMetrics.widthPixels
                     val path = host.path
                     val origin = host.origin

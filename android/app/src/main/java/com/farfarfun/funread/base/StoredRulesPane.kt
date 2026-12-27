@@ -84,7 +84,7 @@ abstract class StoredRulesPane(private val table: String, private val picker: Bo
             "delete" to drawableBytes(if (picker) R.drawable.ic_clear_all else R.drawable.ic_outline_delete),
             "bottom" to bottomBackground, "bottomText" to getPrimaryTextColor(light),
             "disabled" to getPrimaryDisabledTextColor(light),
-            "overflow" to getString(androidx.appcompat.R.string.abc_action_menu_overflow_description),
+            "overflow" to getString(R.string.more_options),
             "addRule" to 0,
             "ruleActions" to buildMap {
                 put(0, getString(when {

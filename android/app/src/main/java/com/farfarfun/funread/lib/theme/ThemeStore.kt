@@ -194,7 +194,7 @@ private constructor(private val mContext: Context) : ThemeStoreInterface {
                 ThemeStorePrefKeys.KEY_PRIMARY_COLOR,
                 ThemeUtils.resolveColor(
                     context,
-                    androidx.appcompat.R.attr.colorPrimary,
+                    android.R.attr.colorPrimary,
                     Color.parseColor("#2435C8")
                 )
             )
@@ -207,7 +207,7 @@ private constructor(private val mContext: Context) : ThemeStoreInterface {
                 ThemeStorePrefKeys.KEY_PRIMARY_COLOR_DARK,
                 ThemeUtils.resolveColor(
                     context,
-                    androidx.appcompat.R.attr.colorPrimaryDark,
+                    android.R.attr.colorPrimaryDark,
                     Color.parseColor("#172089")
                 )
             )
@@ -220,7 +220,7 @@ private constructor(private val mContext: Context) : ThemeStoreInterface {
                 ThemeStorePrefKeys.KEY_ACCENT_COLOR,
                 ThemeUtils.resolveColor(
                     context,
-                    androidx.appcompat.R.attr.colorAccent,
+                    android.R.attr.colorAccent,
                     Color.parseColor("#105FFA")
                 )
             )

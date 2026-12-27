@@ -4,13 +4,10 @@ import android.os.Bundle
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.BaseActivity
 import com.farfarfun.funread.base.StoredRulesPane
-import com.farfarfun.funread.databinding.ActivityReplaceRuleBinding
 import com.farfarfun.funread.help.book.ContentProcessor
 import com.farfarfun.funread.help.coroutine.Coroutine
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class ReplaceRuleActivity : BaseActivity<ActivityReplaceRuleBinding>() {
-    override val binding by viewBinding(ActivityReplaceRuleBinding::inflate)
+class ReplaceRuleActivity : BaseActivity(paneId = R.id.replace_rule_body) {
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         if (supportFragmentManager.findFragmentById(R.id.replace_rule_body) == null) {

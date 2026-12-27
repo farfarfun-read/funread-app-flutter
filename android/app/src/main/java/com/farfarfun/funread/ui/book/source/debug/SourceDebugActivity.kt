@@ -9,13 +9,10 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.base.VMBaseActivity
-import com.farfarfun.funread.databinding.FlutterSourceDebugBinding
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.launch
 
-abstract class SourceDebugActivity<VM : ViewModel> : VMBaseActivity<FlutterSourceDebugBinding, VM>() {
-    override val binding by viewBinding(FlutterSourceDebugBinding::inflate)
+abstract class SourceDebugActivity<VM : ViewModel> : VMBaseActivity<VM>(paneId = R.id.debug_body) {
     private val output get() = supportFragmentManager.findFragmentById(R.id.debug_body) as? Output
     private val logs = mutableListOf<Map<String, Any>>()
     private var loading = false
@@ -80,7 +77,7 @@ abstract class SourceDebugActivity<VM : ViewModel> : VMBaseActivity<FlutterSourc
         override fun shouldAttachEngineToActivity() = true
         override val labels = mapOf(
             "title" to R.string.debug_source, "clear" to R.string.clear, "search" to R.string.search,
-            "scan" to R.string.scan_qr_code, "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description
+            "scan" to R.string.scan_qr_code, "more" to R.string.more_options
         )
         override fun settings() = with(requireContext()) {
             mapOf(

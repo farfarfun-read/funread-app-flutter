@@ -15,7 +15,7 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
-class BookmarkDialog() : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
+class BookmarkDialog() : BaseDialogFragment(adaptationSoftKeyboard = true) {
     constructor(bookmark: Bookmark, editPos: Int = -1) : this() {
         arguments = Bundle().apply {
             putInt("editPos", editPos)

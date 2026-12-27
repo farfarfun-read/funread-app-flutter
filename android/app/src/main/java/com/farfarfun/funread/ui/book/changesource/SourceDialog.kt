@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourceLayout(chapterMode)) {
+abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment() {
     abstract val viewModel: ChangeBookSourceViewModel
     abstract fun selectSource(searchBook: SearchBook)
     protected val callBack: ChangeBookSourceDialog.CallBack? get() = activity as? ChangeBookSourceDialog.CallBack
@@ -56,7 +56,7 @@ abstract class SourceDialog(val chapterMode: Boolean) : BaseDialogFragment(sourc
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         viewModel.initData(arguments, callBack?.oldBook, activity is ReadBookActivity)
         progress = callBack?.oldBook?.originName.orEmpty()
-        results.attach(view)
+        results.attach()
         val owner = viewLifecycleOwner
         viewModel.searchStateData.observe(owner) { results.updatePanel() }
         owner.lifecycleScope.launch {

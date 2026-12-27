@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.permission.PermissionActivity
@@ -256,10 +255,10 @@ private fun sourceMenuFixture(capture: (String) -> Unit) {
                     scenario.onActivity { activity ->
                         val prompt = activity.supportFragmentManager.fragments
                             .filterIsInstance<OpenUrlConfirmDialog>().single()
-                        val toolbar = prompt.requireView().findViewById<Toolbar>(R.id.tool_bar)
-                        if (toolbar == null) flutter = true else check(toolbar.showOverflowMenu())
+                        val toolbar = prompt.requireView().findViewById<android.view.View>(R.id.tool_bar)
+                        if (toolbar == null) flutter = true else check(toolbar.javaClass.getMethod("showOverflowMenu").invoke(toolbar) == true)
                     }
-                    if (flutter) clickLabel(context.getString(androidx.appcompat.R.string.abc_action_menu_overflow_description))
+                    if (flutter) clickLabel(context.getString(R.string.more_options))
                     val label = context.getString(action)
                     expectVisible(label)
                     clickLabel(label)

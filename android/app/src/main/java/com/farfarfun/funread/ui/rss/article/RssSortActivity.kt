@@ -7,21 +7,18 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.base.chooseOption
-import com.farfarfun.funread.databinding.ActivityRssArticlesBinding
 import com.farfarfun.funread.ui.login.SourceLoginActivity
 import com.farfarfun.funread.ui.rss.source.edit.RssSourceEditActivity
 import com.farfarfun.funread.api.saveSourceVariable
 import com.farfarfun.funread.ui.widget.dialog.VariableDialog
 import com.farfarfun.funread.utils.*
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class RssSortActivity : VMBaseActivity<ActivityRssArticlesBinding, RssSortViewModel>(),
+class RssSortActivity : VMBaseActivity<RssSortViewModel>(paneId = R.id.rss_articles),
     VariableDialog.Callback {
 
-    override val binding by viewBinding(ActivityRssArticlesBinding::inflate)
     override val viewModel by viewModels<RssSortViewModel>()
     private lateinit var header: RssHeaderPane
     internal var selectedTab = 0

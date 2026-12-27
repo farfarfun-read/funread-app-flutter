@@ -5,17 +5,15 @@ import androidx.activity.viewModels
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.data.entities.BaseSource
-import com.farfarfun.funread.databinding.ActivitySourceLoginBinding
 import com.farfarfun.funread.utils.showDialogFragment
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 
-class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLoginViewModel>() {
+class SourceLoginActivity : VMBaseActivity<SourceLoginViewModel>(paneId = R.id.fl_fragment) {
 
-    override val binding by viewBinding(ActivitySourceLoginBinding::inflate)
     override val viewModel by viewModels<SourceLoginViewModel>()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        screenRoot.setBackgroundResource(R.color.transparent50)
         viewModel.initData(intent, success = { source ->
             initView(source)
         }, error = {

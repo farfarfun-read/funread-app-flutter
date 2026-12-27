@@ -12,8 +12,8 @@ class ChapterEditor : ReaderPane("chapterEditor") {
     companion object {
         fun attach(dialog: ContentEditDialog): ChapterEditor {
             val manager = dialog.childFragmentManager
-            return manager.findFragmentById(R.id.chapter_editor) as? ChapterEditor ?: ChapterEditor().also {
-                manager.beginTransaction().add(R.id.chapter_editor, it).commitNow()
+            return manager.findFragmentById(R.id.dialog_flutter_content) as? ChapterEditor ?: ChapterEditor().also {
+                manager.beginTransaction().add(R.id.dialog_flutter_content, it).commitNow()
             }
         }
     }

@@ -25,12 +25,12 @@ abstract class ReaderFlutterActivity(private val page: String) : FlutterFragment
     protected lateinit var channel: MethodChannel
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AppContextWrapper.wrap(newBase))
+        super.attachBaseContext(AppContextWrapper.wrap(newBase, AppConfig.isNightTheme))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(if (ColorUtils.isColorLight(primaryColor)) R.style.AppTheme_Light else R.style.AppTheme_Dark)
         super.onCreate(savedInstanceState)
+        observeReaderTheme()
     }
 
     override fun onPostResume() {

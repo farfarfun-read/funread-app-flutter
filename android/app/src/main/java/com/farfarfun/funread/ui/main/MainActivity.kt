@@ -13,7 +13,6 @@ import com.farfarfun.funread.base.TextPrompt
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppConst.appInfo
 import com.farfarfun.funread.constant.EventBus
-import com.farfarfun.funread.databinding.ActivityMainBinding
 import com.farfarfun.funread.help.AppWebDav
 import com.farfarfun.funread.help.book.BookHelp
 import com.farfarfun.funread.help.config.AppConfig
@@ -27,7 +26,6 @@ import com.farfarfun.funread.ui.widget.dialog.TextDialog
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -37,9 +35,8 @@ import kotlin.coroutines.resume
 /**
  * 主界面
  */
-class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
+class MainActivity : VMBaseActivity<MainViewModel>(paneId = R.id.main_pane) {
 
-    override val binding by viewBinding(ActivityMainBinding::inflate)
     override val viewModel by viewModels<MainViewModel>()
     private var exitTime = 0L
     private val initialPages = mainPages()
@@ -92,11 +89,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
             //自动更新书籍
             val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
             if (AppConfig.autoRefreshBook && !isAutoRefreshedBook) {
-                binding.root.postDelayed(1000) {
+                screenRoot.postDelayed(1000) {
                     viewModel.upAllBookToc()
                 }
             }
-            binding.root.postDelayed(3000) {
+            screenRoot.postDelayed(3000) {
                 viewModel.postLoad()
             }
         }
@@ -215,12 +212,13 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>() {
         }
     }
 
+    override val recreateOnSettingsChange = true
+
     override fun observeLiveBus() {
         viewModel.onUpBooksLiveData.observe(this) {
             pendingBooks = it
             navigation?.publish()
         }
-        observeEvent<String>(EventBus.RECREATE) { recreate() }
         observeEvent<Boolean>(EventBus.NOTIFY_MAIN) { showMy ->
             pages = mainPages().drop(1)
             selectedPage = if (showMy) pages.last() else selectedPage.takeIf { it in pages } ?: 0

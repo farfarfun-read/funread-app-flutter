@@ -12,7 +12,6 @@ import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.databinding.ActivityRssSourceEditBinding
 import com.farfarfun.funread.help.config.LocalConfig
 import com.farfarfun.funread.lib.dialogs.SelectItem
 import com.farfarfun.funread.api.matchesEditor
@@ -38,19 +37,17 @@ import com.farfarfun.funread.utils.shareWithQr
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.showHelp
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.core.view.updatePadding
 
 class RssSourceEditActivity :
-    VMBaseActivity<ActivityRssSourceEditBinding, RssSourceEditViewModel>(),
+    VMBaseActivity<RssSourceEditViewModel>(paneId = R.id.source_fields),
     KeyboardToolPop.CallBack,
     VariableDialog.Callback, SourceEditor {
     override val rssEditor = true
 
-    override val binding by viewBinding(ActivityRssSourceEditBinding::inflate)
     override val viewModel by viewModels<RssSourceEditViewModel>()
     private val fields by lazy { SourceFields.attach(this) }
     private val sourceEntities: ArrayList<EditEntity> = ArrayList()
@@ -144,7 +141,7 @@ class RssSourceEditActivity :
     }
 
     private fun initView() {
-        binding.sourceFields.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+        screenRoot.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val navigationBarHeight = windowInsets.navigationBarHeight
             val imeHeight = windowInsets.imeHeight
             view.updatePadding(bottom = if (imeHeight == 0) navigationBarHeight else 0)

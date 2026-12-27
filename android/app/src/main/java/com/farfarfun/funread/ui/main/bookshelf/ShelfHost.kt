@@ -131,7 +131,7 @@ class ShelfHost : ReaderTab() {
 
     override val labels = mapOf(
         "empty" to R.string.bookshelf_empty, "cover" to R.string.img_cover, "title" to R.string.bookshelf,
-        "search" to R.string.search, "more" to androidx.appcompat.R.string.abc_action_menu_overflow_description
+        "search" to R.string.search, "more" to R.string.more_options
     )
 
     override fun settings() = mapOf(

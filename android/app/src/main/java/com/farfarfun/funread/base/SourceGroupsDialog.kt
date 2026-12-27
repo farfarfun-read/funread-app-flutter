@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 abstract class SourceGroupsDialog(private val showOk: Boolean = false) :
-    BaseDialogFragment(R.layout.dialog_flutter_content) {
+    BaseDialogFragment() {
     protected abstract val model: SourceManageViewModel
     private var names = emptyList<String>()
 

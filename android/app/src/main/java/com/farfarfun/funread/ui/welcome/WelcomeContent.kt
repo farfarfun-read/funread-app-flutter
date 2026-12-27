@@ -2,18 +2,17 @@ package com.farfarfun.funread.ui.welcome
 
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.databinding.ActivityWelcomeBinding
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.plugin.common.MethodCall
 
-internal fun WelcomeActivity.showWelcome(binding: ActivityWelcomeBinding, text: Boolean, icon: Boolean) {
-    if (supportFragmentManager.findFragmentById(binding.root.id) != null || (!text && !icon)) return
+internal fun WelcomeActivity.showWelcome(text: Boolean, icon: Boolean) {
+    if (supportFragmentManager.findFragmentById(R.id.welcome_content) != null || (!text && !icon)) return
     val panel = WelcomeContent()
     panel.requireArguments().apply {
         putBoolean("text", text)
         putBoolean("icon", icon)
     }
-    supportFragmentManager.beginTransaction().add(binding.root.id, panel).commitNow()
+    supportFragmentManager.beginTransaction().add(R.id.welcome_content, panel).commitNow()
 }
 
 class WelcomeContent : ReaderPane("welcome") {

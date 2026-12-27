@@ -9,7 +9,7 @@ import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 import kotlin.math.roundToInt
 
-class EffectiveReplacesDialog : EffectiveReplacesHost(R.layout.dialog_flutter_content) {
+class EffectiveReplacesDialog : EffectiveReplacesHost() {
     private var rules = emptyList<ReplaceRule>()
 
     override fun onStart() {

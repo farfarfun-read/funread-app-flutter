@@ -15,7 +15,7 @@ import android.view.WindowManager
 import android.view.WindowMetrics
 import android.widget.FrameLayout
 import androidx.annotation.ColorInt
-import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -23,7 +23,7 @@ import androidx.fragment.app.DialogFragment
 import com.farfarfun.funread.R
 import com.farfarfun.funread.ui.widget.dialog.TextDialog
 
-inline fun <reified T : DialogFragment> AppCompatActivity.showDialogFragment(
+inline fun <reified T : DialogFragment> FragmentActivity.showDialogFragment(
     arguments: Bundle.() -> Unit = {}
 ) {
     @Suppress("DEPRECATION")
@@ -34,7 +34,7 @@ inline fun <reified T : DialogFragment> AppCompatActivity.showDialogFragment(
     dialog.show(supportFragmentManager, T::class.simpleName)
 }
 
-inline fun <reified T : DialogFragment> AppCompatActivity.dismissDialogFragment() {
+inline fun <reified T : DialogFragment> FragmentActivity.dismissDialogFragment() {
     supportFragmentManager.fragments.forEach {
         if (it is T) {
             it.dismissAllowingStateLoss()
@@ -42,7 +42,7 @@ inline fun <reified T : DialogFragment> AppCompatActivity.dismissDialogFragment(
     }
 }
 
-fun AppCompatActivity.showDialogFragment(dialogFragment: DialogFragment) {
+fun FragmentActivity.showDialogFragment(dialogFragment: DialogFragment) {
     dialogFragment.show(supportFragmentManager, dialogFragment::class.simpleName)
 }
 
@@ -96,19 +96,10 @@ fun Activity.fullScreen() {
 @Suppress("DEPRECATION")
 fun Activity.setStatusBarColorAuto(
     @ColorInt color: Int,
-    isTransparent: Boolean,
-    fullScreen: Boolean
+    isTransparent: Boolean
 ) {
     val isLightBar = ColorUtils.isColorLight(color)
-    if (fullScreen) {
-        if (isTransparent) {
-            window.statusBarColor = Color.TRANSPARENT
-        } else {
-            window.statusBarColor = getCompatColor(R.color.status_bar_bag)
-        }
-    } else {
-        window.statusBarColor = color
-    }
+    window.statusBarColor = if (isTransparent) Color.TRANSPARENT else getCompatColor(R.color.status_bar_bag)
     setLightStatusBar(isLightBar)
 }
 
@@ -251,7 +242,7 @@ val Activity.navigationBarGravity: Int
 /**
  * 显示目录help下的帮助文档
  */
-fun AppCompatActivity.showHelp(fileName: String) {
+fun FragmentActivity.showHelp(fileName: String) {
     val mdText = String(assets.open("web/help/md/${fileName}.md").readBytes())
     showDialogFragment(TextDialog(getString(R.string.help), mdText, TextDialog.Mode.MD))
 }

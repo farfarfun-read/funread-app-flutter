@@ -92,7 +92,7 @@ class ImportBookActivity : ImportHost<ImportBookViewModel>(),
     }
 
     private fun initView() {
-        adapter = ImportBookAdapter.attach(this, binding)
+        adapter = ImportBookAdapter.attach(this)
     }
 
     private fun initData() {

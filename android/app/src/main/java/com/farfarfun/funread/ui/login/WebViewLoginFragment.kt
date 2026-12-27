@@ -19,18 +19,16 @@ import androidx.fragment.app.Fragment
 import com.farfarfun.funread.ui.browser.BrowserActions
 import com.farfarfun.funread.constant.AppConst
 import com.farfarfun.funread.data.entities.BaseSource
-import com.farfarfun.funread.databinding.FragmentWebViewLoginBinding
 import com.farfarfun.funread.help.http.CookieStore
 import com.farfarfun.funread.base.confirmCertificate
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.WebPage
 import com.farfarfun.funread.utils.WebTarget
 import com.farfarfun.funread.utils.openUrl
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
 class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
 
-    internal val binding by viewBinding(FragmentWebViewLoginBinding::bind)
+    private val loginPage get() = checkNotNull(requireView().findViewById<WebView>(R.id.web_view))
     private val viewModel by activityViewModels<SourceLoginViewModel>()
 
     private var checking = false
@@ -54,7 +52,7 @@ class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView(source: BaseSource) {
-        binding.webView.settings.apply {
+        loginPage.settings.apply {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             domStorageEnabled = true
             allowFileAccess = false
@@ -68,7 +66,7 @@ class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
             }
         }
         val cookieManager = CookieManager.getInstance()
-        binding.webView.webViewClient = object : WebViewClient() {
+        loginPage.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val cookie = cookieManager.getCookie(url)
                 CookieStore.setCookie(source.getKey(), cookie)
@@ -117,7 +115,7 @@ class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
                 activity.confirmCertificate(view, handler, error, login = true)
             }
         }
-        binding.webView.webChromeClient = object : WebChromeClient() {
+        loginPage.webChromeClient = object : WebChromeClient() {
 
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 super.onProgressChanged(view, newProgress)
@@ -131,11 +129,11 @@ class WebViewLoginFragment : Fragment(R.layout.fragment_web_view_login) {
     private fun loadUrl(source: BaseSource) {
         val loginUrl = source.loginUrl ?: return
         val absoluteUrl = NetworkUtils.getAbsoluteURL(source.getKey(), loginUrl)
-        binding.webView.loadUrl(absoluteUrl, viewModel.headerMap)
+        loginPage.loadUrl(absoluteUrl, viewModel.headerMap)
     }
 
     override fun onDestroyView() {
-        binding.webView.destroy()
+        loginPage.destroy()
         super.onDestroyView()
     }
 

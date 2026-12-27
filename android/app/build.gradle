@@ -90,7 +90,6 @@ android {
     }
     buildFeatures {
         buildConfig = true
-        viewBinding = true
     }
     buildTypes {
         release {
@@ -192,7 +191,6 @@ dependencies {
 
     //androidX
     implementation(libs.core.ktx)
-    implementation(libs.appcompat.appcompat)
     implementation(libs.activity.ktx)
     implementation(libs.fragment.ktx)
     implementation(libs.androidx.webkit)

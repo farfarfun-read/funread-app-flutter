@@ -296,7 +296,7 @@ class ReadMenu(context: Context, attrs: AttributeSet) : FrameLayout(context, att
                 if (!LocalConfig.readMenuHelpVersionIsLast) callBack.showHelp()
             }
             "action" -> selectAction(argument as? String ?: return)
-            "back" -> callBack.supportFinishAfterTransition()
+            "back" -> callBack.finishAfterTransition()
             "info" -> callBack.openBookInfoActivity()
             "chapter" -> openChapterUrl()
             "browser" -> if (!ReadBook.isLocalBook) confirmBrowser()

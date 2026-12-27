@@ -9,7 +9,6 @@ import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookGroup
-import com.farfarfun.funread.databinding.ActivityArrangeBookBinding
 import com.farfarfun.funread.api.ShelfGroupSelection
 import com.farfarfun.funread.api.isUserGroupId
 import com.farfarfun.funread.api.shelfBooks
@@ -26,7 +25,6 @@ import com.farfarfun.funread.ui.widget.SelectionActions
 import com.farfarfun.funread.ui.widget.dialog.WaitDialog
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.startActivity
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
@@ -38,12 +36,11 @@ import kotlinx.coroutines.launch
  * 书架管理
  */
 abstract class BookshelfManageHost :
-    VMBaseActivity<ActivityArrangeBookBinding, BookshelfManageViewModel>(),
+    VMBaseActivity<BookshelfManageViewModel>(paneId = R.id.arrange_books),
     SelectionActions,
     SourcePickerDialog.Callback,
     GroupSelectDialog.CallBack {
 
-    override val binding by viewBinding(ActivityArrangeBookBinding::inflate)
     override val viewModel by viewModels<BookshelfManageViewModel>()
     val groupList: ArrayList<BookGroup> = arrayListOf()
     private val groupRequestCode = 22
@@ -66,7 +63,7 @@ abstract class BookshelfManageHost :
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) viewModel.groupId = intent.getLongExtra("groupId", BookGroup.IdAll)
-        adapter = BookAdapter.attach(this, binding)
+        adapter = BookAdapter.attach(this)
         initSearchView()
         initOtherView()
         initGroupData()

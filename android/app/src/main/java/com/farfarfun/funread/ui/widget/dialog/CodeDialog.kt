@@ -13,7 +13,7 @@ import com.farfarfun.funread.help.IntentData
 import com.farfarfun.funread.utils.setLayout
 import io.flutter.plugin.common.MethodCall
 
-class CodeDialog() : BaseDialogFragment(R.layout.dialog_flutter_content) {
+class CodeDialog() : BaseDialogFragment() {
     constructor(code: String, disableEdit: Boolean = true, requestId: String? = null) : this() {
         arguments = bundleOf("code" to IntentData.put(code), "disableEdit" to disableEdit, "requestId" to requestId)
     }

@@ -12,7 +12,6 @@ import com.farfarfun.funread.base.actionRow
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.VMBaseActivity
 import com.farfarfun.funread.constant.AppPattern.FileKind
-import com.farfarfun.funread.constant.Theme
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.data.entities.BookSource
@@ -56,8 +55,8 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-abstract class BookInfoHost<VB : androidx.viewbinding.ViewBinding> :
-    VMBaseActivity<VB, BookInfoViewModel>(toolBarTheme = Theme.Dark),
+abstract class BookInfoHost :
+    VMBaseActivity<BookInfoViewModel>(paneId = R.id.book_info_body, lightStatusIcons = true),
     GroupSelectDialog.CallBack,
     ChangeBookSourceDialog.CallBack,
     ChangeCoverDialog.CallBack,

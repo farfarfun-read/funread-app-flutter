@@ -1,9 +1,9 @@
 package com.farfarfun.funread.ui.association
 
-import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.FragmentActivity
 import com.farfarfun.funread.utils.showDialogFragment
 
-internal fun AppCompatActivity.showImport(kind: String, source: String) {
+internal fun FragmentActivity.showImport(kind: String, source: String) {
     val dialog = when (kind) {
         "bookSource" -> ImportBookSourceDialog(source, true)
         "rssSource" -> ImportRssSourceDialog(source, true)

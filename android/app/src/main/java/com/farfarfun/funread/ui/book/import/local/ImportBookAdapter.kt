@@ -1,14 +1,13 @@
 package com.farfarfun.funread.ui.book.import.local
 
-import com.farfarfun.funread.databinding.ActivityImportBookBinding
 import com.farfarfun.funread.ui.book.import.BookFileRows
 import com.farfarfun.funread.ui.book.import.attachFiles
 import com.farfarfun.funread.utils.FileDoc
 
 class ImportBookAdapter : BookFileRows<ImportBook>() {
     companion object {
-        fun attach(host: ImportBookActivity, binding: ActivityImportBookBinding) =
-            attachFiles(host, binding, ::ImportBookAdapter)
+        fun attach(host: ImportBookActivity) =
+            attachFiles(host, ::ImportBookAdapter)
     }
 
     private val host get() = requireActivity() as CallBack

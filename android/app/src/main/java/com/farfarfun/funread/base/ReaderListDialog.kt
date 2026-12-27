@@ -12,7 +12,7 @@ abstract class ReaderListDialog(
     private val fullWidth: Boolean = false,
     private var height: Int = 56,
     private val widthFraction: Float = 0.9f
-) : BaseDialogFragment(R.layout.dialog_flutter_content) {
+) : BaseDialogFragment() {
     protected abstract fun panel(): ReaderPane
 
     override fun onStart() {

@@ -25,10 +25,10 @@ class VerificationCodeDialog() : VerificationPrompt() {
 
     private val requestId get() = activity?.intent?.getStringExtra("verificationId")
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?): Unit = binding.run {
-        val arguments = arguments ?: return@run
+    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        val arguments = arguments ?: return
         val sourceOrigin = arguments.getString("sourceOrigin")
-        val imageUrl = arguments.getString("imageUrl") ?: return@run
+        val imageUrl = arguments.getString("imageUrl") ?: return
         ImageProvider.remove(imageUrl)
         showPrompt(imageUrl, sourceOrigin) { showDialogFragment(PhotoDialog(imageUrl, sourceOrigin)) }
     }

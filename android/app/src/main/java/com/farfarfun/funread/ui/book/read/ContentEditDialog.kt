@@ -7,21 +7,17 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.MutableLiveData
-import com.farfarfun.funread.R
 import com.farfarfun.funread.api.ChapterEdit
 import com.farfarfun.funread.api.readerChapter
 import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.BaseViewModel
 import com.farfarfun.funread.constant.AppLog
-import com.farfarfun.funread.databinding.DialogContentEditBinding
 import com.farfarfun.funread.help.coroutine.Coroutine
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.utils.sendToClip
 import com.farfarfun.funread.utils.setLayout
-import com.farfarfun.funread.utils.viewbindingdelegate.viewBinding
 
-class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
-    val binding by viewBinding(DialogContentEditBinding::bind)
+class ContentEditDialog : BaseDialogFragment() {
     val viewModel by viewModels<ContentEditViewModel>()
     private lateinit var editor: ChapterEditor
     internal var chapterTitle = ""

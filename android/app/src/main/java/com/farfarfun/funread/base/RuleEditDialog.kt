@@ -17,7 +17,7 @@ import io.flutter.plugin.common.MethodCall
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
-abstract class RuleEditDialog(private val toc: Boolean) : BaseDialogFragment(R.layout.dialog_flutter_content, true) {
+abstract class RuleEditDialog(private val toc: Boolean) : BaseDialogFragment(adaptationSoftKeyboard = true) {
     private val original get() = arguments?.getString("original")
 
     override fun onStart() {

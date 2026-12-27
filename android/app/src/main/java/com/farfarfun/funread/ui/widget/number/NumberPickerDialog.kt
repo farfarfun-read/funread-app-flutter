@@ -5,12 +5,12 @@ import androidx.core.os.bundleOf
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderListDialog
 import com.farfarfun.funread.base.ReaderPane
-import com.farfarfun.funread.utils.getCompatActivity
+import com.farfarfun.funread.utils.findFragmentActivity
 import com.farfarfun.funread.utils.getCompatColor
 import io.flutter.plugin.common.MethodCall
 
 class NumberPickerDialog(context: Context) {
-    private val activity = requireNotNull(getCompatActivity(context))
+    private val activity = requireNotNull(findFragmentActivity(context))
     private var title = ""
     private var min = 0
     private var max = 0
