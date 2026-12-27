@@ -7,6 +7,10 @@ fn prefix(url: &str) -> String {
     format!("text:{}:{url}:", url.len())
 }
 
+fn media_prefix(url: &str) -> String {
+    format!("media:{}:{url}:", url.len())
+}
+
 impl Store {
     pub(crate) fn export_root(&self) -> Result<PathBuf> {
         let file = PathBuf::from(self.db.path().ok_or("书库已关闭")?);
@@ -25,18 +29,61 @@ impl Store {
             .optional()?)
     }
 
-    pub(super) fn store_text(&self, input: &[u8]) -> Result<usize> {
+    pub(super) fn media_list(&self, input: &[u8]) -> Result<Vec<u8>> {
+        let (url,): (String,) = serde_json::from_slice(input)?;
+        let mut stmt=self.db.prepare_cached(
+            "SELECT c.[index],c.url,t.value FROM chapters c JOIN caches t ON t.key=?2 || c.url WHERE c.bookUrl=?1")?;
+        let rows = stmt
+            .query_map((&url, media_prefix(&url)), |r| {
+                Ok((
+                    r.get::<_, i32>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::to_vec(&rows)?)
+    }
+
+    pub(super) fn cleanup_media(&self, url: &str) -> Result<()> {
+        self.db.execute("DELETE FROM caches WHERE substr(key,1,length(?1))=?1
+            AND NOT EXISTS(SELECT 1 FROM chapters c WHERE c.bookUrl=?2 AND c.url=substr(caches.key,length(?1)+1))",
+            (media_prefix(url),url))?;
+        Ok(())
+    }
+
+    pub(super) fn live_media(&self) -> Result<Vec<u8>> {
+        let mut stmt = self
+            .db
+            .prepare_cached("SELECT value FROM caches WHERE key GLOB 'media:*'")?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(serde_json::to_vec(&rows)?)
+    }
+
+    pub(super) fn store_chapter(&self, media: bool, input: &[u8]) -> Result<usize> {
         let (url, index, key, origin, revision, body): (String, i32, String, String, i64, String) =
             serde_json::from_slice(input)?;
         if body.trim().is_empty() || body.len() > 32 << 20 {
             return Err("章节为空或过大".into());
+        }
+        if media {
+            let (id, count, audio): (String, usize, bool) = serde_json::from_str(&body)?;
+            if id.len() != 36
+                || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+                || !(1..=4000).contains(&count)
+                || (audio && count != 1)
+            {
+                return Err("无效的离线媒体记录".into());
+            }
         }
         let count=self.db.execute(
             "INSERT OR REPLACE INTO caches(key,value,deadline)
              SELECT ?1 || c.url, ?2, 0 FROM chapters c JOIN books b ON b.bookUrl=c.bookUrl
              JOIN book_sources s ON s.bookSourceUrl=b.origin
              WHERE c.bookUrl=?3 AND c.[index]=?4 AND c.url=?5 AND b.origin=?6 AND s.lastUpdateTime=?7",
-             params![prefix(&url),body,url,index,key,origin,revision])?;
+             params![if media{media_prefix(&url)}else{prefix(&url)},body,url,index,key,origin,revision])?;
         if count != 1 {
             return Err("章节或来源已变更".into());
         }
@@ -48,8 +95,8 @@ impl Store {
             return Err("书籍地址不能为空".into());
         }
         Ok(self.db.execute(
-            "DELETE FROM caches WHERE substr(key,1,length(?1))=?1",
-            [prefix(url)],
+            "DELETE FROM caches WHERE substr(key,1,length(?1))=?1 OR substr(key,1,length(?2))=?2",
+            [prefix(url), media_prefix(url)],
         )?)
     }
 

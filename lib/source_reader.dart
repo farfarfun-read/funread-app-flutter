@@ -192,9 +192,21 @@ Future<Uint8List> sourceImage(
   return bytes;
 }
 
+Future<void> downloadMedia(
+  String url,
+  Map source,
+  File output,
+  bool audio,
+  void Function(void Function()) cancel,
+) async {
+  await _request(url, source: source, output: output, audio: audio, cancel: cancel);
+}
+
 Future<(Uri, Uint8List, String)> _request(
   String path, {
   required Map source,
+  File? output,
+  bool audio = false,
   bool script = false,
   bool speech = false,
   bool optionsAllowed = false,
@@ -254,6 +266,24 @@ Future<(Uri, Uint8List, String)> _request(
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('HTTP ${response.statusCode}', uri: target);
       }
+      if (output != null) {
+        final type = response.headers.contentType?.mimeType ?? '';
+        if (type.startsWith('text/') || type == 'application/json') throw const FormatException('未收到媒体文件');
+        final limit = audio ? 512 << 20 : 16 << 20;
+        final file = await output.open(mode: FileMode.write);
+        var size = 0;
+        try {
+          await for (final chunk in response.timeout(const Duration(seconds: 35))) {
+            size += chunk.length;
+            if (size > limit) throw const FormatException('媒体文件过大');
+            await file.writeFrom(chunk);
+          }
+          if (size == 0) throw const FormatException('媒体文件为空');
+        } finally {
+          await file.close();
+        }
+        return (target, Uint8List(0), '');
+      }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response) {
         if (bytes.length + chunk.length > (script ? 4 << 20 : 16 << 20)) throw const FormatException('响应过大');
@@ -269,7 +299,7 @@ Future<(Uri, Uint8List, String)> _request(
   }
 
   try {
-    return await fetch().timeout(const Duration(seconds: 35));
+    return await fetch().timeout(Duration(seconds: audio ? 900 : 35));
   } finally {
     client.close(force: true);
   }

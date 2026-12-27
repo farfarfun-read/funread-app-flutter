@@ -221,6 +221,7 @@ impl Store {
                 entry.pay
             ])?;
         }
+        self.cleanup_media(url)?;
         Ok(entries.len())
     }
 }

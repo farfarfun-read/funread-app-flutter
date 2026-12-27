@@ -45,6 +45,8 @@ impl Store {
                 "pendingProgress" => self.pending_progress(input)?,
                 "replacements" => self.all_replacements()?,
                 "searchSources" => self.search_sources(serde_json::from_slice(input)?)?,
+                "cachedMedia" => self.media_list(input)?,
+                "liveMedia" => self.live_media()?,
                 "cachedPages" => self.cached_pages(input)?,
                 "cachedText" => {
                     let (url, index, key): (String, i32, String) = serde_json::from_slice(input)?;
@@ -75,7 +77,7 @@ impl Store {
         let queries = &self.catalog.queries;
         let count = match action {
             "syncProgress" => return self.remote_progress(input),
-            "cacheText" => self.store_text(input)?,
+            "cacheText" | "cacheMedia" => self.store_chapter(action == "cacheMedia", input)?,
             "clearText" => {
                 let (url,): (String,) = serde_json::from_slice(input)?;
                 self.clear_text(&url)?

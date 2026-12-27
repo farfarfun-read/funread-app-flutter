@@ -160,6 +160,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         await store.close();
         return;
       }
+      unawaited(cleanMedia(store).catchError(_report));
       _library = store;
       if (_options['defaultFeeds'] != true) {
         final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');
@@ -364,6 +365,7 @@ class _LibraryHomeState extends State<LibraryHome> {
               '分组',
               if (book['origin'] != 'loc_book') '更新目录',
               if ((book['type'] as int) & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
+              if ((book['type'] as int) & 96 != 0) '媒体离线',
               '移出书架',
             ])
               ListTile(title: Text(action), onTap: () => Navigator.pop(context, action)),
@@ -400,6 +402,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       case '启用更新':
       case '关闭更新':
         await db.updates([url], choice == '启用更新');
+      case '媒体离线':
       case '离线、搜索与导出':
         final choice = await Navigator.push<(int, int)>(
           context,

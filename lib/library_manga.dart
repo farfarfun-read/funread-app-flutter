@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'library_contents.dart';
+import 'library_offline.dart';
 import 'manga_pages.dart';
 import 'source_reader.dart';
 
@@ -34,6 +36,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   final _sections = <int, Map>{};
   final _pending = <int>{};
   final _failed = <int>{};
+  Map<int, MediaFiles> _cache = {};
   late Map _source, _book;
   List<Map> _chapters = [];
   int _index = 0, _page = 0, _current = 0, _jump = 0, _nextId = 1;
@@ -68,12 +71,12 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   Future<void> _open() async {
     try {
       final state = await db.reader('manga', widget.url);
-      if (state['source'] == null) throw const FormatException('漫画来源已删除');
+      _cache = await savedMedia(db, widget.url);
       final chapters = await db.directory(widget.url);
       if (!mounted) return;
       if (chapters.isEmpty) throw const FormatException('漫画目录为空');
       _book = state['book'];
-      _source = state['source'];
+      _source = state['source'] ?? const {};
       _chapters = chapters;
       _go(widget.chapter ?? state['index'], widget.position ?? state['position']);
     } catch (error) {
@@ -101,7 +104,12 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final chapter = _chapters[index];
     _failed.remove(index);
     try {
-      final links = await onlineMedia(_source, chapter, audio: false);
+      final cached = _cache[chapter['index']];
+      final offline = cached != null && !cached.audio && cached.chapter == chapter['url'];
+      if (!offline && _source.isEmpty) throw const FormatException('本章未离线，漫画来源已删除');
+      final links = offline
+          ? [for (int i = 0; i < cached.count; i++) cached.file(i).path]
+          : await onlineMedia(_source, chapter, audio: false);
       if (!mounted || generation != _generation || (index - _index).abs() > 1) return;
       final result = mangaChapter(links, chapter['isVolume'] == 1, false, initial ? _page : 0);
       final images = [for (final int i in result[3]) links[i]];
@@ -114,6 +122,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
           'first': first,
           'title': chapter['title'],
           'count': images.length,
+          'offline': offline,
           'images': images,
           'end': first + size,
         };
@@ -152,6 +161,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     if (item == null) return null;
     final String link = item['images'][id - (item['first'] as int) - 1];
     try {
+      if (item['offline'] == true) return await File(link).readAsBytes();
       return await sourceImage(
         link,
         _source,

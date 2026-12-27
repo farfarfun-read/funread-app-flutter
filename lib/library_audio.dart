@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 
 import 'api.dart';
 import 'audio.dart';
+import 'library_offline.dart';
 import 'library_contents.dart';
 import 'source_reader.dart';
 
@@ -41,6 +42,7 @@ class _Player extends BaseAudioHandler {
   final changes = ValueNotifier<int>(0);
   final _random = Random();
   Library? _db;
+  Map<int, MediaFiles> _cache = {};
   Map? book, source;
   List<Map> chapters = [];
   int index = 0, mode = 0, track = 0;
@@ -123,7 +125,10 @@ class _Player extends BaseAudioHandler {
     final state = await db.reader('audio', url, active: requested);
     final rows = await db.directory(url);
     if (generation != _generation) return;
-    if (rows.isEmpty || state['source'] == null) throw const FormatException('音频目录或书源不存在');
+    if (rows.isEmpty) throw const FormatException('音频目录为空');
+    final cache = await savedMedia(db, url);
+    if (generation != _generation) return;
+    _cache = cache;
     _db = db;
     book = state['book'];
     source = state['source'];
@@ -149,9 +154,11 @@ class _Player extends BaseAudioHandler {
       await player.stop();
       if (generation != _generation) return;
       final item = chapter;
-      final urls = await onlineMedia(source!, item, audio: true);
+      final cached = _cache[item['index']];
+      final offline = cached != null && cached.audio && cached.chapter == item['url'];
+      if (!offline && source == null) throw const FormatException('本章未离线，音频来源已删除');
+      final uri = offline ? cached.file(0).uri : sourceUri((await onlineMedia(source!, item, audio: true)).first);
       if (generation != _generation) return;
-      final uri = sourceUri(urls.first);
       final meta = MediaItem(
         id: uri.toString(),
         title: item['title'],
@@ -310,7 +317,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
       final String? link = service.book?['customCoverUrl'] ?? service.book?['coverUrl'];
       if (link != null && link.isNotEmpty) {
         try {
-          final bytes = await sourceImage(link, service.source!);
+          final bytes = link.startsWith('data:image/')
+              ? Uri.parse(link).data!.contentAsBytes()
+              : await sourceImage(link, service.source ?? const {});
           if (mounted) setState(() => _art = bytes);
         } on Exception {
           // The bundled cover stays visible if a source image is unavailable.

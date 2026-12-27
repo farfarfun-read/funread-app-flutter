@@ -7,7 +7,8 @@ Future<List> _request(int handle, String action, Object? arguments) => Isolate.r
 });
 
 class Library {
-  Library._(this._handle);
+  Library._(this._handle, this.directoryPath);
+  final String directoryPath;
 
   final int _handle;
   final _updates = StreamController<Set<String>>.broadcast();
@@ -15,7 +16,7 @@ class Library {
 
   static Future<Library> open(String directory, String locale) async {
     final result = await _request(0, 'open', [directory, locale]);
-    return Library._(result.first as int);
+    return Library._(result.first as int, directory);
   }
 
   Future<void> close() async {
@@ -278,6 +279,16 @@ class Library {
   Future<Set<int>> cachedPages(String url) async => Set<int>.from(await _call('cachedPages', [url]));
   Future<String?> cachedText(Map chapter) async =>
       await _call('cachedText', [chapter['bookUrl'], chapter['index'], chapter['url']]);
+  Future<List> mediaList(String url) async => await _call('cachedMedia', [url]);
+  Future<List> liveMedia() async => await _call('liveMedia');
+  Future<void> cacheMedia(Map source, Map chapter, String info) => _call('cacheMedia', [
+    chapter['bookUrl'],
+    chapter['index'],
+    chapter['url'],
+    source['bookSourceUrl'],
+    source['lastUpdateTime'],
+    info,
+  ]);
   Future<void> cacheText(Map source, Map chapter, String text) => _call('cacheText', [
     chapter['bookUrl'],
     chapter['index'],

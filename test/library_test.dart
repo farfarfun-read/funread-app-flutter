@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_home.dart';
+import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
@@ -412,6 +413,36 @@ void main() {
     </multistatus>''', []);
     expect(entries.map((r) => r['name']), ['a.txt', 'b.pdf']);
     expect(entries.map((r) => r['deletable']), [true, false]);
+  });
+
+  test('offline media stays private and collecting a deleted chapter retains other files', () async {
+    final folder = await root();
+    final db = await open(folder);
+    const source = {'bookSourceUrl': 'https://example.org', 'bookSourceName': '音频', 'bookSourceType': 1};
+    await db.importSources(false, false, [source]);
+    final saved = await db.source(false, source['bookSourceUrl'] as String);
+    final book = {
+      'origin': source['bookSourceUrl'],
+      'bookUrl': 'sample',
+      'tocUrl': 'contents',
+      'name': '音频',
+      'author': '甲',
+    };
+    await db.onlineBook(book, [
+      {'title': '一', 'url': 'url', 'volume': false, 'vip': false, 'pay': false},
+    ], saved['lastUpdateTime']);
+    final chapter = (await db.directory('sample')).single;
+    const id = '00000000-1111-2222-3333-444444444444';
+    final file = await File('${folder.path}/media/$id/0').create(recursive: true);
+    final other = await File('${folder.path}/media/user/a').create(recursive: true);
+    await db.cacheMedia(saved, chapter, jsonEncode([id, 1, true]));
+    await cleanMedia(db);
+    expect((await savedMedia(db, 'sample'))[0]!.file(0).path, file.path);
+    expect(await db.cachedText(chapter), isNull);
+    await db.clearText('sample');
+    await cleanMedia(db);
+    expect(await file.exists(), isFalse);
+    expect(await other.exists(), isTrue);
   });
 
   test('script requests stay inside the source and replay only supplied content', () async {

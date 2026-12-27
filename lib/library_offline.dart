@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -102,6 +103,8 @@ class OfflineBook extends StatefulWidget {
 class _OfflineBookState extends State<OfflineBook> {
   Library get db => widget.library;
   String get url => widget.book['bookUrl'];
+  bool get media => (widget.book['type'] as int) & 96 != 0;
+  void Function()? _cancelDownload;
   bool get local => widget.book['origin'] == 'loc_book';
   List<Map> _chapters = [];
   Set<int> _cached = {};
@@ -121,6 +124,7 @@ class _OfflineBookState extends State<OfflineBook> {
   @override
   void dispose() {
     _request++;
+    _cancelDownload?.call();
     _search.dispose();
     super.dispose();
   }
@@ -128,7 +132,11 @@ class _OfflineBookState extends State<OfflineBook> {
   Future<void> _load() async {
     try {
       final entries = await db.directory(url);
-      final cached = local ? <int>{} : await db.cachedPages(url);
+      final cached = local
+          ? <int>{}
+          : media
+          ? (await savedMedia(db, url)).keys.toSet()
+          : await db.cachedPages(url);
       if (!mounted) return;
       if (entries.isEmpty) throw const FormatException('目录为空');
       setState(() {
@@ -145,6 +153,7 @@ class _OfflineBookState extends State<OfflineBook> {
 
   void _cancel() {
     _request++;
+    _cancelDownload?.call();
     setState(() => _busy = false);
   }
 
@@ -164,7 +173,7 @@ class _OfflineBookState extends State<OfflineBook> {
         final yes = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('清空本书的全部正文缓存？'),
+            title: const Text('清空本书的全部缓存？'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
               TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('清空')),
@@ -173,6 +182,7 @@ class _OfflineBookState extends State<OfflineBook> {
         );
         if (yes != true || !mounted) return;
         await db.clearText(url);
+        if (media) await cleanMedia(db);
         _cached.clear();
         return;
       }
@@ -184,6 +194,22 @@ class _OfflineBookState extends State<OfflineBook> {
         try {
           if (!local && (!_available(i) || action == '重新下载')) {
             source ??= await db.source(false, widget.book['origin']);
+          }
+          if (media) {
+            if (_chapters[i]['isVolume'] == 1) continue;
+            if (!mounted || generation != _request) return;
+            await cacheMediaChapter(
+              db,
+              source!,
+              _chapters[i],
+              audio: (widget.book['type'] as int) & 32 != 0,
+              live: () => mounted && generation == _request,
+              cancel: (f) => _cancelDownload = f,
+            );
+            if (!mounted || generation != _request) return;
+            _cached.add(_chapters[i]['index']);
+            setState(() => _at = i + 1);
+            continue;
           }
           final text = await chapterText(db, widget.book, source, _chapters, i, refresh: action == '重新下载');
           if (!mounted || generation != _request) return;
@@ -205,6 +231,7 @@ class _OfflineBookState extends State<OfflineBook> {
         setState(() => _at = i + 1);
       }
       if (!mounted || generation != _request || _failed.isNotEmpty) return;
+      if (media) await cleanMedia(db);
       if (action == 'TXT' || action == 'EPUB') {
         final path = await db.exportText(
           widget.book,
@@ -267,8 +294,7 @@ class _OfflineBookState extends State<OfflineBook> {
                       children: [
                         for (final label in [
                           if (!local) ...['下载缺失', '重新下载'],
-                          'TXT',
-                          'EPUB',
+                          if (!media) ...['TXT', 'EPUB'],
                         ])
                           TextButton(
                             onPressed: _busy ? null : () => _run(label),
@@ -276,17 +302,18 @@ class _OfflineBookState extends State<OfflineBook> {
                           ),
                       ],
                     ),
-                    if (missing > 0) const Text('导出会下载缺失的章节，搜索只查已离线内容。'),
-                    TextField(
-                      controller: _search,
-                      enabled: !_busy,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _run('搜索'),
-                      decoration: InputDecoration(
-                        hintText: '搜索正文',
-                        suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () => _run('搜索')),
+                    if (!media && missing > 0) const Text('导出会下载缺失的章节，搜索只查已离线内容。'),
+                    if (!media)
+                      TextField(
+                        controller: _search,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _run('搜索'),
+                        decoration: InputDecoration(
+                          hintText: '搜索正文',
+                          suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () => _run('搜索')),
+                        ),
                       ),
-                    ),
                     if (_busy)
                       Row(
                         children: [
@@ -325,5 +352,71 @@ class _OfflineBookState extends State<OfflineBook> {
               ),
             ),
     );
+  }
+}
+
+final _staging = <String>{};
+final _folderName = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
+
+class MediaFiles {
+  MediaFiles(this.directory, this.chapter, this.count, this.audio);
+  final String directory, chapter;
+  final int count;
+  final bool audio;
+  File file(int i) => File('$directory/$i');
+}
+
+Future<Map<int, MediaFiles>> savedMedia(Library db, String url) async {
+  final result = <int, MediaFiles>{};
+  for (final entry in await db.mediaList(url)) {
+    final List info = jsonDecode(entry[2]);
+    final String id = info[0];
+    if (!_folderName.hasMatch(id) || info[1] < 1 || info[1] > 4000) continue;
+    final files = MediaFiles('${db.directoryPath}/media/$id', entry[1], info[1], info[2]);
+    if (await files.file(0).exists()) result[entry[0]] = files;
+  }
+  return result;
+}
+
+Future<void> cleanMedia(Library db) async {
+  final root = Directory('${db.directoryPath}/media');
+  if (!await root.exists()) return;
+  final folders = await root.list(followLinks: false).where((dir) => dir is Directory).toList();
+  final live = {..._staging,for (final row in await db.liveMedia()) jsonDecode(row)[0]};
+  for (final dir in folders) {
+    final id = dir.uri.pathSegments.where((v) => v.isNotEmpty).last;
+    if (_folderName.hasMatch(id) && !live.contains(id) && !_staging.contains(id) && await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+  }
+}
+
+Future<void> cacheMediaChapter(
+  Library db,
+  Map source,
+  Map chapter, {
+  required bool audio,
+  required bool Function() live,
+  required void Function(void Function()) cancel,
+}) async {
+  final links = await onlineMedia(source, chapter, audio: audio);
+  final targets = audio ? [links.first] : [for (final int i in mangaChapter(links, false, false, 0)[3]) links[i]];
+  if (targets.isEmpty || targets.length > 4000) throw const FormatException('媒体数量超出范围');
+  final id = _uuid();
+  final stage = Directory('${db.directoryPath}/media/$id');
+  _staging.add(id);
+  var published = false;
+  try {
+    await stage.create(recursive: true);
+    for (final (i, target) in targets.indexed) {
+      if (!live()) return;
+      await downloadMedia(target, source, File('${stage.path}/$i'), audio, cancel);
+    }
+    if (!live()) return;
+    await db.cacheMedia(source, chapter, jsonEncode([id, targets.length, audio]));
+    published = true;
+  } finally {
+    _staging.remove(id);
+    if (!published && await stage.exists()) await stage.delete(recursive: true);
   }
 }
