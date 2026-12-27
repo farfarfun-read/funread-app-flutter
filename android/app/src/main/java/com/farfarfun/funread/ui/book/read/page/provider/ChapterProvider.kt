@@ -35,7 +35,6 @@ import kotlinx.coroutines.CoroutineScope
  */
 @Suppress("DEPRECATION", "ConstPropertyName")
 object ChapterProvider {
-    const val indentChar = "　"
 
     @JvmStatic
     var viewWidth = 0

@@ -60,16 +60,15 @@ class TransportSettingsTest {
             override fun onRewindError(exception: Exception) = throw exception
         }
         try {
-            val bytes = ByteArray(100000) { it.toByte() }
-            val upload = uploadProvider(bytes.toRequestBody(), executor)
-            try {
-                upload.read(sink, ByteBuffer.allocate(4))
-                upload.rewind(sink)
-                val data = ByteBuffer.allocate(bytes.size)
-                while (data.hasRemaining()) upload.read(sink, data)
-                check(data.array().contentEquals(bytes))
-            } finally {
-                upload.close()
+            for (size in listOf(24, 100000)) {
+                val bytes = ByteArray(size) { it.toByte() }
+                uploadProvider(bytes.toRequestBody(), executor).use { upload ->
+                    upload.read(sink, ByteBuffer.allocate(4))
+                    upload.rewind(sink)
+                    val data = ByteBuffer.allocate(bytes.size)
+                    while (data.hasRemaining()) upload.read(sink, data)
+                    check(data.array().contentEquals(bytes))
+                }
             }
             val invalid = object : okhttp3.RequestBody() {
                 override fun contentType() = null

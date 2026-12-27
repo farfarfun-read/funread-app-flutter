@@ -6,7 +6,7 @@ import okio.BufferedSource
 import okio.Pipe
 import okio.buffer
 import org.chromium.net.UploadDataProvider
-import org.chromium.net.UploadDataProviders
+import org.chromium.net.apihelpers.UploadDataProviders
 import org.chromium.net.UploadDataSink
 import java.io.IOException
 import java.nio.ByteBuffer

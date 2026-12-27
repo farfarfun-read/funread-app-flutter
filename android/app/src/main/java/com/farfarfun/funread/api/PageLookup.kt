@@ -10,7 +10,4 @@ internal fun lookupPagePosition(starts: IntArray, pos: Int, direction: Int, last
 internal fun aloudSpan(lengths: IntArray, position: Int) =
     checkNotNull(NativeCore.aloudSpan(lengths, position))
 
-internal fun columnPosition(parts: IntArray) =
-    NativeCore.columnPosition(parts).also { check(it != Int.MIN_VALUE) }
-
 internal fun searchPositions(text: String, query: String, occurrence: Int, layout: IntArray): IntArray? = NativeCore.searchPositions(text.toCharArray(), query.toCharArray(), occurrence, layout)

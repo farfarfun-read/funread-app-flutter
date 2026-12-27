@@ -26,6 +26,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   late final _channel = widget.picker ? const MethodChannel('funread/sourcePicker')
       : widget.explore ? exploreChannel : _rssChannel;
   String _text = '';
+  String _resultsFor = '';
   final _query = TextEditingController();
   final _focus = FocusNode();
   Map<dynamic, dynamic>? _config;
@@ -74,9 +75,11 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
         final revision = _revision;
         try {
           final page = widget.picker ? 'picker' : widget.explore ? 'explore' : 'rss';
-          final data = await compute(homeSources, (_store!, page, _text));
+          final query = _text;
+          final data = await compute(homeSources, (_store!, page, query));
           if (!mounted || _pending) continue;
           setState(() {
+            _resultsFor = query;
             _loaded = true;
             _failed = false;
             _groups = List<String>.from(data['groups']);
@@ -177,7 +180,8 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
           itemBuilder: (_) => [PopupMenuItem(value: 'delay', child: Text(label('delay')))],
         )],
       )),
-      Expanded(child: Scrollbar(interactive: true, child: ListView.builder(
+      // A new search starts at the first match with a fresh scroll position and semantics tree.
+      Expanded(child: Scrollbar(key: ValueKey(_resultsFor), interactive: true, child: ListView.builder(
         padding: EdgeInsets.zero, itemCount: _items.length,
         itemBuilder: (_, i) {
           final item = _items[i];

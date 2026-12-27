@@ -15,6 +15,7 @@ import com.farfarfun.funread.data.entities.BookProgress
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.api.tapAction
 import com.farfarfun.funread.help.config.ReadBookConfig
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.model.ReadAloud
 import com.farfarfun.funread.model.ReadBook
 import com.farfarfun.funread.service.BaseReadAloudService
@@ -22,7 +23,6 @@ import com.farfarfun.funread.ui.book.read.ContentEditDialog
 import com.farfarfun.funread.ui.book.read.page.entities.PageDirection
 import com.farfarfun.funread.ui.book.read.page.entities.TextLine
 import com.farfarfun.funread.ui.book.read.page.entities.TextPage
-import com.farfarfun.funread.api.wordSelection
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import com.farfarfun.funread.ui.book.read.page.provider.LayoutProgressListener
 import com.farfarfun.funread.ui.book.read.page.provider.TextPageFactory
@@ -127,8 +127,14 @@ class ReadView(context: Context) :
         var anchor: IntArray? = null
         curPage.longPress(startX, startY) { textPos ->
             val page = curPage.relativePage(textPos.relativePagePos)
-            val (startPos, endPos) = wordSelection(page, textPos, boundary)
-            curPage.selectWord(startPos, endPos)
+            val range = NativeCore.wordSelection(page.layout, page.text.toCharArray(),
+                textPos.lineIndex, textPos.columnIndex) { paragraph ->
+                boundary.setText(paragraph.concatToString())
+                generateSequence { boundary.next().takeUnless { it == BreakIterator.DONE } }.toList().toIntArray()
+            }
+            if (range == null) curPage.selectWord(textPos, textPos)
+            else curPage.selectWord(textPos.copy(lineIndex = range[0], columnIndex = range[1]),
+                textPos.copy(lineIndex = range[2], columnIndex = range[3]))
             isTextSelected = true
             anchor = curPage.cursorState(textPos)
         }

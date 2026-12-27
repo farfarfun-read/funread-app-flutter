@@ -45,6 +45,7 @@ import org.mozilla.javascript.ContinuationPending
 import org.mozilla.javascript.Function
 import org.mozilla.javascript.JavaScriptException
 import org.mozilla.javascript.RhinoException
+import org.mozilla.javascript.Script
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import org.mozilla.javascript.Undefined
@@ -70,6 +71,11 @@ import kotlin.coroutines.CoroutineContext
  */
 @Suppress("MemberVisibilityCanBePrivate")
 object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
+    val wrappers = RhinoWrapFactory
+
+    @PublishedApi
+    internal fun enterContext() = Context.enter() as RhinoContext
+
     var accessContext: AccessControlContext? = null
     private var topLevel: RhinoTopLevel? = null
     private val implementor: InterfaceImplementor
@@ -85,101 +91,73 @@ object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
         return eval(js, bindings)
     }
 
-    override fun eval(
-        reader: Reader,
-        scope: Scriptable,
-        coroutineContext: CoroutineContext?
-    ): Any? {
-        val cx = Context.enter() as RhinoContext
-        val previousCoroutineContext = cx.coroutineContext
-        val previousAllowScriptRun = cx.allowScriptRun
-        if (coroutineContext != null && coroutineContext[Job] != null) {
-            cx.coroutineContext = coroutineContext
-        }
+    private val sourceName get() = this["javax.script.filename"] as? String ?: "<Unknown source>"
+
+    internal inline fun evaluate(context: CoroutineContext?, execute: (RhinoContext) -> Any?): Any? {
+        val cx = enterContext()
+        val previous = cx.coroutineContext
+        val allowed = cx.allowScriptRun
+        if (context?.get(Job) != null) cx.coroutineContext = context
         cx.allowScriptRun = true
         cx.recursiveCount++
-        val ret: Any?
         try {
             cx.checkRecursive()
-            var filename = this["javax.script.filename"] as? String
-            filename = filename ?: "<Unknown source>"
-            ret = cx.evaluateReader(scope, reader, filename, 1, null)
-        } catch (re: RhinoException) {
-            val line = if (re.lineNumber() == 0) -1 else re.lineNumber()
-            val msg: String = if (re is JavaScriptException) {
-                re.value.toString()
-            } else {
-                re.toString()
-            }
-            val se = ScriptException(msg, re.sourceName(), line)
-            se.initCause(re)
-            throw se
-        } catch (var14: IOException) {
-            throw ScriptException(var14)
+            return execute(cx)
+        } catch (error: RhinoException) {
+            val line = error.lineNumber().takeUnless { it == 0 } ?: -1
+            val message = if (error is JavaScriptException) error.value.toString() else error.toString()
+            throw ScriptException(message, error.sourceName(), line).also { it.initCause(error) }
         } finally {
-            cx.coroutineContext = previousCoroutineContext
-            cx.allowScriptRun = previousAllowScriptRun
+            cx.coroutineContext = previous
+            cx.allowScriptRun = allowed
             cx.recursiveCount--
             Context.exit()
         }
-        return unwrapReturnValue(ret)
     }
 
-    @Throws(ContinuationPending::class)
-    override suspend fun evalSuspend(reader: Reader, scope: Scriptable): Any? {
-        var ret: Any?
-        withContext(VMBridgeReflect.contextLocal.asContextElement()) {
-            val cx = Context.enter() as RhinoContext
-            val previousCoroutineContext = cx.coroutineContext
-            val previousAllowScriptRun = cx.allowScriptRun
-            val activeCoroutineContext = currentCoroutineContext()
-            if (activeCoroutineContext[Job] != null) {
-                cx.coroutineContext = activeCoroutineContext
-            }
-            cx.allowScriptRun = true
-            cx.recursiveCount++
+    override fun eval(reader: Reader, scope: Scriptable, coroutineContext: CoroutineContext?) =
+        unwrapReturnValue(evaluate(coroutineContext) { cx ->
             try {
-                cx.checkRecursive()
-                var filename = this@RhinoScriptEngine["javax.script.filename"] as? String
-                filename = filename ?: "<Unknown source>"
-                val script = cx.compileReader(reader, filename, 1, null)
+                cx.evaluateReader(scope, reader, sourceName, 1, null)
+            } catch (error: IOException) {
+                throw ScriptException(error)
+            }
+        })
+
+    @Throws(ContinuationPending::class)
+    override suspend fun evalSuspend(reader: Reader, scope: Scriptable) =
+        evaluateSuspending(scope) { it.compileReader(reader, sourceName, 1, null) }
+
+    internal suspend fun evaluateSuspending(scope: Scriptable, load: (RhinoContext) -> Script): Any? {
+        val result = withContext(VMBridgeReflect.contextLocal.asContextElement()) {
+            evaluate(currentCoroutineContext()) { cx ->
                 try {
-                    ret = cx.executeScriptWithContinuations(script, scope)
-                } catch (e: ContinuationPending) {
-                    var pending = e
-                    while (true) {
-                        try {
-                            @Suppress("UNCHECKED_CAST")
-                            val suspendFunction = pending.applicationState as suspend () -> Any?
-                            val functionResult = suspendFunction()
-                            val continuation = pending.continuation
-                            ret = cx.resumeContinuation(continuation, scope, functionResult)
-                            break
-                        } catch (e: ContinuationPending) {
-                            pending = e
-                        }
+                    val script = load(cx)
+                    try {
+                        cx.executeScriptWithContinuations(script, scope)
+                    } catch (pending: ContinuationPending) {
+                        resume(cx, scope, pending)
                     }
+                } catch (error: IOException) {
+                    throw ScriptException(error)
                 }
-            } catch (re: RhinoException) {
-                val line = if (re.lineNumber() == 0) -1 else re.lineNumber()
-                val msg: String = if (re is JavaScriptException) {
-                    re.value.toString()
-                } else {
-                    re.toString()
-                }
-                val se = ScriptException(msg, re.sourceName(), line)
-                se.initCause(re)
-                throw se
-            } catch (var14: IOException) {
-                throw ScriptException(var14)
-            } finally {
-                cx.coroutineContext = previousCoroutineContext
-                cx.allowScriptRun = previousAllowScriptRun
-                cx.recursiveCount--
-                Context.exit()
             }
         }
-        return unwrapReturnValue(ret)
+        return unwrapReturnValue(result)
+    }
+
+    private suspend fun resume(cx: RhinoContext, scope: Scriptable, first: ContinuationPending): Any? {
+        var pending = first
+        while (true) {
+            try {
+                @Suppress("UNCHECKED_CAST")
+                val call = pending.applicationState as suspend () -> Any?
+                val result = call()
+                return cx.resumeContinuation(pending.continuation, scope, result)
+            } catch (next: ContinuationPending) {
+                pending = next
+            }
+        }
     }
 
     override fun createBindings(): Bindings {
@@ -204,7 +182,7 @@ object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
     @Throws(ScriptException::class, NoSuchMethodException::class)
     private operator fun invoke(thiz: Any?, name: String?, vararg args: Any?): Any? {
         var thiz1 = thiz
-        val cx = Context.enter() as RhinoContext
+        val cx = enterContext()
         val previousAllowScriptRun = cx.allowScriptRun
         cx.allowScriptRun = true
         val var11: Any?
@@ -334,7 +312,7 @@ object RhinoScriptEngine : AbstractScriptEngine(), Invocable, Compilable {
                 cx.languageVersion = Context.VERSION_ES6
                 cx.setInterpretedMode(true)
                 cx.setClassShutter(RhinoClassShutter)
-                cx.wrapFactory = RhinoWrapFactory
+                cx.wrapFactory = wrappers
                 cx.instructionObserverThreshold = 10000
                 cx.maximumInterpreterStackDepth = 1000
                 return cx

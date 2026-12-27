@@ -82,10 +82,8 @@ object RhinoWrapFactory : WrapFactory() {
         return factories[javaObject.javaClass]?.wrap(scope, javaObject, staticType)
     }
 
-    fun register(clazz: Class<*>, factory: JavaObjectWrapFactory) {
-        if (!factories.contains(clazz)) {
-            factories.put(clazz, factory)
-        }
+    fun register(factory: JavaObjectWrapFactory, vararg classes: Class<*>) {
+        for (type in classes) factories.putIfAbsent(type, factory)
     }
 
 }

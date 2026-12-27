@@ -303,8 +303,82 @@ pub(crate) fn drag_cursor(layout: &[i32], state: &mut [i32; 7], x: f32, y: f32) 
     None
 }
 
+// Images occupy one display column for word boundaries, but no copied text for a bookmark.
+fn append_widths(row: &[i32], image_width: i32, widths: &mut Vec<i32>) -> Option<()> {
+    if row[2] == IMAGE {
+        widths.push(image_width);
+        return Some(());
+    }
+    let indent = number(row[5]) as usize;
+    let mut prior = 0;
+    for (index, &[value, ..]) in columns(row).iter().enumerate() {
+        let end = decoded(value);
+        let width = end.checked_sub(prior)?;
+        widths.push(if value < 0 {
+            image_width
+        } else if index < indent {
+            1
+        } else {
+            i32::try_from(width).ok()?
+        });
+        prior = end;
+    }
+    Some(())
+}
+
+pub(crate) fn column_offset(layout: &[i32], line: i32, column: i32) -> Option<i32> {
+    let (positions, mut rows) = geometry(layout)?;
+    let index = usize::try_from(line)
+        .ok()?
+        .min(positions.len().checked_sub(1)?);
+    let mut parts = Vec::with_capacity(index);
+    for _ in 0..index {
+        let row = next_line(&mut rows)?;
+        parts.push(if row[0] < 0 { !row[1] } else { row[1] });
+    }
+    let row = next_line(&mut rows)?;
+    append_widths(row, 0, &mut parts)?;
+    let end = index.checked_add(column.max(0) as usize)?;
+    Some(super::aloud::column_position(parts.get(..end)?))
+}
+
+pub(crate) fn page_word(
+    layout: &[i32],
+    text: &[u16],
+    [line, column]: [i32; 2],
+    breaks: impl FnOnce(&[u16]) -> Option<Vec<i32>>,
+) -> Option<[i32; 4]> {
+    let (positions, mut rows) = geometry(layout)?;
+    if usize::try_from(line).ok()? >= positions.len() {
+        return None;
+    }
+    let mut first = 0;
+    let mut scan = rows;
+    for index in 0..line {
+        if next_line(&mut scan)?[0] < 0 {
+            first = index + 1;
+            rows = scan;
+        }
+    }
+    let mut paragraph = Vec::new();
+    let mut widths = Vec::new();
+    for _ in first..positions.len() as i32 {
+        let row = next_line(&mut rows)?;
+        let start = decoded(row[0]);
+        let length = usize::try_from(row[1]).ok()?;
+        paragraph.extend_from_slice(text.get(start..)?.get(..length)?);
+        append_widths(row, 1, &mut widths)?;
+        widths.push(-1);
+        if row[0] < 0 {
+            break;
+        }
+    }
+    let [a, b, c, d] = word_selection(&widths, &breaks(&paragraph)?, [line - first, column])?;
+    Some([a + first, b, c + first, d])
+}
+
 // Android supplies locale-specific word ends. A -1 separates display lines in the paragraph.
-pub(crate) fn word_selection(columns: &[i32], ends: &[i32], hit: [i32; 2]) -> Option<[i32; 4]> {
+fn word_selection(columns: &[i32], ends: &[i32], hit: [i32; 2]) -> Option<[i32; 4]> {
     let mut spans = Vec::with_capacity(columns.len());
     let (mut row, mut col, mut offset) = (0, 0, 0_i32);
     let mut cursor = None;
@@ -529,6 +603,25 @@ mod tests {
         assert_eq!(cursor_move(true, 2, 1, true), Swap);
         assert_eq!(cursor_move(false, -3, -3, false), Recheck);
         assert_eq!(cursor_move(false, -1, -2, true), Swap);
+    }
+
+    #[test]
+    fn word_and_bookmark_use_distinct_image_lengths() {
+        let mut layout = page(true, &[0., 10., 20., 30.]);
+        layout[9] = 4;
+        layout[22] = !2;
+        layout[25] = 4;
+        let units = [65, 0xfffc, 0xd83d, 0xde00];
+        assert_eq!(column_offset(&layout, 0, -1), Some(0));
+        assert_eq!(column_offset(&layout, 0, 2), Some(1));
+        assert_eq!(column_offset(&layout, 1, 3), Some(3));
+        assert_eq!(column_offset(&layout, 0, 4), None);
+        let hit = page_word(&layout, &units, [0, 2], |text| {
+            assert_eq!(text, units);
+            Some(vec![1, 2, 4])
+        });
+        assert_eq!(hit, Some([0, 2, 0, 2]));
+        assert!(page_word(&layout, &units[..2], [0, 0], |_| Some(vec![1])).is_none());
     }
 
     #[test]

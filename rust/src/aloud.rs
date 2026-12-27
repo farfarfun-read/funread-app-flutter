@@ -348,8 +348,12 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_columnPositio
     env: JNIEnv,
     _object: JObject,
     input: JIntArray,
+    line: jint,
+    column: jint,
 ) -> jint {
-    read_ints(&env, &input).map_or(i32::MIN, |parts| column_position(&parts))
+    read_ints(&env, &input)
+        .and_then(|data| crate::api::selection::column_offset(&data, line, column))
+        .unwrap_or(i32::MIN)
 }
 
 #[unsafe(no_mangle)]

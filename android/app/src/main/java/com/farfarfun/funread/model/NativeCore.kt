@@ -304,11 +304,12 @@ internal object NativeCore {
     external fun audioNavigation(index: Int, total: Int, position: Int, duration: Int): Int
     external fun nextAudio(mode: Int, current: Int, count: Int, draw: Int): Int
     external fun aloudSpan(lines: IntArray, position: Int): IntArray?
-    external fun columnPosition(parts: IntArray): Int
+    external fun columnPosition(layout: IntArray, line: Int, column: Int): Int
     external fun readerViewport(layouts: Array<IntArray>, offsets: FloatArray, top: Int, bottom: Int,
         height: Int, textImages: Boolean): IntArray?
     external fun pageHit(layout: IntArray, x: Float, y: Float, offset: Float, drag: Boolean, half: Int): IntArray?
-    external fun wordSelection(columns: IntArray, ends: IntArray, row: Int, column: Int): IntArray?
+    external fun wordSelection(layout: IntArray, text: CharArray, row: Int, column: Int,
+        breaks: (CharArray) -> IntArray): IntArray?
     external fun selectedText(layout: IntArray, text: CharArray, range: IntArray): CharArray?
     external fun selectionActions(pageAndLines: IntArray): ByteArray?
     external fun autoPageState(state: Int, event: Int): Int

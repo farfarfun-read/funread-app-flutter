@@ -77,11 +77,11 @@ object ImageProvider {
 
     }
 
-    fun trimMemory(level: Int) {
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+    fun trimMemory(clear: Boolean) {
+        if (clear) {
             bitmapLruCache.evictAll()
             bitmapLruCache.resize(32 * M)
-        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        } else {
             bitmapLruCache.trimToSize(bitmapLruCache.maxSize() / 2)
         }
     }

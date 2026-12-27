@@ -15,7 +15,6 @@ import com.farfarfun.funread.api.nextAudio
 import com.farfarfun.funread.api.silentParagraph
 import com.farfarfun.funread.api.speechText
 import com.farfarfun.funread.constant.AppPattern
-import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.RowReference
 import com.farfarfun.funread.api.saveSpeech
@@ -511,14 +510,31 @@ class ProgressParityTest {
         }
     }
 
+    private fun selectionLayout(vararg rows: Pair<Int, IntArray>): IntArray = buildList<Int> {
+        add(rows.size)
+        repeat(2 + rows.size * 5) { add(0) }
+        var position = 0
+        for ((length, ends) in rows) {
+            val size = if (length < 0) length.inv() else length
+            addAll(listOf(if (length < 0) position.inv() else position, size, 2, 0, 0, 0, 0, 0, 0, 0, ends.size))
+            for (end in ends) addAll(listOf(end, 0, 0))
+            position += size
+        }
+    }.toIntArray()
+
     @Test
     fun wordSelectionUsesUtf16OffsetsAcrossWrappedLines() {
-        val columns = intArrayOf(2, 1, 1, -1, 1, 1, -1)
-        val ends = intArrayOf(2, 5, 6)
-        assertArrayEquals(intArrayOf(0, 0, 0, 0), NativeCore.wordSelection(columns, ends, 0, 0))
-        assertArrayEquals(intArrayOf(0, 1, 1, 0), NativeCore.wordSelection(columns, ends, 0, 1))
-        assertArrayEquals(intArrayOf(0, 1, 1, 0), NativeCore.wordSelection(columns, ends, 1, 0))
-        assertArrayEquals(intArrayOf(1, 1, 1, 1), NativeCore.wordSelection(columns, ends, 1, 1))
+        val layout = selectionLayout(1.inv() to intArrayOf(1), 4 to intArrayOf(2, 3, 4),
+            2.inv() to intArrayOf(1, 2), 1 to intArrayOf(1))
+        val text = "序😀abcd尾".toCharArray()
+        fun word(row: Int, column: Int) = NativeCore.wordSelection(layout, text, row, column) { paragraph ->
+            assertEquals("😀abcd", paragraph.concatToString())
+            intArrayOf(2, 5, 6)
+        }
+        assertArrayEquals(intArrayOf(1, 0, 1, 0), word(1, 0))
+        assertArrayEquals(intArrayOf(1, 1, 2, 0), word(1, 1))
+        assertArrayEquals(intArrayOf(1, 1, 2, 0), word(2, 0))
+        assertArrayEquals(intArrayOf(2, 1, 2, 1), word(2, 1))
     }
 
     @Test
@@ -543,16 +559,8 @@ class ProgressParityTest {
         }
         val sizes = listOf(0, 2, 3, 1)
         val source = "A😀\uFFFC雪\uD800z".toCharArray()
-        val layout = intArrayOf(4, 0, 0) + IntArray(20) + buildList<Int> {
-            fun row(position: Int, size: Int, vararg ends: Int) {
-                addAll(listOf(position, size, 2, 0, 0, 0, 0, 0, 0, 0, ends.size))
-                for (end in ends) addAll(listOf(end, 0, 0))
-            }
-            row(0, 0)
-            row(0.inv(), 3, 1, 3)
-            row(3, 3, 1.inv(), 2, 3)
-            row(6.inv(), 1, 1)
-        }.toIntArray()
+        val layout = selectionLayout(0 to intArrayOf(), 3.inv() to intArrayOf(1, 3),
+            3 to intArrayOf(1.inv(), 2, 3), 1.inv() to intArrayOf(1))
         for (start in cursors) for (end in cursors) {
             val input = intArrayOf(1, start.relativePagePos, start.lineIndex, start.columnIndex,
                 end.relativePagePos, end.lineIndex, end.columnIndex, 0, 2.inv(), 3, 1.inv())
@@ -594,10 +602,12 @@ class ProgressParityTest {
             val first = if (ends and 1 != 0) a.length.inv() else a.length
             val second = if (ends and 2 != 0) b.length.inv() else b.length
             val columns = listOf("😀", null, a, "", b)
+            val layout = selectionLayout(first to intArrayOf(), second to intArrayOf(),
+                (3 + a.length + b.length) to intArrayOf(2, 3.inv(), 3 + a.length, 3 + a.length,
+                    3 + a.length + b.length))
             for (count in 0..columns.size) {
-                val parts = intArrayOf(first, second) + columns.take(count).map { it?.length ?: 0 }
                 val expected = a.length + b.length + Integer.bitCount(ends) + columns.take(count).sumOf { it?.length ?: 0 }
-                assertEquals(expected, columnPosition(parts))
+                assertEquals(expected, NativeCore.columnPosition(layout, 2, count))
             }
         }
     }

@@ -646,24 +646,22 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_selectionAnch
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_wordSelection(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
-    columns: JIntArray,
-    ends: JIntArray,
+    layout: JIntArray,
+    text: JCharArray,
     row: jint,
     column: jint,
+    breaks: JObject,
 ) -> jintArray {
-    let read = |array: &JIntArray| {
-        let mut data = vec![0; env.get_array_length(array).ok()? as usize];
-        env.get_int_array_region(array, 0, &mut data).ok()?;
-        Some(data)
-    };
     let result = (|| {
-        let range =
-            crate::api::selection::word_selection(&read(&columns)?, &read(&ends)?, [row, column])?;
-        let out = env.new_int_array(4).ok()?;
-        env.set_int_array_region(&out, 0, &range).ok()?;
-        Some(out.into_raw())
+        let layout = crate::ints(&env, &layout)?;
+        let text = crate::content::read(&env, &text)?;
+        let range = crate::api::selection::page_word(&layout, &text, [row, column], |paragraph| {
+            let value = crate::content::invoke_array(&mut env, &breaks, paragraph)?;
+            crate::ints(&env, &JIntArray::from(value))
+        })?;
+        crate::output_ints(&env, &range)
     })();
     result.unwrap_or(ptr::null_mut())
 }

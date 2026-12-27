@@ -8,12 +8,10 @@ import com.farfarfun.funread.R
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.getTextWidthsCompat
 import com.farfarfun.funread.api.aloudSpan
-import com.farfarfun.funread.api.columnPosition
 import com.farfarfun.funread.model.readingProgress
 import com.farfarfun.funread.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
 import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 import java.text.DecimalFormat
-import kotlin.math.min
 
 /**
  * 页面信息
@@ -145,14 +143,9 @@ data class TextPage(
      * @return 字符在本页位置
      */
     fun getPosByLineColumn(lineIndex: Int, columnIndex: Int): Int {
-        val maxIndex = min(lineIndex, lineSize - 1)
-        val line = textLines[maxIndex]
-        if (columnIndex > line.columnCount) throw IndexOutOfBoundsException("column $columnIndex")
-        val parts = IntArray(maxIndex + columnIndex.coerceAtLeast(0)) { i ->
-            if (i < maxIndex) encodedLineLength(i)
-            else line.word(i - maxIndex)?.length ?: 0
-        }
-        return columnPosition(parts)
+        val offset = NativeCore.columnPosition(layout, lineIndex, columnIndex)
+        if (offset == Int.MIN_VALUE) throw IndexOutOfBoundsException("column $columnIndex")
+        return offset
     }
 
     /**

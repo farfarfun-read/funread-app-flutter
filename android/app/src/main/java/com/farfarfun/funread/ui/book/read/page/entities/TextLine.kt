@@ -1,14 +1,13 @@
 package com.farfarfun.funread.ui.book.read.page.entities
 
 import androidx.annotation.Keep
-import com.farfarfun.funread.ui.book.read.page.provider.ChapterProvider
 
 internal class PageImage(val src: String, val width: Float, val height: Float)
 
 // A view over one row of Rust's page buffer. Text and coordinates stay in the page.
 @Keep
 class TextLine internal constructor(
-    private val page: TextPage, private val index: Int, private val row: Int,
+    private val page: TextPage, private val index: Int, internal val row: Int,
     internal val firstColumn: Int, private val firstImage: Int
 ) {
     private val data = page.layout
@@ -38,17 +37,6 @@ class TextLine internal constructor(
     fun right(i: Int) = number(if (isImage) row + 4 else row + 13 + i * 3)
 
     private fun isInline(i: Int) = data[row + 11 + 3 * i] < 0
-    private fun end(i: Int): Int {
-        if (i < 0) return 0
-        val end = data[row + 11 + 3 * i]
-        return if (end < 0) end.inv() else end
-    }
-
-    fun word(i: Int): String? = when {
-        isImage || isInline(i) -> null
-        i < number(row + 5).toInt() -> ChapterProvider.indentChar
-        else -> page.text.substring(pagePosition + end(i - 1), pagePosition + end(i))
-    }
 
     internal fun loadImages(sources: Iterator<String>) {
         if (!isImage && kind and 4 == 0) return

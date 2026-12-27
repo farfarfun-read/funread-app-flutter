@@ -1015,8 +1015,20 @@ class UpgradeParityTest {
     private fun columns(page: TextPage, row: Int): List<Column> {
         val line = page.lines[row]
         if (phase == "upgrade") {
+            val data = page.layout
+            val base = line.row
+            fun end(i: Int): Int {
+                if (i < 0) return 0
+                val value = data[base + 11 + 3 * i]
+                return if (value < 0) value.inv() else value
+            }
             return List(line.columnCount) { i ->
-                Column(line.left(i), line.right(i), line.word(i)) {
+                val word = when {
+                    line.isImage || data[base + 11 + 3 * i] < 0 -> null
+                    i < Float.fromBits(data[base + 5]).toInt() -> "　"
+                    else -> page.text.substring(line.pagePosition + end(i - 1), line.pagePosition + end(i))
+                }
+                Column(line.left(i), line.right(i), word) {
                     page.highlight and 1 != 0 && (page.marks?.get(line.firstColumn + i)?.toInt() ?: 0) and 1 != 0
                 }
             }

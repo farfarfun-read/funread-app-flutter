@@ -80,9 +80,9 @@ jobs:
         if: ${{ !inputs.refresh_packages }}
         uses: actions/cache@v5
         with:
-          key: &cargo-key cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart') }}-ndk28.2.13676358
+          key: &cargo-key cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ env.NDK_CACHE_PREFIX }}${{ hashFiles('rust/Cargo.*', 'rust/rust-toolchain.toml', 'pubspec.lock', 'hook/build.dart') }}
           restore-keys: |
-            cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-
+            cargo-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ env.FLUTTER_VERSION }}-${{ env.NDK_CACHE_PREFIX }}
           path: &cargo-files |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
@@ -156,6 +156,14 @@ jobs:
         with:
           path: browser/build/web
           key: offline-web-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('browser/**', 'android/app/src/main/assets/web/help/md/**', '.github/scripts/build-browser.sh', '.github/scripts/browser-fonts.sh') }}
+      - name: Select the same NDK for Gradle and Rust
+        run: |
+          ndk=$(sed -n 's/^funreadNdkVersion=//p' android/gradle.properties)
+          [[ "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "NDK_CACHE_PREFIX=ndk$ndk-" >> "$GITHUB_ENV"
+          for key in ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT; do
+            echo "$key=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          done
       - *rust-dependencies
       - uses: ./.github/actions/browser-fonts
         if: steps.offline.outputs.cache-hit != 'true'
@@ -164,7 +172,19 @@ jobs:
         env:
           WEB_CACHE: ${{ steps.offline.outputs.cache-hit }}
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" &
+          (
+            missing=()
+            [[ -f "$ANDROID_HOME/platforms/android-36/android.jar" ]] || missing+=("platforms;android-36")
+            [[ -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]] || missing+=("build-tools;36.0.0")
+            [[ -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]] ||
+              missing+=("ndk;${ANDROID_NDK_HOME##*/}")
+            if (( ${#missing[@]} )); then
+              "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${missing[@]}"
+            fi
+            revision=$(awk -F= '/^Pkg[.]Revision/ {gsub(/[[:space:]]/, "", $2); print $2}' "$ANDROID_NDK_HOME/source.properties")
+            [[ "$revision" == "${ANDROID_NDK_HOME##*/}" ]]
+            echo "Android NDK $revision"
+          ) &
           sdk=$!
           (cd rust && cargo build --locked) &
           rust=$!

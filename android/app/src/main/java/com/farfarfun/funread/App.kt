@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.StrictMode
 import com.script.rhino.ReadOnlyJavaObject
 import com.script.rhino.RhinoScriptEngine
-import com.script.rhino.RhinoWrapFactory
 import com.farfarfun.funread.base.AppContextWrapper
 import com.farfarfun.funread.constant.AppConst.channelIdDownload
 import com.farfarfun.funread.constant.AppConst.channelIdReadAloud
@@ -138,12 +137,12 @@ class App : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        ImageProvider.trimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) {
-            AppCacheManager.trimMemory()
-            Artwork.clearFailures()
-        }
-        if (level >= TRIM_MEMORY_MODERATE) {
+        if (level < TRIM_MEMORY_RUNNING_LOW) return
+        val clear = level >= TRIM_MEMORY_MODERATE
+        ImageProvider.trimMemory(clear)
+        AppCacheManager.trimMemory()
+        Artwork.clearFailures()
+        if (clear) {
             ChineseUtils.clear()
             clearProxyClientCache()
         }
@@ -151,7 +150,7 @@ class App : Application() {
 
     override fun onLowMemory() {
         super.onLowMemory()
-        ImageProvider.trimMemory(TRIM_MEMORY_COMPLETE)
+        ImageProvider.trimMemory(clear = true)
         AppCacheManager.clearMemory()
         Artwork.clearFailures()
         clearProxyClientCache()
@@ -253,16 +252,10 @@ class App : Application() {
     }
 
     private fun initRhino() {
-        RhinoScriptEngine
-        RhinoWrapFactory.register(BookSource::class.java, NativeBaseSource.factory)
-        RhinoWrapFactory.register(RssSource::class.java, NativeBaseSource.factory)
-        RhinoWrapFactory.register(HttpTTS::class.java, NativeBaseSource.factory)
-        RhinoWrapFactory.register(ExploreRule::class.java, ReadOnlyJavaObject.factory)
-        RhinoWrapFactory.register(SearchRule::class.java, ReadOnlyJavaObject.factory)
-        RhinoWrapFactory.register(BookInfoRule::class.java, ReadOnlyJavaObject.factory)
-        RhinoWrapFactory.register(ContentRule::class.java, ReadOnlyJavaObject.factory)
-        RhinoWrapFactory.register(BookChapter::class.java, ReadOnlyJavaObject.factory)
-        RhinoWrapFactory.register(Book.ReadConfig::class.java, ReadOnlyJavaObject.factory)
+        val wrappers = RhinoScriptEngine.wrappers
+        wrappers.register(NativeBaseSource.factory, BookSource::class.java, RssSource::class.java, HttpTTS::class.java)
+        wrappers.register(ReadOnlyJavaObject.factory, ExploreRule::class.java, SearchRule::class.java,
+            BookInfoRule::class.java, ContentRule::class.java, BookChapter::class.java, Book.ReadConfig::class.java)
     }
 
     companion object {

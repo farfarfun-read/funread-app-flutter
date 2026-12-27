@@ -70,6 +70,9 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
         Request::Articles(..) => Err("Invalid article query".into()),
         Request::Sources(_, page, query) => db.home_sources(page, &query).and_then(|mut rows| {
             drop(stores);
+            if rows.groups.len() < 2 {
+                return Ok(serde_json::to_string(&rows)?);
+            }
             if let Some(env) = &mut env {
                 env.with_local_frame(8, |env| -> Result<()> {
                     let collator = chinese_collator(env)?;

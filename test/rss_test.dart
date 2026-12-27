@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +41,21 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await waitForRows(tester, 'CI-1 (雪)', 0);
     expect(find.text('CI-3 (雪)'), findsOneWidget);
+    Future<void> setFilter(String text) async {
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      final editor = find.semantics.byAction(ui.SemanticsAction.setText).evaluate().single;
+      editor.owner!.performAction(editor.id, ui.SemanticsAction.setText, text);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+    }
+    await setFilter('CI-');
+    await waitForRows(tester, 'CI-1 (雪)', 1);
+    expect(find.bySemanticsLabel('CI-3 (雪)'), findsOneWidget);
+    await setFilter('CI-3');
+    await waitForRows(tester, 'CI-1 (雪)', 0);
+    expect(find.bySemanticsLabel('CI-1 (雪)'), findsNothing);
+    expect(find.bySemanticsLabel('CI-3 (雪)'), findsOneWidget);
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delay'));

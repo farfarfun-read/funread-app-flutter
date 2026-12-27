@@ -1,7 +1,12 @@
 package com.farfarfun.funread
 
 import com.script.ScriptBindings
+import com.script.ScriptException
 import com.script.rhino.RhinoScriptEngine
+import com.script.rhino.rhinoContextOrNull
+import com.script.rhino.runScriptWithContext
+import kotlinx.coroutines.runBlocking
+import kotlin.coroutines.EmptyCoroutineContext
 import com.farfarfun.funread.data.entities.BookChapter
 import org.intellij.lang.annotations.Language
 import org.junit.Assert
@@ -24,6 +29,44 @@ class JsTest {
             print(str, true);
         }
     """.trimIndent()
+
+    @Test
+    fun scriptExecutionRestoresOuterStateAcrossCompiledAndSuspendingCalls() {
+        val engine = RhinoScriptEngine
+        val scope = engine.getRuntimeScope(ScriptBindings())
+        val source = "'书' + '😀'"
+        val compiled = engine.compile(source)
+        val failure = engine.compile("throw 'expected'")
+        runScriptWithContext(EmptyCoroutineContext) {
+            val outer = checkNotNull(rhinoContextOrNull)
+            val previous = outer.coroutineContext
+            val allowed = outer.allowScriptRun
+            val depth = outer.recursiveCount
+            fun checkOuter() {
+                Assert.assertSame(outer, rhinoContextOrNull)
+                Assert.assertSame(previous, outer.coroutineContext)
+                Assert.assertEquals(allowed, outer.allowScriptRun)
+                Assert.assertEquals(depth, outer.recursiveCount)
+            }
+            Assert.assertEquals("书😀", engine.eval(source, scope))
+            Assert.assertEquals("书😀", compiled.eval(scope))
+            checkOuter()
+            Assert.assertThrows(ScriptException::class.java) { failure.eval(scope) }
+            checkOuter()
+            runBlocking {
+                Assert.assertEquals("书😀", engine.evalSuspend(source, scope))
+                Assert.assertEquals("书😀", compiled.evalSuspend(scope))
+                for (cached in listOf(false, true)) {
+                    val error = runCatching {
+                        if (cached) failure.evalSuspend(scope) else engine.evalSuspend("throw 'expected'", scope)
+                    }.exceptionOrNull()
+                    check(error is ScriptException && error.message.orEmpty().contains("expected"))
+                    checkOuter()
+                }
+            }
+            checkOuter()
+        }
+    }
 
     @Test
     fun testMap() {
