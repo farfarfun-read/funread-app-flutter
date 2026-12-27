@@ -3,6 +3,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/main_navigation.dart';
 
 void main() {
+  testWidgets('profile stays selected when optional tabs change', (tester) async {
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    Future<void> show(List<String> names) async {
+      await tester.pumpWidget(MaterialApp(
+        home: MainNavigation(
+          controller: controller,
+          loading: false,
+          accent: Colors.indigo,
+          home: () {},
+          up: () {},
+          inFolder: false,
+          pages: [for (final name in names) Center(child: Text('$name内容'))],
+          tabs: [for (final name in names) BottomNavigationBarItem(icon: const Icon(Icons.book), label: name)],
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await show(['书架', '发现', '订阅', '我的']);
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    for (final optional in [['订阅'], <String>[], ['发现'], ['发现', '订阅']]) {
+      await show(['书架', ...optional, '我的']);
+      expect(controller.page, optional.length + 1);
+      expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, optional.length + 1);
+      expect(find.text('我的内容'), findsOneWidget);
+    }
+  });
+
   testWidgets('swipes, repeated shelf tap, retained search and back in a folder', (tester) async {
     final pages = PageController();
     final search = TextEditingController();

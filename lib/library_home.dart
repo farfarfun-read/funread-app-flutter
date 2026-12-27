@@ -885,6 +885,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       ],
     ),
     body: ListView(
+      key: const PageStorageKey('profile'),
       children: [
         ListTile(
           leading: const Icon(Icons.qr_code_scanner),
@@ -1016,6 +1017,15 @@ class _LibraryHomeState extends State<LibraryHome> {
               ),
           ],
         ),
+        for (final (key, label) in [
+          ('showDiscovery', _label('show_discovery', '显示发现')),
+          ('showRss', _label('show_rss', '显示订阅')),
+        ])
+          SwitchListTile(
+            title: Text(label),
+            value: _options[key] != false,
+            onChanged: (value) => _save(key, value),
+          ),
         for (final setting in const {'unread': '显示未读章节数', 'time': '显示更新时间'}.entries)
           SwitchListTile(
             title: Text(setting.value),
@@ -1093,6 +1103,8 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
     if (_items == null) return const Material(child: Center(child: CircularProgressIndicator()));
     final theme = _colors;
+    final discovery = _options['showDiscovery'] != false;
+    final rss = _options['showRss'] != false;
     return ReaderTheme(
       config: theme,
       child: MainNavigation(
@@ -1106,8 +1118,8 @@ class _LibraryHomeState extends State<LibraryHome> {
         },
         pages: [
           _shelf(theme),
-          LibrarySources(library: db, rss: false, read: _read),
-          LibrarySources(library: db, rss: true, read: _read),
+          if (discovery) LibrarySources(key: const ValueKey(false), library: db, rss: false, read: _read),
+          if (rss) LibrarySources(key: const ValueKey(true), library: db, rss: true, read: _read),
           _profile(),
         ],
         tabs: [
@@ -1115,8 +1127,10 @@ class _LibraryHomeState extends State<LibraryHome> {
             icon: const Icon(Icons.library_books_outlined),
             label: _label('bookshelf', '书架'),
           ),
-          BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
-          BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
+          if (discovery)
+            BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
+          if (rss)
+            BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
           BottomNavigationBarItem(icon: const Icon(Icons.person_outline), label: _label('my', '我的')),
         ],
       ),

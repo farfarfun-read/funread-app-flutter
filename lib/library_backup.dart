@@ -22,6 +22,8 @@ Map<String, dynamic> portableSettings(Map values) => {
     'time',
     'record',
     'defaultToRead',
+    'showDiscovery',
+    'showRss',
     'dayTitle',
     'nightTitle',
     'dayLogo',

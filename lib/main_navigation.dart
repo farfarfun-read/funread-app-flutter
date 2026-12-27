@@ -25,6 +25,20 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int selected = 0;
+
+  @override
+  void didUpdateWidget(MainNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabs.length == widget.tabs.length) return;
+    final label = oldWidget.tabs[selected].label;
+    final index = widget.tabs.indexWhere((tab) => tab.label == label);
+    selected = index < 0 ? 0 : index;
+    final target = selected;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.controller.hasClients) widget.controller.jumpToPage(target);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: selected == 0 && !widget.inFolder,
