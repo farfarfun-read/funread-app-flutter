@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app_flutter/api.dart' show ScriptRequest;
+import 'package:funread_app_flutter/source_reader.dart' show loginPost;
 import 'package:funread_app_flutter/source_login.dart';
 
 void main() {
@@ -34,6 +36,26 @@ void main() {
         () => loginCookie(source, rows, input, null),
         throwsA(isA<FormatException>().having((e) => e.message, 'message', isNot(contains(input[1])))),
       );
+    }
+  });
+
+  test('form replay accepts one exact HTTPS POST and never exposes a rejected payload', () {
+    const request = '/login,{"method":"POST","body":"password=example"}';
+    final source = {
+      'bookSourceUrl': 'https://example.org/',
+      'loginUrl': '@js:function login(){source.putLoginHeader({Cookie:java.ajax(${jsonEncode(request)})})}',
+    };
+    expect(() => loginCookie(source, [], [], null, replies: {}), throwsA(isA<ScriptRequest>()));
+    expect(loginPost(source, request), startsWith('https://example.org/login,'));
+    expect(loginCookie(source, [], [], null, replies: {request: 'sid=ok'}), 'sid=ok');
+    expect(() => loginCookie(source, [], [], null, replies: {'other': 'sid=ok'}), throwsFormatException);
+    for (final input in [
+      'https://other.invalid$request', 'http://example.org$request', 'https://user@example.org$request',
+      request.replaceFirst('POST', 'GET'), request.replaceFirst('/login', '/login?secret=1'),
+      request.replaceFirst('"body"', '"headers":{"Host":"other.invalid"},"body"'),
+    ]) {
+      expect(() => loginPost(source, input),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', isNot(contains('password')))));
     }
   });
 

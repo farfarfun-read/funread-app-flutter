@@ -263,6 +263,34 @@ Future<void> downloadMedia(
 
 typedef _Response = ({Uri base, Uint8List data, String charset, int status, String message, String? contentType});
 
+String loginPost(Map source, String address) {
+  const invalid = FormatException('只允许向当前 HTTPS 来源提交登录表单');
+  try {
+    if (address.length > 4096) throw invalid;
+    final split = address.indexOf(RegExp(r',\s*\{'));
+    if (split <= 0) throw invalid;
+    final target = scriptUri(address.substring(0, split), source);
+    if (target.hasFragment || target.hasQuery) throw invalid;
+    final options = _map(address.substring(split + 1));
+    final body = options['body'];
+    if (options['method']?.toString().toUpperCase() != 'POST' || (body is! String && body is! Map)) throw invalid;
+    final headers = _map(options['headers']);
+    final type = headers['Content-Type'] ?? headers['content-type'] ??
+        (body is Map ? 'application/json' : 'application/x-www-form-urlencoded');
+    if (headers.length > 1 || headers.keys.any((k) => k.toLowerCase() != 'content-type') ||
+        !['application/json', 'application/x-www-form-urlencoded'].contains(type)) throw invalid;
+    return '$target,${jsonEncode({'method': 'POST', 'body': body, 'headers': {'Content-Type': type}})}';
+  } catch (_) {
+    throw invalid;
+  }
+}
+
+Future<String> submitLogin(Map source, String address) async {
+  final request = loginPost(source, address);
+  final response = await _request(request, source: const {}, optionsAllowed: true, login: true);
+  return _decode(response.data, response.charset);
+}
+
 Future<_Response> _request(
   String path, {
   required Map source,
@@ -270,6 +298,7 @@ Future<_Response> _request(
   bool audio = false,
   bool script = false,
   bool speech = false,
+  bool login = false,
   bool optionsAllowed = false,
   void Function(int percent)? progress,
   void Function(void Function())? cancel,
@@ -364,6 +393,7 @@ Future<_Response> _request(
       final response = await request.close();
       // HttpClientResponse.isRedirect only recognizes 303 after a POST.
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
+        if (login) throw const FormatException('登录表单不允许重定向');
         final next = sourceUri(response.headers.value('location') ?? '', target);
         method = _plan({
           'action': 'redirect',

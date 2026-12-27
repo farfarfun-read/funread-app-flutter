@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 import 'source_session.dart';
+import 'source_reader.dart' show loginPost, submitLogin;
 
 import 'notice.dart';
 import 'reader_theme.dart';
@@ -320,7 +321,7 @@ List<Map> loginRows(Object? raw) {
   return rows;
 }
 
-String loginCookie(Map source, List<Map> rows, List values, int? button) {
+String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? replies}) {
   final origin = loginOrigin(source);
   final fields = {
     for (final (index, row) in rows.indexed)
@@ -333,7 +334,7 @@ String loginCookie(Map source, List<Map> rows, List values, int? button) {
   final action = button == null ? 'login();' : rows[button]['action'];
   if (action is! String || action.isEmpty) throw const FormatException('未设置按钮动作');
   try {
-    // Never replay a login form through the network-enabled source rule evaluator.
+    // Only the form dialog can approve a single same-origin POST.
     final header = sourceScript('''
       let loginHeader;
       source.getLoginInfo = () => JSON.stringify(result);
@@ -346,18 +347,47 @@ String loginCookie(Map source, List<Map> rows, List values, int? button) {
       'source': {'variable': source[#variable] ?? ''},
       'result': fields,
       'baseUrl': origin.toString(),
-    }, library: source['jsLib'] ?? '');
+    }, library: source['jsLib'] ?? '', replies: replies ?? const {});
     if (header is Map && header.length == 1) {
       return cookieHeader(header['Cookie'] ?? header['cookie']);
     }
+  } on ScriptRequest {
+    if (replies != null && replies.isEmpty) rethrow;
   } catch (_) {
     // Script errors and ajax arguments can contain passwords.
   }
-  throw const FormatException('此表单仅支持本地生成 Cookie，请检查输入或改用手动登录');
+  throw const FormatException('来源未生成有效 Cookie，请检查输入或改用手动登录');
 }
 
-Future<String> _formCookie(Map source, List<Map> rows, List values, int? button) =>
-    Isolate.run(() => loginCookie(source, rows, values, button));
+Future<String> _formCookie(Map source, List<Map> rows, List values, int? button, Map replies) =>
+    Isolate.run(() => loginCookie(source, rows, values, button, replies: replies));
+
+Future<String?> _confirmedCookie(BuildContext context, Map source, List<Map> rows, List values, int? button) async {
+  try {
+    return await _formCookie(source, rows, values, button, const {});
+  } on ScriptRequest catch (request) {
+    if (!context.mounted) return null;
+    loginPost(source, request.address);
+    final allowed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('提交登录表单？'),
+        content: Text('来源脚本请求将表单内容（可能包含密码）发送至 ${loginOrigin(source)}。仅允许一次 HTTPS POST，不跟随重定向。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('提交一次')),
+        ],
+      ),
+    );
+    if (allowed != true || !context.mounted) return null;
+    try {
+      final reply = await submitLogin(source, request.address);
+      return await _formCookie(source, rows, values, button, {request.address: reply});
+    } catch (_) {
+      throw const FormatException('登录失败，请检查账号或改用网页登录');
+    }
+  }
+}
 
 Future<void> showSourceLogin(BuildContext context, Map source) async {
   final origin = loginOrigin(source);
@@ -390,6 +420,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _LoginPage(source, uri)));
     return;
   }
+  var submitting = false;
   final theme = Theme.of(context), colors = theme.colorScheme;
   await showDialog<void>(
     context: context,
@@ -408,6 +439,8 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
         ],
       },
       action: (action, data) async {
+        if (submitting) return;
+        submitting = true;
         try {
           String? cookie;
           if (action != 'remove') {
@@ -423,8 +456,9 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
               return;
             }
             cookie = method == 'form'
-                ? await _formCookie(source, rows, values, button)
+                ? await _confirmedCookie(dialog, source, rows, values, button)
                 : values[0];
+            if (cookie == null) return;
           }
           if (!dialog.mounted) return;
           await saveSession(source, cookie);
@@ -440,6 +474,8 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
               ),
             );
           }
+        } finally {
+          submitting = false;
         }
       },
     ),
