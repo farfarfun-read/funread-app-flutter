@@ -165,7 +165,7 @@ abstract class StoredRulesPane(private val table: String, private val picker: Bo
                                 throw e
                             } catch (e: Exception) {
                                 AppLog.put("删除规则出错", e)
-                                context?.toastOnUi(e.localizedMessage)
+                                activity?.toastOnUi(e.localizedMessage)
                             }
                         }
                     }

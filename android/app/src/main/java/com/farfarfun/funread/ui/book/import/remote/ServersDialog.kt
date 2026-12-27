@@ -87,7 +87,7 @@ class ServersDialog : BaseDialogFragment() {
                     withContext(IO) { removeImportServer(selected) }
                 } catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
-                    context?.toastOnUi(error.localizedMessage)
+                    activity?.toastOnUi(error.localizedMessage)
                 }
                 "default", "ok", "cancel" -> {
                     if (call.method == "ok" && selected == null && id != DEFAULT_WEBDAV_ID) return null
@@ -97,7 +97,7 @@ class ServersDialog : BaseDialogFragment() {
                     } catch (error: Exception) {
                         currentCoroutineContext().ensureActive()
                         closing = false
-                        context?.toastOnUi(error.localizedMessage)
+                        activity?.toastOnUi(error.localizedMessage)
                         return null
                     }
                     host.dismissAllowingStateLoss()

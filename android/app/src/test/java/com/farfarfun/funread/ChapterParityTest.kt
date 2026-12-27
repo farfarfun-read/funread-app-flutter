@@ -11,6 +11,8 @@ import com.farfarfun.funread.help.book.OriginalContentHelp
 import com.farfarfun.funread.help.book.contentParagraphs
 import com.farfarfun.funread.help.book.duplicateTitleEnd
 import com.farfarfun.funread.help.book.normalizeRuleLines
+import com.farfarfun.funread.api.RowReference
+import com.farfarfun.funread.model.localBook.headingMatches
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.lookupPagePosition
 import com.farfarfun.funread.api.visibleChapters
@@ -18,8 +20,13 @@ import com.farfarfun.funread.help.book.originalHalfWidth
 import com.farfarfun.funread.utils.fastBinarySearchBy
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.charset.Charset
 import java.time.LocalDate
 import java.time.Period
 import java.util.regex.Pattern
@@ -229,6 +236,88 @@ class ChapterParityTest {
     }
 
     @Test
+    fun matchedChaptersPreserveIntroAndUseByteOffsetsAlongsideUtf16Lengths() {
+        val regex = Pattern.compile("^Part [0-9]+", Pattern.MULTILINE)
+        for (charset in listOf(Charsets.UTF_8, Charset.forName("GBK"))) {
+            val preface = "序".repeat(520) + "\n"
+            val first = "Part 1\n　\n"
+            val second = "Part 2\n正文\n"
+            val last = "Part 3"
+            val text = preface + first + second + last
+            val titles = mutableListOf<String>()
+            val intro = StringBuilder()
+            val plan = NativeCore.matchedChapters(text.byteInputStream(charset), false) { bytes ->
+                headingMatches(String(bytes, charset), charset, regex, titles, intro)
+            }
+            assertEquals(listOf("Part 1", "Part 2", "Part 3"), titles)
+            assertEquals(preface.take(500), intro.toString())
+            val a = preface.toByteArray(charset).size.toLong()
+            val b = a + first.toByteArray(charset).size
+            val c = b + second.toByteArray(charset).size
+            assertArrayEquals(longArrayOf(text.length.toLong(), 1,
+                0, a, preface.length.toLong(), 0, -1,
+                a, b, first.length.toLong(), 1, -1,
+                b, c, second.length.toLong(), 0, -1,
+                c, c + last.length, last.length.toLong(), 0, -1), plan)
+        }
+        val titles = mutableListOf<String>()
+        val chapters = (1..60).joinToString("\n") { "Part $it" }
+        val rows = NativeCore.matchedChapters(chapters.byteInputStream(), false) {
+            headingMatches(String(it), Charsets.UTF_8, regex, titles, StringBuilder())
+        }
+        assertEquals(302, checkNotNull(rows).size)
+        assertEquals(0L, rows[1])
+        assertEquals("Part 60", titles.last())
+    }
+
+    @Test
+    fun plainTextCountsUtf16UnitsAndRespectsPositionedStreams() {
+        fun scan(input: InputStream, start: Long = 0, end: Long = Long.MAX_VALUE) =
+            NativeCore.textChapters(input, start, end, true) { error("valid UTF-8") }
+        assertArrayEquals(longArrayOf(0, 0, 0, 0, 0), scan(byteArrayOf().inputStream()))
+        val data = "\uFEFF甲😀".toByteArray()
+        val shortReads = object : ByteArrayInputStream(data) {
+            var stalled = true
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (stalled) {
+                    stalled = false
+                    return 0
+                }
+                return super.read(b, off, minOf(2, len))
+            }
+        }
+        assertArrayEquals(longArrayOf(1, 1, 3, 10, 3), scan(shortReads))
+        val start = 1L shl 33
+        val positioned = data.inputStream()
+        assertArrayEquals(longArrayOf(1, 1, start, start + 6, 2), scan(positioned, start, start + 6))
+        assertEquals(4, positioned.available())
+        val body = ByteArray(512100) { 97 }.apply { this[511999] = 10 }
+        assertArrayEquals(longArrayOf(1, 1, 0, 512099, 512099), scan(body.inputStream(), end = 512099))
+        assertArrayEquals(longArrayOf(1, 1, 0, 511999, 511999, 2, 1, 511999, 512100, 101),
+            scan(body.inputStream()))
+        val failure = IOException("provider")
+        val broken = object : InputStream() {
+            override fun read(): Int = throw failure
+        }
+        assertEquals(failure, assertThrows(IOException::class.java) { scan(broken) })
+    }
+
+    @Test
+    fun plainTextUsesThePlatformDecoderForOtherCharsetsAndMalformedInput() {
+        for (charset in listOf(Charset.forName("GBK"), Charsets.UTF_16LE, Charsets.UTF_8)) {
+            val bytes = if (charset == Charsets.UTF_8) byteArrayOf(-19, -96, -128, 65)
+                else "甲乙中文".toByteArray(charset)
+            var calls = 0
+            val rows = NativeCore.textChapters(bytes.inputStream(), 0, Long.MAX_VALUE, charset == Charsets.UTF_8) {
+                calls++
+                String(it, charset).length
+            }
+            assertEquals(1, calls)
+            assertArrayEquals(longArrayOf(1, 1, 0, bytes.size.toLong(), String(bytes, charset).length.toLong()), rows)
+        }
+    }
+
+    @Test
     fun textChaptersFallOnRawByteBoundaries() {
         for (length in listOf(0, 1, 10239, 10240, 10241, 10242, 20480, 20481, 511999, 512000)) {
             for (period in listOf(1, 3, 77, 10239, 10240, 10241, 512001)) {
@@ -240,10 +329,10 @@ class ChapterParityTest {
                     ends.add(end)
                     offset = end
                 }
-                assertEquals(ends, NativeCore.textChapterEnds(bytes, length)?.toList())
+                assertEquals(ends, RowReference.textChapterEnds(bytes, length)?.toList())
             }
         }
-        assertEquals(null, NativeCore.textChapterEnds(ByteArray(4), 5))
+        assertEquals(null, RowReference.textChapterEnds(ByteArray(4), 5))
     }
 
     @Test

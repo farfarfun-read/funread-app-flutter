@@ -3,6 +3,8 @@ package com.farfarfun.funread
 import com.farfarfun.funread.help.http.DecompressInterceptor
 import com.farfarfun.funread.help.http.decodeStream
 import com.farfarfun.funread.help.http.decompressed
+import com.farfarfun.funread.help.http.text
+import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.publish
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,6 +31,21 @@ import java.util.zip.GZIPOutputStream
 
 class ResponseBodyTest {
     private val text = "雪😀".repeat(12000).toByteArray()
+
+    @Test
+    fun responseCharsetPrefersExplicitThenHeaderThenMetaAndPreservesStandaloneBom() {
+        val html = "<HEAD><meta http-equiv='Content-Type' content='text/html; CHARSET=GBK'></HEAD>春"
+        val data = html.toByteArray(charset("GBK"))
+        val header = "text/html; charset=utf-8".toMediaType()
+        assertEquals(html, data.toResponseBody().text())
+        assertEquals(html, data.toResponseBody(header).text("GBK"))
+        assertEquals(html, ("\uFEFF" + html).toByteArray().toResponseBody(header).text())
+        assertEquals("\uFEFF", "\uFEFF".toByteArray().toResponseBody(header).text())
+        val pair = "<HEAD><meta charset=GBK></HEAD><head><meta charset=UTF-8></head>"
+        assertEquals("UTF-8", EncodingDetect.getHtmlEncode(pair.toByteArray()))
+        val plain = "<head>雪</head>".toByteArray()
+        assertEquals(EncodingDetect.getEncode(plain), EncodingDetect.getHtmlEncode(plain))
+    }
 
     @Test
     fun partialReadsErrorsAndCancellationPreserveThePreviousFile() {

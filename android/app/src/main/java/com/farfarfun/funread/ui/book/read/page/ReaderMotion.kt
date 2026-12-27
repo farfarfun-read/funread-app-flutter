@@ -146,8 +146,8 @@ internal class ReaderMotion(private val readView: ReadView) {
             (book?.getImageStyle()?.equals(Book.imgStyleText, true) != true && page.hasImageOrEmpty())
         val edge = when {
             fullPage -> 0f
-            forward -> page!!.lines.last().lineTop
-            else -> page!!.lines.first().lineBottom
+            forward -> page.lines.last().lineTop
+            else -> page.lines.first().lineBottom
         }
         return scrollOffset(forward, fullPage, height, top, edge)
     }

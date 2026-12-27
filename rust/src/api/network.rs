@@ -540,7 +540,9 @@ mod tests {
         assert_eq!(convert(b"Y!R==".to_vec(), 32), Some(vec![97]));
         assert_eq!(convert(b"YQ=".to_vec(), 32), None);
         assert_eq!(convert(b"AA=A".to_vec(), 32), None);
-        assert_eq!(convert(b"-_8".to_vec(), 32), Some(vec![]));
+        assert_eq!(convert(b"-_".to_vec(), 32), Some(vec![]));
+        // Skipping '-' and '_' leaves one unpaired digit in the standard alphabet.
+        assert_eq!(convert(b"-_8".to_vec(), 32), None);
         assert_eq!(convert(b"-_8".to_vec(), 40), Some(vec![251, 255]));
         assert_eq!(convert(b"-/8=x".to_vec(), 49), Some(vec![251, 255, 49]));
         assert_eq!(convert(b"YQ==abc".to_vec(), 49), Some(vec![97, 6, 155]));

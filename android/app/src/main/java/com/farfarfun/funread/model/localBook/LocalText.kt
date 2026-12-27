@@ -3,12 +3,6 @@ package com.farfarfun.funread.model.localBook
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.model.NativeCore
 
-internal fun chapterEnds(buffer: ByteArray, length: Int) =
-    checkNotNull(NativeCore.textChapterEnds(buffer, length))
-
-internal fun textHeadingPlan(points: LongArray, end: Long, characters: Long, split: Boolean) =
-    checkNotNull(NativeCore.textHeadingPlan(points, end, characters, split)) { "无效的章节范围" }
-
 internal fun textBody(text: String, title: String) = checkNotNull(
     NativeCore.textBody(text.toCharArray(), title.toCharArray(), AppPattern.unicodeSpaces)
 ).concatToString()

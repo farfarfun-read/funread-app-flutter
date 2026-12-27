@@ -128,6 +128,7 @@ internal object NativeCore {
     external fun escapeFields(input: CharArray): ByteArray?
     external fun charsetParams(input: CharArray, query: Boolean, encode: (CharArray) -> ByteArray): ByteArray?
     external fun fontFiles(names: Array<CharArray>, localStart: Int): IntArray?
+    external fun htmlCharset(bytes: ByteArray, metadata: (ByteArray) -> String?): String
     external fun detectCharset(bytes: ByteArray, scriptFile: Boolean): String
     external fun scriptFile(root: String, name: CharArray, child: Boolean): String?
     external fun fontTables(bytes: ByteArray): Array<Any>?
@@ -326,8 +327,9 @@ internal object NativeCore {
     external fun mobiExth(data: ByteArray, start: Int): IntArray?
     external fun mobiPageBreaks(data: ByteArray, base: Int, state: Int, start: Int, unicode: Boolean): IntArray?
     external fun mobiContentEnd(input: ByteArray, flags: Int): Int
-    external fun textChapterEnds(input: ByteArray, length: Int): IntArray?
-    external fun textHeadingPlan(points: LongArray, end: Long, characters: Long, split: Boolean): LongArray?
+    external fun textChapters(input: java.io.InputStream, start: Long, end: Long, utf8: Boolean,
+        count: java.util.function.ToIntFunction<ByteArray>): LongArray?
+    external fun matchedChapters(input: java.io.InputStream, split: Boolean, scan: (ByteArray) -> IntArray): LongArray?
     external fun textRuleHits(input: IntArray, used: Int, last: Int): IntArray?
     external fun pdfPages(count: Int, chapter: Int, size: Int): IntArray?
     external fun openDocument(fd: Int, format: String, unicodeSpaces: Boolean): Long

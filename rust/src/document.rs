@@ -210,16 +210,22 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeEpub(
     result.is_some() as jboolean
 }
 
-struct JavaInput {
+const STREAM_BUFFER: i32 = 64 * 1024;
+
+pub(crate) struct JavaInput {
     vm: JavaVM,
     source: GlobalRef,
+    buffer: GlobalRef,
 }
 
 impl JavaInput {
-    fn new(env: &JNIEnv, stream: JObject) -> Option<Self> {
+    pub(crate) fn new(env: &JNIEnv, stream: JObject) -> Option<Self> {
         Some(Self {
             vm: env.get_java_vm().ok()?,
             source: env.new_global_ref(stream).ok()?,
+            buffer: env
+                .new_global_ref(env.new_byte_array(STREAM_BUFFER).ok()?)
+                .ok()?,
         })
     }
 }
@@ -234,18 +240,37 @@ impl Read for JavaInput {
         if env.exception_check().map_err(io::Error::other)? {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
-        let array = env.auto_local(
-            env.new_byte_array(buf.len() as i32)
-                .map_err(io::Error::other)?,
-        );
+        let array: &JByteArray = self.buffer.as_obj().into();
+        let length = buf.len().min(STREAM_BUFFER as usize);
         let count = env
-            .call_method(&self.source, "read", "([B)I", &[JValue::Object(&array)])
+            .call_method(
+                &self.source,
+                "read",
+                "([BII)I",
+                &[
+                    JValue::Object(array),
+                    JValue::Int(0),
+                    JValue::Int(length as i32),
+                ],
+            )
             .and_then(|v| v.i())
             .map_err(io::Error::other)?;
         if count == -1 {
             return Ok(0);
         }
-        if count <= 0 || count as usize > buf.len() {
+        if count == 0 {
+            // Some document providers return zero for a bulk read before reaching EOF.
+            let byte = env
+                .call_method(&self.source, "read", "()I", &[])
+                .and_then(|v| v.i())
+                .map_err(io::Error::other)?;
+            if byte == -1 {
+                return Ok(0);
+            }
+            buf[0] = byte.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
+            return Ok(1);
+        }
+        if count < 0 || count as usize > length {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let n = count as usize;

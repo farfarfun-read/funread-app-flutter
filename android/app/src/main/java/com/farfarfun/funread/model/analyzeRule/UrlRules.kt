@@ -52,7 +52,7 @@ internal fun encodeSourceParams(params: String, encoding: String?, query: Boolea
     val buffer = if (query) ByteArrayOutputStream() else null
     val writer = buffer?.writer(charset)
     return checkNotNull(NativeCore.charsetParams(params.toCharArray(), query) { part ->
-        if (writer == null || buffer == null) {
+        if (writer == null) {
             URLEncoder.encode(part.concatToString(), charset).toByteArray(Charsets.US_ASCII)
         } else {
             writer.write(part)

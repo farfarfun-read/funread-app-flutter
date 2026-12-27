@@ -63,7 +63,7 @@ class ReadRecordDialog : ReaderListDialog() {
                     links = emptyList()
                     channel.invokeMethod("cleared", null)
                 } catch (e: android.database.SQLException) {
-                    context?.toastOnUi(e.localizedMessage ?: getString(R.string.error))
+                    activity?.toastOnUi(e.localizedMessage ?: getString(R.string.error))
                 }
             }
         }

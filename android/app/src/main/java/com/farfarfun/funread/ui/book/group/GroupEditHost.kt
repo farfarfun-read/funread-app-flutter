@@ -49,7 +49,7 @@ abstract class GroupEditHost : BaseDialogFragment(adaptationSoftKeyboard = true)
             result.onSuccess { path ->
                 selectedCover = path
                 showCover(path)
-            }.onFailure { toastOnUi(it.localizedMessage) }
+            }.onFailure { toastOnUi(it.localizedMessage ?: it.toString()) }
         }
     }
 
@@ -76,7 +76,7 @@ abstract class GroupEditHost : BaseDialogFragment(adaptationSoftKeyboard = true)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             saving = false
-            toastOnUi(e.localizedMessage)
+            toastOnUi(e.localizedMessage ?: e.toString())
             return false
         }
         dismissAllowingStateLoss()

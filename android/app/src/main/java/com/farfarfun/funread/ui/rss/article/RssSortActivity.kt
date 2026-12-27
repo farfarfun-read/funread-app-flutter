@@ -75,7 +75,7 @@ class RssSortActivity : VMBaseActivity<RssSortViewModel>(paneId = R.id.rss_artic
             actions[R.string.login] = {
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "rssSource")
-                    putExtra("key", source?.sourceUrl)
+                    putExtra("key", source.sourceUrl)
                 }
             }
         }

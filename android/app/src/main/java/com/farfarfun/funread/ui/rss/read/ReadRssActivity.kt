@@ -155,7 +155,7 @@ class ReadRssActivity : WebActivity<ReadRssViewModel>(),
             actions[R.string.login] = {
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "rssSource")
-                    putExtra("key", source?.sourceUrl)
+                    putExtra("key", source.sourceUrl)
                 }
             }
         }

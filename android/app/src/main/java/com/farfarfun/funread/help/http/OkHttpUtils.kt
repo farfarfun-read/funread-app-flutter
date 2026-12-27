@@ -2,7 +2,6 @@ package com.farfarfun.funread.help.http
 
 import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.utils.GSON
-import com.farfarfun.funread.utils.Utf8BomUtils
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -16,6 +15,7 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody
+import okio.ByteString.Companion.encodeUtf8
 import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
@@ -72,22 +72,16 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
 
 }
 
+private val utf8Bom = "\uFEFF".encodeUtf8()
+
 fun ResponseBody.text(encode: String? = null): String {
-    val responseBytes = Utf8BomUtils.removeUTF8BOM(bytes())
-    var charsetName: String? = encode
-
-    charsetName?.let {
-        return String(responseBytes, Charset.forName(charsetName))
-    }
-
-    //根据http头判断
-    contentType()?.charset()?.let { charset ->
-        return String(responseBytes, charset)
-    }
-
-    //根据内容判断
-    charsetName = EncodingDetect.getHtmlEncode(responseBytes)
-    return String(responseBytes, Charset.forName(charsetName))
+    val bytes = bytes()
+    val start = if (bytes.size > utf8Bom.size && utf8Bom.rangeEquals(0, bytes, 0, utf8Bom.size))
+        utf8Bom.size else 0
+    val charset = encode?.let(Charset::forName) ?: contentType()?.charset() ?: Charset.forName(
+        EncodingDetect.getHtmlEncode(if (start == 0) bytes else bytes.copyOfRange(start, bytes.size))
+    )
+    return String(bytes, start, bytes.size - start, charset)
 }
 
 fun Request.Builder.addHeaders(headers: Map<String, String>) {

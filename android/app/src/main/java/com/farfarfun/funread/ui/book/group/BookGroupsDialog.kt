@@ -57,7 +57,7 @@ abstract class BookGroupsDialog(val select: Boolean) : BaseDialogFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             shelfGroups().conflate().catch {
                 AppLog.put("书籍分组界面获取分组数据失败\n${it.localizedMessage}", it)
-                toastOnUi(it.localizedMessage)
+                toastOnUi(it.localizedMessage ?: it.toString())
                 rows.display(emptyList())
                 names = null
                 rows.buttons(false, !select)
@@ -100,7 +100,7 @@ abstract class BookGroupsDialog(val select: Boolean) : BaseDialogFragment() {
                 ensureActive()
                 confirming = false
                 rows.buttons(names != null, names != null)
-                toastOnUi(e.localizedMessage)
+                toastOnUi(e.localizedMessage ?: e.toString())
             }
         }
     }

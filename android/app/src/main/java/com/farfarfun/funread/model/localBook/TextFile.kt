@@ -2,6 +2,7 @@ package com.farfarfun.funread.model.localBook
 
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.api.activeTextRules
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
 import com.farfarfun.funread.exception.EmptyFileException
@@ -9,7 +10,6 @@ import com.farfarfun.funread.help.book.isLocalModified
 import com.farfarfun.funread.utils.EncodingDetect
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.StringUtils
-import com.farfarfun.funread.utils.Utf8BomUtils
 import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.InputStream
@@ -43,6 +43,38 @@ internal fun InputStream.seekTextBytes(position: Long) {
             remaining--
         }
     }
+}
+
+// Java Pattern positions are UTF-16 offsets. Keep the selected charset's byte lengths separately.
+internal fun headingMatches(
+    block: String, charset: Charset, pattern: Pattern, titles: MutableList<String>, intro: StringBuilder
+): IntArray {
+    val matcher = pattern.matcher(block)
+    var spans = IntArray(66)
+    var used = 0
+    var cursor = 0
+    var content = 0
+    fun body(to: Int): Int {
+        if (titles.isEmpty() && intro.length < 500) {
+            intro.append(block, content, min(to, content + 500 - intro.length))
+        }
+        return if ((content until to).any { !block[it].isWhitespace() }) 1 else 0
+    }
+    spans[used++] = block.length
+    while (matcher.find()) {
+        if (used + 4 >= spans.size) spans = spans.copyOf(spans.size * 2)
+        val start = matcher.start()
+        val title = matcher.group()
+        spans[used++] = body(start)
+        spans[used++] = start
+        spans[used++] = block.substring(cursor, start).toByteArray(charset).size
+        spans[used++] = title.toByteArray(charset).size
+        titles.add(title)
+        cursor = start
+        content = matcher.end()
+    }
+    spans[used++] = body(block.length)
+    return spans.copyOf(used)
 }
 
 class TextFile(private var book: Book) {
@@ -82,9 +114,6 @@ class TextFile(private var book: Book) {
 
     }
 
-    private val blank: Byte = 0x0a
-
-    //默认从文件中获取数据的长度
     private val bufferSize = 512000
 
     private var charset: Charset = book.fileCharset()
@@ -150,174 +179,53 @@ class TextFile(private var book: Book) {
         return textBody(String(checkNotNull(txtBuffer), (start - bufferStart).toInt(), count, charset), chapter.title)
     }
 
-    private class Heading(
-        val title: String, val offset: Long, val position: Long, val titleBytes: Int, var blank: Boolean = true
-    )
-
-    // Java Pattern and the selected charset determine the offsets. Plan the chapter boundaries
-    // once after scanning, so a heading split across two blocks never resets the preceding chapter.
-    private fun analyze(pattern: Pattern?): Pair<ArrayList<BookChapter>, Int> {
-        if (pattern == null || pattern.pattern().isEmpty()) return analyze()
-        val headings = arrayListOf<Heading>()
+    private fun analyze(pattern: Pattern): Pair<ArrayList<BookChapter>, Int> {
+        if (pattern.pattern().isEmpty()) return analyze()
+        val titles = ArrayList<String>()
         val intro = StringBuilder()
-        var preface = false
-        var position = 0L
-        var offset = 0L
-        fun body(block: String, from: Int, to: Int) {
-            val heading = headings.lastOrNull()
-            if (heading?.blank == false || from >= to) return
-            if (heading == null && intro.length < 500) intro.append(block, from, min(to, from + 500 - intro.length))
-            if ((from until to).any { !block[it].isWhitespace() }) {
-                if (heading == null) preface = true else heading.blank = false
-            }
+        val plan = LocalBook.getBookInputStream(book).use { input ->
+            checkNotNull(NativeCore.matchedChapters(input, book.getSplitLongChapter()) { bytes ->
+                headingMatches(String(bytes, charset), charset, pattern, titles, intro)
+            }) { "无效的章节范围" }
         }
-        LocalBook.getBookInputStream(book).use { input ->
-            val buffer = ByteArray(bufferSize)
-            var prefix = input.readTextBytes(buffer, 0, 3)
-            if (prefix == 3 && Utf8BomUtils.hasBom(buffer)) {
-                offset = 3
-                prefix = 0
-            }
-            val first = offset
-            while (true) {
-                val length = prefix + input.readTextBytes(buffer, prefix, buffer.size - prefix)
-                if (length == 0) break
-                val end = if (length == buffer.size) buffer.indexOfLast { it == blank }.takeIf { it > 0 } ?: length
-                    else length
-                val block = String(buffer, 0, end, charset)
-                val matcher = pattern.matcher(block)
-                var cursor = 0
-                var content = 0
-                var bytes = offset
-                while (matcher.find()) {
-                    val start = matcher.start()
-                    body(block, content, start)
-                    if (headings.isEmpty() && preface) {
-                        book.intro = intro.toString()
-                        headings.add(Heading("前言", first, 0L, 0, false))
-                    }
-                    bytes += block.substring(cursor, start).toByteArray(charset).size
-                    val title = matcher.group()
-                    headings.add(Heading(title, bytes, position + start, title.toByteArray(charset).size))
-                    cursor = start
-                    content = matcher.end()
-                }
-                body(block, content, block.length)
-                offset += end
-                position += block.length
-                prefix = length - end
-                if (prefix > 0) buffer.copyInto(buffer, 0, end, length)
-            }
+        if (plan[1] != 0L) {
+            book.intro = intro.toString()
+            titles.add(0, "前言")
         }
-        val points = LongArray(headings.size * 4)
-        headings.forEachIndexed { index, heading ->
-            val at = index * 4
-            points[at] = heading.offset
-            points[at + 1] = heading.position
-            points[at + 2] = heading.titleBytes.toLong()
-            points[at + 3] = if (heading.blank) 1L else 0L
-        }
-        val plan = textHeadingPlan(points, offset, position, book.getSplitLongChapter())
-        val toc = ArrayList<BookChapter>(headings.size)
-        headings.forEachIndexed { index, heading ->
-            val at = index * 5
+        val toc = ArrayList<BookChapter>(titles.size)
+        titles.forEachIndexed { index, title ->
+            val at = 2 + index * 5
             val start = plan[at]
             val end = plan[at + 1]
             val words = plan[at + 2].coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             val splitStart = plan[at + 4]
-            toc.add(BookChapter(title = heading.title, start = start, end = if (splitStart < 0) end else start,
+            toc.add(BookChapter(title = title, start = start, end = if (splitStart < 0) end else start,
                 wordCount = StringUtils.wordCountFormat(words), isVolume = plan[at + 3] != 0L))
             if (splitStart >= 0) {
                 val (parts, _) = analyze(splitStart, end)
-                parts.forEachIndexed { number, part -> part.title = "${heading.title}(${number + 1})" }
+                parts.forEachIndexed { number, part -> part.title = "$title(${number + 1})" }
                 toc.addAll(parts)
             }
         }
-        return toc to position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        return toc to plan[0].coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
-    /**
-     * 无规则拆分目录
-     */
-    private fun analyze(
-        fileStart: Long = 0L, fileEnd: Long = Long.MAX_VALUE
-    ): Pair<ArrayList<BookChapter>, Int> {
-        val toc = arrayListOf<BookChapter>()
-        var bookWordCount = 0
-        LocalBook.getBookInputStream(book).use { bis ->
-            //block的个数
-            var blockPos = 0
-            //加载章节
-            var curOffset: Long = 0
-            var chapterPos = 0
-            //读取的长度
-            var length = 0
-            var lastChapterWordCount = 0
-            val buffer = ByteArray(bufferSize)
-            var bufferStart: Int
-            if (fileStart == 0L) {
-                bufferStart = bis.readTextBytes(buffer, 0, min(fileEnd, 3L).toInt())
-                if (bufferStart == 3 && Utf8BomUtils.hasBom(buffer)) {
-                    bufferStart = 0
-                    curOffset = 3
-                }
-            } else {
-                bis.seekTextBytes(fileStart)
-                curOffset = fileStart
-                bufferStart = 0
-            }
-            //获取文件中的数据到buffer，直到没有数据为止
-            while (fileEnd - curOffset - bufferStart > 0 && bis.readTextBytes(
-                    buffer, bufferStart, min(
-                        (bufferSize - bufferStart).toLong(), fileEnd - curOffset - bufferStart
-                    ).toInt()
-                ).also { length = it } > 0
-            ) {
-                blockPos++
-                //章节在buffer的偏移量
-                var chapterOffset = 0
-                //当前剩余可分配的长度
-                length += bufferStart
-                chapterPos = 0
-                for (end in chapterEnds(buffer, length)) {
-                    chapterPos++
-                    val content = String(buffer, chapterOffset, end - chapterOffset, charset)
-                    bookWordCount += content.length
-                    lastChapterWordCount = content.length
-                    val chapter = BookChapter()
-                    chapter.title = "第${blockPos}章($chapterPos)"
-                    chapter.start = toc.lastOrNull()?.end ?: curOffset
-                    chapter.end = chapter.start!! + end - chapterOffset
-                    chapter.wordCount = StringUtils.wordCountFormat(content.length)
-                    toc.add(chapter)
-                    chapterOffset = end
-                }
-                if (chapterOffset < length) {
-                    chapterPos++
-                    buffer.copyInto(buffer, 0, chapterOffset, length)
-                }
-                bufferStart = length - chapterOffset
-                curOffset += chapterOffset.toLong()
-            }
-            //设置结尾章节
-            val content = String(buffer, 0, bufferStart, charset)
-            bookWordCount += content.length
-            if (bufferStart > 100 || toc.isEmpty()) {
-                val chapter = BookChapter()
-                chapter.title = "第${blockPos}章(${chapterPos})"
-                chapter.start = toc.lastOrNull()?.end ?: curOffset
-                chapter.end = chapter.start!! + bufferStart
-                chapter.wordCount = StringUtils.wordCountFormat(content.length)
-                toc.add(chapter)
-            } else {
-                val wordCount = lastChapterWordCount + content.length
-                toc.lastOrNull()?.let {
-                    it.end = it.end!! + bufferStart
-                    it.wordCount = StringUtils.wordCountFormat(wordCount)
-                }
-            }
+    private fun analyze(fileStart: Long = 0L, fileEnd: Long = Long.MAX_VALUE): Pair<ArrayList<BookChapter>, Int> {
+        val rows = LocalBook.getBookInputStream(book).use { input ->
+            input.seekTextBytes(fileStart)
+            checkNotNull(NativeCore.textChapters(input, fileStart, fileEnd, charset == Charsets.UTF_8) { bytes ->
+                String(bytes, charset).length
+            }) { "无效的章节范围" }
         }
-        return toc to bookWordCount
+        var total = 0
+        val chapters = ArrayList<BookChapter>(rows.size / 5)
+        for (i in rows.indices step 5) {
+            val words = rows[i + 4].toInt()
+            total += words
+            chapters.add(BookChapter(title = "第${rows[i]}章(${rows[i + 1]})",
+                start = rows[i + 2], end = rows[i + 3], wordCount = StringUtils.wordCountFormat(words)))
+        }
+        return chapters to total
     }
 
     /**

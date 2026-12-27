@@ -1,54 +1,27 @@
 package com.farfarfun.funread.utils
 
-import android.text.TextUtils
 import com.farfarfun.funread.model.NativeCore
 import org.jsoup.Jsoup
 
-/**
- * 自动获取文件的编码
- * */
-@Suppress("MemberVisibilityCanBePrivate", "unused")
 object EncodingDetect {
-
-    private val headTagRegex = "(?i)<head>[\\s\\S]*?</head>".toRegex()
-    private val headOpenBytes = "<head>".toByteArray()
-    private val headCloseBytes = "</head>".toByteArray()
-
-    fun getHtmlEncode(bytes: ByteArray): String {
+    fun getHtmlEncode(bytes: ByteArray): String = NativeCore.htmlCharset(bytes) { head ->
         try {
-            var head: String? = null
-            val startIndex = bytes.indexOf(headOpenBytes)
-            if (startIndex > -1) {
-                val endIndex = bytes.indexOf(headCloseBytes, startIndex)
-                if (endIndex > -1) {
-                    head = String(bytes.copyOfRange(startIndex, endIndex + headCloseBytes.size))
+            val doc = Jsoup.parseBodyFragment(String(head))
+            for (tag in doc.getElementsByTag("meta")) {
+                val explicit = tag.attr("charset")
+                if (explicit.isNotEmpty()) return@htmlCharset explicit
+                if (tag.attr("http-equiv").equals("content-type", true)) {
+                    val content = tag.attr("content")
+                    val at = content.indexOf("charset=", ignoreCase = true)
+                    val name = if (at >= 0) content.substring(at + "charset=".length)
+                        else content.substringAfter(';')
+                    if (name.isNotEmpty()) return@htmlCharset name
                 }
             }
-            val doc = Jsoup.parseBodyFragment(head ?: headTagRegex.find(String(bytes))!!.value)
-            val metaTags = doc.getElementsByTag("meta")
-            var charsetStr: String
-            for (metaTag in metaTags) {
-                charsetStr = metaTag.attr("charset")
-                if (!TextUtils.isEmpty(charsetStr)) {
-                    return charsetStr
-                }
-                val httpEquiv = metaTag.attr("http-equiv")
-                if (httpEquiv.equals("content-type", true)) {
-                    val content = metaTag.attr("content")
-                    val idx = content.indexOf("charset=", ignoreCase = true)
-                    charsetStr = if (idx > -1) {
-                        content.substring(idx + "charset=".length)
-                    } else {
-                        content.substringAfter(";")
-                    }
-                    if (!TextUtils.isEmpty(charsetStr)) {
-                        return charsetStr
-                    }
-                }
-            }
-        } catch (ignored: Exception) {
+        } catch (_: Exception) {
+            // Malformed metadata falls through to byte detection.
         }
-        return getEncode(bytes)
+        null
     }
 
     fun getEncode(bytes: ByteArray): String = NativeCore.detectCharset(bytes, scriptFile = false)

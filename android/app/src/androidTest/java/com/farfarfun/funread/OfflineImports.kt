@@ -124,7 +124,8 @@ internal fun sharedTextFixture(): String = buildString {
     // Stop the launch before a real search can change book history or query a source.
     val monitor = object : Instrumentation.ActivityMonitor() {
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
-            if (intent.component?.className !in listOf(search, main)) return null
+            val target = intent.component?.className ?: return null
+            if (target != search && target != main) return null
             sent.add(Intent(intent))
             return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
         }

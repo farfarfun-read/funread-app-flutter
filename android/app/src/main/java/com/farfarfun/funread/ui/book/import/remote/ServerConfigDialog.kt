@@ -66,7 +66,7 @@ class ServerConfigDialog() : BaseDialogFragment(adaptationSoftKeyboard = true) {
                     } catch (error: Exception) {
                         currentCoroutineContext().ensureActive()
                         saving = false
-                        context?.toastOnUi("保存出错\n${error.localizedMessage}")
+                        activity?.toastOnUi("保存出错\n${error.localizedMessage}")
                         return false
                     }
                 }

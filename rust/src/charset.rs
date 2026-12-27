@@ -187,6 +187,27 @@ fn single(input: &[u8], map: usize, grams: usize) -> u8 {
     }
 }
 
+pub(crate) fn html_head(bytes: &[u8]) -> Option<&[u8]> {
+    // Preserve priority of an exact lowercase pair over earlier mixed-case tags.
+    for exact in [true, false] {
+        let find = |input: &[u8], tag: &[u8]| {
+            input.windows(tag.len()).position(|part| {
+                if exact {
+                    part == tag
+                } else {
+                    part.eq_ignore_ascii_case(tag)
+                }
+            })
+        };
+        if let Some(start) = find(bytes, b"<head>")
+            && let Some(end) = find(&bytes[start..], b"</head>")
+        {
+            return Some(&bytes[start..start + end + 7]);
+        }
+    }
+    None
+}
+
 pub(crate) fn script_text(input: &[u8]) -> &'static str {
     // The source file recognizer samples 8,000 high-bit bytes, skipping ASCII.
     let sample: Vec<u8> = input
@@ -271,6 +292,15 @@ pub(crate) fn detect(input: &[u8]) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_meta_search_prefers_lowercase_and_requires_a_closed_head() {
+        let data = b"X<HEAD>1</Head><head>2</head>tail";
+        assert_eq!(html_head(data), Some(&b"<head>2</head>"[..]));
+        assert_eq!(html_head(&data[..15]), Some(&b"<HEAD>1</Head>"[..]));
+        assert_eq!(html_head(b"<head>abc"), None);
+        assert_eq!(html_head(b"<head lang='zh'>abc</head>"), None);
+    }
     #[test]
     fn script_file_samples_skip_ascii_and_stop_after_eight_thousand_bytes() {
         assert_eq!(script_text(b"ascii"), "UTF-8");

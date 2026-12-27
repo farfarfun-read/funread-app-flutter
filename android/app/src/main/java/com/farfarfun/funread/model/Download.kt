@@ -2,8 +2,8 @@ package com.farfarfun.funread.model
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.webkit.URLUtil
-import androidx.core.content.ContextCompat
 import com.farfarfun.funread.R
 import com.farfarfun.funread.api.downloadFile
 import com.farfarfun.funread.constant.AppLog
@@ -26,7 +26,9 @@ object Download {
                 .setAction(IntentAction.start)
                 .putExtra("url", file.url)
                 .putExtra("fileName", file.name)
-            ContextCompat.startForegroundService(context, intent) != null
+            val service = if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+                else context.startService(intent)
+            service != null
         }.onFailure { AppLog.put("启动下载服务失败", it) }.getOrDefault(false)
         if (!started) context.toastOnUi(R.string.download_error)
         return started

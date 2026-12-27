@@ -887,3 +887,5 @@
 | [63170695 设备结果](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52061405006) | 11/12 组通过，含阅读、登录、链接和三组页面 | 图片放大后的整图对照仍失败 |
 | [f860ac0a 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52063684316) | Rust 351、Flutter 194、静态检查、宿主测试和浏览器通过。Gradle 4 分 27 秒，三架构调试包 166575342 字节，签名检查后复用原版 APK | 设备 10/12 组通过。弹窗仍有 photoZoom 色差。阅读组首轮固定原版的 RSS 调试关闭后又发文本帧，重复、热启和新版回放完成 |
 | 书源参数和 Base64 | Rust 接管非 UTF-8 查询转义和表单边界、脚本查询参数及 Base64 解码。合并两处网页保存图片的数据读取，删除生产代码的 Android 和 Hutool Base64 调用 | 增加异常输入、混合字母表、代理项和有状态字符集的对照，保留封面严格解码。仅固定原版单次 RSS 调试出现关闭后文本帧时记录证据并限次重试。待合批验证 |
+| [8b8bb79d 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52065619956) | Gradle 9.9.4 构建及宿主测试 3 分 14 秒，三架构调试包 166562482 字节。Flutter 194 项、静态检查、独立浏览器、设备 11/12 组通过，含书库、存储、阅读和三组页面 | Rust 351/352，新增 Base64 标准模式用例与原版异常记录不符。弹窗组仍有 photoZoom 像素差异 |
+| TXT 目录和网页字符集 | Rust 接管两种 TXT 分章的流式处理、前言、章节位置和网页头部查找，删除两份 Android 字节工具。修正空错误消息和已分离窗口的处理 | 增加短读、异常、字符集、超长位置、跨块标题和末章边界用例。按原版记录修正 Base64 测试。系统仍负责字符集转换、正则和 Jsoup。待合批验证 |

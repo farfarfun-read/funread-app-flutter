@@ -1,3 +1,6 @@
+use std::io::Read;
+
+const WINDOW: usize = 512_000;
 const CHAPTER_BYTES: usize = 10 * 1024;
 const LONG_CHAPTER: i64 = 100 * 1024;
 
@@ -117,7 +120,7 @@ pub(crate) fn umd_units(bytes: &[i8], body: bool) -> Option<Vec<u16>> {
     (!high).then_some(units)
 }
 
-pub(crate) fn chapter_ends(bytes: &[i8]) -> Vec<i32> {
+pub(crate) fn chapter_ends(bytes: &[u8]) -> Vec<i32> {
     let mut ends = Vec::new();
     let mut start = 0;
     while bytes.len() - start > CHAPTER_BYTES {
@@ -132,6 +135,156 @@ pub(crate) fn chapter_ends(bytes: &[i8]) -> Vec<i32> {
     ends
 }
 
+fn fill(reader: &mut impl Read, mut bytes: &mut [u8]) -> Option<usize> {
+    let size = bytes.len();
+    while !bytes.is_empty() {
+        let n = reader.read(bytes).ok()?;
+        if n == 0 {
+            break;
+        }
+        bytes = bytes.get_mut(n..)?;
+    }
+    Some(size - bytes.len())
+}
+
+fn prefix(reader: &mut impl Read, buf: &mut [u8]) -> Option<(i64, usize)> {
+    let kept = fill(reader, &mut buf[..3])?;
+    Some(if buf[..kept] == [0xef, 0xbb, 0xbf] {
+        (3, 0)
+    } else {
+        (0, kept)
+    })
+}
+
+// The matcher reports the UTF-16 length, then [body before title, start, byte delta,
+// title bytes] per match, followed by a flag for body text after the last match.
+pub(crate) fn matched_chapters(
+    mut reader: impl Read,
+    split: bool,
+    mut scan: impl FnMut(&[u8]) -> Option<Vec<i32>>,
+) -> Option<Vec<i64>> {
+    let mut buf = vec![0; WINDOW];
+    let (first, mut kept) = prefix(&mut reader, &mut buf)?;
+    let mut offset = first;
+    let mut position = 0_i64;
+    let mut points = Vec::new();
+    let mut preface = false;
+    loop {
+        let length = kept + fill(&mut reader, &mut buf[kept..])?;
+        if length == 0 {
+            break;
+        }
+        let end = if length == WINDOW {
+            buf.iter()
+                .rposition(|&b| b == b'\n')
+                .filter(|&at| at > 0)
+                .unwrap_or(length)
+        } else {
+            length
+        };
+        let block = scan(&buf[..end])?;
+        let (&chars, spans) = block.split_first()?;
+        let (matches, tail) = spans.as_chunks::<4>();
+        if chars < 0 || tail.len() != 1 {
+            return None;
+        }
+        let mut bytes = offset;
+        for &[body, start, delta, title] in matches {
+            if !(0..=chars).contains(&start) || delta < 0 || title < 0 {
+                return None;
+            }
+            if points.is_empty() && (preface || body != 0) {
+                preface = true;
+                points.extend([first, 0, 0, 0]);
+            } else if body != 0 {
+                *points.last_mut()? = 0;
+            }
+            bytes = bytes.checked_add(i64::from(delta))?;
+            points.extend([
+                bytes,
+                position.checked_add(i64::from(start))?,
+                i64::from(title),
+                1,
+            ]);
+        }
+        if tail[0] != 0 {
+            if let Some(blank) = points.last_mut() {
+                *blank = 0;
+            } else {
+                preface = true;
+            }
+        }
+        offset = offset.checked_add(end as i64)?;
+        position = position.checked_add(i64::from(chars))?;
+        kept = length - end;
+        buf.copy_within(end..length, 0);
+    }
+    let mut result = vec![position, i64::from(preface && !points.is_empty())];
+    result.extend(heading_plan(&points, offset, position, split)?);
+    Some(result)
+}
+
+// Each row holds the block number, chapter number within that block, byte bounds and UTF-16 length.
+pub(crate) fn plain_chapters(
+    reader: impl Read,
+    start: i64,
+    end: i64,
+    mut chars: impl FnMut(&[u8]) -> Option<i32>,
+) -> Option<Vec<[i64; 5]>> {
+    if start < 0 || end < start {
+        return None;
+    }
+    let mut reader = reader.take((end - start) as u64);
+    let mut buf = vec![0; WINDOW];
+    let (mut offset, mut kept) = if start == 0 {
+        prefix(&mut reader, &mut buf)?
+    } else {
+        (start, 0)
+    };
+    let mut rows = Vec::new();
+    let mut block = 0;
+    let mut number = 0;
+    loop {
+        let loaded = fill(&mut reader, &mut buf[kept..])?;
+        if loaded == 0 {
+            break;
+        }
+        let length = kept + loaded;
+        block += 1;
+        number = 0;
+        let mut from = 0;
+        for boundary in chapter_ends(&buf[..length]) {
+            let to = boundary as usize;
+            number += 1;
+            rows.push([
+                block,
+                number,
+                offset + from as i64,
+                offset + to as i64,
+                i64::from(chars(&buf[from..to])?),
+            ]);
+            from = to;
+        }
+        kept = length - from;
+        if kept != 0 {
+            number += 1;
+            buf.copy_within(from..length, 0);
+        }
+        offset += from as i64;
+    }
+    let words = i64::from(chars(&buf[..kept])?);
+    let limit = offset + kept as i64;
+    if kept <= 100
+        && let Some(last) = rows.last_mut()
+    {
+        last[3] = limit;
+        last[4] += words;
+    } else {
+        rows.push([block, number, offset, limit, words]);
+    }
+    Some(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +297,53 @@ mod tests {
         assert!(umd_units(&data[..5], true).is_none());
         assert!(umd_units(&data[..4], true).is_none());
         assert!(umd_units(&data[4..], true).is_none());
+    }
+
+    #[test]
+    fn plain_text_keeps_bom_limits_block_numbers_and_short_tail() {
+        fn plan(input: &[u8], start: i64, end: i64) -> Vec<[i64; 5]> {
+            plain_chapters(input, start, end, |part| Some(part.len() as i32)).unwrap()
+        }
+        assert_eq!(plan(b"\xef\xbb\xbf", 0, 3), [[0, 0, 3, 3, 0]]);
+        assert_eq!(plan(b"abc", 0, 2), [[0, 0, 0, 2, 2]]);
+        assert_eq!(plan(b"abcdef", 55, 57), [[1, 1, 55, 57, 2]]);
+        let mut data = vec![b'x'; 512_100];
+        data[511_999] = 10;
+        assert_eq!(plan(&data, 0, 512_099), [[1, 1, 0, 512_099, 512_099]]);
+        assert_eq!(
+            plan(&data, 0, i64::MAX),
+            [[1, 1, 0, 511_999, 511_999], [2, 1, 511_999, 512_100, 101]]
+        );
+        assert!(plain_chapters(&data[..], 1, 0, |_| Some(0)).is_none());
+        assert!(plain_chapters(&data[..], 1, 5, |_| None).is_none());
+    }
+
+    #[test]
+    fn matched_blocks_carry_prefaces_and_nonblank_bodies() {
+        let mut bytes = b"\xef\xbb\xbf".to_vec();
+        bytes.extend(vec![b'x'; WINDOW - 1]);
+        bytes.extend_from_slice(b"\nA\nB");
+        let rows = matched_chapters(&bytes[..], false, |part| {
+            if part.len() == WINDOW - 1 {
+                Some(vec![511_999, 1])
+            } else {
+                assert_eq!(part, b"\nA\nB");
+                Some(vec![4, 0, 1, 1, 1, 0, 3, 2, 1, 0])
+            }
+        });
+        assert_eq!(
+            rows.unwrap(),
+            [
+                512_003, 1, 3, 512_003, 512_000, 0, -1, 512_003, 512_005, 2, 1, -1, 512_005,
+                512_006, 1, 0, -1
+            ]
+        );
+        assert_eq!(
+            matched_chapters(&b"body"[..], false, |_| Some(vec![4, 1])).unwrap(),
+            [4, 0]
+        );
+        assert!(matched_chapters(&b"a"[..], false, |_| Some(vec![1, 0, 1])).is_none());
+        assert!(matched_chapters(&b"a"[..], false, |_| None).is_none());
     }
 
     #[test]

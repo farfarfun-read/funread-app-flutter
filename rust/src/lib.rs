@@ -92,6 +92,36 @@ pub unsafe extern "C" fn funread_free(text: *mut c_char) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_htmlCharset(
+    mut env: JNIEnv,
+    _object: JObject,
+    input: JByteArray,
+    metadata: JObject,
+) -> jni::sys::jstring {
+    let result = (|| {
+        let bytes = env.convert_byte_array(input).ok()?;
+        if let Some(head) = charset::html_head(&bytes) {
+            let part = env.byte_array_from_slice(head).ok()?;
+            let name = env
+                .call_method(
+                    &metadata,
+                    "invoke",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;",
+                    &[JValue::Object(&part)],
+                )
+                .ok()?
+                .l()
+                .ok()?;
+            if !name.is_null() {
+                return Some(name.into_raw());
+            }
+        }
+        Some(env.new_string(charset::detect(&bytes)).ok()?.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_detectCharset(
     env: JNIEnv,
     _object: JObject,

@@ -7,6 +7,7 @@ internal object RowReference {
         System.loadLibrary("funread_core")
     }
 
+    external fun textChapterEnds(input: ByteArray, length: Int): IntArray?
     external fun isEncoded(input: CharArray, query: Boolean): Boolean
     external fun unusedGroup(used: Long): Long
     external fun edgeOrders(values: IntArray, edge: Int, top: Boolean, mode: Int): IntArray?

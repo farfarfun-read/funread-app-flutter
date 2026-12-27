@@ -41,6 +41,7 @@ import com.farfarfun.funread.utils.UrlUtil
 import com.farfarfun.funread.utils.normalizeFileName
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -712,12 +713,12 @@ class ProgressParityTest {
             }
         }
         for (size in listOf(-1, 0)) {
-            assertEquals(null, NativeCore.exportPlan("1-2".toByteArray(), 5, size))
+            assertNull(NativeCore.exportPlan("1-2".toByteArray(), 5, size))
         }
         val skipped = checkNotNull(NativeCore.exportPlan("4,2-1,1".toByteArray(), 5, 2))
         assertEquals(listOf(listOf(1), listOf(0, 3)), skipped.map { it.toList() })
         for (input in listOf("1,", "3-5-7", "2147483648", "１２")) {
-            assertEquals(null, NativeCore.exportPlan(input.toByteArray(), 5, 1))
+            assertNull(NativeCore.exportPlan(input.toByteArray(), 5, 1))
         }
     }
 

@@ -180,9 +180,6 @@ class BackupConfigFragment : SettingsFragment("backup", R.string.backup_restore)
             showRestoreDialog(requireContext())
         }.onError {
             AppLog.put("恢复备份出错WebDavError\n${it.localizedMessage}", it)
-            if (context == null) {
-                return@onError
-            }
             activity?.readerConfirmation(R.string.restore, "WebDavError\n${it.localizedMessage}\n将从本地备份恢复。",
                 negative = android.R.string.cancel) { restore ->
                 if (restore == true && isAdded) restoreFromLocal()
