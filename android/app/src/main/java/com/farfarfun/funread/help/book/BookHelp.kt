@@ -3,7 +3,8 @@ package com.farfarfun.funread.help.book
 import com.farfarfun.funread.appCtx
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
-import android.util.AtomicFile
+import com.farfarfun.funread.utils.readSnapshot
+import com.farfarfun.funread.utils.writeSnapshot
 import com.script.rhino.runScriptWithContext
 import com.farfarfun.funread.api.ChapterCache
 import com.farfarfun.funread.api.clearUnusedBookCaches
@@ -104,16 +105,7 @@ object BookHelp {
     internal fun writeCache(target: File, bytes: ByteArray) {
         chapterLock.write {
             check(!target.exists() || target.isFile) { "无效的章节缓存路径" }
-            val file = AtomicFile(target)
-            val output = file.startWrite()
-            try {
-                output.write(bytes)
-                file.finishWrite(output)
-            } catch (error: Throwable) {
-                file.failWrite(output)
-                throw error
-            }
-            check(file.readFully().contentEquals(bytes)) { "保存章节缓存失败" }
+            target.writeSnapshot(bytes)
         }
     }
 
@@ -259,11 +251,7 @@ object BookHelp {
         chapterLock.read {
             if (!backup.isFile) return if (file.isFile) file.readText() else null
         }
-        // AtomicFile may restore an interrupted write. Recheck after switching to the exclusive lock.
-        return chapterLock.write {
-            if (backup.isFile) AtomicFile(file).openRead().bufferedReader().use { it.readText() }
-            else if (file.isFile) file.readText() else null
-        }
+        return chapterLock.write { file.readSnapshot() }
     }
 
     fun getContent(book: Book, bookChapter: BookChapter): String? = getContent(book, bookChapter, strict = false)

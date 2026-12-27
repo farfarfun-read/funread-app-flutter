@@ -16,7 +16,6 @@ import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.api.packBackup
 import com.farfarfun.funread.utils.externalFiles
-import com.farfarfun.funread.utils.getFile
 import com.farfarfun.funread.utils.normalizeFileName
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
@@ -123,9 +122,7 @@ object Backup {
             dir.deleteRecursively()
         }
         currentCoroutineContext().ensureActive()
-        AppWebDav.upBgs(ReadBookConfig.getAllPicBgStr().map {
-            if (it.contains(File.separator)) File(it) else appCtx.externalFiles.getFile("bg", it)
-        }.toTypedArray())
+        AppWebDav.upBgs(ReadBookConfig.pictures().toTypedArray())
     }
 
     private var startupCacheCleared = false

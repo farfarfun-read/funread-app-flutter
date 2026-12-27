@@ -1,6 +1,6 @@
 package com.farfarfun.funread.api
 
-import android.util.AtomicFile
+import com.farfarfun.funread.utils.recoverFile
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookChapter
@@ -79,7 +79,7 @@ internal class TocCache(book: Book) {
                 val backup = "$name.bak"
                 if (backup !in files) continue
                 check(File(folder, backup).isFile) { "无效的旧章节缓存 $backup" }
-                AtomicFile(File(folder, name)).openRead().close()
+                check(File(folder, name).recoverFile()) { "无法恢复章节缓存 $name" }
                 check(!File(folder, backup).exists()) { "无法恢复旧章节缓存 $name" }
                 files.remove(backup)
                 files.add(name)

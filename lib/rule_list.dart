@@ -87,9 +87,17 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   void _display(Map snapshot) {
-    _snapshot = snapshot;
-    final rows = List<Map>.from(snapshot['rows']);
     if (!mounted) return;
+    final rows = List<Map>.from(snapshot['rows']);
+    final first = snapshot['firstSelectionRevision'] as int?;
+    if (first != null && _config?['books'] == true && _rows.isNotEmpty &&
+        _snapshot['revision'] >= first && _rows.length == rows.length) {
+      final checked = {for (final row in _rows) row['id']: row['selected']};
+      for (final row in rows) {
+        row['selected'] = checked[row['id']] ?? row['selected'];
+      }
+    }
+    _snapshot = snapshot;
     _edge?.cancel();
     _first = _last = -1;
     final ids = rows.map((row) => row['id']).toSet();

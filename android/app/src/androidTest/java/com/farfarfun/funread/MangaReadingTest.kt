@@ -22,7 +22,6 @@ import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.ui.book.read.MangaMenu
 import com.farfarfun.funread.ui.book.manga.ReadMangaActivity
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
-import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -164,7 +163,14 @@ class MangaReadingTest {
             tapReaderSlider(.42f)
             awaitPage(1)
             scenario.onActivity { checkNotNull(it.findViewById<MangaMenu>(R.id.manga_menu)).runMenuOut(false) }
-            scenario.onActivity { it.updateColorFilter(MangaColorFilterConfig(g = 128, l = 160)) }
+            scenario.onActivity {
+                val filter = """{"a":0,"b":0,"g":128,"l":160,"r":0}"""
+                if (phase == "upgrade") it.updateColorFilter(filter, 160) else {
+                    val type = Class.forName("com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig")
+                    val original = com.farfarfun.funread.utils.GSON.fromJson(filter, type)
+                    it.javaClass.getMethod("updateColorFilter", type).invoke(it, original)
+                }
+            }
             awaitPage(1)
             capture("mangaTint")
             if (phase == "upgrade") {

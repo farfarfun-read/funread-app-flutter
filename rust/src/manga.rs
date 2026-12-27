@@ -1,45 +1,9 @@
 use crate::api::manga::*;
 use crate::content::read;
 use jni::JNIEnv;
-use jni::objects::{JBooleanArray, JCharArray, JIntArray, JObject, JObjectArray, ReleaseMode};
-use jni::sys::{jboolean, jcharArray, jfloat, jfloatArray, jint, jintArray, jlong};
+use jni::objects::{JCharArray, JIntArray, JObject, JObjectArray, ReleaseMode};
+use jni::sys::{jboolean, jfloat, jint, jintArray, jlong};
 use std::ptr;
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaFooter(
-    env: JNIEnv,
-    _object: JObject,
-    hidden: JBooleanArray,
-    name: JCharArray,
-    page_label: JCharArray,
-    chapter_label: JCharArray,
-    ratio_label: JCharArray,
-    ratio: JCharArray,
-    page: jint,
-    pages: jint,
-    chapter: jint,
-    chapters: jint,
-) -> jcharArray {
-    let result = (|| {
-        let mut flags = [0; 7];
-        if env.get_array_length(&hidden).ok()? != 7 {
-            return None;
-        }
-        env.get_boolean_array_region(&hidden, 0, &mut flags).ok()?;
-        let labels = [
-            read(&env, &name)?,
-            read(&env, &page_label)?,
-            read(&env, &chapter_label)?,
-            read(&env, &ratio_label)?,
-            read(&env, &ratio)?,
-        ];
-        let text = footer(flags, labels, [page, pages, chapter, chapters]);
-        let output = env.new_char_array(text.len().try_into().ok()?).ok()?;
-        env.set_char_array_region(&output, 0, &text).ok()?;
-        Some(output.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
-}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn funread_photo_rotation(degrees: f32) -> f32 {
@@ -144,24 +108,6 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaInk(
     };
     binarize(&mut values, threshold);
     1
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_mangaMatrix(
-    env: JNIEnv,
-    _object: JObject,
-    red: jint,
-    green: jint,
-    blue: jint,
-    alpha: jint,
-) -> jfloatArray {
-    let result = (|| {
-        let values = color_matrix([red, green, blue, alpha])?;
-        let matrix = env.new_float_array(20).ok()?;
-        env.set_float_array_region(&matrix, 0, &values).ok()?;
-        Some(matrix.into_raw())
-    })();
-    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

@@ -2,7 +2,8 @@ package com.farfarfun.funread.help.config
 
 import com.farfarfun.funread.appCtx
 import android.graphics.Color
-import android.util.AtomicFile
+import com.farfarfun.funread.utils.readSnapshot
+import com.farfarfun.funread.utils.writeSnapshot
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -74,35 +75,18 @@ object ReadBookConfig {
         return configList.getOrNull(index) ?: configList[0]
     }
 
-    fun initConfigs() {
-        val configFile = File(configFilePath)
-        var configs: List<Config>? = null
-        if (configFile.exists() || File("$configFile.bak").exists()) {
-            try {
-                val json = AtomicFile(configFile).readFully().decodeToString()
-                configs = GSON.fromJsonArray<Config>(json).getOrThrow()
-            } catch (e: Exception) {
-                AppLog.put("读取排版配置文件出错", e)
-            }
-        }
-        (configs ?: DefaultData.readConfigs).let {
-            configList.clear()
-            configList.addAll(it)
-        }
+    private fun initConfigs() {
+        val configs = runCatching {
+            File(configFilePath).readSnapshot()?.let { GSON.fromJsonArray<Config>(it).getOrThrow() }
+        }.onFailure { AppLog.put("读取排版配置文件出错", it) }.getOrNull()
+        configList.clear()
+        configList.addAll(configs ?: DefaultData.readConfigs)
     }
 
-    fun initShareConfig() {
-        val configFile = File(shareConfigFilePath)
-        var c: Config? = null
-        if (configFile.exists() || File("$configFile.bak").exists()) {
-            try {
-                val json = AtomicFile(configFile).readFully().decodeToString()
-                c = GSON.fromJsonObject<Config>(json).getOrThrow()
-            } catch (e: Exception) {
-                e.printOnDebug()
-            }
-        }
-        shareConfig = c ?: configList.getOrNull(5) ?: Config()
+    private fun initShareConfig() {
+        shareConfig = runCatching {
+            File(shareConfigFilePath).readSnapshot()?.let { GSON.fromJsonObject<Config>(it).getOrThrow() }
+        }.onFailure { it.printOnDebug() }.getOrNull() ?: configList.getOrNull(5) ?: Config()
     }
 
     fun upBg(width: Int, height: Int) {
@@ -116,18 +100,7 @@ object ReadBookConfig {
         bg = drawable
     }
 
-    private fun persist(path: String, value: Any) {
-        val bytes = GSON.toJson(value).toByteArray()
-        val file = AtomicFile(File(path))
-        val stream = file.startWrite()
-        try {
-            stream.write(bytes)
-            file.finishWrite(stream)
-        } catch (error: Throwable) {
-            file.failWrite(stream)
-            throw error
-        }
-    }
+    private fun persist(path: String, value: Any) = File(path).writeSnapshot(GSON.toJson(value).toByteArray())
 
     @Synchronized
     internal fun restore(configs: List<Config>?, shared: Config?) {
@@ -151,21 +124,7 @@ object ReadBookConfig {
         }
     }
 
-    fun getAllPicBgStr(): ArrayList<String> {
-        val list = arrayListOf<String>()
-        configList.forEach {
-            if (it.bgType == 2) {
-                list.add(it.bgStr)
-            }
-            if (it.bgTypeNight == 2) {
-                list.add(it.bgStrNight)
-            }
-            if (it.bgTypeEInk == 2) {
-                list.add(it.bgStrEInk)
-            }
-        }
-        return list
-    }
+    internal fun pictures() = configList.flatMap { it.pictures() }
 
     fun deleteDur(): Boolean {
         if (configList.size > 5) {
@@ -183,18 +142,10 @@ object ReadBookConfig {
     }
 
     fun clearBgAndCache() {
-        val bgs = hashSetOf<String>()
-        configList.forEach { config ->
-            repeat(3) {
-                config.getBgPath(it)?.let { path ->
-                    bgs.add(path)
-                }
-            }
-        }
-        appCtx.externalFiles.getFile("bg").listFiles()?.forEach {
-            if (!bgs.contains(it.absolutePath)) {
-                it.delete()
-            }
+        val keep = pictures().toHashSet()
+        val folder = appCtx.externalFiles.getFile("bg")
+        if (folder.canonicalFile == File(appCtx.externalFiles.canonicalFile, "bg")) {
+            folder.listFiles()?.forEach { if (it !in keep && it.isFile) it.delete() }
         }
         FileUtils.delete(appCtx.externalCache.getFile("readConfig"))
         val configZipPath = FileUtils.getPath(appCtx.externalCache, "readConfig.zip")
@@ -301,29 +252,16 @@ object ReadBookConfig {
     private fun readLayout(configDir: File): Config {
         val configFile = configDir.getFile(configFileName)
         val config: Config = GSON.fromJsonObject<Config>(configFile.readText()).getOrThrow()
-        val root = appCtx.externalFiles
-        val fontName = config.textFont
-        if ('\u0000' in fontName || ".." in fontName.split('/')) throw SecurityException("字体路径超出配置目录")
-        val font = configDir.getFile(fontName)
-        val hasFont = fontName.isNotEmpty() && font.isFile
-        val paths = config.assetPaths(root, hasFont)
         if (config.bgType == 0) config.bgStr.toColorInt()
         if (config.bgTypeNight == 0) config.bgStrNight.toColorInt()
         if (config.bgTypeEInk == 0) config.bgStrEInk.toColorInt()
         config.curTextColor()
 
-        fun copyAsset(source: File, path: String) {
-            if (source.isFile && !File(path).exists()) source.copyTo(File(path))
-        }
-        fun background(index: Int, type: Int, value: String): String {
-            if (type == 2) copyAsset(configDir.getFile(value.substringAfterLast(File.separator)), paths[index])
-            return paths[index]
-        }
-        config.textFont = paths[0]
-        if (hasFont) copyAsset(font, config.textFont)
-        config.bgStr = background(1, config.bgType, config.bgStr)
-        config.bgStrNight = background(2, config.bgTypeNight, config.bgStrNight)
-        config.bgStrEInk = background(3, config.bgTypeEInk, config.bgStrEInk)
+        val (font, day, night, ink) = config.installAssets(appCtx.externalFiles, configDir)
+        config.textFont = font
+        config.bgStr = day
+        config.bgStrNight = night
+        config.bgStrEInk = ink
         return config
     }
 
@@ -535,28 +473,13 @@ object ReadBookConfig {
             return bgDrawable ?: ColorDrawable(appCtx.getCompatColor(R.color.background))
         }
 
-        fun getBgPath(bgIndex: Int): String? {
-            val bgType = when (bgIndex) {
-                0 -> bgType
-                1 -> bgTypeNight
-                2 -> bgTypeEInk
-                else -> error("unknown bgIndex: $bgIndex")
+        internal fun pictures() = buildList<File> {
+            fun picture(type: Int, path: String) {
+                if (type == 2) add(if (File.separator in path) File(path) else File(appCtx.externalFiles, "bg/$path"))
             }
-            if (bgType != 2) {
-                return null
-            }
-            val bgStr = when (bgIndex) {
-                0 -> bgStr
-                1 -> bgStrNight
-                2 -> bgStrEInk
-                else -> error("unknown bgIndex: $bgIndex")
-            }
-            val path = if (bgStr.contains(File.separator)) {
-                bgStr
-            } else {
-                FileUtils.getPath(appCtx.externalFiles, "bg", bgStr)
-            }
-            return path
+            picture(bgType, bgStr)
+            picture(bgTypeNight, bgStrNight)
+            picture(bgTypeEInk, bgStrEInk)
         }
     }
 }

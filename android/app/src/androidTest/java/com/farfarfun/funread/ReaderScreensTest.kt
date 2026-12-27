@@ -825,8 +825,8 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             instrumentation.sendStatus(2, android.os.Bundle().apply {
                 putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom bounds=" + bounds() + "\n")
             })
-            // Compare the window buffer with the full display capture to isolate compositor sampling.
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
+            fun sampleWindow(label: String) {
+                if (android.os.Build.VERSION.SDK_INT < 26) return
                 val output = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
                 val copy = java.util.concurrent.CompletableFuture<Int>()
                 scenario.onActivity {
@@ -848,10 +848,24 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
                 }
                 output.recycle()
                 instrumentation.sendStatus(2, android.os.Bundle().apply {
-                    putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom window=$samples\n")
+                    putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom $label=$samples\n")
                 })
             }
+            sampleWindow("window")
             captureView("photoZoom")
+            // Probe filtering after the recorded frame, with both APKs using a full-window layer.
+            val decor = checkNotNull(dialog.dialog?.window?.decorView)
+            val previousLayer = decor.layerType
+            try {
+                scenario.onActivity {
+                    decor.setLayerType(View.LAYER_TYPE_HARDWARE, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+                }
+                instrumentation.waitForIdleSync()
+                SystemClock.sleep(120)
+                sampleWindow("layer")
+            } finally {
+                scenario.onActivity { decor.setLayerType(previousLayer, null) }
+            }
             doubleTap()
             centered()
             fun rotate(degrees: Float) = animate {

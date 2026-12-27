@@ -1,22 +1,28 @@
 package com.farfarfun.funread
 
 import com.farfarfun.funread.help.config.ReadBookConfig.Config
-import com.farfarfun.funread.help.config.assetPaths
+import com.farfarfun.funread.help.config.installAssets
 import com.farfarfun.funread.model.NativeCore
-import java.io.File
+import org.junit.rules.TemporaryFolder
 import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class StyleExportParityTest {
+    @get:org.junit.Rule
+    val temp = TemporaryFolder()
+
     @Test
     fun importedFilesUseDevicePathsWithoutMovingBundledImagesOrColors() {
-        val root = "/device/阅读😀"
-        val gson = Gson()
-        fun paths(style: Config, hasFont: Boolean) = NativeCore.styleAssets(
-            gson.toJson(style).toCharArray(), root.toCharArray(), hasFont
-        )?.let { gson.fromJson(it.decodeToString(), Array<String>::class.java).toList() }
+        val root = temp.newFolder("阅读😀")
+        val source = temp.newFolder("archive")
+        val fontFile = source.resolve("雪/繁体.ttf")
+        check(fontFile.parentFile!!.mkdir())
+        fun paths(style: Config, hasFont: Boolean): List<String> {
+            if (hasFont) fontFile.writeText("fixture") else fontFile.delete()
+            return style.installAssets(root, source)
+        }
         val names = listOf("#123456", "纸😀.jpg", "/old/dir/纸😀.jpg", "/old/", "C:\\paper.jpg")
         for (name in names) for (type in listOf(-1, 0, 1, 2, 3)) {
             val picture = if (type == 2) "$root/bg" + name.substringAfterLast('/').let {
@@ -30,15 +36,16 @@ class StyleExportParityTest {
             }
         }
         val unusual = Config(textFont = "书.ttf", letterSpacing = Float.NaN)
-        assertEquals("$root/font/书.ttf", unusual.assetPaths(File(root), true).first())
+        source.resolve("书.ttf").writeText("fixture")
+        assertEquals("$root/font/书.ttf", unusual.installAssets(root, source).first())
         for (invalid in listOf("dir/..", ".", "bad\u0000name")) {
             val style = Config(bgTypeEInk = 2, bgStrEInk = invalid)
-            val error = runCatching { style.assetPaths(File(root), false) }.exceptionOrNull()
+            val error = runCatching { style.installAssets(root, source) }.exceptionOrNull()
             check(error is SecurityException)
         }
-        assertNull(paths(Config(textFont = "../file"), true))
-        assertNull(paths(Config(bgTypeNight = 2, bgStrNight = "dir/.."), false))
-        assertNull(NativeCore.styleAssets(charArrayOf('\uD800'), root.toCharArray(), false))
+        check(runCatching { paths(Config(textFont = "../file"), true) }.exceptionOrNull() is SecurityException)
+        check(runCatching { paths(Config(bgTypeNight = 2, bgStrNight = "dir/.."), false) }.exceptionOrNull() is SecurityException)
+        assertNull(NativeCore.styleAssets(charArrayOf('\uD800'), root.path, source.path))
     }
 
     @Test

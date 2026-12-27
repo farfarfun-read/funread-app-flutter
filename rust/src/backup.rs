@@ -21,6 +21,40 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_backupPlan(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_recoverFile(
+    mut env: JNIEnv,
+    _object: JObject,
+    path: jni::objects::JCharArray,
+) -> jni::sys::jboolean {
+    let mut found = false;
+    let result = (|| {
+        let path = String::from_utf16(&crate::content::read(&env, &path)?).ok()?;
+        Some(crate::api::cache::recover(path.as_ref()).map(|exists| found = exists))
+    })();
+    archive_error(&mut env, result);
+    found.into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_writeSnapshot(
+    mut env: JNIEnv,
+    _object: JObject,
+    path: jni::objects::JCharArray,
+    data: JByteArray,
+) {
+    let result = (|| {
+        let path = String::from_utf16(&crate::content::read(&env, &path)?).ok()?;
+        let data = if data.is_null() {
+            None
+        } else {
+            Some(env.convert_byte_array(data).ok()?)
+        };
+        Some(crate::api::cache::snapshot(path.as_ref(), data.as_deref()))
+    })();
+    archive_error(&mut env, result);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_checkWrite(
     env: JNIEnv,
     _object: JObject,
@@ -43,7 +77,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_scriptFile(
     let result = (|| {
         let root = String::from(env.get_string(&root).ok()?);
         let name = String::from_utf16(&crate::content::read(&env, &name)?).ok()?;
-        let path = crate::api::maintenance::script_file(root.as_ref(), &name, child != 0)?;
+        let path = crate::api::maintenance::scoped_path(root.as_ref(), &name, child != 0)?;
         Some(env.new_string(path.to_str()?).ok()?.into_raw())
     })();
     result.unwrap_or(std::ptr::null_mut())

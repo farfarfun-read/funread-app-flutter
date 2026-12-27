@@ -11,14 +11,12 @@ import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.lifecycleScope
 import com.farfarfun.funread.api.MangaMotion
 import com.farfarfun.funread.api.mangaFilter
-import com.farfarfun.funread.api.mangaMatrix
 import com.farfarfun.funread.api.mangaTap
 import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.api.Artwork
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import com.farfarfun.funread.help.http.ProgressManager
-import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
@@ -32,7 +30,6 @@ import com.farfarfun.funread.base.readerChannel
 import com.farfarfun.funread.databinding.ActivityMangaBinding
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.model.ReadManga
-import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.read.MangaMenu
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
@@ -56,14 +53,15 @@ class MangaStatus : ReaderPane("mangaStatus") {
     override val restoreSystemBars = false
     override fun shouldAttachEngineToActivity() = false
     override fun getTransparencyMode() = TransparencyMode.transparent
-    override val labels = mapOf("loading" to R.string.loading)
+    override val labels = mapOf(
+        "loading" to R.string.loading, "page" to R.string.manga_check_page_number,
+        "chapter" to R.string.manga_check_chapter, "progress" to R.string.manga_check_progress
+    )
     var loading = true
         private set
     private var message: String? = null
     private var retry = false
-    private var label = ""
-    private var center = false
-    private var hidden = true
+    private var footer: Map<String, Any>? = null
     private var revision = 0
     private var nextId = 0
     private var owner: String? = null
@@ -72,7 +70,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
     private var currentId = -1
     private var jump = 0
     private var filter = -1
-    private var matrix = emptyList<Double>()
+    private var color = AppConfig.mangaColorFilter
     private var horizontal = AppConfig.enableMangaHorizontalScroll
     private var disableScale = AppConfig.disableMangaScale
     private var disableClick = AppConfig.disableClickScroll
@@ -113,7 +111,7 @@ class MangaStatus : ReaderPane("mangaStatus") {
 
     private val clock = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (!loading && !hidden) publish()
+            if (!loading && footer != null) publish()
         }
     }
 
@@ -130,12 +128,12 @@ class MangaStatus : ReaderPane("mangaStatus") {
     }
 
     private fun snapshot() = mapOf(
-        "current" to currentId, "jump" to jump, "filter" to filter, "matrix" to matrix,
+        "current" to currentId, "jump" to jump, "filter" to filter, "color" to color,
         "horizontal" to horizontal, "disableScale" to disableScale, "tail" to tail,
         "snap" to (movement?.snap == true), "mode" to (movement?.running?.ordinal ?: 0),
         "millis" to (movement?.millis ?: 0), "instant" to AppConfig.disableMangaPageAnim,
         "revision" to revision, "loading" to loading, "message" to message, "retry" to retry,
-        "menu" to menu.showing, "label" to label, "center" to center, "hidden" to hidden,
+        "menu" to menu.showing, "footer" to footer,
         "clock" to DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
     )
 
@@ -177,10 +175,11 @@ class MangaStatus : ReaderPane("mangaStatus") {
         publish()
     }
 
-    fun footer(config: MangaFooterConfig, text: String) {
-        label = text
-        center = config.footerOrientation == MangaFooterConfig.ALIGN_CENTER
-        hidden = config.hideFooter
+    fun footer(config: String, page: MangaPage, ratio: String) {
+        footer = mapOf(
+            "saved" to config, "name" to page.mChapterName, "ratio" to ratio,
+            "numbers" to intArrayOf(page.index, page.imageCount, page.chapterIndex, page.chapterSize)
+        )
         if (!loading) publish()
     }
 
@@ -189,17 +188,12 @@ class MangaStatus : ReaderPane("mangaStatus") {
         if (connected) channel.invokeMethod("state", snapshot())
     }
 
-    internal fun bind(config: MangaColorFilterConfig) {
-        setColor(config)
-        applyFilter()
-    }
-
     internal fun submitList(list: List<BaseMangaPage>, done: Runnable) {
         val book = ReadManga.book?.bookUrl
         if (book != owner) {
             owner = book
             cancelImages()
-            label = ""
+            footer = null
         }
         val centered = current()
         val previous = java.util.IdentityHashMap<BaseMangaPage, Int>()
@@ -238,8 +232,8 @@ class MangaStatus : ReaderPane("mangaStatus") {
         return entry.value as MangaPage
     }
 
-    internal fun setColor(config: MangaColorFilterConfig) {
-        matrix = with(config) { mangaMatrix(r, g, b, a).map { it.toDouble() } }
+    internal fun setColor(config: String) {
+        color = config
         publish()
     }
 

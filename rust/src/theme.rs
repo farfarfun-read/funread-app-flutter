@@ -23,16 +23,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_exportStyle(
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_styleAssets(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _object: JObject,
     json: JCharArray,
-    root: JCharArray,
-    has_font: jboolean,
+    root: JString,
+    folder: JString,
 ) -> jbyteArray {
     let result = (|| {
         let json = String::from_utf16(&crate::content::read(&env, &json)?).ok()?;
-        let root = String::from_utf16(&crate::content::read(&env, &root)?).ok()?;
-        let output = style_assets(&json, &root, has_font != 0)?;
+        let root = String::from(env.get_string(&root).ok()?);
+        let folder = String::from(env.get_string(&folder).ok()?);
+        let output = match style_assets(&json, root.as_ref(), folder.as_ref()) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                crate::backup::archive_error(&mut env, Some(Err(error)));
+                return None;
+            }
+        };
         Some(env.byte_array_from_slice(&output).ok()?.into_raw())
     })();
     result.unwrap_or(ptr::null_mut())
@@ -51,6 +58,23 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_colorLight(
     argb: jint,
 ) -> jboolean {
     crate::api::light_theme(argb as u32).into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_themePalette(
+    env: JNIEnv,
+    _object: JObject,
+    colors: jni::objects::JIntArray,
+    night: jboolean,
+    ink: jboolean,
+    fallback: jint,
+) -> jni::sys::jintArray {
+    let result = (|| {
+        let colors = crate::ints(&env, &colors)?.try_into().ok()?;
+        let palette = crate::api::theme::palette(colors, night != 0, ink != 0, fallback);
+        crate::output_ints(&env, &palette)
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

@@ -135,6 +135,10 @@ internal fun shelfManageFixture(capture: (String) -> Unit) {
             while (saved() != expected && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100)
             assertEquals(expected, saved())
             count(2)
+            if (InstrumentationRegistry.getArguments().getString("phase") in listOf(null, "upgrade")) {
+                expectVisible("Source 1  ${first.groupName},${second.groupName}",
+                    "Source 3  ${first.groupName},${second.groupName}")
+            }
             clickLabel(context.getString(R.string.select_all_count, 2, 3))
             count(3)
             clickLabel(context.getString(R.string.select_cancel_count, 3, 3))

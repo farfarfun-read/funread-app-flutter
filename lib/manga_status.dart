@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'reader_menu.dart';
 
@@ -66,12 +67,14 @@ class _MangaStatusState extends State<MangaStatusPanel> {
       final initial = config['state'] as Map;
       final state = _latest != null && _latest!['revision'] > initial['revision'] ? _latest! : initial;
       if (!state['loading']) {
+        final footer = state['footer'] as Map?;
+        final flags = footer == null ? null : mangaFlags(footer['saved']);
         final rows = _rows ?? config['rows'] as List? ?? const [];
         return Material(color: Color(config['paper'] ?? config['background']), child: Stack(
           fit: StackFit.expand, children: [
             if (rows.isNotEmpty) MangaPages(key: _pages, rows: rows, state: state),
-            if (!state['hidden']) Positioned(left: 0, right: 0, bottom: 0, height: 30,
-              child: _Footer(config, state)),
+            if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
+              child: _Footer(config, state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
             Visibility(key: const ValueKey('menu'), visible: state['menu'] == true, maintainState: true,
               child: const ReaderMenuPanel()),
           ],
@@ -105,10 +108,11 @@ class _MangaStatusState extends State<MangaStatusPanel> {
 }
 
 class _Footer extends StatelessWidget {
-  const _Footer(this.config, this.state);
+  const _Footer(this.config, this.clock, this.center, this.label);
 
   final Map config;
-  final Map state;
+  final String clock, label;
+  final bool center;
 
   Widget _text(String value) {
     const style = TextStyle(inherit: false, fontSize: 8, height: 10 / 8);
@@ -127,18 +131,17 @@ class _Footer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final insets = MediaQuery.viewPaddingOf(context);
-    final center = state['center'] as bool;
     return IgnorePointer(child: Padding(
       padding: EdgeInsets.fromLTRB(20.0 + (insets.left >= 10 ? insets.left : 0.0), 10,
         20.0 + (insets.right >= 10 ? insets.right : 0.0), 10),
       child: Row(children: [
-        if (center) ExcludeSemantics(child: Opacity(opacity: 0, child: _text(state['clock']))),
+        if (center) ExcludeSemantics(child: Opacity(opacity: 0, child: _text(clock))),
         Expanded(child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: center ? Alignment.center : Alignment.centerLeft,
-          child: _text(state['label']),
+          child: _text(label),
         )),
-        _text(state['clock']),
+        _text(clock),
       ]),
     ));
   }

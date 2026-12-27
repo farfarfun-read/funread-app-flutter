@@ -178,6 +178,74 @@ pub(crate) fn stage_file(
     Ok(file)
 }
 
+fn regular(path: &Path) -> io::Result<bool> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => Ok(true),
+        Ok(_) => Err(ErrorKind::InvalidInput.into()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+// Callers hold the relevant config, chapter or rule lock throughout recovery and publication.
+pub(crate) fn recover(path: &Path) -> io::Result<bool> {
+    if !path.is_absolute()
+        || path.file_name().is_none()
+        || path
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
+    {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    match parent.symlink_metadata() {
+        Ok(info) if info.is_dir() => (),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        _ => return Err(ErrorKind::InvalidInput.into()),
+    }
+    let exists = regular(path)?;
+    let backup = path.with_added_extension("bak");
+    if regular(&backup)? {
+        fs::rename(backup, path)?;
+        return Ok(true);
+    }
+    Ok(exists)
+}
+
+pub(crate) fn snapshot(path: &Path, data: Option<&[u8]>) -> io::Result<()> {
+    let exists = recover(path)?;
+    let pending = path.with_added_extension("new");
+    if regular(&pending)? {
+        fs::remove_file(&pending)?;
+    }
+    let Some(bytes) = data else {
+        if exists {
+            fs::remove_file(path)?;
+        }
+        return Ok(());
+    };
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    fs::create_dir_all(parent)?;
+    if !parent.symlink_metadata()?.is_dir() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut file = File::create_new(&pending)?;
+    let result = (|| {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        let mut input = bytes;
+        if !identical(&pending, &mut input, || Ok(()))? {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        fs::rename(&pending, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(pending);
+    }
+    result
+}
+
 pub(crate) fn write(
     root: &Path,
     key: impl ToString,
@@ -225,6 +293,30 @@ pub(crate) fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_snapshot_preserves_the_last_complete_chapter() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("书/chapter.nb");
+        let pending = path.with_added_extension("new");
+        let backup = path.with_added_extension("bak");
+        assert!(!recover(&path)?);
+        snapshot(&path, Some(b"complete"))?;
+        fs::rename(&path, &backup)?;
+        fs::write(&path, "partial")?;
+        fs::create_dir(&pending)?;
+        assert!(snapshot(&path, Some(b"new")).is_err());
+        assert_eq!(fs::read(&path)?, b"complete");
+        assert!(!backup.exists());
+        fs::remove_dir(&pending)?;
+        fs::write(&pending, "unfinished")?;
+        snapshot(&path, Some(&[3; 32769]))?;
+        assert_eq!(fs::read(&path)?, vec![3; 32769]);
+        snapshot(&path, None)?;
+        assert!(!recover(&path)?);
+        assert!(snapshot(dir.path(), None).is_err());
+        Ok(())
+    }
+
     #[test]
     fn compare_handles_short_reads_truncation_cancellation_and_extra_bytes() -> io::Result<()> {
         let dir = tempfile::tempdir()?;

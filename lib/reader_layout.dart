@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'manga_settings.dart';
 import 'read_style.dart';
 
 class ReaderLayoutPanel extends StatefulWidget {
@@ -49,6 +50,12 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     try {
       final config = (await _channel.invokeMapMethod('config'))!;
       if (!mounted) return;
+      if (widget.manga && config['saved'] != null) {
+        final colors = mangaColors(config['saved']);
+        config['values'] = colors;
+        await _channel.invokeMethod('draft', mangaColorJson(colors));
+        if (!mounted) return;
+      }
       setState(() {
         _config = config;
         final values = config['values'] as List;
@@ -62,6 +69,10 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
 
   void _commit(int i, int value) {
     setState(() => _values[i] = value.clamp(0, _max(i)));
+    if (widget.manga && _config!['saved'] != null) {
+      _channel.invokeMethod('preview', {'color': mangaColorJson(_values), 'brightness': _values.first});
+      return;
+    }
     _channel.invokeMethod('edge', {'index': i, 'value': _values[i]});
   }
 

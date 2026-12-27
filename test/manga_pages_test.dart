@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,21 @@ void main() {
     {'id': 2, 'message': '第二卷', 'volume': true},
     {'id': 3, 'message': '第三卷', 'volume': true},
   ];
+
+  test('tint matrix uses Android single precision and rejects invalid channels', () {
+    final single = Float32List(1);
+    for (var value = 0; value <= 255; value++) {
+      final channels = [value, 255 - value, value ^ 85, value ^ 170];
+      final matrix = mangaMatrix(channels);
+      expect(matrix, hasLength(20));
+      for (var i = 0; i < 20; i++) {
+        single[0] = i % 6 == 0 ? (255 - channels[i ~/ 6]) / 255 : 0;
+        expect(matrix[i], single[0]);
+      }
+    }
+    expect(() => mangaMatrix([0, 0, 0, -1]), throwsFormatException);
+    expect(() => mangaMatrix([0, 256, 0, 0]), throwsFormatException);
+  });
 
   test('comic filter layers preserve gray alpha and apply the ink cutoff after desaturation', () {
     expect(mangaTones(-1), isEmpty);
@@ -36,7 +53,7 @@ void main() {
       final state = <String, Object>{
         'revision': 1, 'loading': false, 'hidden': true, 'current': 2, 'jump': 1,
         'horizontal': horizontal, 'snap': horizontal, 'instant': true, 'disableScale': true,
-        'tail': 'end', 'filter': -1, 'mode': 0, 'millis': 0, 'matrix': List.filled(20, 0.0),
+        'tail': 'end', 'filter': -1, 'mode': 0, 'millis': 0, 'color': '',
       };
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'config') {

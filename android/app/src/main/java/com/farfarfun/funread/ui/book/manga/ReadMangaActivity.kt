@@ -32,10 +32,8 @@ import com.farfarfun.funread.model.ReadManga
 import com.farfarfun.funread.receiver.NetworkChangedListener
 import com.farfarfun.funread.ui.book.changesource.ChangeBookSourceDialog
 import com.farfarfun.funread.ui.book.info.BookInfoActivity
-import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaEpaperDialog
-import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterSettingDialog
 import com.farfarfun.funread.ui.book.manga.entities.BaseMangaPage
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
@@ -43,10 +41,8 @@ import com.farfarfun.funread.ui.book.read.MangaMenu
 import com.farfarfun.funread.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import com.farfarfun.funread.ui.book.toc.TocActivityResult
 import com.farfarfun.funread.ui.widget.number.NumberPickerDialog
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.NetworkUtils
 import com.farfarfun.funread.utils.StartActivityContract
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.observeEvent
 import com.farfarfun.funread.utils.showDialogFragment
 import com.farfarfun.funread.utils.toastOnUi
@@ -59,7 +55,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     ReadManga.Callback, ChangeBookSourceDialog.CallBack, MangaMenu.CallBack,
     MangaColorFilterDialog.Callback, MangaEpaperDialog.Callback {
 
-    private lateinit var mMangaFooterConfig: MangaFooterConfig
+    private var footer = AppConfig.mangaFooterConfig
 
     internal val controls = MangaControls()
 
@@ -107,18 +103,13 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         mangaStatus = MangaStatus.attach(this, binding)
         ReadManga.register(this)
-        val filter = GSON.fromJsonObject<MangaColorFilterConfig>(AppConfig.mangaColorFilter).getOrNull()
-            ?: MangaColorFilterConfig()
-        mangaStatus.bind(filter)
+        mangaStatus.applyFilter()
         upSystemUiVisibility(false)
-        mMangaFooterConfig =
-            GSON.fromJsonObject<MangaFooterConfig>(AppConfig.mangaFooterConfig).getOrNull()
-                ?: MangaFooterConfig()
     }
 
     override fun observeLiveBus() {
-        observeEvent<MangaFooterConfig>(EventBus.UP_MANGA_CONFIG) {
-            mMangaFooterConfig = it
+        observeEvent<String>(EventBus.UP_MANGA_CONFIG) {
+            footer = it
             upInfoBar(mangaStatus.current())
         }
     }
@@ -180,10 +171,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         if (page !is MangaPage) {
             return
         }
-        mangaStatus.footer(mMangaFooterConfig, page.footer(
-            mMangaFooterConfig, df, getString(R.string.manga_check_page_number),
-            getString(R.string.manga_check_chapter), getString(R.string.manga_check_progress)
-        ))
+        mangaStatus.footer(footer, page, page.progressLabel(df))
     }
 
     override fun onResume() {
@@ -278,9 +266,9 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         }
     }
 
-    override fun updateColorFilter(config: MangaColorFilterConfig) {
+    override fun updateColorFilter(config: String, brightness: Int) {
         mangaStatus.setColor(config)
-        updateWindowBrightness(config.l)
+        updateWindowBrightness(brightness)
     }
 
     @SuppressLint("StringFormatMatches")

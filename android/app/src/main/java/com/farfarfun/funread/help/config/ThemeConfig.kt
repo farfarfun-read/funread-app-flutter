@@ -3,8 +3,8 @@ package com.farfarfun.funread.help.config
 import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.util.AtomicFile
+import com.farfarfun.funread.utils.readSnapshot
+import com.farfarfun.funread.utils.writeSnapshot
 import android.util.DisplayMetrics
 import androidx.annotation.Keep
 import androidx.appcompat.app.AppCompatDelegate
@@ -18,7 +18,8 @@ import com.farfarfun.funread.help.DefaultData
 import com.farfarfun.funread.lib.theme.ThemeStore
 import com.farfarfun.funread.model.BookCover
 import com.farfarfun.funread.utils.BitmapUtils
-import com.farfarfun.funread.utils.ColorUtils
+import com.farfarfun.funread.utils.defaultSharedPreferences
+import com.farfarfun.funread.model.NativeCore
 import com.farfarfun.funread.utils.FileUtils
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.externalFiles
@@ -100,22 +101,8 @@ object ThemeConfig {
         return bgImage?.stackBlur(bgCfg.second)
     }
 
-    fun upConfig() {
-        val valid = getConfigs()?.filter(::validateConfig).orEmpty()
-        if (valid.isNotEmpty()) importConfigs(valid)
-    }
-
-    private fun persist(configs: List<Config>) {
-        val file = AtomicFile(File(configFilePath))
-        val output = file.startWrite()
-        try {
-            output.write(GSON.toJson(configs).toByteArray())
-            file.finishWrite(output)
-        } catch (error: Throwable) {
-            file.failWrite(output)
-            throw error
-        }
-    }
+    private fun persist(configs: List<Config>) =
+        File(configFilePath).writeSnapshot(GSON.toJson(configs).toByteArray())
 
     @Synchronized
     fun delConfig(index: Int) {
@@ -149,48 +136,44 @@ object ThemeConfig {
         configList.addAll(next)
     }
 
-    internal fun validateConfig(config: Config): Boolean {
-        try {
-            config.primaryColor.toColorInt()
-            config.accentColor.toColorInt()
-            config.backgroundColor.toColorInt()
-            config.bottomBackground.toColorInt()
-            return true
-        } catch (_: Exception) {
-            return false
-        }
+    private fun Config.colors() = intArrayOf(
+        primaryColor.toColorInt(), accentColor.toColorInt(), backgroundColor.toColorInt(), bottomBackground.toColorInt()
+    )
+
+    internal fun validateConfig(config: Config) = runCatching { config.colors() }.isSuccess
+
+    private fun getConfigs() = runCatching {
+        File(configFilePath).readSnapshot()?.let { GSON.fromJsonArray<Config>(it).getOrThrow() }
+    }.onFailure { it.printOnDebug() }.getOrNull()
+
+    private fun keys(night: Boolean) = if (night) {
+        listOf(PreferKey.cNPrimary, PreferKey.cNAccent, PreferKey.cNBackground, PreferKey.cNBBackground)
+    } else {
+        listOf(PreferKey.cPrimary, PreferKey.cAccent, PreferKey.cBackground, PreferKey.cBBackground)
     }
 
-    private fun getConfigs(): List<Config>? {
-        val configFile = File(configFilePath)
-        if (configFile.exists() || File("$configFilePath.bak").exists()) {
-            kotlin.runCatching {
-                val json = AtomicFile(configFile).openRead().bufferedReader().use { it.readText() }
-                return GSON.fromJsonArray<Config>(json).getOrThrow()
-            }.onFailure {
-                it.printOnDebug()
-            }
-        }
-        return null
+    private fun Context.defaults(night: Boolean): IntArray {
+        val resources = if (night) intArrayOf(
+            R.color.funread_primary_night, R.color.funread_accent_night,
+            R.color.funread_bg_night, R.color.funread_bottom_bg_night
+        ) else intArrayOf(
+            R.color.funread_primary, R.color.funread_accent,
+            R.color.funread_bg_day, R.color.funread_bottom_bg_day
+        )
+        return IntArray(resources.size) { getCompatColor(resources[it]) }
+    }
+
+    private fun Context.saved(night: Boolean, defaults: IntArray): IntArray {
+        val keys = keys(night)
+        return IntArray(keys.size) { getPrefInt(keys[it], defaults[it]) }
     }
 
     fun applyConfig(context: Context, config: Config) {
         try {
-            val primary = Color.parseColor(config.primaryColor)
-            val accent = Color.parseColor(config.accentColor)
-            val background = Color.parseColor(config.backgroundColor)
-            val bBackground = Color.parseColor(config.bottomBackground)
-            if (config.isNightTheme) {
-                context.putPrefInt(PreferKey.cNPrimary, primary)
-                context.putPrefInt(PreferKey.cNAccent, accent)
-                context.putPrefInt(PreferKey.cNBackground, background)
-                context.putPrefInt(PreferKey.cNBBackground, bBackground)
-            } else {
-                context.putPrefInt(PreferKey.cPrimary, primary)
-                context.putPrefInt(PreferKey.cAccent, accent)
-                context.putPrefInt(PreferKey.cBackground, background)
-                context.putPrefInt(PreferKey.cBBackground, bBackground)
-            }
+            val values = config.colors()
+            val editor = context.defaultSharedPreferences.edit()
+            keys(config.isNightTheme).forEachIndexed { index, key -> editor.putInt(key, values[index]) }
+            editor.apply()
             AppConfig.isNightTheme = config.isNightTheme
             applyDayNight(context)
         } catch (e: Exception) {
@@ -198,122 +181,32 @@ object ThemeConfig {
         }
     }
 
-    fun saveDayTheme(context: Context, name: String) {
-        val primary =
-            context.getPrefInt(PreferKey.cPrimary, context.getCompatColor(R.color.funread_primary))
-        val accent =
-            context.getPrefInt(PreferKey.cAccent, context.getCompatColor(R.color.funread_accent))
-        val background =
-            context.getPrefInt(PreferKey.cBackground, context.getCompatColor(R.color.funread_bg_day))
-        val bBackground =
-            context.getPrefInt(PreferKey.cBBackground, context.getCompatColor(R.color.funread_bottom_bg_day))
-        val config = Config(
-            themeName = name,
-            isNightTheme = false,
-            primaryColor = "#${primary.hexString}",
-            accentColor = "#${accent.hexString}",
-            backgroundColor = "#${background.hexString}",
-            bottomBackground = "#${bBackground.hexString}"
-        )
-        addConfig(config)
+    fun saveTheme(context: Context, name: String, night: Boolean) {
+        val colors = context.saved(night, context.defaults(night)).map { "#${it.hexString}" }
+        addConfig(Config(name, night, colors[0], colors[1], colors[2], colors[3]))
     }
 
-    fun saveNightTheme(context: Context, name: String) {
-        val primary =
-            context.getPrefInt(
-                PreferKey.cNPrimary,
-                context.getCompatColor(R.color.funread_primary_night)
-            )
-        val accent =
-            context.getPrefInt(
-                PreferKey.cNAccent,
-                context.getCompatColor(R.color.funread_accent_night)
-            )
-        val background =
-            context.getPrefInt(PreferKey.cNBackground, context.getCompatColor(R.color.funread_bg_night))
-        val bBackground =
-            context.getPrefInt(PreferKey.cNBBackground, context.getCompatColor(R.color.funread_bottom_bg_night))
-        val config = Config(
-            themeName = name,
-            isNightTheme = true,
-            primaryColor = "#${primary.hexString}",
-            accentColor = "#${accent.hexString}",
-            backgroundColor = "#${background.hexString}",
-            bottomBackground = "#${bBackground.hexString}"
-        )
-        addConfig(config)
-    }
-
-    /**
-     * 更新主题
-     */
     fun applyTheme(context: Context) = with(context) {
-        when {
-            AppConfig.isEInkMode -> {
-                ThemeStore.editTheme(this)
-                    .primaryColor(Color.WHITE)
-                    .accentColor(Color.BLACK)
-                    .backgroundColor(Color.WHITE)
-                    .bottomBackground(Color.WHITE)
-                    .apply()
-            }
-
-            AppConfig.isNightTheme -> {
-                val primary =
-                    getPrefInt(PreferKey.cNPrimary, getCompatColor(R.color.funread_primary_night))
-                val accent =
-                    getPrefInt(PreferKey.cNAccent, getCompatColor(R.color.funread_accent_night))
-                var background =
-                    getPrefInt(PreferKey.cNBackground, getCompatColor(R.color.funread_bg_night))
-                if (ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.funread_bg_night)
-                    putPrefInt(PreferKey.cNBackground, background)
-                }
-                val bBackground =
-                    getPrefInt(PreferKey.cNBBackground, getCompatColor(R.color.funread_bottom_bg_night))
-                ThemeStore.editTheme(this)
-                    .primaryColor(ColorUtils.withAlpha(primary, 1f))
-                    .accentColor(ColorUtils.withAlpha(accent, 1f))
-                    .backgroundColor(ColorUtils.withAlpha(background, 1f))
-                    .bottomBackground(ColorUtils.withAlpha(bBackground, 1f))
-                    .apply()
-            }
-
-            else -> {
-                val primary =
-                    getPrefInt(PreferKey.cPrimary, getCompatColor(R.color.funread_primary))
-                val accent =
-                    getPrefInt(PreferKey.cAccent, getCompatColor(R.color.funread_accent))
-                var background =
-                    getPrefInt(PreferKey.cBackground, getCompatColor(R.color.funread_bg_day))
-                if (!ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.funread_bg_day)
-                    putPrefInt(PreferKey.cBackground, background)
-                }
-                val bBackground =
-                    getPrefInt(PreferKey.cBBackground, getCompatColor(R.color.funread_bottom_bg_day))
-                ThemeStore.editTheme(this)
-                    .primaryColor(ColorUtils.withAlpha(primary, 1f))
-                    .accentColor(ColorUtils.withAlpha(accent, 1f))
-                    .backgroundColor(ColorUtils.withAlpha(background, 1f))
-                    .bottomBackground(ColorUtils.withAlpha(bBackground, 1f))
-                    .apply()
-            }
-        }
+        val night = AppConfig.isNightTheme
+        val ink = AppConfig.isEInkMode
+        val defaults = defaults(night)
+        val colors = if (ink) defaults else saved(night, defaults)
+        val palette = checkNotNull(NativeCore.themePalette(colors, night, ink, defaults[2]))
+        if (palette[4] != 0) putPrefInt(keys(night)[2], defaults[2])
+        ThemeStore.editTheme(this)
+            .primaryColor(palette[0])
+            .accentColor(palette[1])
+            .backgroundColor(palette[2])
+            .bottomBackground(palette[3])
+            .apply()
     }
 
     fun clearBg() {
-        val bgImagePath = appCtx.getPrefString(PreferKey.bgImage)
-        appCtx.externalFiles.getFile(PreferKey.bgImage).listFiles()?.forEach {
-            if (it.absolutePath != bgImagePath) {
-                it.delete()
-            }
-        }
-        val bgImageNPath = appCtx.getPrefString(PreferKey.bgImageN)
-        appCtx.externalFiles.getFile(PreferKey.bgImageN).listFiles()?.forEach {
-            if (it.absolutePath != bgImageNPath) {
-                it.delete()
-            }
+        for (key in listOf(PreferKey.bgImage, PreferKey.bgImageN)) {
+            val keep = appCtx.getPrefString(key)
+            val folder = appCtx.externalFiles.getFile(key)
+            if (folder.canonicalFile != File(appCtx.externalFiles.canonicalFile, key)) continue
+            folder.listFiles()?.forEach { if (it.absolutePath != keep && it.isFile) it.delete() }
         }
     }
 

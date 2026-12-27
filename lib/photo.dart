@@ -202,10 +202,10 @@ class _PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin 
           child: Listener(
             behavior: HitTestBehavior.opaque, onPointerDown: _start, onPointerMove: _move,
             onPointerUp: _end, onPointerCancel: _end,
-            child: ColoredBox(color: Color(data['canvas']), child: ClipRect(child: Stack(children: [
+            child: ClipRect(child: Stack(children: [
               Positioned(left: 0, top: 0, width: _pixels.width / ratio, height: _pixels.height / ratio,
                 child: Transform(transform: transform, child: image)),
-            ]))),
+            ])),
           ),
         );
       });

@@ -273,25 +273,32 @@ void main() {
     await tester.tap(find.text('全选（0/3）'));
     await tester.pump();
     expect(calls.single.arguments, {'revision': 5, 'checked': [0, 1, 2], 'unchecked': []});
+    // This update was sent before Android saw the tap. It only changes group labels.
+    final grouped = data();
+    grouped['rows'][1]['groups'] = 'Y';
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(MethodCall('rows', {...grouped, 'revision': 6, 'firstSelectionRevision': 5})), null);
+    await tester.pump();
+    expect(find.text('取消全选（3/3）'), findsOneWidget);
     await tester.tap(find.text('反选'));
     await tester.pump();
-    expect(calls.last.arguments, {'revision': 5, 'checked': [], 'unchecked': [0, 1, 2]});
+    expect(calls.last.arguments, {'revision': 6, 'checked': [], 'unchecked': [0, 1, 2]});
     await tester.tap(find.text('A'));
     await tester.tap(find.text('C'));
     await tester.pump();
     expect(find.text('全选（2/3）'), findsOneWidget);
     await messenger.handlePlatformMessage(channel.name,
-      channel.codec.encodeMethodCall(const MethodCall('interval', 5)), null);
+      channel.codec.encodeMethodCall(const MethodCall('interval', 6)), null);
     await tester.pump();
-    expect(calls.last.arguments, {'revision': 5, 'checked': [1], 'unchecked': []});
+    expect(calls.last.arguments, {'revision': 6, 'checked': [1], 'unchecked': []});
     expect(find.text('取消全选（3/3）'), findsOneWidget);
     await tester.tap(find.text('删除'));
-    expect(calls.last.arguments, {'revision': 5, 'action': 'main'});
+    expect(calls.last.arguments, {'revision': 6, 'action': 'main'});
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
     final before = calls.length;
     await messenger.handlePlatformMessage(channel.name,
-      channel.codec.encodeMethodCall(MethodCall('rows', {...data(), 'revision': 6})), null);
+      channel.codec.encodeMethodCall(MethodCall('rows', {...data(), 'revision': 7, 'firstSelectionRevision': 7})), null);
     await tester.pump();
     await tester.tap(find.text('停用所选'));
     await tester.pumpAndSettle();

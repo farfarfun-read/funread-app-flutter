@@ -1,6 +1,6 @@
 package com.farfarfun.funread.api
 
-import android.util.AtomicFile
+import com.farfarfun.funread.utils.writeSnapshot
 import com.farfarfun.funread.constant.AppLog
 import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.constant.EventBus
@@ -93,7 +93,7 @@ internal class ChapterCache(private val book: Book, private val chapter: BookCha
 
     fun delete() {
         appDb.runInTransaction {
-            if (current()) BookHelp.chapterLock.write { AtomicFile(file()).delete() }
+            if (current()) BookHelp.chapterLock.write { file().writeSnapshot(null) }
         }
     }
 

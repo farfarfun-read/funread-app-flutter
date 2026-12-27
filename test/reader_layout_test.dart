@@ -80,7 +80,9 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'config') {
           return {
-            'limits': List.filled(values.length, 255), 'values': values, 'text': 0xff222222, 'accent': 0xff00aa44, 'background': 0xffffffff,
+            'limits': List.filled(values.length, 255),
+            if (values.length == 1) 'values': values else 'saved': '{"l":0,"r":10,"g":20,"b":30,"a":260}',
+            'text': 0xff222222, 'accent': 0xff00aa44, 'background': 0xffffffff,
             'minus': pixel, 'plus': pixel,
             'labels': {for (final key in ['minus', 'plus', 'color', 'brightness', 'epaper', 'threshold']) key: key},
           };
@@ -92,6 +94,11 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: Center(
         child: SizedBox(width: 288, height: 320, child: ReaderLayoutPanel.manga()))));
       await tester.pumpAndSettle();
+      if (values.length > 1) {
+        expect(calls.single.method, 'draft');
+        expect(jsonDecode(calls.single.arguments), {'a': 255, 'b': 30, 'g': 20, 'l': 0, 'r': 10});
+        calls.clear();
+      }
       expect(find.text(values.length == 1 ? 'threshold' : 'brightness'), findsOneWidget);
       expect(find.byType(Slider), findsNWidgets(values.length));
       final last = tester.widget<Slider>(find.byType(Slider).last);
@@ -102,10 +109,21 @@ void main() {
       expect(calls, isEmpty);
       last.onChangeEnd!(221);
       await tester.pumpAndSettle();
-      expect(calls.single.arguments, {'index': values.length - 1, 'value': 221});
+      if (values.length == 1) {
+        expect(calls.single.arguments, {'index': 0, 'value': 221});
+      } else {
+        expect(calls.single.method, 'preview');
+        expect(calls.single.arguments['brightness'], 0);
+        expect(jsonDecode(calls.single.arguments['color']), {'a': 221, 'b': 30, 'g': 20, 'l': 0, 'r': 10});
+      }
       await tester.tap(find.byTooltip('minus').first);
       await tester.pumpAndSettle();
-      expect(calls.last.arguments, {'index': 0, 'value': values.length == 1 ? 220 : 0});
+      if (values.length == 1) {
+        expect(calls.last.arguments, {'index': 0, 'value': 220});
+      } else {
+        expect(calls.last.arguments['brightness'], 0);
+        expect(calls.last.arguments['color'], calls.first.arguments['color']);
+      }
     });
   }
 

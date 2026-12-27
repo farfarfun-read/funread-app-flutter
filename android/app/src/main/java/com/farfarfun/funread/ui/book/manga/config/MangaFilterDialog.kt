@@ -11,9 +11,7 @@ import com.farfarfun.funread.base.BaseDialogFragment
 import com.farfarfun.funread.base.ReaderPane
 import com.farfarfun.funread.base.drawableBytes
 import com.farfarfun.funread.help.config.AppConfig
-import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.dpToPx
-import com.farfarfun.funread.utils.fromJsonObject
 import com.farfarfun.funread.utils.setLayout
 import com.farfarfun.funread.utils.windowSize
 import io.flutter.plugin.common.MethodCall
@@ -35,14 +33,15 @@ abstract class MangaSettingsDialog : BaseDialogFragment(R.layout.dialog_flutter_
 }
 
 abstract class MangaFilterDialog : MangaSettingsDialog() {
-    protected abstract val values: List<Int>
-    protected abstract fun change(index: Int, value: Int)
+    protected abstract val limits: IntArray
+    protected abstract fun initial(): Pair<String, Any>
+    protected abstract fun change(call: MethodCall)
     override fun panel() = Panel()
 
     override fun onStart() {
         super.onStart()
         dialog?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        resize(66 + 44 * values.size)
+        resize(66 + 44 * limits.size)
     }
 
     class Panel : ReaderPane("mangaFilter") {
@@ -54,24 +53,14 @@ abstract class MangaFilterDialog : MangaSettingsDialog() {
             "minus" to R.string.reduce, "plus" to R.string.plus
         )
 
-        private val limits get() = if (host is MangaEpaperDialog) ReaderSliders.epaper else ReaderSliders.manga
-
         override fun settings() = mapOf(
-            "values" to host.values, "limits" to limits,
+            host.initial(), "limits" to host.limits,
             "minus" to requireContext().drawableBytes(R.drawable.ic_reduce),
             "plus" to requireContext().drawableBytes(R.drawable.ic_add)
         )
 
         override suspend fun handle(call: MethodCall): Any? {
-            when (call.method) {
-                "height" -> host.resize(call.arguments as Int)
-                "edge" -> {
-                    val index = requireNotNull(call.argument<Int>("index"))
-                    require(index in limits.indices)
-                    host.change(index, requireNotNull(call.argument<Int>("value")).coerceIn(0, limits[index]))
-                }
-                else -> error("Unknown manga filter action")
-            }
+            if (call.method == "height") host.resize(call.arguments as Int) else host.change(call)
             return null
         }
     }
@@ -80,10 +69,12 @@ abstract class MangaFilterDialog : MangaSettingsDialog() {
 class MangaEpaperDialog : MangaFilterDialog() {
     // v1.3.1 displays the saved setting but commits 150 if the user never adjusts it.
     private var threshold = 150
-    override val values get() = listOf(AppConfig.mangaEInkThreshold)
+    override val limits get() = ReaderSliders.epaper
+    override fun initial() = "values" to listOf(AppConfig.mangaEInkThreshold)
 
-    override fun change(index: Int, value: Int) {
-        require(index == 0)
+    override fun change(call: MethodCall) {
+        require(call.method == "edge" && call.argument<Int>("index") == 0)
+        val value = requireNotNull(call.argument<Int>("value")).coerceIn(0, limits.single())
         threshold = value
         (activity as? Callback)?.updateEepaper(value)
     }
@@ -99,22 +90,28 @@ class MangaEpaperDialog : MangaFilterDialog() {
 }
 
 class MangaColorFilterDialog : MangaFilterDialog() {
-    private val config = GSON.fromJsonObject<MangaColorFilterConfig>(AppConfig.mangaColorFilter).getOrNull()
-        ?: MangaColorFilterConfig()
-    private val channels = listOf(config::l, config::r, config::g, config::b, config::a)
-    override val values get() = channels.map { it.get() }
+    private var draft = AppConfig.mangaColorFilter
+    override val limits get() = ReaderSliders.manga
+    override fun initial() = "saved" to draft
 
-    override fun change(index: Int, value: Int) {
-        channels[index].set(value)
-        (activity as? Callback)?.updateColorFilter(config)
+    override fun change(call: MethodCall) {
+        when (call.method) {
+            "draft" -> draft = call.arguments as String
+            "preview" -> {
+                val brightness = requireNotNull(call.argument<Int>("brightness")).coerceIn(0, limits.first())
+                draft = requireNotNull(call.argument<String>("color"))
+                (activity as? Callback)?.updateColorFilter(draft, brightness)
+            }
+            else -> error("Unknown manga filter action")
+        }
     }
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        AppConfig.mangaColorFilter = config.toJson()
+        AppConfig.mangaColorFilter = draft
     }
 
     interface Callback {
-        fun updateColorFilter(config: MangaColorFilterConfig)
+        fun updateColorFilter(config: String, brightness: Int)
     }
 }

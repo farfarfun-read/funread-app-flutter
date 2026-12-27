@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'manga_settings.dart';
 import 'api.dart';
 
 const _channel = MethodChannel('funread/mangaStatus');
@@ -28,6 +29,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
   final _scroll = ScrollController(keepScrollOffset: false);
   final _center = UniqueKey();
   late int _anchor;
+  late List<double> _matrix;
   late List<List<double>> _tones;
   int? _reported;
   int _layout = 0;
@@ -45,12 +47,16 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
     super.initState();
     _anchor = widget.state['current'];
     _tones = mangaTones(widget.state['filter']);
+    _matrix = mangaMatrix(mangaColors(widget.state['color']).sublist(1));
     _motion();
   }
 
   @override
   void didUpdateWidget(MangaPages oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.state['color'] != widget.state['color']) {
+      _matrix = mangaMatrix(mangaColors(widget.state['color']).sublist(1));
+    }
     if (oldWidget.state['filter'] != widget.state['filter']) {
       _tones = mangaTones(widget.state['filter']);
     }
@@ -180,7 +186,7 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
               key: ValueKey(id), tones: _tones,
               id: id, size: size, horizontal: horizontal, last: row['last'],
               downloads: _downloads, nextToken: () => ++_token,
-              matrix: (widget.state['matrix'] as List).cast<double>(),
+              matrix: _matrix,
             ),
     );
   }

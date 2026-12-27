@@ -40,11 +40,9 @@ internal class ReaderStyleExport {
             check(json.createNewFile()) { "字体与排版文件同名" }
             json.writeText(GSON.toJson(config))
             entries.add(json)
-            val backgrounds = mutableSetOf<File>()
-            repeat(3) { index ->
+            for (image in config.pictures().distinct()) {
                 coroutineContext.ensureActive()
-                val image = File(config.getBgPath(index) ?: return@repeat)
-                if (!image.isFile || !backgrounds.add(image)) return@repeat
+                if (!image.isFile) continue
                 safeImportName(image.name)
                 entries.add(image)
             }

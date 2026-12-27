@@ -17,7 +17,7 @@ pub(super) fn directory(path: &Path, name: &str) -> io::Result<bool> {
     }
 }
 
-pub(crate) fn script_file(root: &Path, name: &str, child: bool) -> Option<std::path::PathBuf> {
+pub(crate) fn scoped_path(root: &Path, name: &str, child: bool) -> Option<std::path::PathBuf> {
     if !root.is_absolute()
         || root.parent().is_none()
         || !root.symlink_metadata().ok()?.is_dir()
@@ -140,8 +140,8 @@ mod tests {
         fs::create_dir(&root)?;
         symlink(temp.path(), root.join("link"))?;
         for name in ["", "/", ".", "new/.."] {
-            assert_eq!(script_file(&root, name, false), Some(root.clone()));
-            assert_eq!(script_file(&root, name, true), None);
+            assert_eq!(scoped_path(&root, name, false), Some(root.clone()));
+            assert_eq!(scoped_path(&root, name, true), None);
         }
         for name in [
             "..",
@@ -151,10 +151,10 @@ mod tests {
             "new/../../other",
             "a\0b",
         ] {
-            assert_eq!(script_file(&root, name, false), None);
+            assert_eq!(scoped_path(&root, name, false), None);
         }
         assert_eq!(
-            script_file(&root, "/new/../雪", true),
+            scoped_path(&root, "/new/../雪", true),
             Some(root.join("雪"))
         );
         Ok(())

@@ -106,6 +106,13 @@ T _process<T>(int operation, String json) {
 @Native<Float Function(Float, Int32, Int32, Float)>(symbol: 'funread_manga_pan', isLeaf: true)
 external double mangaPan(double scale, int half, int initialHalf, double offset);
 
+String mangaFooterText(List<bool> hidden, List<String> labels, List<int> numbers) =>
+    String.fromCharCodes(_process<List>(19, jsonEncode([
+      hidden, [for (final text in labels) text.codeUnits], numbers,
+    ])).cast<int>());
+
+List<double> mangaMatrix(List<int> rgba) => _process<List>(20, jsonEncode(rgba)).cast<double>();
+
 List<List<double>> mangaTones(int filter) {
   final layers = _process<List>(7, jsonEncode(filter));
   return [for (final layer in layers) (layer as List).cast<double>()];

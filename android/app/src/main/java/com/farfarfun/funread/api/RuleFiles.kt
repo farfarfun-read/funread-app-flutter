@@ -1,7 +1,8 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.appCtx
-import android.util.AtomicFile
+import com.farfarfun.funread.utils.readSnapshot
+import com.farfarfun.funread.utils.writeSnapshot
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.utils.MD5Utils
 import com.farfarfun.funread.utils.externalFiles
@@ -9,7 +10,6 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileNotFoundException
 
 // The path and marker names are part of the v1.3.1 on-disk format.
 internal object RuleFiles {
@@ -24,38 +24,21 @@ internal object RuleFiles {
     private fun variable(folder: File, key: String) = File(folder, "${MD5Utils.md5Encode(key)}.txt")
 
     @Synchronized
-    private fun read(file: File): String? = try {
-        AtomicFile(file).openRead().bufferedReader().use { it.readText() }
-    } catch (error: FileNotFoundException) {
-        if (file.exists()) throw error
-        null
-    }
-
-    private fun write(file: File, text: String) {
-        val target = AtomicFile(file)
-        val stream = target.startWrite()
-        try {
-            stream.write(text.toByteArray())
-            target.finishWrite(stream)
-        } catch (error: Throwable) {
-            target.failWrite(stream)
-            throw error
-        }
-    }
+    private fun read(file: File) = file.readSnapshot()
 
     @Synchronized
     private fun put(root: File, owner: String, child: String?, key: String, value: String?) {
         val dir = path(root, owner, child)
         val file = variable(dir, key)
-        if (value == null) return AtomicFile(file).delete()
+        if (value == null) return file.writeSnapshot(null)
         check(dir.isDirectory || dir.mkdirs()) { "无法创建规则目录" }
         val marker = File(path(root, owner), if (root == books) "bookUrl.txt" else "origin.txt")
-        if (!marker.isFile) write(marker, owner)
+        if (!marker.isFile) marker.writeSnapshot(owner.toByteArray())
         if (root == feeds && child != null) {
             val article = File(dir, "origin.txt")
-            if (!article.isFile) write(article, child)
+            if (!article.isFile) article.writeSnapshot(child.toByteArray())
         }
-        write(file, value)
+        file.writeSnapshot(value.toByteArray())
     }
 
     fun putBookVariable(bookUrl: String, key: String, value: String?) = put(books, bookUrl, null, key, value)

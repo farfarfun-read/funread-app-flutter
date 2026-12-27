@@ -6,7 +6,7 @@ import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.fromJsonArray
 import java.io.File
 
-internal fun Config.assetPaths(root: File, hasFont: Boolean): List<String> {
+internal fun Config.installAssets(root: File, folder: File): List<String> {
     // Unrelated style fields can contain non-finite floats from an older export.
     val assets = mapOf(
         "textFont" to textFont, "bgType" to bgType, "bgStr" to bgStr,
@@ -14,7 +14,7 @@ internal fun Config.assetPaths(root: File, hasFont: Boolean): List<String> {
         "bgTypeEInk" to bgTypeEInk, "bgStrEInk" to bgStrEInk
     )
     val bytes = NativeCore.styleAssets(
-        GSON.toJson(assets).toCharArray(), root.absolutePath.toCharArray(), hasFont
+        GSON.toJson(assets).toCharArray(), root.absolutePath, folder.absolutePath
     ) ?: throw SecurityException("阅读配置资源路径无效")
     return GSON.fromJsonArray<String>(bytes.decodeToString()).getOrThrow().also {
         require(it.size == 4)

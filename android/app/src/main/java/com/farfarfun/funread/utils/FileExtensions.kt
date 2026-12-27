@@ -35,6 +35,12 @@ fun File.createFileIfNotExist(): File {
     return this
 }
 
+internal fun File.recoverFile() = NativeCore.recoverFile(absolutePath.toCharArray())
+
+internal fun File.readSnapshot() = if (recoverFile()) readText() else null
+
+internal fun File.writeSnapshot(bytes: ByteArray?) = NativeCore.writeSnapshot(absolutePath.toCharArray(), bytes)
+
 internal fun File.publish(input: InputStream, check: Runnable? = null) {
     NativeCore.publishFile(absolutePath.toCharArray(), input, check)
 }

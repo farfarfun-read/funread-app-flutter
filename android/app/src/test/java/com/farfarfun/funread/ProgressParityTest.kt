@@ -37,7 +37,6 @@ import com.farfarfun.funread.api.prefetchAction
 import com.farfarfun.funread.api.prefetchRange
 import com.farfarfun.funread.model.AudioPlay
 import com.farfarfun.funread.api.speechQueue
-import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.read.page.entities.TextPos
 import java.text.DecimalFormat
@@ -637,7 +636,7 @@ class ProgressParityTest {
     }
 
     @Test
-    fun mangaInkAndRgbaMatchAndroidChannelArithmetic() {
+    fun mangaInkMatchesAndroidChannelArithmetic() {
         val pixels = IntArray(65536) { (it shl 16) or (65535 - it) }
         for (threshold in -1..256) {
             val transformed = pixels.copyOf()
@@ -646,42 +645,6 @@ class ProgressParityTest {
                 val red = pixels[i] ushr 16 and 255
                 assertEquals(if (red < threshold) -0x1000000 else -1, transformed[i])
             }
-        }
-        for (value in 0..255) {
-            val channels = listOf(value, 255 - value, value xor 85, value xor 170)
-            val matrix = checkNotNull(NativeCore.mangaMatrix(channels[0], channels[1], channels[2], channels[3]))
-            assertEquals(20, matrix.size)
-            for (i in matrix.indices) {
-                val expected = if (i % 6 == 0) (255 - channels[i / 6]) / 255f else 0f
-                assertEquals(expected.toBits(), matrix[i].toBits())
-            }
-        }
-        assertEquals(null, NativeCore.mangaMatrix(0, 0, 0, -1))
-        assertEquals(null, NativeCore.mangaMatrix(0, 256, 0, 0))
-    }
-
-    @Test
-    fun comicFooterRetainsLabelOrderAndSpacesForAllVisibilityCombinations() {
-        val format = DecimalFormat("0.0%", DecimalFormatSymbols(Locale.US))
-        for (mask in 0..127) for (name in listOf("", "第一话😀", "\uD800")) {
-            val hide = BooleanArray(7) { mask and (1 shl it) != 0 }
-            val config = MangaFooterConfig(
-                hideChapterName = hide[0], hidePageNumber = hide[1], hidePageNumberLabel = hide[2],
-                hideChapter = hide[3], hideChapterLabel = hide[4],
-                hideProgressRatio = hide[5], hideProgressRatioLabel = hide[6]
-            )
-            val comic = MangaPage(1, 4, index = 2, imageCount = 6, mChapterName = name)
-            val expected = buildString {
-                if (!hide[0]) append("$name ")
-                if (!hide[1]) append(if (hide[2]) "3/6 " else "页3/6 ")
-                if (!hide[3]) append(if (hide[4]) "2/4 " else "章2/4 ")
-                if (!hide[5]) append(if (hide[6]) "37.5%" else "进度37.5%")
-            }
-            assertEquals(expected, NativeCore.mangaFooter(
-                hide, name.toCharArray(), "页".toCharArray(), "章".toCharArray(), "进度".toCharArray(),
-                "37.5%".toCharArray(), 2, 6, 1, 4
-            )?.concatToString())
-            assertEquals(expected, comic.footer(config, format, "页", "章", "进度"))
         }
     }
 

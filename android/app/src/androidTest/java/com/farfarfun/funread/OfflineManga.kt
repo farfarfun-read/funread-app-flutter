@@ -14,10 +14,8 @@ import com.farfarfun.funread.ui.book.manga.entities.MangaPage
 import com.farfarfun.funread.ui.book.manga.entities.ReaderLoading
 import com.farfarfun.funread.help.config.AppConfig
 import com.farfarfun.funread.ui.about.AboutActivity
-import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterConfig
 import com.farfarfun.funread.ui.book.manga.config.MangaColorFilterDialog
 import com.farfarfun.funread.ui.book.manga.config.MangaEpaperDialog
-import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import com.farfarfun.funread.ui.book.manga.config.MangaFooterSettingDialog
 import com.farfarfun.funread.utils.GSON
 import com.farfarfun.funread.utils.defaultSharedPreferences
@@ -153,40 +151,47 @@ internal fun mangaSettingsFixture(capture: (String) -> Unit) {
                 scenario.onActivity { panel.dismissNow() }
                 assertEquals(if (adjust) 180 else 150, AppConfig.mangaEInkThreshold)
             }
-            val filter = MangaColorFilterConfig(r = 17, g = 24, b = 119, a = 240, l = 152)
-            AppConfig.mangaColorFilter = filter.toJson()
+            fun filter(light: Int) = GSON.toJson(sortedMapOf(
+                "r" to 17, "g" to 24, "b" to 119, "a" to 240, "l" to light
+            ))
+            AppConfig.mangaColorFilter = filter(152)
             val dialog = MangaColorFilterDialog()
             scenario.onActivity { dialog.show(it.supportFragmentManager, "mangaColor") }
             expectVisible(context.getString(R.string.manga_color_filter), "152", "17", "24", "119", "240", plus)
             capture("mangaColor")
             clickLabel(plus)
             expectVisible("153", plus)
-            assertEquals(filter.toJson(), AppConfig.mangaColorFilter)
+            assertEquals(filter(152), AppConfig.mangaColorFilter)
             scenario.onActivity { dialog.dismissNow() }
-            assertEquals(filter.copy(l = 153).toJson(), AppConfig.mangaColorFilter)
+            assertEquals(filter(153), AppConfig.mangaColorFilter)
 
-            val changes = LinkedBlockingQueue<MangaFooterConfig>()
+            val changes = LinkedBlockingQueue<String>()
             AppConfig.mangaFooterConfig = ""
             val options = MangaFooterSettingDialog()
             scenario.onActivity { activity ->
-                activity.fixtureEvent<MangaFooterConfig>(EventBus.UP_MANGA_CONFIG) {
-                    changes.add(it.copy())
+                activity.fixtureEvent<Any>(EventBus.UP_MANGA_CONFIG) {
+                    changes.add(if (it is String) it else GSON.toJson(it))
                 }
                 options.show(activity.supportFragmentManager, "mangaFooter")
             }
             expectVisible(context.getString(R.string.manga_footer_config), context.getString(R.string.manga_radio_center))
             capture("mangaFooter")
-            var expected = MangaFooterConfig()
-            fun change(label: Int, next: MangaFooterConfig) {
+            val expected = sortedMapOf<String, Any>(
+                "hideChapterLabel" to false, "hideChapter" to false, "hideChapterName" to false,
+                "hidePageNumberLabel" to false, "hidePageNumber" to false,
+                "hideProgressRatioLabel" to false, "hideProgressRatio" to false,
+                "footerOrientation" to 0, "hideFooter" to false
+            )
+            fun change(label: Int, field: String, value: Any = true) {
                 clickLabel(context.getString(label))
-                assertEquals(next, changes.poll(5, TimeUnit.SECONDS))
+                expected[field] = value
+                assertEquals(GSON.toJson(expected), changes.poll(5, TimeUnit.SECONDS))
                 assertEquals("", AppConfig.mangaFooterConfig)
-                expected = next
             }
-            change(R.string.manga_check_page_number, expected.copy(hidePageNumber = true))
-            change(R.string.manga_check_progress_label, expected.copy(hideProgressRatioLabel = true))
-            change(R.string.hide, expected.copy(hideFooter = true))
-            change(R.string.manga_radio_center, expected.copy(footerOrientation = MangaFooterConfig.ALIGN_CENTER))
+            change(R.string.manga_check_page_number, "hidePageNumber")
+            change(R.string.manga_check_progress_label, "hideProgressRatioLabel")
+            change(R.string.hide, "hideFooter")
+            change(R.string.manga_radio_center, "footerOrientation", 1)
             scenario.onActivity { options.dismissNow() }
             assertEquals(GSON.toJson(expected), AppConfig.mangaFooterConfig)
         }

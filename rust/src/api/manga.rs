@@ -145,11 +145,13 @@ pub(crate) fn chapter_rows(
     Some(rows)
 }
 
-pub(crate) fn footer(hidden: [u8; 7], labels: [Vec<u16>; 5], numbers: [i32; 4]) -> Vec<u16> {
+pub(crate) fn footer(input: &[u8]) -> serde_json::Result<String> {
+    let (hidden, labels, numbers): ([bool; 7], [Vec<u16>; 5], [i32; 4]) =
+        serde_json::from_slice(input)?;
     let [name, page_label, chapter_label, ratio_label, ratio] = labels;
     let [page, pages, chapter, chapters] = numbers;
     let mut text = Vec::new();
-    if hidden[0] == 0 {
+    if !hidden[0] {
         text.extend(name);
         text.push(32);
     }
@@ -157,20 +159,20 @@ pub(crate) fn footer(hidden: [u8; 7], labels: [Vec<u16>; 5], numbers: [i32; 4]) 
         (1, page_label, page, pages),
         (3, chapter_label, chapter, chapters),
     ] {
-        if hidden[i] == 0 {
-            if hidden[i + 1] == 0 {
+        if !hidden[i] {
+            if !hidden[i + 1] {
                 text.extend(label);
             }
             text.extend(format!("{}/{count} ", index.wrapping_add(1)).encode_utf16());
         }
     }
-    if hidden[5] == 0 {
-        if hidden[6] == 0 {
+    if !hidden[5] {
+        if !hidden[6] {
             text.extend(ratio_label);
         }
         text.extend(ratio);
     }
-    text
+    serde_json::to_string(&text)
 }
 
 // JVM roundToInt breaks ties toward positive infinity.
@@ -260,7 +262,12 @@ pub(crate) fn tones(input: &[u8]) -> serde_json::Result<String> {
     serde_json::to_string(&layers)
 }
 
-pub(crate) fn color_matrix(channels: [i32; 4]) -> Option<[f32; 20]> {
+pub(crate) fn matrix(input: &[u8]) -> Option<String> {
+    let matrix = color_matrix(serde_json::from_slice(input).ok()?)?;
+    serde_json::to_string(&matrix.map(f64::from)).ok()
+}
+
+fn color_matrix(channels: [i32; 4]) -> Option<[f32; 20]> {
     let mut matrix = [0.0; 20];
     for (i, value) in channels.into_iter().enumerate() {
         if !(0..=255).contains(&value) {

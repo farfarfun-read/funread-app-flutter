@@ -29,7 +29,8 @@ internal object NativeCore {
     external fun preferredAbi(supported: Array<String>): String?
     external fun officialReleaseOrder(variants: Array<String>, times: LongArray): IntArray?
     external fun exportStyle(selected: CharArray, shared: CharArray): ByteArray?
-    external fun styleAssets(json: CharArray, root: CharArray, hasFont: Boolean): ByteArray?
+    external fun styleAssets(json: CharArray, root: String, folder: String): ByteArray?
+    external fun themePalette(colors: IntArray, night: Boolean, ink: Boolean, fallback: Int): IntArray?
     external fun themeBackgroundAllowed(argb: Int, night: Boolean): Boolean
     external fun colorLight(argb: Int): Boolean
     external fun sourceScriptEnd(input: CharArray, ignoreCase: Boolean): Int
@@ -326,6 +327,8 @@ internal object NativeCore {
     external fun documentBytes(id: Long, name: String): ByteArray?
     external fun sameFile(path: String, input: java.io.InputStream, check: Runnable): Boolean
     external fun publishLocal(source: String, target: String, check: Runnable?, before: Runnable)
+    external fun recoverFile(path: CharArray): Boolean
+    external fun writeSnapshot(path: CharArray, bytes: ByteArray?)
     external fun publishFile(path: CharArray, input: java.io.InputStream, check: Runnable? = null)
     external fun openResponse(input: java.io.InputStream, coding: String): Long
     external fun readResponse(id: Long, length: Int): ByteArray?
@@ -356,13 +359,8 @@ internal object NativeCore {
     external fun photoRotation(degrees: Float): Float
     external fun photoOffset(start: Float, end: Float, extent: Float): Int
     external fun photoResistance(overScroll: Float, delta: Float, limit: Int): Float
-    external fun mangaFooter(
-        hidden: BooleanArray, name: CharArray, pageLabel: CharArray, chapterLabel: CharArray,
-        ratioLabel: CharArray, ratio: CharArray, page: Int, pages: Int, chapter: Int, chapters: Int
-    ): CharArray?
     external fun mangaInk(pixels: IntArray, threshold: Int): Boolean
     external fun imageRanges(text: CharArray): IntArray?
-    external fun mangaMatrix(red: Int, green: Int, blue: Int, alpha: Int): FloatArray?
     external fun mangaToggle(flags: Int, option: Int): Int
     external fun mangaMotion(
         mode: Int, visible: Boolean, menu: Boolean, loading: Boolean, horizontal: Boolean,

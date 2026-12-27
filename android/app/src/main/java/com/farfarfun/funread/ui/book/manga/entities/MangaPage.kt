@@ -1,8 +1,6 @@
 package com.farfarfun.funread.ui.book.manga.entities
 
-import com.farfarfun.funread.api.mangaFooter
 import com.farfarfun.funread.model.readingProgress
-import com.farfarfun.funread.ui.book.manga.config.MangaFooterConfig
 import java.text.DecimalFormat
 
 data class MangaPage(
@@ -15,11 +13,4 @@ data class MangaPage(
 ) : BaseMangaPage {
     fun progressLabel(format: DecimalFormat) =
         readingProgress(chapterIndex, chapterSize, index, imageCount, format)
-
-    internal fun footer(
-        config: MangaFooterConfig, format: DecimalFormat, page: String, chapter: String, progress: String
-    ): String = with(config) {
-        val ratio = if (hideProgressRatio) "" else progressLabel(format)
-        mangaFooter(config, page, chapter, progress, ratio)
-    }
 }

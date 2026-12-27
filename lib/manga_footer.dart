@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'manga_settings.dart';
+
 const _channel = MethodChannel('funread/mangaFooter');
 
 class MangaFooterPanel extends StatefulWidget {
@@ -24,7 +26,11 @@ class _MangaFooterState extends State<MangaFooterPanel> {
 
   Future<void> _load() async {
     try {
-      final config = await _channel.invokeMapMethod('config');
+      final config = (await _channel.invokeMapMethod('config'))!;
+      if (!mounted) return;
+      final flags = mangaFlags(config['saved']);
+      config['flags'] = flags;
+      await _channel.invokeMethod('draft', mangaFooterJson(flags));
       if (!mounted) return;
       setState(() {
         _config = config;
@@ -39,7 +45,7 @@ class _MangaFooterState extends State<MangaFooterPanel> {
     if (value == null || _config!['flags'][key] == value) return;
     setState(() => _config!['flags'][key] = value);
     try {
-      await _channel.invokeMethod(key, value);
+      await _channel.invokeMethod('preview', mangaFooterJson(_config!['flags']));
     } on PlatformException catch (error) {
       if (mounted) setState(() => _error = error.message ?? error.code);
     }

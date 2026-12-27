@@ -122,9 +122,8 @@ abstract class SettingsFragment(private val layout: String, private val title: I
             "toggle", "choose" -> item.change(prefs, call.method, call.argument<Any>("value"))
             "saveTheme" -> {
                 val name = requireNotNull(call.argument<String>("name"))
-                when (key) {
-                    "saveDayTheme" -> ThemeConfig.saveDayTheme(requireContext(), name)
-                    "saveNightTheme" -> ThemeConfig.saveNightTheme(requireContext(), name)
+                if (key == "saveDayTheme" || key == "saveNightTheme") {
+                    ThemeConfig.saveTheme(requireContext(), name, key == "saveNightTheme")
                 }
             }
             "hold" -> if (key == "web_dav_restore" && this is BackupConfigFragment) restoreFromLocal()

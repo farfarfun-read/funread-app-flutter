@@ -29,7 +29,7 @@ void main() {
         if (call.method == 'config') {
           return {
             'state': {'revision': 0, 'loading': true},
-            'ink': ink, 'labels': {'loading': '载入中'},
+            'ink': ink, 'labels': {'loading': '载入中', 'page': '', 'chapter': '章', 'progress': '进度'},
             'accent': 0xff008855, 'text': 0xff101010, 'background': 0xffeeeeee,
             'outline': 0xc8ffffff, 'foreground': 0xc8000000,
           };
@@ -58,17 +58,19 @@ void main() {
       expect(retries, [2]);
       await update(3, {'loading': true});
       expect(find.text('断网'), findsNothing);
-      await update(4, {'loading': false, 'hidden': false, 'center': true,
-        'label': '第一话 2/4', 'clock': '12:01'});
+      await update(4, {'loading': false, 'footer': {
+        'saved': '{"footerOrientation":1,"hideChapter":true,"hideProgressRatio":true}',
+        'name': '第一话', 'numbers': [1, 4, 0, 2], 'ratio': '25.0%',
+      }, 'clock': '12:01'});
       await update(2, {'loading': true, 'message': '断网', 'retry': true});
-      expect(find.text('第一话 2/4'), findsWidgets);
+      expect(find.text('第一话 2/4 '), findsWidgets);
       expect(find.text('12:01'), findsWidgets);
       expect(find.text('断网'), findsNothing);
-      expect(tester.widget<Text>(find.text('第一话 2/4').first).style!.fontSize, 8);
+      expect(tester.widget<Text>(find.text('第一话 2/4 ').first).style!.fontSize, 8);
       await tester.pumpAndSettle();
       expect(menuLoads, 1);
       expect(find.text('Prior'), findsNothing);
-      await update(5, {'loading': false, 'hidden': true, 'menu': true});
+      await update(5, {'loading': false, 'footer': {'saved': '{"hideFooter":true}'}, 'menu': true});
       expect(find.text('Offline comic'), findsOneWidget);
       expect(tester.widget<Slider>(find.byType(Slider)).value, 1);
       await tester.tap(find.byTooltip('More'));
@@ -79,10 +81,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Gray'), findsNothing);
       expect(find.text('Prior'), findsOneWidget);
-      await update(6, {'loading': false, 'hidden': true, 'menu': false});
+      await update(6, {'loading': false, 'menu': false});
       expect(menuLoads, 1);
       expect(find.text('Prior'), findsNothing);
-      expect(find.text('第一话 2/4'), findsNothing);
+      expect(find.text('第一话 2/4 '), findsNothing);
       expect(find.text('12:01'), findsNothing);
     });
   }

@@ -21,6 +21,7 @@ abstract class RuleListPane<T>(
     protected open val bookOrder = false
     protected open val renumber: ((Map<T, Int>) -> Unit)? = null
     private var listRevision = 0L
+    private var firstSelectionRevision = 0L
     private val selected = mutableMapOf<String, T>()
     private val initialRows = CompletableDeferred<Unit>()
     protected var ready = false
@@ -110,7 +111,7 @@ abstract class RuleListPane<T>(
     )
 
     private fun snapshot() = mapOf(
-        "revision" to listRevision, "direction" to dragDirection, "books" to bookOrder,
+        "revision" to listRevision, "firstSelectionRevision" to firstSelectionRevision, "direction" to dragDirection, "books" to bookOrder,
         "picker" to picker, "filtered" to (renumber != null),
         "rows" to rows.map {
             mapOf("id" to id(it), "order" to order(it), "selected" to (id(it) in selected)) + fields(it)
@@ -127,19 +128,26 @@ abstract class RuleListPane<T>(
                 if (sameEntry(previous, row)) selected[key] = row else selected.remove(key)
             }
         }
+        val sameBooks = bookOrder && rows.size == rules.size &&
+            rows.indices.all { id(rows[it]) == id(rules[it]) }
         rows = rules
         initialRows.complete(Unit)
-        refresh()
+        refresh(sameBooks)
     }
 
-    fun clearSelection() = selected.clear()
+    fun clearSelection() {
+        selected.clear()
+        firstSelectionRevision = listRevision + 1
+    }
 
     fun selectInterval() {
         if (ready) channel.invokeMethod("interval", listRevision)
     }
 
-    protected fun refresh() {
+    protected fun refresh(sameBooks: Boolean = bookOrder) {
         listRevision++
+        // A group label can change while a tap is in flight. Only selection uses stable row slots.
+        if (!sameBooks) firstSelectionRevision = listRevision
         if (ready) channel.invokeMethod("rows", snapshot())
     }
 
@@ -196,7 +204,8 @@ abstract class RuleListPane<T>(
             "move" -> move(call)
             "batch" -> batch(call)
             "select" -> {
-                if (call.argument<Number>("revision")?.toLong() != listRevision) return null
+                val revision = call.argument<Number>("revision")?.toLong() ?: return null
+                if (revision !in firstSelectionRevision..listRevision) return null
                 if (call.argument<Boolean>("clear") == true) selected.clear()
                 for (index in requireNotNull(call.argument<IntArray>("checked"))) {
                     val row = rows.getOrNull(index) ?: continue
