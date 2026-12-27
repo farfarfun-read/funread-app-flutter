@@ -441,6 +441,8 @@ impl Store {
                 }
                 self.reorder("ReplaceRule", "id", updates, renumber)?;
             }
+            "saveReplacement" | "timeoutReplacement" | "deleteReplacements"
+            | "enableReplacements" => return self.change_replacements(key, input),
             "saveArticles" => return self.save_articles(input),
             "saveSubscription" => return self.save_subscription(input),
             "deleteSubscription" => {

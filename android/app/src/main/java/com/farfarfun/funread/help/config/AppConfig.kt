@@ -21,6 +21,21 @@ import com.farfarfun.funread.utils.putPrefString
 import com.farfarfun.funread.utils.removePref
 import com.farfarfun.funread.utils.sysConfiguration
 import com.farfarfun.funread.utils.toastOnUi
+import kotlin.reflect.KProperty
+
+private class Preference<T>(private val get: () -> T, private val set: (T) -> Unit) {
+    operator fun getValue(owner: Any?, property: KProperty<*>) = get()
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: T) = set(value)
+}
+
+private fun flag(key: String, default: Boolean = false) =
+    Preference({ appCtx.getPrefBoolean(key, default) }, { appCtx.putPrefBoolean(key, it) })
+
+private fun number(key: String, default: Int = 0) =
+    Preference({ appCtx.getPrefInt(key, default) }, { appCtx.putPrefInt(key, it) })
+
+private fun string(key: String, default: String? = null) =
+    Preference({ appCtx.getPrefString(key, default) }, { appCtx.putPrefString(key, it) })
 
 @Suppress("MemberVisibilityCanBePrivate", "ConstPropertyName")
 object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
@@ -86,23 +101,9 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             }
         }
 
-    var showUnread: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.showUnread, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.showUnread, value)
-        }
-
-    var showLastUpdateTime: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.showLastUpdateTime, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.showLastUpdateTime, value)
-        }
-
-    var showWaitUpCount: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.showWaitUpCount, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.showWaitUpCount, value)
-        }
+    var showUnread by flag(PreferKey.showUnread, true)
+    var showLastUpdateTime by flag(PreferKey.showLastUpdateTime)
+    var showWaitUpCount by flag(PreferKey.showWaitUpCount)
 
     var readBrightness: Int
         get() = if (isNightTheme) {
@@ -130,42 +131,14 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
     val screenOrientation: String?
         get() = appCtx.getPrefString(PreferKey.screenOrientation)
 
-    var bookGroupStyle: Int
-        get() = appCtx.getPrefInt(PreferKey.bookGroupStyle, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.bookGroupStyle, value)
-        }
-
-    var bookshelfLayout: Int
-        get() = appCtx.getPrefInt(PreferKey.bookshelfLayout, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.bookshelfLayout, value)
-        }
-
-    var saveTabPosition: Int
-        get() = appCtx.getPrefInt(PreferKey.saveTabPosition, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.saveTabPosition, value)
-        }
-
-    var bookExportFileName: String?
-        get() = appCtx.getPrefString(PreferKey.bookExportFileName)
-        set(value) {
-            appCtx.putPrefString(PreferKey.bookExportFileName, value)
-        }
+    var bookGroupStyle by number(PreferKey.bookGroupStyle)
+    var bookshelfLayout by number(PreferKey.bookshelfLayout)
+    var saveTabPosition by number(PreferKey.saveTabPosition)
+    var bookExportFileName by string(PreferKey.bookExportFileName)
 
     // 保存 自定义导出章节模式 文件名js表达式
-    var episodeExportFileName: String?
-        get() = appCtx.getPrefString(PreferKey.episodeExportFileName, "")
-        set(value) {
-            appCtx.putPrefString(PreferKey.episodeExportFileName, value)
-        }
-
-    var bookImportFileName: String?
-        get() = appCtx.getPrefString(PreferKey.bookImportFileName)
-        set(value) {
-            appCtx.putPrefString(PreferKey.bookImportFileName, value)
-        }
+    var episodeExportFileName by string(PreferKey.episodeExportFileName, "")
+    var bookImportFileName by string(PreferKey.bookImportFileName)
 
     var backupPath: String?
         get() = appCtx.getPrefString(PreferKey.backupPath)
@@ -203,11 +176,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefBoolean(PreferKey.enableReview, value)
         }
 
-    var threadCount: Int
-        get() = appCtx.getPrefInt(PreferKey.threadCount, 16)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.threadCount, value)
-        }
+    var threadCount by number(PreferKey.threadCount, 16)
 
     var remoteServerId: Long
         get() = appCtx.getPrefLong(PreferKey.remoteServerId)
@@ -226,42 +195,20 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             }
         }
 
-    var ttsFlowSys: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.ttsFollowSys, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.ttsFollowSys, value)
-        }
+    var ttsFlowSys by flag(PreferKey.ttsFollowSys, true)
 
     val noAnimScrollPage: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.noAnimScrollPage, false)
 
     const val defaultSpeechRate = 5
 
-    var ttsSpeechRate: Int
-        get() = appCtx.getPrefInt(PreferKey.ttsSpeechRate, defaultSpeechRate)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.ttsSpeechRate, value)
-        }
-
-    var ttsTimer: Int
-        get() = appCtx.getPrefInt(PreferKey.ttsTimer, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.ttsTimer, value)
-        }
+    var ttsSpeechRate by number(PreferKey.ttsSpeechRate, defaultSpeechRate)
+    var ttsTimer by number(PreferKey.ttsTimer)
 
     val speechRatePlay: Int get() = if (ttsFlowSys) defaultSpeechRate else ttsSpeechRate
 
-    var chineseConverterType: Int
-        get() = appCtx.getPrefInt(PreferKey.chineseConverterType)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.chineseConverterType, value)
-        }
-
-    var systemTypefaces: Int
-        get() = appCtx.getPrefInt(PreferKey.systemTypefaces)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.systemTypefaces, value)
-        }
+    var chineseConverterType by number(PreferKey.chineseConverterType)
+    var systemTypefaces by number(PreferKey.systemTypefaces)
 
     var elevation: Int
         get() = if (isEInkMode) 0 else appCtx.getPrefInt(
@@ -272,11 +219,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefInt(PreferKey.barElevation, value)
         }
 
-    var readUrlInBrowser: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.readUrlOpenInBrowser)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.readUrlOpenInBrowser, value)
-        }
+    var readUrlInBrowser by flag(PreferKey.readUrlOpenInBrowser)
 
     var exportCharset: String
         get() {
@@ -290,147 +233,38 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefString(PreferKey.exportCharset, value)
         }
 
-    var exportUseReplace: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.exportUseReplace, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.exportUseReplace, value)
-        }
-
-    var exportToWebDav: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.exportToWebDav)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.exportToWebDav, value)
-        }
-    var exportNoChapterName: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.exportNoChapterName)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.exportNoChapterName, value)
-        }
+    var exportUseReplace by flag(PreferKey.exportUseReplace, true)
+    var exportToWebDav by flag(PreferKey.exportToWebDav)
+    var exportNoChapterName by flag(PreferKey.exportNoChapterName)
 
     // 是否启用自定义导出 default->false
-    var enableCustomExport: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.enableCustomExport, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.enableCustomExport, value)
-        }
-
-    var exportType: Int
-        get() = appCtx.getPrefInt(PreferKey.exportType)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.exportType, value)
-        }
-    var exportPictureFile: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.exportPictureFile, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.exportPictureFile, value)
-        }
-
-    var parallelExportBook: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.parallelExportBook, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.parallelExportBook, value)
-        }
-
-    var changeSourceCheckAuthor: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.changeSourceCheckAuthor)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.changeSourceCheckAuthor, value)
-        }
-
-    var ttsEngine: String?
-        get() = appCtx.getPrefString(PreferKey.ttsEngine)
-        set(value) {
-            appCtx.putPrefString(PreferKey.ttsEngine, value)
-        }
-
-    var webPort: Int
-        get() = appCtx.getPrefInt(PreferKey.webPort, 1122)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.webPort, value)
-        }
-
-    var tocUiUseReplace: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.tocUiUseReplace)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.tocUiUseReplace, value)
-        }
-
-    var tocCountWords: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.tocCountWords, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.tocCountWords, value)
-        }
-
-    var enableReadRecord: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.enableReadRecord, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.enableReadRecord, value)
-        }
+    var enableCustomExport by flag(PreferKey.enableCustomExport)
+    var exportType by number(PreferKey.exportType)
+    var exportPictureFile by flag(PreferKey.exportPictureFile)
+    var parallelExportBook by flag(PreferKey.parallelExportBook)
+    var changeSourceCheckAuthor by flag(PreferKey.changeSourceCheckAuthor)
+    var ttsEngine by string(PreferKey.ttsEngine)
+    var webPort by number(PreferKey.webPort, 1122)
+    var tocUiUseReplace by flag(PreferKey.tocUiUseReplace)
+    var tocCountWords by flag(PreferKey.tocCountWords, true)
+    var enableReadRecord by flag(PreferKey.enableReadRecord, true)
 
     val autoChangeSource: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.autoChangeSource, true)
 
-    var changeSourceLoadInfo: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.changeSourceLoadInfo)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.changeSourceLoadInfo, value)
-        }
-
-    var changeSourceLoadToc: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.changeSourceLoadToc)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.changeSourceLoadToc, value)
-        }
-
-    var changeSourceLoadWordCount: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.changeSourceLoadWordCount)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.changeSourceLoadWordCount, value)
-        }
-
-    var openBookInfoByClickTitle: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.openBookInfoByClickTitle, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.openBookInfoByClickTitle, value)
-        }
-
-    var showBookshelfFastScroller: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.showBookshelfFastScroller, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.showBookshelfFastScroller, value)
-        }
-
-    var contentSelectSpeakMod: Int
-        get() = appCtx.getPrefInt(PreferKey.contentSelectSpeakMod)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.contentSelectSpeakMod, value)
-        }
-
-    var batchChangeSourceDelay: Int
-        get() = appCtx.getPrefInt(PreferKey.batchChangeSourceDelay)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.batchChangeSourceDelay, value)
-        }
+    var changeSourceLoadInfo by flag(PreferKey.changeSourceLoadInfo)
+    var changeSourceLoadToc by flag(PreferKey.changeSourceLoadToc)
+    var changeSourceLoadWordCount by flag(PreferKey.changeSourceLoadWordCount)
+    var openBookInfoByClickTitle by flag(PreferKey.openBookInfoByClickTitle, true)
+    var showBookshelfFastScroller by flag(PreferKey.showBookshelfFastScroller)
+    var contentSelectSpeakMod by number(PreferKey.contentSelectSpeakMod)
+    var batchChangeSourceDelay by number(PreferKey.batchChangeSourceDelay)
 
     val importKeepName get() = appCtx.getPrefBoolean(PreferKey.importKeepName)
     val importKeepGroup get() = appCtx.getPrefBoolean(PreferKey.importKeepGroup)
-    var importKeepEnable: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.importKeepEnable, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.importKeepEnable, value)
-        }
-
-    var previewImageByClick: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.previewImageByClick, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.previewImageByClick, value)
-        }
-
-    var preDownloadNum
-        get() = appCtx.getPrefInt(PreferKey.preDownloadNum, 10)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.preDownloadNum, value)
-        }
+    var importKeepEnable by flag(PreferKey.importKeepEnable)
+    var previewImageByClick by flag(PreferKey.previewImageByClick)
+    var preDownloadNum by number(PreferKey.preDownloadNum, 10)
 
     val syncBookProgress get() = appCtx.getPrefBoolean(PreferKey.syncBookProgress, true)
 
@@ -455,9 +289,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
     val ignoreAudioFocus get() = appCtx.getPrefBoolean(PreferKey.ignoreAudioFocus, false)
 
-    var pauseReadAloudWhilePhoneCalls
-        get() = appCtx.getPrefBoolean(PreferKey.pauseReadAloudWhilePhoneCalls, false)
-        set(value) = appCtx.putPrefBoolean(PreferKey.pauseReadAloudWhilePhoneCalls, value)
+    var pauseReadAloudWhilePhoneCalls by flag(PreferKey.pauseReadAloudWhilePhoneCalls)
 
     val onlyLatestBackup get() = appCtx.getPrefBoolean(PreferKey.onlyLatestBackup, true)
 
@@ -502,17 +334,8 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefString("searchGroup", value)
         }
 
-    var pageTouchSlop: Int
-        get() = appCtx.getPrefInt(PreferKey.pageTouchSlop, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.pageTouchSlop, value)
-        }
-
-    var bookshelfSort: Int
-        get() = appCtx.getPrefInt(PreferKey.bookshelfSort, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.bookshelfSort, value)
-        }
+    var pageTouchSlop by number(PreferKey.pageTouchSlop)
+    var bookshelfSort by number(PreferKey.bookshelfSort)
 
 
     private fun getPrefUserAgent(): String {
@@ -523,28 +346,10 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         return ua
     }
 
-    var bitmapCacheSize: Int
-        get() = appCtx.getPrefInt(PreferKey.bitmapCacheSize, 50)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.bitmapCacheSize, value)
-        }
-
-    var imageRetainNum: Int
-        get() = appCtx.getPrefInt(PreferKey.imageRetainNum, 0)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.imageRetainNum, value)
-        }
-
-    var showReadTitleBarAddition: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.showReadTitleAddition, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.showReadTitleAddition, value)
-        }
-    var readBarStyleFollowPage: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.readBarStyleFollowPage, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.readBarStyleFollowPage, value)
-        }
+    var bitmapCacheSize by number(PreferKey.bitmapCacheSize, 50)
+    var imageRetainNum by number(PreferKey.imageRetainNum)
+    var showReadTitleBarAddition by flag(PreferKey.showReadTitleAddition, true)
+    var readBarStyleFollowPage by flag(PreferKey.readBarStyleFollowPage)
 
     var sourceEditMaxLine: Int
         get() {
@@ -558,17 +363,8 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefInt(PreferKey.sourceEditMaxLine, value)
         }
 
-    var audioPlayUseWakeLock: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.audioPlayWakeLock)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.audioPlayWakeLock, value)
-        }
-
-    var brightnessVwPos: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.brightnessVwPos)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.brightnessVwPos, value)
-        }
+    var audioPlayUseWakeLock by flag(PreferKey.audioPlayWakeLock)
+    var brightnessVwPos by flag(PreferKey.brightnessVwPos)
 
     fun detectClickArea() {
         if (0 !in clickActions) {
@@ -582,126 +378,39 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         get() = appCtx.getPrefBoolean(PreferKey.showMangaUi, true)
 
     //禁用漫画缩放
-    var disableMangaScale: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.disableMangaScale, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.disableMangaScale, value)
-        }
-
-    var disableMangaPageAnim: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.disableMangaPageAnim, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.disableMangaPageAnim, value)
-        }
+    var disableMangaScale by flag(PreferKey.disableMangaScale, true)
+    var disableMangaPageAnim by flag(PreferKey.disableMangaPageAnim)
 
     //漫画预加载数量
-    var mangaPreDownloadNum
-        get() = appCtx.getPrefInt(PreferKey.mangaPreDownloadNum, 10)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.mangaPreDownloadNum, value)
-        }
+    var mangaPreDownloadNum by number(PreferKey.mangaPreDownloadNum, 10)
 
     //点击翻页
-    var disableClickScroll
-        get() = appCtx.getPrefBoolean(PreferKey.disableClickScroll, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.disableClickScroll, value)
-        }
+    var disableClickScroll by flag(PreferKey.disableClickScroll)
 
     //漫画滚动速度
-    var mangaAutoPageSpeed
-        get() = appCtx.getPrefInt(PreferKey.mangaAutoPageSpeed, 3)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.mangaAutoPageSpeed, value)
-        }
+    var mangaAutoPageSpeed by number(PreferKey.mangaAutoPageSpeed, 3)
 
     //漫画页脚配置
-    var mangaFooterConfig
-        get() = appCtx.getPrefString(PreferKey.mangaFooterConfig, "")
-        set(value) {
-            appCtx.putPrefString(PreferKey.mangaFooterConfig, value)
-        }
+    var mangaFooterConfig by string(PreferKey.mangaFooterConfig, "")
 
     //漫画水平滚动
-    var enableMangaHorizontalScroll
-        get() = appCtx.getPrefBoolean(PreferKey.enableMangaHorizontalScroll, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.enableMangaHorizontalScroll, value)
-        }
-
-    var mangaColorFilter
-        get() = appCtx.getPrefString(PreferKey.mangaColorFilter, "")
-        set(value) {
-            appCtx.putPrefString(PreferKey.mangaColorFilter, value)
-        }
+    var enableMangaHorizontalScroll by flag(PreferKey.enableMangaHorizontalScroll)
+    var mangaColorFilter by string(PreferKey.mangaColorFilter, "")
 
     //禁用漫画内标题
-    var hideMangaTitle
-        get() = appCtx.getPrefBoolean(PreferKey.hideMangaTitle, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.hideMangaTitle, value)
-        }
+    var hideMangaTitle by flag(PreferKey.hideMangaTitle)
 
     //开启墨水屏模式
-    var enableMangaEInk
-        get() = appCtx.getPrefBoolean(PreferKey.enableMangaEInk, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.enableMangaEInk, value)
-        }
-
-    var mangaEInkThreshold
-        get() = appCtx.getPrefInt(PreferKey.mangaEInkThreshold, 150)
-        set(value) {
-            appCtx.putPrefInt(PreferKey.mangaEInkThreshold, value)
-        }
-
-    var disableHorizontalPageSnap
-        get() = appCtx.getPrefBoolean(PreferKey.disableHorizontalPageSnap, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.disableHorizontalPageSnap, value)
-        }
-
-    var enableMangaGray
-        get() = appCtx.getPrefBoolean(PreferKey.enableMangaGray, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.enableMangaGray, value)
-        }
-
-    var welcomeImage
-        get() = appCtx.getPrefString(PreferKey.welcomeImage)
-        set(value) {
-            appCtx.putPrefString(PreferKey.welcomeImage, value)
-        }
-
-    var welcomeShowText
-        get() = appCtx.getPrefBoolean(PreferKey.welcomeShowText, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.welcomeShowText, value)
-        }
-
-    var welcomeShowIcon
-        get() = appCtx.getPrefBoolean(PreferKey.welcomeShowIcon, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.welcomeShowIcon, value)
-        }
-
-    var welcomeImageDark
-        get() = appCtx.getPrefString(PreferKey.welcomeImageDark)
-        set(value) {
-            appCtx.putPrefString(PreferKey.welcomeImageDark, value)
-        }
-
-    var welcomeShowTextDark
-        get() = appCtx.getPrefBoolean(PreferKey.welcomeShowTextDark, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.welcomeShowTextDark, value)
-        }
-
-    var welcomeShowIconDark
-        get() = appCtx.getPrefBoolean(PreferKey.welcomeShowIconDark, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.welcomeShowIconDark, value)
-        }
+    var enableMangaEInk by flag(PreferKey.enableMangaEInk)
+    var mangaEInkThreshold by number(PreferKey.mangaEInkThreshold, 150)
+    var disableHorizontalPageSnap by flag(PreferKey.disableHorizontalPageSnap)
+    var enableMangaGray by flag(PreferKey.enableMangaGray)
+    var welcomeImage by string(PreferKey.welcomeImage)
+    var welcomeShowText by flag(PreferKey.welcomeShowText, true)
+    var welcomeShowIcon by flag(PreferKey.welcomeShowIcon, true)
+    var welcomeImageDark by string(PreferKey.welcomeImageDark)
+    var welcomeShowTextDark by flag(PreferKey.welcomeShowTextDark, true)
+    var welcomeShowIconDark by flag(PreferKey.welcomeShowIconDark, true)
 
 }
 

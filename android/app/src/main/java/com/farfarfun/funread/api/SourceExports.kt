@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.data.dao.Row
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.exception.NoStackTraceException
@@ -20,19 +21,8 @@ internal fun selectedSources(
     if (selection.isEmpty()) return emptyList()
     val bulk = selection.size.toFloat() / total >= 0.3
     val selected = selection.associateBy { it.bookSourceUrl }
-    val sources = if (!bulk) selection.toBookSource() else with(appDb.bookSourceDao) {
-        when (sourceFilter(GroupList.Books, shortcut, query)) {
-            SourceFilter.All -> all
-            SourceFilter.Enabled -> allEnabled
-            SourceFilter.Disabled -> allDisabled
-            SourceFilter.Login -> allLogin
-            SourceFilter.Ungrouped -> allNoGroup
-            SourceFilter.ExploreOn -> allEnabledExplore
-            SourceFilter.ExploreOff -> allDisabledExplore
-            SourceFilter.Group -> groupSearch(query.substringAfter(':'))
-            SourceFilter.Text -> search(query)
-        }.filter { it.bookSourceUrl in selected }
-    }
+    val sources = if (!bulk) selection.toBookSource() else
+        appDb.sources("export", query, shortcut, Row::readBookSource).filter { it.bookSourceUrl in selected }
     // Even Select All must not include sources inserted after the tap.
     check(sources.size == selected.size && sources.all {
         selected[it.bookSourceUrl]?.sameSourceEntry(it) == true

@@ -60,6 +60,7 @@ import 'search_scope.dart';
 import 'servers.dart';
 import 'main_navigation.dart';
 import 'source_debug.dart';
+import 'sources.dart';
 import 'source_groups.dart';
 import 'source_fields.dart';
 import 'tap_grid.dart';
@@ -108,6 +109,7 @@ class FunRead extends StatelessWidget {
       "/coverRule" => const LinkRulePanel(cover: true),
       "/restoreIgnore" => const RestoreIgnorePanel(),
       "/checkSource" => const CheckSourcePanel(),
+      "/sourcePicker" => const SourcesScreen.picker(),
       "/sourceGroups" => const SourceGroupsPanel(),
       "/sourceFields" => const SourceFieldsPanel(),
       "/codeEditor" => const CodeEditorPanel(),

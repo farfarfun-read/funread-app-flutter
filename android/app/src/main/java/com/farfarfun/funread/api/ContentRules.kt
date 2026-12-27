@@ -11,7 +11,6 @@ import com.farfarfun.funread.utils.ChineseUtils
 import com.farfarfun.funread.utils.replace
 import com.farfarfun.funread.utils.stackTraceStr
 import com.farfarfun.funread.utils.toastOnUi
-import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 
@@ -31,14 +30,7 @@ internal class ContentRules private constructor(private val revision: Long, rows
         fun invalidate() { generation.incrementAndGet() }
 
         fun disableTimedOut(rule: ReplaceRule): Boolean {
-            val dao = appDb.replaceRuleDao
-            val disabled = appDb.runInTransaction(Callable {
-                val stored = dao.findById(rule.id) ?: return@Callable false
-                // ReplaceRule.equals uses the id only. A delayed timeout cannot disable a repaired rule.
-                if (!stored.isEnabled || !stored.isRegex || !stored.sameContent(rule)) return@Callable false
-                dao.enable(stored.id, false)
-                true
-            })
+            val disabled = appDb.changeRules("timeoutReplacement", rule).getBoolean(0)
             invalidate()
             return disabled
         }

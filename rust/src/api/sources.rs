@@ -472,18 +472,34 @@ mod tests {
 
     #[test]
     fn source_filter_distinguishes_localized_commands_from_plain_search() {
+        for list in 0..=2 {
+            for (key, expected) in [
+                ("", 0),
+                ("　", if list == 1 { 0 } else { 8 }),
+                ("group:", 7),
+                ("group:北:雪", 7),
+                ("Group:1", 8),
+                ("😀", 8),
+            ] {
+                assert_eq!(
+                    source_filter(list, 0, &key.encode_utf16().collect::<Vec<_>>()),
+                    expected
+                );
+            }
+            for shortcut in 1..=6 {
+                let supported = list == 0 || (list == 1 && shortcut <= 4) || shortcut == 4;
+                assert_eq!(
+                    source_filter(list, shortcut, &"搜索".encode_utf16().collect::<Vec<_>>()),
+                    if supported { shortcut } else { 8 }
+                );
+            }
+        }
         let query = "雪".encode_utf16().collect::<Vec<_>>();
         for list in 0..=2 {
             assert_eq!(source_filter(list, 0, &[]), 0);
             assert_eq!(source_filter(list, 4, &query), 4);
-            assert_eq!(
-                source_filter(list, 0, &"group:雪".encode_utf16().collect::<Vec<_>>()),
-                7
-            );
             assert_eq!(source_filter(list, 0, &[0xd800]), 8);
         }
-        assert_eq!(source_filter(1, 0, &[0x3000]), 0);
-        assert_eq!(source_filter(0, 0, &[0x3000]), 8);
         assert_eq!(source_filter(1, 5, &query), 8);
         assert_eq!(source_filter(0, 5, &query), 5);
         assert_eq!(source_filter(2, 1, &query), 8);

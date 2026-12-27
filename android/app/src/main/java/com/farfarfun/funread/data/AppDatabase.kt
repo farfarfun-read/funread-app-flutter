@@ -4,6 +4,7 @@ import com.farfarfun.funread.appCtx
 import android.content.Context
 import android.icu.text.Collator
 import com.farfarfun.funread.data.dao.*
+import android.icu.util.ULocale
 import com.farfarfun.funread.model.NativeCore
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.Dispatchers.IO
@@ -107,8 +108,18 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     internal fun <T> observe(vararg tables: String, read: () -> T): Flow<T> =
         changes(*tables).map { read() }.flowOn(IO)
 
-    internal fun <T> rows(key: String, vararg args: Any?, read: Row.() -> T): List<T> {
-        val result = call("rows", key, args)
+    internal fun <T> rows(key: String, vararg args: Any?, read: Row.() -> T) =
+        decodeRows(call("rows", key, args), read)
+
+    internal fun <T> sources(page: String, query: String, shortcut: Int, read: Row.() -> T) =
+        decodeRows(call("sources", page, arrayOf(query, shortcut)), read)
+
+    internal fun sourceGroups(page: String): List<String> {
+        val groups = call("groups", page)
+        return List(groups.length()) { groups.getString(it) }.sortedWith(Collator.getInstance(ULocale.SIMPLIFIED_CHINESE))
+    }
+
+    private fun <T> decodeRows(result: JSONArray, read: Row.() -> T): List<T> {
         val row = Row(result.getJSONArray(0))
         return List(result.length() - 1) { row.decode(result.getJSONArray(it + 1), read) }
     }

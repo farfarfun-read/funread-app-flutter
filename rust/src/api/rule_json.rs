@@ -389,6 +389,40 @@ pub(crate) fn clipboard(input: &[u8]) -> Option<String> {
     Some(encoded(Value::Object(fields)))
 }
 
+pub(crate) fn replacement_clipboard(input: &[u8]) -> Option<String> {
+    let text: String = serde_json::from_slice(input).ok()?;
+    let Some((Value::Object(rows), _)) = read(&text.encode_utf16().collect::<Vec<_>>()) else {
+        return Some("null".into());
+    };
+    let mut fields = Vec::new();
+    for (key, value) in rows {
+        if matches!(value, Value::Null) {
+            continue;
+        }
+        let value = match String::from_utf16_lossy(&key).as_str() {
+            "name" | "pattern" | "replacement" | "group" | "scope" | "excludeScope" => {
+                Value::String(value.text()?)
+            }
+            "scopeTitle" | "scopeContent" | "isRegex" | "isEnabled" => match value {
+                Value::Bool(v) => Value::Bool(v),
+                Value::String(v) => {
+                    Value::Bool(String::from_utf16_lossy(&v).eq_ignore_ascii_case("true"))
+                }
+                _ => return Some("null".into()),
+            },
+            "timeoutMillisecond" | "id" | "order" => {
+                let Some(number) = integer(value, false) else {
+                    return Some("null".into());
+                };
+                number
+            }
+            _ => continue,
+        };
+        fields.push((key, value));
+    }
+    Some(encoded(Value::Object(fields)))
+}
+
 fn encoded(value: Value) -> String {
     let mut compact = Vec::new();
     value.compact(&mut compact);
@@ -579,6 +613,19 @@ mod tests {
         }
         let input = units("[ {id:-3}, {id:4} ]");
         assert_eq!(numbered_rules(&input, 4), Some(input));
+    }
+
+    #[test]
+    fn replacement_paste_preserves_numbers_flags_and_nested_text() {
+        let pasted = |s: &str| replacement_clipboard(&serde_json::to_vec(s).unwrap()).unwrap();
+        assert_eq!(
+            pasted(
+                "{name:1,pattern:{a:2},isRegex:'True',timeoutMillisecond:'9007199254740993',ignored:1}"
+            ),
+            r#"{"name":"1","pattern":"{\"a\":2}","isRegex":true,"timeoutMillisecond":9007199254740993}"#
+        );
+        assert_eq!(pasted("{scopeTitle:1}"), "null");
+        assert_eq!(pasted("{timeoutMillisecond:'invalid'}"), "null");
     }
 
     #[test]

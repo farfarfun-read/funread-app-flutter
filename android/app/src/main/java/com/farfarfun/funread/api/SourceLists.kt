@@ -1,6 +1,7 @@
 package com.farfarfun.funread.api
 
 import com.farfarfun.funread.constant.SourceType
+import com.farfarfun.funread.data.dao.Row
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
@@ -8,64 +9,25 @@ import com.farfarfun.funread.data.entities.SortableBookSource
 import com.farfarfun.funread.utils.NetworkUtils
 import kotlinx.coroutines.flow.map
 
-internal enum class SourceFilter {
-    All, Enabled, Disabled, Login, Ungrouped, ExploreOn, ExploreOff, Group, Text
+internal fun enabledSourceGroups() = appDb.observe("book_sources") { appDb.sourceGroups("enabled") }
+
+internal fun sourceGroups(list: GroupList) = appDb.observe(list.table) { appDb.sourceGroups(list.table) }
+
+internal fun rssSourceRows(query: String, shortcut: Int) = appDb.observe("rssSources") {
+    appDb.sources("rssSources", query, shortcut, Row::readRssSource)
 }
 
-internal fun enabledSourceRows(query: String?) = with(appDb.bookSourceDao) {
-    if (query.isNullOrEmpty()) flowEnabled() else flowSearchEnabled(query)
-}
-
-internal fun enabledSourceGroups() = appDb.bookSourceDao.flowEnabledGroups()
-
-internal fun sourceGroups(list: GroupList) = when (list) {
-    GroupList.Books -> appDb.bookSourceDao.flowGroups()
-    GroupList.Rss -> appDb.rssSourceDao.flowGroups()
-    GroupList.Replace -> appDb.replaceRuleDao.flowGroups()
-}
-
-internal fun bookSourceRows(query: String, shortcut: Int) = with(appDb.bookSourceDao) {
-    when (sourceFilter(GroupList.Books, shortcut, query)) {
-        SourceFilter.All -> flowAll()
-        SourceFilter.Enabled -> flowEnabled()
-        SourceFilter.Disabled -> flowDisabled()
-        SourceFilter.Login -> flowLogin()
-        SourceFilter.Ungrouped -> flowNoGroup()
-        SourceFilter.ExploreOn -> flowEnabledExplore()
-        SourceFilter.ExploreOff -> flowDisabledExplore()
-        SourceFilter.Group -> flowGroupSearch(query.substringAfter(':'))
-        SourceFilter.Text -> flowSearch(query)
-    }
-}
-
-internal fun rssSourceRows(query: String, shortcut: Int) = with(appDb.rssSourceDao) {
-    when (sourceFilter(GroupList.Rss, shortcut, query)) {
-        SourceFilter.All -> flowAll()
-        SourceFilter.Enabled -> flowEnabled()
-        SourceFilter.Disabled -> flowDisabled()
-        SourceFilter.Login -> flowLogin()
-        SourceFilter.Ungrouped -> flowNoGroup()
-        SourceFilter.Group -> flowGroupSearch(query.substringAfter(':'))
-        SourceFilter.Text -> flowSearch(query)
-        else -> error("Invalid RSS filter")
-    }
-}
-
-internal fun replaceRuleRows(query: String, shortcut: Int) = with(appDb.replaceRuleDao) {
-    when (sourceFilter(GroupList.Replace, shortcut, query)) {
-        SourceFilter.All -> flowAll()
-        SourceFilter.Ungrouped -> flowNoGroup()
-        SourceFilter.Group -> flowGroupSearch("%${query.substringAfter(':')}%")
-        SourceFilter.Text -> flowSearch("%$query%")
-        else -> error("Invalid replacement filter")
-    }
+internal fun replaceRuleRows(query: String, shortcut: Int) = appDb.observe("replace_rules") {
+    appDb.sources("replace_rules", query, shortcut, Row::readReplaceRule)
 }
 
 internal class SourceRows(val sources: List<BookSourcePart>, val hosts: Map<String, String>)
 
 internal fun sortedBookSourceRows(
     query: String, shortcut: Int, sort: BookSourceSort, ascending: Boolean, byDomain: Boolean
-) = bookSourceRows(query, shortcut).map { rows ->
+) = appDb.observe("book_sources") {
+    appDb.sources("book_sources", query, shortcut, Row::readBookSourcePart)
+}.map { rows ->
     if (!byDomain) return@map SourceRows(rows.sourceOrder(sort, ascending), emptyMap())
     val hosts = rows.associate { it.bookSourceUrl to (NetworkUtils.getSubDomainOrNull(it.bookSourceUrl) ?: "#") }
     SourceRows(rows.sourceOrder(sort, ascending, hosts::getValue), hosts)

@@ -49,11 +49,11 @@ class ReaderTheme extends StatelessWidget {
 
 class ReaderSearchField extends StatelessWidget {
   const ReaderSearchField({super.key, required this.config, required this.controller,
-    required this.onChanged, this.hint, this.focusNode, this.onSubmitted});
+    this.onChanged, this.hint, this.focusNode, this.onSubmitted});
 
   final Map config;
   final TextEditingController controller;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
   final String? hint;
   final FocusNode? focusNode;
   final ValueChanged<String>? onSubmitted;
@@ -79,7 +79,7 @@ class ReaderSearchField extends StatelessWidget {
             IconButton(
               onPressed: () {
                 controller.clear();
-                onChanged('');
+                onChanged?.call('');
                 FocusScope.of(context).unfocus();
               }, tooltip: config['labels']['clear'],
               constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,

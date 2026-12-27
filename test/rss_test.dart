@@ -6,6 +6,49 @@ import 'package:funread_app_flutter/sources.dart';
 import 'store.dart';
 
 void main() {
+  testWidgets('batch picker filters enabled sources even when accessibility skips onChanged', (tester) async {
+    const channel = MethodChannel('funread/sourcePicker');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'config') {
+        return {
+          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444, 'text': 0xff111111,
+          'labels': {'clear': 'Clear', 'overflow': 'More', 'delay': 'Delay'}, 'hint': 'Source',
+        };
+      }
+      if (call.method != 'ready') calls.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final store = testStore('book_sources', [
+      for (final (i, key) in ['a','b','c'].indexed)
+        [key, 'CI-${i + 1}', '雪', 0, null, i, i != 1, true, ...List.filled(10, null),
+          42, 0, 0, ...List.filled(9, null)],
+    ]);
+    await tester.pumpWidget(const MaterialApp(home: SourcesScreen.picker()));
+    await tester.pumpAndSettle();
+    await messenger.handlePlatformMessage(channel.name,
+      channel.codec.encodeMethodCall(MethodCall('update', {'store': store, 'revision': 5})), null);
+    await waitForRows(tester, 'CI-1 (雪)', 1);
+    expect(find.text('CI-2 (雪)'), findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
+    await tester.enterText(find.byType(TextField), '雪');
+    tester.widget<TextField>(find.byType(TextField)).controller!.text = 'CI-3';
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await waitForRows(tester, 'CI-1 (雪)', 0);
+    expect(find.text('CI-3 (雪)'), findsOneWidget);
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delay'));
+    await tester.pumpAndSettle();
+    expect(calls.removeLast().method, 'delay');
+    await tester.tap(find.text('CI-3 (雪)'));
+    expect(calls.single.method, 'choose');
+    expect(calls.single.arguments, {'key': 'c', 'revision': 5});
+  });
+
   testWidgets('RSS subscriptions use the source key, preserve group queries and confirm deletion', (tester) async {
     const channel = MethodChannel('funread/rss');
     final calls = <MethodCall>[];

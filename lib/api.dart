@@ -36,6 +36,11 @@ String? scanCode(Uint8List bytes, int width, int height, int stride, {required b
 Map? storedRule((int, bool, String) request) =>
     _process<List>(14, jsonEncode([request.$1, request.$2, request.$3])).firstOrNull as Map?;
 
+Map? storedReplacement((int, int) request) =>
+    _process<Map?>(14, jsonEncode([request.$1, 'replacement', request.$2]));
+
+Map? clipboardReplacement(String input) => _process<Map?>(18, jsonEncode(input));
+
 Map? clipboardRule(String input) => _process<Map?>(16, jsonEncode(input));
 
 List<Map> storedArticles((int, String, String) request) =>

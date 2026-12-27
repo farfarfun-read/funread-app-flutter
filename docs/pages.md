@@ -102,7 +102,7 @@
 |ui/book/group/GroupSelectDialog.kt|lib/rule_list.dart|bookGroupSelect|
 |ui/book/import/remote/ServerConfigDialog.kt|lib/rule_edit.dart|serverEditor|
 |ui/book/import/remote/ServersDialog.kt|lib/servers.dart|servers|
-|ui/book/manage/SourcePickerDialog.kt|lib/rule_list.dart|pickSource|
+|ui/book/manage/SourcePickerDialog.kt|lib/sources.dart|pickSource|
 |ui/book/manga/config/MangaColorFilterDialog.kt|lib/reader_layout.dart|mangaColor|
 |ui/book/manga/config/MangaEpaperDialog.kt|lib/reader_layout.dart|mangaInk|
 |ui/book/manga/config/MangaFooterSettingDialog.kt|lib/manga_footer.dart|mangaFooter|

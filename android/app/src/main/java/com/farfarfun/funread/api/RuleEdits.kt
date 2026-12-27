@@ -35,30 +35,7 @@ internal fun ReplaceRule.sameContent(other: ReplaceRule) =
 
 internal fun saveReplacementRule(original: ReplaceRule?, draft: ReplaceRule) {
     draft.checkValid()
-    val dao = appDb.replaceRuleDao
-    appDb.runInTransaction {
-        require(original == null || original.id == draft.id)
-        val current = dao.findById(draft.id)
-        checkWrite(original != null, current != null, original?.id == draft.id, current != null)
-        if (original == null) {
-            val order = dao.maxOrder
-            check(order < Int.MAX_VALUE) { "规则序号超出范围" }
-            dao.insert(draft.copy(order = order + 1))
-        } else {
-            checkNotNull(current)
-            val groupChanged = original.group.orEmpty() != draft.group.orEmpty()
-            check(current.sameContent(original) && (!groupChanged || current.group == original.group)) {
-                "规则已变更，请重新打开"
-            }
-            dao.update(draft.copy(
-                order = current.order, isEnabled = current.isEnabled,
-                group = if (groupChanged) draft.group else current.group,
-                scope = if (draft.scope.orEmpty() == original.scope.orEmpty()) current.scope else draft.scope,
-                excludeScope = if (draft.excludeScope.orEmpty() == original.excludeScope.orEmpty())
-                    current.excludeScope else draft.excludeScope
-            ))
-        }
-    }
+    appDb.changeRules("saveReplacement", original, draft)
     ContentRules.invalidate()
 }
 
@@ -73,10 +50,6 @@ internal fun currentReplacementSelection(rows: Collection<ReplaceRule>): List<Re
 }
 
 internal fun deleteReplacementRules(rows: List<ReplaceRule>) {
-    appDb.runInTransaction {
-        val current = currentReplacementSelection(rows)
-        check(rows.indices.all { current[it].group == rows[it].group }) { "所选规则分组已变更，请重新选择" }
-        appDb.replaceRuleDao.delete(*current.toTypedArray())
-    }
+    appDb.changeRules("deleteReplacements", rows, null)
     ContentRules.invalidate()
 }

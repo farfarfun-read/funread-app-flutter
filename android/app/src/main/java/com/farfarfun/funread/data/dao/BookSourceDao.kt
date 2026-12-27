@@ -1,46 +1,11 @@
 package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.entities.BookSource
 import com.farfarfun.funread.data.entities.BookSourcePart
-import com.farfarfun.funread.utils.cnCompare
-import com.farfarfun.funread.utils.splitNotBlank
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 
 interface BookSourceDao {
     val database: AppDatabase
-
-    fun flowAll(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowAll", read = Row::readBookSourcePart) }
-
-    fun flowSearch(searchKey: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowSearch", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSourcePart) }
-
-    fun search(searchKey: String): List<BookSource> = database.rows("BookSource.search", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSource)
-
-    fun flowSearchEnabled(searchKey: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowSearchEnabled", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSourcePart) }
-
-    fun flowGroupSearch(searchKey: String): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowGroupSearch", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSourcePart) }
-
-    fun groupSearch(searchKey: String): List<BookSource> = database.rows("BookSource.groupSearch", searchKey, searchKey, searchKey, searchKey, read = Row::readBookSource)
-
-    fun flowEnabled(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowEnabled", read = Row::readBookSourcePart) }
-
-    fun flowDisabled(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowDisabled", read = Row::readBookSourcePart) }
-
-    fun flowLogin(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowLogin", read = Row::readBookSourcePart) }
-
-    fun flowNoGroup(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowNoGroup", read = Row::readBookSourcePart) }
-
-    fun flowEnabledExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowEnabledExplore", read = Row::readBookSourcePart) }
-
-    fun flowDisabledExplore(): Flow<List<BookSourcePart>> = database.observe("book_sources") { database.rows("BookSource.flowDisabledExplore", read = Row::readBookSourcePart) }
-
-    fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowGroupsUnProcessed", read = Row::text) }
-
-    fun flowEnabledGroupsUnProcessed(): Flow<List<String>> = database.observe("book_sources") { database.rows("BookSource.flowEnabledGroupsUnProcessed", read = Row::text) }
 
     fun getByGroup(group: String): List<BookSource> = database.rows("BookSource.getByGroup", group, read = Row::readBookSource)
 
@@ -58,25 +23,9 @@ interface BookSourceDao {
 
     val all: List<BookSource> get() = database.rows("BookSource.all", read = Row::readBookSource)
 
-    val allEnabled: List<BookSource> get() = database.rows("BookSource.allEnabled", read = Row::readBookSource)
-
     val allEnabledPart: List<BookSourcePart> get() = database.rows("BookSource.allEnabledPart", read = Row::readBookSourcePart)
 
-    val allDisabled: List<BookSource> get() = database.rows("BookSource.allDisabled", read = Row::readBookSource)
-
-    val allNoGroup: List<BookSource> get() = database.rows("BookSource.allNoGroup", read = Row::readBookSource)
-
-    val allEnabledExplore: List<BookSource> get() = database.rows("BookSource.allEnabledExplore", read = Row::readBookSource)
-
-    val allDisabledExplore: List<BookSource> get() = database.rows("BookSource.allDisabledExplore", read = Row::readBookSource)
-
-    val allLogin: List<BookSource> get() = database.rows("BookSource.allLogin", read = Row::readBookSource)
-
     val allTextEnabledPart: List<BookSourcePart> get() = database.rows("BookSource.allTextEnabledPart", read = Row::readBookSourcePart)
-
-    val allGroupsUnProcessed: List<String> get() = database.rows("BookSource.allGroupsUnProcessed", read = Row::text)
-
-    val allEnabledGroupsUnProcessed: List<String> get() = database.rows("BookSource.allEnabledGroupsUnProcessed", read = Row::text)
 
     fun getBookSource(key: String): BookSource? = database.first("BookSource.getBookSource", key, read = Row::readBookSource)
 
@@ -107,32 +56,4 @@ interface BookSourceDao {
     fun enable(bookSourceUrl: String, enable: Boolean) { database.execute("BookSource.enable", enable, bookSourceUrl) }
 
     fun upGroup(bookSourceUrl: String, bookSourceGroup: String) { database.execute("BookSource.upGroup", bookSourceGroup, bookSourceUrl) }
-
-    private fun dealGroups(list: List<String>): List<String> {
-        val groups = linkedSetOf<String>()
-        list.forEach {
-            it.splitNotBlank(AppPattern.splitGroupRegex).forEach { group ->
-                groups.add(group)
-            }
-        }
-        return groups.sortedWith { o1, o2 ->
-            o1.cnCompare(o2)
-        }
-    }
-
-    fun allGroups(): List<String> = dealGroups(allGroupsUnProcessed)
-
-    fun allEnabledGroups(): List<String> = dealGroups(allEnabledGroupsUnProcessed)
-
-    fun flowGroups(): Flow<List<String>> {
-        return flowGroupsUnProcessed().map { list ->
-            dealGroups(list)
-        }.flowOn(IO)
-    }
-
-    fun flowEnabledGroups(): Flow<List<String>> {
-        return flowEnabledGroupsUnProcessed().map { list ->
-            dealGroups(list)
-        }.flowOn(IO)
-    }
 }

@@ -35,36 +35,13 @@ class SourceOrderTest {
     }
 
     @Test
-    fun homeFiltersAndSingleFeedKeepOriginalStringRules() = kotlinx.coroutines.runBlocking {
-        for (key in listOf("", "　", "group:", "group:北:雪", "Group:1", "😀")) {
-            for (discovery in listOf(true, false)) {
-                val expected = when {
-                    key.isEmpty() || discovery && key.isBlank() -> 0
-                    key.startsWith("group:") -> 7
-                    else -> 8
-                }
-                assertEquals(expected, NativeCore.sourceFilter(if (discovery) 1 else 0, 0, key.toCharArray()))
-            }
-        }
+    fun singleFeedKeepsOriginalStringRules() = kotlinx.coroutines.runBlocking {
         val origin = "https://[::1]/"
         for (rule in listOf(null, " ", "http", "😀::HTTP://a::b", "file:///x", "::::", "x::", "x::a&&b")) {
             val expected = if (rule.isNullOrBlank()) origin else rule.split("::").getOrNull(1) ?: rule
             val target = com.farfarfun.funread.api.singleFeed(RssSource(sourceUrl = origin, sortUrl = rule, singleUrl = true))
             assertEquals(expected, target.url)
             assertEquals(expected.startsWith("http", true), target.internalReader)
-        }
-    }
-
-    @Test
-    fun localizedFilterCodesRemainSpecificToEachList() {
-        for (list in 0..2) {
-            assertEquals(7, NativeCore.sourceFilter(list, 0, "group:北:雪".toCharArray()))
-            assertEquals(4, NativeCore.sourceFilter(list, 4, "未分组".toCharArray()))
-            assertEquals(if (list == 1) 0 else 8, NativeCore.sourceFilter(list, 0, "　".toCharArray()))
-            for (shortcut in 1..6) {
-                val accepted = list == 0 || (list == 1 && shortcut <= 4) || shortcut == 4
-                assertEquals(if (accepted) shortcut else 8, NativeCore.sourceFilter(list, shortcut, "搜索".toCharArray()))
-            }
         }
     }
 

@@ -35,6 +35,7 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     #[serde(untagged)]
     enum Request<'a> {
         List(i64, &'a str),
+        Replacement(i64, &'a str, i64),
         Articles(i64, &'a str, String, String),
         Sources(i64, &'a str, String),
         Records(i64, i32, String),
@@ -44,6 +45,7 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     let request: Request<'_> = serde_json::from_slice(input)?;
     let id = match request {
         Request::List(id, _)
+        | Request::Replacement(id, ..)
         | Request::Articles(id, ..)
         | Request::Sources(id, ..)
         | Request::Records(id, ..)
@@ -62,6 +64,8 @@ pub(crate) fn view(input: &[u8]) -> Result<String> {
     let result = match request {
         Request::Rule(_, toc, id) => db.rule_list(toc, Some(&id)),
         Request::List(_, page) => db.view(page),
+        Request::Replacement(_, "replacement", id) => db.replacement(id),
+        Request::Replacement(..) => Err("Invalid replacement query".into()),
         Request::Articles(_, "articles", origin, sort) => db.article_rows(&origin, &sort),
         Request::Articles(..) => Err("Invalid article query".into()),
         Request::Sources(_, page, query) => db.home_sources(page, &query).and_then(|mut rows| {

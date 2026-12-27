@@ -14,7 +14,7 @@ import com.farfarfun.funread.help.source.removeSortCache
 import com.farfarfun.funread.model.SharedJsScope
 import kotlinx.coroutines.CancellationException
 
-internal fun editorSourceGroups() = appDb.bookSourceDao.allGroups()
+internal fun editorSourceGroups() = appDb.sourceGroups("book_sources")
 internal fun editedBookSource(key: String) = appDb.bookSourceDao.getBookSource(key)
 internal fun editedRssSource(key: String) = appDb.rssSourceDao.getByKey(key)
 

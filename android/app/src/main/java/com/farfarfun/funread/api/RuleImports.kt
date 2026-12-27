@@ -93,7 +93,7 @@ internal val bookImports = RuleImports<BookSource, BookSourcePart>(
     key = { it.bookSourceUrl }, name = { it.bookSourceName },
     decode = { decodeRules<BookSource>(it) }, sources = { decodeSourceStream<BookSource>(it) },
     streamFile = true,
-    groups = { appDb.bookSourceDao.allGroups() },
+    groups = { appDb.sourceGroups("book_sources") },
     find = { items ->
         val urls = items.map { it.bookSourceUrl }
         val old = urls.distinct().chunked(900).flatMap { appDb.bookSourceDao.getBookSourceParts(it) }
@@ -119,7 +119,7 @@ internal val bookImports = RuleImports<BookSource, BookSourcePart>(
 internal val rssImports = RuleImports<RssSource, RssSource>(
     key = { it.sourceUrl }, name = { it.sourceName },
     decode = { decodeRules<RssSource>(it) }, sources = { decodeSourceStream<RssSource>(it) },
-    groups = { appDb.rssSourceDao.allGroups() },
+    groups = { appDb.sourceGroups("rssSources") },
     find = { items ->
         val urls = items.map { it.sourceUrl }
         val old = urls.distinct().chunked(900).flatMap { appDb.rssSourceDao.getRssSources(*it.toTypedArray()) }
@@ -154,7 +154,7 @@ internal val replaceImports = RuleImports<ReplaceRule, ReplaceRule>(
         else listOf(ReplaceAnalyzer.jsonToReplaceRule(it).getOrThrow())
     },
     utf8 = true,
-    groups = { appDb.replaceRuleDao.allGroups() },
+    groups = { appDb.sourceGroups("importReplace") },
     find = { items -> items.map { appDb.replaceRuleDao.findById(it.id) } },
     updated = { item, old ->
         item.pattern != old.pattern || item.replacement != old.replacement ||

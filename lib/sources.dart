@@ -9,7 +9,9 @@ import 'reader_theme.dart';
 const _rssChannel = MethodChannel('funread/rss');
 
 class SourcesScreen extends StatefulWidget {
-  const SourcesScreen({super.key, required this.explore});
+  const SourcesScreen({super.key, required this.explore}) : picker = false;
+  const SourcesScreen.picker({super.key}) : picker = true, explore = false;
+  final bool picker;
   final bool explore;
 
   @override
@@ -21,7 +23,9 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   bool get wantKeepAlive => true;
 
   final _explore = GlobalKey<ExploreListState>();
-  late final _channel = widget.explore ? exploreChannel : _rssChannel;
+  late final _channel = widget.picker ? const MethodChannel('funread/sourcePicker')
+      : widget.explore ? exploreChannel : _rssChannel;
+  String _text = '';
   final _query = TextEditingController();
   final _focus = FocusNode();
   Map<dynamic, dynamic>? _config;
@@ -40,6 +44,11 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   @override
   void initState() {
     super.initState();
+    _query.addListener(() {
+      if (_query.text == _text) return;
+      _text = _query.text;
+      _refresh();
+    });
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'blur') _focus.unfocus();
       if (call.method == 'compress') _explore.currentState?.compress();
@@ -64,7 +73,8 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
         _pending = false;
         final revision = _revision;
         try {
-          final data = await compute(homeSources, (_store!, widget.explore ? 'explore' : 'rss', _query.text));
+          final page = widget.picker ? 'picker' : widget.explore ? 'explore' : 'rss';
+          final data = await compute(homeSources, (_store!, page, _text));
           if (!mounted || _pending) continue;
           setState(() {
             _loaded = true;
@@ -87,6 +97,7 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   Future<void> _configure() async {
     try {
       final config = await _channel.invokeMapMethod('config');
+      if (mounted && widget.picker) await _channel.invokeMethod<void>('ready');
       if (mounted) setState(() { _config = config; _failed = false; });
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
@@ -117,7 +128,6 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
     _query.value = TextEditingValue(
       text: text, selection: TextSelection.collapsed(offset: text.length),
     );
-    _refresh();
   }
 
   Future<void> _menu(BuildContext tile, Map item) async {
@@ -156,6 +166,33 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
     if (mounted && action == 'refresh') _explore.currentState?.refresh(item['key']);
   }
 
+  Widget _picker(Map config) => ReaderTheme(config: config, child: Material(
+    color: color('background'),
+    child: Column(children: [
+      SizedBox(height: kToolbarHeight, child: AppBar(
+        primary: false, automaticallyImplyLeading: false, titleSpacing: 16,
+        title: ReaderSearchField(config: config, controller: _query, focusNode: _focus),
+        actions: [PopupMenuButton<String>(
+          tooltip: label('overflow'), onSelected: (key) => _invoke(key),
+          itemBuilder: (_) => [PopupMenuItem(value: 'delay', child: Text(label('delay')))],
+        )],
+      )),
+      Expanded(child: Scrollbar(interactive: true, child: ListView.builder(
+        padding: EdgeInsets.zero, itemCount: _items.length,
+        itemBuilder: (_, i) {
+          final item = _items[i];
+          return InkWell(key: ValueKey(item['key']), onTap: () {
+            if (!_loading && item['revision'] == _revision) _invoke('choose', item);
+          }, child: Padding(
+            padding: const EdgeInsets.all(16), child: Text(item['name'], maxLines: 1,
+              overflow: TextOverflow.ellipsis, style: TextStyle(color: color('text'), fontSize: 14,
+                height: 22 / 14, letterSpacing: 0)),
+          ));
+        },
+      ))),
+    ]),
+  ));
+
   Widget _toolbar(Color foreground) => Row(children: [
     const SizedBox(width: 16),
     Expanded(child: Container(
@@ -169,7 +206,6 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
         controller: _query,
         focusNode: _focus,
         textInputAction: TextInputAction.search,
-        onChanged: (_) => _refresh(),
         onSubmitted: (_) => _focus.unfocus(),
         style: TextStyle(fontSize: 16, color: foreground),
         decoration: InputDecoration(
@@ -211,9 +247,10 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
     super.build(context);
     if (_config == null || _failed) {
       return Center(child: _failed
-          ? IconButton(onPressed: _config == null ? _configure : _refresh, icon: const Icon(Icons.refresh))
+          ? IconButton(onPressed: _config == null || _store == null ? _configure : _refresh, icon: const Icon(Icons.refresh))
           : const CircularProgressIndicator());
     }
+    if (widget.picker) return _picker(_config!);
     final background = color('background');
     final primary = color('primary');
     final foreground = readerBrightness(primary) == Brightness.dark

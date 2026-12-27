@@ -268,48 +268,6 @@ void main() {
     });
   }
 
-  testWidgets('batch source picker sends the chosen URL without a checkbox', (tester) async {
-    const channel = MethodChannel('funread/rules');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'config') {
-        return {
-          'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444,
-          'text': 0xff111111, 'labels': {'clear': 'Clear'}, 'sourcePicker': true, 'picker': true,
-          'hint': 'Source', 'overflow': 'More', 'ruleActions': {9: 'Delay'},
-        };
-      }
-      if (call.method == 'ready') {
-        return snapshot([
-          for (final key in ['a', 'b']) {'name': 'Source (雪)', 'id': key, 'selected': false},
-        ]);
-      }
-      calls.add(call);
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.pumpWidget(const MaterialApp(home: RuleListScreen()));
-    await tester.pumpAndSettle();
-    expect(find.byType(Checkbox), findsNothing);
-    expect(find.byType(BackButton), findsNothing);
-    await tester.enterText(find.byType(TextField), '雪');
-    expect(calls.removeLast().arguments, {'query': '雪'});
-    // Re-submit the current controller value even if the keyboard skipped onChanged.
-    tester.widget<TextField>(find.byType(TextField)).controller!.text = '雪3';
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(calls.removeLast().arguments, {'query': '雪3'});
-    await tester.tap(find.byTooltip('More'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delay'));
-    await tester.pumpAndSettle();
-    expect(calls.removeLast().arguments, {'item': 9});
-    await tester.tap(find.text('Source (雪)').last);
-    expect(calls.single.method, 'choose');
-    expect(calls.single.arguments, {'id': 'b'});
-  });
-
   testWidgets('bookshelf management keeps actions on the matching URL', (tester) async {
     const channel = MethodChannel('funread/rules');
     final messenger = tester.binding.defaultBinaryMessenger;

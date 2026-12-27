@@ -1,34 +1,14 @@
 package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.entities.ReplaceRule
-import com.farfarfun.funread.utils.cnCompare
-import com.farfarfun.funread.utils.splitNotBlank
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-
 
 interface ReplaceRuleDao {
     val database: AppDatabase
 
-    fun flowAll(): Flow<List<ReplaceRule>> = database.observe("replace_rules") { database.rows("ReplaceRule.flowAll", read = Row::readReplaceRule) }
-
-    fun flowSearch(key: String): Flow<List<ReplaceRule>> = database.observe("replace_rules") { database.rows("ReplaceRule.flowSearch", key, key, read = Row::readReplaceRule) }
-
-    fun flowGroupSearch(key: String): Flow<List<ReplaceRule>> = database.observe("replace_rules") { database.rows("ReplaceRule.flowGroupSearch", key, read = Row::readReplaceRule) }
-
-    fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("replace_rules") { database.rows("ReplaceRule.flowGroupsUnProcessed", read = Row::text) }
-
-    fun flowNoGroup(): Flow<List<ReplaceRule>> = database.observe("replace_rules") { database.rows("ReplaceRule.flowNoGroup", read = Row::readReplaceRule) }
-
     val maxOrder: Int get() = database.int("ReplaceRule.maxOrder")
 
     val all: List<ReplaceRule> get() = database.rows("ReplaceRule.all", read = Row::readReplaceRule)
-
-    val allGroupsUnProcessed: List<String> get() = database.rows("ReplaceRule.allGroupsUnProcessed", read = Row::text)
 
     val allEnabled: List<ReplaceRule> get() = database.rows("ReplaceRule.allEnabled", read = Row::readReplaceRule)
 
@@ -57,24 +37,4 @@ interface ReplaceRuleDao {
     fun update(vararg replaceRules: ReplaceRule) { database.batch("replace_rules.update", replaceRules, ::bindReplaceRule) }
 
     fun delete(vararg replaceRules: ReplaceRule) { database.batch("replace_rules.delete", replaceRules) { arrayOf(it.id) } }
-
-    private fun dealGroups(list: List<String>): List<String> {
-        val groups = linkedSetOf<String>()
-        list.forEach {
-            it.splitNotBlank(AppPattern.splitGroupRegex).forEach { group ->
-                groups.add(group)
-            }
-        }
-        return groups.sortedWith { o1, o2 ->
-            o1.cnCompare(o2)
-        }
-    }
-
-    fun allGroups(): List<String> = dealGroups(allGroupsUnProcessed)
-
-    fun flowGroups(): Flow<List<String>> {
-        return flowGroupsUnProcessed().map { list ->
-            dealGroups(list)
-        }.flowOn(IO)
-    }
 }

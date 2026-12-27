@@ -5,7 +5,9 @@ import com.farfarfun.funread.data.entities.BookSourcePart
 import com.farfarfun.funread.data.entities.RssSource
 import com.farfarfun.funread.model.editGroups
 
-internal enum class GroupList { Books, Rss, Replace }
+internal enum class GroupList(val table: String) {
+    Books("book_sources"), Rss("rssSources"), Replace("replace_rules")
+}
 
 internal fun changeGroup(list: GroupList, old: String?, name: String?) {
     if (old == null && name.isNullOrBlank()) return

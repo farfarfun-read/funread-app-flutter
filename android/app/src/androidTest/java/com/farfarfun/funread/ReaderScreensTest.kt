@@ -825,6 +825,32 @@ internal fun photoFixture(capture: (String, String) -> Unit) {
             instrumentation.sendStatus(2, android.os.Bundle().apply {
                 putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom bounds=" + bounds() + "\n")
             })
+            // Compare the window buffer with the full display capture to isolate compositor sampling.
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                val output = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
+                val copy = java.util.concurrent.CompletableFuture<Int>()
+                scenario.onActivity {
+                    val origin = IntArray(2)
+                    photo.getLocationInWindow(origin)
+                    val rect = android.graphics.Rect(origin[0], origin[1], origin[0] + photo.width, origin[1] + photo.height)
+                    android.view.PixelCopy.request(checkNotNull(dialog.dialog?.window), rect, output,
+                        { copy.complete(it) }, android.os.Handler(android.os.Looper.getMainLooper()))
+                }
+                val code = copy.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                val samples = if (code != android.view.PixelCopy.SUCCESS) "PixelCopy $code" else {
+                    val image = bounds()
+                    val edge = (image.left + image.width() / 4).toInt()
+                    val columns = listOf(image.left.toInt(), image.left.toInt() + 1, edge - 1, edge, edge + 1, edge + 2)
+                    listOf(image.top.toInt() + 1, image.centerY().toInt()).joinToString { y ->
+                        columns.joinToString { x -> "$x,$y=" + Integer.toHexString(output.getPixel(
+                            x.coerceIn(0, output.width - 1), y.coerceIn(0, output.height - 1))) }
+                    }
+                }
+                output.recycle()
+                instrumentation.sendStatus(2, android.os.Bundle().apply {
+                    putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "\nzoom window=$samples\n")
+                })
+            }
             captureView("photoZoom")
             doubleTap()
             centered()
@@ -1452,7 +1478,11 @@ class ReaderScreensTest {
         val previous = BackupConfig.ignoreConfig.toMap()
         val keys = PreferKey::class.java.fields.filter { it.type == String::class.java }
             .map { it.get(null) as String }.toSet()
-        check(keys.size >= 182)
+        val cells = org.json.JSONArray(checkNotNull(NativeCore.appJson(NativeCore.TAP_GRID, byteArrayOf())).decodeToString())
+        val tapKeys = List(cells.length()) { cells.getJSONArray(it).getString(0) }
+        assertEquals(originalTapKeys, tapKeys)
+        val allKeys = keys + tapKeys
+        check(allKeys.size >= 182)
         try {
             val flags = BackupConfig.ignoreKeys
             for (mask in 0 until (1 shl flags.size)) {
@@ -1463,7 +1493,7 @@ class ReaderScreensTest {
                 val policy = BackupConfig.snapshot()
                 assertEquals(original.ignoreReadConfig, policy.ignoreReadConfig)
                 assertEquals(original.ignoreLocalBook, policy.ignoreLocalBook)
-                for (key in keys + listOf("", "backupPath", "用户设置", "clickActionTL")) {
+                for (key in allKeys + listOf("", "backupPath", "用户设置", "clickActionTL")) {
                     assertEquals("$key ignore mask $mask",
                         original.includes(key), policy.includes(key))
                 }

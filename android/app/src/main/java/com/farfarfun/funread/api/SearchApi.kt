@@ -1,5 +1,6 @@
 package com.farfarfun.funread.api
 
+import com.farfarfun.funread.data.dao.Row
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.Book
 import com.farfarfun.funread.data.entities.BookSource
@@ -54,8 +55,8 @@ internal fun removeSearchWord(word: SearchKeyword) = appDb.searchKeywordDao.dele
 internal fun clearSearchHistory() = appDb.searchKeywordDao.deleteAll()
 
 // A single source may be selected explicitly even when disabled for group searches.
-internal fun searchScopeRows(query: String) = with(appDb.bookSourceDao) {
-    if (query.isEmpty()) flowAll() else flowSearch(query)
+internal fun searchScopeRows(query: String) = appDb.observe("book_sources") {
+    appDb.sources("scope", query, 0, Row::readBookSourcePart)
 }
 
 internal class SearchSources(val selection: String, val rows: List<BookSourcePart>)

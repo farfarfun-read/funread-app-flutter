@@ -404,12 +404,6 @@ class _RuleListState extends State<RuleListScreen> {
         _select([row], !checked);
       }
     }
-    if (_config!['sourcePicker'] == true) {
-      return InkWell(key: ValueKey(id), onTap: toggle, child: Padding(
-        padding: const EdgeInsets.all(16), child: Text(row['name'], maxLines: 1,
-          overflow: TextOverflow.ellipsis, style: TextStyle(color: text, fontSize: 14, height: 22 / 14, letterSpacing: 0)),
-      ));
-    }
     return ReorderableDelayedDragStartListener(
       key: ValueKey(id), index: index, enabled: row['drag'] != false,
       child: Stack(key: _tiles.putIfAbsent(id, GlobalKey.new), children: [
@@ -502,7 +496,6 @@ class _RuleListState extends State<RuleListScreen> {
   }
 
   Widget _searchHeader(Map config) {
-    final picker = config['sourcePicker'] == true;
     void filter(String value) => _send('filter', {'query': value});
     void apply(String value) {
       _setQuery(value);
@@ -510,10 +503,10 @@ class _RuleListState extends State<RuleListScreen> {
     }
     void action(int item) => _send('ruleAction', {'item': item});
     return AppBar(
-      primary: !picker, automaticallyImplyLeading: false, titleSpacing: picker ? 16 : 0,
-      leading: picker ? null : BackButton(onPressed: () => _send('back', {})),
+      automaticallyImplyLeading: false, titleSpacing: 0,
+      leading: BackButton(onPressed: () => _send('back', {})),
       title: ReaderSearchField(config: config, controller: _search, hint: _hint,
-        onChanged: filter, onSubmitted: picker ? apply : null),
+        onChanged: filter),
       actions: [
         if (config['sortActions'] != null) PopupMenuButton<int>(
           tooltip: config['sortLabel'], icon: ImageIcon(MemoryImage(config['sortIcon'])),

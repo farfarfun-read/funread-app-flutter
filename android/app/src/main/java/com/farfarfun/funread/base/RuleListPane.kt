@@ -220,13 +220,8 @@ abstract class RuleListPane<T>(
                 if (ruleMenu == 0) return null
                 val item = header.findItem(requireNotNull(call.argument<Int>("item"))) ?: return null
                 if (!item.isVisible || !item.isEnabled || item.hasSubMenu()) return null
-                if (picker) {
-                    (requireParentFragment() as androidx.appcompat.widget.Toolbar.OnMenuItemClickListener)
-                        .onMenuItemClick(item)
-                } else {
-                    (requireActivity() as BaseActivity<*>).onCompatOptionsItemSelected(item)
-                    if (item.isCheckable) channel.invokeMethod("checked", checkedActions())
-                }
+                (requireActivity() as BaseActivity<*>).onCompatOptionsItemSelected(item)
+                if (item.isCheckable) channel.invokeMethod("checked", checkedActions())
             }
             "back" -> if (ruleMenu != 0 && !picker) requireActivity().finish()
             "move" -> move(call)

@@ -9,6 +9,7 @@ use std::thread::{self, ThreadId};
 mod articles;
 mod bookshelf;
 pub(crate) use bookshelf::ShelfQuery;
+mod replacements;
 mod rules;
 mod shelf;
 mod sources;
@@ -171,13 +172,21 @@ impl Store {
     fn read(&self, sql: &str, input: &[u8], first: bool) -> Result<Vec<u8>> {
         let args = arguments(serde_json::from_slice(input)?)?;
         let mut stmt = self.db.prepare_cached(&expand(sql, args.len())?)?;
+        Self::read_rows(&mut stmt, params_from_iter(args), first)
+    }
+
+    fn read_rows(
+        stmt: &mut rusqlite::Statement<'_>,
+        args: impl rusqlite::Params,
+        first: bool,
+    ) -> Result<Vec<u8>> {
         if !stmt.readonly() {
             return Err("Write query outside transaction".into());
         }
         let mut out = vec![b'['];
         serde_json::to_writer(&mut out, &stmt.column_names().collect::<Vec<_>>())?;
         let width = stmt.column_count();
-        let mut rows = stmt.query(params_from_iter(args))?;
+        let mut rows = stmt.query(args)?;
         while let Some(row) = rows.next()? {
             out.extend_from_slice(b",[");
             for index in 0..width {
@@ -330,6 +339,8 @@ impl Store {
                         .map_err(|e| format!("{name}: {e}"))?;
                 }
             }
+            "sources" => return self.filtered_sources(key, args),
+            "groups" => return Ok(serde_json::to_vec(&self.source_groups(key)?)?),
             "shelf" | "rules" => {
                 if self.depth == 0 || self.db.is_autocommit() {
                     return Err("Missing write transaction".into());

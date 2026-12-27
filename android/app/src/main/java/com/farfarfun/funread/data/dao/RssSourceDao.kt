@@ -1,14 +1,7 @@
 package com.farfarfun.funread.data.dao
 
 import com.farfarfun.funread.data.AppDatabase
-import com.farfarfun.funread.constant.AppPattern
 import com.farfarfun.funread.data.entities.RssSource
-import com.farfarfun.funread.utils.cnCompare
-import com.farfarfun.funread.utils.splitNotBlank
-import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 
 interface RssSourceDao {
     val database: AppDatabase
@@ -20,24 +13,6 @@ interface RssSourceDao {
     val all: List<RssSource> get() = database.rows("RssSource.all", read = Row::readRssSource)
 
     val size: Int get() = database.int("RssSource.size")
-
-    fun flowAll(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowAll", read = Row::readRssSource) }
-
-    fun flowSearch(key: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowSearch", key, key, key, key, read = Row::readRssSource) }
-
-    fun flowGroupSearch(key: String): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowGroupSearch", key, key, key, key, read = Row::readRssSource) }
-
-    fun flowEnabled(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowEnabled", read = Row::readRssSource) }
-
-    fun flowDisabled(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowDisabled", read = Row::readRssSource) }
-
-    fun flowLogin(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowLogin", read = Row::readRssSource) }
-
-    fun flowNoGroup(): Flow<List<RssSource>> = database.observe("rssSources") { database.rows("RssSource.flowNoGroup", read = Row::readRssSource) }
-
-    fun flowGroupsUnProcessed(): Flow<List<String>> = database.observe("rssSources") { database.rows("RssSource.flowGroupsUnProcessed", read = Row::text) }
-
-    val allGroupsUnProcessed: List<String> get() = database.rows("RssSource.allGroupsUnProcessed", read = Row::text)
 
     fun insert(vararg rssSource: RssSource) { database.batch("rssSources.insert", rssSource, ::bindRssSource) }
 
@@ -62,25 +37,4 @@ interface RssSourceDao {
     fun has(key: String): Boolean = database.boolean("RssSource.has", key)
 
     fun enable(sourceUrl: String, enable: Boolean) { database.execute("RssSource.enable", enable, sourceUrl) }
-
-    private fun dealGroups(list: List<String>): List<String> {
-        val groups = linkedSetOf<String>()
-        list.forEach {
-            it.splitNotBlank(AppPattern.splitGroupRegex).forEach { group ->
-                groups.add(group)
-            }
-        }
-        return groups.sortedWith { o1, o2 ->
-            o1.cnCompare(o2)
-        }
-    }
-
-    fun allGroups(): List<String> = dealGroups(allGroupsUnProcessed)
-
-    fun flowGroups(): Flow<List<String>> {
-        return flowGroupsUnProcessed().map { list ->
-            dealGroups(list)
-        }.flowOn(IO)
-    }
-
 }

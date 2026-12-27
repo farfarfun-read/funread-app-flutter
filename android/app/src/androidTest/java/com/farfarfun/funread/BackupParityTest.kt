@@ -28,16 +28,18 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.zip.ZipFile
 
+internal val originalTapKeys = listOf(
+    "clickActionTopLeft", "clickActionTopCenter", "clickActionTopRight",
+    "clickActionMiddleLeft", "clickActionMiddleCenter", "clickActionMiddleRight",
+    "clickActionBottomLeft", "clickActionBottomCenter", "clickActionBottomRight"
+)
+
 @RunWith(AndroidJUnit4::class)
 class BackupParityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val prefs get() = context.defaultSharedPreferences
-    private val keys = listOf(
-        "clickActionTopLeft", "clickActionTopCenter", "clickActionTopRight",
-        "clickActionMiddleLeft", "clickActionMiddleCenter", "clickActionMiddleRight",
-        "clickActionBottomLeft", "clickActionBottomCenter", "clickActionBottomRight"
-    )
+    private val keys = originalTapKeys
     private val defaults = listOf(2, 2, 1, 2, 0, 1, 2, 1, 1)
     private val custom = listOf(-1, 3, 4, 5, 0, 7, 8, 11, 13)
     private val origin = "https://backup.invalid"

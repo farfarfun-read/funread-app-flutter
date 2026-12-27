@@ -18,11 +18,11 @@ Map<String, Object> _payload(Map row, bool toc) => toc ? {
   'enabled': row['enabled'], 'sortNumber': row['order'],
 };
 
-String _pretty(Object data) => const JsonEncoder.withIndent('  ').convert(data)
+String prettyRule(Object data) => const JsonEncoder.withIndent('  ').convert(data)
     .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
 
 Uint8List exportRules(List<Map> rows, bool toc) =>
-    utf8.encode(_pretty([for (final row in rows) _payload(row, toc)]));
+    utf8.encode(prettyRule([for (final row in rows) _payload(row, toc)]));
 
 class RuleEditPanel extends StatefulWidget {
   const RuleEditPanel({super.key});
@@ -97,7 +97,7 @@ class _RuleEditState extends State<RuleEditPanel> {
         } else {
           if (toc) _original!['id'] ??= DateTime.now().millisecondsSinceEpoch.toString();
           final draft = _payload({..._original!, ...fields}, toc);
-          data = method == 'copy' ? _pretty(draft) : draft;
+          data = method == 'copy' ? prettyRule(draft) : draft;
         }
       }
       final accepted = await _channel.invokeMethod<bool>(method, data);

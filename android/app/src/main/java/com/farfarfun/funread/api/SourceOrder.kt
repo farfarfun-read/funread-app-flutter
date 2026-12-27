@@ -37,9 +37,7 @@ internal fun moveReplaceRules(rules: List<ReplaceRule>, top: Boolean, mode: Orde
 }
 
 internal fun enableReplaceRules(rows: List<ReplaceRule>, enabled: Boolean) {
-    appDb.runInTransaction {
-        appDb.batch("ReplaceRule.enable", currentReplacementSelection(rows).toTypedArray()) { arrayOf<Any?>(enabled, it.id) }
-    }
+    appDb.changeRules("enableReplacements", rows, enabled)
     ContentRules.invalidate()
 }
 
