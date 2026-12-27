@@ -149,8 +149,34 @@ class Library {
             key: row[key] == null ? null : row[key] == 1,
         };
 
-  Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous}) =>
-      _call('onlineBook', [book, entries, version, previous, DateTime.now().millisecondsSinceEpoch]);
+  List _identity(Map book) => [book['bookUrl'], book['origin'], book['name'], book['author']];
+  Future<void> editMetadata(Map book, Map draft) => _call('editMetadata', [
+    book,
+    [draft['name'].trim(), draft['author'].trim(), draft['type'], draft['cover'].trim(), draft['intro']],
+  ]);
+  Future<void> removeBooks(List<Map> rows) => _call('removeBooks', rows.map(_identity).toList());
+  Future<void> orderBooks(List<Map> rows) => _call('setOrder', [
+    {for (final (i, row) in rows.indexed) row['bookUrl']: i},
+  ]);
+  Future<void> showGroup(Map row, bool show) => _call('showGroup', [_group(row), show]);
+  Future<void> orderGroups(List<Map> rows) => _call('orderGroups', [
+    [
+      for (final (i, row) in rows.indexed) [_group(row), i],
+    ],
+  ]);
+  Future<Set<String>> refreshUrls() async => {for (final row in await _read('refreshUrls')) row['bookUrl']};
+  Future<void> refreshFailed(Map book) => _call('refreshFailed', [..._identity(book), book['lastCheckTime']]);
+  Future<void> switchOnline(Map previous, Map book, List<Map> entries, int version) => _call('switchOnline', [
+    book,
+    entries,
+    version,
+    [..._identity(previous), previous['lastCheckTime']],
+    DateTime.now().millisecondsSinceEpoch,
+  ]);
+  Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous, bool auto = false}) => _call(
+    auto ? 'autoRefresh' : 'onlineBook',
+    [book, entries, version, previous, DateTime.now().millisecondsSinceEpoch],
+  );
   Future<void> saveArticles(Map source, String sort, List<Map> rows) => _call('subscribe', {
     'origin': source['sourceUrl'],
     'revision': source['lastUpdateTime'],
@@ -275,7 +301,18 @@ class Library {
     note,
     DateTime.now().millisecondsSinceEpoch,
   ]);
-  Future<void> setGroups(List<String> urls, int mask) => _call('setGroups', [urls, mask, false]);
+  Future<void> assignGroups(List<Map> books, List<Map> groups, int mask, bool append) => _call('assignGroups', [
+    [
+      for (final book in books)
+        [..._identity(book), book['origin'] == 'loc_book' || (book['type'] as int) & 256 != 0],
+    ],
+    mask,
+    {
+      for (final group in groups)
+        if (mask & (group['groupId'] as int) != 0) group['groupId'].toString(): group['groupName'],
+    },
+    append,
+  ]);
   Future<void> updates(List<String> urls, bool enabled) => _call('setUpdates', [urls, enabled]);
   Future<void> saveGroup(Map? original, String name, int sort, bool refresh, String? cover) =>
       _call('saveGroup', [original == null ? null : _group(original), name, sort, refresh, cover]);

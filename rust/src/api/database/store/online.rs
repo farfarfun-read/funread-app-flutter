@@ -87,12 +87,12 @@ impl Store {
         Ok(changed)
     }
 
-    pub(super) fn online_book(&self, input: &[u8]) -> Result<usize> {
+    pub(super) fn online_book(&self, action: &str, input: &[u8]) -> Result<usize> {
         let (book, entries, source_time, previous, now): (
             OnlineBook,
             Vec<Chapter>,
             i64,
-            Option<i64>,
+            Value,
             i64,
         ) = serde_json::from_slice(input)?;
         let url = &book.book_url;
@@ -112,7 +112,61 @@ impl Store {
             2 => 64,
             _ => return Err("该书源提供文件下载，请使用本地导入".into()),
         };
-        if let Some(old) = previous {
+        if action == "switchOnline" {
+            let (old, origin, name, author, time): (String, String, String, String, i64) =
+                serde_json::from_value(previous)?;
+            if old == *url || name != book.name || author != book.author {
+                return Err("请选择同名同作者的其他版本".into());
+            }
+            let (index,title):(usize,Option<String>)=self.db.query_row(
+                "SELECT durChapterIndex,durChapterTitle FROM books WHERE bookUrl=? AND origin=? AND name=? AND author=? AND lastCheckTime=? AND (type & 504)=?",
+                params![old,origin,name,author,time,kind], |r|Ok((r.get(0)?,r.get(1)?)))
+                .optional()?.ok_or("原书已变更或所选书源类型不同")?;
+            let locate = |index: usize, title: &str| {
+                entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.title.trim() == title.trim())
+                    .min_by_key(|(i, _)| i.abs_diff(index))
+                    .map(|(i, _)| i)
+            };
+            let position = title
+                .as_deref()
+                .and_then(|t| locate(index, t))
+                .or_else(|| (index == 0).then_some(0))
+                .ok_or("新书源未找到当前章节，已保留原书")?;
+            let mut marks=self.db.prepare_cached("SELECT time,chapterIndex,chapterName FROM bookmarks WHERE bookName=? AND bookAuthor=?")?;
+            let saved = marks
+                .query_map((&name, &author), |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, usize>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for (stamp, index, title) in saved {
+                let dest = locate(index, &title).ok_or("新书源缺少书签对应章节，已保留原书")?;
+                self.db.execute(
+                    "UPDATE bookmarks SET chapterIndex=? WHERE time=?",
+                    (dest, stamp),
+                )?;
+            }
+            self.clear_text(&old)?;
+            self.db
+                .execute("DELETE FROM chapters WHERE bookUrl=?", [&old])?;
+            self.db.execute("UPDATE books SET bookUrl=?,origin=?,originName=?,tocUrl=?,intro=?,coverUrl=?,type=?,
+                totalChapterNum=?,durChapterIndex=?,durChapterTitle=?,latestChapterTitle=?,lastCheckTime=?,latestChapterTime=?,lastCheckCount=0 WHERE bookUrl=?",
+                params![url,book.origin,origin_name,book.toc_url,book.intro,book.cover_url,kind,entries.len(),position,entries[position].title,entries.last().map(|c|&c.title),now,now,old])?;
+        } else if let Some(old) = previous.as_i64() {
+            if action == "autoRefresh"
+                && !self
+                    .db
+                    .prepare_cached("SELECT 1 FROM books WHERE bookUrl=? AND canUpdate=1")?
+                    .exists([url])?
+            {
+                return Err("已关闭更新".into());
+            }
             let saved = self.db.query_row(
                 "SELECT c.url,b.durChapterIndex FROM books b LEFT JOIN chapters c ON b.bookUrl=c.bookUrl
                 AND b.durChapterIndex=c.[index] WHERE b.bookUrl=? AND origin=? AND lastCheckTime=? AND (type & 504)=?",
@@ -127,13 +181,16 @@ impl Store {
                 None => saved.1.min(entries.len() - 1),
             };
             self.db.execute(
-                "UPDATE books SET lastCheckTime=?2,latestChapterTime=CASE WHEN latestChapterTitle IS NOT ?3 THEN ?2 ELSE latestChapterTime END,
+                "UPDATE books SET type=type & ~16,lastCheckTime=?2,latestChapterTime=CASE WHEN latestChapterTitle IS NOT ?3 THEN ?2 ELSE latestChapterTime END,
                 latestChapterTitle=?3,lastCheckCount=max(0,?4-totalChapterNum),totalChapterNum=?4,durChapterIndex=?5,
                 durChapterTitle=?6,tocUrl=?7 WHERE bookUrl=?1",
                 params![url,now,entries.last().map(|r| &r.title),entries.len(),position, entries[position].title,book.toc_url])?;
             self.db
                 .execute("DELETE FROM chapters WHERE bookUrl=?", [url])?;
         } else {
+            if !previous.is_null() || action != "onlineBook" {
+                return Err("无效的目录版本".into());
+            }
             if self.db.query_row(
                 &self.catalog.queries["Book.hasByNameAndAuthor"],
                 (&book.name, &book.author),
@@ -195,6 +252,35 @@ fn online_import_and_directory_refresh_are_atomic() -> Result<()> {
                 .get::<_, i32>(0))?,
         1
     );
+    store.application("addBookmark", br#"["novel",1,"a",13,"text","note",50]"#)?;
+    let mut next = book.clone();
+    next["bookUrl"] = "next".into();
+    let switch = |entries: Value| {
+        serde_json::to_vec(&json!([
+            next,
+            entries,
+            7,
+            ["novel", "https://example.org", "书", "甲", 11],
+            12
+        ]))
+    };
+    assert!(
+        store
+            .application("switchOnline", &switch(json!([row("d")]))?)
+            .is_err()
+    );
+    assert!(
+        store
+            .application("switchOnline", &switch(json!([row("a"), row("a")]))?)
+            .is_err()
+    );
+    store.application("switchOnline", &switch(json!([row("a"), row("d")]))?)?;
+    let state: (String, i32, i32, i32) = store.db.query_row(
+        "SELECT bookUrl,durChapterIndex,chapterIndex,chapterPos FROM books,bookmarks",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    assert_eq!(state, ("next".to_string(), 0, 0, 13));
     let feed = json!([true,false,9,[{"sourceName":"订阅","sourceUrl":"https://example.org/rss"}]]);
     store.application("importSources", &serde_json::to_vec(&feed)?)?;
     assert_eq!(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:receive_intent/receive_intent.dart';
 import 'package:uri_content/uri_content.dart';
 
 import 'api.dart';
+import 'edit_book.dart';
 import 'library_backup.dart';
 import 'library_audio.dart';
 import 'library_manga.dart';
@@ -28,6 +30,7 @@ import 'shelf.dart';
 import 'source_reader.dart';
 import 'welcome.dart';
 
+part 'library_shelf.dart';
 part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
@@ -42,6 +45,8 @@ class LibraryHome extends StatefulWidget {
 
 class _LibraryHomeState extends State<LibraryHome> {
   StreamSubscription<Intent?>? _intents;
+  final _refreshing = <String>{};
+  final _covers = <(String, String), Future<Uint8List>>{};
   bool _handling = false;
   Library? _library;
   final _pages = PageController();
@@ -178,7 +183,11 @@ class _LibraryHomeState extends State<LibraryHome> {
         if (!mounted) return;
       }
       _changes = db.changes.listen((tables) {
-        if (!_reading && !_importing && (tables.contains('books') || tables.contains('book_groups'))) _reload();
+        if (!_reading &&
+            !_importing &&
+            _refreshing.isEmpty &&
+            (tables.contains('books') || tables.contains('book_groups')))
+          _reload();
       });
       await _reload();
       if (mounted && _error == null && await _listen()) return;
@@ -195,6 +204,14 @@ class _LibraryHomeState extends State<LibraryHome> {
     }
   }
 
+  void _loadingBooks(List<String> urls, bool loading) => setState(() {
+    if (loading) {
+      _refreshing.addAll(urls);
+    } else {
+      _refreshing.removeAll(urls);
+    }
+  });
+
   Future<void> _reload() async {
     final request = ++_request;
     try {
@@ -203,7 +220,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       if (!groups.any((row) => row['groupId'] == _group)) _options.remove('group');
       final items = await db.shelf({
         'group': _group,
-        'sort': _sort,
+        'sort': _groupSort(groups),
         'folders': false,
         'showTime': _options['time'] != false,
         'showUnread': _options['unread'] != false,
@@ -333,10 +350,13 @@ class _LibraryHomeState extends State<LibraryHome> {
           shrinkWrap: true,
           children: [
             ListTile(title: Text(book['name']), subtitle: Text([book['author'], book['originName']].join('  '))),
-            if (book['intro'] != null) Padding(padding: const EdgeInsets.all(16), child: Text(book['intro'])),
+            if ((book['customIntro'] ?? book['intro'] ?? '').isNotEmpty)
+              Padding(padding: const EdgeInsets.all(16), child: Text(book['customIntro'] ?? book['intro'])),
             for (final action in [
               '阅读',
+              '编辑书籍',
               '置顶',
+              if (book['origin'] != 'loc_book') ...['换源', book['canUpdate'] == 1 ? '关闭更新' : '启用更新'],
               '分组',
               if (book['origin'] != 'loc_book') '更新目录',
               if ((book['type'] as int) & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
@@ -354,37 +374,28 @@ class _LibraryHomeState extends State<LibraryHome> {
       case '置顶':
         await db.moveTop(url);
       case '分组':
-        final groups = (await db.groups(all: true)).where((row) => _userGroup(row['groupId']));
-        if (!mounted) return;
-        int mask = book['group'];
-        final selected = await showDialog<int>(
-          context: context,
-          builder: (context) => StatefulBuilder(
-            builder: (context, update) => AlertDialog(
-              title: const Text('书架分组'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (groups.isEmpty) const Text('请先在书架菜单中新建分组'),
-                    for (final item in groups)
-                      CheckboxListTile(
-                        title: Text(item['groupName']),
-                        value: mask & (item['groupId'] as int) != 0,
-                        onChanged: (_) => update(() => mask ^= item['groupId'] as int),
-                      ),
-                  ],
-                ),
+        await _assign([book]);
+      case '编辑书籍':
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReaderTheme(
+              config: _colors,
+              child: EditBookScreen(
+                book: book,
+                cover: (path, name, author) => _artwork(path, name, author, book['origin']),
+                pick: (local) => local ? _pickCover() : _chooseVersion(book, cover: true),
+                save: (draft) => db.editMetadata(book, draft),
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                if (groups.isNotEmpty)
-                  TextButton(onPressed: () => Navigator.pop(context, mask), child: const Text('确定')),
-              ],
             ),
           ),
         );
-        if (selected != null) await db.setGroups([url], selected);
+      case '换源':
+        final next = await _chooseVersion(book);
+        if (next != null && mounted) await _read(next);
+      case '启用更新':
+      case '关闭更新':
+        await db.updates([url], choice == '启用更新');
       case '离线、搜索与导出':
         final choice = await Navigator.push<(int, int)>(
           context,
@@ -423,11 +434,43 @@ class _LibraryHomeState extends State<LibraryHome> {
 
   Future<void> _editGroup([Map? group]) async {
     String name = group?['groupName'] ?? '';
+    int sort = group?['bookSort'] ?? -1;
+    bool refresh = group?['enableRefresh'] != 0;
+    if (sort < -1 || sort >= _sorts.length) sort = -1;
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(group == null ? '新建分组' : '编辑分组'),
-        content: TextFormField(initialValue: name, autofocus: true, onChanged: (s) => name = s),
+        content: StatefulBuilder(
+          builder: (_, update) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  autofocus: true,
+                  onChanged: (s) => name = s,
+                  decoration: const InputDecoration(labelText: '分组名称'),
+                ),
+                DropdownButton<int>(
+                  isExpanded: true,
+                  value: sort,
+                  items: [
+                    const DropdownMenuItem(value: -1, child: Text('跟随书架排序')),
+                    for (final (i, label) in _sorts.indexed) DropdownMenuItem(value: i, child: Text(label)),
+                  ],
+                  onChanged: (v) => update(() => sort = v ?? -1),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('允许下拉更新'),
+                  value: refresh,
+                  onChanged: (v) => update(() => refresh = v),
+                ),
+              ],
+            ),
+          ),
+        ),
         actions: [
           if (group != null && _userGroup(group['groupId']))
             TextButton(onPressed: () => Navigator.pop(context, 'delete'), child: const Text('删除')),
@@ -438,13 +481,7 @@ class _LibraryHomeState extends State<LibraryHome> {
     );
     if (!mounted) return;
     if (result == 'save') {
-      await db.saveGroup(
-        group,
-        name.trim(),
-        group?['bookSort'] ?? -1,
-        group?['enableRefresh'] != 0,
-        group?['cover'],
-      );
+      await db.saveGroup(group, name.trim(), sort, refresh, group?['cover']);
     } else if (result == 'delete' && await _confirm('删除分组，保留组内书籍？')) {
       await db.removeGroup(group!);
     }
@@ -464,7 +501,7 @@ class _LibraryHomeState extends State<LibraryHome> {
         case 'editFolder':
           await _editGroup(_groups.singleWhere((g) => g['groupId'] == value));
         case 'refresh':
-          await _reload();
+          await _refreshShelf();
         case 'item':
           switch (value) {
             case 0:
@@ -477,6 +514,12 @@ class _LibraryHomeState extends State<LibraryHome> {
               await _save('layout', (_layout + 1) % 4);
             case 4:
               await _sortBy();
+            case 6:
+              await _manage(groups: false);
+            case 7:
+              await _manage(groups: true);
+            case 8:
+              await _refreshShelf();
             case 5:
               await Navigator.push<void>(
                 context,
@@ -500,7 +543,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       builder: (context) => SimpleDialog(
         title: const Text('书架排序'),
         children: [
-          for (final (id, label) in ['最近阅读', '最新更新', '书名', '手动排序', '最近阅读或更新', '作者'].indexed)
+          for (final (id, label) in _sorts.indexed)
             SimpleDialogOption(onPressed: () => Navigator.pop(context, id), child: Text(label)),
         ],
       ),
@@ -520,7 +563,7 @@ class _LibraryHomeState extends State<LibraryHome> {
       'items': _items,
       'layout': _layout,
       'fast': true,
-      'refresh': true,
+      'refresh': _groups.where((g) => g['groupId'] == _group).firstOrNull?['enableRefresh'] != 0,
       'group': _group,
       'folderTitle': '',
       'position': _groups.indexWhere((row) => row['groupId'] == _group).clamp(0, _groups.length),
@@ -529,16 +572,10 @@ class _LibraryHomeState extends State<LibraryHome> {
       ],
     },
     scroll: _scroll,
-    loading: const {},
+    loading: _refreshing,
     invoke: _action,
     onNextPage: () => _pages.jumpToPage(1),
-    cover: (item) => ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: CustomPaint(
-        foregroundPainter: CoverText(item['name'], item['author'], Color(theme['accent'])),
-        child: Image.asset(_cover, fit: BoxFit.cover),
-      ),
-    ),
+    cover: (item) => _artwork(item['cover'], item['name'], item['author'], item['origin']),
     config: {
       ...theme,
       'search': 0,
@@ -549,7 +586,16 @@ class _LibraryHomeState extends State<LibraryHome> {
         'more': _label('more_options', '更多选项'),
         'cover': _label('img_cover', '封面'),
       },
-      'actions': const {1: '导入本地书籍', 2: '新建分组', 3: '切换布局', 4: '书架排序', 5: '搜索网络书籍'},
+      'actions': const {
+        1: '导入本地书籍',
+        2: '新建分组',
+        3: '切换布局',
+        4: '书架排序',
+        5: '搜索网络书籍',
+        6: '书架管理',
+        7: '分组管理',
+        8: '更新当前书架',
+      },
     },
   );
 

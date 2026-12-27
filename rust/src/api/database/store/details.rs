@@ -259,6 +259,25 @@ impl Store {
         {
             return Err("书籍信息已变更，请重新打开".into());
         }
+        if name.trim().is_empty() {
+            return Err("书名不能为空".into());
+        }
+        let old_name = text(&current, "name")?;
+        let old_author = text(&current, "author")?;
+        if name != old_name || author != old_author {
+            self.db.execute(
+                "UPDATE bookmarks SET bookName=?,bookAuthor=? WHERE bookName=? AND bookAuthor=?",
+                (&name, &author, old_name, old_author),
+            )?;
+            if name != old_name {
+                self.db.execute(
+                    "UPDATE readRecord SET bookName=?1 WHERE bookName=?2
+                    AND NOT EXISTS (SELECT 1 FROM books WHERE name=?2 AND author!=?3)
+                    AND NOT EXISTS (SELECT 1 FROM readRecord WHERE bookName=?1)",
+                    (&name, old_name, old_author),
+                )?;
+            }
+        }
         current["name"] = name.into();
         current["author"] = author.into();
         current["type"] = books::edit(kind, local(&current)?, selection).into();

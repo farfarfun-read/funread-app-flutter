@@ -68,6 +68,34 @@ void main() {
     await expectLater(reopened.progress(book, chapter, 0, time + 1), throwsFormatException);
   });
 
+  test('metadata edits keep progress and marks, stale bulk removal rolls back', () async {
+    final folder = await root();
+    final db = await open(folder);
+    Future<Map> add(String title) async {
+      final path = '${folder.path}/books/$title/book.txt';
+      await File(path).create(recursive: true);
+      await File(path).writeAsString('第一章\n正文');
+      return (await db.book(await db.importLocal(path, '$title.txt')))!;
+    }
+
+    final old = await add('旧书');
+    final other = await add('另一本');
+    final chapter = (await db.directory(old['bookUrl'])).first;
+    await db.bookmark(chapter, 4, '正文', '笔记');
+    await db.progress(old, chapter, 4, DateTime.now().millisecondsSinceEpoch);
+    final draft = {'name': '新书', 'author': '乙', 'type': 0, 'intro': '介绍', 'cover': '封面'};
+    await db.editMetadata(old, draft);
+    await expectLater(db.editMetadata(old, draft), throwsFormatException);
+    final book = (await db.book(old['bookUrl']))!;
+    expect(book['durChapterPos'], 4);
+    expect(book['customIntro'], '介绍');
+    expect((await db.marks(book)).single['content'], '笔记');
+    await expectLater(db.removeBooks([other, old]), throwsFormatException);
+    expect(await db.books(), hasLength(2));
+    await db.removeBooks([other, book]);
+    expect(await db.books(), isEmpty);
+  });
+
   test('scoped edits change chapter rendering without rewriting raw text or other books', () async {
     final folder = await root();
     final db = await open(folder);

@@ -7,6 +7,7 @@ impl Store {
         let lookup = match action {
             "groups" => "BookGroup.show",
             "manageGroups" => "BookGroup.all",
+            "refreshUrls" => "Book.refreshUrls",
             "books" => "Book.flowAll",
             "lastRead" => "Book.lastReadBook",
             "book" => "Book.getBook",
@@ -80,7 +81,7 @@ impl Store {
                 self.clear_text(&url)?
             }
             "importSources" => self.import_sources(input)?,
-            "onlineBook" => self.online_book(input)?,
+            "onlineBook" | "switchOnline" | "autoRefresh" => self.online_book(action, input)?,
             "removeSelected" => {
                 let (books, rows): (bool, Vec<Value>) = serde_json::from_slice(input)?;
                 let urls: Vec<_> = self
@@ -198,6 +199,31 @@ impl Store {
                     return Err("书籍或章节已变更".into());
                 }
                 count
+            }
+            "refreshFailed" => {
+                let (url, origin, name, author, time): (String, String, String, String, i64) =
+                    serde_json::from_slice(input)?;
+                self.db.execute(
+                    &queries["Book.refreshFailed"],
+                    (url, origin, name, author, time),
+                )?
+            }
+            "removeBooks" => {
+                let rows: Vec<[String; 4]> = serde_json::from_slice(input)?;
+                for row in &rows {
+                    self.change("removeBook", &serde_json::to_vec(row)?)?;
+                }
+                rows.len()
+            }
+            "editMetadata" => {
+                let (original, draft): (Value, Value) = serde_json::from_slice(input)?;
+                let fields: Vec<_> = self
+                    .catalog
+                    .book_fields
+                    .iter()
+                    .map(|key| &original[key])
+                    .collect();
+                return self.write_book("editBook", &serde_json::to_vec(&(fields, draft))?);
             }
             "removeBook" => {
                 let (url, origin, name, author): (String, String, String, String) =

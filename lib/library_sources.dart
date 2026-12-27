@@ -397,12 +397,16 @@ class OnlineSearch extends StatefulWidget {
     this.path,
     this.title,
     this.term = '',
+    this.previous,
+    this.chooseCover = false,
   });
   final Library library;
   final Future<void> Function(String) read;
   final Map? source;
   final String? path, title;
   final String term;
+  final Map? previous;
+  final bool chooseCover;
   @override
   State<OnlineSearch> createState() => _OnlineSearchState();
 }
@@ -459,6 +463,13 @@ class _OnlineSearchState extends State<OnlineSearch> {
             if (!mounted || request != _request) return;
             setState(() {
               for (final row in rows) {
+                if (widget.chooseCover && (row['coverUrl'] ?? '').isEmpty) continue;
+                final old = widget.previous;
+                if (old != null &&
+                    (row['name'] != old['name'] ||
+                        row['author'] != old['author'] ||
+                        row['bookUrl'] == old['bookUrl']))
+                  continue;
                 if (_seen.add(row['bookUrl'])) _items.add((source, row));
               }
             });
@@ -478,9 +489,17 @@ class _OnlineSearchState extends State<OnlineSearch> {
 
   Future<void> _details(Map source, Map row) async {
     try {
+      if (widget.chooseCover) {
+        Navigator.pop(context, row['coverUrl']);
+        return;
+      }
+      final old = widget.previous;
       final saved = await widget.library.book(row['bookUrl']);
       if (!mounted) return;
-      if (saved != null) return widget.read(row['bookUrl']);
+      if (saved != null) {
+        if (old != null) throw const FormatException('目标书籍已在书架中');
+        return widget.read(row['bookUrl']);
+      }
       final future = onlineDetails(source, row);
       final book = await showModalBottomSheet<Map>(
         context: context,
@@ -500,7 +519,10 @@ class _OnlineSearchState extends State<OnlineSearch> {
                   Text("${data['author']}  ${data['originName']}"),
                   const SizedBox(height: 12),
                   Text(data['intro'] ?? ''),
-                  FilledButton(onPressed: () => Navigator.pop(context, data), child: const Text('加入书架并阅读')),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, data),
+                    child: Text(old == null ? '加入书架并阅读' : '确认换源，清除旧缓存并保留进度'),
+                  ),
                 ],
               );
             },
@@ -510,6 +532,11 @@ class _OnlineSearchState extends State<OnlineSearch> {
       if (book == null || !mounted) return;
       final entries = await onlineDirectory(source, book);
       if (!mounted) return;
+      if (old != null) {
+        await widget.library.switchOnline(old, book, entries, source['lastUpdateTime']);
+        if (mounted) Navigator.pop(context, book['bookUrl']);
+        return;
+      }
       await widget.library.onlineBook(book, entries, source['lastUpdateTime']);
       if (mounted) await widget.read(book['bookUrl']);
     } catch (error) {
