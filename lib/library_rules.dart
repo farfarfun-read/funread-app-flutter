@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'source_fields.dart';
 import 'replace_edit.dart';
 
 class LibraryRules extends StatefulWidget {
@@ -104,29 +105,36 @@ class _LibraryRulesState extends State<LibraryRules> {
       return;
     }
     final tab = _tab;
+    if (tab == 4) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SourceFieldsPanel(
+            original: row ?? const {},
+            rss: false,
+            speech: true,
+            save: (draft) async {
+              if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://'))
+                throw const FormatException('请填写名称和 HTTPS 语音地址');
+              if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map)
+                throw const FormatException('请求头必须为 JSON 对象');
+              await db.saveSpeech(row, {
+                ...draft,
+                'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
+                'header': draft['header'].isEmpty ? null : draft['header'],
+              });
+            },
+          ),
+        ),
+      );
+      return;
+    }
     final draft = await _form(_tabs[tab], row, switch (tab) {
-      4 => {
-        'name': '名称',
-        'url': 'HTTPS 语音地址，使用 {{speakText}} 和 {{speakSpeed}}',
-        'contentType': '音频类型',
-        'header': '请求头 JSON',
-        'jsLib': '脚本库',
-      },
       1 => {'name': '名称', 'rule': '章节标题正则表达式', 'example': '示例'},
       2 => {'name': '名称', 'urlRule': '查询地址，使用 {{key}} 作为查词占位符', 'showRule': '显示规则'},
       _ => {'key': '按键文字', 'value': '插入内容'},
     });
     if (draft == null) return;
-    if (tab == 4) {
-      if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map)
-        throw const FormatException('请求头必须为 JSON 对象');
-      await db.saveSpeech(row, {
-        ...draft,
-        'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
-        'header': draft['header'].isEmpty ? null : draft['header'],
-      });
-      return;
-    }
     if (tab == 3) {
       if (draft['key'].trim().isEmpty) throw const FormatException('请填写按键文字');
       await db.editKey({'action': 'save', 'index': ?index, ...draft});

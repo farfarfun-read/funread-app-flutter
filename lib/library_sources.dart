@@ -10,6 +10,9 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'api.dart';
 import 'document.dart';
 import 'qr_actions.dart';
+import 'check_source.dart';
+import 'source_fields.dart';
+import 'library_web.dart' show webSource;
 import 'source_debug.dart';
 import 'source_reader.dart';
 
@@ -61,6 +64,13 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   String get _kind => rss ? '订阅源' : '书源';
   String _filter = '';
   bool _manage = false;
+  final _selected = <String, Map>{};
+  final _checks = <String, String>{};
+  bool _checking = false;
+  int _generation = 0;
+  String get _id => rss ? 'sourceUrl' : 'bookSourceUrl';
+  String get _name => rss ? 'sourceName' : 'bookSourceName';
+  String get _group => rss ? 'sourceGroup' : 'bookSourceGroup';
   late final StreamSubscription<Set<String>> _subscription;
   late Future<Map> _results = _fetch();
 
@@ -74,6 +84,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   @override
   void dispose() {
+    _generation++;
     _subscription.cancel();
     super.dispose();
   }
@@ -93,6 +104,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               ].join(' ').toLowerCase().contains(_filter.toLowerCase()))
             {
               ...row,
+              'original': row,
               'key': row[rss ? 'sourceUrl' : 'bookSourceUrl'],
               'name': row[rss ? 'sourceName' : 'bookSourceName'],
             },
@@ -102,32 +114,27 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   void _reload() => setState(() => _results = _fetch());
 
-  Future<void> _import(String text, {String? original}) async {
+  Future<void> _import(String text) async {
     final data = jsonDecode(text);
     final rows = (data is List ? data : [data]).cast<Map>();
     if (rows.isEmpty || rows.any((r) => r[rss ? 'sourceUrl' : 'bookSourceUrl'] is! String)) {
       throw FormatException('无效的$_kind文件');
     }
-    if (original != null && (rows.length != 1 || rows.single[rss ? 'sourceUrl' : 'bookSourceUrl'] != original)) {
-      throw const FormatException('编辑时不可变更来源地址');
-    }
     if (!mounted) return;
-    final replace = original != null
-        ? true
-        : await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text('导入 ${rows.length} 个$_kind'),
-              content: Text(
-                '${rows.take(6).map((r) => r[rss ? 'sourceName' : 'bookSourceName']).join('\n')}\n\n请确认来源可信。',
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('仅新增')),
-                TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('允许覆盖')),
-              ],
-            ),
-          );
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('导入 ${rows.length} 个$_kind'),
+        content: Text(
+          '${rows.take(6).map((r) => r[rss ? 'sourceName' : 'bookSourceName']).join('\n')}\n\n请确认来源可信。',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('仅新增')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('允许覆盖')),
+        ],
+      ),
+    );
     if (replace == null || !mounted) return;
     final count = await db.importSources(rss, replace, rows);
     if (mounted) _message(context, '已保存 $count 个$_kind');
@@ -136,13 +143,17 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<void> _menu(String action) async {
     try {
       switch (action) {
+        case '新建':
+          await _editor();
         case '管理':
+          _selected.clear();
           _manage = !_manage;
           _filter = '';
           _reload();
         case '搜索':
           final term = await _input(context, '筛选$_kind', _filter);
           if (term == null || !mounted) return;
+          _selected.clear();
           _filter = term;
           _reload();
         case '文件导入':
@@ -179,6 +190,175 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     }
   }
 
+  Widget _tools(List items) => Row(
+    children: [
+      Checkbox(
+        value: items.every((r) => _selected.containsKey(r['key'])),
+        onChanged: (all) => setState(() {
+          _selected.clear();
+          if (all == true) {
+            for (final row in items) {
+              _selected[row['key']] = row['original'];
+            }
+          }
+        }),
+      ),
+      Expanded(child: Text('选中 ${_selected.length} / ${items.length}')),
+      if (_checking)
+        TextButton(
+          onPressed: () => setState(() {
+            _generation++;
+            _checking = false;
+          }),
+          child: const Text('停止校验'),
+        )
+      else
+        PopupMenuButton<String>(
+          enabled: _selected.isNotEmpty,
+          tooltip: '批量操作',
+          onSelected: (s) => _batch(s, _selected.values.toList()),
+          itemBuilder: (_) => [
+            for (final action in [
+              '校验',
+              '分组',
+              '启用',
+              '禁用',
+              if (!rss) ...['开启发现', '关闭发现'],
+              '置顶',
+              '置底',
+              '复制',
+              '删除',
+            ])
+              PopupMenuItem(value: action, child: Text(action)),
+          ],
+          child: const Padding(padding: EdgeInsets.all(12), child: Text('批量操作')),
+        ),
+    ],
+  );
+
+  Future<void> _batch(String action, List<Map> rows) async {
+    try {
+      if (action == '校验') return await _check(rows);
+      if (action == '复制') {
+        await Clipboard.setData(ClipboardData(text: jsonEncode(rows.map(webSource).toList())));
+        if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');
+        return;
+      }
+      String? group;
+      if (action == '分组') {
+        group = await _input(context, '分组（逗号分隔，留空清除）', rows.length == 1 ? rows.single[_group] ?? '' : '');
+        if (group == null || !mounted) return;
+      }
+      if (action == '删除') {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text('删除选中的 ${rows.length} 个$_kind？'),
+            content: Text(rss ? '同时清除文章缓存，保留收藏。' : '保留已加入书架的书籍。'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+      }
+      await db.changeSources(rss, rows, action, group: group);
+      if (mounted) setState(_selected.clear);
+    } catch (e) {
+      if (mounted) _message(context, e);
+    }
+  }
+
+  Future<void> _check(List<Map> rows) async {
+    final options = rss
+        ? {'seconds': '60'}
+        : await showDialog<Map>(
+            context: context,
+            builder: (dialog) => Dialog(child: CheckSourcePanel(submit: (v) => Navigator.pop(dialog, v))),
+          );
+    if (!mounted || options == null) return;
+    final seconds = int.tryParse(options['seconds']);
+    if (seconds == null || seconds < 1 || seconds > 600) throw const FormatException('超时范围为 1 到 600 秒');
+    final token = ++_generation;
+    setState(() {
+      _checking = true;
+      for (final row in rows) {
+        _checks[row[_id]] = '待校验';
+      }
+    });
+    var index = 0;
+    Future<void> worker() async {
+      while (mounted && token == _generation && index < rows.length) {
+        final row = rows[index++];
+        final String id = row[_id];
+        final watch = Stopwatch()..start();
+        bool active() => token == _generation && mounted && watch.elapsedMilliseconds < seconds * 1000;
+        setState(() => _checks[id] = '校验中');
+        String status;
+        try {
+          await checkSource(row, rss, options, active).timeout(Duration(seconds: seconds));
+          status = '正常  ${watch.elapsedMilliseconds} ms';
+        } on TimeoutException {
+          status = '超时';
+        } catch (e) {
+          status = '$e';
+        }
+        if (mounted && token == _generation) setState(() => _checks[id] = status);
+      }
+    }
+
+    await Future.wait(List.generate(rows.length.clamp(1, 4), (_) => worker()));
+    if (mounted && token == _generation) setState(() => _checking = false);
+  }
+
+  Future<void> _debug(Map row) async {
+    final isFeed = rss;
+    Map<String, String> choices = {};
+    try {
+      choices = await evaluateSource(row, (input) => sourceCategories(input, isFeed));
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+    if (!mounted) return;
+    final theme = Theme.of(context);
+    await _push(
+      context,
+      SourceDebugScreen(
+        book: !rss,
+        keyword: debugKeyword(row),
+        choices: choices,
+        run: (term, raw) => debugSource(row, isFeed, term, raw: raw),
+        scan: () => scanText(context, {
+          'primary': theme.primaryColor.toARGB32(),
+          'background': theme.colorScheme.surface.toARGB32(),
+          'accent': theme.colorScheme.primary.toARGB32(),
+        }),
+        link: (url) => openWeb(context, db, row[_name] ?? _kind, url),
+      ),
+    );
+  }
+
+  Future<void> _editor([Map? row]) async {
+    final original = editableSource(row ?? const {}, rss);
+    await _push(
+      context,
+      SourceFieldsPanel(
+        original: original,
+        rss: rss,
+        debug: _debug,
+        keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
+        save: (draft) async {
+          if (row == null) {
+            if (await db.importSources(rss, false, [draft]) == 0) throw const FormatException('该地址已存在');
+          } else {
+            await db.editSource(rss, row, draft);
+          }
+        },
+      ),
+    );
+  }
+
   Future<void> _edit(Map item) async {
     try {
       final row = await db.source(rss, item['key']);
@@ -193,6 +373,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               ListTile(title: Text(item['name']), subtitle: Text(item['key'])),
               for (final text in [
                 '编辑',
+                '编辑 JSON',
+                '分组',
                 '置顶',
                 '置底',
                 '调试',
@@ -209,49 +391,21 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (!mounted) return;
       switch (action) {
         case '编辑':
-          final value = await _input(
-            context,
-            '编辑$_kind',
-            const JsonEncoder.withIndent('  ').convert(row),
-            multiline: true,
-          );
-          if (value != null) await _import(value, original: item['key']);
-        case '置顶':
-        case '置底':
-          await db.moveSource(rss, row, action == '置顶');
-        case '调试':
-          final isFeed = rss;
-          Map<String, String> choices = {};
-          try {
-            choices = await evaluateSource(row, (input) => sourceCategories(input, isFeed));
-          } catch (error) {
-            if (mounted) _message(context, error);
-          }
-          if (!mounted) return;
-          final theme = Theme.of(context);
+          await _editor(row);
+        case '编辑 JSON':
           await _push(
             context,
-            SourceDebugScreen(
-              book: !rss,
-              keyword: debugKeyword(row),
-              choices: choices,
-              run: (term, raw) => debugSource(row, isFeed, term, raw: raw),
-              scan: () => scanText(context, {
-                'primary': theme.primaryColor.toARGB32(),
-                'background': theme.colorScheme.surface.toARGB32(),
-                'accent': theme.colorScheme.primary.toARGB32(),
-              }),
-              link: (url) => openWeb(context, db, item['name'], url),
+            CodeEditorPanel(
+              code: const JsonEncoder.withIndent('  ').convert(webSource(row)),
+              save: (text) => db.editSource(rss, row, jsonDecode(text) as Map),
             ),
           );
+        case '调试':
+          await _debug(row);
         case '复制':
-          await Clipboard.setData(ClipboardData(text: jsonEncode(row)));
-        case '禁用':
-        case '启用':
-          await db.enableSource(rss, row, action == '启用');
-        case '关闭发现':
-        case '开启发现':
-          await db.enableSource(false, row, action == '开启发现', explore: true);
+          await Clipboard.setData(ClipboardData(text: jsonEncode(webSource(row))));
+        case '置顶' || '置底' || '启用' || '禁用' || '开启发现' || '关闭发现' || '分组':
+          await _batch(action, [row]);
         case '删除':
           final confirmed = await showDialog<bool>(
             context: context,
@@ -336,6 +490,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         leading: _filter.isNotEmpty || _manage
             ? BackButton(
                 onPressed: () {
+                  _selected.clear();
                   _manage = false;
                   _filter = '';
                   _reload();
@@ -355,6 +510,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             itemBuilder: (_) => [
               for (final label in [
                 '管理',
+                '新建',
                 if (rss) '添加订阅',
                 '文件导入',
                 '粘贴导入',
@@ -375,6 +531,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final List groups = snapshot.data!['groups'];
           return Column(
             children: [
+              if (_manage && items.isNotEmpty) _tools(items),
               if (groups.isNotEmpty)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -404,9 +561,25 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                         itemBuilder: (context, i) {
                           final row = items[i];
                           return ListTile(
-                            leading: Icon(rss ? Icons.rss_feed : Icons.menu_book),
+                            leading: _manage
+                                ? Checkbox(
+                                    value: _selected.containsKey(row['key']),
+                                    onChanged: (_) => setState(() {
+                                      if (_selected.remove(row['key']) == null)
+                                        _selected[row['key']] = row['original'];
+                                    }),
+                                  )
+                                : Icon(rss ? Icons.rss_feed : Icons.menu_book),
                             title: Text(row['name']),
-                            subtitle: _manage ? Text(row['enabled'] == 1 ? '已启用' : '已停用') : null,
+                            subtitle: _manage
+                                ? Text(
+                                    [
+                                      row['enabled'] == 1 ? '已启用' : '已停用',
+                                      if (row[_group] != null) row[_group],
+                                      ?_checks[row['key']],
+                                    ].join('  '),
+                                  )
+                                : null,
                             onTap: () => _open(row),
                             onLongPress: () => _edit(row),
                             trailing: IconButton(

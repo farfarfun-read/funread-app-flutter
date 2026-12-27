@@ -308,6 +308,27 @@ void main() {
     expect((await db.books()).single['durChapterIndex'], 1);
   });
 
+  for (final rss in [false, true]) {
+    test('group and edit refuse stale source snapshots rss=$rss', () async {
+      final db = await open(await root());
+      final url = rss ? 'sourceUrl' : 'bookSourceUrl',
+          name = rss ? 'sourceName' : 'bookSourceName',
+          group = rss ? 'sourceGroup' : 'bookSourceGroup';
+      await db.importSources(rss, false, [
+        for (final key in ['a', 'b']) {url: key, name: key},
+      ]);
+      final initial = await db.allSources(rss);
+      await db.changeSources(rss, [initial.last], '分组', group: '图文');
+      await expectLater(db.changeSources(rss, initial, '分组', group: '新组'), throwsFormatException);
+      expect((await db.source(rss, initial.first[url]))[group], isNull);
+      await expectLater(db.editSource(rss, initial.last, initial.last), throwsFormatException);
+      final current = await db.source(rss, initial.last[url]);
+      await db.editSource(rss, current, {...current, name: '更新'});
+      expect((await db.source(rss, current[url]))[name], '更新');
+      await expectLater(db.editSource(rss, current, current), throwsFormatException);
+    });
+  }
+
   test('feed changes invalidate pending refreshes, not saved articles', () async {
     final db = await open(await root());
     const origin = 'https://example.org/rss';

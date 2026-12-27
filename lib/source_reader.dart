@@ -687,6 +687,48 @@ String debugKeyword(Map source) {
   return '我的';
 }
 
+Future<void> checkSource(Map source, bool rss, Map options, bool Function() active) async {
+  if (rss) {
+    final String url = source['sourceUrl'];
+    if (source['singleUrl'] == 1) {
+      await sourceDocument(url, source: source);
+    } else if ((await subscribe(source, '', url)).isEmpty) {
+      throw const FormatException('没有文章');
+    }
+    return;
+  }
+  Map? book;
+  if (options['search'] == true) {
+    final String url = source['searchUrl'] ?? '';
+    if (url.isEmpty) throw const FormatException('缺少搜索地址');
+    final hits = await onlineResults(source, url, key: debugKeyword(source));
+    if (hits.isEmpty) throw const FormatException('没有搜索结果');
+    book = hits.first;
+  }
+  if (options['discover'] == true && active()) {
+    final categories = await evaluateSource(source, (input) => sourceCategories(input, false));
+    final String path = categories.values.where((v) => v.isNotEmpty).firstOrNull ?? source['exploreUrl'] ?? '';
+    if (path.isEmpty) throw const FormatException('缺少发现地址');
+    if (!active()) return;
+    final rows = await onlineResults(source, path, explore: true);
+    if (rows.isEmpty) throw const FormatException('没有发现结果');
+    book ??= rows.first;
+  }
+  if (options['info'] != true || book == null || !active()) return;
+  final details = await onlineDetails(source, book);
+  if (options['chapters'] != true || !active()) return;
+  final chapters = await onlineDirectory(source, details);
+  final chapter = chapters.where((c) => c['volume'] != true).firstOrNull;
+  if (chapter == null) throw const FormatException('未找到可读章节');
+  if (options['content'] != true || !active()) return;
+  final type = source['bookSourceType'];
+  if (type == 1 || type == 2) {
+    await onlineMedia(source, chapter, audio: type == 1);
+  } else {
+    await onlineChapter(source, chapter, null);
+  }
+}
+
 Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}) async* {
   final watch = Stopwatch()..start();
   String log(String text) => '[${watch.elapsedMilliseconds} ms] $text';

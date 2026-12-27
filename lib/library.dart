@@ -109,10 +109,21 @@ class Library {
   ]);
   Future<void> deleteSubscription(Map row) => _call('deleteSubscription', [row]);
   Future<void> moveSubscription(List<int> ids, int id, int target) => _call('moveSubscription', [ids, id, target]);
-  Future<void> moveSource(bool rss, Map row, bool top) => _call(rss ? 'moveRss' : 'moveBooks', [
-    [_sourceSnapshot(rss, row)],
-    top,
-  ]);
+  Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) {
+    final selected = [for (final row in rows) _sourceSnapshot(rss, row)];
+    return switch (action) {
+      '置顶' || '置底' => _call(rss ? 'moveRss' : 'moveBooks', [selected, action == '置顶']),
+      '开启发现' || '关闭发现' when !rss => _call('enableExplore', [selected, action == '开启发现']),
+      '启用' || '禁用' => _call(rss ? 'enableRss' : 'enableBooks', [selected, action == '启用']),
+      '删除' => _call('removeSelected', [!rss, selected]),
+      '分组' when group != null => _call('groupSources', [!rss, selected, group]),
+      _ => throw const FormatException('无法执行该操作'),
+    };
+  }
+
+  Future<void> editSource(bool rss, Map original, Map draft) =>
+      _call('editSource', [rss, _sourceSnapshot(rss, original), draft, DateTime.now().millisecondsSinceEpoch]);
+
   Future<void> saveSpeech(Map? old, Map draft) => old == null
       ? importRules('httpTts', [draft]).then<void>((_) {})
       : _call('editSpeech', [old['id'], old['lastUpdateTime'], draft, DateTime.now().microsecondsSinceEpoch]);
@@ -141,25 +152,8 @@ class Library {
   ]);
   Future<int> importSources(bool rss, bool replace, List<Map> rows) async =>
       await _call('importSources', [rss, replace, DateTime.now().millisecondsSinceEpoch, rows]);
-  Future<void> removeSource(bool rss, Map row) async {
-    final data = _sourceSnapshot(rss, row);
-    await _call('removeSelected', [
-      !rss,
-      [data],
-    ]);
-  }
+  Future<void> removeSource(bool rss, Map row) => changeSources(rss, [row], '删除');
 
-  Future<void> enableSource(bool rss, Map row, bool enabled, {bool explore = false}) => _call(
-    rss
-        ? 'enableRss'
-        : explore
-        ? 'enableExplore'
-        : 'enableBooks',
-    [
-      [_sourceSnapshot(rss, row)],
-      enabled,
-    ],
-  );
   Map _sourceSnapshot(bool rss, Map row) => !rss
       ? row
       : {

@@ -84,6 +84,68 @@ impl Store {
             }
             "importSources" => self.import_sources(input)?,
             "onlineBook" | "switchOnline" | "autoRefresh" => self.online_book(action, input)?,
+            "groupSources" => {
+                let (books, rows, group): (bool, Vec<Value>, String) =
+                    serde_json::from_slice(input)?;
+                let (sql, field) = if books {
+                    (
+                        "UPDATE book_sources SET bookSourceGroup=? WHERE bookSourceUrl=?",
+                        "bookSourceGroup",
+                    )
+                } else {
+                    (
+                        "UPDATE rssSources SET sourceGroup=? WHERE sourceUrl=?",
+                        "sourceGroup",
+                    )
+                };
+                let mut update = self.db.prepare_cached(sql)?;
+                for (base, row) in rows.iter().zip(self.selected_sources(books, &rows)?) {
+                    if base[field].as_str() != row.group.as_deref() {
+                        return Err("来源分组已变更，请重新选择".into());
+                    }
+                    update.execute((group.trim(), row.url))?;
+                }
+                rows.len()
+            }
+            "editSource" => {
+                let (rss, base, draft, now): (bool, Value, Value, i64) =
+                    serde_json::from_slice(input)?;
+                let key = if rss { "sourceUrl" } else { "bookSourceUrl" };
+                if draft[key] != base[key] {
+                    return Err("编辑时不可变更来源地址".into());
+                }
+                let sql = if rss {
+                    "SELECT * FROM rssSources WHERE sourceUrl=?"
+                } else {
+                    "SELECT * FROM book_sources WHERE bookSourceUrl=?"
+                };
+                let mut query = self.db.prepare_cached(sql)?;
+                let mut result = query.query([base[key].as_str().ok_or("缺少来源地址")?])?;
+                let row = result.next()?.ok_or("来源已删除")?;
+                for field in row.as_ref().column_names() {
+                    use rusqlite::types::ValueRef;
+                    let same = match row.get_ref(field)? {
+                        ValueRef::Null => base[field].is_null(),
+                        ValueRef::Integer(i) => {
+                            base[field] == i
+                                || base[field].as_bool().is_some_and(|v| i == i64::from(v))
+                        }
+                        ValueRef::Text(s) => base[field].as_str().map(str::as_bytes) == Some(s),
+                        _ => false,
+                    };
+                    if !same {
+                        return Err("来源已变更，请重新打开".into());
+                    }
+                }
+                drop(result);
+                let revision = now.max(
+                    base["lastUpdateTime"]
+                        .as_i64()
+                        .unwrap_or_default()
+                        .saturating_add(1),
+                );
+                self.import_sources(&serde_json::to_vec(&(rss, true, revision, [draft]))?)?
+            }
             "removeSelected" => {
                 let (books, rows): (bool, Vec<Value>) = serde_json::from_slice(input)?;
                 let urls: Vec<_> = self

@@ -1,359 +1,443 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart';
 import 'keyboard_assists.dart';
 import 'reader_theme.dart';
-import 'dialog_toolbar.dart';
 
-const _channel = MethodChannel('funread/sourceFields');
+const _common = {
+  'header': '请求头 JSON',
+  'loginUrl': '登录地址',
+  'loginUi': '登录界面',
+  'jsLib': '脚本库',
+  'coverDecodeJs': '封面解码',
+  'concurrentRate': '并发限制',
+  'variableComment': '变量说明',
+};
+const _details = {
+  'name': '书名',
+  'author': '作者',
+  'kind': '分类',
+  'intro': '简介',
+  'wordCount': '字数',
+  'lastChapter': '最新章节',
+  'coverUrl': '封面地址',
+};
+const _results = {'bookList': '书籍列表', ..._details, 'bookUrl': '详情地址'};
+const _books = {
+  '基本': {
+    'bookSourceName': '书源名称',
+    'bookSourceUrl': '书源地址',
+    'bookSourceGroup': '分组',
+    'bookSourceComment': '备注',
+    'loginCheckJs': '登录检查',
+    'bookUrlPattern': '详情地址匹配',
+    ..._common,
+  },
+  '搜索': {'searchUrl': '搜索地址', 'checkKeyWord': '校验关键词', ..._results},
+  '发现': {'exploreUrl': '发现地址', ..._results},
+  '详情': {'init': '预处理', ..._details, 'tocUrl': '目录地址', 'canReName': '允许改名', 'downloadUrls': '下载地址'},
+  '目录': {
+    'preUpdateJs': '更新前脚本',
+    'chapterList': '章节列表',
+    'chapterName': '章节名',
+    'chapterUrl': '章节地址',
+    'nextTocUrl': '目录下一页',
+    'formatJs': '格式化脚本',
+    'isVolume': '分卷',
+    'updateTime': '更新时间',
+    'isVip': '会员',
+    'isPay': '付费',
+  },
+  '正文': {
+    'content': '正文',
+    'title': '标题',
+    'nextContentUrl': '正文下一页',
+    'replaceRegex': '替换规则',
+    'sourceRegex': '资源正则',
+    'webJs': '网页脚本',
+    'imageStyle': '图片样式',
+    'imageDecode': '图片解码',
+    'payAction': '购买操作',
+  },
+};
+const _feeds = {
+  '基本': {
+    'sourceName': '订阅名称',
+    'sourceUrl': '订阅地址',
+    'sourceGroup': '分组',
+    'sourceIcon': '图标',
+    'sortUrl': '分类',
+    'sourceComment': '备注',
+    ..._common,
+  },
+  '列表': {
+    'ruleArticles': '文章列表',
+    'ruleTitle': '标题',
+    'ruleLink': '链接',
+    'ruleImage': '图片',
+    'ruleDescription': '描述',
+    'rulePubDate': '日期',
+    'ruleNextPage': '下一页',
+  },
+  '正文': {
+    'ruleContent': '正文',
+    'enableJs': '允许脚本',
+    'loadWithBaseUrl': '按原始地址加载',
+    'style': '样式',
+    'injectJs': '注入脚本',
+    'contentWhitelist': '白名单',
+    'contentBlacklist': '黑名单',
+    'shouldOverrideUrlLoading': '跳转规则',
+  },
+};
+const _groups = ['', 'ruleSearch', 'ruleExplore', 'ruleBookInfo', 'ruleToc', 'ruleContent'];
+const _tts = {
+  '语音': {
+    'name': '名称',
+    'url': 'HTTPS 语音地址，使用 {{speakText}} 和 {{speakSpeed}}',
+    'contentType': '音频类型',
+    'header': '请求头 JSON',
+    'jsLib': '脚本库',
+  },
+};
+
+Map editableSource(Map source, bool rss) {
+  final draft = {...source};
+  if (!rss) {
+    for (final key in _groups.skip(1)) {
+      final raw = draft[key];
+      if (raw == null || raw == '') {
+        draft.remove(key);
+      } else if (raw is String) {
+        draft[key] = jsonDecode(raw) as Map;
+      }
+    }
+  }
+  return draft;
+}
+
+_CodeController _controller(String key, String value) {
+  final plain = const [
+    'name',
+    'bookSourceName',
+    'sourceName',
+    'bookSourceUrl',
+    'sourceUrl',
+    'sourceGroup',
+    'bookSourceGroup',
+    'contentType',
+  ].contains(key);
+  final js = key.toLowerCase().endsWith('js') || key == 'jsLib';
+  final json = key == 'header' || key == 'loginUi' || key == 'json';
+  final rules = <String, Color>{
+    if (!plain && !json) r'\b(?:let|const|var|if|else|return|function|java|result)\b': const Color(0xff4984dc),
+    if (!plain && !js) r'"(?:[^"\\]|\\.)*"\s*:': const Color(0xffb162a0),
+    if (!plain && !js && !json) r'@(?:js:|text|src|href|html|class|id)|##|\|\||&&': const Color(0xff008e87),
+  };
+  return _CodeController(
+    value,
+    RegExp(rules.keys.map((r) => '($r)').join('|')),
+    rules.values.toList(),
+    plain ? 'plain' : null,
+  );
+}
 
 class SourceFieldsPanel extends StatefulWidget {
-  const SourceFieldsPanel({super.key});
-
+  const SourceFieldsPanel({
+    super.key,
+    required this.original,
+    required this.rss,
+    this.speech = false,
+    required this.save,
+    this.debug,
+    this.keys,
+  });
+  final Map original;
+  final bool rss, speech;
+  final Future<void> Function(Map draft) save;
+  final Future<void> Function(Map draft)? debug;
+  final Future<List<Map>>? keys;
   @override
   State<SourceFieldsPanel> createState() => _SourceFieldsState();
 }
 
 class _SourceFieldsState extends State<SourceFieldsPanel> {
-  Future<List<Map>>? _keys;
-  Map? _config;
-  String? _error;
-  int _revision = -1;
-  int _tab = 0;
-  int _type = 0;
-  List<bool> _toggles = [];
-  List<Map> _rows = [];
-  List<_CodeController?> _inputs = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'dismissPicker' && Navigator.canPop(context)) {
-        Navigator.pop(context);
-      }
-      if (!mounted) return;
-      if (call.method == 'fields') _display(call.arguments);
-      if (call.method == 'keys') setState(() { _keys = keyboardKeys(call.arguments); });
-      if (call.method == 'insert') _insert(call.arguments as String);
-    });
-    _load();
-  }
-
-  void _insert(String insert) {
-    for (final (index, input) in _inputs.indexed) {
-      if (input == null || !input.focus.hasFocus) continue;
-      final selection = input.selection;
-      final start = selection.isValid ? selection.start : input.text.length;
-      final end = selection.isValid ? selection.end : start;
-      input.value = TextEditingValue(
-        text: input.text.replaceRange(start, end, insert),
-        selection: TextSelection.collapsed(offset: start + insert.length),
-      );
-      _change(index, input.text);
-      return;
-    }
-  }
-
-  Future<void> _load() async {
-    try {
-      _config = await _channel.invokeMapMethod('config');
-      final data = await _channel.invokeMapMethod('ready');
-      _error = null;
-      if (mounted) _display(data!);
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
-    }
-  }
-
-  void _display(Map data) {
-    final revision = data['revision'] as int;
-    if (revision < _revision) return;
-    final rows = List<Map>.from(data['fields']);
-    final syntax = List<List>.from(_config!['syntax']);
-    final formats = _config!['fieldSyntax'] as Map?;
-    final patterns = <String?, RegExp>{};
-    final old = _inputs;
-    setState(() {
-      _revision = revision;
-      _tab = data['tab'] ?? 0;
-      _type = data['type'] ?? 0;
-      _toggles = List<bool>.from(data['toggles'] ?? const []);
-      _rows = rows;
-      _inputs = List.generate(rows.length, (i) {
-        final value = rows[i]['value'];
-        if (value is bool) return null;
-        final mode = formats?[rows[i]['key']] as String?;
-        final rules = mode == null ? syntax : syntax.where((rule) => rule[1] == mode);
-        final pattern = patterns.putIfAbsent(mode, () => _syntaxPattern(rules));
-        final input = _CodeController(value, pattern, [for (final entry in rules) Color(entry.last)], mode);
-        input.focus.addListener(() {
-          if (revision != _revision) return;
-          _channel.invokeMethod<void>('focus', {'revision': revision, 'index': input.focus.hasFocus ? i : -1});
-        });
-        return input;
-      });
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final input in old) {
-        input?.dispose();
-      }
-    });
-  }
-
-  void _change(int index, Object value) {
-    _channel.invokeMethod<void>('change', {
-      'revision': _revision, 'index': index, 'value': value.toString(),
-    });
-  }
-
-  void _options() {
-    _channel.invokeMethod<void>('options', {'revision': _revision, 'type': _type, 'toggles': _toggles});
-  }
-
-  Future<void> _menu(BuildContext anchor) async {
-    final items = await _channel.invokeListMethod<Map>('menu');
-    if (items == null || !anchor.mounted) return;
-    final item = await readerActionMenu(anchor, items);
-    if (mounted && item != null) await _channel.invokeMethod('item', item);
-  }
-
-  Widget _editor(Map config, Widget fields) {
-    final accent = Color(config['accent']);
-    final text = Color(config['text']);
-    final tabs = List<String>.from(config['tabs']);
-    final types = List<String>.from(config['types']);
-    final labels = List<String>.from(config['toggles']);
-    void toggle(int index) {
-      setState(() => _toggles[index] = !_toggles[index]);
-      _options();
-    }
-    return Column(children: [
-      SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top, child: AppBar(
-        leading: BackButton(onPressed: () => _channel.invokeMethod('back')),
-        titleSpacing: types.isEmpty ? 4 : 16,
-        title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          for (final key in ['save', 'debug']) IconButton(
-            tooltip: config['${key}Label'], icon: ImageIcon(MemoryImage(config['${key}Icon'])),
-            onPressed: () => _channel.invokeMethod('item', config[key])),
-          Builder(builder: (anchor) => IconButton(tooltip: config['more'],
-            icon: const Icon(Icons.more_vert), onPressed: () => _menu(anchor))),
-        ],
-      )),
-      SizedBox(height: 32, child: Align(alignment: AlignmentDirectional.centerStart,
-        child: SingleChildScrollView(scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(children: [
-            if (types.isNotEmpty) ...[
-              Text(config['typeLabel'], style: TextStyle(color: Color(config['secondary']))),
-              const SizedBox(width: 8),
-              SizedBox(width: 87, child: DropdownButtonHideUnderline(child: DropdownButton<int>(
-                value: _type, isDense: true, isExpanded: true,
-                items: [for (final (i, label) in types.indexed) DropdownMenuItem(value: i, child: Text(label))],
-                onChanged: (index) {
-                  if (index == null) return;
-                  setState(() => _type = index);
-                  _options();
-                },
-              ))),
-            ],
-            for (final (i, value) in _toggles.indexed) MergeSemantics(child: InkWell(
-              onTap: () => toggle(i), child: Row(children: [
-                SizedBox.square(dimension: 32, child: Checkbox(
-                  value: value, activeColor: accent, onChanged: (_) => toggle(i))),
-                Text(labels[i], style: TextStyle(color: text)),
-              ]),
-            )),
-          ])))),
-      Material(color: Color(config['background']), elevation: 3, child: SizedBox(height: 36,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final (i, label) in tabs.indexed) Expanded(child: Semantics(
-            selected: _tab == i, button: true, label: label, child: InkWell(
-              onTap: () => _channel.invokeMethod('tab', i),
-              child: Container(alignment: Alignment.center,
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(
-                  color: _tab == i ? accent : Colors.transparent, width: 2))),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ExcludeSemantics(child: Text(label.toUpperCase(), maxLines: 2,
-                  overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(
-                    fontSize: tabs.length > 3 ? 12 : 14, height: 1.15,
-                    color: _tab == i ? text : Color(config['secondary'])))),
-              ),
-            ),
-          )),
-        ]))),
-      Expanded(child: fields),
-      KeyboardBar(help: () => _channel.invokeMethod<void>('keyboardHelp'), rows: _keys, insert: _insert),
-    ]);
-  }
+  late final tabs = widget.speech
+      ? _tts
+      : widget.rss
+      ? _feeds
+      : _books;
+  late final data = editableSource(widget.original, widget.rss || widget.speech);
+  late final edits = List.generate(tabs.length, (_) => <String, String>{});
+  final inputs = <(int, String), _CodeController>{};
+  late int kind = (data['bookSourceType'] as int? ?? 0).clamp(0, 3);
+  bool flag(String key, bool def) => data[key] == null ? def : data[key] == true || data[key] == 1;
+  late bool enabled = flag('enabled', true),
+      explore = flag(widget.rss ? 'singleUrl' : 'enabledExplore', !widget.rss),
+      cookies = flag('enabledCookieJar', true);
+  bool complete = false, busy = false;
+  int tab = 0;
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
-    for (final input in _inputs) {
-      input?.dispose();
+    for (final input in inputs.values) {
+      input.dispose();
     }
     super.dispose();
   }
 
+  Object? value(String key) {
+    if (widget.rss || widget.speech || tab == 0 || key == 'searchUrl' || key == 'exploreUrl') return data[key];
+    return data[_groups[tab]]?[key];
+  }
+
+  void insert(String text) {
+    for (final item in inputs.entries) {
+      final input = item.value;
+      if (item.key.$1 != tab || !input.focus.hasFocus) continue;
+      final selection = input.selection;
+      final start = selection.isValid ? selection.start : input.text.length;
+      input.value = TextEditingValue(
+        text: input.text.replaceRange(start, selection.isValid ? selection.end : start, text),
+        selection: TextSelection.collapsed(offset: start + text.length),
+      );
+      edits[tab][item.key.$2] = input.text;
+      return;
+    }
+  }
+
+  Future<void> submit(String command) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final draft = widget.speech
+          ? <String, String>{for (final key in _tts.values.first.keys) key: edits.first[key] ?? data[key] ?? ''}
+          : sourceDraft(data, edits, widget.rss, [enabled, explore, cookies, kind], complete);
+      if (command == '复制') {
+        await Clipboard.setData(ClipboardData(text: jsonEncode(draft)));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
+      } else if (command == '调试') {
+        await widget.debug!(draft);
+      } else {
+        await widget.save(draft);
+        if (mounted) Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget field(MapEntry<String, String> entry) {
+    final key = entry.key, index = tab;
+    if (key == 'enableJs' || key == 'loadWithBaseUrl') {
+      return CheckboxListTile(
+        title: Text(entry.value),
+        value: edits[index][key] == null ? flag(key, true) : edits[index][key] == 'true',
+        onChanged: (v) => setState(() => edits[index][key] = '$v'),
+      );
+    }
+    final input = inputs.putIfAbsent((index, key), () => _controller(key, '${value(key) ?? ''}'));
+    final locked = widget.original.isNotEmpty && key == (widget.rss ? 'sourceUrl' : 'bookSourceUrl');
+    return TextField(
+      key: ValueKey((index, key)),
+      controller: input,
+      focusNode: input.focus,
+      readOnly: locked,
+      autocorrect: false,
+      enableSuggestions: false,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      inputFormatters: input.mode == 'plain' ? null : const [SourceIndent()],
+      maxLines: widget.speech ? null : 10,
+      style: const TextStyle(fontSize: 18),
+      decoration: ruleInput(entry.value, Theme.of(context).colorScheme.primary).copyWith(helperText: key),
+      onChanged: (v) => edits[index][key] = v,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    final config = _config;
-    if (config == null) return const SizedBox.shrink();
-    final accent = Color(config['accent']);
-    final text = Color(config['text']);
-    final card = config['card'] != null;
-    final fields = ListView.builder(
-        shrinkWrap: card,
-        key: ValueKey(_revision), padding: EdgeInsets.zero, itemCount: _rows.length,
-        itemBuilder: (_, index) {
-          final row = _rows[index];
-          final input = _inputs[index];
-          if (input == null) {
-            void toggle() {
-              setState(() => row['value'] = !(row['value'] as bool));
-              _change(index, row['value']);
-            }
-            return Padding(padding: const EdgeInsets.all(3), child: Column(children: [
-              MergeSemantics(child: InkWell(onTap: toggle, child: Row(children: [
-                SizedBox(width: 32, height: 48, child: Checkbox(
-                  value: row['value'], activeColor: accent, onChanged: (_) => toggle(),
-                )),
-                Expanded(child: Text(row['hint'], style: TextStyle(color: text))),
-              ]))),
-              ReaderDivider(color: Color(config['secondary'])),
-            ]));
-          }
-          return Padding(padding: EdgeInsets.fromLTRB(4, card ? 0 : 3, 4, 0), child: TextField(
-            controller: input, focusNode: input.focus, onChanged: (value) => _change(index, value),
-            keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
-            smartDashesType: SmartDashesType.disabled, smartQuotesType: SmartQuotesType.disabled,
-            minLines: 1, maxLines: config['maxLines'] == 2147483647 ? null : config['maxLines'],
-            inputFormatters: input.mode == 'plain' ? null : [const SourceIndent()],
-            style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
-            textAlignVertical: TextAlignVertical.bottom,
-            decoration: ruleInput(row['hint'], accent),
-          ));
-        },
+    final rows = tabs.values.elementAt(tab).entries.toList();
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      appBar: AppBar(
+        title: Text(
+          widget.speech
+              ? '在线朗读'
+              : widget.rss
+              ? '订阅源'
+              : '书源',
+        ),
+        actions: [
+          if (widget.debug != null)
+            IconButton(
+              tooltip: '调试',
+              onPressed: busy ? null : () => submit('调试'),
+              icon: const Icon(Icons.bug_report_outlined),
+            ),
+          IconButton(
+            tooltip: '保存',
+            onPressed: busy ? null : () => submit('保存'),
+            icon: const Icon(Icons.save_outlined),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (s) {
+              if (s == '自动补全') {
+                setState(() => complete = !complete);
+              } else {
+                submit(s);
+              }
+            },
+            itemBuilder: (_) => [
+              if (!widget.speech)
+                CheckedPopupMenuItem(value: '自动补全', checked: complete, child: const Text('自动补全')),
+              const PopupMenuItem(value: '复制', child: Text('复制')),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (!widget.speech) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    if (!widget.rss)
+                      DropdownButton<int>(
+                        value: kind,
+                        items: [
+                          for (final (i, label) in ['文字', '音频', '漫画', '文件'].indexed)
+                            DropdownMenuItem(value: i, child: Text(label)),
+                        ],
+                        onChanged: (v) => setState(() => kind = v!),
+                      ),
+                    FilterChip(
+                      label: const Text('启用'),
+                      selected: enabled,
+                      onSelected: (v) => setState(() => enabled = v),
+                    ),
+                    FilterChip(
+                      label: Text(widget.rss ? '单网址' : '发现页'),
+                      selected: explore,
+                      onSelected: (v) => setState(() => explore = v),
+                    ),
+                    FilterChip(
+                      label: const Text('Cookie'),
+                      selected: cookies,
+                      onSelected: (v) => setState(() => cookies = v),
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                children: [
+                  for (final (i, label) in tabs.keys.indexed)
+                    Expanded(
+                      child: InkWell(
+                        onTap: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          setState(() => tab = i);
+                        },
+                        child: Container(
+                          alignment: Alignment.center,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                width: 2,
+                                color: i == tab ? Theme.of(context).colorScheme.primary : Colors.transparent,
+                              ),
+                            ),
+                          ),
+                          child: Text(label),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            Expanded(
+              child: ListView.builder(
+                key: ValueKey(tab),
+                padding: const EdgeInsets.all(12),
+                itemCount: rows.length,
+                itemBuilder: (_, i) => field(rows[i]),
+              ),
+            ),
+            KeyboardBar(
+              rows: widget.keys,
+              insert: insert,
+              help: () => ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('在规则管理的辅助按键页设置常用符号，点击符号可替换选区。'))),
+            ),
+          ],
+        ),
+      ),
     );
-    Widget body = config['tabs'] == null ? fields : _editor(config, fields);
-    if (card) {
-      final toolbar = config['toolbar'];
-      final measured = NotificationListener<ScrollMetricsNotification>(
-        onNotification: (event) {
-          if (event.depth == 0) {
-            final height = event.metrics.viewportDimension + event.metrics.maxScrollExtent;
-            if (height.isFinite && height > 0) {
-              _channel.invokeMethod('height', (height + (toolbar == null ? 0 : kToolbarHeight)).ceil());
-            }
-          }
-          return false;
-        },
-        child: Align(alignment: Alignment.topCenter, child: fields),
-      );
-      body = toolbar == null ? measured : Column(children: [
-        DialogToolbar(data: toolbar, channel: _channel),
-        Expanded(child: measured),
-      ]);
-    }
-    return ReaderTheme(config: config, child: Material(
-      color: Color(config['card'] ?? config['background']), child: body,
-    ));
   }
 }
 
-RegExp _syntaxPattern(Iterable<List> rules) =>
-    RegExp(rules.map((entry) => '(${entry.first})').join('|'));
-
 class CodeEditorPanel extends StatefulWidget {
-  const CodeEditorPanel({super.key});
-
+  const CodeEditorPanel({super.key, required this.code, this.save});
+  final String code;
+  final Future<void> Function(String code)? save;
   @override
   State<CodeEditorPanel> createState() => _CodeEditorState();
 }
 
 class _CodeEditorState extends State<CodeEditorPanel> {
-  static const _editor = MethodChannel('funread/codeEditor');
-  _CodeController? _input;
-  Map? _config;
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final config = (await _editor.invokeMapMethod('config'))!;
-      if (!mounted) return;
-      if (config['save'] != null) {
-        await precacheImage(MemoryImage(config['save']), context);
-        if (!mounted) return;
-      }
-      final rules = List<List>.from(config['syntax']);
-      final input = _CodeController(config['code'], _syntaxPattern(rules),
-        [for (final rule in rules) Color(rule.last)], null);
-      setState(() {
-        _input = input;
-        _config = config;
-        _error = null;
-      });
-    } on Exception catch (error) {
-      if (mounted) setState(() => _error = error.toString());
-    }
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    _saving = true;
-    try {
-      await _editor.invokeMethod<void>('save', _input!.text);
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = error.message ?? error.code;
-      });
-    }
-  }
-
+  late final input = _controller('json', widget.code);
+  bool busy = false;
   @override
   void dispose() {
-    _input?.dispose();
+    input.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final config = _config;
-    if (config == null) {
-      if (_error == null) return const SizedBox.shrink();
-      return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
+  Future<void> save() async {
+    setState(() => busy = true);
+    try {
+      await widget.save!(input.text);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    final readOnly = config['save'] == null;
-    return ReaderTheme(config: config, child: Material(color: Color(config['background']),
-      child: Column(children: [
-        SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
-          elevation: 0, title: Text(readOnly ? 'code view' : 'code edit'), actions: [
-            if (!readOnly) IconButton(tooltip: config['labels']['save'],
-              icon: ImageIcon(MemoryImage(config['save'])), onPressed: _save),
-          ])),
-        Expanded(child: TextField(
-          controller: _input, focusNode: _input!.focus, readOnly: readOnly,
-          inputFormatters: const [SourceIndent()], autocorrect: false, enableSuggestions: false,
-          expands: true, maxLines: null, textAlignVertical: TextAlignVertical.top,
-          style: TextStyle(fontSize: 18, color: Color(config['text'])),
-          cursorColor: Color(config['accent']),
-          decoration: InputDecoration(border: InputBorder.none, contentPadding: const EdgeInsets.all(12),
-            errorText: _error),
-        )),
-      ]),
-    ));
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.save == null ? '查看 JSON' : '编辑 JSON'),
+      actions: [
+        if (widget.save != null)
+          IconButton(tooltip: '保存', onPressed: busy ? null : save, icon: const Icon(Icons.save)),
+      ],
+    ),
+    body: SafeArea(
+      child: TextField(
+        controller: input,
+        focusNode: input.focus,
+        readOnly: widget.save == null,
+        autocorrect: false,
+        enableSuggestions: false,
+        expands: true,
+        maxLines: null,
+        textAlignVertical: TextAlignVertical.top,
+        inputFormatters: const [SourceIndent()],
+        decoration: const InputDecoration(contentPadding: EdgeInsets.all(12)),
+      ),
+    ),
+  );
 }
 
 class _CodeController extends TextEditingController {
@@ -383,7 +467,12 @@ class _CodeController extends TextEditingController {
         group++;
       }
       final color = colors[group - 1];
-      spans.add(TextSpan(text: match[0], style: TextStyle(color: color)));
+      spans.add(
+        TextSpan(
+          text: match[0],
+          style: TextStyle(color: color),
+        ),
+      );
       offset = match.end;
     }
     if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
@@ -398,7 +487,8 @@ class SourceIndent extends TextInputFormatter {
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
     final selection = oldValue.selection;
     final text = oldValue.text;
-    if (!selection.isValid || selection.start >= text.length ||
+    if (!selection.isValid ||
+        selection.start >= text.length ||
         newValue.text.length != text.length - (selection.end - selection.start) + 1 ||
         newValue.text[selection.start] != '\n') {
       return newValue;
