@@ -15,8 +15,6 @@ interface RssStarDao {
 
     fun get(origin: String, link: String): RssStar? = database.first("RssStar.get", origin, link, read = Row::readRssStar)
 
-    fun liveAll(): Flow<List<RssStar>> = database.observe("rssStars") { database.rows("RssStar.liveAll", read = Row::readRssStar) }
-
     fun insert(vararg rssStar: RssStar) { database.batch("rssStars.insert", rssStar, ::bindRssStar) }
 
     fun addIfAbsent(star: RssStar) { database.batch("rssStars.insertIgnore", arrayOf(star), ::bindRssStar) }

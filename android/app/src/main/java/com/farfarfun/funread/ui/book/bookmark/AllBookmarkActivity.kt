@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.book.bookmark
 
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.api.BookmarkApi
@@ -39,7 +40,7 @@ class AllBookmarkActivity : ReaderFlutterActivity("bookmarks") {
     }
 
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
-        "sections" -> withContext(IO) { BookmarkApi.rows() }
+        "store" -> withContext(IO) { appDb.readHandle() }
         "export" -> {
             model.pendingMarkdown = if (call.arguments as Boolean) withContext(IO) {
                 BookmarkApi.markdown()

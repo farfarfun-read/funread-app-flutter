@@ -40,9 +40,9 @@ class _RecordsScreenState extends State<RecordsScreen> {
     try {
       _config ??= (await _channel.invokeMapMethod('config'))!;
       if (!mounted || request != _request) return;
-      final data = await _channel.invokeMethod<String>('search', _search.text);
+      final store = await _channel.invokeMethod<int>('store');
       if (!mounted || request != _request) return;
-      final page = await compute(recordPage, data!);
+      final page = await compute(recordPage, (store!, _config!['sort'] as int, _search.text));
       if (!mounted || request != _request) return;
       setState(() {
         _failed = false;

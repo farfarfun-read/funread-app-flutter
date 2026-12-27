@@ -3,21 +3,11 @@ package com.farfarfun.funread.api
 import androidx.annotation.Keep
 import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.data.entities.RssArticle
-import com.farfarfun.funread.utils.GSON
-import kotlinx.coroutines.flow.map
 
 internal object RssFavoritesApi {
     private val dao get() = appDb.rssStarDao
 
-    fun changes() = dao.liveAll().map { Unit }
-
-    fun rows(): String {
-        val rows = dao.all.map {
-            mapOf("title" to it.title, "origin" to it.origin, "link" to it.link,
-                "image" to it.image, "group" to it.group, "pubDate" to it.pubDate)
-        }
-        return GSON.toJson(rows)
-    }
+    fun changes() = appDb.changes("rssStars", emitInitialState = false)
 
     data class Article(val title: String, val image: String?)
 

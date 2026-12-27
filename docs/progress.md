@@ -841,3 +841,5 @@
 | 书架、书源与规则批量写入 | Rust 接管分组编辑、删除、回收、重排、书籍批量改组、更新开关和置顶。书源及规则的移动、拖动重编号、搜索结果联动、规则订阅顺序校验改为 SQLite 内完成。批量启停复用预编译写入 | 增加分组复用、符号位、并发编辑、失败回滚、来源顺序和 RSS 优先级测试。待合批验证 |
 | [6a35ad86 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52029128857) | Rust 310 项和 Flutter 182 项通过，Flutter 静态检查通过 | Rust Clippy 要求使用 isolate_lowest_one，Android 编译报 6 处混合数组类型推断错误，未生成本批安装包。已改用标准库方法和显式数组类型 |
 | 九套设置页 | 移除 9 份 Android 设置 XML，Rust 定义 158 行菜单和设置，处理默认值、依赖、SDK 过滤、选项校验和欢迎图重置。Flutter 朗读开关使用同一依赖结果。清理只在宿主测试中使用的排序和分组接口 | 增加全目录自检、白天和夜间独立重置、启动图标系统版本限制及跨页面错误操作检查。待合批验证，发行包资源压缩尚未实测 |
+| [7b2e61aa 合批](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52030166862) | Rust 312 项、Flutter 182 项和静态检查通过，前一批数组推断报错已消失 | 新设置页的 Map 作用域遮蔽了选项名称和取值，Android 编译失败。改为显式写入行字段 |
+| 书签、订阅收藏和阅读记录 | Flutter 通过 Rust FFI 读取已打开的 SQLite，省去整表经 Android 中转。阅读时长由 Rust 区分本机和导入记录，日期与中文排序仍用设备系统服务 | 新增事务回滚、关闭旧句柄、跨设备搜索统计、真实内存表和跨 isolate 读取用例。待合批验证 |

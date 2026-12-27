@@ -20,8 +20,30 @@ struct Section {
     entries: Vec<Bookmark>,
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn sections(input: &[u8]) -> serde_json::Result<String> {
-    let bookmarks: Vec<Bookmark> = serde_json::from_slice(input)?;
+    grouped(serde_json::from_slice(input)?)
+}
+
+pub(super) fn stored(
+    mut stmt: rusqlite::CachedStatement<'_>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let rows = stmt.query_map([], |row| {
+        Ok(Bookmark {
+            time: row.get("time")?,
+            book_name: row.get("bookName")?,
+            book_author: row.get("bookAuthor")?,
+            chapter_index: row.get("chapterIndex")?,
+            chapter_pos: row.get("chapterPos")?,
+            chapter_name: row.get("chapterName")?,
+            book_text: row.get("bookText")?,
+            content: row.get("content")?,
+        })
+    })?;
+    Ok(grouped(rows.collect::<rusqlite::Result<_>>()?)?)
+}
+
+fn grouped(bookmarks: Vec<Bookmark>) -> serde_json::Result<String> {
     let mut sections = Vec::<Section>::new();
     for entry in bookmarks {
         if let Some(group) = sections.last_mut()

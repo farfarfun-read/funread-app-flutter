@@ -9,13 +9,136 @@ use std::{
     collections::HashMap,
     error::Error,
     sync::{
-        LazyLock, Mutex,
+        Condvar, LazyLock, Mutex, OnceLock,
         atomic::{AtomicI64, Ordering::Relaxed},
     },
 };
 
 static STORES: LazyLock<Mutex<HashMap<i64, Store>>> = LazyLock::new(Mutex::default);
+static COMMITTED: Condvar = Condvar::new();
+static VM: OnceLock<JavaVM> = OnceLock::new();
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn register(db: Store) -> Result<i64> {
+    static NEXT: AtomicI64 = AtomicI64::new(1);
+    let id = NEXT.fetch_add(1, Relaxed);
+    STORES
+        .lock()
+        .map_err(|_| "Database lock failed")?
+        .insert(id, db);
+    Ok(id)
+}
+
+// Flutter reads on an isolate thread. Never expose an Android writer's pending transaction.
+pub(crate) fn view(input: &[u8]) -> Result<String> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Request<'a> {
+        List(i64, &'a str),
+        Records(i64, i32, String),
+    }
+    let request: Request<'_> = serde_json::from_slice(input)?;
+    let id = match request {
+        Request::List(id, _) | Request::Records(id, ..) => id,
+    };
+    let stores = STORES.lock().map_err(|_| "Database lock failed")?;
+    let stores = COMMITTED
+        .wait_while(stores, |map| {
+            map.get(&id).is_some_and(Store::in_transaction)
+        })
+        .map_err(|_| "Database lock failed")?;
+    let db = stores.get(&id).ok_or("Closed database")?;
+    // SQLite's localized collation calls Android ICU on the querying thread.
+    let mut env = VM.get().map(JavaVM::attach_current_thread).transpose()?;
+    let result = match request {
+        Request::List(_, page) => db.view(page),
+        Request::Records(_, sort, search) => db.records(&search, sort).and_then(|mut query| {
+            drop(stores);
+            if let Some(env) = &mut env {
+                env.with_local_frame(12, |env| localize_records(env, &mut query))?;
+            }
+            Ok(crate::api::records::render(query)?)
+        }),
+    };
+    if let Some(env) = env
+        && env.exception_check()?
+    {
+        env.exception_clear()?;
+        return Err("Localized comparison failed".into());
+    }
+    result
+}
+
+// Use the device calendar and Chinese ICU keys without moving the full list through the platform channel.
+fn localize_records(
+    env: &mut JNIEnv,
+    query: &mut crate::api::records::Query,
+) -> jni::errors::Result<()> {
+    let format = env.new_string("yyyy-MM-dd")?;
+    let date = env.new_object(
+        "java/text/SimpleDateFormat",
+        "(Ljava/lang/String;)V",
+        &[JValue::Object(&format)],
+    )?;
+    let collator = if matches!(query.sort, 1 | 2) {
+        None
+    } else {
+        let locale = env
+            .get_static_field(
+                "android/icu/util/ULocale",
+                "SIMPLIFIED_CHINESE",
+                "Landroid/icu/util/ULocale;",
+            )?
+            .l()?;
+        Some(
+            env.call_static_method(
+                "android/icu/text/Collator",
+                "getInstance",
+                "(Landroid/icu/util/ULocale;)Landroid/icu/text/Collator;",
+                &[JValue::Object(&locale)],
+            )?
+            .l()?,
+        )
+    };
+    let mut rows = Vec::with_capacity(query.records.len());
+    for mut record in query.records.drain(..) {
+        let key = env.with_local_frame(10, |env| -> jni::errors::Result<Vec<u8>> {
+            if record.last_read > 0 {
+                let value =
+                    env.new_object("java/util/Date", "(J)V", &[JValue::Long(record.last_read)])?;
+                let text = env
+                    .call_method(
+                        &date,
+                        "format",
+                        "(Ljava/util/Date;)Ljava/lang/String;",
+                        &[JValue::Object(&value)],
+                    )?
+                    .l()?;
+                record.date = env.get_string(&JString::from(text))?.into();
+            }
+            if let Some(collator) = &collator {
+                let name = env.new_string(&record.book_name)?;
+                let key = env
+                    .call_method(
+                        collator,
+                        "getCollationKey",
+                        "(Ljava/lang/String;)Landroid/icu/text/CollationKey;",
+                        &[JValue::Object(&name)],
+                    )?
+                    .l()?;
+                let bytes = env.call_method(key, "toByteArray", "()[B", &[])?.l()?;
+                return env.convert_byte_array(JByteArray::from(bytes));
+            }
+            Ok(Vec::new())
+        })?;
+        rows.push((key, record));
+    }
+    if collator.is_some() {
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+    query.records.extend(rows.into_iter().map(|(_, row)| row));
+    Ok(())
+}
 
 fn compare(vm: &JavaVM, collator: &GlobalRef, a: &str, b: &str) -> jni::errors::Result<Ordering> {
     let mut env = vm.get_env()?;
@@ -47,31 +170,42 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_openStore(
     locale: JString,
     collator: JObject,
 ) -> jlong {
-    static NEXT: AtomicI64 = AtomicI64::new(1);
     let result = (|| -> Result<i64> {
         let path: String = env.get_string(&path)?.into();
         let locale: String = env.get_string(&locale)?.into();
-        let vm = env.get_java_vm()?;
+        let _ = VM.set(env.get_java_vm()?);
+        let vm = VM.get().ok_or("Missing Java VM")?;
         let collator = env.new_global_ref(collator)?;
         let db = Store::open(&path, defaults != 0, &locale, move |a, b| {
-            compare(&vm, &collator, a, b).unwrap_or_else(|error| {
+            compare(vm, &collator, a, b).unwrap_or_else(|error| {
                 if let Ok(mut env) = vm.get_env() {
                     fail(&mut env, &error, "java/lang/IllegalStateException");
                 }
                 Ordering::Equal
             })
         })?;
-        let id = NEXT.fetch_add(1, Relaxed);
-        STORES
-            .lock()
-            .map_err(|_| "Database lock failed")?
-            .insert(id, db);
-        Ok(id)
+        register(db)
     })();
     result.unwrap_or_else(|error| {
         fail(&mut env, error.as_ref(), "java/lang/IllegalStateException");
         0
     })
+}
+
+fn dispatch(id: i64, action: &str, key: &str, input: &[u8]) -> Result<Vec<u8>> {
+    let mut stores = STORES.lock().map_err(|_| "Database lock failed")?;
+    if action == "close" {
+        stores.remove(&id).ok_or("Closed database")?;
+        COMMITTED.notify_all();
+        return Ok(b"[]".to_vec());
+    }
+    let db = stores.get_mut(&id).ok_or("Closed database")?;
+    let writing = db.in_transaction();
+    let result = db.call(action, key, input);
+    if writing && !db.in_transaction() {
+        COMMITTED.notify_all();
+    }
+    result
 }
 
 #[unsafe(no_mangle)]
@@ -87,17 +221,7 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_store(
         let action: String = env.get_string(&action)?.into();
         let key: String = env.get_string(&key)?.into();
         let input = env.convert_byte_array(input)?;
-        let mut stores = STORES.lock().map_err(|_| "Database lock failed")?;
-        let output = if action == "close" {
-            stores.remove(&id).ok_or("Closed database")?;
-            b"[]".to_vec()
-        } else {
-            stores
-                .get_mut(&id)
-                .ok_or("Closed database")?
-                .call(&action, &key, &input)?
-        };
-        drop(stores);
+        let output = dispatch(id, &action, &key, &input)?;
         Ok(env.byte_array_from_slice(&output)?.into_raw())
     })();
     result.unwrap_or_else(|error| {
@@ -113,4 +237,92 @@ pub extern "system" fn Java_com_farfarfun_funread_model_NativeCore_store(
         fail(&mut env, error.as_ref(), class);
         std::ptr::null_mut()
     })
+}
+
+// Host widget tests use an actual in-memory store shared with the Dart worker isolate.
+#[cfg(not(target_os = "android"))]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn funread_test_store(id: i64, input: *const std::ffi::c_char) -> i64 {
+    if id != 0 {
+        let _ = dispatch(id, "close", "", &[]);
+        return 0;
+    }
+    if input.is_null() {
+        return 0;
+    }
+    let result = (|| -> Result<i64> {
+        let bytes = unsafe { std::ffi::CStr::from_ptr(input) }.to_bytes();
+        let (table, rows): (&str, &serde_json::value::RawValue) = serde_json::from_slice(bytes)?;
+        let mut db = Store::open(":memory:", false, "zh_CN", str::cmp)?;
+        db.call("begin", "", &[])?;
+        db.call("write", &format!("{table}.insert"), rows.get().as_bytes())?;
+        db.call("commit", "", &[])?;
+        register(db)
+    })();
+    result.unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{sync::mpsc, thread, time::Duration};
+
+    #[test]
+    fn records_filter_across_devices_without_recounting_imports() -> Result<()> {
+        let id = register(Store::open(":memory:", false, "zh_CN", str::cmp)?)?;
+        dispatch(id, "begin", "", &[])?;
+        dispatch(
+            id,
+            "write",
+            "readRecord.insert",
+            br#"[["import","A",5000,1],["import","B",58000,1]]"#,
+        )?;
+        dispatch(id, "shelf", "elapsed", br#"["A",1000,3000]"#)?;
+        dispatch(id, "shelf", "elapsed", br#"["A",3000,4000]"#)?;
+        dispatch(id, "shelf", "elapsed", br#"["A",3000,2000]"#)?;
+        dispatch(id, "commit", "", &[])?;
+        let input = serde_json::to_vec(&(id, 1, "A"))?;
+        let page: serde_json::Value = serde_json::from_str(&view(&input)?)?;
+        assert_eq!(page["total"], "1分钟6秒");
+        assert_eq!(page["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(page["rows"][0]["time"], "8秒");
+        dispatch(id, "close", "", &[])?;
+        Ok(())
+    }
+
+    #[test]
+    fn isolate_waits_for_outer_transaction_and_reads_only_committed_groups() -> Result<()> {
+        let id = register(Store::open(":memory:", false, "zh_CN", str::cmp)?)?;
+        let input = serde_json::to_vec(&(id, "bookmarks"))?;
+        dispatch(id, "begin", "", &[])?;
+        dispatch(
+            id,
+            "write",
+            "bookmarks.insert",
+            r#"[[4294967297,"书","作者",2,7,"章","雪😀","笔记"]]"#.as_bytes(),
+        )?;
+        dispatch(id, "commit", "", &[])?;
+        dispatch(id, "begin", "", &[])?;
+        dispatch(id, "begin", "", &[])?;
+        dispatch(id, "write", "Bookmark.deleteByTime", b"[[4294967297]]")?;
+        dispatch(id, "commit", "", &[])?;
+        let request = input.clone();
+        let (tx, rx) = mpsc::channel();
+        let worker = thread::spawn(move || tx.send(view(&request).unwrap()).unwrap());
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_millis(20)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+        dispatch(id, "rollback", "", &[])?;
+        let data = rx.recv_timeout(Duration::from_secs(5))?;
+        worker.join().unwrap();
+        let sections: serde_json::Value = serde_json::from_str(&data)?;
+        assert_eq!(sections[0]["title"], "书(作者)");
+        assert_eq!(sections[0]["entries"][0]["time"], 4294967297i64);
+        assert_eq!(sections[0]["entries"][0]["bookText"], "雪😀");
+        assert!(view(&serde_json::to_vec(&(id, "Bookmark.deleteByTime"))?).is_err());
+        dispatch(id, "close", "", &[])?;
+        assert!(view(&input).is_err());
+        Ok(())
+    }
 }

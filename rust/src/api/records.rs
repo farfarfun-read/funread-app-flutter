@@ -4,11 +4,11 @@ use std::fmt::Write;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Record {
-    book_name: String,
-    read_time: i64,
-    last_read: i64,
-    date: String,
+pub(crate) struct Record {
+    pub(crate) book_name: String,
+    pub(crate) read_time: i64,
+    pub(crate) last_read: i64,
+    pub(crate) date: String,
 }
 
 #[derive(Serialize)]
@@ -19,10 +19,10 @@ struct Row {
 }
 
 #[derive(Deserialize)]
-struct Query {
-    total: i64,
-    sort: i32,
-    records: Vec<Record>,
+pub(crate) struct Query {
+    pub(crate) total: i64,
+    pub(crate) sort: i32,
+    pub(crate) records: Vec<Record>,
 }
 
 #[derive(Serialize)]
@@ -48,12 +48,17 @@ fn duration(ms: i64) -> String {
     result
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn page(input: &[u8]) -> serde_json::Result<String> {
+    render(serde_json::from_slice(input)?)
+}
+
+pub(crate) fn render(query: Query) -> serde_json::Result<String> {
     let Query {
         total,
         sort,
         mut records,
-    } = serde_json::from_slice(input)?;
+    } = query;
     // Keep the platform collation order for names and equal sort keys.
     match sort {
         1 => records.sort_by_key(|row| Reverse(row.read_time)),

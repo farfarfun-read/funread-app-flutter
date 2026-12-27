@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/main.dart';
+
+import 'store.dart';
 
 void main() {
   const channel = MethodChannel('funread/records');
@@ -12,17 +13,17 @@ void main() {
     'reading records actions, stale queries, confirmation and cancellation',
     (tester) async {
       final calls = <MethodCall>[];
-      final slow = Completer<String>();
+      final slow = Completer<int>();
+      var delayNext = false;
       final messenger = tester.binding.defaultBinaryMessenger;
       var sort = 0;
       final titles = ['甲', '乙'];
-      String reply(String query) => jsonEncode({
-        'total': 60000, 'sort': sort,
-        'records': [
-          for (final title in titles.where((name) => name.contains(query)))
-            {'bookName': title, 'readTime': title == '乙' ? 3000 : 1000, 'lastRead': 0, 'date': ''},
-        ],
-      });
+      final stores = [
+        for (var count = 0; count <= titles.length; count++)
+          testStore('readRecord', [
+            for (final title in titles.take(count)) ['phone', title, title == '乙' ? 59000 : 1000, 0],
+          ]),
+      ];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
         switch (call.method) {
@@ -53,8 +54,12 @@ void main() {
                 'retry': '重试',
               },
             };
-          case 'search':
-            return call.arguments == '慢' ? slow.future : reply(call.arguments);
+          case 'store':
+            if (delayNext) {
+              delayNext = false;
+              return slow.future;
+            }
+            return stores[titles.length];
           case 'sort':
             sort = call.arguments;
           case 'delete':
@@ -91,11 +96,12 @@ void main() {
         lessThan(tester.getTopLeft(find.text('甲')).dy),
       );
 
+      delayNext = true;
       await tester.enterText(find.byType(TextField), '慢');
       await tester.pump();
       await tester.enterText(find.byType(TextField), '乙');
       await settle();
-      slow.complete(reply('甲'));
+      slow.complete(stores[1]);
       await settle();
       expect(find.text('甲'), findsNothing);
       expect(find.widgetWithText(InkWell, '乙').first, findsOneWidget);

@@ -227,6 +227,50 @@ impl Store {
         Ok(serde_json::to_vec(&results)?)
     }
 
+    pub(crate) fn in_transaction(&self) -> bool {
+        self.depth != 0
+    }
+
+    pub(crate) fn records(&self, search: &str, sort: i32) -> Result<crate::api::records::Query> {
+        use crate::api::records::{Query, Record};
+        let queries = &self.catalog.queries;
+        let total = self
+            .db
+            .query_row(&queries["ReadRecord.allTime"], [], |r| {
+                r.get::<_, Option<i64>>(0)
+            })?
+            .unwrap_or_default();
+        let records = self
+            .db
+            .prepare_cached(&queries["ReadRecord.search"])?
+            .query_map([search], |r| {
+                Ok(Record {
+                    book_name: r.get("bookName")?,
+                    read_time: r.get("readTime")?,
+                    last_read: r.get("lastRead")?,
+                    date: String::new(),
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Query {
+            total,
+            sort,
+            records,
+        })
+    }
+
+    pub(crate) fn view(&self, page: &str) -> Result<String> {
+        if self.in_transaction() || !self.db.is_autocommit() {
+            return Err("Cannot read uncommitted rows".into());
+        }
+        let query = |key: &str| self.db.prepare_cached(&self.catalog.queries[key]);
+        match page {
+            "bookmarks" => crate::api::bookmarks::stored(query("Bookmark.all")?),
+            "favorites" => crate::api::favorites::stored(query("RssStar.list")?),
+            _ => Err("Unknown database view".into()),
+        }
+    }
+
     pub(crate) fn call(&mut self, action: &str, key: &str, args: &[u8]) -> Result<Vec<u8>> {
         if self
             .owner

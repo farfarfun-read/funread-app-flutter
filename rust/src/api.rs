@@ -36,7 +36,7 @@ pub(crate) mod progress;
 pub(crate) mod raster;
 pub(crate) mod rate;
 pub(crate) mod reader_settings;
-mod records;
+pub(crate) mod records;
 pub(crate) mod reflow;
 pub(crate) mod rule_json;
 pub(crate) mod rules;
@@ -60,9 +60,12 @@ use crate::{codec, color};
 
 pub(crate) fn json(operation: u32, bytes: &[u8]) -> Option<String> {
     match operation {
+        #[cfg(not(target_os = "android"))]
         0 => records::page(bytes),
+        #[cfg(not(target_os = "android"))]
         1 => bookmarks::sections(bytes),
         2 => bookmarks::markdown(bytes),
+        #[cfg(not(target_os = "android"))]
         3 => favorites::groups(bytes),
         4 => favorites::edit(bytes),
         5 => bookmarks::book_markdown(bytes),

@@ -10,8 +10,6 @@ interface BookmarkDao {
 
     val all: List<Bookmark> get() = database.rows("Bookmark.all", read = Row::readBookmark)
 
-    fun flowAll(): Flow<List<Bookmark>> = database.observe("bookmarks") { database.rows("Bookmark.flowAll", read = Row::readBookmark) }
-
     fun flowByBook(bookName: String, bookAuthor: String): Flow<List<Bookmark>> = database.observe("bookmarks") { database.rows("Bookmark.flowByBook", bookName, bookAuthor, read = Row::readBookmark) }
 
     fun flowSearch(bookName: String, bookAuthor: String, key: String): Flow<List<Bookmark>> = database.observe("bookmarks") { database.rows("Bookmark.flowSearch", bookName, bookAuthor, key, key, read = Row::readBookmark) }

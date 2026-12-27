@@ -42,18 +42,19 @@ internal class Setting(context: Context, private val page: String, private val s
         }
     }
 
-    fun row(context: Context) = mutableMapOf<String, Any?>(
-        "key" to key, "title" to title, "description" to summary, "icon" to icon?.let { context.drawableBytes(it) }
-    ).apply {
+    fun row(context: Context): MutableMap<String, Any?> {
+        val row = mutableMapOf<String, Any?>(
+            "key" to key, "title" to title, "description" to summary, "icon" to icon?.let { context.drawableBytes(it) }
+        )
+        if (key == null) return row
         val prefs = context.defaultSharedPreferences
-        if (key != null) {
-            put("enabled", enabled(prefs))
-            when (kind) {
-                "toggle" -> put("checked", prefs.getBoolean(key, initial == true))
-                "choice" -> put("entry", entries.getOrNull(values.indexOf(prefs.getString(key, null))))
-                "color" -> put("color", prefs.getInt(key, 0))
-            }
+        row["enabled"] = enabled(prefs)
+        when (kind) {
+            "toggle" -> row["checked"] = prefs.getBoolean(key, initial == true)
+            "choice" -> row["entry"] = entries.getOrNull(values.indexOf(prefs.getString(key, null)))
+            "color" -> row["color"] = prefs.getInt(key, 0)
         }
+        return row
     }
 
     fun accepts(action: String, choice: String = "") =

@@ -11,9 +11,7 @@ import java.io.OutputStream
 internal object BookmarkApi {
     private val dao get() = appDb.bookmarkDao
 
-    fun changes() = dao.flowAll().map { Unit }
-
-    fun rows() = GSON.toJson(dao.all)
+    fun changes() = appDb.changes("bookmarks", emitInitialState = false)
 
     fun markdown(): String = checkNotNull(GSON.fromJson(
         renderJson(NativeCore.BOOKMARK_MARKDOWN, dao.all), String::class.java

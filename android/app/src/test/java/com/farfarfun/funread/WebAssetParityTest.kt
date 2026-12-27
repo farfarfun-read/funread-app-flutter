@@ -40,6 +40,12 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
 
+private const val RECORD_PAGE = 0
+
+private const val BOOKMARK_SECTIONS = 1
+
+private const val FAVORITE_GROUPS = 3
+
 class WebAssetParityTest {
     @Test
     fun recordPagesKeepGlobalTimeAndStableTiesAcrossSortOrders() {
@@ -48,7 +54,7 @@ class WebAssetParityTest {
                 "lastRead" to if (i == 2) 10 else 0, "date" to "today")
         }
         for ((sort, order) in listOf("甲乙丙", "乙丙甲", "丙甲乙").withIndex()) {
-            val json = renderJson(NativeCore.RECORD_PAGE, mapOf(
+            val json = renderJson(RECORD_PAGE, mapOf(
                 "total" to 60001, "sort" to sort, "records" to records
             ))
             val page = com.google.gson.JsonParser.parseString(json).asJsonObject
@@ -78,7 +84,7 @@ class WebAssetParityTest {
         assertEquals(body, render(NativeCore.BOOKMARK_MARKDOWN, rows))
         assertEquals("## 雪 \n\n$body", render(NativeCore.BOOK_MARKDOWN, listOf("雪", "", rows)))
         assertEquals(null, NativeCore.appJson(-1, "[]".toByteArray()))
-        assertEquals(null, NativeCore.appJson(NativeCore.BOOKMARK_SECTIONS, "[{}]".toByteArray()))
+        assertEquals(null, NativeCore.appJson(BOOKMARK_SECTIONS, "[{}]".toByteArray()))
     }
 
     @Test
@@ -89,11 +95,11 @@ class WebAssetParityTest {
         val rows = listOf("B" to "New", "A" to "Other", "B" to "Old").map { (group, title) ->
             mapOf("group" to group, "title" to title, "origin" to "雪", "link" to title)
         }
-        val json = checkNotNull(NativeCore.appJson(NativeCore.FAVORITE_GROUPS, GSON.toJson(rows).toByteArray())).decodeToString()
+        val json = checkNotNull(NativeCore.appJson(FAVORITE_GROUPS, GSON.toJson(rows).toByteArray())).decodeToString()
         val groups = com.google.gson.JsonParser.parseString(json).asJsonObject
         assertEquals(listOf("A", "B"), groups.keySet().toList())
         assertEquals(listOf("New", "Old"), groups.getAsJsonArray("B").map { it.asJsonObject["title"].asString })
-        assertEquals(null, NativeCore.appJson(NativeCore.FAVORITE_GROUPS, "[{}]".toByteArray()))
+        assertEquals(null, NativeCore.appJson(FAVORITE_GROUPS, "[{}]".toByteArray()))
     }
 
     @Test

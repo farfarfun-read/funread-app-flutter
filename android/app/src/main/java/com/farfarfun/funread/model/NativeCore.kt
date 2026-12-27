@@ -378,10 +378,7 @@ internal object NativeCore {
     external fun downloadName(raw: CharArray): Boolean
     external fun downloadState(status: Int, received: Long, total: Long, cancel: Boolean): IntArray?
     external fun urlSuffix(url: CharArray): CharArray?
-    const val RECORD_PAGE = 0
-    const val BOOKMARK_SECTIONS = 1
     const val BOOKMARK_MARKDOWN = 2
-    const val FAVORITE_GROUPS = 3
     const val FAVORITE_EDIT = 4
     const val BOOK_MARKDOWN = 5
     const val RELEASE_ASSETS = 6

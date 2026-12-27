@@ -6,20 +6,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/bookmarks.dart';
 import 'package:funread_app_flutter/api.dart';
 
+import 'store.dart';
+
 void main() {
   final bookmark = {
     'time': 1730000000123, 'bookName': '雪山', 'bookAuthor': '甲',
     'chapterName': '第一章', 'chapterIndex': 4, 'chapterPos': 5,
     'bookText': '正文😀', 'content': '笔记',
   };
+  int store() => testStore('bookmarks', [[
+    bookmark['time'], bookmark['bookName'], bookmark['bookAuthor'], bookmark['chapterIndex'],
+    bookmark['chapterPos'], bookmark['chapterName'], bookmark['bookText'], bookmark['content'],
+  ]]);
   test('bookmark sections and markdown go through Rust', () {
     final data = jsonEncode([bookmark]);
-    expect(bookmarkSections(data).single['entries'].single, bookmark);
+    expect(bookmarkSections(store()).single['entries'].single, bookmark);
     expect(bookmarkMarkdown(data),
         '## 雪山 甲\n\n#### 第一章\n\n###### 原文\n 正文😀\n\n###### 摘要\n 笔记\n\n');
-    expect(bookmarkSections('[]'), isEmpty);
+    expect(bookmarkSections(testStore('bookmarks', [])), isEmpty);
     expect(bookmarkMarkdown('[]'), '');
-    expect(() => bookmarkSections('[{}]'), throwsFormatException);
+    expect(() => bookmarkSections(-1), throwsFormatException);
   });
 
   testWidgets('reader saves a new bookmark without allowing deletion', (tester) async {
@@ -90,6 +96,7 @@ void main() {
   });
 
   testWidgets('bookmark editing preserves the identity and supports cancellation', (tester) async {
+    final handle = store();
     const channel = MethodChannel('funread/bookmarks');
     final messenger = tester.binding.defaultBinaryMessenger;
     final writes = <MethodCall>[];
@@ -105,9 +112,7 @@ void main() {
           },
         };
       }
-      if (call.method == 'sections') {
-        return jsonEncode([bookmark]);
-      }
+      if (call.method == 'store') return handle;
       writes.add(call);
       return null;
     });

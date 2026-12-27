@@ -35,10 +35,11 @@ String? scanCode(Uint8List bytes, int width, int height, int stride, {required b
 
 Object? ruleData(String input) => _process<Object?>(13, jsonEncode(input));
 
-Map<String, dynamic> recordPage(String json) => _process(0, json);
-List<dynamic> bookmarkSections(String json) => _process(1, json);
+Map<String, dynamic> recordPage((int, int, String) request) =>
+    _process(14, jsonEncode([request.$1, request.$2, request.$3]));
+List<dynamic> bookmarkSections(int store) => _process(14, jsonEncode([store, 'bookmarks']));
 String bookmarkMarkdown(String json) => _process(2, json);
-Map<String, dynamic> favoriteGroups(String json) => _process(3, json);
+Map<String, dynamic> favoriteGroups(int store) => _process(14, jsonEncode([store, 'favorites']));
 Map<String, dynamic> favoriteEdit(Map original, Map<String, String> draft) => _process(4, jsonEncode([
   {'title': original['title'], 'group': original['group']}, draft,
 ]));

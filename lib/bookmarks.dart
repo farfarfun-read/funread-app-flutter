@@ -51,8 +51,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         if (mounted) _showMarks(state!);
         return;
       }
-      final json = await _channel.invokeMethod<String>('sections');
-      final groups = await compute(bookmarkSections, json!);
+      final store = await _channel.invokeMethod<int>('store');
+      if (!mounted || generation != _generation) return;
+      final groups = await compute(bookmarkSections, store!);
       if (!mounted || _generation != generation) return;
       setState(() {
         _groups = groups;

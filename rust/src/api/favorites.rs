@@ -13,9 +13,29 @@ struct Favorite {
     group: String,
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn groups(input: &[u8]) -> serde_json::Result<String> {
-    let entries: Vec<Favorite> = serde_json::from_slice(input)?;
-    // Maintain Room's descending starTime order within each SQLite BINARY group.
+    grouped(serde_json::from_slice(input)?)
+}
+
+pub(super) fn stored(
+    mut stmt: rusqlite::CachedStatement<'_>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let rows = stmt.query_map([], |row| {
+        Ok(Favorite {
+            origin: row.get("origin")?,
+            link: row.get("link")?,
+            title: row.get("title")?,
+            pub_date: row.get("pubDate")?,
+            image: row.get("image")?,
+            group: row.get("group")?,
+        })
+    })?;
+    Ok(grouped(rows.collect::<rusqlite::Result<_>>()?)?)
+}
+
+fn grouped(entries: Vec<Favorite>) -> serde_json::Result<String> {
+    // Preserve descending starTime order within each SQLite BINARY group.
     let mut groups = BTreeMap::<String, Vec<Favorite>>::new();
     for mut entry in entries {
         let key = std::mem::take(&mut entry.group);

@@ -45,8 +45,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
     final generation = ++_generation;
     try {
       _config ??= (await _channel.invokeMapMethod('config'))!;
-      final data = await _channel.invokeMethod<String>('groups');
-      final groups = await compute(favoriteGroups, data!);
+      final store = await _channel.invokeMethod<int>('store');
+      if (!mounted || generation != _generation) return;
+      final groups = await compute(favoriteGroups, store!);
       if (!mounted || generation != _generation) return;
       final names = groups.keys.toList();
       if (_tabs == null || !listEquals(names, _names)) {

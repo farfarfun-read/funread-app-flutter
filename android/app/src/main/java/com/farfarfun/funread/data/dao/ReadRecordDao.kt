@@ -13,8 +13,6 @@ interface ReadRecordDao {
 
     val allTime: Long get() = database.long("ReadRecord.allTime")
 
-    fun search(searchKey: String): List<ReadRecordShow> = database.rows("ReadRecord.search", searchKey, read = Row::readReadRecordShow)
-
     fun getReadTime(bookName: String): Long? = database.nullableLong("ReadRecord.getReadTime", bookName)
 
     fun getReadTime(androidId: String, bookName: String): Long? = database.nullableLong("ReadRecord.getReadTimeByAndroidIdAndBookName", androidId, bookName)

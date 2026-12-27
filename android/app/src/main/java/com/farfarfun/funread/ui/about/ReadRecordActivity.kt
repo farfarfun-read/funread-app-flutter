@@ -1,5 +1,6 @@
 package com.farfarfun.funread.ui.about
 
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.ui.book.search.SearchActivity
@@ -23,7 +24,7 @@ class ReadRecordActivity : ReaderFlutterActivity("records") {
     override fun settings() = ReadRecordApi.settings()
 
     override suspend fun handle(call: MethodCall): Any? = when (call.method) {
-        "search" -> withContext(IO) { ReadRecordApi.search(call.arguments as String) }
+        "store" -> withContext(IO) { appDb.readHandle() }
         "sort" -> ReadRecordApi.sort(call.arguments as Int)
         "enable" -> ReadRecordApi.enable(call.arguments as Boolean)
         "delete" -> withContext(IO) { ReadRecordApi.delete(call.arguments as String) }

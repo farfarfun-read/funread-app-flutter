@@ -73,7 +73,11 @@ pub unsafe extern "C" fn funread_json(operation: u32, input: *const c_char) -> *
         return ptr::null_mut();
     }
     let bytes = unsafe { CStr::from_ptr(input) }.to_bytes();
-    api::json(operation, bytes)
+    let result = match operation {
+        14 => database::view(bytes).ok(),
+        _ => api::json(operation, bytes),
+    };
+    result
         .and_then(|s| CString::new(s).ok())
         .map_or(ptr::null_mut(), CString::into_raw)
 }

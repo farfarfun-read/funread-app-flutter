@@ -141,6 +141,25 @@ impl Store {
         let queries = &self.catalog.queries;
         let db = &self.db;
         match key {
+            "elapsed" => {
+                let (name, start, end): (String, i64, i64) = serde_json::from_slice(input)?;
+                if end > start {
+                    // Imported device totals remain separate from this reader's local time.
+                    let local = db
+                        .query_row(
+                            &queries["ReadRecord.getReadTimeByAndroidIdAndBookName"],
+                            ["", &name],
+                            |r| r.get::<_, i64>(0),
+                        )
+                        .optional()?
+                        .unwrap_or_default();
+                    let elapsed = end
+                        .checked_sub(start)
+                        .and_then(|n| local.checked_add(n))
+                        .ok_or("阅读时长超出范围")?;
+                    db.execute(&queries["readRecord.insert"], ("", name, elapsed, end))?;
+                }
+            }
             "saveGroup" => return self.save_group(input),
             "deleteGroup" => {
                 let (old,): (Group,) = serde_json::from_slice(input)?;

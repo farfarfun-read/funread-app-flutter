@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,17 +5,23 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/favorites.dart';
 import 'package:funread_app_flutter/reader_form.dart';
 
+import 'store.dart';
+
 void main() {
   final rows = [
     {'title': 'New', 'origin': 'a', 'group': 'B', 'link': '1'},
     {'title': 'Other', 'origin': 'b', 'group': 'A', 'link': '1'},
     {'title': 'Old', 'origin': 'a', 'group': 'B', 'link': '2'},
   ];
+  int store() => testStore('rssStars', [
+    for (final (index, row) in rows.indexed.toList().reversed)
+      [row['origin'], '', row['title'], 100 - index, row['link'], null, null, null, null, row['group'], null],
+  ]);
   test('Rust preserves newest-first order inside sorted favorite groups', () {
-    final groups = favoriteGroups(jsonEncode(rows));
+    final groups = favoriteGroups(store());
     expect(groups.keys, ['A', 'B']);
     expect(groups['B'].map((item) => item['title']), ['New', 'Old']);
-    expect(favoriteGroups('[]'), isEmpty);
+    expect(favoriteGroups(testStore('rssStars', [])), isEmpty);
   });
 
   test('favorite updates only replace nonblank Kotlin fields and preserve spaces', () {
@@ -77,6 +81,7 @@ void main() {
   });
 
   testWidgets('switch favorites, open articles and confirm scoped deletion', (tester) async {
+    final handle = store();
     const channel = MethodChannel('funread/favorites');
     final calls = <MethodCall>[];
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -91,7 +96,7 @@ void main() {
           },
         };
       }
-      if (call.method == 'groups') return jsonEncode(rows);
+      if (call.method == 'store') return handle;
       calls.add(call);
       return null;
     });

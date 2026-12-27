@@ -46,6 +46,12 @@ class AppDatabase(context: Context, name: String, private val defaults: Boolean)
     }
 
     @Synchronized
+    internal fun readHandle(): Long {
+        open()
+        return handle
+    }
+
+    @Synchronized
     override fun close() {
         if (handle == 0L) return
         NativeCore.store(handle, "close", "", byteArrayOf())

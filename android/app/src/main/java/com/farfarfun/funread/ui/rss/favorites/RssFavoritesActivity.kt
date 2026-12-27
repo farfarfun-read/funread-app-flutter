@@ -2,6 +2,7 @@ package com.farfarfun.funread.ui.rss.favorites
 
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
+import com.farfarfun.funread.data.appDb
 import com.farfarfun.funread.R
 import com.farfarfun.funread.base.ReaderFlutterActivity
 import com.farfarfun.funread.base.readerImage
@@ -33,7 +34,7 @@ class RssFavoritesActivity : ReaderFlutterActivity("favorites") {
 
     override suspend fun handle(call: MethodCall): Any? = withContext(IO) {
         when (call.method) {
-            "groups" -> RssFavoritesApi.rows()
+            "store" -> appDb.readHandle()
             "deleteGroup" -> RssFavoritesApi.deleteGroup(call.arguments as String)
             "deleteAll" -> RssFavoritesApi.deleteAll()
             else -> {
