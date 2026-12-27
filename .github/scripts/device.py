@@ -1,4 +1,4 @@
-"""Exercise the installed Flutter app and Rust server without a second APK."""
+"""Exercise the installed Flutter app and Rust server and the Release upgrade from v1.3.1."""
 from http.client import HTTPResponse
 import json
 from pathlib import Path
@@ -514,11 +514,48 @@ def shared_archive():
         shell("content", "delete", "--uri", uri)
 
 
+def upgrade():
+    baseline = Path("build/baseline.apk")
+    adb("install", baseline, timeout=120)
+    shell("am", "start", "-W", "-n", f"{APP}/.ui.welcome.WelcomeActivity")
+    locate(labels["privacy_policy"], timeout=60)
+    locate("^Agree$", tap=True)
+    locate("^Help$")
+    back()
+    locate(labels["set_local_password"])
+    locate("^Cancel$", tap=True)
+    locate(labels["more_options"], tap=True)
+    locate(labels["group_manage"], tap=True, scroll=True)
+    locate(labels["add_group"], tap=True)
+    locate(labels["group_name"], tap=True)
+    shell("input", "text", "RoomUpgrade")
+    locate("^OK$", tap=True)
+    locate("RoomUpgrade", scroll=True)
+    screen("upgrade-original")
+    shell("am", "force-stop", APP)
+    adb("install", "-r", APK, timeout=120)
+    launch()
+    locate(labels["privacy_policy"], timeout=60)
+    locate("^Agree$", tap=True)
+    for step in ("upgrade-flutter", "upgrade-restart"):
+        locate(labels["more_options"], tap=True)
+        locate("分组管理", tap=True, scroll=True)
+        locate("RoomUpgrade", scroll=True)
+        screen(step)
+        shell("am", "force-stop", APP)
+        if step == "upgrade-flutter":
+            launch()
+
+
 def run():
     supported = shell("getprop", "ro.product.cpu.abilist").split(",")
     print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
     assert "arm64-v8a" in supported, supported
-    adb("install", "-r", APK, timeout=120)
+    if APP == "com.farfarfun.funread":
+        print("Checking upgrade from Android v1.3.1 before clean install tests", flush=True)
+        upgrade()
+    else:
+        adb("install", "-r", APK, timeout=120)
     package = shell("dumpsys", "package", APP)
     abi = re.search(r"primaryCpuAbi=(\S+)", package)
     assert abi and abi[1] == "arm64-v8a", package[:1800]

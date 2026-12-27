@@ -270,6 +270,11 @@ jobs:
           run-id: ${{ inputs.device_apk_run || github.run_id }}
           name: funread-arm64-v8a
           path: build/device-apk
+      - name: Fetch the v1.3.1 ARM64 upgrade baseline
+        if: env.BUILD_MODE == 'release'
+        run: |
+          curl -fsSL --retry 3 -o build/baseline.apk https://github.com/farfarfun-read/funread-app/releases/download/v1.3.1/funread_app_1.3.1_arm64-v8a.apk
+          echo '2576a3e0f36239e55cd9cbfd0c025a92d251cc096a220fb863850a2b915e9593  build/baseline.apk' | sha256sum -c -
       - name: Prepare only the ARM64 package and fixtures
         run: |
           # Sign the emulator's private copy of an unsigned Release build with a disposable key.
@@ -278,7 +283,9 @@ jobs:
             key="$RUNNER_TEMP/emulator.p12"
             keytool -genkeypair -alias emulator -keystore "$key" -storepass ephemeral \
               -keyalg RSA -keysize 2048 -validity 1 -dname CN=Emulator
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-pass pass:ephemeral "$apk"
+            for package in "$apk" build/baseline.apk; do
+              "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-pass pass:ephemeral "$package"
+            done
             rm "$key"
           fi
           sudo chmod a+rw /dev/kvm
