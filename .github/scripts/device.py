@@ -1008,6 +1008,12 @@ def profile_screens(version):
                 screen(version + "-" + child)
                 back()
                 locate(labels["theme_mode"])
+        if key == "replace_purify":
+            locate("^" + labels["menu_action_group"] + "$", tap=True)
+            locate(labels["group_manage"])
+            locate(labels["no_group"])
+            screen(version + "-replace-group")
+            back()
         if key in ("txt_toc_rule", "dict_rule", "replace_purify"):
             locate("^" + labels["more_options"] + "$", tap=True)
             locate(labels["import_by_qr_code"])

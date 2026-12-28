@@ -90,11 +90,37 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
   late Future<List<Map>> _rows = _load();
 
-  Future<List<Map>> _load() async => _tab == 4
-      ? db.speechEngines()
-      : _tab == 0
-      ? (await db.replacements()).cast<Map>()
-      : db.rules(_tables[_tab]);
+  List<String> _groups = [];
+  List<Map>? _dragRows;
+
+  Future<List<Map>> _load() async {
+    if (_tab == 4) return db.speechEngines();
+    if (_tab != 0) return db.rules(_tables[_tab]);
+    if (widget.initialTab == null) return (await db.replacements()).cast<Map>();
+    final query = _filter.text;
+    final table = query == context.label('no_group', '未分组') ? 'ungrouped' : 'replace_rules';
+    final result = await db.sources(table, query);
+    if (mounted && _filter.text == query) _groups = List<String>.from(result['groups']);
+    return (result['items'] as List).cast<Map>();
+  }
+
+  void _search() => setState(() {
+    _selected.clear();
+    _dragRows = null;
+    _rows = _load();
+  });
+
+  Future<void> _reorder(int from, int to) async {
+    final items = _dragRows;
+    _dragRows = null;
+    if (items == null || from == to) return;
+    try {
+      await db.reorderReplacements(items, from, to);
+    } catch (error) {
+      _message(error);
+    }
+    if (mounted) _search();
+  }
 
   void _message(Object text) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$text')));
@@ -391,6 +417,7 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
 
   Widget _rule(Map row, int i) {
+    final group = _tab == 0 ? (row['group'] as String? ?? '').trim() : '';
     void toggle() => setState(() {
       if (_pattern != null) {
         _pattern = row['rule'];
@@ -401,7 +428,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     return InkWell(
       onTap: toggle,
       child: Padding(
-        padding: EdgeInsets.all(_tab == 2 ? 8 : 16),
+        padding: EdgeInsets.symmetric(horizontal: _tab == 2 ? 8 : 16, vertical: _tab == 1 ? 16 : 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(height: 36, child: Row(children: [
             Expanded(child: MergeSemantics(child: InkWell(
@@ -410,7 +437,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                 SizedBox(width: 32, child: _pattern == null
                     ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
                     : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
-                Expanded(child: Text(row['name'], maxLines: 1,
+                Expanded(child: Text(group.isEmpty ? row['name'] : "${row['name']} ($group)", maxLines: 1,
                     overflow: _pattern == null ? TextOverflow.ellipsis : TextOverflow.clip,
                     style: const TextStyle(fontSize: 14, letterSpacing: 0))),
               ]),
@@ -428,8 +455,8 @@ class _LibraryRulesState extends State<LibraryRules> {
             else
               SizedBox.square(dimension: 36, child: _menu(row, i)),
           ])),
-          if (_tab != 2)
-            Text(row[_tab == 1 ? 'example' : 'pattern'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+          if (_tab == 1)
+            Text(row['example'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, height: 1.5, color: Color(widget.colors['secondary']))),
         ]),
       ),
@@ -460,11 +487,29 @@ class _LibraryRulesState extends State<LibraryRules> {
       title: !separate ? const Text('规则管理') : _tab == 0 ? ReaderSearchField(
         config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
         hint: context.label('replace_purify_search', '替换净化-搜索'),
-        controller: _filter, onChanged: (_) => setState(_selected.clear),
+        controller: _filter, onChanged: (_) => _search(),
       ) : Text(_tab == 1 ? context.label('txt_toc_rule', 'TXT 目录规则') : context.label('dict_rule', '字典规则')),
       actions: [
-        if (_tab == 0) IconButton(tooltip: '分组管理', icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
+        if (_tab == 0 && !separate) IconButton(tooltip: '分组管理', icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
             onPressed: () => _act('groups')),
+        if (_tab == 0 && separate) PopupMenuButton<String>(
+          icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
+          tooltip: context.label('menu_action_group', '分组'),
+          menuPadding: EdgeInsets.zero,
+          onSelected: (key) {
+            if (key == 'manage') {
+              _act('groups');
+              return;
+            }
+            _filter.text = key;
+            _search();
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'manage', child: Text(context.label('group_manage', '分组管理'))),
+            PopupMenuItem(value: context.label('no_group', '未分组'), child: Text(context.label('no_group', '未分组'))),
+            for (final name in _groups) PopupMenuItem(value: 'group:$name', child: Text(name)),
+          ],
+        ),
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
         if (!separate || _tab != 0)
           IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
@@ -523,16 +568,28 @@ class _LibraryRulesState extends State<LibraryRules> {
                 }
                 final rows = snapshot.requireData;
                 if (separate) {
-                  final key = _filter.text.trim().toLowerCase();
-                  final items = key.isEmpty ? rows : rows.where((row) =>
-                      [row['name'], row['pattern'], row['group']].join(' ').toLowerCase().contains(key)).toList();
+                  if (_tab == 0) {
+                    return Column(children: [
+                      Expanded(child: ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
+                        itemCount: rows.length,
+                        onReorderStart: (_) => _dragRows = rows,
+                        onReorderItem: _reorder,
+                        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+                          key: ValueKey(rows[i]['id']), index: i,
+                          child: Column(children: [_rule(rows[i], i), const Divider(height: 1)]),
+                        ),
+                      )),
+                      _selection(rows),
+                    ]);
+                  }
                   final list = ListView.separated(
-                    itemCount: items.length,
-                    itemBuilder: (_, index) => _rule(items[index], index),
+                    itemCount: rows.length,
+                    itemBuilder: (_, index) => _rule(rows[index], index),
                     separatorBuilder: (_, _) => const Divider(height: 1),
                   );
-                  if (_pattern == null) return Column(children: [Expanded(child: list), _selection(items)]);
-                  final chosen = items.where((item) => item['rule'] == _pattern).firstOrNull;
+                  if (_pattern == null) return Column(children: [Expanded(child: list), _selection(rows)]);
+                  final chosen = rows.where((item) => item['rule'] == _pattern).firstOrNull;
                   return Column(children: [
                     Expanded(child: RadioGroup<Map>(
                       groupValue: chosen, onChanged: (row) => setState(() => _pattern = row?['rule'] ?? ''),

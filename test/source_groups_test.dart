@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
+import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, selectSourceInterval;
 
 void main() {
@@ -55,6 +56,51 @@ void main() {
   });
 
 
+  Future<void> waitUntil(WidgetTester tester, bool Function() ready) async {
+    for (var i = 0; i < 100 && !ready(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(ready(), isTrue);
+  }
+
+  testWidgets('替换净化按分组筛选，拖动只改变可见规则顺序', (tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('rules-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    await tester.runAsync(() => db.importRules('replaceRule', [
+      for (final name in ['甲', '乙', '丙']) {'name': name, 'pattern': name, if (name != '乙') 'group': '正文'},
+    ]));
+    await tester.pumpWidget(MaterialApp(home: LibraryRules(
+      library: db, initialTab: 0, importRules: (_, _) async {}, help: (_) async {},
+      colors: const {'text': 0xff000000, 'accent': 0xff0000ff, 'primary': 0xff222222, 'background': 0xffffffff},
+    )));
+    await waitUntil(tester, () => find.text('甲 (正文)').evaluate().isNotEmpty);
+    Future<void> group(String name, String count) async {
+      await tester.tap(find.byTooltip('分组'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await waitUntil(tester, () => find.text(count).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+    await group('未分组', '全选（0/1）');
+    expect(find.text('乙'), findsOneWidget);
+    await group('正文', '全选（0/2）');
+    expect(find.text('乙'), findsNothing);
+    final drag = await tester.startGesture(tester.getCenter(find.text('甲 (正文)')));
+    await tester.pump(const Duration(milliseconds: 650));
+    await drag.moveBy(const Offset(0, 5));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, 38));
+    await tester.pumpAndSettle();
+    await drag.up();
+    await waitUntil(tester, () => find.text('丙 (正文)').evaluate().isNotEmpty &&
+        tester.getCenter(find.text('丙 (正文)')).dy < tester.getCenter(find.text('甲 (正文)')).dy);
+    final rows = await tester.runAsync(db.replacements);
+    expect(rows!.map((r) => r['name']), ['丙', '乙', '甲']);
+  });
+
   testWidgets('书源管理支持全选、反选和长按拖动，切换名称排序后禁用拖动', (tester) async {
     final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('drag-')))!;
     addTearDown(() => root.delete(recursive: true));
@@ -67,14 +113,7 @@ void main() {
       library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {},
       colors: const {'text': 0xff000000, 'accent': 0xff0000ff, 'primary': 0xff222222, 'background': 0xffffffff},
     )));
-    Future<void> waitUntil(bool Function() ready) async {
-      for (var i = 0; i < 100 && !ready(); i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      expect(ready(), isTrue);
-    }
-    await waitUntil(() => find.text('甲').evaluate().isNotEmpty);
+    await waitUntil(tester, () => find.text('甲').evaluate().isNotEmpty);
     await tester.tap(find.text('全选（0/3）'));
     await tester.pumpAndSettle();
     expect(find.text('取消全选（3/3）'), findsOneWidget);
@@ -90,13 +129,13 @@ void main() {
     await tester.pumpAndSettle();
     await gesture.up();
     await tester.pumpAndSettle();
-    await waitUntil(() => y('甲') > y('乙'));
+    await waitUntil(tester, () => y('甲') > y('乙'));
     expect((await tester.runAsync(() => db.allSources(false)))!.first['bookSourceName'], '乙');
     await tester.tap(find.byTooltip('排序'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('名称排序'));
     await tester.pumpAndSettle();
-    await waitUntil(() => y('丙') < y('乙'));
+    await waitUntil(tester, () => y('丙') < y('乙'));
     expect(tester.widget<ReorderableDelayedDragStartListener>(find.byKey(const ValueKey('甲'))).enabled, isFalse);
   });
 

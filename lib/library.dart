@@ -184,6 +184,45 @@ class Library {
   ]);
   Future<void> deleteSubscription(Map row) => _call('deleteSubscription', [row]);
   Future<void> moveSubscription(List<int> ids, int id, int target) => _call('moveSubscription', [ids, id, target]);
+  void _moveVisible(List<Map> all, List<Map> rows, String key, String order, int from, int to, bool reverse) {
+    final visible = {for (final row in rows) row[key]: row};
+    final slots = [for (final (i, row) in all.indexed) if (visible.containsKey(row[key])) i];
+    if (reverse) slots.setAll(0, slots.reversed.toList());
+    if (slots.length != rows.length || slots.indexed.any((pair) =>
+        all[pair.$2][key] != rows[pair.$1][key] || all[pair.$2][order] != rows[pair.$1][order])) {
+      throw const FormatException('排序已变更，请重新排序');
+    }
+    final moved = rows.toList();
+    moved.insert(to, moved.removeAt(from));
+    for (final (i, slot) in slots.indexed) {
+      all[slot] = moved[i];
+    }
+  }
+
+  Future<void> reorderReplacements(List<Map> rows, int from, int to) async {
+    if (from == to) return;
+    final segment = rows.getRange(from < to ? from : to, (from > to ? from : to) + 1);
+    if (segment.map((row) => row['order']).toSet().length != segment.length) {
+      final all = (await replacements()).cast<Map>();
+      _moveVisible(all, rows, 'id', 'order', from, to, false);
+      await _call('orderReplacements', [
+        [for (final (i, row) in all.indexed) [row['id'], row['order'], i]], false,
+      ]);
+      return;
+    }
+    final move = ruleMove({
+      'revision': 0, 'direction': 1, 'books': false, 'picker': false, 'filtered': false,
+    }, [
+      for (final row in rows) {'id': row['id'].toString(), 'order': row['order']},
+    ], from, to);
+    final orders = move['orders'] as Map;
+    await _call('orderReplacements', [
+      [for (final row in rows)
+        if (orders[row['id'].toString()] case final int order) [row['id'], row['order'], order]],
+      false,
+    ]);
+  }
+
   Future<void> reorderSources(bool rss, List<Map> rows, int from, int to, {required bool reverse}) async {
     if (from == to) return;
     final key = rss ? 'sourceUrl' : 'bookSourceUrl';
@@ -191,18 +230,7 @@ class Library {
     final segment = rows.getRange(from < to ? from : to, (from > to ? from : to) + 1);
     if (segment.map((row) => row['customOrder']).toSet().length != segment.length) {
       final all = await allSources(rss);
-      final visible = {for (final row in rows) row[key]: row};
-      final slots = [for (final (i, row) in all.indexed) if (visible.containsKey(row[key])) i];
-      if (reverse) slots.setAll(0, slots.reversed.toList());
-      if (slots.length != rows.length || slots.indexed.any((pair) =>
-          all[pair.$2][key] != rows[pair.$1][key] || all[pair.$2]['customOrder'] != rows[pair.$1]['customOrder'])) {
-        throw const FormatException('来源排序已变更，请重新排序');
-      }
-      final moved = rows.toList();
-      moved.insert(to, moved.removeAt(from));
-      for (final (i, slot) in slots.indexed) {
-        all[slot] = moved[i];
-      }
+      _moveVisible(all, rows, key, 'customOrder', from, to, reverse);
       await _call(rss ? 'orderRss' : 'orderBooks', [
         [for (final row in all) _sourceSnapshot(rss, row)],
         [for (var i = 0; i < all.length; i++) i],
