@@ -23,7 +23,7 @@ APP = {
 }[APK.name]
 OUT = Path("build/device")
 OUT.mkdir(exist_ok=True, parents=True)
-labels = json.loads(Path("assets/strings/en.json").read_text())
+labels = json.loads(Path("assets/strings/zh.json").read_text())
 FIXTURES = Path("build/fixtures")
 
 
@@ -60,10 +60,10 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
         (OUT / "last.xml").write_bytes(raw)
         tree = ElementTree.fromstring(raw)
         # The launcher ANR can appear after the app has already gained focus.
-        if value != "^Wait$" and any(n.get("package") == "android" and
-                                     n.get("text") == "Pixel Launcher isn't responding" for n in tree.iter("node")):
+        if value != "^等待$" and any(n.get("package") == "android" and
+                                     ("Pixel" in n.get("text", "") and "响应" in n.get("text", "")) for n in tree.iter("node")):
             print("Waiting for Pixel Launcher", flush=True)
-            locate("^Wait$", tap=True, timeout=6)
+            locate("^等待$", tap=True, timeout=6)
             continue
         for node in tree.iter("node"):
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
@@ -120,7 +120,7 @@ def launch(*, retry_home=True):
         focus = shell("dumpsys", "window", "displays")
         if any("mCurrentFocus=" in line and "Application Not Responding: com.google.android.apps.nexuslauncher" in line
                for line in focus.splitlines()):
-            locate("^Wait$", tap=True, timeout=6)
+            locate("^等待$", tap=True, timeout=6)
             continue
         if any("mCurrentFocus=" in line and f"{APP}/" in line and
                ("AudioServiceActivity" in line or alias in line) for line in focus.splitlines()):
@@ -311,7 +311,7 @@ def transfer_tile():
     tab("my")
     locate(labels["web_service"], tap=True, scroll=True)
     locate("添加传书快捷入口", tap=True)
-    locate("^Add tile$", tap=True)
+    locate("^(添加图块|添加快捷设置图块|添加磁贴|添加)$", tap=True)
     tile = f"{APP}/io.apparence.quick_settings.QuickSettingsService"
     assert tile in shell("settings", "get", "secure", "sysui_qs_tiles")
     back()
@@ -608,12 +608,12 @@ def pick_document(name, expected):
         locate(filename, tap=True, timeout=7)
     except AssertionError:
         # The first launch may show Recents before MediaStore has finished indexing.
-        locate("^(Show roots|Open navigation drawer|Show navigation drawer)$", tap=True, timeout=6)
-        locate("^Downloads$", tap=True)
+        locate("^(显示根目录|显示根文件夹|打开导航抽屉|显示导航抽屉|显示导航栏|打开导航栏)$", tap=True, timeout=6)
+        locate("^下载(内容)?$", tap=True)
         locate(filename, tap=True, scroll=True, timeout=12)
-    result = locate(expected + "|^(OPEN|SELECT)$", timeout=10)
+    result = locate(expected + "|^(打开|选择)$", timeout=10)
     if result.group(1):
-        locate("^(OPEN|SELECT)$", tap=True)
+        locate("^(打开|选择)$", tap=True)
         locate(expected, timeout=10)
 
 
@@ -827,11 +827,11 @@ def original():
     adb("install", "build/baseline.apk", timeout=120)
     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
     locate(labels["privacy_policy"], timeout=60)
-    locate("^Agree$", tap=True)
-    locate("^Help$")
+    locate("^" + labels["agree"] + "$", tap=True)
+    locate("^" + labels["help"] + "$")
     back()
     locate(labels["set_local_password"])
-    locate("^Cancel$", tap=True)
+    locate("^" + labels["cancel"] + "$", tap=True)
     navigation("original")
     locate("^" + labels["discovery"] + "$", tap=True)
     time.sleep(1)
@@ -875,9 +875,9 @@ def reverse_restore():
     package = original()
     locate("^" + labels["my"] + "$", tap=True)
     locate(labels["backup_restore"], tap=True, scroll=True)
-    locate("^Help$")
+    locate("^" + labels["help"] + "$")
     back()
-    locate("^Restore$", hold=True, scroll=True)
+    locate("^" + labels["restore"] + "$", hold=True, scroll=True)
     locate(labels["sys_file_picker"], tap=True)
     pick_document("reverse.zip", labels["backup_restore"])
     time.sleep(3)
@@ -897,13 +897,13 @@ def coexist():
     locate(labels["add_group"], tap=True)
     locate(labels["group_name"], tap=True)
     shell("input", "text", "OriginalShelf")
-    locate("^OK$", tap=True)
+    locate("^(确定|确认)$", tap=True)
     locate("OriginalShelf", scroll=True)
     shell("am", "force-stop", package)
     adb("install", APK, timeout=120)
     launch()
     locate(labels["privacy_policy"], timeout=60)
-    locate("^Agree$", tap=True)
+    locate("^" + labels["agree"] + "$", tap=True)
     navigation("flutter")
     shell("am", "force-stop", APP)
     installed = shell("pm", "list", "packages", "-U", package)
@@ -971,9 +971,36 @@ def source_center():
     locate(labels["revert_selection"], tap=True)
     locate(f"^0/{total}$")
     original()
+    assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
+
+
+def chinese_device():
+    # Change the disposable emulator before either application is installed.
+    adb("root")
+    adb("wait-for-device", timeout=60)
+    shell("settings", "put", "system", "system_locales", "zh-CN")
+    shell("setprop", "persist.sys.locale", "zh-CN")
+    shell("stop")
+    shell("setprop", "sys.boot_completed", "0")
+    shell("start")
+    adb("unroot")
+    adb("wait-for-device", timeout=60)
+    config = ""
+    for _ in range(60):
+        if shell("getprop", "sys.boot_completed") != "1":
+            time.sleep(1)
+            continue
+        config = shell("am", "get-config")
+        if "zh-rCN" in config or "zh-CN" in config:
+            print(config.splitlines()[0], flush=True)
+            shell("wm", "dismiss-keyguard")
+            return
+        time.sleep(1)
+    raise AssertionError(f"Expected zh-CN: {config}")
 
 
 def run():
+    chinese_device()
     supported = shell("getprop", "ro.product.cpu.abilist").split(",")
     print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
     assert "arm64-v8a" in supported, supported
