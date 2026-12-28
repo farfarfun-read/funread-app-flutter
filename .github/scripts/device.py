@@ -311,7 +311,7 @@ def transfer_tile():
     tab("my")
     locate(labels["web_service"], tap=True, scroll=True)
     locate("添加传书快捷入口", tap=True)
-    locate("^(添加图块|添加快捷设置图块|添加磁贴|添加)$", tap=True)
+    locate("^(添加功能块|添加图块|添加快捷设置图块|添加磁贴|添加)$", tap=True)
     tile = f"{APP}/io.apparence.quick_settings.QuickSettingsService"
     assert tile in shell("settings", "get", "secure", "sysui_qs_tiles")
     back()
@@ -536,7 +536,10 @@ def shelf_menu():
     # Android omits the floating label on a focused, empty Flutter text field.
     assert any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
                for n in ElementTree.parse(OUT / "last.xml").iter("node"))
+    shell("input", "tap", *search_field())
+    time.sleep(.5)
     shell("input", "text", "MyShelf")
+    locate("MyShelf")
     locate("确定", tap=True)
     # Empty groups are hidden from the tab bar. Add the UMD before selecting the tab.
     locate("UMD", hold=True)
@@ -918,7 +921,7 @@ def coexist():
     shell("am", "force-stop", package)
 
 
-def search_field():
+def editable_field():
     # UIAutomator omits Flutter's empty input hint. Inspect the actual editable control.
     field, = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
               if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
@@ -930,7 +933,7 @@ def search_field():
 def discovery():
     tab("discovery")
     locate(labels["explore_empty"])
-    search_field()
+    editable_field()
     screen("flutter-discovery")
 
 
@@ -983,7 +986,7 @@ def source_center():
     locate(f"^{total}/{total}$")
     locate(labels["revert_selection"], tap=True)
     locate(f"^0/{total}$")
-    shell("input", "tap", *search_field())
+    shell("input", "tap", *editable_field())
     shell("input", "text", "noSuchSource314159")
     locate("暂无书源")
     locate(labels["clear"], tap=True)
