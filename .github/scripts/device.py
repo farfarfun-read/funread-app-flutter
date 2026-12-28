@@ -1184,7 +1184,8 @@ def source_center():
     assert int(total) > 0 and selected == total
     screen("center-review")
     locate("仅新增", tap=True)
-    locate("FunRead 导入", scroll=True)
+    # The preview closes before the asynchronous database transaction commits.
+    locate(rf"已保存 {total} 个书源", timeout=30)
 
     def persisted_groups():
         shell("am", "force-stop", APP)
@@ -1193,10 +1194,18 @@ def source_center():
         for suffix in ("", "-wal", "-shm"):
             dest = Path(str(path) + suffix)
             dest.unlink(missing_ok=True)
-            if suffix != "-shm" and dest.name in files:
-                dest.write_bytes(adb("exec-out", "run-as", APP, "cat", "databases/" + dest.name))
+            if suffix == "-shm" or dest.name not in files:
+                continue
+            remote = "databases/" + dest.name
+            digest = shell("run-as", APP, "toybox", "sha256sum", remote).split()[0]
+            data = adb("shell", "-T", "run-as", APP, "cat", remote)
+            assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {dest.name}"
+            print("Verified device copy", dest.name, len(data), "bytes", flush=True)
+            dest.write_bytes(data)
+        assert path.is_file(), "Device database missing"
         conn = sqlite3.connect(path)
         try:
+            assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
             return {url: {g.strip() for g in re.split("[,;，；]", names or "") if g.strip()}
                     for url, names in conn.execute("SELECT bookSourceUrl,bookSourceGroup FROM book_sources")}
         finally:
