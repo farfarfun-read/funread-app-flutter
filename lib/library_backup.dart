@@ -405,7 +405,7 @@ const _storage = FlutterSecureStorage();
 const _key = 'funread.webdav';
 const _localPasswordKey = 'funread.localPassword';
 
-Future<void> editBackupPassword(BuildContext context) async {
+Future<void> editBackupPassword(BuildContext context, {bool firstOpen = false}) async {
   var password = '';
   final save = await showDialog<bool>(
     context: context,
@@ -418,10 +418,14 @@ Future<void> editBackupPassword(BuildContext context) async {
             decoration: const InputDecoration(labelText: '本地密码'), onChanged: (value) => password = value),
       ]),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('清除密码')),
+        if (!firstOpen) TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('清除密码')),
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
         TextButton(onPressed: () {
-          if (password.isNotEmpty) Navigator.pop(dialog, true);
+          if (password.isNotEmpty) {
+            Navigator.pop(dialog, true);
+          } else if (firstOpen) {
+            Navigator.pop(dialog);
+          }
         }, child: const Text('确定')),
       ],
     ),

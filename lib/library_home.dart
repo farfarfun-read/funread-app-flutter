@@ -266,7 +266,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       if (!mounted) return;
       setState(() => _welcoming = false);
-      if (_options['privacy'] != true) {
+      final firstOpen = _options['privacy'] != true;
+      if (firstOpen) {
         final title = _label('privacy_policy', '用户隐私与协议');
         final refuse = _label('refuse', '拒绝');
         final accept = _label('agree', '同意');
@@ -333,6 +334,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         }
       });
       await _reload();
+      if (firstOpen && mounted && _error == null) {
+        await _firstRun();
+      }
       if (mounted && _error == null && await _listen()) return;
       if (mounted && _error == null && _options['autoRefresh'] == true) {
         unawaited(_refreshShelf().catchError(_report));
@@ -948,6 +952,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _firstRun() async {
+    final help = await rootBundle.loadString('$_assets/web/help/md/appHelp.md');
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        insetPadding: const EdgeInsets.all(16),
+        title: Text(_label('help', '帮助')),
+        content: SizedBox(
+          width: 480, height: 460,
+          child: ReaderDocument(
+            content: help, markdown: true, color: Theme.of(dialog).colorScheme.onSurface,
+            link: (url) => openWeb(dialog, db, _label('help', '帮助'), url),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_confirm', '确定')))],
+      ),
+    );
+    if (mounted) await editBackupPassword(context, firstOpen: true);
+  }
+
   Future<void> _showText(String title, String file) async {
     final text = await rootBundle.loadString('$_assets/$file');
     if (!mounted) return;
@@ -1084,12 +1109,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ],
         );
         if (selected == null) return;
-        if (await selected.length() > (20 << 20)) throw const FormatException('启动图片不能超过 20 MB');
-        final temporary = File('${image.path}.tmp');
-        await selected.saveTo(temporary.path);
-        final picture = await decodeImageFromList(await temporary.readAsBytes());
-        picture.dispose();
-        await temporary.rename(image.path);
+        await saveArtwork(image, selected);
       }
       await FileImage(image).evict();
       if (!reset && mounted) await _save('customWelcome', true);
@@ -1199,7 +1219,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
-  Widget _profile() {
+  Widget _profile({required bool transparent}) {
     final accent = Color(_colors['accent']!);
     Widget icon(String name) => ImageIcon(AssetImage('assets/navigation/$name.png'), color: accent);
     Widget section(String title) => Container(
@@ -1209,7 +1229,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: accent)),
     );
     return Scaffold(
-      backgroundColor: Color(_colors['background']!),
+      backgroundColor: transparent ? Colors.transparent : Color(_colors['background']!),
       appBar: AppBar(
         title: Text(_label('my', '我的')),
         actions: [
@@ -1659,6 +1679,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
     if (_items == null) return const Material(child: Center(child: CircularProgressIndicator()));
     final theme = _colors;
+    final wallpaper = _wallpaper();
+    if (wallpaper != null) theme['transparentPage'] = 1;
     final visible = _visiblePages;
     final discovery = visible.contains('explore');
     final rss = visible.contains('rss');
@@ -1672,6 +1694,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     return ReaderTheme(
       config: theme,
       child: MainNavigation(
+        wallpaper: wallpaper,
         controller: _pages,
         background: Color(theme['bottom'] ?? theme['background']!),
         loading: _importing,
@@ -1688,7 +1711,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
             rssHome: (rules: _subscriptions, importLink: _handle),
           ),
-          _profile(),
+          _profile(transparent: wallpaper != null),
         ],
         tabs: [
           tab('books', _label('bookshelf', '书架')),

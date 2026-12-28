@@ -205,7 +205,7 @@ void main() {
     addTearDown(() => sourceUserAgent = defaultUserAgent);
     sourceUserAgent = 'Reader/1';
     await sourceDocument('$_origin/next');
-    await onlineResults({..._source, 'header': {'User-Agent': 'Source/2'}}, _source['searchUrl'], key: '月');
+    await onlineResults({..._source, 'header': {'User-Agent': 'Source/2'}}, _source['searchUrl'] as String, key: '月');
     expect(agents, ['Reader/1', 'Source/2']);
   }));
 

@@ -36,7 +36,7 @@ class _ShelfViewState extends State<ShelfView> {
     final items = data['items'] as List;
     final layout = data['layout'] as int;
     final tabs = data['tabs'] as List;
-    final background = color('background');
+    final background = config['transparentPage'] == 1 ? Colors.transparent : color('background');
     Widget body = items.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(16),
             child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, letterSpacing: 0, color: color('secondary')))))

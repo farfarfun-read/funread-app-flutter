@@ -75,11 +75,84 @@ extension _Appearance on _LibraryHomeState {
           onTap: () => _paletteColor(dark, key, _label(summary, summary)),
         ),
       ListTile(
+        title: Text(_label('background_image', '背景图片')),
+        subtitle: _options['${mode}Wallpaper'] == true ? Text('虚化半径  ${_options['${mode}Blur'] ?? 0}') : null,
+        onTap: () => _wallpaperOptions(mode),
+      ),
+      ListTile(
         title: Text(_label('save_theme_config', '保存主题配置')),
         subtitle: Text(_label('save_${mode}_theme_summary', '')),
         onTap: () => _saveTheme(dark),
       ),
     ];
+  }
+
+  File _wallpaperFile(String mode) => File('${_settings.parent.path}/wallpaper-$mode');
+
+  Future<void> _wallpaperOptions(String mode) async {
+    final key = '${mode}Wallpaper';
+    final blur = '${mode}Blur';
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: Text(_label('background_image', '背景图片')),
+        children: [
+          for (final item in ['背景图片虚化', '选择图片', if (_options[key] == true) '删除'])
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, item), child: Text(item)),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    final file = _wallpaperFile(mode);
+    try {
+      if (choice == '背景图片虚化') {
+        var radius = (_options[blur] as int? ?? 0).toDouble();
+        final result = await showDialog<int>(
+          context: context,
+          builder: (dialog) => StatefulBuilder(builder: (_, change) => AlertDialog(
+            title: Text(choice),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('虚化半径  ${radius.round()}'),
+              Slider(value: radius, max: 25, divisions: 25, onChanged: (v) => change(() => radius = v)),
+              const Text('0 为停用，启用范围 1~25'),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, radius.round()), child: const Text('确定')),
+            ],
+          )),
+        );
+        if (mounted && result != null) await _save(blur, result);
+        return;
+      }
+      if (choice == '删除') {
+        if (await file.exists()) await file.delete();
+        await FileImage(file).evict();
+      } else {
+        final selected = await openFile(acceptedTypeGroups: [
+          const XTypeGroup(label: '背景图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
+        ]);
+        if (selected == null || !mounted) return;
+        await saveArtwork(file, selected);
+      }
+      if (mounted) await _save(key, choice != '删除');
+    } catch (error) {
+      _report(error);
+    }
+  }
+
+  Widget? _wallpaper() {
+    if (displayMode(_options) == '3' || _options['${_period}Wallpaper'] != true) return null;
+    final radius = (_options['${_period}Blur'] as int? ?? 0).toDouble();
+    return Positioned.fill(child: ColoredBox(
+      color: Color(_colors['background']!),
+      child: ImageFiltered(
+        enabled: radius > 0,
+        imageFilter: ui.ImageFilter.blur(sigmaX: radius, sigmaY: radius, tileMode: TileMode.clamp),
+        child: Image.file(_wallpaperFile(_period), fit: BoxFit.cover, excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink()),
+      ),
+    ));
   }
 
   Widget _modePicker({bool toolbar = false}) {

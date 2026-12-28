@@ -9,6 +9,7 @@ class MainNavigation extends StatefulWidget {
     required this.home,
     required this.accent,
     this.background,
+    this.wallpaper,
     required this.inFolder,
     required this.up,
     required this.loading,
@@ -18,6 +19,7 @@ class MainNavigation extends StatefulWidget {
   final PageController controller;
   final Color accent;
   final Color? background;
+  final Widget? wallpaper;
   final VoidCallback home, up;
   final bool inFolder, loading;
 
@@ -55,6 +57,7 @@ class _MainNavigationState extends State<MainNavigation> {
     child: Scaffold(
       body: Stack(
         children: [
+          if (widget.wallpaper != null) widget.wallpaper!,
           PageView(
             controller: widget.controller,
             onPageChanged: (i) => setState(() => selected = i),

@@ -873,16 +873,23 @@ def profile_screens(version):
         locate("^" + labels["bookshelf"] + "$")
 
 
+def first_run(version):
+    locate(labels["privacy_policy"], timeout=60)
+    screen(version + "-privacy")
+    locate("^" + labels["agree"] + "$", tap=True)
+    locate("^" + labels["help"] + "$")
+    screen(version + "-help")
+    back()
+    locate(labels["set_local_password"])
+    screen(version + "-local-password")
+    locate("^" + labels["cancel"] + "$", tap=True)
+
+
 def original():
     package = "com.farfarfun.funread"
     adb("install", "build/baseline.apk", timeout=120)
     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
-    locate(labels["privacy_policy"], timeout=60)
-    locate("^" + labels["agree"] + "$", tap=True)
-    locate("^" + labels["help"] + "$")
-    back()
-    locate(labels["set_local_password"])
-    locate("^" + labels["cancel"] + "$", tap=True)
+    first_run("original")
     navigation("original")
     locate("^" + labels["discovery"] + "$", tap=True)
     time.sleep(1)
@@ -955,8 +962,7 @@ def coexist():
     shell("am", "force-stop", package)
     adb("install", APK, timeout=120)
     launch()
-    locate(labels["privacy_policy"], timeout=60)
-    locate("^" + labels["agree"] + "$", tap=True)
+    first_run("flutter")
     navigation("flutter")
     shell("am", "force-stop", APP)
     installed = shell("pm", "list", "packages", "-U", package)
@@ -1090,9 +1096,7 @@ def run():
     print("Installed", APK.name, "primaryCpuAbi", abi[1], flush=True)
     shell("pm", "clear", APP)
     launch()
-    locate(labels["privacy_policy"], timeout=60)
-    screen("privacy")
-    locate("^" + labels["agree"] + "$", tap=True)
+    first_run("flutter")
     locate(labels["bookshelf"])
     screen("shelf")
     if "--source-center" in sys.argv:

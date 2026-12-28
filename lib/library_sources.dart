@@ -573,7 +573,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       builder: (context, snapshot) {
         final groups = snapshot.data?['groups'] ?? const [];
         return Scaffold(
-          backgroundColor: Color(colors['background']),
+          backgroundColor: colors['transparentPage'] == 1 ? Colors.transparent : Color(colors['background']),
           appBar: AppBar(
             automaticallyImplyLeading: false,
             titleSpacing: 0,
