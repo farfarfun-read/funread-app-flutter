@@ -833,7 +833,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Widget _shelf(Map theme) => ShelfView(
     data: {
-      'items': _items,
+      'items': _items ?? const [],
       'layout': _layout,
       'fast': _options['fast'] == true,
       'refresh': _groups.where((g) => g['groupId'] == _group).firstOrNull?['enableRefresh'] != 0,
@@ -843,6 +843,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           : '',
       'position': _groups.indexWhere((row) => row['groupId'] == _group).clamp(0, _groups.length),
       'tabs': [
+        if (_items == null) {'id': -1, 'name': _label('all', '全部')},
         if (!_folders)
           for (final row in _groups) {'id': row['groupId'], 'name': row['groupName']},
       ],
@@ -1094,7 +1095,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     try {
       final newer = await checkSavedBackups(_options['lastBackup'] as int? ?? 0);
       if (!mounted || newer == null || _web != null || _reading || _importing ||
-          ModalRoute.of(context)?.isCurrent != true) return;
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       final open = await _confirm('WebDAV 有更新的备份「${newer.$1}」，前往备份与恢复查看？');
       if (!mounted) return;
       await _save('lastBackup', newer.$2);
@@ -1743,9 +1746,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               ),
       );
     }
-    if (_items == null) return const Material(child: Center(child: CircularProgressIndicator()));
+    final awaitingConsent = _items == null && _options['privacy'] != true;
+    if (_items == null && !awaitingConsent) return const Material(child: Center(child: CircularProgressIndicator()));
     final theme = _colors;
-    final wallpaper = _wallpaper();
+    final wallpaper = awaitingConsent ? null : _wallpaper();
     if (wallpaper != null) theme['transparentPage'] = 1;
     final visible = _visiblePages;
     final discovery = visible.contains('explore');
@@ -1760,7 +1764,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       return BottomNavigationBarItem(icon: image('e'), activeIcon: image('s'), label: label);
     }
-    return ReaderTheme(
+    final navigation = ReaderTheme(
       config: theme,
       child: MainNavigation(
         wallpaper: wallpaper,
@@ -1775,12 +1779,16 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         },
         pages: [
           _shelf(theme),
-          if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read),
-          if (rss) LibrarySources(
-            help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
-            rssHome: (rules: _subscriptions, importLink: _handle),
-          ),
-          _profile(transparent: wallpaper != null),
+          if (awaitingConsent)
+            for (final _ in visible.skip(1)) const SizedBox.shrink()
+          else ...[
+            if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read),
+            if (rss) LibrarySources(
+              help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
+              rssHome: (rules: _subscriptions, importLink: _handle),
+            ),
+            _profile(transparent: wallpaper != null),
+          ],
         ],
         tabs: [
           tab('books', _label('bookshelf', '书架')),
@@ -1790,5 +1798,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ],
       ),
     );
+    if (awaitingConsent) return ExcludeSemantics(child: IgnorePointer(child: navigation));
+    return navigation;
   }
 }

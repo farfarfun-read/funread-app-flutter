@@ -425,6 +425,7 @@ Widget openingDialog(Map colors, String title, Widget content, List<Widget> acti
       contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
       contentPadding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
       content: SizedBox(width: 480, child: content),
+      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
       actions: actions,
     ));
 
@@ -437,7 +438,8 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
       Column(children: [
         const Text('用于读取原版备份中加密的远程书库账号。密码仅保存在本机安全存储。不会加密导出的 ZIP。'),
         TextField(obscureText: true, autocorrect: false, enableSuggestions: false,
-            decoration: const InputDecoration(labelText: '本地密码'), onChanged: (value) => password = value),
+            decoration: const InputDecoration(hintText: '本地密码', isDense: true),
+            onChanged: (value) => password = value),
       ]),
       [
         if (!firstOpen) TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('清除密码')),

@@ -159,8 +159,8 @@ void main() {
       await tester.enterText(find.byType(TextFormField), field.$2);
       await _tap(tester, find.text('确定'));
     }
-    await tester.scrollUntilVisible(find.text('保存账号'), 220, scrollable: find.byType(Scrollable).first);
-    await _tap(tester, find.text('保存账号'));
+    await _tap(tester, find.byType(PopupMenuButton<String>));
+    await _tap(tester, find.widgetWithText(PopupMenuItem<String>, '保存账号'));
     expect(find.textContaining('启动时检查新备份'), findsOneWidget);
     await _tap(tester, find.text('取消'));
     expect(await const FlutterSecureStorage().read(key: 'funread.webdav'), isNull);
