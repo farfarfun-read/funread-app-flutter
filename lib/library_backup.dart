@@ -425,7 +425,7 @@ Widget openingDialog(Map colors, String title, Widget content, List<Widget> acti
       contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
       contentPadding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
       content: SizedBox(width: 480, child: content),
-      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
       actions: actions,
     ));
 
@@ -433,6 +433,7 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
   var password = '';
   final save = await showDialog<bool>(
     context: context,
+    barrierColor: const Color(0x99000000),
     builder: (dialog) => openingDialog(
       colors, context.label('set_local_password', '设置本地密码'),
       Column(children: [

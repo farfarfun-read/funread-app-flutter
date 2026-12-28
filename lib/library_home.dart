@@ -292,7 +292,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         final accepted = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
-          builder: (dialog) => openingDialog(_colors, title, Text(content), [
+          barrierColor: const Color(0x99000000),
+          builder: (dialog) => openingDialog(_colors, title, Text(content.trimRight()), [
             TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(refuse)),
             TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(accept)),
           ]),
@@ -1013,6 +1014,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
+      barrierColor: const Color(0x99000000),
       builder: (dialog) => ReaderTheme(config: colors, child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 46),
         backgroundColor: Color(colors['background']!),

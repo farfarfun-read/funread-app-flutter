@@ -33,6 +33,7 @@ class ReaderTheme extends StatelessWidget {
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
+          textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accent)),
           popupMenuTheme: PopupMenuThemeData(
             color: background, position: PopupMenuPosition.under,
             shape: const RoundedRectangleBorder(),
