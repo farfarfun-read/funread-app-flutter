@@ -124,7 +124,7 @@ class ExploreListState extends State<ExploreList> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.items.isEmpty) return Center(child: Text(widget.empty, style: TextStyle(color: widget.secondary)));
+    if (widget.items.isEmpty) return Center(child: Text(widget.empty, style: TextStyle(fontSize: 14, letterSpacing: 0, color: widget.secondary)));
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

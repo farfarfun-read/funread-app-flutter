@@ -1139,10 +1139,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       body: ListTileTheme(
         data: ListTileThemeData(
           minLeadingWidth: 24,
-          minTileHeight: 63,
+          minTileHeight: 67,
           horizontalTitleGap: 16,
-          minVerticalPadding: 10,
-          titleTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(_colors['text']!)),
+          minVerticalPadding: 12,
+          titleTextStyle: TextStyle(fontSize: 16, height: 1.5, leadingDistribution: ui.TextLeadingDistribution.even, color: Color(_colors['text']!)),
           subtitleTextStyle: TextStyle(fontSize: 13, height: 1.45, color: Color(_colors['text']!).withValues(alpha: .70)),
         ),
         child: ListView(key: const PageStorageKey('profile'), children: [

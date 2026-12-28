@@ -1019,6 +1019,9 @@ def chinese_device():
 
 def run():
     chinese_device()
+    # Restarting Android to apply zh-CN can log DeadSystemException before APK installation.
+    (OUT / "pre-install-crash.txt").write_bytes(adb("logcat", "-b", "crash", "-d"))
+    adb("logcat", "-b", "crash", "-c")
     supported = shell("getprop", "ro.product.cpu.abilist").split(",")
     print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
     assert "arm64-v8a" in supported, supported
@@ -1040,6 +1043,7 @@ def run():
     screen("shelf")
     if "--source-center" in sys.argv:
         source_center()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     failures = []
 

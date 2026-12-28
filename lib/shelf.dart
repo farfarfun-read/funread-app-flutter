@@ -39,7 +39,7 @@ class _ShelfViewState extends State<ShelfView> {
     final background = color('background');
     Widget body = items.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(16),
-            child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(color: color('secondary')))))
+            child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, letterSpacing: 0, color: color('secondary')))))
         : _list(items, layout);
     if (items.isNotEmpty && data['fast'] == true) {
       body = Scrollbar(controller: scroll, interactive: true, child: body);
@@ -78,14 +78,14 @@ class _ShelfViewState extends State<ShelfView> {
           actions: [
             IconButton(tooltip: label('search'), icon: config['icon'] == null ? const Icon(Icons.search) : ImageIcon(MemoryImage(config['icon'])),
               onPressed: () => invoke('item', config['search'])),
-            PopupMenuButton<int>(
+            SizedBox(width: 40, child: PopupMenuButton<int>(
               tooltip: label('more'),
               onSelected: (id) => invoke('item', id),
               itemBuilder: (_) => [
                 for (final action in actions.entries)
                   PopupMenuItem(value: action.key, child: Text(action.value)),
               ],
-            ),
+            )),
           ],
         ),
         body: body,

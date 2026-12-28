@@ -101,11 +101,11 @@ class ReaderSearchHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
     const SizedBox(width: 3),
-    const Icon(Icons.search, size: 14, color: Color(0xffc0c0c0)),
+    const ImageIcon(AssetImage('assets/navigation/search_hint.png'), size: 14, color: Color(0xffc0c0c0)),
     const SizedBox(width: 3),
     Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: 14, color: foreground.withValues(alpha: .55)))),
-    const SizedBox(width: 20),
+    const SizedBox(width: 4),
   ]);
 }
 
