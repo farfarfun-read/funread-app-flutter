@@ -821,7 +821,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     const project = 'https://github.com/farfarfun-read/funread-app-flutter';
     final palette = {
       ..._colors,
-      'card': _colors['background'],
+      'card': _colors['background'] == 0xfff6f7fb ? 0xffffffff : _colors['background'],
       'pill': 0x33a0a0a0,
       'summary': _colors['secondary'],
       'menuColor': 0xffffffff,
@@ -832,26 +832,37 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         builder: (route) => AboutScreen(
           config: {
             ...palette,
-            'version': 'v0.0.3 · 基线 v1.3.1',
-            'labels': const {
-              'title': '关于',
-              'name': 'FunRead',
-              'description': '趣读 Flutter 与 Rust 独立版，基于 FunRead 1.3.1',
+            'version': 'v0.0.3',
+            'labels': {
+              'title': _label('about', '关于'),
+              'name': _label('app_name', '趣读'),
+              'description': _label('about_description', '趣读 Flutter 与 Rust 独立版，基于 FunRead 1.3.1'),
               'license': 'GPL-3.0',
-              'check_update': '检查更新',
-              'checking': '检查中',
-              'update_log': '更新记录',
-              'share': '分享',
-              'scoring': '项目主页',
+              'check_update': _label('check_update', '检查更新'),
+              'checking': _label('about_checking_update', '检查中…'),
+              'update_log': _label('update_log', '更新日志'),
+              'share': _label('share', '分享'),
+              'scoring': _label('about_project_home', '项目主页'),
             },
             'rows': [
-              {'key': 'help', 'title': '使用帮助'},
-              {'key': 'privacy', 'title': '隐私政策'},
-              {'key': 'licenses', 'title': '开源许可'},
-              {'key': 'log', 'title': _label('log', '日志')},
+              {'title': _label('about_section_project', '项目信息')},
+              {'key': 'project', 'title': _label('about_project_home', '项目主页'),
+                'description': project.substring('https://'.length)},
+              {'key': 'releases', 'title': _label('about_releases_page', '发布页面'),
+                'description': _label('about_releases_summary', '查看历史版本与离线安装包')},
+              {'key': 'contributors', 'title': _label('contributors', '开发人员'),
+                'description': _label('contributors_summary', '详情请在 GitHub 中查看')},
+              {'key': 'baseline', 'title': 'Flutter 版迁移基线', 'description': 'FunRead v1.3.1'},
+              {'title': _label('about_section_diagnostics', '诊断与日志')},
               {'key': 'crash_log', 'title': _label('crash_log', '崩溃日志')},
+              {'key': 'log', 'title': _label('log', '日志')},
               {'key': 'issues', 'title': '问题反馈'},
-              {'key': 'project', 'title': '项目主页', 'description': project},
+              {'title': _label('about_section_legal', '关于与协议')},
+              {'key': 'privacy', 'title': _label('privacy_policy', '隐私政策')},
+              {'key': 'license', 'title': _label('license', '开源许可')},
+              {'key': 'disclaimer', 'title': _label('disclaimer', '免责声明')},
+              {'key': 'licenses', 'title': '第三方开源许可'},
+              {'key': 'help', 'title': '使用帮助'},
             ],
           },
           invoke: (key) async {
@@ -861,6 +872,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 await _showText('帮助', 'web/help/md/appHelp.md');
               case 'privacy':
                 await _showText('隐私政策', 'privacyPolicy.md');
+              case 'license':
+                await _showText(_label('license', '开源许可'), 'LICENSE.md');
+              case 'disclaimer':
+                await _showText(_label('disclaimer', '免责声明'), 'disclaimer.md');
               case 'licenses':
                 showLicensePage(context: route, applicationName: 'FunRead');
               case 'share':
@@ -871,7 +886,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 ));
               case 'issues':
                 await link('$project/issues');
-              case 'update_log':
+              case 'contributors':
+                await link('$project/graphs/contributors');
+              case 'baseline':
+                await link('https://github.com/farfarfun-read/funread-app/tree/2c7cffd');
+              case 'update_log' || 'releases':
                 await link('$project/releases');
               case 'check_update':
                 final (_, body) = await sourceDocument(

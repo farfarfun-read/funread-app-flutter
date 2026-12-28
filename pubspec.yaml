@@ -62,6 +62,8 @@ flutter:
     - assets/bg/
     - assets/strings/
     - android/app/src/main/assets/privacyPolicy.md
+    - android/app/src/main/assets/LICENSE.md
+    - android/app/src/main/assets/disclaimer.md
     - android/app/src/main/assets/web/help/md/appHelp.md
     - android/app/src/main/assets/defaultData/rssSources.json
     - android/app/src/main/assets/defaultData/readConfig.json

@@ -845,6 +845,10 @@ def profile_screens(version):
             locate("海词中文")
         elif key == "book_source_manage" and version == "flutter":
             locate("暂无书源")
+        elif key == "about":
+            locate("项目信息")
+            locate("项目主页")
+            locate("发布页面")
         elif key == "backup_restore":
             locate("WebDav 服务器地址")
             locate("子文件夹")
@@ -1169,7 +1173,7 @@ def run():
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
     check("export-encoding", export_encoding)
-    check("about", lambda: profile(labels["about"] + " FunRead", r"v0\.0\.3 · 基线 v1\.3\.1"))
+    check("about", lambda: profile(labels["about"] + " FunRead", r"^v0\.0\.3$"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)
     check("review-sources", reviewed_sources)

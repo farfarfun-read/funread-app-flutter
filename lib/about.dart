@@ -32,14 +32,13 @@ class _AboutScreenState extends State<AboutScreen> {
   Widget _card() {
     final accent = color('accent');
     final onAccent = accent.computeLuminance() > .22 ? Colors.black : Colors.white;
-    final tinted = accent.withValues(alpha: color('pill').a);
     final String version = widget.config['version'];
     final name = label('name');
     final description = label('description');
     final start = description.indexOf(name);
     Widget pill(String text, bool primary) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
-      decoration: ShapeDecoration(shape: const StadiumBorder(), color: primary ? tinted : color('pill')),
+      decoration: ShapeDecoration(shape: const StadiumBorder(), color: primary ? accent : color('pill')),
       child: Text(
         text,
         style: TextStyle(
@@ -56,18 +55,18 @@ class _AboutScreenState extends State<AboutScreen> {
       return Opacity(
         opacity: busy ? .65 : 1,
         child: Material(
-          color: update ? tinted : color('pill'),
+          color: update ? accent : color('pill'),
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: busy ? null : () => _invoke(key),
             child: Container(
-              height: 44,
-              padding: EdgeInsets.symmetric(horizontal: update ? 20 : 17),
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: EdgeInsets.symmetric(horizontal: update ? 20 : 18),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (update) ...[Icon(Icons.system_update, color: onAccent, size: 24), const SizedBox(width: 6)],
+                  if (update) ...[Icon(Icons.update, color: onAccent, size: 24), const SizedBox(width: 6)],
                   Flexible(
                     child: Text(
                       label(busy ? 'checking' : key),
@@ -98,8 +97,7 @@ class _AboutScreenState extends State<AboutScreen> {
       ),
       child: Column(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
+          ClipOval(
             child: widget.config['icon'] == null
                 ? Image.asset('assets/image_funread.png', width: 68, height: 68, excludeFromSemantics: true)
                 : Image.memory(widget.config['icon'], width: 68, height: 68, excludeFromSemantics: true),
@@ -139,13 +137,11 @@ class _AboutScreenState extends State<AboutScreen> {
             style: TextStyle(fontSize: 13, height: 1.55, letterSpacing: 0, color: color('secondary')),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(flex: 3, child: button(true)),
-              const SizedBox(width: 10),
-              Flexible(child: button(false)),
-            ],
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [button(true), button(false)],
           ),
         ],
       ),
