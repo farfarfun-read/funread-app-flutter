@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'app_labels.dart';
+import 'source_fields.dart' show CodeEditorPanel;
 
 const importOptions = {
   'importKeepName': ('keep_original_name', '保留原名称'),
@@ -51,6 +52,14 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     'txtRule' => 'rule', 'dictRule' => 'showRule', 'theme' => 'primaryColor', _ => 'url',
   };
   Map? old(Map row) => widget.previous[importIdentity(widget.kind, row)];
+  bool newer(Map row) {
+    final base = old(row);
+    final incoming = row['lastUpdateTime'];
+    final local = base?['lastUpdateTime'] ?? 0;
+    return source && base != null && incoming is int && local is int && incoming > local;
+  }
+
+  final edits = <Map, Map>{};
   late final selected = {for (final row in widget.rows) if (old(row) == null) row};
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';
@@ -68,7 +77,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     if (!source) return row;
     final base = old(row);
     final result = {
-      ...row,
+      ...(edits[row] ?? row),
       if (base != null) ...{
         'customOrder': base['customOrder'],
         if (keep['importKeepName']!) name: base[name],
@@ -105,6 +114,49 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     if (mounted && ok == true) setState(() { target = value; append = add; });
   }
 
+  Future<void> _edit(Map row) async {
+    final theme = Theme.of(context);
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => Theme(data: theme, child: CodeEditorPanel(
+        code: const JsonEncoder.withIndent('  ').convert(edits[row] ?? row),
+        save: (text) async {
+          final value = jsonDecode(text);
+          if (value is! Map || value[detail] != row[detail]) {
+            throw const FormatException('预览时不可更改来源地址');
+          }
+          if (value[name] is! String || value[name].trim().isEmpty ||
+              value[group] != null && value[group] is! String) {
+            throw const FormatException('请检查来源名称和分组');
+          }
+          if (mounted) setState(() => edits[row] = value);
+        },
+      )),
+    ));
+  }
+
+  Widget _sourceRow(Map row) {
+    final checked = selected.contains(row);
+    final state = old(row) == null ? '新增' : newer(row) ? '更新' : '已有';
+    final style = TextStyle(color: Theme.of(context).textTheme.bodySmall?.color, fontSize: 14);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 20, 4),
+      child: Row(children: [
+        Expanded(child: MergeSemantics(child: InkWell(
+          onTap: () => toggle([row]),
+          child: Row(children: [
+            SizedBox(width: 32, child: Checkbox(value: checked, onChanged: (_) => toggle([row]))),
+            Expanded(child: Text(draft(row)[name], maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Padding(padding: const EdgeInsets.all(8), child: Text(state, style: style)),
+          ]),
+        ))),
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.all(8)),
+          onPressed: () => _edit(row), child: Text(context.label('open', '打开'), style: style),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final count = selected.where((row) => old(row) != null).length;
@@ -113,7 +165,10 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       'dictRule': '词典', 'httpTts': '在线朗读', 'theme': '主题',
     }[widget.kind];
     return Scaffold(
-      appBar: AppBar(title: Text('导入$title'), actions: [
+      appBar: AppBar(
+        automaticallyImplyLeading: !source,
+        title: Text(source ? context.label(rss ? 'import_rss_source' : 'import_book_source', '导入$title') : '导入$title'),
+        actions: [
         if (source) ...[
           IconButton(icon: const Icon(Icons.folder_outlined), tooltip: context.label('group', '分组'), onPressed: _group),
           PopupMenuButton<String>(
@@ -122,7 +177,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               if (keep.containsKey(key)) {
                 setState(() => keep[key] = !keep[key]!);
               } else {
-                toggle(widget.rows.where((row) => (old(row) == null) == (key == 'new')));
+                toggle(widget.rows.where((row) => key == 'new' ? old(row) == null : newer(row)));
               }
             },
             itemBuilder: (_) => [
@@ -143,6 +198,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           itemCount: widget.rows.length,
           itemBuilder: (_, i) {
             final row = widget.rows[i];
+            if (source) return _sourceRow(row);
             return CheckboxListTile(
               value: selected.contains(row),
               onChanged: (_) => toggle([row]),
@@ -159,7 +215,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           TextButton(onPressed: () => toggle(widget.rows), child: Text(selected.length == widget.rows.length
               ? context.label('un_select_all', '取消全选') : context.label('select_all', '全选'))),
           TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'))),
-          FilledButton(onPressed: selected.isEmpty ? null : () {
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
+            onPressed: selected.isEmpty ? null : () {
             final rows = <List<Map?>>[for (final row in widget.rows) if (selected.contains(row)) [old(row), draft(row)]];
             Navigator.pop(context, (rows, keep));
           }, child: Text(count == 0 ? '仅新增' : '允许覆盖')),

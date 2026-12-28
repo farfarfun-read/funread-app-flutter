@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show Int32List;
 import 'dart:ffi' show Abi;
 import 'dart:ui' as ui;
 

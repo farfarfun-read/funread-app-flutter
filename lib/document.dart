@@ -94,7 +94,12 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                   child: HtmlWidget(
                     _html,
                     factoryBuilder: DocumentFactory.new,
-                    textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: 1.35),
+                    customStylesBuilder: !widget.markdown || widget.notes ? null : (element) => switch (element.localName) {
+                      'h1' || 'h2' => {'border-bottom': '1px solid #aaa', 'font-weight': '500'},
+                      'blockquote' => {'border-left': '4px solid #ddd', 'margin-left': '4px', 'margin-right': '0', 'padding-left': '16px'},
+                      _ => null,
+                    },
+                    textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: widget.notes ? 1.35 : 1.42),
                     onTapUrl: (url) async {
                       if (url.startsWith('#')) return false;
                       await widget.link(url);

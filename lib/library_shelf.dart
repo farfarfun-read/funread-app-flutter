@@ -127,8 +127,10 @@ extension _ShelfActions on _LibraryHomeState {
       if (mounted) {
         _setImporting(false);
         await _reload();
-        if (mounted) _report('已加入 $added 本，已在书架 $existing 本，失败 ${errors.length} 本'
-            '${errors.isEmpty ? '' : '\n${errors.first}'}');
+        if (mounted) {
+          _report('已加入 $added 本，已在书架 $existing 本，失败 ${errors.length} 本'
+              '${errors.isEmpty ? '' : '\n${errors.first}'}');
+        }
       }
     }
   }

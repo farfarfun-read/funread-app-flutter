@@ -39,6 +39,24 @@ void main() {
     expect(result!.$1.single.last!['name'], '甲');
   });
 
+  testWidgets('书源预览区分新旧版本，编辑保留草稿，只有手动选中才会覆盖', (tester) async {
+    const base = {'bookSourceUrl': 'a', 'bookSourceName': '本地', 'lastUpdateTime': 10};
+    await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
+      kind: 'bookSource', previous: {'a': base}, options: {},
+      rows: [base, {'bookSourceUrl': 'b', 'bookSourceName': '新来源'}],
+    )));
+    expect(find.text('已有'), findsOneWidget);
+    expect(find.text('新增'), findsOneWidget);
+    await tester.tap(find.text('打开').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '{"bookSourceUrl":"b","bookSourceName":"修改后"}');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('修改后'), findsOneWidget);
+    expect(find.textContaining('已选 1/2'), findsOneWidget);
+    expect(find.text('仅新增'), findsOneWidget);
+  });
+
   for (final rss in [false, true]) {
     testWidgets('review additions and explicitly overwrite with retained fields rss=$rss', (tester) async {
       final name = rss ? 'sourceName' : 'bookSourceName';
@@ -53,7 +71,7 @@ void main() {
             builder: (_) => ImportRowsPanel(
               kind: rss ? 'rssSource' : 'bookSource', previous: {'a': base},
               options: const {'importKeepGroup': true, 'importKeepEnable': true},
-              rows: [{key: 'a', name: '外部名称', 'enabled': true}, {key: 'b', name: '新来源'}],
+              rows: [{key: 'a', name: '外部名称', 'enabled': true, 'lastUpdateTime': 2}, {key: 'b', name: '新来源'}],
             ),
           ));
         }, child: const Text('开始'),
@@ -75,7 +93,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField), '丙');
       await tap(find.text('确定'));
       await tap(find.text('允许覆盖'));
-      expect(result!.$1.first, [base, {...base, group: '甲,乙,丙'}]);
+      expect(result!.$1.first, [base, {...base, group: '甲,乙,丙', 'lastUpdateTime': 2}]);
       expect(result!.$1.last, [null, {key: 'b', name: '新来源', group: '丙'}]);
       expect(result!.$2.values.every((v) => v), isTrue);
     });
