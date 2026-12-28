@@ -100,7 +100,7 @@ final _transfers = Transfers((text) async {
       foregroundTaskOptions: ForegroundTaskOptions(
         eventAction: ForegroundTaskEventAction.nothing(),
         allowAutoRestart: false,
-        stopWithTask: true,
+        // Use the manifest flag. The plugin override also stops on Activity.onPause (HOME).
       ),
     );
     result = await FlutterForegroundTask.startService(

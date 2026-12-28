@@ -263,7 +263,9 @@ def transfer_timeout():
         transfer_notification(True)
         locate("后台传输已开启")
         shell("input", "keyevent", "HOME")
-        time.sleep(10)
+        time.sleep(1)
+        transfer_notification(True)
+        time.sleep(9)
         transfer_notification(False)
         for _ in range(15):
             if address not in shell("toybox", "netstat", "-lnt"):
@@ -315,9 +317,10 @@ def paired_session(check):
     locate("后台传输已开启")
     shell("input", "keyevent", "HOME")
     time.sleep(1)
+    transfer_notification(True)
     assert web(address, "getBookshelf", token)[0] == 200
     launch()
-    locate("离开此页后继续运行", scroll=True)
+    locate("后台传输已开启", scroll=True)
     back()
     locate("服务运行中", scroll=True)
     assert web(address, "getBookshelf", token)[0] == 200
@@ -914,7 +917,6 @@ def run():
         back()
         back()
 
-    check("transfer-timeout", transfer_timeout)
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
     check("covers", covers)
@@ -944,6 +946,7 @@ def run():
     check("shared-json", shared_document, True)
     check("shared-archive", shared_document)
     check("transfer-tile", transfer_tile)
+    check("transfer-timeout", transfer_timeout)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)
