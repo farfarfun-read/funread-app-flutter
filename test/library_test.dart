@@ -108,6 +108,8 @@ void main() {
     await expectLater(db.reindexText(changed.first, 'ASCII', charset: true), throwsFormatException);
     expect(await db.reindexText(changed.first, 'UTF-8', charset: true), 3);
     expect((await db.book(url))!['charset'], 'UTF-8');
+    expect(await db.splitLongChapter((await db.directory(url)).first, false), 3);
+    expect(jsonDecode((await db.book(url))!['readConfig'])['splitLongChapter'], isFalse);
     expect(await db.localChapter((await db.directory(url)).first), first);
   });
 

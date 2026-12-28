@@ -32,9 +32,11 @@ Future<(int, int)?> chooseChapter(
   bool useReplace = false,
   ValueChanged<bool>? onReplace,
   Future<void> Function()? onRule,
+  bool splitLong = true,
+  Future<void> Function(bool)? onSplit,
 }) async {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
-  var editRule = false;
+  Future<void> Function()? afterClose;
   final route = MaterialPageRoute<(int, int)>(
     builder: (page) => InheritedTheme.captureAll(
       context,
@@ -46,7 +48,12 @@ Future<(int, int)?> chooseChapter(
         useReplace: useReplace,
         onReplace: onReplace,
         onRule: onRule == null ? null : () {
-          editRule = true;
+          afterClose = onRule;
+          Navigator.pop(page);
+        },
+        splitLong: splitLong,
+        onSplit: onSplit == null ? null : (value) {
+          afterClose = () => onSplit(value);
           Navigator.pop(page);
         },
         index: index,
@@ -58,6 +65,6 @@ Future<(int, int)?> chooseChapter(
   );
   final choice = await Navigator.push(context, route);
   await route.completed;
-  if (editRule && context.mounted) await onRule!();
+  if (context.mounted) await afterClose?.call();
   return choice;
 }

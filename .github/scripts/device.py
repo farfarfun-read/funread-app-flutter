@@ -809,7 +809,7 @@ def compare_reader():
             locate("16字")
             screen(version + "-toc")
             locate("^" + labels["more_options"] + "$", tap=True)
-            for key in ("txt_toc_rule", "reverse_toc", "use_replace", "load_word_count", "log"):
+            for key in ("txt_toc_rule", "split_long_chapter", "reverse_toc", "use_replace", "load_word_count", "log"):
                 locate("^" + labels[key] + "$")
             screen(version + "-toc-menu")
             if version == "flutter":

@@ -185,6 +185,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map? _source;
   int? _bookAnimation;
   bool _reflow = false;
+  bool _splitLong = true;
   List<int> _effective = const [];
   List<Map> _chapters = [];
   int _index = 0, _position = 0, _request = 0;
@@ -402,10 +403,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _source = state['source'];
       _bookAnimation = null;
       _reflow = false;
+      _splitLong = true;
       _bookSpeech = null;
       try {
         final config = jsonDecode(_book['readConfig'] ?? 'null');
         _reflow = config is Map && config['reSegment'] == true;
+        _splitLong = config is! Map || config['splitLongChapter'] != false;
         if (config is Map) _bookSpeech = speechChoice(config['ttsEngine']);
         final mode = config is Map ? config['pageAnim'] : null;
         if (mode is int && mode >= 0 && mode < androidAnimations.length) _bookAnimation = mode;
@@ -1189,6 +1192,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final jump = await chooseChapter(
         context, db, _book, _chapters, _index,
         onRule: _txtTools ? _reindex : null,
+        splitLong: _splitLong,
+        onSplit: _txtTools ? (value) => _reindex(split: value) : null,
         useReplace: _style['tocUiUseReplace'] == true,
         onReplace: (value) {
           _style = {..._style, 'tocUiUseReplace': value};
@@ -1512,13 +1517,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Future<void> _reindex({bool charset = false}) async {
+  Future<void> _reindex({bool charset = false, bool? split}) async {
     final request = _request;
     _auto?.cancel();
     _auto = null;
     _endSpeech();
-    final value = await (charset ? _charsetDialog() : widget.onTocRule!(_book['tocUrl'] ?? ''));
-    if (!mounted || request != _request || value == null || value.isEmpty) return;
+    String? value;
+    if (split == null) {
+      value = await (charset ? _charsetDialog() : widget.onTocRule!(_book['tocUrl'] ?? ''));
+      if (!mounted || request != _request || value == null || value.isEmpty) return;
+    }
     setState(() {
       _menu = false;
       _loading = true;
@@ -1526,7 +1534,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await db.reindexText(_chapter, value, charset: charset);
+      if (split != null) {
+        await db.splitLongChapter(_chapter, split);
+      } else {
+        await db.reindexText(_chapter, value!, charset: charset);
+      }
       if (mounted) await _open(resume: true);
     } catch (error) {
       if (mounted) {

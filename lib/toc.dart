@@ -15,6 +15,8 @@ class TocScreen extends StatefulWidget {
     this.useReplace = false,
     this.onReplace,
     this.onRule,
+    this.splitLong = true,
+    this.onSplit,
     required this.index,
     required this.load,
     required this.write,
@@ -25,6 +27,8 @@ class TocScreen extends StatefulWidget {
   final ValueChanged<bool>? onWords, onReplace;
   final bool useReplace;
   final VoidCallback? onRule;
+  final bool splitLong;
+  final ValueChanged<bool>? onSplit;
   final List<Map> entries;
   final int index;
   final Future<List> Function() load;
@@ -81,6 +85,8 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
         }
+      case 'split':
+        widget.onSplit!(!widget.splitLong);
       case 'rule':
         widget.onRule!();
       case 'log':
@@ -167,6 +173,9 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 ] else ...[
                   if (widget.onRule != null)
                     PopupMenuItem(value: 'rule', child: Text(context.label('txt_toc_rule', 'TXT 目录规则'))),
+                  if (widget.onSplit != null)
+                    CheckedPopupMenuItem(value: 'split', checked: widget.splitLong,
+                        child: Text(context.label('split_long_chapter', '拆分超长章节'))),
                   PopupMenuItem(value: '倒序', child: Text(context.label('reverse_toc', '反转目录'))),
                   if (widget.onReplace != null)
                     CheckedPopupMenuItem(value: 'replace', checked: replace, child: Text(context.label('use_replace', '使用替换'))),
