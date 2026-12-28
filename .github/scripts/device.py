@@ -536,7 +536,7 @@ def shelf_menu():
     # Android omits the floating label on a focused, empty Flutter text field.
     assert any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
                for n in ElementTree.parse(OUT / "last.xml").iter("node"))
-    shell("input", "tap", *search_field())
+    shell("input", "tap", *editable_field())
     time.sleep(.5)
     shell("input", "text", "MyShelf")
     locate("MyShelf")
