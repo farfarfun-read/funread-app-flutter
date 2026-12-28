@@ -51,7 +51,7 @@ const paperImages = [
   '清新时光.jpg', '明媚倾城.jpg', '宁静夜色.jpg', '深宫魅影.jpg',
 ];
 
-const _papers = [
+const defaultPapers = [
   {'name': '纸张', 'background': 0xfff4ecd7, 'color': 0xff31291d},
   {'name': '浅绿', 'background': 0xffdcecdc, 'color': 0xff1c3623},
   {'name': '白色', 'background': 0xffffffff, 'color': 0xff212121},
@@ -183,10 +183,10 @@ Map readingSettings(Map data) {
 int _paperIndex(Map style, bool dark) {
   final int index =
       style[dark && style['share'] != true ? 'night' : 'day'] ?? (dark && style['share'] != true ? 3 : 0);
-  return index < (style['styles'] ?? _papers).length ? index : 0;
+  return index < (style['styles'] ?? defaultPapers).length ? index : 0;
 }
 
-Map readingPaper(Map style, bool dark) => (style['styles'] ?? _papers)[_paperIndex(style, dark)];
+Map readingPaper(Map style, bool dark) => (style['styles'] ?? defaultPapers)[_paperIndex(style, dark)];
 
 class ReadingText {
   ReadingText(this.text, this.conversion, this.indents);
@@ -297,7 +297,7 @@ class ReadingPanel extends StatefulWidget {
 
 class _ReadingPanelState extends State<ReadingPanel> {
   late final Map _draft = {...widget.style, 'size': widget.size.toInt()};
-  late final List<Map> _styles = List<Map>.of(_draft['styles'] ?? _papers);
+  late final List<Map> _styles = List<Map>.of(_draft['styles'] ?? defaultPapers);
   String get _key => widget.dark && _draft['share'] != true ? 'night' : 'day';
   Future<void> _bindKey(String field, String title) async {
     final code = await showDialog<int>(

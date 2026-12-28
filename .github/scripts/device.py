@@ -835,11 +835,15 @@ def run():
         back()
         back()
 
-    def rules():
+    def covers():
         tab("my")
         locate(labels["cover_config"], tap=True, scroll=True)
         locate(labels["use_default_cover"], scroll=True)
         locate(labels["cover_config"], tap=True, scroll=True)
+        back()
+
+    def rules():
+        tab("my")
         locate("规则管理", tap=True, scroll=True)
         for title in ("替换规则", "TXT 目录", "词典", "辅助按键", "在线朗读"):
             locate("^" + title, tap=True, slide=True)
@@ -851,6 +855,7 @@ def run():
 
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
+    check("covers", covers)
     check("bookmarks", lambda: profile(labels["all_bookmark"], "暂无书签"))
     check("themes", profile, labels["theme_setting"], "趣读蓝")
     check("records", profile, labels["read_record"], "总阅读时间")

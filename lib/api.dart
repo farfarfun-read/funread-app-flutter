@@ -330,6 +330,10 @@ List svgPixels(Uint8List data)=>_process<List>(37,jsonEncode(base64Encode(data))
 
 Uint8List qrPixels(String text) => base64Decode(_process<String>(34, jsonEncode(text)));
 
+String importRoute(Uri uri) => _process<String>(41, jsonEncode([uri.path, uri.host]));
+Future<Map> readerPackage(Uint8List data) =>
+    Isolate.run(() => _process<Map>(42, jsonEncode(base64Encode(data))));
+
 String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
 
 Future<dynamic> webService(String token, String command, [Object? payload]) => Isolate.run(() {

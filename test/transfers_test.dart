@@ -2,6 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/transfers.dart';
 
 void main() {
+  test('timeout cancels active owners once and ignores a late event after restart', () async {
+    final expired = <int>[];
+    final tasks = Transfers((_) async {});
+    for (final id in [1, 2, 3]) {
+      await tasks.set(id, 'job', onTimeout: () => expired.add(id));
+    }
+    await tasks.set(2, null);
+    await tasks.expire(() async => false);
+    await tasks.expire(() async => false);
+    expect(expired, [1, 3]);
+    await tasks.set(4, 'job', onTimeout: () => expired.add(4));
+    await tasks.expire(() async => true);
+    expect(expired, [1, 3]);
+    await tasks.expire(() async => false);
+    expect(expired.last, 4);
+  });
+
   test('concurrent downloads and web share one notification until the last stop', () async {
     final events = <String?>[];
     final tasks = Transfers((text) async {

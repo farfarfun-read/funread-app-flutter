@@ -272,6 +272,23 @@ void main() {
     }
   });
 
+  test('typed Android shares route separately and imported layouts preserve existing reader data', () {
+    expect(importRoute(Uri.parse('funread://source/addToBookshelf')), 'addToBookshelf');
+    expect(importRoute(Uri.parse('funread://source/readConfig')), 'readConfig');
+    expect(importRoute(Uri.parse('funread://booksource/importonline')), 'bookSource');
+    final result = importedLayout({'volume': false}, {
+      'name': '夏', 'bgType': 2, 'bgStr': '/external/path.png', 'textColor': '#000000',
+      'bgStrNight': '#000000', 'textColorNight': '#ffffff', 'paragraphSpacing': 7,
+    }, {'bgStr': 'data'});
+    expect(result['volume'], false);
+    expect(result['paragraphSpacing'], 7);
+    expect(result['styles'].first, defaultPapers.first);
+    expect(readingPaper(result, false)['image'], 'custom');
+    expect(readingPaper(result, true)['name'], '夏夜');
+    expect(jsonEncode(result), isNot(contains('/external')));
+    expect(() => importedLayout({}, {}, {}), throwsFormatException);
+  });
+
   test('import links cannot grant file access or override the WebDAV filename operation', () {
     expect(
       () => importTarget(Uri.parse('funread://source/bookSource?src=file:///data/secret')),

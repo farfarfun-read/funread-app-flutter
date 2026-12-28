@@ -130,6 +130,26 @@ List<Map> _themes(List rows) => [
       },
 ];
 
+Map importedLayout(Map current, Map config, Map assets) {
+  final layout = _androidLayout({'readConfig': [{
+    ...config,
+    for (final suffix in ['', 'Night'])
+      if (assets.containsKey('bgStr$suffix')) 'bgStr$suffix': suffix.isEmpty ? '#ffffff' : '#000000',
+  }]});
+  final List papers = List.of(current['styles'] ?? defaultPapers);
+  final List incoming = layout['styles'] ?? const [];
+  if (incoming.length != 2) throw const FormatException('排版缺少日间或夜间配色');
+  if (papers.length > 14) throw const FormatException('阅读主题已满，请先腾出两个位置');
+  final day = papers.length;
+  for (final (i, suffix) in ['', 'Night'].indexed) {
+    papers.add({...incoming[i] as Map, if (assets.containsKey('bgStr$suffix')) 'image': 'custom'});
+  }
+  return readingSettings({
+    ...current, ...readingSettings(layout), 'styles': papers,
+    'share': false, 'day': day, 'night': day + 1, if (assets.containsKey('textFont')) 'font': 3,
+  });
+}
+
 Map _androidLayout(Map values) {
   final configs = values['readConfig'];
   if (configs is! List || configs.isEmpty) return {};

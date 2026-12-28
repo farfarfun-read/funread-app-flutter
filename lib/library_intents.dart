@@ -192,13 +192,23 @@ extension _Incoming on _LibraryHomeState {
       }
       if (uri?.scheme == 'funread') {
         final target = importTarget(uri!);
+        final route = importRoute(uri);
+        final expected = route == 'detect' ? null : route;
+        if (route == 'addToBookshelf') {
+          await _addLink(sourceUri(target));
+          return;
+        }
         if (target.startsWith('[') || target.startsWith('{')) {
-          await _importJson(target);
+          await _importJson(target, expected: expected);
           return;
         }
         if (!await _confirm('从以下地址下载配置？请确认来源可信。\n\n$target')) return;
+        if (route == 'readConfig') {
+          await _importLayout(await sourceImage(target, const {}));
+          return;
+        }
         final (_, json) = await sourceDocument(target);
-        await _importJson(json);
+        await _importJson(json, expected: expected);
         return;
       }
       if (uri != null && ['http', 'https'].contains(uri.scheme)) {
@@ -247,6 +257,29 @@ extension _Incoming on _LibraryHomeState {
     } finally {
       _handling = false;
     }
+  }
+
+  Future<void> _importLayout(Uint8List bytes) async {
+    final package = await readerPackage(bytes);
+    final Map config = package['config'], assets = package['assets'];
+    final size = config['textSize'];
+    if (!mounted || !await _confirm('应用《${config['name']}》的排版并添加日夜主题？'
+        '${assets.containsKey('textFont') ? '将替换当前自选字体，请确认文件可信。' : ''}') || !mounted) {
+      return;
+    }
+    final style = importedLayout(_options['readingStyle'] ?? const {}, config, assets);
+    for (final (field, mode) in [('bgStr', 'day'), ('bgStrNight', 'night')]) {
+      if (assets[field] case final String data) {
+        await savePaper(db.directoryPath, style[mode], XFile.fromData(base64Decode(data)));
+      }
+    }
+    if (assets['textFont'] case final String data) {
+      await readingFont(db.directoryPath, 3, selected: XFile.fromData(base64Decode(data)));
+    }
+    if (!mounted) return;
+    if (size is int && size >= 12 && size <= 48) _options['fontSize'] = size.toDouble();
+    await _save('readingStyle', style);
+    _report('已导入排版');
   }
 
   Future<void> _importJson(String text, {String? expected}) async {

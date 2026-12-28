@@ -41,7 +41,7 @@ import 'photo.dart';
 import 'qr_actions.dart';
 import 'cover_text.dart';
 import 'reader_theme.dart';
-import 'reading_settings.dart' show readerAnimations, saveArtwork;
+import 'reading_settings.dart' show readerAnimations, readingFont, saveArtwork, savePaper;
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
 import 'search_scope.dart';
@@ -1121,15 +1121,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ListTile(leading: const Icon(Icons.palette_outlined), title: Text(_label('theme_setting', '应用主题')), onTap: () => _theme()),
         ListTile(
           leading: const Icon(Icons.file_open_outlined),
-          title: const Text('导入规则、来源或主题'),
+          title: const Text('导入规则、来源、主题或排版'),
           onTap: () async {
             try {
               final file = await openFile(
                 acceptedTypeGroups: [
-                  const XTypeGroup(label: '配置', extensions: ['json', 'txt']),
+                  const XTypeGroup(label: '配置', extensions: ['json', 'txt', 'zip']),
                 ],
               );
               if (file == null) return;
+              if (file.name.toLowerCase().endsWith('.zip')) {
+                if (await file.length() > 32 << 20) throw const FormatException('排版压缩包过大');
+                await _importLayout(await file.readAsBytes());
+                return;
+              }
               if (await file.length() > 8 << 20) throw const FormatException('配置过大');
               await _importJson(await file.readAsString());
             } catch (error) {
