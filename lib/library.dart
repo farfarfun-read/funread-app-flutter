@@ -184,6 +184,23 @@ class Library {
   ]);
   Future<void> deleteSubscription(Map row) => _call('deleteSubscription', [row]);
   Future<void> moveSubscription(List<int> ids, int id, int target) => _call('moveSubscription', [ids, id, target]);
+  Future<void> reorderSources(bool rss, List<Map> rows, int from, int to, {required bool reverse}) async {
+    if (from == to) return;
+    final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+    final move = ruleMove({
+      'revision': 0, 'direction': reverse ? -1 : 1, 'books': false, 'picker': false, 'filtered': false,
+    }, [
+      for (final row in rows) {'id': row[key], 'order': row['customOrder']},
+    ], from, to);
+    final orders = move['orders'] as Map;
+    final changed = rows.where((row) => orders.containsKey(row[key])).toList();
+    await _call(rss ? 'orderRss' : 'orderBooks', [
+      [for (final row in changed) _sourceSnapshot(rss, row)],
+      [for (final row in changed) orders[row[key]]],
+      false,
+    ]);
+  }
+
   Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) {
     final selected = [for (final row in rows) _sourceSnapshot(rss, row)];
     return switch (action) {

@@ -890,6 +890,23 @@ void main() {
   });
 
   for (final rss in [false, true]) {
+    test('手动拖动保留隐藏来源的顺序，拒绝过期排序并支持反序 rss=$rss', () async {
+      final db = await open(await root());
+      final url = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      await db.importSources(rss, false, [
+        for (final id in ['a', 'b', 'c']) {url: id, name: id},
+      ]);
+      final before = await db.allSources(rss);
+      final visible = [before.first, before.last];
+      await db.reorderSources(rss, visible, 0, 1, reverse: false);
+      final after = await db.allSources(rss);
+      expect(after.map((row) => row[url]), before.reversed.map((row) => row[url]));
+      await expectLater(db.reorderSources(rss, visible, 0, 1, reverse: false), throwsFormatException);
+      await db.reorderSources(rss, after.reversed.toList(), 0, 2, reverse: true);
+      expect((await db.allSources(rss)).map((row) => row[url]), [after.last[url], after.first[url], after[1][url]]);
+    });
+
     test('批量添加和移除分组保留其它名称，遇到过期记录整批回滚 rss=$rss', () async {
       final db = await open(await root());
       final url = rss ? 'sourceUrl' : 'bookSourceUrl';

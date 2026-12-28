@@ -145,6 +145,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   String get _kind => rss ? '订阅源' : '书源';
   String _filter = '';
   String _sort = 'manual';
+  List? _dragRows;
   String? _statusFilter;
   bool _reverse = false, _byHost = false;
 
@@ -790,6 +791,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       future: _results,
       builder: (context, snapshot) {
         final List items = snapshot.data?['items'] ?? const [];
+        final manual = _sort == 'manual' && !_byHost && snapshot.connectionState == ConnectionState.done;
         return Scaffold(
           backgroundColor: Color(widget.colors['background']),
           appBar: AppBar(
@@ -851,8 +853,19 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
               : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
               : items.isEmpty && _filter.isNotEmpty ? Center(child: Text('暂无$_kind'))
-              : ListView.builder(
+              : ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
                   itemCount: items.length,
+                  onReorderStart: (_) => _dragRows = items,
+                  onReorderItem: (from, to) async {
+                    if (!manual || _dragRows != items || from == to) return;
+                    _dragRows = null;
+                    try {
+                      await db.reorderSources(rss, [for (final row in items) row['original']], from, to, reverse: _reverse);
+                    } catch (error) {
+                      if (mounted) _message(context, error);
+                    }
+                  },
                   itemBuilder: (context, i) {
                     final row = items[i];
                     final enabled = row['enabled'] == 1;
@@ -863,8 +876,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     void toggle() => setState(() {
                       if (_selected.remove(row['key']) == null) _selected[row['key']] = row['original'];
                     });
-                    return InkWell(
-                      onTap: toggle, onLongPress: () => _edit(row),
+                    final tile = InkWell(
+                      onTap: toggle, onLongPress: manual ? null : () => _edit(row),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -896,6 +909,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                           if (_checks[row['key']] case final message?) Text(message),
                         ]),
                       ),
+                    );
+                    return ReorderableDelayedDragStartListener(
+                      key: ValueKey(row['key']), index: i, enabled: manual, child: tile,
                     );
                   },
                 ),
