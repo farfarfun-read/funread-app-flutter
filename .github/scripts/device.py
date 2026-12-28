@@ -636,8 +636,9 @@ def pick_document(name, expected):
 
 
 def legacy_restore():
+    # Keep the Downloads provider's newly exported backup.zip intact.
     for name in ("backup.zip", "legacy.txt"):
-        path = "/sdcard/Download/" + name
+        path = "/sdcard/Download/" + ("legacy-original.zip" if name == "backup.zip" else name)
         adb("push", FIXTURES / name, path)
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     tab("my")
@@ -646,12 +647,12 @@ def legacy_restore():
     locate("^取消$", tap=True)
     locate("输入你的 WebDav 授权密码")
     locate(r"^恢复(?:\n|$)", hold=True, scroll=True)
-    pick_document("backup.zip", "合并备份")
+    pick_document("legacy-original.zip", "合并备份")
     locate("^确定$", tap=True)
     locate("原版备份已合并")
     screen("legacy-merge")
     locate("^本地导入原版账号$", tap=True, scroll=True)
-    pick_document("backup.zip", "导入原版远程书库")
+    pick_document("legacy-original.zip", "导入原版远程书库")
     field, = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
               if n.get("class") == "android.widget.EditText" and n.get("password") == "true"]
     x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
@@ -680,7 +681,7 @@ def legacy_restore():
     locate("Legacy resumed")
     screen("legacy-restored-position")
     back()
-    shell("rm", "/sdcard/Download/backup.zip", "/sdcard/Download/legacy.txt")
+    shell("rm", "/sdcard/Download/legacy-original.zip", "/sdcard/Download/legacy.txt")
 
 
 def archive_import(name, title):
