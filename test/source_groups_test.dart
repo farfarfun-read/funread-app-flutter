@@ -84,7 +84,9 @@ void main() {
     double y(String name) => tester.getCenter(find.text(name)).dy;
     final gesture = await tester.startGesture(tester.getCenter(find.text('甲')));
     await tester.pump(const Duration(milliseconds: 650));
-    await gesture.moveBy(const Offset(0, 85));
+    await gesture.moveBy(const Offset(0, 5));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 75));
     await tester.pumpAndSettle();
     await gesture.up();
     await tester.pumpAndSettle();
