@@ -372,8 +372,8 @@ class _LibraryRulesState extends State<LibraryRules> {
           SizedBox(height: 36, child: Row(children: [
             SizedBox(width: 32, child: Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())),
             Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
-            Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
-              activeThumbColor: Color(widget.colors['accent']), onChanged: (_) => _act('switch', row, i)),
+            SizedBox(width: 48, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
+              onChanged: (_) => _act('switch', row, i))),
             IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
                 icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
                 onPressed: () => _act('edit', row, i)),
@@ -386,7 +386,7 @@ class _LibraryRulesState extends State<LibraryRules> {
           ])),
           if (_tab != 2)
             Text(row[_tab == 1 ? 'example' : 'pattern'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, height: 1.4, color: Color(widget.colors['secondary']))),
+                style: TextStyle(fontSize: 12, height: 1.5, color: Color(widget.colors['secondary']))),
         ]),
       ),
     );

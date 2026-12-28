@@ -7,7 +7,7 @@ import 'package:funread_app_flutter/library_sources.dart';
 
 class _Books extends Fake implements Library {
   final saved = <String>[];
-  final sources = Completer<List<Map>>();
+  final pendingSources = Completer<List<Map>>();
   bool cleared = false;
 
   @override
@@ -24,7 +24,7 @@ class _Books extends Fake implements Library {
   Future<void> saveQuery(String term) async => saved.add(term);
 
   @override
-  Future<List<Map>> allSources(bool rss) => sources.future;
+  Future<List<Map>> allSources(bool rss) => pendingSources.future;
 }
 
 void main() {
@@ -53,7 +53,7 @@ void main() {
     await tester.pump();
     expect(db.saved, ['雪']);
     await tester.enterText(field, '海');
-    db.sources.complete([]);
+    db.pendingSources.complete([]);
     await tester.pumpAndSettle();
     expect(find.text('搜索历史'), findsOneWidget);
     expect(find.textContaining('读取失败'), findsNothing);

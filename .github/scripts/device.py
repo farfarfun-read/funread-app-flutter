@@ -872,6 +872,12 @@ def profile_screens(version):
             time.sleep(1)
         screen(version + "-" + key)
         if key == "theme_setting":
+            locate("^切换图标", tap=True)
+            locate("趣读蓝")
+            locate("趣读白")
+            screen(version + "-launcher")
+            back()
+            locate(labels["theme_mode"])
             for child, expected in (("welcome_style", "custom_welcome"), ("cover_config", "use_default_cover")):
                 locate(labels[child], tap=True, scroll=True)
                 locate(labels[expected])

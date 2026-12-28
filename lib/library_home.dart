@@ -1139,7 +1139,37 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _launcherIcon(bool light) async {
+  Widget _launcherPreview(bool light, double size) => ClipOval(child: Image.asset(
+    light ? 'assets/navigation/launcher_white.png' : 'assets/navigation/launcher_blue.png',
+    width: size, height: size, excludeFromSemantics: true,
+  ));
+
+  Future<void> _launcherIcon() async {
+    final current = _options['lightIcon'] == true;
+    final light = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => ReaderTheme(config: _colors, child: Dialog(
+        insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(dialog).width * .1),
+        backgroundColor: Color(_colors['background']!),
+        shape: const RoundedRectangleBorder(),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          AppBar(primary: false, automaticallyImplyLeading: false, title: Text(_label('change_icon', '切换图标'))),
+          Flexible(child: SingleChildScrollView(child: Column(children: [
+            for (final value in [false, true])
+              ListTile(
+                minTileHeight: 64,
+                leading: _launcherPreview(value, 32),
+                title: Text(value ? '趣读白（浅色）' : '趣读蓝（默认）', style: const TextStyle(fontSize: 18)),
+                selected: current == value,
+                trailing: Icon(current == value ? Icons.radio_button_checked : Icons.radio_button_off,
+                    color: Color(_colors[current == value ? 'accent' : 'secondary']!)),
+                onTap: () => Navigator.pop(dialog, value),
+              ),
+          ]))),
+        ]),
+      )),
+    );
+    if (!mounted || light == null || light == current) return;
     try {
       await FlutterDynamicIconPlus.setAlternateIconName(iconName: light ? 'Launcher1' : 'DEFAULT');
       if (mounted) await _save('lightIcon', light);
@@ -1375,7 +1405,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       listenable: _settingsRevision,
       builder: (_, _) {
         final colors = _colors;
-        final accent = Color(colors['accent']!);
         return ReaderTheme(config: colors, child: Scaffold(
           backgroundColor: Color(colors['background']!),
           appBar: AppBar(title: Text(_label(page, page)), actions: [
@@ -1383,21 +1412,17 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ]),
           body: ListTileTheme(
             data: ListTileThemeData(
-              minTileHeight: 66, minVerticalPadding: 10,
+              minTileHeight: 66, minVerticalPadding: 10, horizontalTitleGap: 4,
               titleTextStyle: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: Color(colors['text']!)),
               subtitleTextStyle: TextStyle(fontSize: 13, height: 1.45, letterSpacing: 0,
                   color: Color(colors['secondary']!)),
             ),
-            child: SwitchTheme(
-              data: SwitchThemeData(thumbColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.selected) ? accent : null)),
-              child: ListView(children: switch (page) {
-                'theme_setting' => _themeRows(),
-                'cover_config' => _coverRows(),
-                'welcome_style' => _welcomeRows(),
-                _ => _settingRows(),
-              }),
-            ),
+            child: ListView(children: switch (page) {
+              'theme_setting' => _themeRows(),
+              'cover_config' => _coverRows(),
+              'welcome_style' => _welcomeRows(),
+              _ => _settingRows(),
+            }),
           ),
         ));
       },
@@ -1417,13 +1442,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             minTileHeight: 84,
             title: Text(_label('change_icon', '切换图标')),
             subtitle: Text(_label('change_icon_summary', '切换桌面图标')),
-            trailing: ClipOval(child: _options['lightIcon'] == true
-                ? const ColoredBox(color: Colors.white, child: Icon(Icons.menu_book, color: Color(0xff2435c8), size: 48))
-                : Image.asset('assets/image_funread.png', width: 48, height: 48)),
-            onTap: () async {
-              final light = _options['lightIcon'] != true;
-              if (await _confirm(light ? '切换到浅色桌面图标？' : '恢复默认桌面图标？') && mounted) await _launcherIcon(light);
-            },
+            trailing: _launcherPreview(_options['lightIcon'] == true, 48),
+            onTap: _launcherIcon,
           ),
         ListTile(
           title: Text(_label('welcome_style', '启动界面样式')),

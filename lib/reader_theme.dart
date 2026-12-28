@@ -17,6 +17,7 @@ class ReaderTheme extends StatelessWidget {
     final background = Color(config['background']);
     final primary = Color(config['primary']);
     final navigation = Color(config['navigation'] ?? config['background']);
+    final accent = Color(config['accent'] ?? config['primary']);
     final dark = brightness(primary) == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -32,6 +33,16 @@ class ReaderTheme extends StatelessWidget {
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
+          switchTheme: SwitchThemeData(
+            thumbColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.disabled)) return null;
+              return states.contains(WidgetState.selected) ? accent : null;
+            }),
+            trackColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.disabled)) return null;
+              return states.contains(WidgetState.selected) ? accent.withValues(alpha: .5) : null;
+            }),
+          ),
           appBarTheme: AppBarThemeData(
             backgroundColor: primary,
             foregroundColor: dark ? Colors.white : Colors.black87,

@@ -21,6 +21,13 @@ class RssGrid extends StatelessWidget {
           itemCount: items.length + 1,
           itemBuilder: (_, index) => Builder(builder: (tile) {
             final item = index == 0 ? null : items[index - 1];
+            final String name = item?['name'] ?? rulesLabel;
+            // Give long Latin words a midpoint break when a narrow grid cell cannot fit them.
+            final title = name.replaceAllMapped(RegExp(r'[A-Za-z]{7,}'), (match) {
+              final word = match[0]!;
+              final split = (word.length + 1) ~/ 2;
+              return '${word.substring(0, split)}\u200b${word.substring(split)}';
+            });
             return InkWell(
               onTap: () => item == null ? rules() : open(item),
               onLongPress: item == null ? null : () => menu(tile, item),
@@ -34,8 +41,8 @@ class RssGrid extends StatelessWidget {
                 )),
                 const SizedBox(height: 16),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Text(item?['name'] ?? rulesLabel, textAlign: TextAlign.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(title, semanticsLabel: name, textAlign: TextAlign.center,
                     style: TextStyle(color: secondary, fontSize: 13, height: 1.4, letterSpacing: 0),
                     maxLines: 2, overflow: TextOverflow.ellipsis),
                 ),
