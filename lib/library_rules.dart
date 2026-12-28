@@ -376,11 +376,17 @@ class _LibraryRulesState extends State<LibraryRules> {
         padding: EdgeInsets.all(_tab == 2 ? 8 : 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(height: 36, child: Row(children: [
-            SizedBox(width: 32, child: _pattern == null
-                ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
-                : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
-            Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, letterSpacing: 0))),
+            Expanded(child: MergeSemantics(child: InkWell(
+              onTap: toggle,
+              child: Row(children: [
+                SizedBox(width: 32, child: _pattern == null
+                    ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
+                    : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
+                Expanded(child: Text(row['name'], maxLines: 1,
+                    overflow: _pattern == null ? TextOverflow.ellipsis : TextOverflow.clip,
+                    style: const TextStyle(fontSize: 14, letterSpacing: 0))),
+              ]),
+            ))),
             SizedBox(width: 48, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
               onChanged: (_) => _act('switch', row, i))),
             IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),

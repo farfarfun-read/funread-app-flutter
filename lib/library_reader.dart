@@ -19,6 +19,7 @@ import 'effective_rules.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_backup.dart';
 import 'photo.dart';
+import 'reader_theme.dart';
 import 'reading_pages.dart';
 import 'reading_settings.dart';
 import 'reading_tips.dart';
@@ -901,6 +902,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (mounted && generation == _request) await _load(_index, position: _position);
   }
 
+  Map? get _colors => context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
+  Color get _accent => Color(_colors?['accent'] ?? Theme.of(context).primaryColor.toARGB32());
+
   SliderThemeData get _sliderTheme => SliderTheme.of(context).copyWith(
     thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, disabledThumbRadius: 4, elevation: 0),
     overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
@@ -929,13 +933,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             constraints: const BoxConstraints.tightFor(height: 44),
             tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
             icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
-                color: automatic ? theme.primaryColor : theme.disabledColor),
+                color: automatic ? _accent : theme.disabledColor),
             onPressed: () => toggle('brightnessAuto', !automatic),
           ),
           Expanded(child: SliderTheme(data: _sliderTheme, child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
             builder: (_, update) => Slider(
               max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
-              activeColor: theme.primaryColor,
+              activeColor: _accent,
               onChanged: automatic ? null : (value) {
                 update(() => _style = {..._style, _brightnessKey: value.round()});
                 _brightness();
@@ -954,8 +958,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Color get _menuColor => Theme.of(context).brightness == Brightness.dark
-      ? Theme.of(context).scaffoldBackgroundColor : const Color(0xffebeef7);
+  Color get _menuColor => Color(_colors?['bottom'] ?? (Theme.of(context).brightness == Brightness.dark
+      ? Theme.of(context).scaffoldBackgroundColor.toARGB32() : 0xffebeef7));
 
   Widget _bottomMenu() {
     final theme = Theme.of(context);
@@ -1027,7 +1031,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       builder: (context, update) => Slider(
         key: const ValueKey('readingProgress'),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        activeColor: Theme.of(context).primaryColor,
+        activeColor: _accent,
         value: value.toDouble(),
         max: count - 1.0,
         divisions: count - 1,
@@ -1475,8 +1479,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
+        backgroundColor: _colors == null ? null : Color(_colors!['background']),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: Text(context.label('set_charset', '设置编码')),
-        content: SizedBox(width: 320, child: Autocomplete<String>(
+        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        content: SizedBox(width: 432, child: Autocomplete<String>(
           initialValue: TextEditingValue(text: value),
           optionsMaxHeight: 168,
           optionsBuilder: (input) => const [...exportCharsets, 'Unicode', 'UTF-16BE']
@@ -1484,7 +1492,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           onSelected: (name) => value = name,
           fieldViewBuilder: (_, controller, focus, submit) => TextField(
             controller: controller, focusNode: focus,
-            decoration: InputDecoration(hintText: context.label('input_charset', '输入编码')),
+            decoration: InputDecoration(
+              isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 5),
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _accent)),
+              hintText: context.label('input_charset', '输入编码'),
+            ),
             onChanged: (name) => value = name,
             onSubmitted: (_) => submit(),
           ),
