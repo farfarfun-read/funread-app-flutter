@@ -82,6 +82,7 @@ Map readingSettings(Map data) {
       'vertical': (32, 72),
       'tips': (0, 2),
       'animation': (0, 5),
+      'preDownloadNum': (0, 9999),
       'seconds': (1, 300),
       'ttsSpeechRate': (0, 45),
       'ttsTimer': (0, 180),
@@ -508,6 +509,16 @@ class _ReadingPanelState extends State<ReadingPanel> {
                     DropdownMenuItem(value: '$index', child: Text(title)),
                 ],
                 onChanged: (value) => _action('doubleHorizontalPage', value),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextFormField(
+                initialValue: '${_draft['preDownloadNum'] ?? 10}',
+                decoration: const InputDecoration(labelText: '网络书籍预读章数', helperText: '0 关闭，向前回读最多缓存 5 章'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                onChanged: (value) => _draft['preDownloadNum'] = int.tryParse(value) ?? 0,
               ),
             ),
             SwitchListTile(

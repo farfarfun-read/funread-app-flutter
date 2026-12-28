@@ -388,6 +388,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _loading = false;
       });
       _start();
+      _prefetch();
     } catch (error) {
       if (mounted && request == _request) {
         setState(() {
@@ -850,6 +851,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       final request = _request;
       final next = readingSettings(result);
+      final changed = next['preDownloadNum'] != _style['preDownloadNum'];
       final display = await ReadingText.create(_original, next);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
@@ -868,11 +870,23 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _menu = false;
       });
       _screen();
+      if (changed) _prefetch();
       widget.onStyle(next);
       widget.onFontSize(_font);
     } catch (e) {
       _message('$e');
     }
+  }
+
+  int _prefetchId = 0;
+
+  void _prefetch() {
+    final id = ++_prefetchId;
+    final request = _request;
+    unawaited(prefetchChapters(
+      db, _book, _source, _chapters, _index, _style['preDownloadNum'] ?? 10,
+      () => mounted && _active && id == _prefetchId && request == _request && ModalRoute.isCurrentOf(context) == true,
+    ));
   }
 
   void _automatic() {

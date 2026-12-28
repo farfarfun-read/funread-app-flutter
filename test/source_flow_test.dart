@@ -255,6 +255,16 @@ void main() {
       expect(log.last, '甲起\n甲终');
       expect(requests.map((r) => r.uri.path), contains('/explore'));
       expect(requests.map((r) => r.uri.path), isNot(contains('/two')));
+      await prefetchChapters(db, saved, source, chapters, 1, 0, () => true);
+      await prefetchChapters(db, saved, source, chapters, 1, 10, () => false);
+      for (final key in ['isVip', 'isPay']) {
+        await prefetchChapters(db, saved, source, [...chapters.take(2), {...chapters.last, key: 1}], 1, 1, () => true);
+      }
+      expect(await db.cachedText(chapters.last), isNull);
+      await prefetchChapters(db, saved, source, chapters, 1, 1, () => true);
+      expect(await db.cachedText(chapters.last), '禁止串章');
+      await prefetchChapters(db, saved, source, chapters, 1, 10, () => true);
+      expect(requests.where((r) => r.uri.path == '/two'), hasLength(1));
       expect(requests.every((r) => r.cookie == 'session=test'), isTrue);
     }),
   );

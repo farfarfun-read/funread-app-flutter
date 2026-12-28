@@ -86,6 +86,30 @@ Future<String> _chapterSource(
   return body;
 }
 
+Future<void> prefetchChapters(
+  Library db, Map book, Map? source, List<Map> chapters, int current, int count, bool Function() live,
+) async {
+  if (source == null || book['origin'] == 'loc_book' || count <= 0) return;
+  bool ready() => live() && !_Download.active.containsKey((db, book['bookUrl']));
+  var failures = 0;
+  for (final step in [1, -1]) {
+    final limit = step == 1 ? count : min(count, 5);
+    for (var distance = 1; distance <= limit; distance++) {
+      final i = current + step * distance;
+      if (i < 0 || i >= chapters.length) break;
+      if (!ready()) return;
+      final row = chapters[i];
+      if (row['isVolume'] == 1 || row['isVip'] == 1 || row['isPay'] == 1) continue;
+      try {
+        await _chapterSource(db, book, source, chapters, i, false, live: ready);
+      } catch (_) {
+        // A failed speculative read must not interrupt the open chapter.
+        if (++failures >= 3) return;
+      }
+    }
+  }
+}
+
 String _uuid() {
   final random = Random.secure();
   final bytes = List.generate(16, (_) => random.nextInt(256));

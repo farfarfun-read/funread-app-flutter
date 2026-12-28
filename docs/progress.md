@@ -2,8 +2,8 @@
 
 ## 2026-12-28 独立客户端
 
-- [反向恢复设备记录](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52190200279/job/161389596719) 中，调试版通过分享面板导出 ZIP，原版 1.3.1 从系统文件选择器恢复后重启，分组管理中出现 MyShelf。证据为 original-restored-flutter-group.png。该轮加密账号和音频的无障碍回放失败，不能计为整轮通过。
-
+- f23b6fe1 的[手动设备预演](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52191875436)和[推送验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52191876504)均通过。原版 1.3.1 从系统文件选择器恢复 Flutter 分享的 ZIP，重启后看到 MyShelf 分组。加密账号选择和删除、后台有声书暂停及重启续播均通过模拟器回放。
+- [ce6a898d 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193546145/job/161398639287)通过分析和 277 项测试。新增订阅布局和单源缓存管理、文章朗读与分享、漫画音量键翻页、升级后可选导入旧版书库。独立客户端的核验范围以具体用例为准，旧宿主的核查条目不能直接用来计算完成率。
 - [三架构预演与原地升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52188588956) 已通过。校验原版 v1.3.1 ARM64 APK 后，用模拟器临时密钥签署两版测试副本，在原版新建 RoomUpgrade 分组，覆盖安装和强制停止后重启均能看到分组。验证范围为该分组和同一模拟器上的基础流程，未使用正式签名。
 - [0b703125 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52191424967/job/161391816278) 通过分析与 273 项 Flutter 测试，覆盖离线中断后按章节地址恢复范围、日夜模式、原版语言、旧版加密账号、新版背景往返及 WebDAV 冲突。WebDAV 使用临时 HTTPS 服务器和模拟凭据，覆盖首次上传、下载、拒绝通配和弱 ETag、412 保护与重试。旧版账号由独立入口读取，勾选后写入安全存储，不会替换进度同步账号。
 - 新版 ZIP 备份使用中的自选背景和字体。原版 ZIP 的外部路径不用于读取文件，反向导出自选图片时保留底色。阅读页支持双页、两端对齐、下划线及内置背景。语言切换覆盖已接入资源文件的控件，部分文案仍固定为中文。

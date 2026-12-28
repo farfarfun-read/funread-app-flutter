@@ -64,6 +64,7 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'preDownloadNum': 'preDownloadNum',
   'seconds': 'autoReadSpeed',
   'selectText': 'selectText',
   'screenOrientation': 'screenOrientation',
