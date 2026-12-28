@@ -438,7 +438,9 @@ void main() {
 
   testWidgets('a manga volume heading is readable without image downloads or the original source', (tester) async {
     final db = _Books();
-    db.entries[1]['isVolume'] = 1;
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
     db.saved.add((0, 17));
     await tester.pumpWidget(
       MaterialApp(
@@ -456,6 +458,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('第二章'), findsOneWidget);
     expect(find.textContaining('1/0'), findsNothing);
+    expect(db.saved.last, (1, 0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeDown);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (2, 0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeUp);
+    await tester.pumpAndSettle();
     expect(db.saved.last, (1, 0));
   });
 

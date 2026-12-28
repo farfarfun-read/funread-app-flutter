@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'library_contents.dart';
@@ -379,15 +380,29 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
           child: Stack(
             fit: StackFit.expand,
             children: [
-              MangaPages(
-                key: _pages,
-                rows: rows,
-                state: {...state, ...mangaPresentation(state)},
-                load: _image,
-                cancel: (token) => _downloads.remove(token)?.call(),
-                onCenter: _center,
-                onMenu: () => setState(() => _menu = true),
-                onMore: () => _fetch(keys.last + 1),
+              Focus(
+                autofocus: true,
+                onKeyEvent: (_, event) {
+                  if (_menu) return KeyEventResult.ignored;
+                  final step = switch (event.logicalKey) {
+                    LogicalKeyboardKey.audioVolumeUp => -1,
+                    LogicalKeyboardKey.audioVolumeDown => 1,
+                    _ => 0,
+                  };
+                  if (step == 0) return KeyEventResult.ignored;
+                  if (event is! KeyUpEvent) _pages.currentState?.scroll(step);
+                  return KeyEventResult.handled;
+                },
+                child: MangaPages(
+                  key: _pages,
+                  rows: rows,
+                  state: {...state, ...mangaPresentation(state)},
+                  load: _image,
+                  cancel: (token) => _downloads.remove(token)?.call(),
+                  onCenter: _center,
+                  onMenu: () => setState(() => _menu = true),
+                  onMore: () => _fetch(keys.last + 1),
+                ),
               ),
               if (!_menu && !footer['hidden']!)
                 Positioned(
