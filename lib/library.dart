@@ -22,8 +22,7 @@ class Library {
   }
 
   int sourceWorkers(int count) {
-    final int limit = sourcePolicy({'action': 'batch', 'count': count})['workers'];
-    return threadCount.clamp(0, limit);
+    return sourcePolicy({'action': 'batch', 'count': count, 'limit': threadCount})['workers'];
   }
 
   final _updates = StreamController<Set<String>>.broadcast();

@@ -716,6 +716,8 @@ class OnlineSearch extends StatefulWidget {
 }
 
 class _OnlineSearchState extends State<OnlineSearch> {
+  List<List<int>> _groups = [];
+  bool get _grouped => widget.source == null && widget.previous == null && !widget.chooseCover;
   final _items = <(Map, Map)>[];
   final _errors = <String>[];
   final _seen = <String>{};
@@ -771,6 +773,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
       _term = term.trim();
       _errors.clear();
       if (!more) {
+        _groups = [];
         _items.clear();
         _seen.clear();
         _page = 1;
@@ -800,23 +803,27 @@ class _OnlineSearchState extends State<OnlineSearch> {
               explore: widget.source != null,
             );
             if (!mounted || request != _request) return;
-            final precise = widget.source == null && widget.previous == null &&
-                !widget.chooseCover && widget.library.precisionSearch;
-            setState(() {
-              for (final row in rows) {
-                if (precise && ![row['name'], row['author']].whereType<String>().any((v) => v.contains(_term))) continue;
-                if (widget.chapter != null && source['bookSourceType'] != 0 && source['bookSourceType'] != null) continue;
-                if (widget.chooseCover && (row['coverUrl'] ?? '').isEmpty) continue;
-                final old = widget.previous;
-                if (old != null &&
-                    (row['name'] != old['name'] ||
-                        row['author'] != old['author'] ||
-                        row['bookUrl'] == old['bookUrl'])) {
-                  continue;
-                }
-                if (_seen.add(row['bookUrl'])) _items.add((source, row));
+            final before = _items.length;
+            for (final row in rows) {
+              if (widget.chapter != null && source['bookSourceType'] != 0 && source['bookSourceType'] != null) continue;
+              if (widget.chooseCover && (row['coverUrl'] ?? '').isEmpty) continue;
+              final old = widget.previous;
+              if (old != null &&
+                  (row['name'] != old['name'] ||
+                      row['author'] != old['author'] ||
+                      row['bookUrl'] == old['bookUrl'])) {
+                continue;
               }
-            });
+              if (_seen.add(row['bookUrl'])) _items.add((source, row));
+            }
+            final count = _items.length;
+            if (count == before) continue;
+            final groups = _grouped
+                ? await searchGroups(_term, widget.library.precisionSearch, [
+                    for (final (_, row) in _items) [row['name'], row['author'] ?? '', row['origin']],
+                  ])
+                : List.generate(count, (i) => [i]);
+            if (mounted && request == _request && _items.length == count) setState(() => _groups = groups);
           } catch (error, stack) {
             if (diagnostics.debug) diagnostics.record('书源搜索', error, stack);
             if (mounted && request == _request) _errors.add("${source['bookSourceName']}  $error");
@@ -873,6 +880,27 @@ class _OnlineSearchState extends State<OnlineSearch> {
     if (!mounted || index == null) return;
     final text = await onlineChapter(source, entries[index], index + 1 < entries.length ? entries[index + 1]['url'] : null);
     if (mounted) Navigator.pop(context, text);
+  }
+
+  Future<void> _chooseOrigin(List<int> group) async {
+    final choices = [for (final i in group) _items[i]];
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(child: ListView.builder(
+        shrinkWrap: true,
+        itemCount: choices.length,
+        itemBuilder: (_, i) {
+          final row = choices[i].$2;
+          return ListTile(
+            title: Text(row['originName']),
+            subtitle: Text(row['latestChapterTitle'] ?? ''),
+            onTap: () => Navigator.pop(sheet, i),
+          );
+        },
+      )),
+    );
+    if (mounted && selected != null) await _details(choices[selected].$1, choices[selected].$2);
   }
 
   Future<void> _details(Map source, Map row) async {
@@ -978,23 +1006,25 @@ class _OnlineSearchState extends State<OnlineSearch> {
                   AlertDialog(content: SingleChildScrollView(child: SelectableText(_errors.join('\n')))),
             ),
           ),
-        if (_items.isEmpty && !_loading && _errors.isEmpty)
+        if (_groups.isEmpty && !_loading && _errors.isEmpty)
           Expanded(child: Center(child: Text(_page == 0 ? '请输入书名或作者' : '暂无结果')))
         else
           Expanded(
             child: ListView.builder(
-              itemCount: _items.length + 1,
+              itemCount: _groups.length + 1,
               itemBuilder: (context, i) {
-                if (i == _items.length) {
-                  return _loading || _items.isEmpty
+                if (i == _groups.length) {
+                  return _loading || _groups.isEmpty
                       ? const SizedBox.shrink()
                       : TextButton(onPressed: () => _search(_term, more: true), child: const Text('下一页'));
                 }
-                final (source, row) = _items[i];
+                final group = _groups[i];
+                final (source, row) = _items[group.first];
                 return ListTile(
                   title: Text(row['name']),
                   subtitle: Text("${row['author']}  ${row['originName']}\n${row['latestChapterTitle']}"),
-                  onTap: () => _details(source, row),
+                  trailing: group.length == 1 ? null : Text('${group.length} 个来源'),
+                  onTap: () => group.length == 1 ? _details(source, row) : _chooseOrigin(group),
                 );
               },
             ),

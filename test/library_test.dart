@@ -175,6 +175,9 @@ void main() {
     expect(effective, [4]);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
+    final results = [['海', '甲', 'a'], ['雪山', '甲', 'b'], ['雪', '乙', 'b'], ['雪山', '甲', 'c']];
+    expect(await searchGroups('雪', true, results), [[2], [1, 3]]);
+    expect(await searchGroups('雪', false, results), [[2], [1, 3], [0]]);
     db.threadCount = 2;
     expect(db.sourceWorkers(12), 2);
     expect(db.sourceWorkers(0), 0);
