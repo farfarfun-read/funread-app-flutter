@@ -429,6 +429,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     await _push(
       context,
       SourceFieldsPanel(
+        maxLines: db.sourceEditMaxLine,
         original: original,
         rss: rss,
         debug: _debug,

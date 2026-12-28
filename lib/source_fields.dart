@@ -151,12 +151,14 @@ class SourceFieldsPanel extends StatefulWidget {
     required this.original,
     required this.rss,
     this.speech = false,
+    this.maxLines,
     required this.save,
     this.debug,
     this.keys,
   });
   final Map original;
   final bool rss, speech;
+  final int? maxLines;
   final Future<void> Function(Map draft) save;
   final Future<void> Function(Map draft)? debug;
   final Future<List<Map>>? keys;
@@ -254,7 +256,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       smartQuotesType: SmartQuotesType.disabled,
       inputFormatters: input.mode == 'plain' ? null : const [SourceIndent()],
       minLines: 1,
-      maxLines: widget.speech ? null : 10,
+      maxLines: widget.speech ? null : widget.maxLines,
       style: const TextStyle(fontSize: 18),
       decoration: ruleInput(entry.value, Theme.of(context).colorScheme.primary).copyWith(helperText: key),
       onChanged: (v) => edits[index][key] = v,

@@ -65,6 +65,7 @@ const _source = {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late HttpServer server;
+  final agents = <String?>[];
   final requests = <({Uri uri, String method, String? cookie, String? authorization, String body})>[];
   final routes = <String, String>{
     '/explore': '<a href="/book">雪月</a>',
@@ -126,6 +127,7 @@ void main() {
     );
     addTearDown(() => server.close(force: true));
     server.listen((request) async {
+      agents.add(request.headers.value(HttpHeaders.userAgentHeader));
       final uri = request.uri;
       requests.add((
         uri: uri,
@@ -167,6 +169,7 @@ void main() {
     });
   });
   setUp(() {
+    agents.clear();
     requests.clear();
     FlutterSecureStorage.setMockInitialValues({});
   });
@@ -196,6 +199,14 @@ void main() {
     await expectLater(submitLogin(source, '/book$options'), throwsFormatException);
     await expectLater(submitLogin(source, '/cross$options'), throwsFormatException);
     expect(requests.map((row) => row.uri.path), ['/login', '/book', '/cross']);
+  }));
+
+  test('用户代理可设置，书源请求头优先', () => connect(() async {
+    addTearDown(() => sourceUserAgent = defaultUserAgent);
+    sourceUserAgent = 'Reader/1';
+    await sourceDocument('$_origin/next');
+    await onlineResults({..._source, 'header': {'User-Agent': 'Source/2'}}, _source['searchUrl'], key: '月');
+    expect(agents, ['Reader/1', 'Source/2']);
   }));
 
   test('WebDAV only syncs opted-in accounts and never uploads during opening', () async {

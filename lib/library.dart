@@ -40,11 +40,13 @@ class Library {
 
   final int _handle;
   int threadCount = 4;
+  int? sourceEditMaxLine;
   String exportCharset = 'UTF-8', bookExportFileName = '', episodeExportFileName = '';
   bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false;
 
   void preferences(Map values) {
     threadCount = values['threadCount'] ?? 4;
+    sourceEditMaxLine = values['sourceEditMaxLine'];
     exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
     episodeExportFileName = values['episodeExportFileName'] ?? '';
     bookExportFileName = values['bookExportFileName'] ?? '';

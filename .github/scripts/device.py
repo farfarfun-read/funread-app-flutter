@@ -131,7 +131,7 @@ def launch(*, retry_home=True):
         time.sleep(1)
     else:
         current = [line for line in focus.splitlines() if "mCurrentFocus=" in line]
-        if retry_home and any("nexuslauncher/.NexusLauncherActivity" in line for line in current):
+        if retry_home and any(re.search(r"nexuslauncher/(?:com\.google\.android\.apps\.nexuslauncher)?\.NexusLauncherActivity", line) for line in current):
             assert not shell("logcat", "-d", "-b", "crash")
             print("System launcher took focus during startup, retrying once", flush=True)
             return launch(retry_home=False)
@@ -1189,7 +1189,7 @@ def run():
     check("subscriptions", subscriptions)
     check("profile", lambda: (tab("my"), locate(labels["book_source_manage"]), screen("flutter-my")))
     check("covers", covers)
-    check("bookmarks", lambda: profile(labels["all_bookmark"], "暂无书签"))
+    check("bookmarks", lambda: profile(labels["all_bookmark"], "^" + labels["all_bookmark"] + "$"))
     check("themes", themes)
     check("files", profile, labels["file_manage"], "^root$")
     check("records", profile, labels["read_record"], "总阅读时间")

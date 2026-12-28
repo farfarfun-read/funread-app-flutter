@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'app_labels.dart';
 import 'reader_theme.dart';
 
 typedef BookmarkWrite = Future<void> Function(String, Map<String, dynamic>);
@@ -30,6 +31,7 @@ class BookmarksScreen extends StatefulWidget {
     required this.open,
     required this.write,
     required this.export,
+    this.background,
     this.singleBook = false,
     this.query = '',
   });
@@ -37,6 +39,7 @@ class BookmarksScreen extends StatefulWidget {
   final Future<void> Function(Map) open;
   final BookmarkWrite write;
   final Future<void> Function(List, bool) export;
+  final Color? background;
   final bool singleBook;
   final String query;
   @override
@@ -125,7 +128,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           : !snapshot.hasData
           ? const Center(child: CircularProgressIndicator())
           : rows.isEmpty
-          ? const Center(child: Text('暂无书签'))
+          ? widget.singleBook ? const Center(child: Text('暂无书签')) : const SizedBox.shrink()
           : CustomScrollView(
               slivers: [
                 for (final section in sections) ...[
@@ -159,15 +162,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             );
       if (widget.singleBook) return Material(type: MaterialType.transparency, child: content);
       return Scaffold(
+        backgroundColor: widget.background,
         appBar: AppBar(
-          title: const Text('全部书签'),
+          title: Text(context.label('all_bookmark', '所有书签')),
           actions: [
             PopupMenuButton<bool>(
-              enabled: rows.isNotEmpty,
+              tooltip: context.label('more_options', '更多选项'),
               onSelected: (md) => _act(() => widget.export(rows, md)),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: false, child: Text('导出 JSON')),
-                PopupMenuItem(value: true, child: Text('导出 Markdown')),
+              itemBuilder: (_) => [
+                PopupMenuItem(enabled: rows.isNotEmpty, value: false, child: const Text('导出 JSON')),
+                PopupMenuItem(enabled: rows.isNotEmpty, value: true, child: const Text('导出 Markdown')),
               ],
             ),
           ],

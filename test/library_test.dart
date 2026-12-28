@@ -347,11 +347,15 @@ void main() {
 
   test('day and night bottom colors survive custom themes and Android settings', () {
     final options = androidPreferences(androidConfig({
+      'bitmapCacheSize': 32, 'sourceEditMaxLine': 24,
       'barElevation': 32, 'customWelcome': true, 'dayPalette': {'bottom': 0xff112233},
       'nightPalette': {'bottom': 0xff010203},
     }));
     expect(options['customWelcome'], true);
     expect(options['barElevation'], 32);
+    expect(options['sourceEditMaxLine'], 24);
+    expect(options['bitmapCacheSize'], 32);
+    expect(portableSettings({'sourceEditMaxLine': 9, 'bitmapCacheSize': 1025, 'userAgent': 'private'}), isEmpty);
     expect(appPalette({}, false)['bottom'], 0xffeceff8);
     expect(appPalette(options, true)['bottom'], 0xff010203);
     final saved = namedTheme(' 晴 ', false, appPalette(options, false));

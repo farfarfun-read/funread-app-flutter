@@ -13,6 +13,11 @@ import 'package:xml/xpath.dart';
 
 import 'api.dart';
 
+const defaultUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+    '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+String sourceUserAgent = defaultUserAgent;
+
+
 Uri sourceUri(String path, [Uri? base]) {
   final value = path.trim();
   final uri = base == null ? Uri.parse(value) : base.resolve(value);
@@ -335,6 +340,7 @@ Future<_Response> _request(
     'kind': kind,
     'method': (options['method'] ?? 'GET').toString(),
     'headers': [
+      ['User-Agent', sourceUserAgent],
       for (final headers in [_map(source['header']), _map(options['headers'])])
         for (final entry in headers.entries) [entry.key.toString(), entry.value.toString()],
     ],

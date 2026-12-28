@@ -188,9 +188,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
+  void _applyPreferences() {
+    _library?.preferences(_options);
+    sourceUserAgent = _options['userAgent'] ?? defaultUserAgent;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = (_options['bitmapCacheSize'] ?? 50) * 1024 * 1024;
+  }
+
   Future<void> _save(String key, Object value) {
     setState(() => _options[key] = value);
-    _library?.preferences(_options);
+    _applyPreferences();
     _settingsRevision.value++;
     final text = jsonEncode(_options);
     return _saving = _saving
@@ -293,7 +299,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       unawaited(cleanMedia(store).catchError(_report));
       _library = store;
-      store.preferences(_options);
+      _applyPreferences();
       if (_options['defaultFeeds'] != true) {
         final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');
         await db.importSources(true, false, (jsonDecode(data) as List).cast<Map>());
@@ -972,6 +978,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
     final page = bookmarks
         ? BookmarksScreen(
+            background: Color(_colors['background']!),
             load: db.allBookmarks,
             open: (row) => open(row['bookName'], row),
             write: bookmarkWriter(db),
@@ -1172,6 +1179,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     try {
       final external = await getExternalStorageDirectory();
       if (external == null) throw const FileSystemException('应用专属目录不可用');
+      // Android creates the external cache directory when it is first requested.
+      await getExternalCacheDirectories();
       final root = Directory(await external.parent.resolveSymbolicLinks());
       if (!mounted) return;
       final files = PrivateFiles(root, (file) async {
@@ -1419,6 +1428,32 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ..._paletteRows(true),
       ];
 
+  Widget _numericPreference(String key, String label, int current, int min, int max, String summary) {
+    final title = _label(label, label);
+    return ListTile(
+      title: Text(title),
+      subtitle: Text(summary),
+      onTap: () async {
+        if (key == 'webPort' && _web != null) {
+          _report('请先关闭局域网 Web 服务');
+          return;
+        }
+        final input = await inputTextDialog(context, '$title（$min–$max）', '$current');
+        if (input == null || !mounted) return;
+        final value = int.tryParse(input);
+        if (value == null || value < min || value > max) {
+          _report('请输入 $min 到 $max 之间的整数');
+          return;
+        }
+        if (key == 'preDownloadNum') {
+          await _save('readingStyle', {...?_options['readingStyle'] as Map?, key: value});
+        } else {
+          await _save(key, value);
+        }
+      },
+    );
+  }
+
   List<Widget> _settingRows() => [
         _choice('language', _label('language', '语言'), 'auto', {
           'auto': _label('flow_sys', '跟随系统'), 'zh': '简体中文', 'tw': '繁體中文（台灣）',
@@ -1456,6 +1491,28 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           subtitle: const Text('用本地密码读取原版备份中加密的远程书库账号。'),
           onTap: () => editBackupPassword(context),
         ),
+        ListTile(
+          title: Text(_label('user_agent', '用户代理')),
+          subtitle: Text(sourceUserAgent, maxLines: 3, overflow: TextOverflow.ellipsis),
+          onTap: () async {
+            final value = await inputTextDialog(context, '用户代理（留空恢复默认）', sourceUserAgent);
+            if (value == null || !mounted) return;
+            if (value.length > 8192 || value.contains(RegExp(r'[^ -~]'))) {
+              _report('请输入有效的 HTTP 用户代理');
+              return;
+            }
+            await _save('userAgent', value.isEmpty ? defaultUserAgent : value);
+          },
+        ),
+        _numericPreference('sourceEditMaxLine', 'source_edit_text_max_line',
+            db.sourceEditMaxLine ?? 2147483647, 10, 2147483647,
+            _label('source_edit_max_line_summary', '%s').replaceAll('%s', '${db.sourceEditMaxLine ?? 2147483647}')),
+        _numericPreference('bitmapCacheSize', 'bitmap_cache_size', _options['bitmapCacheSize'] ?? 50, 1, 1024,
+            _label('bitmap_cache_size_summary', r'%1$s MB').replaceAll(r'%1$s', '${_options['bitmapCacheSize'] ?? 50}')),
+        _numericPreference('preDownloadNum', 'pre_download', _options['readingStyle']?['preDownloadNum'] ?? 10, 0, 9999,
+            _label('pre_download_s', '预先下载 %s 章正文').replaceAll('%s', '${_options['readingStyle']?['preDownloadNum'] ?? 10}')),
+        _numericPreference('webPort', 'web_port_title', _options['webPort'] ?? 1122, 1024, 60000,
+            _label('web_port_summary', '当前端口 %s').replaceAll('%s', '${_options['webPort'] ?? 1122}')),
         SwitchListTile(
           title: Text(_label('enable_record', '记录阅读时长')),
           value: _options['record'] != false,
