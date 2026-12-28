@@ -113,6 +113,10 @@ Map readingSettings(Map data) {
       'padding': (0, 48),
       'vertical': (32, 72),
       'tips': (0, 2),
+      'titleMode': (0, 2),
+      'titleSize': (0, 10),
+      'titleTopSpacing': (0, 100),
+      'titleBottomSpacing': (0, 100),
       'animation': (0, 5),
       'inkAnimation': (0, 5),
       'pageTouchSlop': (0, 9999),
@@ -486,6 +490,27 @@ class _ReadingPanelState extends State<ReadingPanel> {
               ],
               preview: (_) async => null,
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
+            ),
+            ExpansionTile(
+              title: Text(context.label('title', '标题')),
+              childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                DropdownButton<int>(
+                  value: _draft['titleMode'] ?? 0,
+                  items: [
+                    for (final (index, label) in [
+                      context.label('title_left', '居左'), context.label('title_center', '居中'), context.label('title_hide', '隐藏'),
+                    ].indexed)
+                      DropdownMenuItem(value: index, child: Text(label)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) _action('titleMode', value);
+                  },
+                ),
+                slider('titleSize', context.label('title_font_size', '标题字号'), 4, 0, 10),
+                slider('titleTopSpacing', context.label('title_margin_top', '标题上距'), 2, 0, 100),
+                slider('titleBottomSpacing', context.label('title_margin_bottom', '标题下距'), 4, 0, 100),
+              ],
             ),
             ListTile(
               title: const Text('阅读背景'),

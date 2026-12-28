@@ -256,6 +256,21 @@ void main() {
     expect(db.saved.last, (1, 3));
   });
 
+  testWidgets('chapter heading is separate from selectable book text and is not duplicated', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).heading, isNotNull);
+    expect(_pages(tester).text, db.bodies.first);
+    expect(db.saved.last, (0, 0));
+    await tester.pumpWidget(const SizedBox.shrink());
+    db.bodies.first = '第一章\n正文';
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).heading, isNull);
+    expect(_pages(tester).text, db.bodies.first);
+  });
+
   testWidgets('restoring a speech rule never grants consent to transmit book text', (tester) async {
     final db = _Books();
     db.bookInfo['readConfig'] = '{"ttsEngine":"123"}';

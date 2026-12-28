@@ -18,6 +18,7 @@ class ReadingPages extends StatefulWidget {
     this.highlight,
     this.columns,
     this.illustration,
+    this.heading,
     this.gap = 0,
     this.selectText = true,
     this.align = TextAlign.start,
@@ -26,6 +27,7 @@ class ReadingPages extends StatefulWidget {
   final TextRange? highlight;
   final List<int> starts;
   final List<int>? columns;
+  final Widget? heading;
   final Widget? Function(int)? illustration;
   final bool selectText;
   final double gap;
@@ -141,8 +143,13 @@ class _ReadingPagesState extends State<ReadingPages> {
         ),
       ),
     );
-    if (image == null) return text;
-    return Column(children: [image, Expanded(child: text)]);
+    final heading = index == 0 ? widget.heading : null;
+    if (image == null && heading == null) return text;
+    return Column(children: [
+      if (heading != null) SelectionContainer.disabled(child: heading),
+      if (image != null) image,
+      Expanded(child: text),
+    ]);
   }
 
   void _tap() {
@@ -174,7 +181,8 @@ class _ReadingPagesState extends State<ReadingPages> {
       child: _page(page),
       builder: (context, t, child) {
         if (t >= 1) return child!;
-        if (widget.mode == 3 && widget.illustration == null) {
+        if (widget.mode == 3 && widget.illustration == null &&
+            (widget.heading == null || (from != 0 && page != 0))) {
           return CustomPaint(
             painter: _Turn(
               _spread(from),

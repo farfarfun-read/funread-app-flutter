@@ -455,6 +455,7 @@ void main() {
         {'name': '雪', 'bgStr': '#ffffff', 'textColor': '#111111', 'bgStrNight': '#222222', 'textColorNight': '#eeeeee'},
       ],
       'shareReadConfig': {
+        'titleMode': 1, 'titleSize': 6, 'titleTopSpacing': 8, 'titleBottomSpacing': 9,
         'textSize': 25, 'textBold': 1, 'underline': true, 'pageAnim': 0, 'pageAnimEInk': 3, 'paragraphIndent': '　　',
         'letterSpacing': 0.04, 'textFont': '/private/font.ttf',
       },
@@ -474,6 +475,10 @@ void main() {
     expect(restored['themeConfig'].single['themeName'], '雪');
     expect(restored['fontSize'], 25);
     final style = restored['readingStyle'];
+    expect(style['titleMode'], 1);
+    expect(style['titleSize'], 6);
+    expect(style['titleTopSpacing'], 8);
+    expect(style['titleBottomSpacing'], 9);
     expect(style['animation'], 5);
     final ink = readerAnimations(style, true);
     expect(ink['animation'], 4);

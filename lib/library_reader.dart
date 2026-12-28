@@ -123,15 +123,17 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
-  Map<int, List<int>> images, double height,
-) {
-  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction);
+  Map<int, List<int>> images, double height, {
+  double heading = 0,
+}) {
+  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading);
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
   final pages = <int>[];
   for (var i = 0; i + 1 < breaks.length; i++) {
     final start = breaks[i];
     final part = text.substring(start, breaks[i + 1]);
-    final offsets = pageOffsets(part, size, style, scaler, direction, header: images.containsKey(start) ? height : 0);
+    final header = (images.containsKey(start) ? height : 0.0) + (start == 0 ? heading : 0.0);
+    final offsets = pageOffsets(part, size, style, scaler, direction, header: header);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
@@ -159,6 +161,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool _imagesOnly = false;
   List<int> _anchors = const [];
   Map<int, List<int>> _illustrations = const {};
+  Widget? _heading;
   double _imageHeight = 0;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
@@ -1222,7 +1225,40 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         }
         (_illustrations[pos] ??= []).add(index);
       }
-      final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight);
+      _heading = null;
+      var headingHeight = 0.0;
+      final String title = _chapter['title'];
+      if (!_imagesOnly && title.isNotEmpty && _original != title && !_original.startsWith('$title\n') &&
+          !_original.startsWith('$title\r') &&
+          (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
+        final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
+        final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble();
+        final span = TextSpan(text: title, style: style.copyWith(
+          fontSize: _font + (_style['titleSize'] as int? ?? 4),
+          decoration: TextDecoration.none,
+        ));
+        final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')
+          ..layout(maxWidth: width);
+        final available = constraints.maxHeight - (_illustrations.containsKey(0) ? _imageHeight : 0) -
+            scaler.scale(_font) * style.height!;
+        headingHeight = (painter.height + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
+        final padding = (headingHeight - painter.height).clamp(0.0, top);
+        painter.dispose();
+        if (headingHeight > 0) {
+          _heading = SizedBox(
+            width: width, height: headingHeight,
+            child: Padding(
+              padding: EdgeInsets.only(top: padding),
+              child: RichText(
+                text: span, textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
+                textAlign: _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
+              ),
+            ),
+          );
+        }
+      }
+      final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight,
+          heading: headingHeight);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -1271,6 +1307,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,
+              heading: _heading,
               illustration: _illustrations.isEmpty ? null : (at) {
                 final files = _illustrations[at];
                 if (files == null) return null;
