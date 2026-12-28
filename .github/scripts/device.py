@@ -74,7 +74,9 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
             if found:
                 # Flutter can expose offscreen buttons at zero height before a scroll settles.
                 x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                if scroll and bottom - y < (48 if trailing or hold else 12):
+                # Flutter exposes the whole preference row, v1.3.1 exposes its short title TextView.
+                full_row = trailing or (hold and node.get("package") == APP)
+                if scroll and bottom - y < (48 if full_row else 12):
                     continue
                 if tap or hold:
                     center = ((x + 5 * right) // 6 if trailing else (x + right) // 2), (y + bottom) // 2
@@ -1184,8 +1186,8 @@ def source_center():
     assert int(total) > 0 and selected == total
     screen("center-review")
     locate("仅新增", tap=True)
-    # The preview closes before the asynchronous database transaction commits.
-    locate(rf"已保存 {total} 个书源", timeout=30)
+    # ImportRowsPanel now returns to the WebView only after commit. The SnackBar is transient.
+    locate("^FunRead 导入$", timeout=30)
 
     def persisted_groups():
         shell("am", "force-stop", APP)
