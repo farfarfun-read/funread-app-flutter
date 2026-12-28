@@ -1124,6 +1124,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ),
         ),
         ExpansionTile(
+          key: const PageStorageKey('cover-options'),
           leading: const Icon(Icons.photo_outlined),
           title: Text(_label('cover_config', '封面设置')),
           children: [

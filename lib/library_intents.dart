@@ -32,6 +32,14 @@ String sharedExtension(List<int> bytes) {
   return 'txt';
 }
 
+bool matchesBookLink(Map source, Uri link) {
+  if (source['enabled'] != 1 && source['enabled'] != true) return false;
+  final root = Uri.tryParse(source['bookSourceUrl'] ?? '');
+  return root != null && root.host.isNotEmpty && root.userInfo.isEmpty &&
+      root.scheme == link.scheme && root.host == link.host && root.port == link.port &&
+      link.userInfo.isEmpty && link.scheme == 'https' && source['ruleBookInfo'] != null;
+}
+
 extension _Incoming on _LibraryHomeState {
   bool _transferIntent(Intent? event) =>
       event?.action == 'android.intent.action.MAIN' && event?.extra?['route'] == webPanelRoute;
@@ -135,6 +143,39 @@ extension _Incoming on _LibraryHomeState {
     }
   }
 
+  Future<void> _addLink(Uri target) async {
+    final url = target.toString();
+    final existing = await db.book(url);
+    if (!mounted) return;
+    if (existing != null) return _info(url);
+    final sources = (await db.allSources(false)).where((s) => matchesBookLink(s, target)).toList();
+    if (!mounted) return;
+    if (sources.isEmpty) throw const FormatException('没有匹配该 HTTPS 地址的已启用书源');
+    final selected = await showDialog<Map>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: const Text('选择书源预览详情'),
+        children: [
+          Padding(padding: const EdgeInsets.all(16), child: Text('将使用所选书源访问 $url')),
+          for (final source in sources)
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, source), child: Text(source['bookSourceName'])),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final source = await db.runtimeSource(selected, session: false);
+    if (!mounted) return;
+    final book = await previewOnlineBook(context, source, {
+      'bookUrl': url, 'name': '', 'author': '',
+      'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'],
+    }, '加入书架');
+    if (book == null || !mounted) return;
+    final entries = await onlineDirectory(source, book);
+    if (!mounted) return;
+    await db.onlineBook(book, entries, source['lastUpdateTime']);
+    _report('已加入书架');
+  }
+
   Future<void> _handle(String text, {bool document = false}) async {
     if (_handling || !mounted) return;
     _handling = true;
@@ -168,7 +209,7 @@ extension _Incoming on _LibraryHomeState {
             title: Text(target.host),
             children: [
               Padding(padding: const EdgeInsets.all(16), child: SelectableText(text)),
-              for (final label in ['打开网页', '导入配置', '添加 RSS 订阅'])
+              for (final label in ['打开网页', if (target.scheme == 'https') '加入书架', '导入配置', '添加 RSS 订阅'])
                 SimpleDialogOption(onPressed: () => Navigator.pop(dialog, label), child: Text(label)),
             ],
           ),
@@ -176,6 +217,8 @@ extension _Incoming on _LibraryHomeState {
         if (choice == null || !mounted) return;
         if (choice == '打开网页') {
           await openWeb(context, db, target.host, text);
+        } else if (choice == '加入书架') {
+          await _addLink(target);
         } else if (choice == '添加 RSS 订阅') {
           await db.importSources(true, false, [
             {'sourceName': target.host, 'sourceUrl': text},
@@ -226,7 +269,9 @@ extension _Incoming on _LibraryHomeState {
       final name = rss ? 'sourceName' : 'bookSourceName';
       final group = rss ? 'sourceGroup' : 'bookSourceGroup';
       if (rows.any((r) => r[key] is! String || r[name] is! String ||
-          r[group] != null && r[group] is! String)) throw const FormatException('来源格式无效');
+          r[group] != null && r[group] is! String)) {
+        throw const FormatException('来源格式无效');
+      }
       final previous = await db.allSources(rss);
       if (!mounted) return;
       final result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
@@ -248,7 +293,9 @@ extension _Incoming on _LibraryHomeState {
     }
     if (!await _confirm(
           '将导入 ${rows.length} 项 $kind，请确认来源可信。\n\n${rows.take(5).map((r) => r['themeName'] ?? r['name'] ?? '').join('\n')}',
-        ) || !mounted) return;
+        ) || !mounted) {
+      return;
+    }
     if (kind == 'theme') {
       await _theme(rows);
     } else {

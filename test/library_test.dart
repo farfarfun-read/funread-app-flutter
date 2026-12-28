@@ -261,6 +261,17 @@ void main() {
     expect(ws.closeReason, 'Search finish');
   });
 
+  test('shared book links only offer enabled same-origin HTTPS sources', () {
+    const source = {'enabled': 1, 'bookSourceUrl': 'https://books.example/a', 'ruleBookInfo': '{}'};
+    final link = Uri.parse('https://books.example/story');
+    expect(matchesBookLink(source, link), isTrue);
+    expect(matchesBookLink({...source, 'enabled': 0}, link), isFalse);
+    for (final url in ['http://books.example', 'https://books.example.bad.net', 'https://books.example:444',
+        'https://name@books.example']) {
+      expect(matchesBookLink(source, Uri.parse(url)), isFalse);
+    }
+  });
+
   test('import links cannot grant file access or override the WebDAV filename operation', () {
     expect(
       () => importTarget(Uri.parse('funread://source/bookSource?src=file:///data/secret')),

@@ -904,35 +904,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
         if (old != null) throw const FormatException('目标书籍已在书架中');
         return await widget.read(row['bookUrl']);
       }
-      final future = onlineDetails(source, row);
-      final book = await showModalBottomSheet<Map>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-          child: FutureBuilder<Map>(
-            future: future,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
-              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-              final data = snapshot.requireData;
-              return ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text(data['name'], style: Theme.of(context).textTheme.titleLarge),
-                  Text("${data['author']}  ${data['originName']}"),
-                  const SizedBox(height: 12),
-                  Text(data['intro'] ?? ''),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, data),
-                    child: Text(old == null ? '加入书架并阅读' : '确认换源，清除旧缓存并保留进度'),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      );
+      final book = await previewOnlineBook(context, source, row,
+          old == null ? '加入书架并阅读' : '确认换源，清除旧缓存并保留进度');
       if (book == null || !mounted) return;
       final entries = await onlineDirectory(source, book);
       if (!mounted) return;
@@ -1599,4 +1572,37 @@ class _WebPageState extends State<_WebPage> {
       ),
     );
   }
+}
+
+Future<Map?> previewOnlineBook(BuildContext context, Map source, Map row, String action) {
+  final future = onlineDetails(source, row);
+  return showModalBottomSheet<Map>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: FutureBuilder<Map>(
+        future: future,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final data = snapshot.requireData;
+          if (data['name'].trim().isEmpty) return const Center(child: Text('未识别到书名'));
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(data['name'], style: Theme.of(context).textTheme.titleLarge),
+              Text("${data['author']}  ${data['originName']}"),
+              const SizedBox(height: 12),
+              Text(data['intro'] ?? ''),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, data),
+                child: Text(action),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }

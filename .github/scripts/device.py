@@ -471,6 +471,7 @@ def reopen_reader():
 
 
 def shared_link(action):
+    locate(labels["bookshelf"])
     intent = ["am", "start", "-a", "android.intent.action." + action, "-p", APP]
     target = "https://reader.example.invalid/book"
     if action == "VIEW":
@@ -481,6 +482,7 @@ def shared_link(action):
         extra = "TEXT" if action == "SEND" else "PROCESS_TEXT"
         shell(*intent, "-t", "text/plain", "--es", "android.intent.extra." + extra, target)
         locate("添加 RSS 订阅")
+        locate("加入书架")
         locate("打开网页")
         back()
     locate(labels["bookshelf"])
@@ -805,6 +807,9 @@ def run():
 
     def rules():
         tab("my")
+        locate(labels["cover_config"], tap=True, scroll=True)
+        locate(labels["use_default_cover"], scroll=True)
+        locate(labels["cover_config"], tap=True, scroll=True)
         locate("规则管理", tap=True, scroll=True)
         for title in ("替换规则", "TXT 目录", "词典", "辅助按键", "在线朗读"):
             locate("^" + title, tap=True, slide=True)
