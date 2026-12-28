@@ -1188,7 +1188,8 @@ class _BackupScreenState extends State<BackupScreen> {
     );
     if (!mounted || result == null) return;
     final value = secret ? result : result.trim();
-    if (value != initial) setState(() {
+    if (value == initial) return;
+    setState(() {
       save(value);
       _status = '更改尚未保存，请点「保存账号」验证并保存';
     });
