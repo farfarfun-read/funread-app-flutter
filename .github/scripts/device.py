@@ -72,11 +72,11 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
             found = pattern.search(label.strip())
             if found:
+                # Flutter can expose offscreen buttons at zero height before a scroll settles.
+                x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                if scroll and bottom - y < (48 if trailing else 12):
+                    continue
                 if tap or hold:
-                    x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                    # UIAutomator reports clipped rows before their trailing button is visible.
-                    if trailing and scroll and bottom - y < 48:
-                        continue
                     center = ((x + 5 * right) // 6 if trailing else (x + right) // 2), (y + bottom) // 2
                     if hold:
                         shell("input", "swipe", *center, *center, 1200)
