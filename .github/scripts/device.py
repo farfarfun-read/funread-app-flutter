@@ -272,7 +272,9 @@ def transfer_timeout():
                 break
             time.sleep(1)
         else:
-            print(shell("dumpsys", "activity", "services", APP), flush=True)
+            print(shell("toybox", "netstat", "-lnt"), flush=True)
+            print(shell("dumpsys", "activity", "processes", APP), flush=True)
+            print(shell("logcat", "-d", "-b", "events", "-s", "am_freeze", "am_unfreeze"), flush=True)
             launch()
             locate("局域网 Web 服务")
             raise AssertionError("LAN port still listening after dataSync timeout")
@@ -921,6 +923,7 @@ def run():
         back()
         back()
 
+    transfer_timeout()
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
     check("covers", covers)
@@ -950,7 +953,6 @@ def run():
     check("shared-json", shared_document, True)
     check("shared-archive", shared_document)
     check("transfer-tile", transfer_tile)
-    check("transfer-timeout", transfer_timeout)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)

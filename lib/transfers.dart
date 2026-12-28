@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import 'api.dart' show stopWebListeners;
@@ -64,12 +65,14 @@ class _TransferHandler extends TaskHandler {
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    debugPrint('Transfer worker ready');
     FlutterForegroundTask.sendDataToMain('transferReady');
   }
 
   @override
   void onReceiveData(Object data) {
     if (data is String) _token = data;
+    debugPrint('Transfer worker has listener: ${_token.isNotEmpty}');
   }
 
   @override
@@ -77,10 +80,14 @@ class _TransferHandler extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    debugPrint('Transfer worker stopped, timeout: $isTimeout');
     if (!isTimeout) return;
     try {
       // Android may freeze the UI isolate before it can dispatch the stop request.
-      if (_token.isNotEmpty) stopWebListeners(_token);
+      if (_token.isNotEmpty) {
+        final stopped = stopWebListeners(_token);
+        debugPrint('Transfer worker closed listener: $stopped');
+      }
     } finally {
       FlutterForegroundTask.sendDataToMain('dataSyncTimeout');
     }
@@ -99,6 +106,7 @@ Timer? _watch;
 void _checkService(Timer timer) {
   unawaited(_transfers.expire(() async {
     if (await FlutterForegroundTask.isRunningService) return true;
+    debugPrint('Transfer service stopped');
     timer.cancel();
     return false;
   }));
