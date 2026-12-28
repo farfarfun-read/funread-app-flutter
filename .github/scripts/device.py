@@ -759,20 +759,15 @@ def compare_reader():
                 locate("^导入$", tap=True)
                 locate("山中来信|清晨")
             else:
-                # The original uses the granted file directly when directory selection is cancelled.
-                for _ in range(45):
-                    focus = shell("dumpsys", "window", "displays")
-                    current = next((line for line in focus.splitlines() if "mCurrentFocus=" in line), "")
-                    if "ReadBookActivity" in current:
-                        break
-                    if "HandleFileActivity" in current:
-                        locate(labels["select_book_folder"])
-                        back()
-                    elif "documentsui" in current:
-                        back()
-                    time.sleep(1)
-                else:
-                    raise AssertionError(current)
+                # A temporary VIEW grant expires when FileAssociationActivity finishes.
+                locate(labels["select_book_folder"])
+                locate(labels["sys_folder_picker"], tap=True)
+                locate("^Documents$", tap=True, scroll=True)
+                locate("使用[此该]文件夹", tap=True)
+                locate("^允许$", tap=True)
+                locate(labels["click_regional_config"])
+                back()
+                assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
             time.sleep(4)
             screen(version + "-reader")
             width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
