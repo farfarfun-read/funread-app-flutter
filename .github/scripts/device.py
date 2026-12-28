@@ -74,7 +74,7 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
             if found:
                 # Flutter can expose offscreen buttons at zero height before a scroll settles.
                 x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                if scroll and bottom - y < (48 if trailing else 12):
+                if scroll and bottom - y < (48 if trailing or hold else 12):
                     continue
                 if tap or hold:
                     center = ((x + 5 * right) // 6 if trailing else (x + right) // 2), (y + bottom) // 2

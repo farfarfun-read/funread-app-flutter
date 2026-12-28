@@ -518,6 +518,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         else
           PopupMenuButton<String>(
             tooltip: context.label('more_options', '更多选项'),
+            constraints: const BoxConstraints.tightFor(width: 196),
             menuPadding: EdgeInsets.zero, offset: const Offset(0, 4),
             onSelected: _act,
             itemBuilder: (_) => [
