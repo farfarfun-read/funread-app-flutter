@@ -36,7 +36,15 @@ void main() {
     expect(bookmarkMarkdown(data), '## 雪山 甲\n\n#### 第一章\n\n###### 原文\n 正文😀\n\n###### 摘要\n 笔记\n\n');
     expect(bookmarkSections(testStore('bookmarks', [])), isEmpty);
     expect(bookmarkMarkdown('[]'), '');
+    expect(bookMarkdown('雪山', '', []), '## 雪山 \n\n');
+    expect(bookMarkdown('雪山', '甲', [bookmark]), bookmarkMarkdown(data));
     expect(() => bookmarkSections(-1), throwsFormatException);
+  });
+
+  test('书签文件名区分全库和单书，过滤书名中的路径分隔符', () {
+    final now = DateTime(2026, 12, 29, 1, 2, 3);
+    expect(bookmarkFilename(null, false, now), 'bookmark-261229010203.json');
+    expect(bookmarkFilename({'name': '雪/山', 'author': '甲'}, true, now), 'bookmark-雪_山 甲.md');
   });
 
   testWidgets('reader saves a new bookmark without allowing deletion', (tester) async {

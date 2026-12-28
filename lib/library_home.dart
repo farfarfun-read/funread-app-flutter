@@ -1056,7 +1056,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             load: db.allBookmarks,
             open: (row) => open(row['bookName'], row),
             write: bookmarkWriter(db),
-            export: shareBookmarks,
+            export: (rows, md) => exportBookmarks(context, rows, md),
           )
         : RecordsScreen(
             config: {

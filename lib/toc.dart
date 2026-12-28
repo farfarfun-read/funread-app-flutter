@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
+import 'reader_theme.dart' show readerMenuOption;
 
 import 'bookmarks.dart';
 import 'diagnostics.dart';
@@ -117,6 +118,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final menuColor = Color(widget.colors?['text'] ?? theme.colorScheme.onSurface.toARGB32());
     final accent = Color(widget.colors?['accent'] ?? theme.colorScheme.primary.toARGB32());
     final background = Color(widget.colors?['background'] ?? theme.scaffoldBackgroundColor.toARGB32());
     final bottom = Color(widget.colors?['bottom'] ?? background.toARGB32());
@@ -165,7 +167,9 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
             PopupMenuButton<String>(
               tooltip: context.label('more_options', '更多选项'),
               onSelected: action,
-              constraints: const BoxConstraints(minWidth: 196),
+              constraints: const BoxConstraints.tightFor(width: 196),
+              menuPadding: EdgeInsets.zero,
+              offset: const Offset(0, 4),
               itemBuilder: (_) => [
                 if (marks) ...[
                   PopupMenuItem(value: '导出 JSON', child: Text(context.label('export', '导出'))),
@@ -174,12 +178,12 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                   if (widget.onRule != null)
                     PopupMenuItem(value: 'rule', child: Text(context.label('txt_toc_rule', 'TXT 目录规则'))),
                   if (widget.onSplit != null)
-                    CheckedPopupMenuItem(value: 'split', checked: widget.splitLong,
-                        child: Text(context.label('split_long_chapter', '拆分超长章节'))),
+                    readerMenuOption(menuColor, 'split', context.label('split_long_chapter', '拆分超长章节'),
+                        checked: widget.splitLong),
                   PopupMenuItem(value: '倒序', child: Text(context.label('reverse_toc', '反转目录'))),
                   if (widget.onReplace != null)
-                    CheckedPopupMenuItem(value: 'replace', checked: replace, child: Text(context.label('use_replace', '使用替换'))),
-                  CheckedPopupMenuItem(value: '字数', checked: words, child: Text(context.label('load_word_count', '加载字数'))),
+                    readerMenuOption(menuColor, 'replace', context.label('use_replace', '使用替换'), checked: replace),
+                  readerMenuOption(menuColor, '字数', context.label('load_word_count', '加载字数'), checked: words),
                 ],
                 PopupMenuItem(value: 'log', child: Text(context.label('log', '日志'))),
               ],

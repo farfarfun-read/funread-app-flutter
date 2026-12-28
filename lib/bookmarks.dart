@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
@@ -13,15 +14,39 @@ BookmarkWrite bookmarkWriter(Library db) =>
     ? db.removeMark(data['time'])
     : db.editMark(data['time'], data['bookText'], data['content']);
 
-Future<void> shareBookmarks(List rows, bool markdown) async {
-  final json = jsonEncode(rows);
-  final file = XFile.fromData(
-    utf8.encode(markdown ? bookmarkMarkdown(json) : json),
-    mimeType: markdown ? 'text/markdown' : 'application/json',
+String bookmarkFilename(Map? book, bool markdown, DateTime now) {
+  final stamp = now.toIso8601String().substring(2, 19).replaceAll(RegExp('[^0-9]'), '');
+  final label = book == null ? stamp : "${book['name']} ${book['author'] ?? ''}".trim();
+  final safe = label.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+  return "bookmark-${String.fromCharCodes(safe.runes.take(46))}.${markdown ? 'md' : 'json'}";
+}
+
+Future<void> exportBookmarks(BuildContext context, List rows, bool markdown, {Map? book}) async {
+  if (!context.mounted) return;
+  final save = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => SimpleDialog(title: const Text('导出书签'), children: [
+      SimpleDialogOption(onPressed: () => Navigator.pop(dialog, true), child: const Text('保存文件')),
+      SimpleDialogOption(onPressed: () => Navigator.pop(dialog, false), child: const Text('分享')),
+    ]),
   );
-  await SharePlus.instance.share(
-    ShareParams(files: [file], fileNameOverrides: [markdown ? 'bookmarks.md' : 'bookmarks.json'], title: '导出书签'),
-  );
+  if (save == null || !context.mounted) return;
+  final name = bookmarkFilename(book, markdown, DateTime.now());
+  final data = utf8.encode(!markdown ? jsonEncode(rows) : book == null
+      ? bookmarkMarkdown(jsonEncode(rows)) : bookMarkdown(book['name'], book['author'] ?? '', rows));
+  final mime = markdown ? 'text/markdown' : 'application/json';
+  if (save) {
+    final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
+      fileName: name, data: data, mimeTypesFilter: [mime],
+    ));
+    if (saved != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('导出成功')));
+    }
+  } else {
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(data, mimeType: mime)], fileNameOverrides: [name], title: '导出书签',
+    ));
+  }
 }
 
 class BookmarksScreen extends StatefulWidget {

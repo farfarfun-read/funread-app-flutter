@@ -128,6 +128,7 @@ List<dynamic> shelfRows((int, Map) request) {
 
 List<dynamic> bookmarkSections(int store) => _process(14, jsonEncode([store, 'bookmarks']));
 String bookmarkMarkdown(String json) => _process(2, json);
+String bookMarkdown(String name, String author, List rows) => _process(5, jsonEncode([name, author, rows]));
 Map<String, dynamic> favoriteGroups(int store) => _process(14, jsonEncode([store, 'favorites']));
 Map<String, dynamic> favoriteEdit(Map original, Map<String, String> draft) => _process(4, jsonEncode([
   {'title': original['title'], 'group': original['group']}, draft,

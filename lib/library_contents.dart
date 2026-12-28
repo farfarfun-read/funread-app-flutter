@@ -59,7 +59,7 @@ Future<(int, int)?> chooseChapter(
         index: index,
         load: () => db.marks(book),
         write: bookmarkWriter(db),
-        export: shareBookmarks,
+        export: (rows, md) => exportBookmarks(page, rows, md, book: book),
       ),
     ),
   );

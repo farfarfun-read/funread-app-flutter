@@ -8,11 +8,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    bool? markdown, words, replace;
+    bool? markdown, words, replace, split;
     await tester.pumpWidget(
       MaterialApp(
         home: TocScreen(
           colors: const {'accent': 0xff2468ac, 'background': 0xfff5f6fa, 'bottom': 0xffebedf7},
+          onSplit: (value) => split = value,
           onReplace: (value) => replace = value,
           onWords: (value) => words = value,
           entries: [
@@ -44,6 +45,13 @@ void main() {
     expect(find.byIcon(Icons.check), findsOneWidget);
     expect(find.byTooltip('顶部'), findsOneWidget);
     expect(find.byTooltip('底部'), findsOneWidget);
+    await tester.tap(find.byTooltip('更多选项'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byIcon(Icons.check_box_outline_blank)).dx,
+        greaterThan(tester.getCenter(find.text('使用替换')).dx));
+    await tester.tap(find.text('拆分超长章节'));
+    await tester.pumpAndSettle();
+    expect(split, isFalse);
     await tester.tap(find.byTooltip('更多选项'));
     await tester.pumpAndSettle();
     for (final active in [true, false]) {
