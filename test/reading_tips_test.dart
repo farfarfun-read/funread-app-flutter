@@ -3,6 +3,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reading_tips.dart';
 
 void main() {
+  test('asymmetric insets reserve space only for visible bars and retain legacy spacing', () {
+    const screen = Size(360, 640);
+    expect(readerInsets({'padding': 12, 'vertical': 36}, screen, false),
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 36));
+    const style = {'paddingLeft': 7, 'paddingRight': 19, 'paddingTop': 2, 'paddingBottom': 5,
+      'headerPaddingTop': 3, 'footerPaddingBottom': 8};
+    expect(readerInsets(style, screen, true), const EdgeInsets.fromLTRB(7, 2, 19, 39));
+    expect(readerInsets({...style, 'headerMode': 1, 'footerMode': 1}, screen, true),
+        const EdgeInsets.fromLTRB(7, 25, 19, 5));
+    expect(readerInsets({'paddingTop': 200}, const Size(640, 200), false).vertical, closeTo(160, .01));
+  });
+
   testWidgets('automatic header follows status bar and footer can be hidden independently', (tester) async {
     Widget view(bool hidden) => MaterialApp(home: Scaffold(body: Padding(
       padding: const EdgeInsets.all(40),

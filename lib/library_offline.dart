@@ -139,7 +139,7 @@ class _Download extends ChangeNotifier {
   final int first, last;
   final failed = <int, String>{};
   int at;
-  bool foregroundOnly = false, timedOut = false;
+  bool foregroundOnly = false, timedOut = false, completed = false;
   void Function()? abort;
   (Library, String) get key => (db, book['bookUrl'] as String);
   bool get live => active[key] == this;
@@ -202,6 +202,7 @@ class _Download extends ChangeNotifier {
         notifyListeners();
       }
       if (media && live) await cleanMedia(db);
+      completed = live;
     } catch (error) {
       if (live) failed[last] = '$error';
     } finally {

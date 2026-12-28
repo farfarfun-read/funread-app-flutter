@@ -96,6 +96,23 @@ String? speechChoice(Object? value) {
   }
 }
 
+const paddingParts = {'padding': '正文', 'headerPadding': '页眉', 'footerPadding': '页脚'};
+const paddingSides = {'Left': '左', 'Top': '上', 'Right': '右', 'Bottom': '下'};
+final paddingKeys = [
+  for (final part in paddingParts.keys)
+    for (final side in paddingSides.keys) '$part$side',
+];
+
+int readingInset(Map style, String part, String side) {
+  final horizontal = side == 'Left' || side == 'Right';
+  final value = style['$part$side'];
+  if (value is int) return value;
+  if (part == 'padding') {
+    return horizontal ? style['padding'] ?? 20 : (style['vertical'] ?? 38) - 32;
+  }
+  return horizontal ? 16 : part == 'headerPadding' ? 0 : 6;
+}
+
 const tipSlots = {
   'tipHeaderLeft': 2, 'tipHeaderMiddle': 0, 'tipHeaderRight': 3,
   'tipFooterLeft': 1, 'tipFooterMiddle': 0, 'tipFooterRight': 6,
@@ -138,6 +155,8 @@ Map readingSettings(Map data) {
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    for (final key in paddingKeys)
+      if (data[key] case final int n when n >= 0 && n <= (key == 'paddingTop' ? 200 : 100)) key: n,
     for (final key in tipSlots.keys)
       if (data[key] case final int n when n >= 0 && n < tipLabels.length) key: n,
     if (speechChoice(data['ttsEngine']) case final String engine) 'ttsEngine': engine,
@@ -413,7 +432,12 @@ class _ReadingPanelState extends State<ReadingPanel> {
       if (!mounted) return;
       setState(() {
         if (key == 'share' && value == true) _draft['day'] = _paperIndex(_draft, widget.dark);
+        if (key == 'padding') {
+          _draft.remove('paddingLeft');
+          _draft.remove('paddingRight');
+        }
         if (key == 'tips') {
+          _draft.removeWhere((k, _) => paddingKeys.contains(k) && !k.startsWith('padding'));
           _draft.removeWhere((k, _) => tipSlots.containsKey(k) ||
               const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].contains(k));
         }
@@ -503,12 +527,21 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 slider('lines', context.label('line_size', '行距'), 16, 10, 25, unit: 10),
                 slider('paragraphSpacing', context.label('paragraph_size', '段距'), 0, 0, 20, unit: 10),
                 slider('letters', context.label('text_letter_spacing', '字距'), 0, -5, 40, unit: 10),
-                slider('padding', '左右', 20, 0, 48),
-                slider('vertical', '上下', 38, 32, 72),
                 slider('seconds', '翻页秒数', 10, 1, 300),
               ],
               preview: (_) async => null,
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
+            ),
+            ExpansionTile(
+              title: Text(context.label('padding', '边距')),
+              childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final part in paddingParts.entries)
+                  for (final side in paddingSides.entries)
+                    slider('${part.key}${side.key}', '${part.value} · ${side.value}',
+                        readingInset(_draft, part.key, side.key), 0,
+                        part.key == 'padding' && side.key == 'Top' ? 200 : 100),
+              ],
             ),
             ExpansionTile(
               title: Text(context.label('header_footer', '页眉页脚')),

@@ -105,14 +105,21 @@ class _CacheState extends State<CacheScreen> {
               task.removeListener(progress);
               _active = null;
             }
-            if (_stop) break;
-            if (task.timedOut) _stop = true;
+            if (_stop || task.timedOut || (!task.completed && task.failed.isEmpty)) {
+              _stop = true;
+              _status[url] = task.timedOut ? '后台传输已超时，请重新开始下载' : '已停止';
+              break;
+            }
             if (task.failed.isNotEmpty) throw FormatException(task.failed.values.first);
           }
-          if (export) files.add(XFile(await db.exportText(book, entries, mode == 'EPUB', _uuid())));
+          if (export) {
+            files.add(XFile(await db.exportText(book, entries, mode == 'EPUB', _uuid())));
+          }
           _status[url] = export ? '已生成 $mode' : '下载完成';
         } catch (error) {
           _status[url] = '$error';
+        } finally {
+          if (_stop && _status[url] == '准备中') _status[url] = '已停止';
         }
       }
       if (mounted && !_stop && files.isNotEmpty) {
@@ -121,10 +128,7 @@ class _CacheState extends State<CacheScreen> {
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
-      if (mounted) setState(() {
-        _busy = false;
-        if (_stop) _status.clear();
-      });
+      if (mounted) setState(() => _busy = false);
     }
   }
 

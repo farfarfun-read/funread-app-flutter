@@ -20,7 +20,7 @@ Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-r
 
 从桌面直接进入 Flutter 书架。主要路径包括导入、网络来源、阅读、漫画、有声书、订阅、规则、备份与 WebDAV。详情见[架构](docs/architecture.md)和[迁移记录](docs/progress.md)。书源支持分组搜索、脚本调试和 HTTPS 登录。阅读器支持选区查词、书签、朗读、滚动及拟真翻页。复杂站点、不同设备上的后台播放和原版排版差异仍需单独验证。
 
-[原页面映射](docs/pages.md)和[原版对照清单](docs/parity.md)保留历史验证证据，不代表独立版本已通过同样的验收。
+[独立客户端入口对照](docs/pages.md)覆盖原版 45 个入口。[原版对照清单](docs/parity.md)保留旧宿主的验证证据，独立版本的各项行为仍需单独验收。
 
 ## 局域网阅读
 

@@ -5,6 +5,22 @@ import 'package:flutter/material.dart';
 
 import 'reading_settings.dart';
 
+bool showHeader(Map style, bool statusHidden) =>
+    style['headerMode'] == 1 || (style['headerMode'] ?? 0) == 0 && statusHidden;
+
+EdgeInsets readerInsets(Map style, Size size, bool custom) {
+  double inset(String side) => readingInset(style, 'padding', side).toDouble();
+  double space(String part) => 20.0 + readingInset(style, part, 'Top') + readingInset(style, part, 'Bottom');
+  final top = custom
+      ? (showHeader(style, style['hideStatusBar'] == true) ? space('headerPadding') : 0.0) : 32.0;
+  final bottom = custom ? (style['footerMode'] == 1 ? 0.0 : space('footerPadding')) : 32.0;
+  final edges = EdgeInsets.fromLTRB(inset('Left'), top + inset('Top'), inset('Right'), bottom + inset('Bottom'));
+  // Keep the reading surface usable when rotating a heavily padded layout.
+  final x = edges.horizontal > size.width * .8 ? size.width * .8 / edges.horizontal : 1.0;
+  final y = edges.vertical > size.height * .8 ? size.height * .8 / edges.vertical : 1.0;
+  return EdgeInsets.fromLTRB(edges.left * x, edges.top * y, edges.right * x, edges.bottom * y);
+}
+
 class ReadingTips extends StatefulWidget {
   const ReadingTips({super.key, required this.style, required this.book, required this.chapter,
     required this.labels, required this.color, required this.statusHidden});
@@ -92,9 +108,12 @@ class _ReadingTipsState extends State<ReadingTips> {
     Widget bar(String part) {
       final header = part == 'Header';
       final line = BorderSide(color: widget.color.withValues(alpha: .35), width: .5);
+      double inset(String side) => readingInset(style, '${part.toLowerCase()}Padding', side).toDouble();
       return Positioned(
-        top: header ? -30 : null, bottom: header ? null : -30, left: 0, right: 0, height: 26,
+        top: header ? 0 : null, bottom: header ? null : 0, left: 0, right: 0,
+        height: 20 + inset('Top') + inset('Bottom'),
         child: Container(
+          padding: EdgeInsets.fromLTRB(inset('Left'), inset('Top'), inset('Right'), inset('Bottom')),
           decoration: (style['show${part}Line'] ?? !header)
               ? BoxDecoration(border: header ? Border(bottom: line) : Border(top: line)) : null,
           child: Row(children: [
@@ -107,7 +126,7 @@ class _ReadingTipsState extends State<ReadingTips> {
     }
 
     return IgnorePointer(child: ExcludeSemantics(child: Stack(clipBehavior: Clip.none, children: [
-      if (style['headerMode'] == 1 || (style['headerMode'] ?? 0) == 0 && widget.statusHidden) bar('Header'),
+      if (showHeader(style, widget.statusHidden)) bar('Header'),
       if (style['footerMode'] != 1) bar('Footer'),
     ])));
   }

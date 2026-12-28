@@ -83,7 +83,7 @@ double? columnGap(Map style, Size size, bool tablet) {
     '3' => (landscape || tablet) && style['animation'] != 4,
     _ => false,
   };
-  final gap = (style['padding'] as int? ?? 20) * 2.0;
+  final gap = (readingInset(style, 'padding', 'Left') + readingInset(style, 'padding', 'Right')).toDouble();
   return enabled && size.width > gap + 96 ? gap : null;
 }
 
@@ -1259,9 +1259,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   bool get _customTips => tipSlots.keys.any(_style.containsKey) ||
+      paddingKeys.any((key) => !key.startsWith('padding') && _style.containsKey(key)) ||
       const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].any(_style.containsKey);
 
-  Widget _pageView(BuildContext context, BoxConstraints constraints) {
+  Widget _pageView(BuildContext context, BoxConstraints outer) {
+    final insets = readerInsets(_style, outer.biggest, _customTips);
+    final constraints = outer.deflate(insets);
     final style = DefaultTextStyle.of(context).style.copyWith(
       color: Color(_paper['color']),
       fontSize: _font,
@@ -1343,7 +1346,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        GestureDetector(
+        Padding(padding: insets, child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onHorizontalDragStart: (_) => _drag = 0,
           onHorizontalDragUpdate: (event) => _drag += event.delta.dx,
@@ -1413,7 +1416,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               },
             ),
           ),
-        ),
+        )),
         if (_customTips)
           Positioned.fill(child: ReadingTips(
             key: ObjectKey(_style),
@@ -1423,8 +1426,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           ))
         else if (_style['tips'] != 2)
           Positioned(
-            bottom: -24,
-            right: 0,
+            bottom: insets.bottom - 24,
+            right: insets.right,
             child: ExcludeSemantics(
               child: Text('${_page + 1} / ${_starts.length}', style: TextStyle(color: Color(_paper['color']))),
             ),
@@ -1508,35 +1511,29 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
                     ),
                   Positioned.fill(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: (_style['padding'] ?? 20).toDouble(),
-                        vertical: (_style['vertical'] ?? 38).toDouble(),
-                      ),
-                      child: Listener(
-                        onPointerDown: (_) => _keepLight(),
-                        onPointerSignal: (event) {
-                          if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
-                          if (event.scrollDelta.dy == 0) return;
-                          final generation = _request;
-                          _wheel?.cancel();
-                          _wheel = Timer(const Duration(milliseconds: 200), () {
-                            if (generation == _request && !_menu && ModalRoute.isCurrentOf(context) == true) {
-                              _turn(event.scrollDelta.dy.sign.toInt());
-                            }
-                          });
-                        },
-                        child: (_style['pageTouchSlop'] ?? 0) == 0
-                            ? LayoutBuilder(builder: _pageView)
-                            : MediaQuery(
-                                data: MediaQuery.of(context).copyWith(
-                                  gestureSettings: DeviceGestureSettings(
-                                    touchSlop: _style['pageTouchSlop'] / MediaQuery.devicePixelRatioOf(context),
-                                  ),
+                    child: Listener(
+                      onPointerDown: (_) => _keepLight(),
+                      onPointerSignal: (event) {
+                        if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
+                        if (event.scrollDelta.dy == 0) return;
+                        final generation = _request;
+                        _wheel?.cancel();
+                        _wheel = Timer(const Duration(milliseconds: 200), () {
+                          if (generation == _request && !_menu && ModalRoute.isCurrentOf(context) == true) {
+                            _turn(event.scrollDelta.dy.sign.toInt());
+                          }
+                        });
+                      },
+                      child: (_style['pageTouchSlop'] ?? 0) == 0
+                          ? LayoutBuilder(builder: _pageView)
+                          : MediaQuery(
+                              data: MediaQuery.of(context).copyWith(
+                                gestureSettings: DeviceGestureSettings(
+                                  touchSlop: _style['pageTouchSlop'] / MediaQuery.devicePixelRatioOf(context),
                                 ),
-                                child: LayoutBuilder(builder: _pageView),
                               ),
-                      ),
+                              child: LayoutBuilder(builder: _pageView),
+                            ),
                     ),
                   ),
                   if (!_customTips && (_style['tips'] ?? 0) == 0)

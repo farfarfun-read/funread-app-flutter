@@ -216,6 +216,8 @@ void main() {
   testWidgets('two-column spreads retain UTF-16 offsets, odd final columns and original mode rules', (tester) async {
     final style = readingSettings({'doubleHorizontalPage': '2', 'padding': 12, 'underline': true, 'justify': false});
     expect(columnGap(style, const Size(700, 300), false), 24);
+    expect(columnGap({...style, 'paddingRight': 5}, const Size(700, 300), false), 17);
+    expect(readingSettings({'paddingTop': 200, 'paddingRight': 101, 'headerPaddingLeft': -1}), {'paddingTop': 200});
     expect(columnGap(style, const Size(300, 700), false), isNull);
     expect(columnGap({...style, 'animation': 4}, const Size(700, 300), false), isNull);
     expect(columnGap({...style, 'doubleHorizontalPage': '3'}, const Size(600, 900), true), 24);

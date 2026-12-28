@@ -191,12 +191,11 @@ Map _androidLayout(Map values) {
   return {
     'size': size,
     for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
-        'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', ...tipSlots.keys])
+        'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', ...tipSlots.keys, ...paddingKeys])
       if (layout.containsKey(key)) key: layout[key],
     'bgAlpha': layout['bgAlpha'],
     'weight': layout['textBold'],
     'underline': layout['underline'],
-    'padding': layout['paddingLeft'],
     'lines': layout['lineSpacingExtra'],
     if (layout['paragraphIndent'] case final String indent when indent.trim().isEmpty) 'indent': indent.length,
     if (layout['letterSpacing'] case final num spacing when spacing.abs() <= 1 && size is int && size >= 12 && size <= 48)
@@ -232,8 +231,8 @@ Map androidBackupSettings(Map settings, List defaults) {
     'letterSpacing': (style['letters'] ?? 0) / (10 * size),
     'lineSpacingExtra': style['lines'] ?? 16,
     'paragraphIndent': '　' * (style['indent'] ?? 0),
-    'paddingLeft': style['padding'] ?? 16,
-    'paddingRight': style['padding'] ?? 16,
+    for (final part in paddingParts.keys)
+      for (final side in paddingSides.keys) '$part$side': readingInset(style, part, side),
     'pageAnimEInk': style['inkAnimation'] == 1 ? 4 : androidAnimations.indexOf(style['inkAnimation'] ?? 0),
     'pageAnim': style['animation'] == 1 ? 4 : androidAnimations.indexOf(style['animation'] ?? 0),
   };

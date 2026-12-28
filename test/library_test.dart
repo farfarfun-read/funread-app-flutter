@@ -526,6 +526,7 @@ void main() {
       ],
       'shareReadConfig': {
         'tipHeaderLeft': 7, 'tipFooterRight': 6, 'showHeaderLine': true, 'headerMode': 1, 'footerMode': 0,
+        for (final (i, key) in paddingKeys.indexed) key: i + 1,
         'paragraphSpacing': 3, 'titleMode': 1, 'titleSize': 6, 'titleTopSpacing': 8, 'titleBottomSpacing': 9,
         'textSize': 25, 'textBold': 1, 'underline': true, 'pageAnim': 0, 'pageAnimEInk': 3, 'paragraphIndent': '　　',
         'letterSpacing': 0.04, 'textFont': '/private/font.ttf',
@@ -549,6 +550,9 @@ void main() {
     expect(style['titleMode'], 1);
     expect(style['titleSize'], 6);
     expect(style['paragraphSpacing'], 3);
+    for (final (i, key) in paddingKeys.indexed) {
+      expect(style[key], i + 1, reason: key);
+    }
     expect(style['tipHeaderLeft'], 7);
     expect(style['tipFooterRight'], 6);
     expect(style['headerMode'], 1);

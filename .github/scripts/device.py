@@ -553,7 +553,7 @@ def reviewed_sources():
             locate("FirstSite", tap=True)
             locate("将覆盖 1 项")
             screen("review-overwrite")
-            locate("取消", tap=True)
+            locate(labels["cancel"], tap=True)
         locate(labels["bookshelf"])
 
 
