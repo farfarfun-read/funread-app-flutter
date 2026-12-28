@@ -65,11 +65,59 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
       ),
     );
 
+// shortcut: group by host until the reader provides Android's public suffix lookup.
+String sourceHost(Map row) {
+  final host = Uri.tryParse(row['bookSourceUrl'] ?? '')?.host;
+  return host == null || host.isEmpty ? '#' : host;
+}
+
+List<Map> managedSources(List<Map> entries, {required bool rss, required String sort,
+    required bool reverse, required String query, String? filter, bool byHost = false}) {
+  final name = rss ? 'sourceName' : 'bookSourceName';
+  final url = rss ? 'sourceUrl' : 'bookSourceUrl';
+  final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+  final needle = query.toLowerCase();
+  final rows = entries.where((row) => switch (filter) {
+    'enabled' => row['enabled'] == 1,
+    'disabled' => row['enabled'] == 0,
+    'need_login' => (row['loginUrl'] ?? '').trim().isNotEmpty,
+    'no_group' => (row[group] ?? '').trim().isEmpty,
+    'enabled_explore' => row['enabledExplore'] == 1,
+    'disabled_explore' => row['enabledExplore'] == 0,
+    _ => query.startsWith('group:')
+        ? sourceGroups({'bookSourceGroup': row[group]}).contains(query.substring(6))
+        : query.isEmpty || [row[name], row[url], row[group]].join(' ').toLowerCase().contains(needle),
+  }).toList();
+  if (sort != 'manual' || byHost) {
+    rows.sort((a, b) {
+      int numeric(String key) => ((a[key] ?? 0) as num).compareTo(b[key] ?? 0);
+      if (byHost) {
+        final left = sourceHost(a), right = sourceHost(b);
+        if (left == right) return -numeric('lastUpdateTime');
+        if (left == '#') return 1;
+        if (right == '#') return -1;
+        return left.compareTo(right);
+      }
+      return switch (sort) {
+        'weight' => numeric('weight'),
+        'updated' => -numeric('lastUpdateTime'),
+        'response' => numeric('respondTime'),
+        'enabled' when a['enabled'] != b['enabled'] => -numeric('enabled'),
+        'url' => (a[url] as String).compareTo(b[url]),
+        _ => (a[name] as String).compareTo(b[name]),
+      };
+    });
+  }
+  return reverse && !byHost ? rows.reversed.toList() : rows;
+}
+
 class LibrarySources extends StatefulWidget {
-  const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome,
+  const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
     required this.colors, required this.read, this.manage = false});
   final Map colors;
   final bool manage;
+  final Future<void> Function(bool)? help;
+  final Future<void> Function(String)? importLink;
   final Future<void> Function(String, {String? expected}) importJson;
   final Library library;
   final ({VoidCallback rules, Future<void> Function(String) importLink})? rssHome;
@@ -87,6 +135,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   String get _kind => rss ? '订阅源' : '书源';
   String _filter = '';
   String _sort = 'manual';
+  String? _statusFilter;
+  bool _reverse = false, _byHost = false;
 
   final _selected = <String, Map>{};
   final _checks = <String, String>{};
@@ -116,28 +166,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Future<Map> _fetch() async {
     if (!widget.manage) return db.sources(rss ? 'rss' : 'explore', _filter);
-    final rows = [...await db.allSources(rss)];
-    if (_sort != 'manual') {
-      final field = _sort == 'name' ? _name : _id;
-      rows.sort((a, b) => (a[field] as String).compareTo(b[field]));
-    }
-    Iterable<String> groups(Map row) => sourceGroups({'bookSourceGroup': row[_group]});
+    final rows = await db.allSources(rss);
+    final visible = managedSources(rows, rss: rss, sort: _sort, reverse: _reverse, query: _filter,
+        filter: _statusFilter, byHost: _byHost);
     return {
-      'groups': rows.expand(groups).toSet().toList(),
+      'groups': rows.expand((row) => sourceGroups({'bookSourceGroup': row[_group]})).toSet().toList(),
       'items': [
-        for (final row in rows)
-          if (_filter.startsWith('group:') ? groups(row).contains(_filter.substring(6)) : _filter.isEmpty ||
-              [
-                row[rss ? 'sourceName' : 'bookSourceName'],
-                row[rss ? 'sourceUrl' : 'bookSourceUrl'],
-                row[rss ? 'sourceGroup' : 'bookSourceGroup'],
-              ].join(' ').toLowerCase().contains(_filter.toLowerCase()))
-            {
-              ...row,
-              'original': row,
-              'key': row[rss ? 'sourceUrl' : 'bookSourceUrl'],
-              'name': row[rss ? 'sourceName' : 'bookSourceName'],
-            },
+        for (final row in visible)
+          {...row, 'original': row, 'key': row[_id], 'name': row[_name]},
       ],
     };
   }
@@ -151,8 +187,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Future<void> _importInput(String text) async {
     final uri = Uri.tryParse(text);
-    if (rss && sourceImportLink(text)) {
-      await widget.rssHome!.importLink(text);
+    if (uri?.scheme == 'funread' && sourceImportLink(text)) {
+      if (!rss && importRoute(uri!) != 'bookSource') throw const FormatException('请选择书源链接');
+      final handler = widget.rssHome?.importLink ?? widget.importLink;
+      if (handler == null) throw const FormatException('无法处理此导入链接');
+      await handler(text);
     } else if (uri?.scheme == 'https' || uri?.scheme == 'http') {
       final (_, data) = await sourceDocument(text);
       await _import(data);
@@ -168,13 +207,24 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           await _editor();
         case '管理':
           await _push(context, LibrarySources(importJson: widget.importJson, library: db,
-              rssHome: widget.rssHome, colors: widget.colors, read: widget.read, manage: true));
+              rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true));
         case '分组管理':
           await _push(context, SourceGroupsPanel(db: db, table: rss ? 'rssSources' : 'book_sources'));
           if (!mounted) return;
           _selected.clear();
           _query.clear();
-          _filter = '';
+          _search('');
+        case '帮助':
+          await widget.help!(rss);
+        case '默认规则':
+          await _import(await rootBundle.loadString('android/app/src/main/assets/defaultData/rssSources.json'));
+        case '二维码导入':
+          final text = await scanText(context, widget.colors);
+          if (text == null || !mounted) return;
+          final input = await inputTextDialog(context, '确认导入$_kind', text, multiline: true);
+          if (input != null && input.isNotEmpty) await _importInput(input);
+        case '按域名分组':
+          _byHost = !_byHost;
           _reload();
         case '文件导入':
           final file = await openFile(
@@ -554,19 +604,34 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     return db.runtimeSource(source);
   }
 
-  void _search(String value) {
+  void _search(String value, [String? status]) {
+    _statusFilter = status;
     _selected.clear();
     _filter = value;
     _reload();
   }
 
-  Widget _groups(List groups) => PopupMenuButton<String>(
+  Widget _groups(List groups) => PopupMenuButton<(String, String?)>(
     tooltip: context.label('group', '分组'), icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
-    onSelected: (group) {
-      _query.text = 'group:$group';
-      _search(_query.text);
+    onSelected: (choice) {
+      if (choice.$1 == 'manage') {
+        _menu('分组管理');
+        return;
+      }
+      _query.text = choice.$1;
+      _search(_query.text, choice.$2);
     },
-    itemBuilder: (_) => [for (final group in groups) PopupMenuItem(value: group, child: Text(group))],
+    itemBuilder: (_) => [
+      if (widget.manage) ...[
+        PopupMenuItem(value: ('manage', null), child: Text(context.label('group_manage', '分组管理'))),
+        for (final (key, fallback) in [
+          ('enabled', '已启用'), ('disabled', '已禁用'), ('need_login', '需要登录'), ('no_group', '未分组'),
+          if (!rss) ...[('enabled_explore', '已启用发现'), ('disabled_explore', '已禁用发现')],
+        ])
+          PopupMenuItem(value: (context.label(key, fallback), key), child: Text(context.label(key, fallback))),
+      ],
+      for (final group in groups) PopupMenuItem(value: ('group:$group', null), child: Text(group)),
+    ],
   );
 
   Widget _sourcesPage(Map colors) {
@@ -645,15 +710,25 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               controller: _query, onChanged: _search,
             ),
             actions: [
-              PopupMenuButton<String>(
+              if (!rss) PopupMenuButton<String>(
                 icon: const ImageIcon(AssetImage('assets/navigation/sort.png')), tooltip: context.label('sort', '排序'),
                 onSelected: (key) {
-                  _sort = key;
+                  if (key == 'reverse') {
+                    _reverse = !_reverse;
+                  } else {
+                    _sort = key;
+                  }
+                  _byHost = false;
                   _reload();
                 },
                 itemBuilder: (_) => [
-                  for (final (key, label, name) in [('manual', 'sort_manual', '手动排序'),
-                      ('name', 'sort_by_name', '按名称排序'), ('url', 'sort_by_url', '按地址排序')])
+                  CheckedPopupMenuItem(value: 'reverse', checked: _reverse, child: Text(context.label('sort_desc', '反序'))),
+                  for (final (key, label, name) in [
+                    ('manual', 'sort_manual', '手动排序'), ('weight', 'sort_auto', '智能排序'),
+                    ('name', 'sort_by_name', '名称排序'), ('url', 'sort_by_url', '地址排序'),
+                    ('updated', 'sort_by_lastUpdateTime', '更新时间排序'),
+                    ('response', 'sort_by_respondTime', '响应时间排序'), ('enabled', 'is_enabled', '是否启用'),
+                  ])
                     CheckedPopupMenuItem(value: key, checked: key == _sort, child: Text(context.label(label, name))),
                 ],
               ),
@@ -661,15 +736,18 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               PopupMenuButton<String>(
                 onSelected: _menu,
                 itemBuilder: (_) => [
-                  for (final label in [
-                    '新建',
-                    if (rss) '添加订阅',
-                    '分组管理',
-                    '文件导入',
-                    '粘贴导入',
-                    '网络导入',
-                    if (rss) ...['收藏夹', '浏览记录'],
-                  ])
+                  for (final entry in {
+                    '新建': rss ? context.label('add_rss_source', '新建订阅源') : context.label('add_book_source', '新建书源'),
+                    '文件导入': context.label('import_local', '本地导入'),
+                    '网络导入': context.label('import_on_line', '网络导入'),
+                    '二维码导入': context.label('import_by_qr_code', '二维码导入'),
+                    if (rss) '默认规则': context.label('import_default_rule', '导入默认规则'),
+                  }.entries)
+                    PopupMenuItem(value: entry.key, child: Text(entry.value)),
+                  if (!rss) CheckedPopupMenuItem(value: '按域名分组', checked: _byHost,
+                      child: Text(context.label('group_sources_by_domain', '按域名分组显示'))),
+                  if (widget.help != null) PopupMenuItem(value: '帮助', child: Text(context.label('help', '帮助'))),
+                  for (final label in ['粘贴导入', if (rss) ...['添加订阅', '收藏夹', '浏览记录']])
                     PopupMenuItem(value: label, child: Text(label)),
                 ],
               ),
@@ -684,6 +762,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   itemBuilder: (context, i) {
                     final row = items[i];
                     final enabled = row['enabled'] == 1;
+                    final explore = row['enabledExplore'] == 1;
+                    final host = _byHost ? sourceHost(row) : null;
                     final String group = row[_group] ?? '';
                     final name = group.trim().isEmpty ? row['name'] : "${row['name']} ($group)";
                     void toggle() => setState(() {
@@ -692,21 +772,33 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     return InkWell(
                       onTap: toggle, onLongPress: () => _edit(row),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.all(16),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
+                          if (host != null && (i == 0 || sourceHost(items[i - 1]) != host))
+                            Text(host, style: TextStyle(color: Color(widget.colors['accent']))),
+                          SizedBox(height: 36, child: Row(children: [
                             SizedBox(width: 32, child: Checkbox(value: _selected.containsKey(row['key']),
                                 onChanged: (_) => toggle())),
                             Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                            Semantics(label: enabled ? '已启用' : '已停用', child: Switch(
+                            SizedBox(width: 48, child: Semantics(label: enabled ? '已启用' : '已停用', child: Switch(
                               value: enabled, activeThumbColor: Color(widget.colors['accent']),
                               onChanged: (value) => _batch(value ? '启用' : '禁用', [row['original']]),
+                            ))),
+                            SizedBox.square(dimension: 36, child: IconButton(
+                              tooltip: context.label('edit', '编辑'), padding: const EdgeInsets.all(6),
+                              icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
+                              onPressed: () => _edit(row, direct: true),
                             )),
-                            IconButton(tooltip: context.label('edit', '编辑'), icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
-                                onPressed: () => _edit(row, direct: true)),
-                            IconButton(tooltip: context.label('more_menu', '更多菜单'), icon: const Icon(Icons.more_vert),
-                                onPressed: () => _edit(row)),
-                          ]),
+                            SizedBox.square(dimension: 36, child: Stack(children: [
+                              IconButton(tooltip: context.label('more_menu', '更多菜单'), padding: const EdgeInsets.all(6),
+                                  icon: const Icon(Icons.more_vert), onPressed: () => _edit(row)),
+                              if (!rss && (row['exploreUrl'] ?? '').trim().isNotEmpty)
+                                Positioned(right: 0, top: 0, child: Icon(Icons.circle, size: 8,
+                                  color: explore ? const Color(0xff00ff00) : const Color(0xffff0000),
+                                  semanticLabel: explore ? context.label('tag_explore_enabled', '发现已启用')
+                                      : context.label('tag_explore_disabled', '发现已禁用'))),
+                            ])),
+                          ])),
                           if (_checks[row['key']] case final message?) Text(message),
                         ]),
                       ),

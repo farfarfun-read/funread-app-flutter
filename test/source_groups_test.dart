@@ -4,8 +4,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
+import 'package:funread_app_flutter/library_sources.dart' show managedSources;
 
 void main() {
+  test('书源管理按状态和分组筛选，反序不修改原顺序', () {
+    final rows = [
+      {'bookSourceUrl': 'https://b.org', 'bookSourceGroup': '北,南', 'enabled': 1,
+        'lastUpdateTime': 2, 'respondTime': 8, 'enabledExplore': 0},
+      {'bookSourceUrl': 'https://a.org', 'enabled': 0, 'lastUpdateTime': 4,
+        'respondTime': 5, 'enabledExplore': 1, 'loginUrl': 'https://a.org/login'},
+    ];
+    List<Map> pick({String? filter, String sort = 'manual', bool reverse = false, String query = '', bool host = false}) =>
+        managedSources(rows, rss: false, sort: sort, reverse: reverse, query: query, filter: filter, byHost: host);
+    expect(pick(query: 'group:北'), [rows.first]);
+    expect(pick(filter: 'enabled'), [rows.first]);
+    for (final key in ['need_login', 'no_group', 'disabled', 'enabled_explore']) {
+      expect(pick(filter: key), [rows.last]);
+    }
+    expect(pick(sort: 'updated'), rows.reversed);
+    expect(pick(sort: 'response', reverse: true), rows);
+    expect(pick(host: true), rows.reversed);
+    expect(rows.first['bookSourceUrl'], 'https://b.org');
+  });
+
+
   for (final rss in [false, true]) {
     testWidgets('group editing writes the selected source table and keeps other labels rss=$rss', (tester) async {
       final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('groups-')))!;

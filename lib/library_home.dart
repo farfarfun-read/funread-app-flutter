@@ -776,9 +776,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _sourceHelp(bool rss) =>
+      _showText(_label('help', '帮助'), 'web/help/md/SourceM${rss ? 'Rss' : 'Book'}Help.md');
+
   Future<void> _manageSources() => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
-      importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
+      help: _sourceHelp, importLink: _handle, importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
     )),
   ));
 
@@ -1720,7 +1723,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           _shelf(theme),
           if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read),
           if (rss) LibrarySources(
-            importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
+            help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
             rssHome: (rules: _subscriptions, importLink: _handle),
           ),
           _profile(transparent: wallpaper != null),

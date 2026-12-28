@@ -66,6 +66,8 @@ flutter:
     - android/app/src/main/assets/LICENSE.md
     - android/app/src/main/assets/disclaimer.md
     - android/app/src/main/assets/web/help/md/appHelp.md
+    - android/app/src/main/assets/web/help/md/SourceMBookHelp.md
+    - android/app/src/main/assets/web/help/md/SourceMRssHelp.md
     - android/app/src/main/assets/defaultData/rssSources.json
     - android/app/src/main/assets/defaultData/readConfig.json
     - android/app/src/main/assets/defaultData/themeConfig.json

@@ -886,6 +886,13 @@ def profile_screens(version):
         else:
             time.sleep(1)
         screen(version + "-" + key)
+        if key == "book_source_manage":
+            for button, expected in (("sort", "sort_by_respondTime"), ("group", "need_login"),
+                                     ("more_options", "import_by_qr_code")):
+                locate("^" + labels[button] + "$", tap=True)
+                locate(labels[expected])
+                screen(version + "-source-" + button)
+                back()
         if key == "theme_setting":
             locate("^切换图标", tap=True)
             locate("趣读蓝")
@@ -1097,7 +1104,7 @@ def chinese_device():
     shell("stop")
     shell("setprop", "sys.boot_completed", "0")
     shell("start")
-    adb("unroot")
+    # Let Android finish restarting before restarting adbd as the shell user.
     adb("wait-for-device", timeout=60)
     config = ""
     for _ in range(60):
@@ -1107,6 +1114,9 @@ def chinese_device():
         config = shell("am", "get-config")
         if "zh-rCN" in config or "zh-CN" in config:
             print(config.splitlines()[0], flush=True)
+            adb("unroot")
+            adb("wait-for-device", timeout=60)
+            assert shell("id", "-u") == "2000"
             shell("wm", "dismiss-keyguard")
             return
         time.sleep(1)
