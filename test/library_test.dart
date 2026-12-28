@@ -541,6 +541,17 @@ void main() {
     expect(() => progressBooks(books, null), throwsFormatException);
   });
 
+  test('Room upgrade reads WebDAV rows without trusting unknown or corrupt server configs', () {
+    final config = jsonEncode({'url': 'https://example.org', 'username': 'reader', 'password': 'sample'});
+    final rows = [
+      {'type': 'WEBDAV', 'name': 'old', 'config': config},
+      {'type': 'OTHER', 'name': 'skip', 'config': config},
+      {'type': 'WEBDAV', 'name': 'bad', 'config': '{'},
+    ];
+    expect(restoredServers(rows, []), {'old': ['https://example.org/', 'reader', 'sample']});
+    expect(restoredServers(rows, ['old']), isEmpty);
+  });
+
   test('account import skips untrusted URLs, hidden controls, invalid data and existing names', () {
     final choices = restoredServers([
       ['old', 'https://old.org', 'user', 'pass'],

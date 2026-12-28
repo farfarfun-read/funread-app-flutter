@@ -516,7 +516,17 @@ class Dav {
 
 Map<String, List<String>> restoredServers(List rows, Iterable<String> existing) {
   final result = <String, List<String>>{};
-  for (final row in rows) {
+  for (var row in rows) {
+    if (row case {'type': 'WEBDAV', 'name': String name, 'config': String config}) {
+      if (config.length > 1024 * 1024) continue;
+      try {
+        final fields = jsonDecode(config);
+        if (fields is! Map) continue;
+        row = [name, fields['url'], fields['username'], fields['password']];
+      } on FormatException {
+        continue;
+      }
+    }
     if (row case [String name, String address, String user, String password]) {
       final title = name.trim();
       if (title.isEmpty || title.length > 64 || existing.contains(title) || result.containsKey(title)) continue;
@@ -671,6 +681,10 @@ class _BackupScreenState extends State<BackupScreen> {
     if (accepted != true || !mounted) return '';
     final rows = await widget.library.backupAccounts(path, password);
     password = '';
+    return _chooseAccounts(rows);
+  }
+
+  Future<String> _chooseAccounts(List rows) async {
     final choices = restoredServers(rows, _servers.keys);
     if (!mounted) return '';
     if (choices.isEmpty) return '没有可新增的 HTTPS 书库，同名配置已跳过';
@@ -952,6 +966,8 @@ class _BackupScreenState extends State<BackupScreen> {
             if (mounted) setState(() => _status = '同步 $done / $total');
           });
           _status = '同步完成';
+        case '本地读取升级前书库':
+          _status = await _chooseAccounts(await widget.library.servers());
         case '本地导入原版账号':
           _status = await _restore(null, accounts: true);
         case '本地恢复':
@@ -1010,7 +1026,7 @@ class _BackupScreenState extends State<BackupScreen> {
               spacing: 12,
               children: [
                 OutlinedButton(onPressed: _busy ? null : _exclusions, child: Text('恢复忽略 (${_ignored.length})')),
-                for (final action in ['本地备份', '本地恢复', '本地导出原版 ZIP', '本地导入原版账号'])
+                for (final action in ['本地备份', '本地恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
                   OutlinedButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
               ],
             ),

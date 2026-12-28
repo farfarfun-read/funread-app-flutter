@@ -1479,7 +1479,7 @@ class _WebPageState extends State<_WebPage> {
                     await Clipboard.setData(ClipboardData(text: link));
                   }
                 } catch (error) {
-                  if (mounted) _message(context, error);
+                  if (context.mounted) _message(context, error);
                 }
               },
               itemBuilder: (_) => [
