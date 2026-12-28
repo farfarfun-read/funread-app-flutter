@@ -708,13 +708,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _auto?.cancel();
     _auto = null;
     final request = ++_speech;
-    setState(() {
-      _speaking = true;
-      _matches = null;
-      _menu = false;
-    });
     try {
       if (!await _restoreSpeech() || !mounted || request != _speech) return;
+      setState(() {
+        _speaking = true;
+        _matches = null;
+        _menu = false;
+      });
       if (_narration == null && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
       final voice = _narration ??= Narration(
         onPause: () {
@@ -785,7 +785,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     } catch (error) {
       if (mounted && request == _speech) _message('朗读失败  $error');
     } finally {
-      if (mounted && request == _speech) setState(_endSpeech);
+      if (mounted && request == _speech && _speaking) setState(_endSpeech);
     }
   }
 

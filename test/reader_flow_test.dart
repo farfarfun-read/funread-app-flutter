@@ -276,11 +276,13 @@ void main() {
     db.bookInfo['readConfig'] = '{"ttsEngine":"123"}';
     await tester.pumpWidget(_reader(db));
     await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
     for (var i = 0; i < 2; i++) {
-      await _menu(tester, '朗读');
+      await _tap(tester, find.byTooltip('朗读'));
       expect(find.textContaining('受限语音'), findsOneWidget);
       await _tap(tester, find.text('取消'));
       expect(find.byTooltip('停止朗读'), findsNothing);
+      expect(find.byTooltip('朗读'), findsOneWidget);
     }
   });
 
