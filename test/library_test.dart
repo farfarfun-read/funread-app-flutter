@@ -307,6 +307,16 @@ void main() {
     expect(readingPaper(result, false)['image'], 'custom');
     expect(readingPaper(result, true)['name'], '夏夜');
     expect(jsonEncode(result), isNot(contains('/external')));
+    final full = [...result['styles'] as List, ...List.filled(10, defaultPapers.last)];
+    final config = {'name': '夏', 'bgStr': '#ffeecc', 'textColor': '#000000',
+      'bgStrNight': '#000000', 'textColorNight': '#ffffff'};
+    final updated = importedLayout({'styles': full}, config, {});
+    expect(updated['styles'], hasLength(16));
+    expect([updated['day'], updated['night']], [4, 5]);
+    expect(readingPaper(updated, false)['background'], 0xffffeecc);
+    expect(readingPaper(updated, false)['image'], isNull);
+    expect(full[4]['image'], 'custom');
+    expect(() => importedLayout(updated, {...config, 'name': '冬'}, {}), throwsFormatException);
     expect(() => importedLayout({}, {}, {}), throwsFormatException);
   });
 
@@ -339,12 +349,27 @@ void main() {
       throwsFormatException,
     );
     expect(await db.replacements(), isEmpty);
+    const dictionary = {'name': '雪', 'showRule': 'a', 'urlRule': 'b'};
+    await db.importRules('dictRule', [dictionary]);
+    final previous = (await db.rules('dictRules')).single;
+    await db.reviewRules('dictRule', [[previous, {...dictionary, 'showRule': 'c'}]]);
+    await expectLater(db.reviewRules('dictRule', [[previous, dictionary]]), throwsFormatException);
+    expect((await db.rules('dictRules')).single['showRule'], 'c');
+    const replacement = {'id': 14, 'pattern': 'abc'};
+    await db.importRules('replaceRule', [replacement]);
+    final Map original = (await db.replacements()).single;
+    await db.reviewRules('replaceRule', [[original, {...replacement, 'replacement': 'xyz'}]]);
+    expect((await db.replacements()).single['replacement'], 'xyz');
     const engine = {
-      'name': 'test',
+      'id': 11, 'name': 'test',
       'url': 'https://example.org/?q={{java.encodeURI(speakText)}}&speed={{speakSpeed}}',
     };
     expect(await db.importRules('httpTts', [engine]), 1);
     final savedEngine = (await db.speechEngines()).single;
+    expect(savedEngine['id'], 11);
+    await db.reviewRules('httpTts', [[savedEngine, {...engine, 'name': 'updated'}]]);
+    await expectLater(db.reviewRules('httpTts', [[savedEngine, engine]]), throwsFormatException);
+    expect((await db.speechEngines()).single['name'], 'updated');
     for (final speed in [5, 10, 50]) {
       expect(speechRequest(savedEngine, 'test', speed), 'https://example.org/?q=test&speed=$speed');
     }

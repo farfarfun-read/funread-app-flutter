@@ -152,14 +152,24 @@ Map importedLayout(Map current, Map config, Map assets) {
   final List papers = List.of(current['styles'] ?? defaultPapers);
   final List incoming = layout['styles'] ?? const [];
   if (incoming.length != 2) throw const FormatException('排版缺少日间或夜间配色');
-  if (papers.length > 14) throw const FormatException('阅读主题已满，请先腾出两个位置');
-  final day = papers.length;
+  final indices = <int>[];
   for (final (i, suffix) in ['', 'Night'].indexed) {
-    papers.add({...incoming[i] as Map, if (assets.containsKey('bgStr$suffix')) 'image': 'custom'});
+    final paper = {...incoming[i] as Map, if (assets.containsKey('bgStr$suffix')) 'image': 'custom'};
+    // Never replace an unrelated theme when a long Android name fell back to 纸张.
+    final existing = incoming.first['name'] == config['name']
+        ? papers.indexWhere((row) => row['name'] == paper['name']) : -1;
+    if (existing >= 0) {
+      indices.add(existing);
+      papers[existing] = paper;
+    } else {
+      if (papers.length >= 16) throw const FormatException('阅读主题已满，请先腾出位置');
+      indices.add(papers.length);
+      papers.add(paper);
+    }
   }
   return readingSettings({
     ...current, ...readingSettings(layout), 'styles': papers,
-    'share': false, 'day': day, 'night': day + 1, if (assets.containsKey('textFont')) 'font': 3,
+    'share': false, 'day': indices.first, 'night': indices.last, if (assets.containsKey('textFont')) 'font': 3,
   });
 }
 

@@ -3,6 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('rule IDs match numeric strings and overwrites require explicit selection', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
+      kind: 'txtRule', options: {}, previous: {'42': {'id': '42', 'name': '旧'}},
+      rows: [{'id': 42, 'name': '新', 'rule': 'A'}, {'name': '新增', 'rule': 'B'}],
+    )));
+    expect(find.textContaining('已选 1/2'), findsOneWidget);
+    await tester.tap(find.text('新'));
+    await tester.pump();
+    expect(find.textContaining('将覆盖 1 项'), findsOneWidget);
+  });
+
   testWidgets('individual rules can be previewed and excluded without saving source options', (tester) async {
     (List<List<Map?>>, Map<String, bool>)? result;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(

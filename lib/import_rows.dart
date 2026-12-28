@@ -10,6 +10,22 @@ const importOptions = {
   'importKeepEnable': ('keep_enable', '保留启用状态'),
 };
 
+String? importIdentity(String kind, Map row) {
+  final field = switch (kind) {
+    'bookSource' => 'bookSourceUrl', 'rssSource' => 'sourceUrl', 'theme' => 'themeName',
+    'dictRule' => 'name', _ => 'id',
+  };
+  final value = row[field];
+  if (field != 'id') {
+    if (value is! String || value.isEmpty) throw const FormatException('缺少名称或来源地址');
+    return value;
+  }
+  if (value == null) return null;
+  final id = value is int ? value : value is String ? int.tryParse(value, radix: 10) : null;
+  if (id == null) throw const FormatException('无效的规则编号');
+  return id.toString();
+}
+
 class ImportRowsPanel extends StatefulWidget {
   const ImportRowsPanel({super.key, required this.kind, required this.rows, required this.previous,
     required this.options});
@@ -34,7 +50,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     'bookSource' => 'bookSourceUrl', 'rssSource' => 'sourceUrl', 'replaceRule' => 'pattern',
     'txtRule' => 'rule', 'dictRule' => 'showRule', 'theme' => 'primaryColor', _ => 'url',
   };
-  Map? old(Map row) => widget.previous[row[widget.kind == 'theme' ? name : detail]];
+  Map? old(Map row) => widget.previous[importIdentity(widget.kind, row)];
   late final selected = {for (final row in widget.rows) if (old(row) == null) row};
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';

@@ -199,11 +199,14 @@ class Library {
   Future<void> deleteSpeech(Map row) => _call('deleteSpeech', [row['id'], row['lastUpdateTime']]);
   Future<List<Map>> speechEngines() => _read('speechEngines');
 
-  Future<int> importRules(String kind, List<Map> rows) async => await _call('importRules', [
+  Future<int> importRules(String kind, List<Map> rows) =>
+      reviewRules(kind, [for (final row in rows) [null, row]]);
+
+  Future<int> reviewRules(String kind, List<List<Map?>> rows) async => await _call('reviewRules', [
     kind,
     [
-      for (final row in rows)
-        {
+      for (final pair in rows)
+        [pair.first, {
           if (kind == 'replaceRule') ...{
             'isEnabled': true,
             'name': '',
@@ -214,8 +217,8 @@ class Library {
             'isRegex': true,
             'replacement': '',
           },
-          ...row,
-        },
+          ...pair.last!,
+        }],
     ],
     DateTime.now().microsecondsSinceEpoch,
   ]);

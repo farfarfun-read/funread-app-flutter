@@ -285,18 +285,36 @@ extension _Incoming on _LibraryHomeState {
     final package = await readerPackage(bytes);
     final Map config = package['config'], assets = package['assets'];
     final size = config['textSize'];
-    if (!mounted || !await _confirm('应用《${config['name']}》的排版并添加日夜主题？'
+    final Map current = _options['readingStyle'] ?? const {};
+    final style = importedLayout(current, config, assets);
+    final List previous = current['styles'] ?? defaultPapers;
+    final replaced = [
+      for (final mode in ['day', 'night'])
+        if (style[mode] < previous.length) previous[style[mode]]['name'],
+    ];
+    if (!mounted || !await _confirm('应用《${config['name']}》的排版和日夜主题？'
+        '${replaced.isEmpty ? '' : '将替换同名主题：${replaced.join('、')}。'}'
         '${assets.containsKey('textFont') ? '将替换当前自选字体，请确认文件可信。' : ''}') || !mounted) {
       return;
     }
-    final style = importedLayout(_options['readingStyle'] ?? const {}, config, assets);
-    for (final (field, mode) in [('bgStr', 'day'), ('bgStrNight', 'night')]) {
-      if (assets[field] case final String data) {
-        await savePaper(db.directoryPath, style[mode], XFile.fromData(base64Decode(data)));
+    final stage = await Directory(db.directoryPath).createTemp();
+    try {
+      final papers = <String>[];
+      for (final (field, mode) in [('bgStr', 'day'), ('bgStrNight', 'night')]) {
+        if (assets[field] case final String data) {
+          await savePaper(stage.path, style[mode], XFile.fromData(base64Decode(data)));
+          papers.add('paper-${style[mode]}');
+        }
       }
-    }
-    if (assets['textFont'] case final String data) {
-      await readingFont(db.directoryPath, 3, selected: XFile.fromData(base64Decode(data)));
+      if (assets['textFont'] case final String data) {
+        await readingFont(db.directoryPath, 3, selected: XFile.fromData(base64Decode(data)));
+      }
+      for (final name in papers) {
+        final file = await File('${stage.path}/$name').rename('${db.directoryPath}/$name');
+        await FileImage(file).evict();
+      }
+    } finally {
+      await stage.delete(recursive: true);
     }
     if (!mounted) return;
     if (size is int && size >= 12 && size <= 48) _options['fontSize'] = size.toDouble();
@@ -332,9 +350,21 @@ extension _Incoming on _LibraryHomeState {
       for (final row in await db.allSources(rss)) {
         previous[row[key]] = row;
       }
-    } else if (kind == 'theme') {
-      for (final row in _options['themeConfig'] ?? const []) {
-        previous[row['themeName']] = row;
+    } else {
+      for (final row in rows) {
+        importIdentity(kind, row);
+      }
+      final List existing = switch (kind) {
+        'theme' => _options['themeConfig'] ?? const [],
+        'replaceRule' => await db.replacements(),
+        'txtRule' => await db.rules('txtTocRules'),
+        'dictRule' => await db.rules('dictRules'),
+        'httpTts' => await db.speechEngines(),
+        _ => throw const FormatException('未知配置类型'),
+      };
+      for (final row in existing) {
+        if (kind == 'theme' && row['themeName'] == '') continue;
+        previous[importIdentity(kind, row)!] = row;
       }
     }
     if (!mounted) return;
@@ -355,13 +385,13 @@ extension _Incoming on _LibraryHomeState {
       _report('已保存 $count 个来源');
       return;
     }
-    final selected = [for (final pair in result.$1) pair.last!];
     if (kind == 'theme') {
+      final selected = [for (final pair in result.$1) pair.last!];
       final themes = mergeThemes(previous, selected);
       await _save('themeConfig', themes);
       if (mounted) await _theme([for (final row in selected) themes.singleWhere((t) => t['themeName'] == row['themeName'])]);
     } else {
-      final count = await db.importRules(kind, selected);
+      final count = await db.reviewRules(kind, result.$1);
       _report('已导入 $count 条规则');
     }
   }
