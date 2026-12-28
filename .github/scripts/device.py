@@ -424,6 +424,9 @@ def pdf_reader():
 
 def offline_book():
     locate("UMD", hold=True)
+    locate(labels["book_info"])
+    screen("book-info")
+    locate(labels["more_options"], tap=True)
     locate("离线、搜索与导出", tap=True, scroll=True)
     locate(r"已离线\s*3/3")
     locate("导出 EPUB")
@@ -447,7 +450,8 @@ def shelf_menu():
     locate("确定", tap=True)
     # Empty groups are hidden from the tab bar. Add the UMD before selecting the tab.
     locate("UMD", hold=True)
-    locate("^分组$", tap=True, scroll=True)
+    locate(labels["book_info"])
+    locate("^" + re.escape(labels["group"]) + "$", tap=True, scroll=True)
     locate("MyShelf", tap=True)
     locate("确定", tap=True)
     locate("MyShelf", tap=True)

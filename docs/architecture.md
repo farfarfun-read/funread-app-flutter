@@ -36,7 +36,7 @@ flowchart LR
 
 ### 尚未通过的边界检查
 
-- `lib/source_reader.dart` 的请求处理、`lib/library_sources.dart` 的搜索并发和 `lib/library_backup.dart` 的恢复步骤仍包含业务编排，需要逐步迁入 API。`lib/library_web.dart` 仍参与分派部分局域网请求。
+- Rust API 负责来源并发上限、精准搜索与同书多源合并。`lib/source_reader.dart` 的请求处理、`lib/library_sources.dart` 的任务调度和 `lib/library_backup.dart` 的恢复步骤仍包含业务编排，需要逐步迁入 API。`lib/library_web.dart` 仍参与分派部分局域网请求。
 - 导入失败后的私有文件清理由 Flutter 执行。跨步骤恢复、稳定错误码和超时后统一查询尚不完整。
 - 仍需用可替换的技术实现核对 API 独立裁决、取消及资源释放。尚未逐页完成与原版的设备对照。
 

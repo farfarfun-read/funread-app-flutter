@@ -2,6 +2,8 @@
 
 ## 2026-12-28 独立客户端
 
+- [52c7d84c 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52204675554/job/161434308798)与 ARM64 构建通过。搜索按书名和作者合并来源，可查看各来源最新章节。[API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52204512969) 负责精准匹配和并发上限。已接入字体缩放、日夜自选封面备份、TXT 章名及导出净化偏好、实际生效的净化规则和应用日志。诊断仅记录框架错误类型和应用帧，不能代替原生崩溃日志。
+- [5d32f471 三架构及升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52201316583)通过。单书重排用于阅读与搜索，导出保留原段落。[后续设备回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52202615424/job/161429457385)覆盖系统添加磁贴、命令点击进入管理页、后台传书和熄屏播放、暂停与续播。尚未实测真机磁贴和实际网站验证码登录。
 - [c6feddc3 三架构预演](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52197782374)通过，含 ARM64 原地升级和模拟器回放。传书选择继续运行后，回到桌面仍可用连接码访问，关闭后服务通知消失。该轮通过 Intent 打开传书管理页，未测试系统磁贴点击。传书与下载共用前台服务，仍受系统进程和 dataSync 超时限制。
 - 阅读器支持刷新、反转和单章换源预览，日常及电子墨水屏分别记忆动画，单书可覆盖全局动画。全局语音使用原版 appTtsEngine，单书用 readConfig.ttsEngine，恢复后使用在线朗读需重新授权。[旧版 ZIP 解析](https://github.com/farfarfun-read/funread-app-api/actions/runs/52199684027)通过。书源并发上限为 4，保留导入的原值。阅读菜单、PDF 和目录接入语言资源，部分控件仍使用中文。
 - 隔离脚本增加字节、编码、JSON 取值与受限响应信息。connect 和 ajaxAll 通过已有同站 HTTPS GET 通道，不向脚本暴露 Cookie 或任意网络访问。

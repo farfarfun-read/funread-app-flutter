@@ -21,6 +21,8 @@ import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
+import 'book_info.dart';
+import 'library_contents.dart';
 import 'records.dart';
 import 'edit_book.dart';
 import 'library_backup.dart';
@@ -510,39 +512,79 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _info(String url) async {
     final book = await db.book(url);
     if (!mounted || book == null) return;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(title: Text(book['name']), subtitle: Text([book['author'], book['originName']].join('  '))),
-            if ((book['customIntro'] ?? book['intro'] ?? '').isNotEmpty)
-              Padding(padding: const EdgeInsets.all(16), child: Text(book['customIntro'] ?? book['intro'])),
-            for (final action in [
-              '阅读',
-              '编辑书籍',
-              '置顶',
-              if (book['origin'] != 'loc_book') ...['换源', book['canUpdate'] == 1 ? '关闭更新' : '启用更新'],
-              '分组',
-              if (book['origin'] != 'loc_book') '更新目录',
-              if ((book['type'] as int) & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
-              if ((book['type'] as int) & 96 != 0) '媒体离线',
-              '移出书架',
-            ])
-              ListTile(title: Text(action), onTap: () => Navigator.pop(context, action)),
+    final local = book['origin'] == 'loc_book';
+    final details = shelfList([book]).single;
+    Widget cover(BuildContext _) => _artwork(book['customCoverUrl'] ?? book['coverUrl'],
+        book['name'], details['author'], book['origin'], url);
+    final route = MaterialPageRoute<String>(
+      builder: (page) => BookInfoScreen(
+        book: {
+          ...details,
+          'shelf': true,
+          'local': local,
+          'by': details['author'],
+          'from': book['originName'] ?? '',
+          'group': [
+            for (final g in _groups)
+              if (_userGroup(g['groupId']) && (book['group'] as int) & (g['groupId'] as int) != 0)
+                g['groupName'],
+          ].join(' · '),
+          'latest': book['latestChapterTitle'] ?? '',
+          'toc': book['durChapterTitle'] ?? '',
+          'hasToc': !local || url.startsWith('${_directory.path}/books/'),
+          'kinds': [
+            for (final tag in [book['kind'], book['wordCount']])
+              if (tag is String && tag.isNotEmpty) tag,
           ],
-        ),
+        },
+        colors: {..._colors, 'bottom': _colors['background'], 'summary': _colors['secondary']},
+        cover: cover,
+        ink: displayMode(_options) == '3',
+        actions: [
+          '置顶',
+          if (!local) ...[book['canUpdate'] == 1 ? '关闭更新' : '启用更新', '更新目录'],
+          if ((book['type'] as int) & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
+          if ((book['type'] as int) & 96 != 0) '媒体离线',
+        ],
+        onAction: (action) {
+          if (ModalRoute.of(page)?.isCurrent == true) Navigator.pop(page, action);
+        },
       ),
     );
+    final choice = await Navigator.push(context, route);
+    await route.completed;
     if (!mounted) return;
     switch (choice) {
-      case '阅读':
+      case 'name':
+      case 'author':
+      case 'origin':
+        final String text = choice == 'origin' ? book['originName'] ?? '' : details[choice];
+        if (text.isEmpty) return;
+        await Clipboard.setData(ClipboardData(text: text));
+        _report('已复制');
+      case '分享':
+        await SharePlus.instance.share(ShareParams(text: details.values.where((v) => v != '').join('\n')));
+      case 'photo':
+        await showDialog<void>(
+          context: context,
+          builder: (_) => Dialog(child: AspectRatio(aspectRatio: 5 / 7, child: InteractiveViewer(child: Builder(builder: cover)))),
+        );
+      case 'toc':
+        if (!local && !await db.hasDirectory(url)) {
+          if (!mounted) return;
+          await _updateDirectory(book);
+        }
+        final chapters = await db.directory(url);
+        if (!mounted) return;
+        if (chapters.isEmpty) throw const FormatException('目录为空');
+        final jump = await chooseChapter(context, db, book, chapters, book['durChapterIndex'],
+            showWords: _options['tocCountWords'] ?? true);
+        if (mounted && jump != null) await _read(url, chapter: jump.$1, position: jump.$2);
+      case 'read':
         await _read(url);
       case '置顶':
         await db.moveTop(url);
-      case '分组':
+      case 'group':
         await _assign([book]);
       case '编辑书籍':
         await Navigator.push<void>(
@@ -559,7 +601,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             ),
           ),
         );
-      case '换源':
+      case 'source':
         final next = await _chooseVersion(book);
         if (next != null && mounted) await _read(next);
       case '启用更新':
@@ -580,7 +622,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       case '更新目录':
         await _updateDirectory(book);
         _report('目录已更新');
-      case '移出书架':
+      case 'shelf':
         if (await _confirm('确定将《${book['name']}》移出书架？')) await db.removeBook(book);
     }
   }
