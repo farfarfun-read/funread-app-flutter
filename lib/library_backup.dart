@@ -159,7 +159,7 @@ Map _androidLayout(Map values) {
   }
   return {
     'size': size,
-    for (final key in ['titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
+    for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
         'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', ...tipSlots.keys])
       if (layout.containsKey(key)) key: layout[key],
     'bgAlpha': layout['bgAlpha'],
@@ -193,7 +193,7 @@ Map androidBackupSettings(Map settings, List defaults) {
     'textColor': hex(day['color']),
     'textColorNight': hex(night['color']),
     'textSize': size,
-    for (final key in ['titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
+    for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
         'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', ...tipSlots.keys])
       if (style.containsKey(key)) key: style[key],
     'textBold': style['weight'] ?? 0,

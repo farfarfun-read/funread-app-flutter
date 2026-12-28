@@ -2,6 +2,8 @@
 
 ## 2026-12-28 独立客户端
 
+- [2ead2093 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52207399948/job/161442997503)和 ARM64 调试构建通过。原版页眉、页脚六个位置支持时间、电量、书名、标题、章数和页码，读书进度由 [Rust 计算](https://github.com/farfarfun-read/funread-app-api/actions/runs/52207065879)，最后一页之前最多显示 99.9%。电量插件的 Linux 依赖固定到兼容 dbus 0.8 的 upower 0.8.0，本项目只构建 Android。
+- [9fbdceeb 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52206649034/job/161440592754)和 ARM64 构建通过。书架长按打开详情，支持查看目录、分组、编辑、换源与离线管理。分享的 HTTPS 地址可选同源书源，预览后入架。来源导入默认仅选新增，允许逐项覆盖并保留分组、名称和启用状态，[写入前复核原记录](https://github.com/farfarfun-read/funread-app-api/actions/runs/52205735886)。之前的设备回放发现封面设置展开状态与个人页滚动位置冲突，此版已分开保存。
 - [52c7d84c 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52204675554/job/161434308798)与 ARM64 构建通过。搜索按书名和作者合并来源，可查看各来源最新章节。[API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52204512969) 负责精准匹配和并发上限。已接入字体缩放、日夜自选封面备份、TXT 章名及导出净化偏好、实际生效的净化规则和应用日志。诊断仅记录框架错误类型和应用帧，不能代替原生崩溃日志。
 - [5d32f471 三架构及升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52201316583)通过。单书重排用于阅读与搜索，导出保留原段落。[后续设备回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52202615424/job/161429457385)覆盖系统添加磁贴、命令点击进入管理页、后台传书和熄屏播放、暂停与续播。尚未实测真机磁贴和实际网站验证码登录。
 - [c6feddc3 三架构预演](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52197782374)通过，含 ARM64 原地升级和模拟器回放。传书选择继续运行后，回到桌面仍可用连接码访问，关闭后服务通知消失。该轮通过 Intent 打开传书管理页，未测试系统磁贴点击。传书与下载共用前台服务，仍受系统进程和 dataSync 超时限制。

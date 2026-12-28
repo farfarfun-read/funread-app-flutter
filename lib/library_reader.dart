@@ -92,11 +92,11 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
 
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
-  double header = 0,
+  double header = 0, int spacing = 0,
 }) {
   if (text.isEmpty || size.isEmpty) return [0];
   final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
+    text: readingSpan(text, style, spacing),
     textScaler: scaler,
     textDirection: direction,
   )..layout(maxWidth: size.width);
@@ -127,16 +127,16 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
   Map<int, List<int>> images, double height, {
-  double heading = 0,
+  double heading = 0, int spacing = 0,
 }) {
-  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading);
+  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading, spacing: spacing);
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
   final pages = <int>[];
   for (var i = 0; i + 1 < breaks.length; i++) {
     final start = breaks[i];
     final part = text.substring(start, breaks[i + 1]);
     final header = (images.containsKey(start) ? height : 0.0) + (start == 0 ? heading : 0.0);
-    final offsets = pageOffsets(part, size, style, scaler, direction, header: header);
+    final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
@@ -1322,7 +1322,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         }
       }
       final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight,
-          heading: headingHeight);
+          heading: headingHeight, spacing: _style['paragraphSpacing'] ?? 0);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -1368,6 +1368,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               key: ValueKey((_index, _layout, animation)),
               text: _text!,
               highlight: _highlight(),
+              spacing: _style['paragraphSpacing'] ?? 0,
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,

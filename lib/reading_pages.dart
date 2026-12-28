@@ -2,6 +2,35 @@ import 'package:flutter/material.dart';
 
 import 'reader_curl.dart';
 
+// Keep paragraph spacing in the line metrics without inserting characters into selections.
+TextSpan readingSpan(String text, TextStyle style, int spacing, {TextRange? hit}) {
+  TextSpan part(int start, int end, [TextStyle? extra]) {
+    final value = text.substring(start, end);
+    if (hit == null || hit.start >= end || hit.end <= start) return TextSpan(text: value, style: extra);
+    final left = hit.start.clamp(start, end), right = hit.end.clamp(start, end);
+    return TextSpan(style: extra, children: [
+      TextSpan(text: text.substring(start, left)),
+      TextSpan(text: text.substring(left, right),
+          style: const TextStyle(color: Colors.black, backgroundColor: Color(0xffffdc72))),
+      TextSpan(text: text.substring(right, end)),
+    ]);
+  }
+
+  if (spacing == 0 || !text.contains('\n')) return part(0, text.length, style);
+  final extra = TextStyle(height: (style.height ?? 1) + spacing / 10);
+  final spans = <TextSpan>[];
+  var start = 0;
+  for (final newline in RegExp(r'\r?\n').allMatches(text)) {
+    final line = text.substring(start, newline.start);
+    final split = line.isEmpty ? start : newline.start - line.characters.last.length;
+    if (split > start) spans.add(part(start, split));
+    spans.add(part(split, newline.end, extra));
+    start = newline.end;
+  }
+  if (start < text.length) spans.add(part(start, text.length));
+  return TextSpan(style: style, children: spans);
+}
+
 class ReadingPages extends StatefulWidget {
   const ReadingPages({
     super.key,
@@ -20,6 +49,7 @@ class ReadingPages extends StatefulWidget {
     this.illustration,
     this.heading,
     this.gap = 0,
+    this.spacing = 0,
     this.selectText = true,
     this.align = TextAlign.start,
   });
@@ -32,7 +62,7 @@ class ReadingPages extends StatefulWidget {
   final bool selectText;
   final double gap;
   final TextAlign align;
-  final int page, mode;
+  final int page, mode, spacing;
   final TextStyle style;
   final Color paper;
   final ValueChanged<int> onPage;
@@ -84,23 +114,11 @@ class _ReadingPagesState extends State<ReadingPages> {
   }
 
   TextSpan _span(int index) {
-    final text = _body(index);
     final hit = widget.highlight;
-    if (hit == null) return TextSpan(text: text);
     final offset = _offsets[index];
-    final start = (hit.start - offset).clamp(0, text.length);
-    final end = (hit.end - offset).clamp(0, text.length);
-    if (start >= end) return TextSpan(text: text);
-    return TextSpan(
-      children: [
-        TextSpan(text: text.substring(0, start)),
-        TextSpan(
-          text: text.substring(start, end),
-          style: const TextStyle(color: Colors.black, backgroundColor: Color(0xffffdc72)),
-        ),
-        TextSpan(text: text.substring(end)),
-      ],
-    );
+    return readingSpan(_body(index), widget.style, widget.spacing, hit: hit == null ? null :
+        TextRange(start: (hit.start - offset).clamp(0, widget.text.length),
+            end: (hit.end - offset).clamp(0, widget.text.length)));
   }
 
   Widget _page(int index) {
@@ -192,6 +210,7 @@ class _ReadingPagesState extends State<ReadingPages> {
               forward,
               t,
               widget.style,
+              widget.spacing,
               widget.paper,
               MediaQuery.textScalerOf(context),
               Directionality.of(context),
@@ -295,12 +314,13 @@ class _SpreadSelectionState extends State<_SpreadSelection> {
 }
 
 class _Turn extends CustomPainter {
-  _Turn(this.before, this.after, this.gap, this.align, this.forward, this.fraction, this.style, this.paper, this.scale, this.direction);
+  _Turn(this.before, this.after, this.gap, this.align, this.forward, this.fraction, this.style, this.spacing, this.paper, this.scale, this.direction);
   final List<String> before, after;
   final double gap;
   final TextAlign align;
   final bool forward;
   final double fraction;
+  final int spacing;
   final TextStyle style;
   final Color paper;
   final TextScaler scale;
@@ -313,7 +333,7 @@ class _Turn extends CustomPainter {
       final width = columns.length == 1 ? size.width : (size.width - gap) / 2;
       for (final (index, value) in columns.indexed) {
         final painter = TextPainter(
-          text: TextSpan(text: value, style: style),
+          text: readingSpan(value, style, spacing),
           textScaler: scale,
           textDirection: direction,
           textAlign: align,

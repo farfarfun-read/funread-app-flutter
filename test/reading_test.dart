@@ -299,6 +299,18 @@ void main() {
     expect(find.text('丙'), findsOneWidget);
   });
 
+  testWidgets('paragraph spacing increases page count without changing highlight offsets', (_) async {
+    const text = '甲😀\r\n乙\n丙\n丁';
+    const style = TextStyle(fontSize: 16, height: 1.25);
+    final span = readingSpan(text, style, 15, hit: const TextRange(start: 1, end: 6));
+    expect(span.toPlainText(), text);
+    List<int> pages(int spacing) => pageOffsets(text, const Size(200, 90), style,
+        TextScaler.noScaling, TextDirection.ltr, spacing: spacing);
+    expect(pages(0), [0]);
+    expect(pages(15).length, greaterThan(1));
+    expect(readingSettings({'paragraphSpacing': 21}), isNot(contains('paragraphSpacing')));
+  });
+
   testWidgets('reflow preserves full text and surrogate pairs', (_) async {
     final text = List.filled(10, '甲😀乙\r\n第二行\n').join();
     for (final width in [110.0, 200.0]) {

@@ -1,152 +1,108 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import 'reader_theme.dart';
+class GroupCover extends StatelessWidget {
+  const GroupCover(this.data, {super.key});
+  final String? data;
 
-const _channel = MethodChannel('funread/groupEdit');
+  @override
+  Widget build(BuildContext context) {
+    final value = data;
+    final fallback = Icon(Icons.folder, size: 56, color: Theme.of(context).colorScheme.primary);
+    const prefix = 'data:image/png;base64,';
+    if (value == null || !value.startsWith(prefix) || value.length > 2 << 20) return fallback;
+    try {
+      return Image.memory(base64Decode(value.substring(prefix.length)), fit: BoxFit.cover,
+          cacheWidth: 240, cacheHeight: 336, errorBuilder: (_, _, _) => fallback);
+    } on FormatException {
+      return fallback;
+    }
+  }
+}
 
 class GroupEditPanel extends StatefulWidget {
-  const GroupEditPanel({super.key});
+  const GroupEditPanel({super.key, required this.group, required this.sorts, required this.canDelete,
+    required this.pick, required this.save});
+
+  final Map? group;
+  final List<String> sorts;
+  final bool canDelete;
+  final Future<String?> Function() pick;
+  final Future<void> Function(String, int, bool, String?) save;
 
   @override
   State<GroupEditPanel> createState() => _GroupEditState();
 }
 
 class _GroupEditState extends State<GroupEditPanel> {
-  final _name = TextEditingController();
-  Map? _config;
+  late String _name = widget.group?['groupName'] ?? '';
+  late String? _cover = widget.group?['cover'];
+  late int _sort = widget.group?['bookSort'] ?? -1;
+  late bool _refresh = widget.group?['enableRefresh'] != 0;
+  bool _busy = false;
   String? _error;
-  Uint8List? _cover;
-  int _revision = 0;
-  int _sort = -1;
-  bool _refresh = true;
-  bool _saving = false;
-  bool _importingCover = false;
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (!mounted) return;
-      if (call.method == 'coverLoading') setState(() => _importingCover = call.arguments);
-      if (call.method == 'cover') await _action('preview');
-    });
-    _action('config');
+    if (_sort < -1 || _sort >= widget.sorts.length) _sort = -1;
   }
 
-  @override
-  void dispose() {
-    _channel.setMethodCallHandler(null);
-    _name.dispose();
-    super.dispose();
-  }
-
-  Future<void> _action(String key) async {
-    if (_saving) return;
+  Future<void> _apply(bool save) async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
     try {
-      if (key == 'config') {
-        final config = await _channel.invokeMapMethod('config');
-        if (!mounted) return;
-        setState(() {
-          _config = config;
-          _name.text = config!['name'];
-          _sort = config['sort'];
-          _refresh = config['refresh'];
-          _importingCover = config['importingCover'] == true;
-          _error = null;
-        });
-        await _action('preview');
-      } else if (key == 'preview') {
-        final revision = ++_revision;
-        final bytes = await _channel.invokeMethod<Uint8List>('preview');
-        if (mounted && revision == _revision) setState(() => _cover = bytes);
-      } else if (key == 'save') {
-        setState(() {
-          _saving = true;
-          _error = null;
-        });
-        final accepted = await _channel.invokeMethod<bool>(key, {
-          'name': _name.text, 'sort': _sort, 'refresh': _refresh,
-        });
-        if (mounted && accepted != true) setState(() => _saving = false);
+      if (save) {
+        await widget.save(_name.trim(), _sort, _refresh, _cover);
+        if (mounted) Navigator.pop(context, false);
       } else {
-        await _channel.invokeMethod<void>(key);
+        _cover = await widget.pick() ?? _cover;
       }
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = error.message ?? error.code;
-      });
+    } catch (error) {
+      _error = error.toString();
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final config = _config;
-    if (config == null) {
-      if (_error == null) return const SizedBox.shrink();
-      return Material(child: Center(child: TextButton(onPressed: () => _action('config'), child: Text(_error!))));
-    }
-    final labels = config['labels'] as Map;
-    final sorts = config['sorts'] as List;
-    final accent = Color(config['accent']);
-    final text = Color(config['text']);
-    Widget button(String key) => Padding(padding: const EdgeInsets.all(6), child: InkWell(
-      onTap: _saving || (_importingCover && key != 'cancel') ? null : () => _action(key == 'ok' ? 'save' : key),
-      child: Padding(padding: const EdgeInsets.all(12), child: Text(labels[key], style: TextStyle(color: accent))),
-    ));
-    void toggle() => setState(() => _refresh = !_refresh);
-    return ReaderTheme(config: config, child: Stack(children: [
-      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _action('cancel'))),
-      Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(child: FractionallySizedBox(
-        widthFactor: .9, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Material(color: Color(config['background']), child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(height: kToolbarHeight, child: AppBar(primary: false, elevation: 5,
-              automaticallyImplyLeading: false, title: Text(labels['title']))),
-            ColoredBox(color: Color(config['card']), child: Padding(
-              padding: const EdgeInsets.all(6), child: Row(children: [
-                InkWell(onTap: _saving || _importingCover ? null : () => _action('cover'), child: SizedBox(width: 90, height: 126,
-                  child: Semantics(image: true, label: labels['cover'], child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: _importingCover ? const Center(child: CircularProgressIndicator())
-                        : _cover == null ? null : Image.memory(_cover!, fit: BoxFit.cover),
-                  )),
-                )),
-                const SizedBox(width: 6),
-                Expanded(child: Column(children: [
-                  TextField(controller: _name, readOnly: _saving, maxLines: 2, minLines: 1,
-                    style: TextStyle(fontSize: 18, color: text), cursorColor: accent,
-                    decoration: ruleInput(labels['name'], accent)),
-                  Row(children: [
-                    Padding(padding: const EdgeInsets.fromLTRB(3, 3, 9, 3), child: Text(labels['sort'],
-                      style: TextStyle(color: text))),
-                    Expanded(child: DropdownButtonHideUnderline(child: DropdownButton<int>(
-                      value: _sort, isDense: true, isExpanded: true,
-                      onChanged: _saving ? null : (value) { if (value != null) setState(() => _sort = value); },
-                      items: [
-                        for (var i = 0; i < sorts.length; i++) DropdownMenuItem(value: i - 1,
-                          child: Text(sorts[i], maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      ],
-                    ))),
-                  ]),
-                  MergeSemantics(child: InkWell(onTap: _saving ? null : toggle, child: Row(children: [
-                    SizedBox(width: 32, height: 36, child: Checkbox(
-                      activeColor: accent, value: _refresh, onChanged: _saving ? null : (_) => toggle())),
-                    Expanded(child: Text(labels['refresh'], style: TextStyle(color: text))),
-                  ]))),
-                ])),
-              ]),
-            )),
-            if (_error != null) Text(_error!),
-            OverflowBar(alignment: config['canDelete'] ? MainAxisAlignment.spaceBetween : MainAxisAlignment.end, children: [
-              if (config['canDelete']) button('delete'),
-              Wrap(alignment: WrapAlignment.end, children: [button('cancel'), button('ok')]),
-            ]),
-          ]),
-        ))),
-      ))),
-    ]));
-  }
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: AlertDialog(
+      title: Text(widget.group == null ? '新建分组' : '编辑分组'),
+      scrollable: true,
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextFormField(
+          initialValue: _name, autofocus: true, readOnly: _busy,
+          onChanged: (s) => _name = s, decoration: const InputDecoration(labelText: '分组名称'),
+        ),
+        DropdownButton<int>(
+          isExpanded: true, value: _sort,
+          items: [
+            const DropdownMenuItem(value: -1, child: Text('跟随书架排序', overflow: TextOverflow.ellipsis)),
+            for (final (i, label) in widget.sorts.indexed) DropdownMenuItem(value: i, child: Text(label)),
+          ],
+          onChanged: _busy ? null : (v) => setState(() => _sort = v ?? -1),
+        ),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('允许下拉更新'), value: _refresh,
+            onChanged: _busy ? null : (v) => setState(() => _refresh = v)),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: SizedBox(width: 40, height: 56, child: FittedBox(fit: BoxFit.contain, child: GroupCover(_cover))),
+          title: const Text('分组封面'), onTap: _busy ? null : () => _apply(false),
+          trailing: _cover == null ? null : IconButton(tooltip: '清除封面', icon: const Icon(Icons.clear),
+            onPressed: _busy ? null : () => setState(() => _cover = null)),
+        ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ]),
+      actions: [
+        if (widget.canDelete)
+          TextButton(onPressed: _busy ? null : () => Navigator.pop(context, true), child: const Text('删除')),
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('取消')),
+        TextButton(onPressed: _busy ? null : () => _apply(true), child: const Text('确定')),
+      ],
+    ),
+  );
 }

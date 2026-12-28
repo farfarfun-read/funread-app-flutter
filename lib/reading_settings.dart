@@ -116,6 +116,7 @@ Map readingSettings(Map data) {
       'font': (0, 3),
       'indent': (0, 4),
       'lines': (10, 25),
+      'paragraphSpacing': (0, 20),
       'letters': (-5, 40),
       'padding': (0, 48),
       'vertical': (32, 72),
@@ -500,6 +501,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               sliders: [
                 slider('size', context.label('text_size', '字号'), 20, 12, 48),
                 slider('lines', context.label('line_size', '行距'), 16, 10, 25, unit: 10),
+                slider('paragraphSpacing', context.label('paragraph_size', '段距'), 0, 0, 20, unit: 10),
                 slider('letters', context.label('text_letter_spacing', '字距'), 0, -5, 40, unit: 10),
                 slider('padding', '左右', 20, 0, 48),
                 slider('vertical', '上下', 38, 32, 72),

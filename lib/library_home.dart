@@ -23,6 +23,7 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'book_info.dart';
 import 'import_rows.dart';
+import 'group_edit.dart';
 import 'library_contents.dart';
 import 'records.dart';
 import 'edit_book.dart';
@@ -351,7 +352,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         _items = [
           if (_root)
             for (final g in groups)
-              if (g['groupId'] != -100) {'folder': g['groupId'], 'name': g['groupName']},
+              if (g['groupId'] != -100) {'folder': g['groupId'], 'name': g['groupName'], 'cover': g['cover']},
           ...items,
         ];
       });
@@ -644,56 +645,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       true;
 
   Future<void> _editGroup([Map? group]) async {
-    String name = group?['groupName'] ?? '';
-    int sort = group?['bookSort'] ?? -1;
-    bool refresh = group?['enableRefresh'] != 0;
-    if (sort < -1 || sort >= _sorts.length) sort = -1;
-    final result = await showDialog<String>(
+    final remove = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(group == null ? '新建分组' : '编辑分组'),
-        content: StatefulBuilder(
-          builder: (_, update) => SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  initialValue: name,
-                  autofocus: true,
-                  onChanged: (s) => name = s,
-                  decoration: const InputDecoration(labelText: '分组名称'),
-                ),
-                DropdownButton<int>(
-                  isExpanded: true,
-                  value: sort,
-                  items: [
-                    const DropdownMenuItem(value: -1, child: Text('跟随书架排序')),
-                    for (final (i, label) in _sorts.indexed) DropdownMenuItem(value: i, child: Text(label)),
-                  ],
-                  onChanged: (v) => update(() => sort = v ?? -1),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('允许下拉更新'),
-                  value: refresh,
-                  onChanged: (v) => update(() => refresh = v),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          if (group != null && _userGroup(group['groupId']))
-            TextButton(onPressed: () => Navigator.pop(context, 'delete'), child: const Text('删除')),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, 'save'), child: const Text('确定')),
-        ],
+      builder: (_) => GroupEditPanel(
+        group: group, sorts: _sorts, canDelete: group != null && _userGroup(group['groupId']),
+        pick: _pickCover,
+        save: (name, sort, refresh, cover) => db.saveGroup(group, name, sort, refresh, cover),
       ),
     );
-    if (!mounted) return;
-    if (result == 'save') {
-      await db.saveGroup(group, name.trim(), sort, refresh, group?['cover']);
-    } else if (result == 'delete' && await _confirm('删除分组，保留组内书籍？')) {
+    if (mounted && remove == true && await _confirm('删除分组，保留组内书籍？')) {
       await db.removeGroup(group!);
     }
   }
@@ -802,7 +762,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     invoke: _action,
     onNextPage: () => _pages.jumpToPage(1),
     cover: (item) => item['folder'] != null
-        ? Icon(Icons.folder, size: 56, color: Color(_colors['accent']!))
+        ? GroupCover(item['cover'])
         : _artwork(item['cover'], item['name'], item['author'], item['origin'], item['key']),
     config: {
       ...theme,
