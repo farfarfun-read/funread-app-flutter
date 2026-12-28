@@ -21,6 +21,7 @@ class FunRead extends StatefulWidget {
 
 class _FunReadState extends State<FunRead> {
   Locale? _locale;
+  int _scale = 0;
   Map<String, dynamic> _labels = {};
 
   @override
@@ -29,10 +30,17 @@ class _FunReadState extends State<FunRead> {
     debugShowCheckedModeBanner: false,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: appLanguages.values,
-    builder: (_, child) => AppLabels(labels: _labels, child: child!),
-    home: LibraryHome(onLanguage: (locale, labels) => setState(() {
+    builder: (context, child) => AppLabels(
+      labels: _labels,
+      child: _scale == 0 ? child! : MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_scale / 10)),
+        child: child!,
+      ),
+    ),
+    home: LibraryHome(onDisplay: (locale, labels, scale) => setState(() {
       _locale = locale;
       _labels = labels;
+      _scale = scale;
     })),
   );
 }

@@ -37,7 +37,7 @@ import 'photo.dart';
 import 'qr_actions.dart';
 import 'cover_text.dart';
 import 'reader_theme.dart';
-import 'reading_settings.dart' show readerAnimations;
+import 'reading_settings.dart' show readerAnimations, saveArtwork;
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
 import 'search_scope.dart';
@@ -66,8 +66,8 @@ int releaseApk(List assets, Abi platform) {
 }
 
 class LibraryHome extends StatefulWidget {
-  const LibraryHome({super.key, required this.onLanguage});
-  final void Function(Locale?, Map<String, dynamic>) onLanguage;
+  const LibraryHome({super.key, required this.onDisplay});
+  final void Function(Locale?, Map<String, dynamic>, int) onDisplay;
 
   @override
   State<LibraryHome> createState() => _LibraryHomeState();
@@ -195,7 +195,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final labels = jsonDecode(await rootBundle.loadString('assets/strings/$locale.json'));
     if (!mounted || selected != appLanguages[_options['language']]) return;
     _labels = labels;
-    widget.onLanguage(selected, _labels);
+    widget.onDisplay(selected, _labels, _options['fontScale'] ?? 0);
   }
 
   Future<void> _open() async {
@@ -981,7 +981,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
               _options.addAll(values);
               diagnostics.debug = _options['recordLog'] == true;
-              if (values.containsKey('language')) await _language();
+              if (values.containsKey('language') || values.containsKey('fontScale')) await _language();
               if (!mounted) return;
               await _save(values.keys.first, values.values.first);
               if (mounted) await _reload();
@@ -990,6 +990,25 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+
+  Future<void> _defaultCover(String slot, {bool reset = false}) async {
+    try {
+      final target = File('${db.directoryPath}/$slot');
+      if (reset) {
+        if (await target.exists()) await target.delete();
+        await FileImage(target).evict();
+      } else {
+        final file = await openFile(acceptedTypeGroups: [
+          const XTypeGroup(label: '默认封面', extensions: ['jpg', 'jpeg', 'webp', 'png']),
+        ]);
+        if (file == null || !mounted) return;
+        await saveArtwork(target, file);
+      }
+      if (mounted) await _save(slot, !reset);
+    } catch (error) {
+      _report(error);
+    }
   }
 
   Future<void> _chooseWelcome(bool reset) async {
@@ -1046,6 +1065,21 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           title: Text(_label('camera_scan', '扫一扫')),
           onTap: _scan,
         ),
+        ListTile(
+          title: Text(_label('font_scale', '字体大小')),
+          trailing: DropdownButton<int>(
+            value: _options['fontScale'] ?? 0,
+            items: [
+              DropdownMenuItem(value: 0, child: Text(_label('btn_default_s', '默认'))),
+              for (var n = 8; n <= 16; n++) DropdownMenuItem(value: n, child: Text('${n * 10}%')),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              _save('fontScale', value);
+              widget.onDisplay(appLanguages[_options['language']], _labels, value);
+            },
+          ),
+        ),
         ExpansionTile(
           leading: const Icon(Icons.photo_outlined),
           title: Text(_label('cover_config', '封面设置')),
@@ -1055,6 +1089,16 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               value: _options['useDefaultCover'] == true,
               onChanged: (value) => _save('useDefaultCover', value),
             ),
+            for (final (slot, mode) in [('dayCover', '日间'), ('nightCover', '夜间')])
+              ListTile(
+                title: Text("$mode · ${_label('default_cover', '默认封面')}"),
+                onTap: () => _defaultCover(slot),
+                trailing: _options[slot] != true ? null : IconButton(
+                  tooltip: '恢复默认封面',
+                  onPressed: () => _defaultCover(slot, reset: true),
+                  icon: const Icon(Icons.restore),
+                ),
+              ),
             for (final (suffix, mode) in [('', '日间'), ('N', '夜间')])
               for (final (field, label) in [
                 ('Name', _label('cover_show_name', '显示书名')),

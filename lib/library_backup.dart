@@ -48,6 +48,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
 }
 
 const _androidHome = {
+  'fontScale': 'fontScale',
   'precisionSearch': 'precisionSearch',
   'useDefaultCover': 'useDefaultCover',
   'coverShowName': 'coverShowName',
@@ -272,6 +273,7 @@ String androidConfig(Map settings, {bool layout = false}) {
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
+  if (values['fontScale'] case final int scale when scale == 0 || (scale >= 8 && scale <= 16)) 'fontScale': scale,
   if (values['webPort'] case final int port when port >= 1024 && port <= 65530) 'webPort': port,
   if (values['threadCount'] case final int count when count >= 1 && count <= 999) 'threadCount': count,
   if (values['language'] == 'auto' || appLanguages.containsKey(values['language'])) 'language': values['language'],
@@ -300,6 +302,8 @@ Map<String, dynamic> portableSettings(Map values) => {
     'exportUseReplace',
     'exportNoChapterName',
     'recordLog',
+    'dayCover',
+    'nightCover',
     'defaultToRead',
     'showDiscovery',
     'showRss',
@@ -816,6 +820,17 @@ class _BackupScreenState extends State<BackupScreen> {
       final pending = result['androidLocalPending'];
       final options = pending == null ? portableSettings(settings) : androidSettings(settings);
       var skipped = 0;
+      if (pending == null) {
+        for (final key in ['dayCover', 'nightCover']) {
+          if (options[key] != true) continue;
+          try {
+            await saveArtwork(File('${widget.directory.path}/$key'), XFile('${stage.path}/$key'));
+          } catch (_) {
+            options.remove(key);
+            skipped++;
+          }
+        }
+      }
       if (pending == null && options['readingStyle'] is Map) {
         final style = options['readingStyle'] as Map;
         if (style['font'] == 3) {
@@ -842,7 +857,7 @@ class _BackupScreenState extends State<BackupScreen> {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
             '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和外部背景图片。';
       }
-      return '恢复完成，新增 ${result['books']} 本书${skipped == 0 ? '' : '，跳过 $skipped 个无法载入的字体或背景'}';
+      return '恢复完成，新增 ${result['books']} 本书${skipped == 0 ? '' : '，跳过 $skipped 个无法载入的字体、封面或背景'}';
     } finally {
       await stage.delete(recursive: true);
     }

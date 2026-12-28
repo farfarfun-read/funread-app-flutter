@@ -220,9 +220,11 @@ ImageProvider readingBackground(String root, Map style, bool dark) {
   return AssetImage('assets/bg/$image');
 }
 
-Future<void> savePaper(String root, int index, XFile selected) async {
+Future<void> savePaper(String root, int index, XFile selected) =>
+    saveArtwork(File('$root/paper-$index'), selected);
+
+Future<void> saveArtwork(File target, XFile selected) async {
   if (await selected.length() > 20 << 20) throw const FormatException('背景图片不能超过 20 MB');
-  final target = File('$root/paper-$index');
   final temp = File('${target.path}.tmp');
   try {
     await selected.saveTo(temp.path);

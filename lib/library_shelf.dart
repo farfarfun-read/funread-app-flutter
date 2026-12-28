@@ -205,11 +205,15 @@ extension _ShelfActions on _LibraryHomeState {
 
   Widget _artwork(String? path, String name, String author, String origin, String url) {
     final suffix = _period == 'night' ? 'N' : '';
+    final slot = '${_period}Cover';
+    Widget builtIn() => Image.asset(_cover, fit: BoxFit.cover);
     Widget fallback() => CustomPaint(
       foregroundPainter: _options['coverShowName$suffix'] == false ? null : CoverText(
         name, _options['coverShowAuthor$suffix'] == false ? null : author, Color(_colors['accent']!),
       ),
-      child: Image.asset(_cover, fit: BoxFit.cover),
+      child: _options[slot] == true
+          ? Image.file(File('${db.directoryPath}/$slot'), fit: BoxFit.cover, errorBuilder: (_, _, _) => builtIn())
+          : builtIn(),
     );
     if (_options['useDefaultCover'] == true) return fallback();
     final embedded = origin == 'loc_book' && url.endsWith('.epub') && (path == null || path.isEmpty);

@@ -78,7 +78,7 @@ void main() {
     final text = File(await reopened.exportText(book, chapters, false, uid));
     expect(await text.readAsString(), contains('第二章\n海'));
     final options = androidPreferences(androidConfig({
-      'exportNoChapterName': true, 'exportUseReplace': false, 'precisionSearch': true,
+      'fontScale': 16, 'exportNoChapterName': true, 'exportUseReplace': false, 'precisionSearch': true,
       'useDefaultCover': true, 'coverShowName': false, 'coverShowAuthorN': false, 'recordLog': true,
     }));
     reopened.preferences(options);
@@ -88,6 +88,10 @@ void main() {
     expect(options['coverShowName'], false);
     expect(options['useDefaultCover'], true);
     expect(options['recordLog'], true);
+    expect(options['fontScale'], 16);
+    expect(portableSettings({'fontScale': 17}), isEmpty);
+    expect(portableSettings({'dayCover': true, 'nightCover': '../paper-1'}), {'dayCover': true});
+    expect(portableSettings({'fontScale': 0})['fontScale'], 0);
     final plain = File(await reopened.exportText(book, chapters, false, uid));
     final content = await plain.readAsString();
     expect(content, isNot(contains('第二章')));
