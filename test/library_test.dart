@@ -75,6 +75,25 @@ void main() {
     expect((await File(path).readAsBytes()).take(2), [80, 75]);
   });
 
+  test('Android TXT defaults retain IDs, examples and enabled state after a batch edit', () async {
+    final folder = await root();
+    final db = await open(folder);
+    expect(await db.seedToc(), 26);
+    final rows = await db.rules('txtTocRules');
+    expect(rows.first['name'], '目录(去空白)');
+    expect(rows.first['example'], contains('第一章'));
+    expect(rows.where((r) => r['enabled']).length, 12);
+    expect(rows.last['id'], '-100');
+    final path = '${folder.path}/books/tmp/test.txt';
+    await File(path).create(recursive: true);
+    await File(path).writeAsString('卷一 起点\n山海\n卷二 终点\n风雪');
+    final url = await db.importLocal(path, '山海.txt');
+    expect((await db.directory(url)).map((r) => r['title']), ['卷一 起点', '卷二 终点']);
+    await db.changeRules(true, rows.take(2).toList(), false);
+    expect(await db.seedToc(), 0);
+    expect((await db.rules('txtTocRules')).where((r) => r['enabled']).length, 10);
+  });
+
   test('a private book reopens at the same UTF-16 offset and rejects stale writes', () async {
     final folder = await root();
     final path = '${folder.path}/books/tmp/book.txt';

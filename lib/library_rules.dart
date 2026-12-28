@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'app_labels.dart';
+import 'reader_theme.dart';
+import 'selection_bar.dart';
 import 'keyboard_assists.dart';
 import 'rule_edit.dart';
 import 'source_fields.dart';
@@ -58,8 +61,8 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
 }
 
 class LibraryRules extends StatefulWidget {
-  const LibraryRules({super.key, required this.library, required this.colors, this.initialTab = 0});
-  final int initialTab;
+  const LibraryRules({super.key, required this.library, required this.colors, this.initialTab});
+  final int? initialTab;
   final Library library;
   final Map colors;
 
@@ -71,7 +74,15 @@ class _LibraryRulesState extends State<LibraryRules> {
   static const _tabs = ['替换规则', 'TXT 目录', '词典', '辅助按键', '在线朗读'];
   static const _tables = ['replace_rules', 'txtTocRules', 'dictRules', 'keyboardAssists'];
   Library get db => widget.library;
-  late int _tab = widget.initialTab;
+  late int _tab = widget.initialTab ?? 0;
+  final _filter = TextEditingController();
+  final _selected = <Map>{};
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
   late Future<List<Map>> _rows = _load();
 
   Future<List<Map>> _load() async => _tab == 4
@@ -271,11 +282,12 @@ class _LibraryRulesState extends State<LibraryRules> {
           } else if (tab == 3) {
             await db.editKey({'action': 'delete', 'index': index});
           } else {
-            await db.changeRule(tab == 1, row!, enabled);
+            await db.changeRules(tab == 1, [row!], enabled);
           }
       }
       if (mounted && tab == _tab) {
         setState(() {
+          _selected.clear();
           _rows = _load();
         });
       }
@@ -284,10 +296,121 @@ class _LibraryRulesState extends State<LibraryRules> {
     }
   }
 
+  Future<void> _batch(bool? enabled) async {
+    final rows = _selected.toList();
+    if (rows.isEmpty) return;
+    try {
+      if (enabled == null) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text('删除选中的 ${rows.length} 条规则？'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+      }
+      if (_tab == 0) {
+        await db.changeReplacements(rows, enabled);
+      } else {
+        await db.changeRules(_tab == 1, rows, enabled);
+      }
+      if (mounted) {
+        setState(() {
+          _selected.clear();
+          _rows = _load();
+        });
+      }
+    } catch (error) {
+      if (mounted) _message(error);
+    }
+  }
+
+  Widget _selection(List<Map> rows) {
+    final all = rows.isNotEmpty && _selected.length == rows.length;
+    return SelectionBar(
+      config: {
+        ...widget.colors, 'bottom': widget.colors['background'], 'bottomText': widget.colors['text'],
+        'disabled': Theme.of(context).disabledColor.toARGB32(), 'elevation': 4,
+        'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
+      },
+      selection: {
+        'enabled': _selected.isNotEmpty, 'canInvert': rows.isNotEmpty, 'all': all, 'revision': _tab,
+        'count': "${context.label('select_all', '全选')}
+(${_selected.length}/${rows.length})",
+      },
+      mainLabel: context.label('delete', '删除'),
+      menu: const {0: '启用', 1: '禁用'},
+      send: (action) {
+        if (action == 'main') {
+          _batch(null);
+          return;
+        }
+        setState(() {
+          final next = rows.where((r) => action == 'all' ? !all : !_selected.contains(r)).toList();
+          _selected..clear()..addAll(next);
+        });
+      },
+      onMenu: (action, _) => _batch(action == 0),
+    );
+  }
+
+  Widget _rule(Map row, int i) {
+    void toggle() => setState(() {
+      if (!_selected.add(row)) _selected.remove(row);
+    });
+    return InkWell(
+      onTap: toggle,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: _tab == 1 ? 12 : 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            SizedBox(width: 32, child: Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())),
+            Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
+              activeTrackColor: Color(widget.colors['accent']), onChanged: (_) => _act('switch', row, i)),
+            IconButton(tooltip: context.label('edit', '编辑'), icon: const Icon(Icons.edit_note),
+                onPressed: () => _act('edit', row, i)),
+            if (_tab == 2)
+              IconButton(tooltip: context.label('delete', '删除'), icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _act('delete', row, i))
+            else
+              _menu(row, i),
+          ]),
+          if (_tab != 2)
+            Text(row[_tab == 1 ? 'example' : 'pattern'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: Color(widget.colors['secondary']))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _menu(Map row, int i) => PopupMenuButton<String>(
+    onSelected: (method) => _act(method, row, i),
+    itemBuilder: (_) => [
+      for (final entry in {
+        if (_tab == 0) ...{'test': '测试', 'top': '置顶', 'bottom': '置底'},
+        'copy': '复制', 'delete': '删除',
+      }.entries)
+        PopupMenuItem(value: entry.key, child: Text(entry.value)),
+    ],
+  );
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final separate = widget.initialTab != null;
+    return Scaffold(
+    backgroundColor: Color(widget.colors['background']),
     appBar: AppBar(
-      title: const Text('规则管理'),
+      titleSpacing: separate && _tab == 0 ? 0 : null,
+      title: !separate ? const Text('规则管理') : _tab == 0 ? ReaderSearchField(
+        config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
+        hint: context.label('replace_purify_search', '替换净化-搜索'),
+        controller: _filter, onChanged: (_) => setState(_selected.clear),
+      ) : Text(_tab == 1 ? context.label('txt_toc_rule', 'TXT 目录规则') : context.label('dict_rule', '字典规则')),
       actions: [
         if (_tab == 0) IconButton(tooltip: '分组管理', icon: const Icon(Icons.folder_outlined),
             onPressed: () => _act('groups')),
@@ -299,7 +422,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     body: SafeArea(
       child: Column(
         children: [
-          SingleChildScrollView(
+          if (!separate) SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
@@ -327,6 +450,19 @@ class _LibraryRulesState extends State<LibraryRules> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final rows = snapshot.requireData;
+                if (separate) {
+                  final key = _filter.text.trim().toLowerCase();
+                  final items = key.isEmpty ? rows : rows.where((row) =>
+                      [row['name'], row['pattern'], row['group']].join(' ').toLowerCase().contains(key)).toList();
+                  return Column(children: [
+                    Expanded(child: ListView.separated(
+                      itemCount: items.length,
+                      itemBuilder: (_, index) => _rule(items[index], index),
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                    )),
+                    _selection(items),
+                  ]);
+                }
                 if (rows.isEmpty) return Center(child: Text('暂无${_tabs[_tab]}，点击右上角添加'));
                 return ListView.builder(
                   itemCount: rows.length,
@@ -346,17 +482,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       onTap: () => _act('edit', row, i),
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (method) => _act(method, row, i),
-                        itemBuilder: (_) => [
-                          for (final entry in {
-                            if (_tab == 0) ...{'test': '测试', 'top': '置顶', 'bottom': '置底'},
-                            'copy': '复制',
-                            'delete': '删除',
-                          }.entries)
-                            PopupMenuItem(value: entry.key, child: Text(entry.value)),
-                        ],
-                      ),
+                      trailing: _menu(row, i),
                     );
                   },
                 );
@@ -367,4 +493,5 @@ class _LibraryRulesState extends State<LibraryRules> {
       ),
     ),
   );
+  }
 }

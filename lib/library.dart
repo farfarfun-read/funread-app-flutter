@@ -318,16 +318,18 @@ class Library {
     0,
   ]);
 
+  Future<int> seedToc() async => await _call('seedToc');
+
   Future<void> saveRule(bool toc, Map? base, Map row) => toc
       ? _call('saveToc', [
           base == null ? null : int.parse(base['id']),
           {...row, 'id': base == null ? DateTime.now().millisecondsSinceEpoch : int.parse(base['id'])},
         ])
       : _call('saveDict', [base?['name'], row]);
-  Future<void> changeRule(bool toc, Map row, bool? enabled) => _call(toc ? 'txtTocRules' : 'dictRules', [
+  Future<void> changeRules(bool toc, List<Map> rows, bool? enabled) => _call(toc ? 'txtTocRules' : 'dictRules', [
     {
       'action': enabled == null ? 'delete' : 'enable',
-      'ids': [row['id']],
+      'ids': [for (final row in rows) row['id']],
       'enabled': ?enabled,
     },
   ]);

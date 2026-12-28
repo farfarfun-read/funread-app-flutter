@@ -835,7 +835,17 @@ def profile_screens(version):
         if version == "original" and key in ("book_source_manage", "backup_restore"):
             locate("^" + labels["help"] + "$")
             back()
-        time.sleep(.6)
+        if key == "txt_toc_rule":
+            locate(r"目录\(去空白\)")
+            locate("0/26")
+        elif key == "dict_rule":
+            locate("海词中文")
+        elif key == "book_source_manage" and version == "flutter":
+            locate("暂无书源")
+        elif key == "backup_restore":
+            locate("WebDAV")
+        else:
+            time.sleep(1)
         screen(version + "-" + key)
         back()
         locate("^" + labels["bookshelf"] + "$")

@@ -293,6 +293,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         await _save('defaultFeeds', true);
         if (!mounted) return;
       }
+      if (_options['defaultToc'] != true) {
+        await db.seedToc();
+        if (!mounted) return;
+        await _save('defaultToc', true);
+        if (!mounted) return;
+      }
       if (_options['defaultDict'] != true) {
         final existing = await db.rules('dictRules');
         if (existing.isEmpty) {
@@ -1092,7 +1098,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ),
     );
 
-  Future<void> _rules(int tab) => Navigator.push<void>(context, MaterialPageRoute(
+  Future<void> _rules([int? tab]) => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors,
         child: LibraryRules(library: db, colors: _colors, initialTab: tab)),
   ));
@@ -1251,7 +1257,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ListTile(leading: const Icon(Icons.qr_code_scanner), title: Text(_label('camera_scan', '扫一扫')), onTap: _scan),
         ListTile(leading: const Icon(Icons.subscriptions_outlined),
             title: Text(_label('rule_subscription', '规则订阅')), onTap: _subscriptions),
-        ListTile(leading: const Icon(Icons.rule), title: const Text('规则管理'), onTap: () => _rules(0)),
+        ListTile(leading: const Icon(Icons.rule), title: const Text('规则管理'), onTap: _rules),
         ListTile(
           leading: const Icon(Icons.file_open_outlined),
           title: const Text('导入规则、来源、主题或排版'),
