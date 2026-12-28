@@ -471,18 +471,26 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<bool> _allowSpeech(Map engine) async {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !_active || ModalRoute.isCurrentOf(context) != true) return false;
-    final prompt = DialogRoute<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        content: Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('dialog_cancel', '取消'))),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
-        ],
+    final allowed = await readerSheet<bool>(
+      context,
+      SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('dialog_cancel', '取消'))),
+                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('使用')),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
-    final allowed = await Navigator.push(context, prompt);
-    await prompt.completed;
     return allowed == true && mounted && _active && ModalRoute.isCurrentOf(context) == true;
   }
 
