@@ -43,6 +43,7 @@ import 'photo.dart';
 import 'qr_actions.dart';
 import 'cover_text.dart';
 import 'reader_theme.dart';
+import 'reader_color.dart';
 import 'reading_settings.dart' show defaultPapers, readerAnimations, readingFont, saveArtwork, savePaper;
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
@@ -51,6 +52,7 @@ import 'source_reader.dart';
 import 'welcome.dart';
 
 part 'library_shelf.dart';
+part 'library_theme.dart';
 part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
@@ -242,7 +244,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       await _language();
       if (!mounted) return;
       final image = File('${support.path}/welcome-$_period');
-      final custom = await image.exists();
+      final custom = _options['customWelcome'] != false && await image.exists();
       if (!mounted) return;
       setState(() {
         _error = null;
@@ -1061,8 +1063,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _chooseWelcome(bool reset) async {
-    final period = _period;
+  Future<void> _chooseWelcome(String period, bool reset) async {
     try {
       final image = File('${_settings.parent.path}/welcome-$period');
       if (reset) {
@@ -1082,6 +1083,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         await temporary.rename(image.path);
       }
       await FileImage(image).evict();
+      if (!reset && mounted) await _save('customWelcome', true);
       _report(reset ? '已恢复默认启动图' : '新图片将在下次启动时生效');
     } catch (error) {
       _report(error);
@@ -1200,29 +1202,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: icon('brightness'),
           title: Text(_label('theme_mode', '主题模式')),
           subtitle: Text(_label('theme_mode_desc', '选择主题模式')),
-          trailing: DecoratedBox(
-            decoration: BoxDecoration(color: Color(_colors['text']!).withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(18)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              child: DropdownButton<String>(
-                isDense: true,
-                underline: const SizedBox.shrink(),
-                icon: const SizedBox.shrink(),
-                style: TextStyle(fontSize: 14, color: Color(_colors['text']!)),
-                value: displayMode(_options),
-                items: [
-                  for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
-                    DropdownMenuItem(value: '$i', child: Text(_label(key, ['跟随系统', '日间', '夜间', '电子墨水屏'][i]))),
-                ],
-                onChanged: (mode) {
-                  if (mode == null) return;
-                  _options['night'] = mode == '2';
-                  _save('themeMode', mode);
-                },
-              ),
-            ),
-          ),
+          trailing: _modePicker(),
         ),
         ListTile(
           leading: icon('cfg_web'),
@@ -1239,12 +1219,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           onTap: _backup,
         ),
         ListTile(leading: icon('cfg_theme'), title: Text(_label('theme_setting', '应用主题')),
-            subtitle: Text(_label('theme_setting_s', '与界面或颜色相关的一些设置')), onTap: () => _settingsPage(true)),
+            subtitle: Text(_label('theme_setting_s', '与界面或颜色相关的一些设置')), onTap: () => _settingsPage('theme_setting')),
         ListTile(
           leading: icon('cfg_other'),
           title: Text(_label('other_setting', '其它设置')),
           subtitle: Text(_label('other_setting_s', '与功能相关的一些设置')),
-          onTap: () => _settingsPage(false),
+          onTap: () => _settingsPage('other_setting'),
         ),
         section(_label('other', '其它')),
         ListTile(
@@ -1305,47 +1285,64 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _settingsPage(bool theme) => Navigator.push<void>(context, MaterialPageRoute(
+  Future<void> _settingsPage(String page) => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ListenableBuilder(
       listenable: _settingsRevision,
-      builder: (_, _) => ReaderTheme(config: _colors, child: Scaffold(
-        backgroundColor: Color(_colors['background']!),
-        appBar: AppBar(title: Text(theme ? _label('theme_setting', '主题设置') : _label('other_setting', '其它设置'))),
-        body: ListView(children: theme ? _themeRows() : _settingRows()),
-      )),
+      builder: (_, _) {
+        final colors = _colors;
+        final accent = Color(colors['accent']!);
+        return ReaderTheme(config: colors, child: Scaffold(
+          backgroundColor: Color(colors['background']!),
+          appBar: AppBar(title: Text(_label(page, page)), actions: [
+            if (page == 'theme_setting') _modePicker(toolbar: true),
+          ]),
+          body: ListTileTheme(
+            data: ListTileThemeData(
+              minTileHeight: 66, minVerticalPadding: 10,
+              titleTextStyle: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: Color(colors['text']!)),
+              subtitleTextStyle: TextStyle(fontSize: 13, height: 1.45, letterSpacing: 0,
+                  color: Color(colors['secondary']!)),
+            ),
+            child: SwitchTheme(
+              data: SwitchThemeData(thumbColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected) ? accent : null)),
+              child: ListView(children: switch (page) {
+                'theme_setting' => _themeRows(),
+                'cover_config' => _coverRows(),
+                'welcome_style' => _welcomeRows(),
+                _ => _settingRows(),
+              }),
+            ),
+          ),
+        ));
+      },
     ),
   ));
 
-  Widget _section(String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+  Widget _section(String title) => Container(
+    margin: const EdgeInsets.only(top: 6),
+    decoration: BoxDecoration(border: Border(top: BorderSide(color: Color(_colors['accent']!).withValues(alpha: .05)))),
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
     child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(_colors['accent']!))),
   );
 
   List<Widget> _themeRows() => [
         if (Platform.isAndroid)
-          SwitchListTile(
+          ListTile(
             title: Text(_label('change_icon', '切换图标')),
             subtitle: Text(_label('change_icon_summary', '切换桌面图标')),
-            value: _options['lightIcon'] == true,
-            onChanged: _launcherIcon,
+            trailing: ClipOval(child: _options['lightIcon'] == true
+                ? const ColoredBox(color: Colors.white, child: Icon(Icons.menu_book, color: Color(0xff2435c8), size: 48))
+                : Image.asset('assets/image_funread.png', width: 48, height: 48)),
+            onTap: () async {
+              final light = _options['lightIcon'] != true;
+              if (await _confirm(light ? '切换到浅色桌面图标？' : '恢复默认桌面图标？') && mounted) await _launcherIcon(light);
+            },
           ),
-        ExpansionTile(
-          key: const PageStorageKey('welcome-options'),
+        ListTile(
           title: Text(_label('welcome_style', '启动界面样式')),
           subtitle: Text(_label('welcome_style_summary', '设置启动图片和文字')),
-          children: [
-            ListTile(
-              title: const Text('选择图片'),
-              onTap: () => _chooseWelcome(false),
-              trailing: TextButton(onPressed: () => _chooseWelcome(true), child: const Text('恢复默认')),
-            ),
-            for (final entry in const {'Title': '显示标题', 'Logo': '显示图标'}.entries)
-              SwitchListTile(
-                title: Text(entry.value),
-                value: _options['$_period${entry.key}'] != false,
-                onChanged: (value) => _save('$_period${entry.key}', value),
-              ),
-          ],
+          onTap: () => _settingsPage('welcome_style'),
         ),
         for (final (key, label, summary) in [
           ('transparentStatusBar', 'immersion_status_bar', 'status_bar_immersion'),
@@ -1359,89 +1356,35 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ),
         ListTile(
           title: Text(_label('bar_elevation', '导航栏阴影')),
-          trailing: DropdownButton<int>(
-            value: _options['barElevation'] ?? 4,
-            items: [for (int n = 0; n <= 16; n++) DropdownMenuItem(value: n, child: Text('$n'))],
-            onChanged: (value) {
-              if (value != null) _save('barElevation', value);
-            },
-          ),
+          subtitle: Text(_label('bar_elevation_s', '当前阴影大小：%s').replaceAll('%s', '${_options['barElevation'] ?? 4}')),
+          onTap: () => _numberSetting(false),
         ),
         ListTile(
           title: Text(_label('font_scale', '字体大小')),
-          trailing: DropdownButton<int>(
-            value: _options['fontScale'] ?? 0,
-            items: [
-              DropdownMenuItem(value: 0, child: Text(_label('btn_default_s', '默认'))),
-              for (var n = 8; n <= 16; n++) DropdownMenuItem(value: n, child: Text('${n * 10}%')),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              _save('fontScale', value);
-              widget.onDisplay(appLanguages[_options['language']], _labels, value);
-            },
-          ),
+          subtitle: Text(_label('font_scale_summary', '当前字体大小：%.1f').replaceAll('%.1f',
+              (((_options['fontScale'] ?? 0) == 0 ? 10 : _options['fontScale']) / 10).toStringAsFixed(1))),
+          onTap: () => _numberSetting(true),
         ),
-        ExpansionTile(
-          key: const PageStorageKey('cover-options'),
-          subtitle: Text(_label('cover_config_summary', '通用封面规则及默认封面样式')),
+        ListTile(
           title: Text(_label('cover_config', '封面设置')),
-          children: [
-            SwitchListTile(
-              title: Text(_label('use_default_cover', '总是使用默认封面')),
-              value: _options['useDefaultCover'] == true,
-              onChanged: (value) => _save('useDefaultCover', value),
-            ),
-            for (final (slot, mode) in [('dayCover', '日间'), ('nightCover', '夜间')])
-              ListTile(
-                title: Text("$mode · ${_label('default_cover', '默认封面')}"),
-                onTap: () => _defaultCover(slot),
-                trailing: _options[slot] != true ? null : IconButton(
-                  tooltip: '恢复默认封面',
-                  onPressed: () => _defaultCover(slot, reset: true),
-                  icon: const Icon(Icons.restore),
-                ),
-              ),
-            for (final (suffix, mode) in [('', '日间'), ('N', '夜间')])
-              for (final (field, label) in [
-                ('Name', _label('cover_show_name', '显示书名')),
-                ('Author', _label('cover_show_author', '显示作者')),
-              ])
-                SwitchListTile(
-                  title: Text('$mode · $label'),
-                  value: _options['coverShow$field$suffix'] != false,
-                  onChanged: field == 'Author' && _options['coverShowName$suffix'] == false
-                      ? null : (value) => _save('coverShow$field$suffix', value),
-                ),
-          ],
+          subtitle: Text(_label('cover_config_summary', '通用封面规则及默认封面样式')),
+          onTap: () => _settingsPage('cover_config'),
         ),
         ListTile(
           title: Text(_label('theme_list', '主题列表')),
-          subtitle: const Text('选择内置或已导入的主题'),
+          subtitle: Text(_label('theme_list_summary', '使用、保存、导入或分享主题')),
           onTap: () => _theme(),
         ),
+        ..._paletteRows(false),
+        ..._paletteRows(true),
       ];
 
   List<Widget> _settingRows() => [
-        ListTile(
-          title: Text(_label('language', '语言')),
-          trailing: DropdownButton<String>(
-            value: _options['language'] ?? 'auto',
-            items: [
-              DropdownMenuItem(value: 'auto', child: Text(_label('flow_sys', '跟随系统'))),
-              for (final entry in const {
-                'zh': '简体中文', 'tw': '繁體中文（台灣）', 'hk': '繁體中文（香港）', 'en': 'English',
-                'ja': '日本語', 'vi': 'Tiếng Việt', 'pt': 'Português', 'es': 'Español',
-              }.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-            ],
-            onChanged: (value) async {
-              if (value == null) return;
-              await _save('language', value);
-              if (mounted) await _language();
-            },
-          ),
-        ),
+        _choice('language', _label('language', '语言'), 'auto', {
+          'auto': _label('flow_sys', '跟随系统'), 'zh': '简体中文', 'tw': '繁體中文（台灣）',
+          'hk': '繁體中文（香港）', 'en': 'English', 'ja': '日本語', 'vi': 'Tiếng Việt',
+          'pt': 'Português', 'es': 'Español',
+        }),
         _section(_label('main_activity', '主界面')),
         SwitchListTile(
           title: Text(_label('pt_auto_refresh', '自动刷新')),
@@ -1464,20 +1407,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             value: _options[key] != false,
             onChanged: (value) => _save(key, value),
           ),
-        ListTile(
-          title: Text(_label('default_home_page', '默认主页')),
-          trailing: DropdownButton<String>(
-            value: _options['defaultHomePage'] ?? 'bookshelf',
-            items: [
-              for (final key in homePages)
-                DropdownMenuItem(value: key, child: Text(_label(key == 'explore' ? 'discovery' : key, key))),
-            ],
-            onChanged: (key) {
-              if (key != null) _save('defaultHomePage', key);
-            },
-          ),
-        ),
+        _choice('defaultHomePage', _label('default_home_page', '默认主页'), 'bookshelf', {
+          for (final key in homePages) key: _label(key == 'explore' ? 'discovery' : key, key),
+        }),
         _section(_label('other_setting', '其它设置')),
+        ListTile(
+          title: Text(_label('set_local_password', '设置本地密码')),
+          subtitle: const Text('用本地密码读取原版备份中加密的远程书库账号。'),
+          onTap: () => editBackupPassword(context),
+        ),
         SwitchListTile(
           title: Text(_label('enable_record', '记录阅读时长')),
           value: _options['record'] != false,
@@ -1571,12 +1509,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       'elevation': _options['barElevation'] ?? 4,
       'statusShade': _options['transparentStatusBar'] == false ? 0x40000000 : 0,
       if (_options['immNavigationBar'] == false) 'navigationShade': 0x40000000,
-      'primary': dark ? 0xff1e2640 : 0xff2435c8,
-      'accent': dark ? 0xff5e8bff : 0xff105ffa,
-      'background': dark ? 0xff161b29 : 0xfff6f7fb,
+      ...appPalette(_options, dark),
       'text': dark ? 0xffeeeeee : 0xff212121,
       'secondary': dark ? 0xffbdbdbd : 0xff737373,
-      ...Map<String, int>.from(_options[dark ? 'nightPalette' : 'dayPalette'] ?? const {}),
       'divider': dark ? 0xff444444 : 0xffe3e3e3,
     };
   }
@@ -1608,7 +1543,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       return Material(
         color: Color(_colors['background']!),
         child: _background == null
-            ? welcome()
+            ? welcome(custom: _options['customWelcome'] == true)
             : Stack(
                 fit: StackFit.expand,
                 children: [
@@ -1641,11 +1576,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       config: theme,
       child: MainNavigation(
         controller: _pages,
-        background: Color(switch (theme['background']) {
-          0xfff6f7fb => 0xffeceff8,
-          0xff161b29 => 0xff1c2233,
-          _ => theme['background']!,
-        }),
+        background: Color(theme['bottom'] ?? theme['background']!),
         loading: _importing,
         accent: Color(theme['accent']!),
         inFolder: _folders && !_root,

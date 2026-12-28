@@ -12,7 +12,8 @@ const _palette = [
 ];
 
 class ReaderColor extends StatefulWidget {
-  const ReaderColor({super.key});
+  const ReaderColor({super.key, this.config});
+  final Map? config;
 
   @override
   State<ReaderColor> createState() => _ReaderColorState();
@@ -62,7 +63,13 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   @override
   void initState() {
     super.initState();
-    _invoke('config');
+    if (widget.config case final Map config) {
+      _config = config;
+      _initial = Color(config['color']);
+      _restoreDraft();
+    } else {
+      _invoke('config');
+    }
   }
 
   @override
@@ -72,6 +79,10 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   }
 
   Future<void> _invoke(String method) async {
+    if (widget.config != null) {
+      Navigator.pop(context, method == 'select' ? color.toARGB32() : null);
+      return;
+    }
     if (_busy) return;
     _busy = true;
     try {

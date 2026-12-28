@@ -345,6 +345,21 @@ void main() {
     }
   });
 
+  test('day and night bottom colors survive custom themes and Android settings', () {
+    final options = androidPreferences(androidConfig({
+      'barElevation': 32, 'customWelcome': true, 'dayPalette': {'bottom': 0xff112233},
+      'nightPalette': {'bottom': 0xff010203},
+    }));
+    expect(options['customWelcome'], true);
+    expect(options['barElevation'], 32);
+    expect(appPalette({}, false)['bottom'], 0xffeceff8);
+    expect(appPalette(options, true)['bottom'], 0xff010203);
+    final saved = namedTheme(' 晴 ', false, appPalette(options, false));
+    expect(mergeThemes({}, [saved]).single['bottomBackground'], '#112233');
+    expect(saved['themeName'], '晴');
+    expect(portableSettings({'localPassword': 'private'}), isEmpty);
+  });
+
   test('theme import updates only selected names and rejects invalid batches', () {
     const theme = {'themeName': '海', 'primaryColor': '#333333', 'accentColor': '#555555',
       'backgroundColor': '#eeeeee', 'private': 'ignored'};

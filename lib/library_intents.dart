@@ -400,32 +400,65 @@ extension _Incoming on _LibraryHomeState {
 
   Future<void> _theme([List<Map>? presets]) async {
     try {
-      final themes =
-          presets ??
-          [
-            ...(_options['themeConfig'] as List? ?? []).cast<Map>(),
-            ...(jsonDecode(await rootBundle.loadString('$_assets/defaultData/themeConfig.json')) as List).cast<Map>(),
-          ];
+      final saved = (_options['themeConfig'] as List? ?? const []).cast<Map>();
+      final themes = presets ?? [
+        ...saved,
+        ...(jsonDecode(await rootBundle.loadString('$_assets/defaultData/themeConfig.json')) as List).cast<Map>(),
+      ];
       if (!mounted) return;
       final selected = await showDialog<Map>(
         context: context,
         builder: (dialog) => SimpleDialog(
-          title: const Text('应用主题'),
+          contentPadding: EdgeInsets.zero,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+          title: Text(_label('theme_list', '主题列表')),
           children: [
+            if (presets == null)
+              ListTile(
+                title: const Text('剪贴板导入'),
+                leading: const Icon(Icons.content_paste),
+                onTap: () => Navigator.pop(dialog, const {'import': true}),
+              ),
             for (final row in themes)
               ListTile(
-                leading: CircleAvatar(backgroundColor: Color(themeColor(row['primaryColor']) ?? 0xff388e65)),
+                contentPadding: const EdgeInsets.only(left: 12),
+                leading: CircleAvatar(radius: 12, backgroundColor: Color(themeColor(row['primaryColor']) ?? 0xff388e65)),
                 title: Text(row['themeName'].toString()),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(tooltip: '分享', icon: const Icon(Icons.share), onPressed: () async {
+                    try {
+                      await SharePlus.instance.share(ShareParams(text: jsonEncode([row])));
+                    } catch (error) {
+                      _report(error);
+                    }
+                  }),
+                  if (saved.contains(row))
+                    IconButton(tooltip: '删除', icon: const Icon(Icons.delete_outline),
+                        onPressed: () => Navigator.pop(dialog, {'delete': row})),
+                ]),
                 onTap: () => Navigator.pop(dialog, row),
               ),
           ],
         ),
       );
       if (!mounted || selected == null) return;
+      if (selected['import'] == true) {
+        final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        if (text == null || text.isEmpty) throw const FormatException('剪贴板为空');
+        await _importJson(text, expected: 'theme');
+        return;
+      }
+      if (selected['delete'] case final Map row) {
+        if (await _confirm('删除主题「${row['themeName']}」？') && mounted) {
+          await _save('themeConfig', saved.where((item) => item != row).toList());
+          if (mounted) await _theme();
+        }
+        return;
+      }
       final dark = selected['isNightTheme'] == true;
       _options[dark ? 'nightPalette' : 'dayPalette'] = {
-        for (final key in ['primary', 'accent', 'background'])
-          if (themeColor(selected['${key}Color']) case final int value) key: value,
+        for (final entry in themeFields.entries)
+          if (themeColor(selected[entry.value]) case final int value) entry.key: value,
       };
       _options['themeMode'] = dark ? '2' : '1';
       await _save('night', dark);

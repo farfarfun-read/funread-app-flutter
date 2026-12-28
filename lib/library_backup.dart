@@ -83,6 +83,7 @@ const _androidHome = {
   'fast': 'showBookshelfFastScroller',
   'layout': 'bookshelfLayout',
   'sort': 'bookshelfSort',
+  'customWelcome': 'customWelcome',
   'dayTitle': 'welcomeShowText',
   'dayLogo': 'welcomeShowIcon',
   'nightTitle': 'welcomeShowTextDark',
@@ -124,7 +125,12 @@ int? themeColor(dynamic value) {
   return int.parse(value.substring(1), radix: 16) | 0xff000000;
 }
 
-const _palette = {'primary': 'colorPrimary', 'accent': 'colorAccent', 'background': 'colorBackground'};
+const themeFields = {
+  'primary': 'primaryColor', 'accent': 'accentColor', 'background': 'backgroundColor', 'bottom': 'bottomBackground',
+};
+const _palette = {
+  'primary': 'colorPrimary', 'accent': 'colorAccent', 'background': 'colorBackground', 'bottom': 'colorBottomBackground',
+};
 const androidAnimations = [5, 2, 3, 4, 0];
 
 List<Map> mergeThemes(Map<String, Map> existing, List<Map> selected) {
@@ -142,11 +148,11 @@ List<Map> _themes(List rows) => [
   for (final row in rows.take(100).whereType<Map>())
     if (row['themeName'] is String &&
         row['themeName'].length <= 64 &&
-        _palette.keys.every((key) => themeColor(row['${key}Color']) != null))
+        ['primary', 'accent', 'background'].every((key) => themeColor(row[themeFields[key]]) != null))
       {
         'themeName': row['themeName'],
         'isNightTheme': row['isNightTheme'] == true,
-        for (final key in _palette.keys) '${key}Color': row['${key}Color'],
+        for (final key in ['primary', 'accent', 'background']) themeFields[key]!: row[themeFields[key]],
         'bottomBackground': themeColor(row['bottomBackground']) == null ? row['backgroundColor'] : row['bottomBackground'],
       },
 ];
@@ -332,7 +338,7 @@ Map<String, dynamic> portableSettings(Map values) => {
   for (final key in ['bookExportFileName', 'episodeExportFileName'])
     if (values[key] case final String rule when rule.length <= 4096 &&
       !rule.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) key: rule,
-  if (values['barElevation'] case final int elevation when elevation >= 0 && elevation <= 16) 'barElevation': elevation,
+  if (values['barElevation'] case final int elevation when elevation >= 0 && elevation <= 32) 'barElevation': elevation,
   if (values['fontScale'] case final int scale when scale == 0 || (scale >= 8 && scale <= 16)) 'fontScale': scale,
   if (values['webPort'] case final int port when port >= 1024 && port <= 65530) 'webPort': port,
   if (values['threadCount'] case final int count when count >= 1 && count <= 999) 'threadCount': count,
@@ -373,6 +379,7 @@ Map<String, dynamic> portableSettings(Map values) => {
     'defaultToRead',
     'showDiscovery',
     'showRss',
+    'customWelcome',
     'dayTitle',
     'nightTitle',
     'dayLogo',
@@ -392,6 +399,41 @@ Map<String, dynamic> portableSettings(Map values) => {
 
 const _storage = FlutterSecureStorage();
 const _key = 'funread.webdav';
+const _localPasswordKey = 'funread.localPassword';
+
+Future<void> editBackupPassword(BuildContext context) async {
+  var password = '';
+  final save = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      scrollable: true,
+      title: Text(context.label('set_local_password', '设置本地密码')),
+      content: Column(children: [
+        const Text('用于读取原版备份中加密的远程书库账号。密码仅保存在本机安全存储。不会加密导出的 ZIP。'),
+        TextField(obscureText: true, autocorrect: false, enableSuggestions: false,
+            decoration: const InputDecoration(labelText: '本地密码'), onChanged: (value) => password = value),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('清除密码')),
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+        TextButton(onPressed: () {
+          if (password.isNotEmpty) Navigator.pop(dialog, true);
+        }, child: const Text('确定')),
+      ],
+    ),
+  );
+  if (save == null) return;
+  try {
+    if (save) {
+      await _storage.write(key: _localPasswordKey, value: password);
+    } else {
+      await _storage.delete(key: _localPasswordKey);
+    }
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(save ? '本地密码已保存' : '本地密码已清除')));
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('安全存储不可用')));
+  }
+}
 
 List<Map> progressBooks(List<Map> books, String? url) {
   final selected = url == null ? books : books.where((book) => book['bookUrl'] == url).toList();
@@ -800,7 +842,8 @@ class _BackupScreenState extends State<BackupScreen> {
       true;
 
   Future<String> _accounts(String path) async {
-    var password = '';
+    var password = await _storage.read(key: _localPasswordKey) ?? '';
+    if (!mounted) return '';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -809,7 +852,8 @@ class _BackupScreenState extends State<BackupScreen> {
         content: Column(
           children: [
             const Text('仅使用自己的可信备份。旧格式无法验证完整性。导入前请逐一核对网址，不会自动登录或替换同步账号。'),
-            TextField(
+            TextFormField(
+              initialValue: password,
               decoration: const InputDecoration(labelText: '原版本地备份密码'),
               obscureText: true, autocorrect: false, enableSuggestions: false,
               onChanged: (text) => password = text,
