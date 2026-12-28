@@ -17,6 +17,11 @@ on:
         type: boolean
         default: false
 
+      publish_tag:
+        description: Publish the verified signed APKs with docs/releases/<tag>.md (leave blank for verification only)
+        type: string
+        default: ''
+
       release_apks:
         description: Build three unsigned Release APKs for review without publishing
         type: boolean
@@ -37,7 +42,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.7'
-  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.release_apks) && 'release' || 'debug' }}
+  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.release_apks) && 'release' || 'debug' }}
 
 jobs:
   core:
@@ -192,7 +197,7 @@ jobs:
       - name: Assemble arm64-v8a or all three Release splits in one Gradle invocation
         working-directory: android
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.publish_tag }}
         run: |
           if git ls-files -- '*.kt' '*.java' '*.kts' | grep .; then
             echo "Application-owned JVM sources must not enter this build" >&2
@@ -208,7 +213,7 @@ jobs:
             "${args[@]}" ":app:assembleApp${BUILD_MODE^}"
       - name: Check split ABIs, ARM64 libraries, permissions and offline assets
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.publish_tag }}
         run: python3 .github/scripts/check-apks.py
       - uses: actions/upload-artifact@v7
         id: app
@@ -310,7 +315,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.publish_tag
     needs: [core, android, device, browser_parity]
     runs-on: ubuntu-latest
     permissions:
@@ -346,8 +351,17 @@ jobs:
               'Signer #1 certificate SHA-256 digest: 539f7e3e2dd675a7a608d5e274f53086b086255ac1c95c0d528b0302d631ceae'
           done
           (cd signed && sha256sum *.apk > SHA256SUMS.txt)
-      - name: Attach APKs only to the published release
+      - name: Publish signed APKs and checksums
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" signed/*.apk signed/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.publish_tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$RELEASE_TAG" =~ ^v\.?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/contents/docs/releases/$RELEASE_TAG.md?ref=$GITHUB_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' > notes.md
+            gh release create "$RELEASE_TAG" signed/*.apk signed/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "FunRead Flutter $RELEASE_TAG" --notes-file notes.md
+          else
+            gh release upload "$RELEASE_TAG" signed/*.apk signed/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          fi

@@ -43,7 +43,7 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=30):
+def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=False, timeout=30):
     until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
     previous = None
@@ -70,7 +70,7 @@ def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=3
             if found:
                 if tap or hold:
                     x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
-                    center = (x + right) // 2, (y + bottom) // 2
+                    center = ((x + 5 * right) // 6 if trailing else (x + right) // 2), (y + bottom) // 2
                     if hold:
                         shell("input", "swipe", *center, *center, 1200)
                     else:
@@ -972,11 +972,12 @@ def run():
         back()
 
     def export_encoding():
+        setting = "^" + re.escape(labels["export_charset"]) + r"\nTXT\n"
         for current, target in (("UTF-8", "GB2312"), ("GB2312", "UTF-8")):
             tab("my")
-            locate("^" + current + "$", tap=True, scroll=True)
+            locate(setting + current + "$", tap=True, trailing=True, scroll=True)
             locate("^" + target + "$", tap=True)
-            locate("^" + target + "$")
+            locate(setting + target + "$")
             screen("encoding-" + target)
             shell("am", "force-stop", APP)
             launch()
