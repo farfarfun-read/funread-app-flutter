@@ -1172,10 +1172,26 @@ def source_center():
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
 
 
+def switch_adb_user(uid):
+    for attempt in range(3):
+        try:
+            adb("wait-for-device", timeout=60)
+            if shell("id", "-u") != uid:
+                adb("root" if uid == "0" else "unroot")
+                time.sleep(1)
+                adb("wait-for-device", timeout=60)
+            if shell("id", "-u") == uid:
+                return
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+        time.sleep(2)
+    raise AssertionError(f"Expected adb uid {uid}")
+
+
 def chinese_device():
     # Change the disposable emulator before either application is installed.
-    adb("root")
-    adb("wait-for-device", timeout=60)
+    switch_adb_user("0")
     shell("settings", "put", "system", "system_locales", "zh-CN")
     shell("setprop", "persist.sys.locale", "zh-CN")
     shell("stop")
@@ -1191,21 +1207,7 @@ def chinese_device():
         config = shell("am", "get-config")
         if "zh-rCN" in config or "zh-CN" in config:
             print(config.splitlines()[0], flush=True)
-            for attempt in range(3):
-                try:
-                    adb("wait-for-device", timeout=60)
-                    if shell("id", "-u") != "2000":
-                        adb("unroot")
-                        time.sleep(1)
-                        adb("wait-for-device", timeout=60)
-                    if shell("id", "-u") == "2000":
-                        break
-                except subprocess.CalledProcessError:
-                    if attempt == 2:
-                        raise
-                time.sleep(2)
-            else:
-                raise AssertionError("Android adb did not return to shell uid 2000")
+            switch_adb_user("2000")
             shell("wm", "dismiss-keyguard")
             return
         time.sleep(1)
