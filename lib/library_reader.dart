@@ -171,6 +171,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   AudioPlayer? _voice;
   void Function()? _cancelVoice;
   Map? _engine;
+  String? _bookSpeech, _systemPackage;
+  bool _voiceReady = false;
   FlutterTts? _tts;
   int _speech = 0;
   Narration? _narration;
@@ -310,8 +312,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _book = state['book'];
       _source = state['source'];
       _bookAnimation = null;
+      _bookSpeech = null;
       try {
         final config = jsonDecode(_book['readConfig'] ?? 'null');
+        if (config is Map) _bookSpeech = speechChoice(config['ttsEngine']);
         final mode = config is Map ? config['pageAnim'] : null;
         if (mode is int && mode >= 0 && mode < androidAnimations.length) _bookAnimation = mode;
       } on FormatException {
@@ -461,64 +465,123 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
   }
 
+  Future<bool> _allowSpeech(Map engine) async {
+    if (!mounted || !_active || ModalRoute.isCurrentOf(context) != true) return false;
+    return await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        content: Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
+        ],
+      ),
+    ) == true;
+  }
+
+  Future<bool> _restoreSpeech() async {
+    if (_voiceReady) return true;
+    final String? saved = _bookSpeech ?? _style['ttsEngine'];
+    if (saved == null) return true;
+    if (int.tryParse(saved) != null) {
+      final engine = (await db.speechEngines()).where((row) => '${row['id']}' == saved).firstOrNull;
+      if (engine == null) throw const FormatException('已保存的在线语音不存在，请重新选择');
+      if (!await _allowSpeech(engine)) return false;
+      _engine = engine;
+    } else {
+      final String package = jsonDecode(saved)['value'];
+      if (package.isNotEmpty) {
+        final tts = _tts ??= FlutterTts();
+        final engines = await tts.getEngines;
+        if (engines is! List || !engines.contains(package)) {
+          throw const FormatException('找不到已保存的系统语音，请重新选择');
+        }
+        await tts.setEngine(package);
+        _systemPackage = package;
+      }
+    }
+    _voiceReady = true;
+    return true;
+  }
+
   Future<void> _chooseEngine() async {
     try {
       final tts = _tts ??= FlutterTts();
       final voices = <Map>[];
+      final packages = <String>[];
       try {
         final available = await tts.getVoices;
         if (available is List) {
           voices.addAll(available.whereType<Map>().where((v) => v['name'] is String && v['locale'] is String));
         }
+        final installed = await tts.getEngines;
+        if (installed is List) packages.addAll(installed.whereType<String>());
       } on PlatformException {
         // Some Android engines only expose their default voice.
       }
       final engines = await db.speechEngines();
       if (!mounted) return;
-      final selected = await showDialog<int>(
+      var onlyBook = _bookSpeech != null;
+      final selected = await showDialog<Object>(
         context: context,
-        builder: (dialog) => SimpleDialog(
-          title: Text(context.label('speak_engine', '朗读引擎')),
+        builder: (dialog) => StatefulBuilder(builder: (_, update) => SimpleDialog(
+          title: Text(dialog.label('speak_engine', '朗读引擎')),
           children: [
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, -1), child: const Text('系统语音')),
-            for (final (index, engine) in engines.indexed)
-              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, index), child: Text(engine['name'])),
+            SwitchListTile(
+              title: const Text('仅本书使用此引擎'),
+              value: onlyBook,
+              onChanged: (value) => update(() => onlyBook = value),
+            ),
+            for (final name in ['', ...packages])
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, name),
+                child: Text(name.isEmpty ? '系统默认语音' : name),
+              ),
+            for (final engine in engines)
+              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, engine), child: Text(engine['name'])),
             for (final (i, voice) in voices.indexed)
               SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, -i - 2),
-                child: Text("${voice['locale']}  ${voice['name']}"),
+                onPressed: () => Navigator.pop(dialog, i),
+                child: Text("${voice['locale']}  ${voice['name']}（本次）"),
               ),
-            if (engines.isEmpty)
-              const Padding(padding: EdgeInsets.all(16), child: Text('在「我的」中导入 HTTPS 朗读规则可增加在线语音。')),
           ],
-        ),
+        )),
       );
       if (!mounted || selected == null) return;
-      final engine = selected < 0 ? null : engines[selected];
-      if (engine != null) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            content: Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted) return;
-      }
+      final engine = selected is Map ? selected : null;
+      if (engine != null && !await _allowSpeech(engine)) return;
+      if (!mounted) return;
       _endSpeech();
-      if (selected < -1) {
-        final voice = voices[-selected - 2];
+      if (selected is int) {
+        final voice = voices[selected];
         final selectedVoice = <String, String>{'name': voice['name'], 'locale': voice['locale']};
         await tts.setVoice(selectedVoice);
         _selectedVoice = selectedVoice;
-      } else if (selected == -1) {
-        await tts.clearVoice();
-        _selectedVoice = null;
+      } else {
+        if (selected is String) {
+          await tts.setEngine(selected.isEmpty ? await tts.getDefaultEngine : selected);
+          _systemPackage = selected.isEmpty ? null : selected;
+          await tts.clearVoice();
+          _selectedVoice = null;
+        }
+        final choice = engine != null ? '${engine['id']}' : jsonEncode({
+          'title': selected == '' ? '系统默认' : selected, 'value': selected,
+        });
+        if (onlyBook || _bookSpeech != null) {
+          await db.bookSpeech(_book, onlyBook ? choice : null);
+          final updated = await db.book(widget.url);
+          if (!mounted || updated == null) return;
+          _book = updated;
+          _bookSpeech = onlyBook ? choice : null;
+        }
+        if (!mounted) return;
+        if (!onlyBook) {
+          _style = {..._style, 'ttsEngine': choice};
+          widget.onStyle(_style);
+        }
       }
       if (!mounted) return;
+      _voiceReady = true;
       setState(() => _engine = engine);
     } catch (error) {
       _message('$error');
@@ -573,7 +636,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final tts = _tts;
       if (system && !_followSystem && tts != null) {
         // Android restores its system rate when the engine is initialized.
-        await tts.setEngine(await tts.getDefaultEngine);
+        await tts.setEngine(_systemPackage ?? await tts.getDefaultEngine);
         if (_selectedVoice case final voice?) await tts.setVoice(voice);
       }
       if (!mounted) return;
@@ -633,6 +696,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _menu = false;
     });
     try {
+      if (!await _restoreSpeech() || !mounted || request != _speech) return;
       if (_narration == null && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
       final voice = _narration ??= Narration(
         onPause: () {

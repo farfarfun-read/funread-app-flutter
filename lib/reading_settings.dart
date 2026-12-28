@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
@@ -83,6 +84,18 @@ Map readerAnimations(Map style, bool ink) => ink ? {
   'inkAnimation': style['animation'] ?? 0,
 } : style;
 
+String? speechChoice(Object? value) {
+  if (value is! String || value.length > 2048) return null;
+  if (RegExp(r'^-?[0-9]+$').hasMatch(value) && int.tryParse(value) != null) return value;
+  try {
+    final row = jsonDecode(value);
+    if (row is! Map || row['value'] is! String || !RegExp(r'^[A-Za-z0-9_.]{0,255}$').hasMatch(row['value'])) return null;
+    return jsonEncode({'title': row['title'] is String ? row['title'] : '', 'value': row['value']});
+  } on FormatException {
+    return null;
+  }
+}
+
 Map readingSettings(Map data) {
   final taps = data['taps'];
   final styles = data['styles'];
@@ -111,6 +124,7 @@ Map readingSettings(Map data) {
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    if (speechChoice(data['ttsEngine']) case final String engine) 'ttsEngine': engine,
     for (final key in ['prevKeyCodes', 'nextKeyCodes'])
       if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
     if (readerDirections.containsKey(data['screenOrientation'])) 'screenOrientation': data['screenOrientation'],

@@ -153,7 +153,9 @@ void main() {
     expect(await db.filtered(book, ['雪']), ['雪！']);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
-    await db.bookAnimation(book, 3);
+    await db.bookSpeech(book, '125');
+    expect(jsonDecode((await db.book(path))!['readConfig'])['ttsEngine'], '125');
+    await db.bookAnimation((await db.book(path))!, 3);
     expect(jsonDecode((await db.book(path))!['readConfig'])['pageAnim'], 3);
     await expectLater(db.bookAnimation(book, null), throwsFormatException);
     await db.bookReplace((await db.book(path))!, false);
@@ -388,13 +390,16 @@ void main() {
   test('reader screen overrides round trip without accepting invalid modes', () {
     final options = androidPreferences(androidConfig({
       'readingStyle': {
-        'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
+        'ttsEngine': '123', 'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
         'nightBrightness': 22, 'hideStatusBar': true, 'hideNavigationBar': false,
       },
     }));
     final style = options['readingStyle'];
     expect(style['screenOrientation'], '4');
     expect(style['keepLight'], '300');
+    expect(style['ttsEngine'], '123');
+    expect(speechChoice('{"value":"com.example.voice","token":"secret"}'), '{"title":"","value":"com.example.voice"}');
+    expect(speechChoice('{"value":"https://example.invalid"}'), isNull);
     expect(style['pageTouchSlop'], 39);
     expect(style['preDownloadNum'], 0);
     expect(style['seconds'], 1);

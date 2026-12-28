@@ -316,6 +316,9 @@ class Library {
     ]);
   }
 
+  Future<void> bookSpeech(Map book, String? engine) =>
+      _call('bookSpeech', [book['bookUrl'], book['origin'], book['readConfig'], engine]);
+
   Future<void> bookAnimation(Map book, int? mode) =>
       _call('bookAnimation', [book['bookUrl'], book['origin'], book['readConfig'], mode]);
 

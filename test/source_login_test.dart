@@ -73,7 +73,7 @@ void main() {
     expect(() => run({}), throwsA(isA<ScriptRequest>().having((e) => e.address, 'step', first)));
     expect(() => run({first:'token'}), throwsA(isA<ScriptRequest>().having((e) => e.address, 'step', second)));
     expect(run({first:'token',second:'sid=ok'}), 'sid=ok');
-    expect(() => run({first:'token', '${first} ': 'a', '${first}  ': 'b'}), throwsFormatException);
+    expect(() => run({first:'token', '$first ': 'a', '$first  ': 'b'}), throwsFormatException);
   });
 
   test('only the active source can use its HTTPS login and cookie values never become other headers', () {
