@@ -8,6 +8,7 @@ import 'package:pdfx/pdfx.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'library_backup.dart' show Dav, savedExportDav;
 import 'source_reader.dart';
 import 'transfers.dart';
 
@@ -217,6 +218,29 @@ void stopDownloads(Library db) {
   }
 }
 
+Future<Dav?> _confirmUpload(BuildContext context, int count, String format) async {
+  final dav = await savedExportDav();
+  try {
+    if (context.mounted && await showDialog<bool>(
+      context: context, builder: (dialog) => AlertDialog(
+        title: Text('上传 $count 本 $format 到 WebDAV？'),
+        content: Text('将下载缺失的章节并上传到 ${dav.root.resolve("books/")}。同名文件不会覆盖。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('上传')),
+        ],
+      ),
+    ) == true && context.mounted) {
+      return dav;
+    }
+  } catch (_) {
+    dav.close();
+    rethrow;
+  }
+  dav.close();
+  return null;
+}
+
 class OfflineBook extends StatefulWidget {
   const OfflineBook({super.key, required this.library, required this.book, this.onMatches});
   final ValueChanged<BookMatches>? onMatches;
@@ -231,6 +255,7 @@ class _OfflineBookState extends State<OfflineBook> {
   String get url => widget.book['bookUrl'];
   bool get media => (widget.book['type'] as int) & 96 != 0;
   _Download? _task;
+  Dav? _upload;
   bool get local => widget.book['origin'] == 'loc_book';
   List<Map> _chapters = [];
   Set<int> _cached = {};
@@ -252,6 +277,7 @@ class _OfflineBookState extends State<OfflineBook> {
   @override
   void dispose() {
     _request++;
+    _upload?.close();
     _task?.removeListener(_changed);
     _scroll.dispose();
     _search.dispose();
@@ -321,6 +347,7 @@ class _OfflineBookState extends State<OfflineBook> {
 
   void _cancel() {
     _request++;
+    _upload?.close();
     _task?.stop();
     setState(() => _busy = false);
   }
@@ -336,7 +363,7 @@ class _OfflineBookState extends State<OfflineBook> {
     Navigator.pop(context, (row['index'] as int, offset));
   }
 
-  Future<void> _run(String action) async {
+  Future<void> _run(String action, {bool upload = false}) async {
     if (_busy) return;
     final keyword = _search.text.trim();
     if (action == '搜索' && keyword.isEmpty) return;
@@ -350,7 +377,13 @@ class _OfflineBookState extends State<OfflineBook> {
       _matches.clear();
       _at = _first;
     });
+    Dav? dav;
     try {
+      if (upload) {
+        dav = await _confirmUpload(context, 1, action);
+        if (dav == null || !mounted || generation != _request) return;
+        _upload = dav;
+      }
       if (action == '下载缺失' || action == '重新下载') {
         _resume = false;
         final task = _Download(db, widget.book, _chapters, _cached, _first, _last);
@@ -415,13 +448,24 @@ class _OfflineBookState extends State<OfflineBook> {
           _uuid(),
         );
         if (!mounted || generation != _request) return;
-        await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: widget.book['name']));
+        if (dav == null) {
+          await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: widget.book['name']));
+        } else {
+          await dav.uploadBook(XFile(path));
+          if (mounted && generation == _request) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已上传到 WebDAV')));
+          }
+        }
       } else if (action == '搜索' && _matches.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('所选章节中没有匹配内容')));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      if (mounted && generation == _request) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
     } finally {
+      dav?.close();
+      if (_upload == dav) _upload = null;
       if (mounted && generation == _request && _task == null) setState(() => _busy = false);
     }
   }
@@ -456,6 +500,14 @@ class _OfflineBookState extends State<OfflineBook> {
               TextButton(
                 onPressed: _busy ? null : () => _run(label),
                 child: Text(['TXT', 'EPUB'].contains(label) ? '导出 $label' : label),
+              ),
+            if (!media)
+              PopupMenuButton<String>(
+                tooltip: '上传到 WebDAV', enabled: !_busy, icon: const Icon(Icons.cloud_upload_outlined),
+                onSelected: (format) => _run(format, upload: true),
+                itemBuilder: (_) => [
+                  for (final format in ['TXT', 'EPUB']) PopupMenuItem(value: format, child: Text('上传 $format 到 WebDAV')),
+                ],
               ),
           ],
         ),

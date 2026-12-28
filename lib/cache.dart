@@ -20,6 +20,7 @@ class _CacheState extends State<CacheScreen> {
   final _status = <String, String>{};
   bool _busy = false, _stop = false;
   _Download? _active;
+  Dav? _upload;
 
   Future<List<Map>> _load() async {
     final id = _group;
@@ -45,6 +46,7 @@ class _CacheState extends State<CacheScreen> {
 
   void _cancel() {
     _stop = true;
+    _upload?.close();
     _active?.stop();
   }
 
@@ -54,23 +56,29 @@ class _CacheState extends State<CacheScreen> {
     super.dispose();
   }
 
-  Future<void> _batch(String mode, List<Map> books) async {
+  Future<void> _batch(String mode, List<Map> books, {bool upload = false}) async {
     final export = mode == 'EPUB' || mode == 'TXT';
     final targets = books.where((b) => export
         ? (b['type'] as int) & 8 != 0 : b['origin'] != 'loc_book').toList();
     if (targets.isEmpty || _busy) return;
-    final ok = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
-      title: Text('${export ? '导出 $mode' : mode} · ${targets.length} 本'),
-      content: Text('将通过原书源下载缺失内容。${export ? '成功的书籍将交给系统分享。' : ''}退出此页将停止批量任务。'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('开始')),
-      ],
-    ));
-    if (!mounted || ok != true) return;
+    if (!upload) {
+      final ok = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+        title: Text('${export ? '导出 $mode' : mode} · ${targets.length} 本'),
+        content: Text('将通过原书源下载缺失内容。${export ? '成功的书籍将交给系统分享。' : ''}退出此页将停止批量任务。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('开始')),
+        ],
+      ));
+      if (!mounted || ok != true) return;
+    }
     setState(() { _busy = true; _stop = false; _status.clear(); });
     final files = <XFile>[];
     try {
+      if (upload) {
+        _upload = await _confirmUpload(context, targets.length, mode);
+        if (_upload == null || _stop) return;
+      }
       for (final item in targets) {
         if (_stop) break;
         final String url = item['bookUrl'];
@@ -113,11 +121,18 @@ class _CacheState extends State<CacheScreen> {
             if (task.failed.isNotEmpty) throw FormatException(task.failed.values.first);
           }
           if (export) {
-            files.add(XFile(await db.exportText(book, entries, mode == 'EPUB', _uuid())));
+            final file = XFile(await db.exportText(book, entries, mode == 'EPUB', _uuid()));
+            if (_stop) break;
+            if (upload) {
+              await _upload!.uploadBook(file);
+              _status[url] = '已上传到 WebDAV';
+              continue;
+            }
+            files.add(file);
           }
           _status[url] = export ? '已生成 $mode' : '下载完成';
         } catch (error) {
-          _status[url] = '$error';
+          _status[url] = _stop ? '已停止' : '$error';
         } finally {
           if (_stop && _status[url] == '准备中') _status[url] = '已停止';
         }
@@ -128,6 +143,8 @@ class _CacheState extends State<CacheScreen> {
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
+      _upload?.close();
+      _upload = null;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -151,14 +168,17 @@ class _CacheState extends State<CacheScreen> {
                         child: Text(group['groupName'])),
               ],
             ),
-            PopupMenuButton<String>(
+            PopupMenuButton<(String, bool)>(
               icon: const Icon(Icons.download), tooltip: '批量下载或导出', enabled: books.isNotEmpty,
-              onSelected: (mode) => _batch(mode, books),
+              onSelected: (mode) => _batch(mode.$1, books, upload: mode.$2),
               itemBuilder: (_) => [
                 if (books.any((book) => book['origin'] != 'loc_book'))
-                  for (final mode in ['从当前章下载', '下载全部']) PopupMenuItem(value: mode, child: Text(mode)),
-                if (books.any((book) => (book['type'] as int) & 8 != 0))
-                  for (final mode in ['TXT', 'EPUB']) PopupMenuItem(value: mode, child: Text('导出全部 $mode')),
+                  for (final mode in ['从当前章下载', '下载全部']) PopupMenuItem(value: (mode, false), child: Text(mode)),
+                if (books.any((book) => (book['type'] as int) & 8 != 0)) ...[
+                  for (final mode in ['TXT', 'EPUB']) PopupMenuItem(value: (mode, false), child: Text('导出全部 $mode')),
+                  for (final mode in ['TXT', 'EPUB'])
+                    PopupMenuItem(value: (mode, true), child: Text('上传全部 $mode 到 WebDAV')),
+                ],
               ],
             ),
           ],

@@ -248,6 +248,7 @@ def transfer_notification(active):
 
 
 def transfer_timeout():
+    shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
     tab("my")
     locate("局域网 Web 服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
@@ -260,6 +261,7 @@ def transfer_timeout():
         shell("device_config", "put", "activity_manager", key, "8000")
         locate("离开此页后继续运行", tap=True, scroll=True)
         transfer_notification(True)
+        locate("后台传输已开启")
         shell("input", "keyevent", "HOME")
         time.sleep(10)
         transfer_notification(False)
@@ -268,6 +270,9 @@ def transfer_timeout():
                 break
             time.sleep(1)
         else:
+            print(shell("dumpsys", "activity", "services", APP), flush=True)
+            launch()
+            locate("局域网 Web 服务")
             raise AssertionError("LAN port still listening after dataSync timeout")
         launch()
         locate("后台传输超时", scroll=True)
@@ -307,6 +312,7 @@ def paired_session(check):
     address, token = locate(code, scroll=True).groups()
     locate("离开此页后继续运行", tap=True, scroll=True)
     transfer_notification(True)
+    locate("后台传输已开启")
     shell("input", "keyevent", "HOME")
     time.sleep(1)
     assert web(address, "getBookshelf", token)[0] == 200
@@ -703,6 +709,7 @@ def offline_audio():
     data = path.read_bytes()
     write_fixture(db, data)
     launch()
+    locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
     def pause_background(*, sleep=False):
         # The active slider emits accessibility events faster than uiautomator can wait for idle.
@@ -740,6 +747,7 @@ def offline_audio():
     locate("OfflineAudio")
     shell("am", "force-stop", APP)
     launch()
+    locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
     resumed = pause_background(sleep=True)
     assert resumed >= paused, (paused, resumed)
@@ -896,6 +904,7 @@ def run():
         back()
         back()
 
+    check("transfer-timeout", transfer_timeout)
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
     check("covers", covers)
@@ -924,7 +933,6 @@ def run():
         check(name, archive_import, name, title)
     check("shared-archive", shared_archive)
     check("transfer-tile", transfer_tile)
-    check("transfer-timeout", transfer_timeout)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)
@@ -941,5 +949,5 @@ if __name__ == "__main__":
     finally:
         screen("last")
         (OUT / "logcat.txt").write_bytes(adb("logcat", "-d", "-s", "flutter", "DartVM", "AndroidRuntime",
-                                               "ActivityTaskManager", "libc", "DEBUG", "ndk_translation"))
+                                               "ActivityTaskManager", "ForegroundService", "libc", "DEBUG", "ndk_translation"))
         (OUT / "crash.txt").write_bytes(adb("logcat", "-d", "-b", "crash"))

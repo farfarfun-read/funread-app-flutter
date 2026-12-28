@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
@@ -37,10 +38,25 @@ void main() {
     String? remote;
     var tag = '"first"', conflict = false;
     final writes = <String?>[];
+    var uploaded = false;
     server.listen((request) async {
       final response = request.response;
       final body = await utf8.decoder.bind(request).join();
       expect(request.headers.value('authorization'), 'Basic ${base64Encode(utf8.encode('ci:secret'))}');
+      if (request.uri.path.startsWith('/dav/books/')) {
+        if (request.method == 'PUT') {
+          expect(request.uri.pathSegments.last, '水 月.txt');
+          expect(request.headers.value('if-none-match'), '*');
+          expect(body, '水月');
+          response.statusCode = uploaded ? 412 : 201;
+          uploaded = true;
+        } else {
+          expect(request.method, 'MKCOL');
+          response.statusCode = 405;
+        }
+        await response.close();
+        return;
+      }
       expect(request.uri.path, request.method == 'MKCOL' ? '/dav/bookProgress/' : path);
       switch (request.method) {
         case 'MKCOL':
@@ -67,6 +83,11 @@ void main() {
     final dav = HttpOverrides.runWithHttpOverrides(
         () => Dav('https://127.0.0.1:${server.port}/dav/', 'ci', 'secret'), _TestTrust(cert));
     addTearDown(dav.close);
+    final export = await File('${dir.path}/水 月.txt').writeAsString('水月');
+    await dav.uploadBook(XFile(export.path));
+    expect(uploaded, true);
+    await expectLater(dav.uploadBook(XFile(export.path)), throwsFormatException);
+    await expectLater(dav.uploadBook(XFile(cert)), throwsFormatException);
     Future<void> sync() => dav.sync(db, (_, _) {});
     await sync();
     expect(writes, ['*']);

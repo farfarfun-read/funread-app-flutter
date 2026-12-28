@@ -38,6 +38,7 @@ void main() {
     expect(opened, url);
     await tap(find.byTooltip('批量下载或导出'));
     expect(find.text('下载全部'), findsNothing);
+    expect(find.text('上传全部 EPUB 到 WebDAV'), findsOneWidget);
     await tap(find.text('导出全部 EPUB'));
     expect(find.text('导出 EPUB · 1 本'), findsOneWidget);
     await tap(find.text('取消'));

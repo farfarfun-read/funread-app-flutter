@@ -493,7 +493,7 @@ class _WebPanelState extends State<WebPanel> {
           if (_service != null) ...[
             SwitchListTile(
               title: const Text('离开此页后继续运行'),
-              subtitle: const Text('本次有效。可从“我的”返回管理。'),
+              subtitle: Text(_keep ? '后台传输已开启，可从“我的”返回管理。' : '本次有效。可从“我的”返回管理。'),
               value: _keep,
               onChanged: _busy ? null : _background,
             ),

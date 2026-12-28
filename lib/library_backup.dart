@@ -406,6 +406,13 @@ Future<void> syncSavedBook(Library db, String url, {
   }
 }
 
+Future<Dav> savedExportDav() async {
+  final raw = await _storage.read(key: _key);
+  if (raw == null) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
+  final account = jsonDecode(raw);
+  return Dav(account[0], account[1], account[2]);
+}
+
 class Dav {
   static final _strongTag = RegExp(r'^"[\x21\x23-\x7e\x80-\xff]*"$');
   Dav(String url, String username, String password)
@@ -469,6 +476,10 @@ class Dav {
     if (method == 'GET' && status == 404 && download == null) {
       await response.drain<void>();
       return (null, null);
+    }
+    if (status == 412 && create && selected != null) {
+      await response.drain<void>();
+      throw const FormatException('远程文件已存在，未覆盖');
     }
     if (status == 412) throw const FormatException('远程数据已更新，请重新同步');
     if ((status < 200 || status >= 300) && !(method == 'MKCOL' && status == 405)) {
@@ -555,6 +566,15 @@ class Dav {
     ];
     files.sort((a, b) => b.compareTo(a));
     return files;
+  }
+
+  Future<void> uploadBook(XFile file) async {
+    final target = path(['books', file.name]);
+    if (!file.name.endsWith('.txt') && !file.name.endsWith('.epub')) {
+      throw const FormatException('仅支持 TXT 和 EPUB');
+    }
+    await _send('MKCOL', 'books/');
+    await _send('PUT', target, selected: file, create: true);
   }
 
   Future<void> upload(File file) async {
