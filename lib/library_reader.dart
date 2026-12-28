@@ -1491,7 +1491,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: Text(context.label('set_charset', '设置编码')),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+        actionsPadding: EdgeInsets.zero,
+        buttonPadding: EdgeInsets.zero,
         content: SizedBox(width: 432, child: Autocomplete<String>(
           initialValue: TextEditingValue(text: value),
           optionsMaxHeight: 168,

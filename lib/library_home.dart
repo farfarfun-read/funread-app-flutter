@@ -1326,7 +1326,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Widget _profile({required bool transparent}) {
     final accent = Color(_colors['accent']!);
-    Widget icon(String name) => ImageIcon(AssetImage('assets/navigation/$name.png'), color: accent);
+    Widget option(String asset, String title, String summary, VoidCallback? tap, {Widget? trailing}) =>
+        preferenceRow(_colors, title, summary, tap,
+            leading: ImageIcon(AssetImage('assets/navigation/$asset.png'), color: accent), trailing: trailing);
     Widget section(String title) => Container(
       margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: accent.withValues(alpha: .05)))),
@@ -1348,76 +1350,40 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           horizontalTitleGap: 16,
           minVerticalPadding: 12,
           titleTextStyle: TextStyle(fontSize: 16, height: 1.5, leadingDistribution: ui.TextLeadingDistribution.even, color: Color(_colors['text']!)),
-          subtitleTextStyle: TextStyle(fontSize: 13, height: 1.45, color: Color(_colors['text']!).withValues(alpha: .70)),
         ),
         child: ListView(key: const PageStorageKey('profile'), children: [
-        ListTile(
-          leading: icon('cfg_source'),
-          title: Text(_label('book_source_manage', '书源管理')),
-          subtitle: Text(_label('book_source_manage_desc', '新建、导入、编辑或管理书源')),
-          onTap: _manageSources,
-        ),
+        option('cfg_source', _label('book_source_manage', '书源管理'),
+            _label('book_source_manage_desc', '新建、导入、编辑或管理书源'), _manageSources),
         for (final (tab, asset, key, summary) in [
           (1, 'toc', 'txt_toc_rule', 'config_txt_toc_rule'),
           (0, 'cfg_replace', 'replace_purify', 'replace_purify_desc'),
           (2, 'translate', 'dict_rule', 'config_dict_rule'),
         ])
-          ListTile(
-            leading: icon(asset),
-            title: Text(_label(key, ['替换净化', 'TXT 目录规则', '字典规则'][tab])),
-            subtitle: Text(_label(summary, '规则管理')),
-            onTap: () => _rules(tab),
-          ),
-        ListTile(
-          leading: icon('brightness'),
-          title: Text(_label('theme_mode', '主题模式')),
-          subtitle: Text(_label('theme_mode_desc', '选择主题模式')),
-          trailing: _modePicker(),
-        ),
-        ListTile(
-          leading: icon('cfg_web'),
-          title: Text(_label('web_service', '局域网 Web 服务')),
-          subtitle: Text(_web == null ? _label('web_service_desc', '用浏览器写源或看书') : '服务运行中，点击管理'),
-          trailing: SizedBox(width: 48, child: Switch(value: _web != null, onChanged: (_) => _webPanel())),
-          onTap: _webPanel,
-        ),
+          option(asset, _label(key, ['替换净化', 'TXT 目录规则', '字典规则'][tab]),
+              _label(summary, '规则管理'), () => _rules(tab)),
+        option('brightness', _label('theme_mode', '主题模式'),
+            _label('theme_mode_desc', '选择主题模式'), null,
+            trailing: _modePicker()),
+        option('cfg_web', _label('web_service', '局域网 Web 服务'),
+            _web == null ? _label('web_service_desc', '用浏览器写源或看书') : '服务运行中，点击管理', _webPanel,
+            trailing: SizedBox(width: 48, child: Switch(value: _web != null, onChanged: (_) => _webPanel()))),
         section(_label('setting', '设置')),
-        ListTile(
-          leading: icon('cfg_backup'),
-          title: Text(_label('backup_restore', '备份与恢复')),
-          subtitle: Text(_label('web_dav_set_import_old', 'WebDAV 设置及备份恢复')),
-          onTap: _backup,
-        ),
-        ListTile(leading: icon('cfg_theme'), title: Text(_label('theme_setting', '应用主题')),
-            subtitle: Text(_label('theme_setting_s', '与界面或颜色相关的一些设置')), onTap: () => _settingsPage('theme_setting')),
-        ListTile(
-          leading: icon('cfg_other'),
-          title: Text(_label('other_setting', '其它设置')),
-          subtitle: Text(_label('other_setting_s', '与功能相关的一些设置')),
-          onTap: () => _settingsPage('other_setting'),
-        ),
+        option('cfg_backup', _label('backup_restore', '备份与恢复'),
+            _label('web_dav_set_import_old', 'WebDAV 设置及备份恢复'), _backup),
+        option('cfg_theme', _label('theme_setting', '应用主题'),
+            _label('theme_setting_s', '与界面或颜色相关的一些设置'), () => _settingsPage('theme_setting')),
+        option('cfg_other', _label('other_setting', '其它设置'),
+            _label('other_setting_s', '与功能相关的一些设置'), () => _settingsPage('other_setting')),
         section(_label('other', '其它')),
-        ListTile(
-          leading: icon('bookmark'),
-          title: Text(_label('bookmark', '书签')),
-          subtitle: Text(_label('all_bookmark', '全部书签')),
-          onTap: () => _records(bookmarks: true),
-        ),
-        ListTile(
-          leading: icon('history'),
-          title: Text(_label('read_record', '阅读记录')),
-          subtitle: Text(_label('read_record_summary', '阅读时间记录')),
-          onTap: () => _records(),
-        ),
+        option('bookmark', _label('bookmark', '书签'),
+            _label('all_bookmark', '全部书签'), () => _records(bookmarks: true)),
+        option('history', _label('read_record', '阅读记录'),
+            _label('read_record_summary', '阅读时间记录'), () => _records()),
         if (Platform.isAndroid)
-          ListTile(
-            leading: icon('folder_outline'),
-            title: Text(_label('file_manage', '文件管理')),
-            subtitle: Text(_label('file_manage_summary', '管理应用专属目录中的文件')),
-            onTap: _files,
-          ),
-        ListTile(leading: icon('cfg_about'), title: Text("${_label('about', '关于')} FunRead"), onTap: _about),
-        ListTile(leading: icon('exit'), title: Text(_label('exit', '退出')), onTap: SystemNavigator.pop),
+          option('folder_outline', _label('file_manage', '文件管理'),
+              _label('file_manage_summary', '管理应用专属目录中的文件'), _files),
+        option('cfg_about', "${_label('about', '关于')} FunRead", '', _about),
+        option('exit', _label('exit', '退出'), '', SystemNavigator.pop),
         ListTile(leading: const Icon(Icons.qr_code_scanner), title: Text(_label('camera_scan', '扫一扫')), onTap: _scan),
         ListTile(leading: const Icon(Icons.subscriptions_outlined),
             title: Text(_label('rule_subscription', '规则订阅')), onTap: _subscriptions),

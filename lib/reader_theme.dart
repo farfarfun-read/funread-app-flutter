@@ -75,6 +75,38 @@ class ReaderTheme extends StatelessWidget {
   }
 }
 
+// view_preference.xml uses a fixed gap between the title and its wrapping summary.
+Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap, {
+  Widget? leading, Widget? trailing, VoidCallback? hold, bool busy = false, Color? titleColor,
+}) => MergeSemantics(child: InkWell(
+  onTap: busy ? null : tap,
+  onLongPress: busy ? null : hold,
+  child: Container(
+    constraints: const BoxConstraints(minHeight: 60),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    child: Row(children: [
+      if (leading != null) ...[
+        SizedBox.square(dimension: 24, child: Padding(padding: const EdgeInsets.only(top: 1), child: leading)),
+        const SizedBox(width: 16),
+      ],
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: titleColor ?? Color(colors['text']))),
+        if (summary.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(summary, style: TextStyle(fontSize: 13, height: 1.5, letterSpacing: 0,
+              color: switch (colors['background']) {
+                0xfff6f7fb => const Color(0xff616670),
+                0xff161b29 => const Color(0xffb3b3b3),
+                _ => Color(colors['secondary']),
+              })),
+        ],
+      ])),
+      if (trailing != null) ...[const SizedBox(width: 8), trailing],
+    ]),
+  ),
+));
+
 class ReaderSearchField extends StatelessWidget {
   const ReaderSearchField({super.key, required this.config, required this.controller,
     this.onChanged, this.hint, this.focusNode, this.onSubmitted});

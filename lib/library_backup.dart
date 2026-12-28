@@ -1391,30 +1391,8 @@ class _BackupScreenState extends State<BackupScreen> {
   );
 
   Widget _row(String title, String summary, VoidCallback? tap, {VoidCallback? hold, Widget? trailing}) =>
-      MergeSemantics(child: InkWell(
-        onTap: _busy ? null : tap,
-        onLongPress: _busy ? null : hold,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 60),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0,
-                  color: tap == null ? Theme.of(context).disabledColor : Color(widget.colors['text']!))),
-              if (summary.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(summary, style: TextStyle(fontSize: 13, height: 1.45, letterSpacing: 0,
-                    color: switch (widget.colors['background']) {
-                      0xfff6f7fb => const Color(0xff616670),
-                      0xff161b29 => const Color(0xffb3b3b3),
-                      _ => Color(widget.colors['secondary']!),
-                    })),
-              ],
-            ])),
-            if (trailing != null) ...[const SizedBox(width: 8), trailing],
-          ]),
-        ),
-      ));
+      preferenceRow(widget.colors, title, summary, tap, hold: hold, trailing: trailing, busy: _busy,
+          titleColor: tap == null ? Theme.of(context).disabledColor : null);
 
   Widget _field(String key, String fallback, String value, ValueChanged<String> save,
       {String hint = '', bool secret = false}) {

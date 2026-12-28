@@ -3,8 +3,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/themes.dart';
+import 'package:funread_app_flutter/reader_theme.dart';
 
 void main() {
+  testWidgets('我的设置标题与说明保留 3dp 间隔，系统放大字体时行高随内容增长', (tester) async {
+    var taps = 0;
+    double height = 0;
+    for (final scale in [1.0, 1.3]) {
+      await tester.pumpWidget(MaterialApp(home: Material(child: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: Align(alignment: Alignment.topLeft, child: SizedBox(width: 320, child: preferenceRow(
+          const {'text': 0xff222222, 'background': 0xfff6f7fb},
+          '书源管理', '新建、导入、编辑或管理书源', () => taps++, leading: const Icon(Icons.book),
+        ))),
+      ))));
+      final title = tester.getRect(find.text('书源管理'));
+      expect(title.left, 56);
+      expect(tester.getTopLeft(find.text('新建、导入、编辑或管理书源')).dy - title.bottom, 3);
+      final next = tester.getSize(find.byType(InkWell)).height;
+      expect(next, greaterThan(height));
+      height = next;
+      await tester.tap(find.text('书源管理'));
+      await tester.pumpAndSettle();
+    }
+    expect(taps, 2);
+  });
+
   testWidgets('apply and share the selected theme, confirm deletion and refresh after import', (tester) async {
     const channel = MethodChannel('funread/themes');
     final messenger = tester.binding.defaultBinaryMessenger;
