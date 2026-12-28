@@ -1254,6 +1254,39 @@ def source_center():
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
 
 
+def compare_display():
+    package = original()
+    for mode, night, scale, size in (("night", "yes", "1.0", "320x640"),
+                                     ("large", "no", "1.3", "320x640"),
+                                     ("wide", "no", "1.0", "412x892")):
+        for app in (APP, package):
+            shell("am", "force-stop", app)
+        shell("wm", "size", size)
+        shell("settings", "put", "system", "font_scale", scale)
+        shell("cmd", "uimode", "night", night)
+        time.sleep(2)
+        config = shell("am", "get-config").splitlines()[0]
+        print("Display", mode, config, flush=True)
+        assert ("-night-" in config) == (night == "yes"), config
+        assert float(shell("settings", "get", "system", "font_scale")) == float(scale)
+        for version, app in (("flutter", APP), ("original", package)):
+            if app == APP:
+                launch()
+            else:
+                shell("am", "start", "-W", "-n", f"{app}/.ui.welcome.WelcomeActivity")
+            locate("^搜索$", timeout=60)
+            tab("bookshelf")
+            for key, expected in (("home", "^搜索$"), ("discovery", labels["my"]),
+                                  ("rss", labels["rule_subscription"]), ("my", labels["book_source_manage"])):
+                if key != "home":
+                    tab(key)
+                locate(expected)
+                time.sleep(1)
+                screen(f"{version}-{mode}-{key}")
+            tab("bookshelf")
+            shell("am", "force-stop", app)
+
+
 def switch_adb_user(uid):
     for attempt in range(3):
         try:
@@ -1318,6 +1351,10 @@ def run():
     first_run("flutter")
     locate(labels["bookshelf"])
     screen("shelf")
+    if "--display-compare" in sys.argv:
+        compare_display()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
     if "--reader-compare" in sys.argv:
         compare_reader()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
