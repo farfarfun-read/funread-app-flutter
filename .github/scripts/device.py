@@ -230,12 +230,30 @@ def progress(api, book, query):
     assert all(saved.get(key) == value for key, value in change.items()), saved
 
 
+def transfer_notification(active):
+    for _ in range(20):
+        services = shell("dumpsys", "activity", "services", APP)
+        blocks = services.split("* ServiceRecord{")
+        running = any("flutter_foreground_task.service.ForegroundService" in b and "isForeground=true" in b for b in blocks)
+        if running == active:
+            return
+        time.sleep(.5)
+    raise AssertionError(f"Expected foreground transfer service active={active}")
+
+
 def paired_session(check):
+    shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
     locate("局域网 Web 服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
     code = r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})"
     address, token = locate(code, scroll=True).groups()
     locate("离开此页后继续运行", tap=True, scroll=True)
+    transfer_notification(True)
+    shell("input", "keyevent", "HOME")
+    time.sleep(1)
+    assert web(address, "getBookshelf", token)[0] == 200
+    launch()
+    locate("离开此页后继续运行", scroll=True)
     back()
     locate("服务运行中", scroll=True)
     assert web(address, "getBookshelf", token)[0] == 200
@@ -344,6 +362,7 @@ def paired_session(check):
         check(name, local_book, name, (FIXTURES / fixture).read_bytes(), expected)
     check("pages.pdf", pdf)
     locate("^关闭服务$", tap=True, scroll=True)
+    transfer_notification(False)
     locate("开启服务", tap=True)
     new_address, new_token = locate(code, scroll=True).groups()
     assert new_token != token

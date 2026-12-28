@@ -235,11 +235,14 @@ void main() {
     );
     await tester.pumpWidget(page(0));
     expect(tester.getTopLeft(find.text('乙')).dx, greaterThan(tester.getTopLeft(find.text('甲😀')).dx));
-    final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
-    region.selectAll();
+    await tester.longPressAt(tester.getTopLeft(find.text('甲😀')) + const Offset(6, 10));
     await tester.pumpAndSettle();
-    final area = tester.widget<SelectionArea>(find.byType(SelectionArea));
-    final toolbar = area.contextMenuBuilder!(region.context, region) as AdaptiveTextSelectionToolbar;
+    final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    final range = tester.widget<SelectionListener>(find.byType(SelectionListener)).selectionNotifier.selection.range;
+    expect((range?.startOffset, range?.endOffset), (0, 4));
+    final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
     toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
     expect(marks, [(0, '甲😀乙')]);
     await tester.pumpWidget(page(1));

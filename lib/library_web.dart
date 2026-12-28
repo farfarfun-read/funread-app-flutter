@@ -10,6 +10,7 @@ import 'api.dart';
 import 'library_offline.dart';
 import 'photo.dart';
 import 'source_reader.dart';
+import 'transfers.dart';
 
 Map webSource(Map row) {
   final result = {...row}..removeWhere((key, _) => key.toString().startsWith('#'));
@@ -55,7 +56,11 @@ class LibraryWeb {
   Future<void> stop() async {
     _running = false;
     _active.clear();
-    await webService(token, 'stop');
+    try {
+      await webService(token, 'stop');
+    } finally {
+      await transfers.set(this, null);
+    }
   }
 
   Future<void> _serve() async {
@@ -345,6 +350,24 @@ class _WebPanelState extends State<WebPanel> {
     super.dispose();
   }
 
+  Future<void> _background(bool value) async {
+    final service = _service!;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await transfers.set(service, value ? '局域网 Web 服务' : null);
+      if (!mounted) return;
+      _keep = value;
+      widget.onKeep(value ? service : null);
+    } catch (error) {
+      _error = '$error';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _toggle() async {
     setState(() {
       _busy = true;
@@ -382,51 +405,51 @@ class _WebPanelState extends State<WebPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('局域网 Web 服务')),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('仅在可信网络开启。使用 HTTP 明文传输，持连接码的设备可以读写书架、阅读进度和来源（包括来源内的请求头与脚本）。默认退出此页自动关闭。'),
-        if (_service == null)
-          TextFormField(
-            initialValue: _port,
-            enabled: !_busy,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: '端口（1024–65530）'),
-            onChanged: (value) => _port = value,
-          ),
-        if (_service != null) ...[
-          SwitchListTile(
-            title: const Text('离开此页后继续运行'),
-            subtitle: const Text('本次有效。可从“我的”返回管理。'),
-            value: _keep,
-            onChanged: _busy ? null : (value) {
-              setState(() => _keep = value);
-              widget.onKeep(value ? _service : null);
-            },
-          ),
-          Center(
-            child: Semantics(
-              image: true,
-              label: '局域网配对二维码',
-              child: CustomPaint(
-                size: const Size.square(256),
-                painter: _PairCode('$_address?pair=${_service!.token}'),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('局域网 Web 服务')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('仅在可信网络开启。使用 HTTP 明文传输，持连接码的设备可以读写书架、阅读进度和来源（包括来源内的请求头与脚本）。默认退出此页自动关闭。'),
+          if (_service == null)
+            TextFormField(
+              initialValue: _port,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: '端口（1024–65530）'),
+              onChanged: (value) => _port = value,
+            ),
+          if (_service != null) ...[
+            SwitchListTile(
+              title: const Text('离开此页后继续运行'),
+              subtitle: const Text('本次有效。可从“我的”返回管理。'),
+              value: _keep,
+              onChanged: _busy ? null : _background,
+            ),
+            Center(
+              child: Semantics(
+                image: true,
+                label: '局域网配对二维码',
+                child: CustomPaint(
+                  size: const Size.square(256),
+                  painter: _PairCode('$_address?pair=${_service!.token}'),
+                ),
               ),
             ),
-          ),
-          SelectableText('在电脑浏览器中打开 $_address\n连接码 ${_service!.token}'),
-          TextButton.icon(
-            icon: const Icon(Icons.copy),
-            label: const Text('复制带连接码的链接'),
-            onPressed: () => Clipboard.setData(ClipboardData(text: '$_address?pair=${_service!.token}')),
-          ),
+            SelectableText('在电脑浏览器中打开 $_address\n连接码 ${_service!.token}'),
+            TextButton.icon(
+              icon: const Icon(Icons.copy),
+              label: const Text('复制带连接码的链接'),
+              onPressed: () => Clipboard.setData(ClipboardData(text: '$_address?pair=${_service!.token}')),
+            ),
+          ],
+          if (_error != null) SelectableText(_error!),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: _busy ? null : _toggle, child: Text(_service == null ? '开启服务' : '关闭服务')),
         ],
-        if (_error != null) SelectableText(_error!),
-        const SizedBox(height: 24),
-        FilledButton(onPressed: _busy ? null : _toggle, child: Text(_service == null ? '开启服务' : '关闭服务')),
-      ],
+      ),
     ),
   );
 }

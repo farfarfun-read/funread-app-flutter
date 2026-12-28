@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'source_reader.dart';
+import 'transfers.dart';
 
 const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3', 'pdf'];
 const archiveExtensions = ['zip', 'rar', '7z'];
@@ -134,6 +135,7 @@ class _Download extends ChangeNotifier {
   final int first, last;
   final failed = <int, String>{};
   int at;
+  bool foregroundOnly = false;
   void Function()? abort;
   (Library, String) get key => (db, book['bookUrl'] as String);
   bool get live => active[key] == this;
@@ -141,6 +143,7 @@ class _Download extends ChangeNotifier {
   void stop() {
     if (!live) return;
     active.remove(key);
+    unawaited(transfers.set(this, null).catchError((Object error) => debugPrint('停止下载通知失败  $error')));
     abort?.call();
     notifyListeners();
   }
@@ -150,6 +153,14 @@ class _Download extends ChangeNotifier {
     final media = (book['type'] as int) & 96 != 0;
     Map? source;
     try {
+      try {
+        await transfers.set(this, '离线下载');
+      } catch (_) {
+        // Foreground-only downloads still work when notifications are denied.
+        foregroundOnly = true;
+        if (live) notifyListeners();
+      }
+      if (!live) return;
       await db.saveDownloadRange(key.$2, chapters[first]['url'], chapters[last]['url']);
       for (var i = first; live && i <= last; i++) {
         final row = chapters[i];
@@ -453,7 +464,8 @@ class _OfflineBookState extends State<OfflineBook> {
               suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () => _run('搜索')),
             ),
           ),
-        if (_task != null) const Text('返回后继续下载，可重新打开本页停止'),
+        if (_task != null)
+          Text(_task!.foregroundOnly ? '无法启用后台通知，请保持应用在前台' : '返回后继续下载，可重新打开本页停止'),
         if (_busy)
           Row(
             children: [
