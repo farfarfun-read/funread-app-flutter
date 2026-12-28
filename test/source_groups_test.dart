@@ -86,7 +86,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 650));
     await gesture.moveBy(const Offset(0, 5));
     await tester.pump();
-    await gesture.moveBy(const Offset(0, 75));
+    await gesture.moveBy(const Offset(0, 45));
     await tester.pumpAndSettle();
     await gesture.up();
     await tester.pumpAndSettle();
