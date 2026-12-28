@@ -813,7 +813,7 @@ def compare_reader():
                     shell("input", "tap", width // 2, height // 2)
                 locate(labels["txt_toc_rule"], tap=True)
                 locate(r"^目录(?:\n|$)", tap=True)
-                locate("^确定$", tap=True)
+                locate("^确认$", tap=True)
                 locate("清晨")
                 shell("input", "tap", width // 2, height // 2)
                 locate("^目录", tap=True)

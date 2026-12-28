@@ -378,7 +378,7 @@ class _LibraryRulesState extends State<LibraryRules> {
           SizedBox(height: 36, child: Row(children: [
             SizedBox(width: 32, child: _pattern == null
                 ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
-                : Radio<String>(value: row['rule'])),
+                : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
             Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 14, letterSpacing: 0))),
             SizedBox(width: 48, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
@@ -388,7 +388,8 @@ class _LibraryRulesState extends State<LibraryRules> {
                 onPressed: () => _act('edit', row, i)),
             if (_tab == 2 || _pattern != null)
               IconButton(tooltip: context.label('delete', '删除'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
-                  icon: const ImageIcon(AssetImage('assets/navigation/outline_delete.png')),
+                  icon: ImageIcon(AssetImage(_pattern == null
+                      ? 'assets/navigation/outline_delete.png' : 'assets/navigation/clear_all.png')),
                   onPressed: () => _act('delete', row, i))
             else
               SizedBox.square(dimension: 36, child: _menu(row, i)),
@@ -492,16 +493,18 @@ class _LibraryRulesState extends State<LibraryRules> {
                     separatorBuilder: (_, _) => const Divider(height: 1),
                   );
                   if (_pattern == null) return Column(children: [Expanded(child: list), _selection(items)]);
-                  final valid = items.any((item) => item['rule'] == _pattern);
+                  final chosen = items.where((item) => item['rule'] == _pattern).firstOrNull;
                   return Column(children: [
-                    Expanded(child: RadioGroup<String>(
-                      groupValue: _pattern, onChanged: (value) => setState(() => _pattern = value ?? ''),
+                    Expanded(child: RadioGroup<Map>(
+                      groupValue: chosen, onChanged: (row) => setState(() => _pattern = row?['rule'] ?? ''),
                       child: list,
                     )),
                     Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                      TextButton(onPressed: valid ? () => Navigator.pop(context, _pattern) : null,
-                          child: const Text('确定')),
+                      TextButton(onPressed: () => Navigator.pop(context),
+                          child: Text(context.label('cancel', '取消'),
+                              style: TextStyle(color: Color(widget.colors['secondary'])))),
+                      TextButton(onPressed: chosen != null ? () => Navigator.pop(context, _pattern) : null,
+                          child: Text(context.label('ok', '确认'))),
                       const SizedBox(width: 16),
                     ]),
                   ]);

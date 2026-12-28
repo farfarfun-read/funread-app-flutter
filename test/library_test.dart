@@ -101,6 +101,7 @@ void main() {
     expect(chapters.map((row) => row['wordCount']), ['709字', '18字', '16字']);
     expect(await db.localChapter(chapters.first), first);
     final rules = await db.rules('txtTocRules');
+    expect((await db.book(url))!['tocUrl'], rules.first['rule']);
     expect(await db.reindexText(chapters.first, rules[1]['rule']), 3);
     final changed = await db.directory(url);
     expect(changed.first['title'], '第一章 山中来信');
