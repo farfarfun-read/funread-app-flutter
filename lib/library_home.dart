@@ -172,6 +172,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Future<void> _save(String key, Object value) {
     setState(() => _options[key] = value);
+    _library?.preferences(_options);
     final text = jsonEncode(_options);
     return _saving = _saving
         .then((_) async {
@@ -273,7 +274,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       unawaited(cleanMedia(store).catchError(_report));
       _library = store;
-      store.threadCount = _options['threadCount'] ?? 4;
+      store.preferences(_options);
       if (_options['defaultFeeds'] != true) {
         final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');
         await db.importSources(true, false, (jsonDecode(data) as List).cast<Map>());
@@ -980,7 +981,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
               _options.addAll(values);
               diagnostics.debug = _options['recordLog'] == true;
-              db.threadCount = _options['threadCount'] ?? 4;
               if (values.containsKey('language')) await _language();
               if (!mounted) return;
               await _save(values.keys.first, values.values.first);
@@ -1045,6 +1045,28 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: const Icon(Icons.qr_code_scanner),
           title: Text(_label('camera_scan', '扫一扫')),
           onTap: _scan,
+        ),
+        ExpansionTile(
+          leading: const Icon(Icons.photo_outlined),
+          title: Text(_label('cover_config', '封面设置')),
+          children: [
+            SwitchListTile(
+              title: Text(_label('use_default_cover', '总是使用默认封面')),
+              value: _options['useDefaultCover'] == true,
+              onChanged: (value) => _save('useDefaultCover', value),
+            ),
+            for (final (suffix, mode) in [('', '日间'), ('N', '夜间')])
+              for (final (field, label) in [
+                ('Name', _label('cover_show_name', '显示书名')),
+                ('Author', _label('cover_show_author', '显示作者')),
+              ])
+                SwitchListTile(
+                  title: Text('$mode · $label'),
+                  value: _options['coverShow$field$suffix'] != false,
+                  onChanged: field == 'Author' && _options['coverShowName$suffix'] == false
+                      ? null : (value) => _save('coverShow$field$suffix', value),
+                ),
+          ],
         ),
         ListTile(leading: const Icon(Icons.palette_outlined), title: Text(_label('theme_setting', '应用主题')), onTap: () => _theme()),
         ListTile(
@@ -1173,11 +1195,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             items: [for (var n = 1; n <= 4; n++) DropdownMenuItem(value: n, child: Text('$n'))],
             onChanged: (value) {
               if (value == null) return;
-              db.threadCount = value;
               _save('threadCount', value);
             },
           ),
         ),
+        for (final (key, label, fallback) in [
+          ('precisionSearch', _label('precision_search', '精准搜索'), false),
+          ('exportUseReplace', '导出时使用本书净化规则', true),
+          ('exportNoChapterName', _label('export_no_chapter_name', 'TXT 不导出章节名'), false),
+        ])
+          SwitchListTile(
+            title: Text(label),
+            value: _options[key] ?? fallback,
+            onChanged: (value) => _save(key, value),
+          ),
         SwitchListTile(
           title: Text(_label('record_debug_log', '记录调试日志')),
           subtitle: const Text('在本次运行中记录书源搜索错误类型和代码位置'),

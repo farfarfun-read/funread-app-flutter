@@ -800,8 +800,11 @@ class _OnlineSearchState extends State<OnlineSearch> {
               explore: widget.source != null,
             );
             if (!mounted || request != _request) return;
+            final precise = widget.source == null && widget.previous == null &&
+                !widget.chooseCover && widget.library.precisionSearch;
             setState(() {
               for (final row in rows) {
+                if (precise && ![row['name'], row['author']].whereType<String>().any((v) => v.contains(_term))) continue;
                 if (widget.chapter != null && source['bookSourceType'] != 0 && source['bookSourceType'] != null) continue;
                 if (widget.chooseCover && (row['coverUrl'] ?? '').isEmpty) continue;
                 final old = widget.previous;

@@ -204,10 +204,14 @@ extension _ShelfActions on _LibraryHomeState {
   }
 
   Widget _artwork(String? path, String name, String author, String origin, String url) {
+    final suffix = _period == 'night' ? 'N' : '';
     Widget fallback() => CustomPaint(
-      foregroundPainter: CoverText(name, author, Color(_colors['accent']!)),
+      foregroundPainter: _options['coverShowName$suffix'] == false ? null : CoverText(
+        name, _options['coverShowAuthor$suffix'] == false ? null : author, Color(_colors['accent']!),
+      ),
       child: Image.asset(_cover, fit: BoxFit.cover),
     );
+    if (_options['useDefaultCover'] == true) return fallback();
     final embedded = origin == 'loc_book' && url.endsWith('.epub') && (path == null || path.isEmpty);
     if (!embedded && (path == null || path.isEmpty || path == 'use_default_cover')) return fallback();
     final key = (origin, embedded ? url : path!);

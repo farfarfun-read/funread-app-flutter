@@ -77,6 +77,22 @@ void main() {
     const uid = 'da2ae509-44fb-4e60-ac8d-636667d40244';
     final text = File(await reopened.exportText(book, chapters, false, uid));
     expect(await text.readAsString(), contains('第二章\n海'));
+    final options = androidPreferences(androidConfig({
+      'exportNoChapterName': true, 'exportUseReplace': false, 'precisionSearch': true,
+      'useDefaultCover': true, 'coverShowName': false, 'coverShowAuthorN': false, 'recordLog': true,
+    }));
+    reopened.preferences(options);
+    expect(reopened.precisionSearch, true);
+    expect(reopened.exportUseReplace, false);
+    expect(options['coverShowAuthorN'], false);
+    expect(options['coverShowName'], false);
+    expect(options['useDefaultCover'], true);
+    expect(options['recordLog'], true);
+    final plain = File(await reopened.exportText(book, chapters, false, uid));
+    final content = await plain.readAsString();
+    expect(content, isNot(contains('第二章')));
+    expect(content, contains('😀雪'));
+    expect(content, contains('海'));
     final epub = File(await reopened.exportText(book, chapters, true, uid));
     expect((await epub.readAsBytes()).take(2), [80, 75]);
     await expectLater(

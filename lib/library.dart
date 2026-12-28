@@ -12,6 +12,15 @@ class Library {
 
   final int _handle;
   int threadCount = 4;
+  bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false;
+
+  void preferences(Map values) {
+    threadCount = values['threadCount'] ?? 4;
+    precisionSearch = values['precisionSearch'] == true;
+    exportUseReplace = values['exportUseReplace'] != false;
+    exportNoChapterName = values['exportNoChapterName'] == true;
+  }
+
   int sourceWorkers(int count) {
     final int limit = sourcePolicy({'action': 'batch', 'count': count})['workers'];
     return threadCount.clamp(0, limit);
@@ -374,8 +383,10 @@ class Library {
         epub,
         [
           for (final chapter in chapters)
-            [chapter['index'], chapter['url'], chapter['title'], chapter['isVolume'] == 1],
+            [chapter['index'], chapter['url'], chapter['rawTitle'] ?? chapter['title'], chapter['isVolume'] == 1],
         ],
+        exportNoChapterName,
+        !exportUseReplace,
       ]);
   Future<List> chapterPage(Map entry) async =>
       await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]);
