@@ -152,6 +152,7 @@ void main() {
     });
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      colors: const {'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa},
       library: _Books(), directory: Directory('unused'), settings: const {}, onSettings: (_) async {},
     )));
     await tester.pumpAndSettle();

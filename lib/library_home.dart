@@ -1022,6 +1022,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         builder: (_) => ReaderTheme(
           config: _colors,
           child: BackupScreen(
+            colors: _colors,
             library: db,
             directory: _directory,
             settings: _options,

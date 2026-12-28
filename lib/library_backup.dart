@@ -679,12 +679,14 @@ Map<String, List<String>> restoredServers(List rows, Iterable<String> existing) 
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({
+    required this.colors,
     super.key,
     required this.library,
     required this.directory,
     required this.settings,
     required this.onSettings,
   });
+  final Map<String, int> colors;
   final Library library;
   final Directory directory;
   final Map settings;
@@ -1196,9 +1198,9 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Widget _category(String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 21, 16, 6),
+    padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
     child: Text(title, style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.bold,
-        color: Theme.of(context).colorScheme.secondary)),
+        color: Color(widget.colors['accent']!))),
   );
 
   Widget _row(String title, String summary, VoidCallback? tap, {VoidCallback? hold, Widget? trailing}) =>
@@ -1210,12 +1212,16 @@ class _BackupScreenState extends State<BackupScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontSize: 16, height: 1.4,
-                  color: tap == null ? Theme.of(context).disabledColor : null)),
+              Text(title, style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0,
+                  color: tap == null ? Theme.of(context).disabledColor : Color(widget.colors['text']!))),
               if (summary.isNotEmpty) ...[
                 const SizedBox(height: 3),
-                Text(summary, style: TextStyle(fontSize: 13, height: 1.4,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                Text(summary, style: TextStyle(fontSize: 13, height: 1.45, letterSpacing: 0,
+                    color: switch (widget.colors['background']) {
+                      0xfff6f7fb => const Color(0xff616670),
+                      0xff161b29 => const Color(0xffb3b3b3),
+                      _ => Color(widget.colors['secondary']!),
+                    })),
               ],
             ])),
             if (trailing != null) ...[const SizedBox(width: 8), trailing],
@@ -1236,7 +1242,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _status = '更改尚未保存，请点「保存账号」验证并保存';
     });
     return _row(title, summary, save == null ? null : () => change(!value),
-        trailing: Switch(value: value, onChanged: _busy || save == null ? null : change));
+        trailing: Switch(value: value, activeThumbColor: Color(widget.colors['accent']!), onChanged: _busy || save == null ? null : change));
   }
 
   @override
@@ -1245,9 +1251,10 @@ class _BackupScreenState extends State<BackupScreen> {
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
+        backgroundColor: Color(widget.colors['background']!),
         appBar: AppBar(title: Text(label('backup_restore', '备份与恢复')), actions: [
           IconButton(
-            icon: const Icon(Icons.help_outline),
+            icon: const ImageIcon(AssetImage('assets/navigation/help.png')),
             tooltip: label('help', '帮助'),
             onPressed: () => showDialog<void>(
               context: context,

@@ -134,7 +134,7 @@ class _AboutScreenState extends State<AboutScreen> {
               ],
             ),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, height: 1.55, letterSpacing: 0, color: color('secondary')),
+            style: TextStyle(fontSize: 13, height: 1.95, letterSpacing: 0, color: color('secondary')),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -174,7 +174,7 @@ class _AboutScreenState extends State<AboutScreen> {
               row['title'],
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, height: 1.4, letterSpacing: 0, color: color('text')),
+              style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: color('text')),
             ),
             if (row['description'] != null)
               Padding(
