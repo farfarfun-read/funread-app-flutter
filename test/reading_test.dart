@@ -306,6 +306,10 @@ void main() {
     const style = TextStyle(fontSize: 16, height: 1.25);
     final span = readingSpan(text, style, 15, hit: const TextRange(start: 1, end: 6));
     expect(span.toPlainText(), text);
+    final paragraphs = readingSpan('甲\n　　乙\n\n😀丙', style, 15);
+    expect(paragraphs.children!.first.toPlainText(), '甲\n');
+    expect(paragraphs.children!.last.toPlainText(), '丙');
+    expect(paragraphs.toPlainText(), '甲\n　　乙\n\n😀丙');
     List<int> pages(int spacing) => pageOffsets(text, const Size(200, 90), style,
         TextScaler.noScaling, TextDirection.ltr, spacing: spacing);
     expect(pages(0), [0]);

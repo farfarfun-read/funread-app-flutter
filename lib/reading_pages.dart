@@ -20,14 +20,16 @@ TextSpan readingSpan(String text, TextStyle style, int spacing, {TextRange? hit}
   final extra = TextStyle(height: (style.height ?? 1) + spacing / 10);
   final spans = <TextSpan>[];
   var start = 0;
-  for (final newline in RegExp(r'\r?\n').allMatches(text)) {
-    final line = text.substring(start, newline.start);
-    final split = line.isEmpty ? start : newline.start - line.characters.last.length;
-    if (split > start) spans.add(part(start, split));
-    spans.add(part(split, newline.end, extra));
-    start = newline.end;
+  // Put the extra leading on the next paragraph, leaving the previous line at normal height.
+  for (final line in RegExp(r'[^\n]*\n|[^\n]+').allMatches(text)) {
+    if (start > 0) {
+      final end = start + line[0]!.characters.first.length;
+      spans.add(part(start, end, extra));
+      start = end;
+    }
+    if (start < line.end) spans.add(part(start, line.end));
+    start = line.end;
   }
-  if (start < text.length) spans.add(part(start, text.length));
   return TextSpan(style: style, children: spans);
 }
 

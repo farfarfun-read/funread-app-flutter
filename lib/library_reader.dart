@@ -1472,6 +1472,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Widget _pageView(BuildContext context, BoxConstraints outer) {
     final insets = readerInsets(_style, outer.biggest, _customTips);
     final constraints = outer.deflate(insets);
+    final ratio = _lineRatio;
+    final spacing = ((_style['paragraphSpacing'] as int? ?? 0) * ratio).round();
     final style = DefaultTextStyle.of(context).style.copyWith(
       color: Color(_paper['color']),
       fontSize: _font,
@@ -1479,7 +1481,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       fontFamily: _fontFamily,
       fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
       // Android multiplies the font metrics height, Flutter multiplies the em size.
-      height: _style['lines'] == null ? 1.6 : _style['lines'] / 10 * _lineRatio,
+      height: _style['lines'] == null ? 1.6 : _style['lines'] / 10 * ratio,
       letterSpacing: (_style['letters'] ?? 0) / 10,
     );
     final scaler = MediaQuery.textScalerOf(context);
@@ -1508,7 +1510,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
-            (_font + (_style['titleSize'] as int? ?? 4)) * (_style['paragraphSpacing'] as int? ?? 0) / 10;
+            (_font + (_style['titleSize'] as int? ?? 4)) * spacing / 10;
         final span = TextSpan(text: title, style: style.copyWith(
           fontWeight: FontWeight.bold,
           fontSize: _font + (_style['titleSize'] as int? ?? 4),
@@ -1535,7 +1537,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         }
       }
       final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight,
-          heading: headingHeight, spacing: _style['paragraphSpacing'] ?? 0);
+          heading: headingHeight, spacing: spacing);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -1581,7 +1583,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               key: ValueKey((_index, _layout, animation)),
               text: _text!,
               highlight: _highlight(),
-              spacing: _style['paragraphSpacing'] ?? 0,
+              spacing: spacing,
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,

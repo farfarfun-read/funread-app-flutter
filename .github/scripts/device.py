@@ -769,6 +769,7 @@ def compare_reader():
                 screen(version + "-reader-grid")
                 back()
                 locate("山中来信|清晨")
+                (OUT / "flutter-reader.xml").write_bytes((OUT / "last.xml").read_bytes())
             else:
                 # A temporary VIEW grant expires when FileAssociationActivity finishes.
                 locate(labels["select_book_folder"])
