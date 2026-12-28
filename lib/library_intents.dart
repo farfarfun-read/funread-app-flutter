@@ -32,6 +32,19 @@ String sharedExtension(List<int> bytes) {
   return 'txt';
 }
 
+bool sharedConfig(String text) {
+  try {
+    final value = jsonDecode(text);
+    final rows = value is List ? value : [value];
+    if (rows.isEmpty || rows.first is! Map) return false;
+    final Map first = rows.first;
+    return importKind(first.keys.cast<String>().toList()).isNotEmpty ||
+        value is List && first['name'] is String && first.keys.every(const {'name', 'author', 'intro'}.contains);
+  } on FormatException {
+    return false;
+  }
+}
+
 bool matchesBookLink(Map source, Uri link) {
   if (source['enabled'] != 1 && source['enabled'] != true) return false;
   final root = Uri.tryParse(source['bookSourceUrl'] ?? '');
@@ -127,7 +140,16 @@ extension _Incoming on _LibraryHomeState {
       await contents().pipe(file.openWrite());
       if (!name.contains('.')) {
         final header = await file.openRead(0, 96).expand((chunk) => chunk).toList();
-        name = '$name.${sharedExtension(header)}';
+        final extension = sharedExtension(header);
+        if (extension == 'txt' && await file.length() <= 8 << 20 &&
+            RegExp(r'^\s*[\[{]').hasMatch(utf8.decode(header, allowMalformed: true))) {
+          final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+          if (!text.contains('\uFFFD') && sharedConfig(text)) {
+            await _importJson(text);
+            return;
+          }
+        }
+        name = '$name.$extension';
       }
       Future<void> move(String path) async {
         await file.rename(path);

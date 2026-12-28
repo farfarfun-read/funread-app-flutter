@@ -423,6 +423,11 @@ void main() {
     expect(sharedExtension('Rar!\x1a\x07'.codeUnits), 'rar');
     expect(sharedExtension('%PDF-1.7'.codeUnits), 'pdf');
     expect(sharedExtension('PK'.codeUnits), 'txt');
+    expect(sharedConfig('[{"bookSourceName":"雪","bookSourceUrl":"https://example.invalid"}]'), true);
+    expect(sharedConfig('[{"name":"雪","author":"甲"}]'), true);
+    for (final plain in ['[序章] 正文', '[]', '{"chapter":1}', '[1,2]']) {
+      expect(sharedConfig(plain), false);
+    }
   });
 
   test('legacy shelf export hides file paths and import matches both title and author', () {

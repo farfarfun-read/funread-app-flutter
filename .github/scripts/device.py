@@ -645,23 +645,33 @@ def archive_import(name, title):
     shell("rm", path)
 
 
-def shared_archive():
+def shared_document(config=False):
     # MediaStore grants temporary access to a numeric URI without a filename extension.
     downloads = "content://media/external_primary/downloads"
-    shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:funread-shared.zip",
-          "--bind", "mime_type:s:application/zip", "--bind", "relative_path:s:Download/")
+    ext = "json" if config else "zip"
+    mime = "application/" + ext
+    shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:funread-shared." + ext,
+          "--bind", "mime_type:s:" + mime, "--bind", "relative_path:s:Download/")
     rows = shell("content", "query", "--uri", downloads, "--projection", "_id:_display_name")
-    match = re.search(r"_id=(\d+),\s*_display_name=funread-shared\.zip\b", rows)
+    match = re.search(rf"_id=(\d+),\s*_display_name=funread-shared\.{ext}\b", rows)
     assert match, rows
     uri = downloads + "/" + match[1]
     try:
-        data = (FIXTURES / "shared.zip").read_bytes()
+        data = (b'[{"bookSourceName":"JsonSite","bookSourceUrl":"https://json.example.invalid","enabled":false}]'
+                if config else (FIXTURES / "shared.zip").read_bytes())
         adb("shell", "-T", "content", "write", "--uri", uri, data=data)
         assert adb("exec-out", "content", "read", "--uri", uri) == data
         shell("am", "start", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
-              "-d", uri, "-t", "application/zip", "-p", APP)
+              "-d", uri, "-t", mime, "-p", APP)
         locate("导入分享文件")
         locate("^导入$", tap=True)
+        if config:
+            locate("导入书源")
+            locate("JsonSite")
+            screen("shared-json")
+            locate(labels["cancel"], tap=True)
+            locate(labels["bookshelf"])
+            return
         locate("导入压缩包内的 1 本书")
         locate("^确定$", tap=True)
         locate(r"\bpartial\b", tap=True, scroll=True)
@@ -931,7 +941,8 @@ def run():
     for name, title in (("ci.zip", "zipbook"), ("ci.7z", "sevenbook"), ("ci.rar", "rarbook"),
                         ("escape.zip", None), ("links.zip", None), ("crc.zip", None)):
         check(name, archive_import, name, title)
-    check("shared-archive", shared_archive)
+    check("shared-json", shared_document, True)
+    check("shared-archive", shared_document)
     check("transfer-tile", transfer_tile)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
