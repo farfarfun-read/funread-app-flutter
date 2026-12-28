@@ -375,8 +375,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
       },
       selection: {
-        'enabled': selected.isNotEmpty, 'canInvert': items.isNotEmpty, 'all': all, 'revision': _generation,
-        "count": "${context.label('select_all', '全选')}\n(${selected.length}/${items.length})",
+        'enabled': selected.isNotEmpty, 'all': all, 'revision': _generation,
+        "count": selectionCount(context, selected.length, items.length),
       },
       mainLabel: context.label('delete', '删除'),
       menu: menu.values.toList().asMap(),
@@ -446,7 +446,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             )),
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: const Text('确定')),
+              TextButton(onPressed: () {
+                FocusScope.of(dialog).unfocus();
+                Navigator.pop(dialog, value.trim());
+              }, child: const Text('确定')),
             ],
           ),
         );

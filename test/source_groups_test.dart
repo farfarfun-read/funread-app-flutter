@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
-import 'package:funread_app_flutter/library_sources.dart' show managedSources, selectSourceInterval;
+import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, selectSourceInterval;
 
 void main() {
   test('选中所选区间使用当前显示顺序并保留已选快照', () {
@@ -54,6 +54,49 @@ void main() {
     expect(rows.first['bookSourceUrl'], 'https://b.org');
   });
 
+
+  testWidgets('书源管理支持全选、反选和长按拖动，切换名称排序后禁用拖动', (tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('drag-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    await tester.runAsync(() => db.importSources(false, false, [
+      for (final name in ['甲', '乙', '丙']) {'bookSourceUrl': name, 'bookSourceName': name},
+    ]));
+    await tester.pumpWidget(MaterialApp(home: LibrarySources(
+      library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {},
+      colors: const {'text': 0xff000000, 'accent': 0xff0000ff, 'primary': 0xff222222, 'background': 0xffffffff},
+    )));
+    Future<void> waitUntil(bool Function() ready) async {
+      for (var i = 0; i < 100 && !ready(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(ready(), isTrue);
+    }
+    await waitUntil(() => find.text('甲').evaluate().isNotEmpty);
+    await tester.tap(find.text('全选（0/3）'));
+    await tester.pumpAndSettle();
+    expect(find.text('取消全选（3/3）'), findsOneWidget);
+    await tester.tap(find.text('反选'));
+    await tester.pumpAndSettle();
+    expect(find.text('全选（0/3）'), findsOneWidget);
+    double y(String name) => tester.getCenter(find.text(name)).dy;
+    final gesture = await tester.startGesture(tester.getCenter(find.text('甲')));
+    await tester.pump(const Duration(milliseconds: 650));
+    await gesture.moveBy(const Offset(0, 85));
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await waitUntil(() => y('甲') > y('乙'));
+    expect((await tester.runAsync(() => db.allSources(false)))!.first['bookSourceName'], '乙');
+    await tester.tap(find.byTooltip('排序'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('名称排序'));
+    await tester.pumpAndSettle();
+    await waitUntil(() => y('丙') < y('乙'));
+    expect(tester.widget<ReorderableDelayedDragStartListener>(find.byKey(const ValueKey('甲'))).enabled, isFalse);
+  });
 
   for (final rss in [false, true]) {
     testWidgets('group editing writes the selected source table and keeps other labels rss=$rss', (tester) async {

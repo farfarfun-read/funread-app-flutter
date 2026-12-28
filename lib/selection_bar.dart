@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'app_labels.dart';
+
+String selectionCount(BuildContext context, int count, int total) {
+  final format = count > 0 && count == total
+      ? context.label('select_cancel_count', r'取消全选（%1$d/%2$d）')
+      : context.label('select_all_count', r'全选（%1$d/%2$d）');
+  return format.replaceAll(r'%1$d', '$count').replaceAll(r'%2$d', '$total');
+}
+
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.config, required this.selection,
     required this.mainLabel, required this.menu, required this.send, required this.onMenu});
@@ -28,15 +37,14 @@ class SelectionBar extends StatelessWidget {
           final stacked = available < 260;
           final width = available - (stacked ? 20 : 72);
           Widget action(String key, double fraction) {
-            final active = enabled || (key == 'inverse' && selection['canInvert'] == true);
             return Padding(padding: const EdgeInsets.all(5),
-            child: InkWell(onTap: active ? () => send(key) : null, child: Container(
+            child: InkWell(onTap: enabled ? () => send(key) : null, child: Container(
               constraints: BoxConstraints(minWidth: 72, maxWidth: width * fraction < 72 ? 72 : width * fraction),
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
-                border: Border.all(color: active ? accent : disabled)),
+                border: Border.all(color: enabled ? accent : disabled)),
               child: Text(key == 'main' ? mainLabel : labels[key], textAlign: TextAlign.center, style: TextStyle(
-                fontSize: 14, height: 1.22, color: active ? accent : disabled)),
+                fontSize: 14, height: 1.22, color: enabled ? accent : disabled)),
             )));
           }
           final count = MergeSemantics(child: InkWell(onTap: () => send('all'),

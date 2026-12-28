@@ -947,7 +947,7 @@ def profile_screens(version):
         elif key == "dict_rule":
             locate("海词中文")
         elif key == "book_source_manage" and version == "flutter":
-            locate(r"全选\s*\(0/0\)")
+            locate(r"全选（0/0）")
         elif key == "about":
             locate("项目信息")
             locate("项目主页")
@@ -1169,30 +1169,30 @@ def source_center():
     tab("my")
     locate(labels["book_source_manage"], tap=True)
     locate("已启用|已停用")
-    locate(rf"全选\s*\(0/{total}\)")
+    locate(rf"全选（0/{total}）")
     screen("center-managed")
+    locate(rf"全选（0/{total}）", tap=True)
+    locate(rf"取消全选（{total}/{total}）")
     locate(labels["revert_selection"], tap=True)
-    locate(rf"全选\s*\({total}/{total}\)")
-    locate(labels["revert_selection"], tap=True)
-    locate(rf"全选\s*\(0/{total}\)")
+    locate(rf"全选（0/{total}）")
     shell("input", "tap", *editable_field())
     shell("input", "text", "noSuchSource314159")
     locate("暂无书源")
     locate(labels["clear"], tap=True)
-    locate(rf"全选\s*\(0/{total}\)")
+    locate(rf"全选（0/{total}）")
     marker = "718295463"
     assert not any(marker in groups for groups in before.values())
     for action in ("add_group", "remove_group"):
         if "mInputShown=true" in shell("dumpsys", "input_method"):
             back()
-        locate(labels["revert_selection"], tap=True)
-        locate(rf"全选\s*\({total}/{total}\)")
+        locate(rf"全选（0/{total}）", tap=True)
+        locate(rf"取消全选（{total}/{total}）")
         locate("批量操作", tap=True)
         locate(labels[action], tap=True)
         locate("多个分组用逗号分隔")
         shell("input", "text", marker)
         locate("^确定$", tap=True)
-        locate(rf"全选\s*\(0/{total}\)")
+        locate(rf"全选（0/{total}）")
         if action == "add_group":
             locate(marker)
             screen("center-group")

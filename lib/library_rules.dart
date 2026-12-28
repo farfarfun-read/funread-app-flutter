@@ -341,8 +341,8 @@ class _LibraryRulesState extends State<LibraryRules> {
         'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
       },
       selection: {
-        'enabled': _selected.isNotEmpty, 'canInvert': rows.isNotEmpty, 'all': all, 'revision': _tab,
-        'count': "${context.label('select_all', '全选')}\n(${_selected.length}/${rows.length})",
+        'enabled': _selected.isNotEmpty, 'all': all, 'revision': _tab,
+        'count': selectionCount(context, _selected.length, rows.length),
       },
       mainLabel: context.label('delete', '删除'),
       menu: const {0: '启用', 1: '禁用'},
@@ -371,7 +371,8 @@ class _LibraryRulesState extends State<LibraryRules> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(height: 36, child: Row(children: [
             SizedBox(width: 32, child: Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())),
-            Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, letterSpacing: 0))),
             SizedBox(width: 48, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
               onChanged: (_) => _act('switch', row, i))),
             IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
