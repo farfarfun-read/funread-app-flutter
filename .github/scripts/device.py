@@ -1164,7 +1164,7 @@ def run():
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
     check("export-encoding", export_encoding)
-    check("about", lambda: profile(labels["about"] + " FunRead", r"v0\.0\.2 · 基线 v1\.3\.1"))
+    check("about", lambda: profile(labels["about"] + " FunRead", r"v0\.0\.3 · 基线 v1\.3\.1"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)
     check("review-sources", reviewed_sources)

@@ -832,7 +832,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         builder: (route) => AboutScreen(
           config: {
             ...palette,
-            'version': 'v0.0.2 · 基线 v1.3.1',
+            'version': 'v0.0.3 · 基线 v1.3.1',
             'labels': const {
               'title': '关于',
               'name': 'FunRead',
