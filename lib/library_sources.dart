@@ -12,6 +12,9 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 import 'library_audio.dart' show Narration;
 
 import 'api.dart';
+import 'app_labels.dart';
+import 'reader_theme.dart';
+import 'rss_grid.dart';
 import 'diagnostics.dart';
 import 'document.dart';
 import 'qr_actions.dart';
@@ -59,10 +62,10 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
     );
 
 class LibrarySources extends StatefulWidget {
-  const LibrarySources({super.key, required this.importJson, required this.library, required this.rss, required this.read});
+  const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, required this.read});
   final Future<void> Function(String, {String? expected}) importJson;
   final Library library;
-  final bool rss;
+  final ({Map colors, VoidCallback rules, Future<void> Function(String) importLink})? rssHome;
   final Future<void> Function(String) read;
   @override
   State<LibrarySources> createState() => _LibrarySourcesState();
@@ -72,7 +75,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   @override
   bool get wantKeepAlive => true;
   Library get db => widget.library;
-  bool get rss => widget.rss;
+  bool get rss => widget.rssHome != null;
+  final _query = TextEditingController();
   String get _kind => rss ? '订阅源' : '书源';
   String _filter = '';
   bool _manage = false;
@@ -98,6 +102,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   void dispose() {
     _generation++;
     _subscription.cancel();
+    _query.dispose();
     super.dispose();
   }
 
@@ -129,7 +134,19 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   });
 
   Future<void> _import(String text) =>
-      widget.importJson(text, expected: rss ? 'rssSource' : 'bookSource');
+      widget.importJson(text, expected: rss ? 'sources' : 'bookSource');
+
+  Future<void> _importInput(String text) async {
+    final uri = Uri.tryParse(text);
+    if (rss && sourceImportLink(text)) {
+      await widget.rssHome!.importLink(text);
+    } else if (uri?.scheme == 'https' || uri?.scheme == 'http') {
+      final (_, data) = await sourceDocument(text);
+      await _import(data);
+    } else {
+      await _import(text);
+    }
+  }
 
   Future<void> _menu(String action) async {
     try {
@@ -139,6 +156,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '管理':
           _selected.clear();
           _manage = !_manage;
+          _query.clear();
           _filter = '';
           _reload();
         case '搜索':
@@ -166,12 +184,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final data = await Clipboard.getData(Clipboard.kTextPlain);
           if (!mounted) return;
           final json = await inputTextDialog(context, '导入$_kind', data?.text ?? '', multiline: true);
-          if (json != null) await _import(json);
+          if (json != null && json.isNotEmpty) await _importInput(json);
         case '网络导入':
           final url = await inputTextDialog(context, '输入$_kind地址', '');
           if (url == null || url.isEmpty) return;
-          final (_, data) = await sourceDocument(url);
-          await _import(data);
+          await _importInput(url);
         case '添加订阅':
           final url = await inputTextDialog(context, 'RSS 或 Atom 地址', '');
           if (!mounted || url == null || url.isEmpty) return;
@@ -186,7 +203,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               open: (row) async {
                 final article = await db.favorite(row['origin'], row['link']);
                 if (article == null) throw const FormatException('收藏已删除');
-                if (mounted) await openWeb(context, db, row['title'], row['link'], article: article);
+                if (mounted) await openWeb(context, db, row['title'], row['link'], article: article, onImport: widget.rssHome?.importLink);
               },
               edit: (row) => _form(row, false),
               remove: db.removeFavorite,
@@ -195,7 +212,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             ),
           );
         case '浏览记录':
-          await _push(context, _FeedArchive(db: db));
+          await _push(context, _FeedArchive(db: db, onImport: widget.rssHome!.importLink));
       }
     } catch (error) {
       if (mounted) _message(context, error);
@@ -506,12 +523,24 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       final source = await db.runtimeSource(await db.source(rss, item['key']));
       if (!mounted) return;
       if (rss && source['singleUrl'] == 1) {
-        await openWeb(context, db, item['name'], item['key']);
+        await openWeb(context, db, item['name'], item['key'], onImport: widget.rssHome!.importLink);
         return;
       }
       final isFeed = rss;
       final choices = await evaluateSource(source, (input) => sourceCategories(input, isFeed));
       if (!mounted) return;
+      if (rss) {
+        final tabs = choices.isEmpty ? <String, String>{'': source['sourceUrl']} : choices;
+        await _push(context, DefaultTabController(
+          length: tabs.length,
+          child: TabBarView(children: [
+            for (final entry in tabs.entries)
+              _Articles(db: db, source: source, category: entry.key, path: entry.value,
+                  tabs: tabs.keys, onImport: widget.rssHome!.importLink),
+          ]),
+        ));
+        return;
+      }
       var category = '';
       if (choices.isNotEmpty) {
         final selected = await showModalBottomSheet<String>(
@@ -530,27 +559,66 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         if (!mounted || selected == null) return;
         category = selected;
       }
-      if (rss) {
-        await _push(
-          context,
-          _Articles(db: db, source: source, category: category, path: choices[category] ?? source['sourceUrl']),
-        );
-      } else {
-        final String url = choices[category] ?? source['exploreUrl'] ?? '';
-        if (url.isEmpty) throw const FormatException('未设置发现地址');
-        await _push(
-          context,
-          OnlineSearch(library: db, read: widget.read, source: source, path: url, title: category),
-        );
-      }
+      final String url = choices[category] ?? source['exploreUrl'] ?? '';
+      if (url.isEmpty) throw const FormatException('未设置发现地址');
+      await _push(context, OnlineSearch(
+        library: db, read: widget.read, source: source, path: url, title: category,
+      ));
     } catch (error) {
       if (mounted) _message(context, error);
     }
   }
 
+  Widget _rssPage(Map colors, VoidCallback rules) {
+    void search(String value) {
+      _filter = value;
+      _reload();
+    }
+    return FutureBuilder<Map>(
+      future: _results,
+      builder: (context, snapshot) {
+        final groups = snapshot.data?['groups'] ?? const [];
+        return Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            titleSpacing: 0,
+            title: Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: ReaderSearchField(
+                config: {...colors, 'labels': {'clear': context.label('clear', '清空')}},
+                hint: context.label('rss', '订阅'), controller: _query, onChanged: search,
+              ),
+            ),
+            actions: [
+              IconButton(tooltip: context.label('favorite', '收藏夹'), icon: const Icon(Icons.star),
+                  onPressed: () => _menu('收藏夹')),
+              PopupMenuButton<String>(
+                tooltip: context.label('group', '分组'), icon: const Icon(Icons.groups),
+                onSelected: (group) {
+                  _query.text = 'group:$group';
+                  search(_query.text);
+                },
+                itemBuilder: (_) => [for (final group in groups) PopupMenuItem(value: group, child: Text(group))],
+              ),
+              IconButton(tooltip: '订阅源管理', icon: const Icon(Icons.settings), onPressed: () => _menu('管理')),
+            ],
+          ),
+          body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
+              : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
+              : RssGrid(
+                  items: snapshot.requireData['items'], rulesLabel: context.label('rule_subscription', '规则订阅'),
+                  secondary: Color(colors['secondary']), rules: rules, open: _open, menu: (_, row) => _edit(row),
+                  icon: (row) => _FeedIcon(key: ValueKey((row['key'], row['icon'])), db: db, row: row),
+                ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (rss && !_manage) return _rssPage(widget.rssHome!.colors, widget.rssHome!.rules);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -993,6 +1061,35 @@ class _OnlineSearchState extends State<OnlineSearch> {
   );
 }
 
+class _FeedIcon extends StatefulWidget {
+  const _FeedIcon({super.key, required this.db, required this.row});
+  final Library db;
+  final Map row;
+  @override
+  State<_FeedIcon> createState() => _FeedIconState();
+}
+
+class _FeedIconState extends State<_FeedIcon> {
+  late final _image = _load();
+  Future<Uint8List?> _load() async {
+    if (widget.row['icon'] == null) return null;
+    final source = await widget.db.source(true, widget.row['key']);
+    return sourceImage(source['sourceIcon'], source);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Image.asset('assets/image_rss.jpg', fit: BoxFit.cover, excludeFromSemantics: true);
+    return FutureBuilder<Uint8List?>(
+      future: _image,
+      builder: (_, result) => result.hasData
+          ? Image.memory(result.requireData!, cacheWidth: 150, fit: BoxFit.cover,
+              excludeFromSemantics: true, errorBuilder: (_, _, _) => fallback)
+          : fallback,
+    );
+  }
+}
+
 class _FeedImage extends StatefulWidget {
   _FeedImage(this.source, this.link) : super(key: ValueKey(link));
   final Map source;
@@ -1023,7 +1120,10 @@ class _FeedImageState extends State<_FeedImage> {
 }
 
 class _Articles extends StatefulWidget {
-  const _Articles({required this.db, required this.source, required this.category, required this.path});
+  const _Articles({required this.db, required this.source, required this.category, required this.path,
+    required this.tabs, required this.onImport});
+  final Iterable<String> tabs;
+  final Future<void> Function(String) onImport;
   final Library db;
   final Map source;
   final String category, path;
@@ -1111,7 +1211,7 @@ class _ArticlesState extends State<_Articles> {
         }
       }
       if (!mounted) return;
-      await openWeb(context, widget.db, row['title'], row['link'], article: row);
+      await openWeb(context, widget.db, row['title'], row['link'], article: row, onImport: widget.onImport);
       if (mounted) await _load();
     } catch (error) {
       if (mounted) _message(context, error);
@@ -1122,7 +1222,7 @@ class _ArticlesState extends State<_Articles> {
 
   Future<void> _action(String action) async {
     try {
-      if (action == '浏览记录') return await _push(context, _FeedArchive(db: widget.db));
+      if (action == '浏览记录') return await _push(context, _FeedArchive(db: widget.db, onImport: widget.onImport));
       if (action == '登录') return await showSourceLogin(context, widget.source);
       final clear = action == '清空文章缓存';
       if (clear) {
@@ -1173,11 +1273,20 @@ class _ArticlesState extends State<_Articles> {
     final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.bodySmall);
     if (_style != 1 && _style != 2) {
-      return ListTile(
-        title: title,
-        subtitle: date,
-        trailing: image == null ? null : SizedBox(width: 110, height: 68, child: image),
+      return InkWell(
         onTap: () => _article(row),
+        child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+          Expanded(child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 68),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                DefaultTextStyle.merge(style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold), child: title),
+                Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic)),
+              ]),
+          )),
+          if (image != null) ...[const SizedBox(width: 16), SizedBox(width: 94, height: 68, child: image)],
+        ])),
       );
     }
     return InkWell(
@@ -1200,7 +1309,10 @@ class _ArticlesState extends State<_Articles> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.category.isEmpty ? widget.source['sourceName'] : widget.category),
+      title: Text(widget.source['sourceName']),
+      bottom: widget.tabs.length < 2 ? null : TabBar(
+        isScrollable: true, tabs: [for (final name in widget.tabs) Tab(text: name)],
+      ),
       actions: [
         IconButton(tooltip: '刷新', onPressed: () => _load(refresh: true), icon: const Icon(Icons.refresh)),
         PopupMenuButton<String>(
@@ -1249,7 +1361,8 @@ class _ArticlesState extends State<_Articles> {
 }
 
 class _FeedArchive extends StatefulWidget {
-  const _FeedArchive({required this.db});
+  const _FeedArchive({required this.db, required this.onImport});
+  final Future<void> Function(String) onImport;
   final Library db;
   @override
   State<_FeedArchive> createState() => _FeedArchiveState();
@@ -1264,7 +1377,7 @@ class _FeedArchiveState extends State<_FeedArchive> {
     try {
       if (!mounted) return;
       final String link = row['record'] ?? row['link'];
-      await openWeb(context, widget.db, row['title'] ?? link, link);
+      await openWeb(context, widget.db, row['title'] ?? link, link, onImport: widget.onImport);
       if (mounted) {
         setState(() {
           _rows = _load();
@@ -1328,13 +1441,22 @@ class _FeedArchiveState extends State<_FeedArchive> {
   );
 }
 
-Future<void> openWeb(BuildContext context, Library db, String title, String url, {Map? article}) async {
+bool sourceImportLink(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null && uri.scheme == 'funread' && uri.userInfo.isEmpty &&
+      {'import', 'source', 'booksource', 'rsssource'}.contains(uri.host) &&
+      {'bookSource', 'rssSource'}.contains(importRoute(uri));
+}
+
+Future<void> openWeb(BuildContext context, Library db, String title, String url, {
+  Map? article, Future<void> Function(String)? onImport,
+}) async {
   final uri = sourceUri(url);
   final saved = article == null ? null : await db.favorite(article['origin'], url);
   if (!context.mounted) return;
   await db.readArticle(url, title);
   if (context.mounted) {
-    await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, starred: saved != null));
+    await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, starred: saved != null, onImport: onImport));
   }
 }
 
@@ -1345,7 +1467,9 @@ class _WebPage extends StatefulWidget {
     required this.title,
     required this.article,
     required this.starred,
+    this.onImport,
   });
+  final Future<void> Function(String)? onImport;
   final Library db;
   final Uri uri;
   final String title;
@@ -1437,6 +1561,10 @@ class _WebPageState extends State<_WebPage> {
       await web.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) {
+            if (mounted && request.isMainFrame && widget.onImport != null && sourceImportLink(request.url)) {
+              unawaited(widget.onImport!(request.url));
+              return NavigationDecision.prevent;
+            }
             try {
               sourceUri(request.url);
               return NavigationDecision.navigate;
@@ -1567,7 +1695,11 @@ class _WebPageState extends State<_WebPage> {
                       factoryBuilder: DocumentFactory.new,
                       onTapUrl: (url) async {
                         try {
-                          await _web(sourceUri(url, widget.uri));
+                          if (widget.onImport != null && sourceImportLink(url)) {
+                            await widget.onImport!(url);
+                          } else {
+                            await _web(sourceUri(url, widget.uri));
+                          }
                         } on FormatException catch (error) {
                           if (context.mounted) _message(context, error);
                         }

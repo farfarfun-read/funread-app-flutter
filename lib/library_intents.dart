@@ -335,7 +335,9 @@ extension _Incoming on _LibraryHomeState {
     final kinds = rows.map((row) => importKind(row.keys.cast<String>().toList())).toSet();
     if (kinds.length != 1 || kinds.single.isEmpty) throw const FormatException('配置类型无效或混合了不同类型');
     final kind = kinds.single;
-    if (expected != null && expected != kind) throw const FormatException('下载内容与所选订阅类型不一致');
+    if (expected == 'sources' ? !{'bookSource', 'rssSource'}.contains(kind) : expected != null && expected != kind) {
+      throw const FormatException('下载内容与所选订阅类型不一致');
+    }
     final rss = kind == 'rssSource';
     final source = kind == 'bookSource' || rss;
     final previous = <String, Map>{};
@@ -382,7 +384,7 @@ extension _Incoming on _LibraryHomeState {
       for (final entry in result.$2.entries) {
         if (mounted && _options[entry.key] != entry.value) await _save(entry.key, entry.value);
       }
-      _report('已保存 $count 个来源');
+      _report(rss ? '已保存 $count 个订阅源' : '已保存 $count 个书源，可在发现 → 管理中查看');
       return;
     }
     if (kind == 'theme') {

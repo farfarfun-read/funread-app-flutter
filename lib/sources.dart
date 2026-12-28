@@ -6,6 +6,7 @@ import 'api.dart';
 import 'number_picker.dart';
 import 'explore.dart';
 import 'reader_theme.dart';
+import 'rss_grid.dart';
 
 const _rssChannel = MethodChannel('funread/rss');
 
@@ -284,35 +285,10 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
           empty: _loaded && _query.text.isEmpty ? label('empty') : '',
           eInk: _config!['eInk'] == true, text: color('text'),
           secondary: color('secondary'), accent: color('accent'),
-        ) : GridView.builder(
-          padding: EdgeInsets.zero,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4, mainAxisExtent: 98 + MediaQuery.textScalerOf(context).scale(36),
-          ),
-          itemCount: _items.length + 1,
-          itemBuilder: (_, index) => Builder(builder: (tile) {
-            final item = index == 0 ? null : _items[index - 1];
-            return InkWell(
-              onTap: () => item == null ? _invoke('rules') : _invoke('open', item),
-              onLongPress: item == null ? null : () => _menu(tile, item),
-              child: Column(children: [
-                const SizedBox(height: 16),
-                ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox.square(
-                  dimension: 50,
-                  child: item == null
-                      ? Image.asset('assets/image_funread.png', fit: BoxFit.cover, excludeFromSemantics: true)
-                      : _Icon(key: ValueKey((item['key'], item['icon'], item['revision'])), item: item),
-                )),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(item?['name'] ?? label('rules'), textAlign: TextAlign.center,
-                    style: TextStyle(color: color('secondary'), fontSize: 13),
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-                ),
-              ]),
-            );
-          }),
+        ) : RssGrid(
+          items: _items, rulesLabel: label('rules'), secondary: color('secondary'),
+          rules: () => _invoke('rules'), open: (item) => _invoke('open', item), menu: _menu,
+          icon: (item) => _Icon(key: ValueKey((item['key'], item['icon'], item['revision'])), item: item),
         ),
       ),
     );

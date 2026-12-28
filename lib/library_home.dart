@@ -1063,6 +1063,30 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _subscriptions() => Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RuleSubscriptionsScreen(
+          colors: _colors,
+          load: () => db.rules('ruleSubs'),
+          changes: db.changes,
+          move: db.moveSubscription,
+          save: (row, name, url, type) async {
+            if (name.trim().isEmpty) throw const FormatException('请填写名称');
+            sourceUri(url);
+            await db.saveSubscription(row, name, url, type);
+          },
+          delete: (row) async {
+            if (await _confirm('删除规则订阅「${row['name']}」？已导入的规则会保留。')) await db.deleteSubscription(row);
+          },
+          open: (row) async {
+            final (_, data) = await sourceDocument(row['url']);
+            await _importJson(data, expected: ['bookSource', 'rssSource', 'replaceRule'][row['type']]);
+          },
+        ),
+      ),
+    );
+
   Widget _profile() => Scaffold(
     appBar: AppBar(
       title: Text(_label('my', '我的')),
@@ -1161,29 +1185,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ListTile(
           leading: const Icon(Icons.subscriptions_outlined),
           title: Text(_label('rule_subscription', '规则订阅')),
-          onTap: () => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => RuleSubscriptionsScreen(
-                colors: _colors,
-                load: () => db.rules('ruleSubs'),
-                changes: db.changes,
-                move: db.moveSubscription,
-                save: (row, name, url, type) async {
-                  if (name.trim().isEmpty) throw const FormatException('请填写名称');
-                  sourceUri(url);
-                  await db.saveSubscription(row, name, url, type);
-                },
-                delete: (row) async {
-                  if (await _confirm('删除规则订阅「${row['name']}」？已导入的规则会保留。')) await db.deleteSubscription(row);
-                },
-                open: (row) async {
-                  final (_, data) = await sourceDocument(row['url']);
-                  await _importJson(data, expected: ['bookSource', 'rssSource', 'replaceRule'][row['type']]);
-                },
-              ),
-            ),
-          ),
+          onTap: _subscriptions,
         ),
         ListTile(
           leading: const Icon(Icons.rule),
@@ -1469,8 +1471,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         },
         pages: [
           _shelf(theme),
-          if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, rss: false, read: _read),
-          if (rss) LibrarySources(importJson: _importJson, key: const ValueKey(true), library: db, rss: true, read: _read),
+          if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, read: _read),
+          if (rss) LibrarySources(
+            importJson: _importJson, key: const ValueKey(true), library: db, read: _read,
+            rssHome: (colors: _colors, rules: _subscriptions, importLink: _handle),
+          ),
           _profile(),
         ],
         tabs: [

@@ -9,6 +9,7 @@ import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_web.dart';
+import 'package:funread_app_flutter/library_sources.dart' show sourceImportLink;
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
 import 'package:funread_app_flutter/source_reader.dart';
@@ -356,6 +357,20 @@ void main() {
     expect(full[4]['image'], 'custom');
     expect(() => importedLayout(updated, {...config, 'name': '冬'}, {}), throwsFormatException);
     expect(() => importedLayout({}, {}, {}), throwsFormatException);
+  });
+
+  test('subscription articles accept source imports only and keep the encoded batch URL', () {
+    const batch = 'https://farfarfun-read.github.io/funread-cache/dist/book/verified/part-001.json';
+    for (final kind in ['bookSource', 'rssSource']) {
+      final link = Uri.https('import', '/$kind', {'src': batch}).replace(scheme: 'funread');
+      expect(sourceImportLink(link.toString()), isTrue);
+      expect(importTarget(link), batch);
+      expect(importRoute(link), kind);
+    }
+    for (final link in ['funread://import/addToBookshelf', 'funread://import/theme',
+        'https://import/bookSource', 'funread://other/bookSource', 'javascript:alert(1)']) {
+      expect(sourceImportLink(link), isFalse);
+    }
   });
 
   test('import links cannot grant file access or override the WebDAV filename operation', () {

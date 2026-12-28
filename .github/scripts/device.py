@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import sys
 import shlex
 from io import BytesIO
 import subprocess
@@ -832,6 +833,10 @@ def original():
     locate(labels["set_local_password"])
     locate("^Cancel$", tap=True)
     navigation("original")
+    locate("^" + labels["rss"] + "$", tap=True)
+    locate(labels["rule_subscription"])
+    screen("original-rss")
+    locate("^" + labels["bookshelf"] + "$", tap=True)
     return package
 
 
@@ -907,6 +912,49 @@ def coexist():
     shell("am", "force-stop", package)
 
 
+def subscriptions():
+    tab("rss")
+    locate(labels["rule_subscription"])
+    locate("FunRead 源中心")
+    locate("订阅源管理")
+    screen("flutter-rss")
+
+
+def source_center():
+    assert APP.endswith(".debug")
+    subscriptions()
+    locate("FunRead 源中心", tap=True)
+    locate("精选书源")
+    locate("汇总导入页", tap=True, timeout=60)
+    locate("^FunRead 导入$", scroll=True, timeout=60)
+    screen("center-batch")
+    locate("^FunRead 导入$", tap=True)
+    locate(r"book/verified/part-\d+\.json")
+    locate("^确定$", tap=True)
+    locate("导入书源", timeout=60)
+    selected, total = locate(r"已选 (\d+)/(\d+)").groups()
+    assert int(total) > 0 and selected == total
+    screen("center-review")
+    locate("仅新增", tap=True)
+    locate("FunRead 导入", scroll=True)
+    shell("am", "force-stop", APP)
+    path = FIXTURES / "funread.db"
+    for suffix in ("", "-wal"):
+        if path.name + suffix in shell("run-as", APP, "ls", "databases").splitlines():
+            Path(str(path) + suffix).write_bytes(adb("exec-out", "run-as", APP, "cat", "databases/" + path.name + suffix))
+    with sqlite3.connect(path) as conn:
+        count, = conn.execute("SELECT count(*) FROM book_sources").fetchone()
+        assert count == int(total), (count, total)
+        print("Persisted book sources", count, flush=True)
+    launch()
+    tab("discovery")
+    locate("更多选项|More options", tap=True)
+    locate("^管理$", tap=True)
+    locate("书源管理")
+    locate("已启用|已停用")
+    screen("center-managed")
+
+
 def run():
     supported = shell("getprop", "ro.product.cpu.abilist").split(",")
     print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
@@ -927,6 +975,9 @@ def run():
     locate("^" + labels["agree"] + "$", tap=True)
     locate(labels["bookshelf"])
     screen("shelf")
+    if "--source-center" in sys.argv:
+        source_center()
+        return
     failures = []
 
     def check(name, action, *args, relaunch=True):
@@ -990,7 +1041,7 @@ def run():
 
     check("navigation", navigation, "flutter")
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
-    check("subscriptions", lambda: (tab("rss"), locate("筛选")))
+    check("subscriptions", subscriptions)
     check("covers", covers)
     check("bookmarks", lambda: profile(labels["all_bookmark"], "暂无书签"))
     check("themes", profile, labels["theme_setting"], "趣读蓝")

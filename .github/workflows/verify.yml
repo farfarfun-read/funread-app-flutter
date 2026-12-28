@@ -7,6 +7,11 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      source_center:
+        description: Run only the live FunRead source center import on a disposable debug device
+        type: boolean
+        default: false
+
       refresh_packages:
         description: Resolve mobile and web packages without building APKs
         type: boolean
@@ -303,7 +308,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: python3 .github/scripts/device.py
+          script: python3 .github/scripts/device.py ${{ inputs.source_center && !inputs.publish_tag && !inputs.release_apks && '--source-center' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
