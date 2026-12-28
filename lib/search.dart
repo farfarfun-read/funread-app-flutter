@@ -342,7 +342,7 @@ class _SearchScreenState extends State<SearchScreen> {
             Expanded(child: _help ? _suggestions() : ListView.builder(
               controller: _scroll, itemCount: _results.length, itemBuilder: (_, i) {
                 final book = _results[i];
-                return SearchResultTile(channel: _channel, book: book, config: _config!, onTap: () => _send('open', book['key']));
+                return SearchResultTile(cover: ReaderCover.row(_channel, _config!, book), book: book, config: _config!, onTap: () => _send('open', book['key']));
               },
             )),
           ])),
@@ -357,7 +357,31 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _suggestions() {
+  Widget _suggestions() => SearchSuggestions(
+    config: _config!, books: _books, history: _history,
+    open: (book) => _send('local', book['key']), search: _historyTap,
+    remove: (key) => _send('delete', key),
+    clear: () async {
+      if (await _confirm(label('prompt'), label('confirm'))) await _send('clear');
+    },
+  );
+}
+
+class SearchSuggestions extends StatelessWidget {
+  const SearchSuggestions({super.key, required this.config, required this.books, required this.history,
+    required this.open, required this.search, required this.clear, this.remove});
+
+  final Map config;
+  final List books, history;
+  final ValueChanged<Map> open;
+  final ValueChanged<String> search;
+  final ValueChanged<String>? remove;
+  final VoidCallback clear;
+
+  @override
+  Widget build(BuildContext context) {
+    Color color(String key) => Color(config[key]);
+    String label(String key) => config['labels'][key];
     final dark = readerBrightness(color('background')) == Brightness.dark;
     Widget word(String text, VoidCallback tap, [VoidCallback? remove]) => Padding(
       padding: const EdgeInsets.all(3),
@@ -372,20 +396,18 @@ class _SearchScreenState extends State<SearchScreen> {
     Widget heading(String key) => Padding(padding: const EdgeInsets.all(6),
       child: Text(label(key), style: TextStyle(color: color('secondary'), height: 1.36)));
     return ListView(padding: EdgeInsets.zero, children: [
-      if (_books.isNotEmpty) ...[
+      if (books.isNotEmpty) ...[
         heading('shelf'),
         Wrap(children: [
-          for (final book in _books) word(book['name'], () => _send('local', book['key'])),
+          for (final book in books) word(book['name'], () => open(book)),
         ]),
       ],
       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         heading('history'),
-        if (_history.isNotEmpty) InkWell(onTap: () async {
-          if (await _confirm(label('prompt'), label('confirm'))) await _send('clear');
-        }, child: heading('clear')),
+        if (history.isNotEmpty) InkWell(onTap: clear, child: heading('clear')),
       ]),
       Wrap(children: [
-        for (final key in _history) word(key, () => _historyTap(key), () => _send('delete', key)),
+        for (final key in history) word(key, () => search(key), remove == null ? null : () => remove!(key)),
       ]),
     ]);
   }
@@ -393,8 +415,8 @@ class _SearchScreenState extends State<SearchScreen> {
 }
 
 class SearchResultTile extends StatelessWidget {
-  const SearchResultTile({super.key, required this.channel, required this.book, required this.config, required this.onTap});
-  final MethodChannel channel;
+  const SearchResultTile({super.key, required this.cover, required this.book, required this.config, required this.onTap});
+  final Widget cover;
   final Map book;
   final Map config;
   final VoidCallback onTap;
@@ -409,7 +431,7 @@ class SearchResultTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 80, height: 112, child: Stack(fit: StackFit.expand, children: [
-            ReaderCover.row(channel, config, book),
+            cover,
             if (book['inShelf'] == true)
               Align(alignment: AlignmentDirectional.topEnd, child: Icon(Icons.bookmark, color: color('accent'))),
           ])),

@@ -265,15 +265,7 @@ extension _Incoming on _LibraryHomeState {
       if (uri?.hasScheme == true) throw const FormatException('无法打开该协议');
       if (text.length > 512) throw const FormatException('搜索关键词过长');
       if (!await _confirm('使用已启用的书源搜索「$text」？') || !mounted) return;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ReaderTheme(
-            config: _colors,
-            child: OnlineSearch(library: db, read: _read, term: text),
-          ),
-        ),
-      );
+      await _search(text);
     } catch (error) {
       _report(error);
     } finally {

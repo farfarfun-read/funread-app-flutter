@@ -827,6 +827,21 @@ def navigation(version):
     (OUT / f"{version}-tabs.json").write_text(json.dumps(tabs, indent=2))
     order = sorted(tabs, key=lambda label: tabs[label]["bounds"][0])
     assert order == [labels[k] for k in ("bookshelf", "discovery", "rss", "my")], tabs
+    if "--source-center" in sys.argv:
+        locate("^搜索$", tap=True)
+        locate("^搜索历史$")
+        screen(version + "-search")
+        locate(labels["more_options"], tap=True)
+        locate("精准搜索")
+        locate("多分组/书源")
+        screen(version + "-search-menu")
+        back()
+        # The software keyboard may consume the first Back.
+        back()
+        shell("uiautomator", "dump", "/sdcard/window.xml")
+        if "搜索历史" in shell("cat", "/sdcard/window.xml"):
+            back()
+        locate("^" + labels["my"] + r"(?:\n|$)")
 
 
 def profile_screens(version):

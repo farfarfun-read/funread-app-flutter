@@ -29,6 +29,8 @@ import 'source_fields.dart';
 import 'source_groups.dart';
 import 'library_web.dart' show webSource;
 import 'search_scope.dart';
+import 'search.dart' show SearchSuggestions, SearchResultTile;
+import 'logs.dart' show DiagnosticLog;
 import 'source_debug.dart';
 import 'source_reader.dart';
 
@@ -722,6 +724,10 @@ class OnlineSearch extends StatefulWidget {
     super.key,
     required this.library,
     required this.read,
+    this.colors,
+    this.manageSources,
+    this.setPrecision,
+    this.cover,
     this.source,
     this.path,
     this.title,
@@ -732,6 +738,10 @@ class OnlineSearch extends StatefulWidget {
   });
   final Library library;
   final Future<void> Function(String) read;
+  final Map? colors;
+  final VoidCallback? manageSources;
+  final Future<void> Function(bool)? setPrecision;
+  final Widget Function(Map)? cover;
   final Map? source;
   final String? path, title;
   final String term;
@@ -751,11 +761,13 @@ class _OnlineSearchState extends State<OnlineSearch> {
   bool _loading = false;
   int _request = 0, _page = 0;
   SearchScope _scope = const SearchScope();
+  final _focus = FocusNode();
   late final _query = TextEditingController(text: widget.term);
 
   @override
   void dispose() {
     _request++;
+    _focus.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -779,7 +791,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
       );
       if (!mounted || scope == null) return;
       setState(() => _scope = scope);
-      await _search(_query.text);
+      if (!_grouped || _page > 0) await _search(_query.text);
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -790,10 +802,18 @@ class _OnlineSearchState extends State<OnlineSearch> {
   @override
   void initState() {
     super.initState();
+    if (_grouped && _term.isEmpty) _focus.requestFocus();
     if (widget.source != null || _term.isNotEmpty) _search(_term);
   }
 
   Future<void> _search(String term, {bool more = false}) async {
+    if (_grouped) {
+      if (term.trim().isEmpty) {
+        _edit(term);
+        return;
+      }
+      _focus.unfocus();
+    }
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -811,6 +831,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     try {
       if (widget.source == null && _term.isEmpty) return;
       if (!more && _term.isNotEmpty) await widget.library.saveQuery(_term);
+      if (!mounted || request != _request) return;
       final sources = widget.source == null
           ? (await widget.library.allSources(false)).where(_scope.accepts).toList()
           : [widget.source!];
@@ -970,10 +991,129 @@ class _OnlineSearchState extends State<OnlineSearch> {
     }
   }
 
+  void _edit(String text) {
+    setState(() {
+      _request++;
+      _loading = false;
+      _page = 0;
+      _errors.clear();
+      _groups = [];
+      _items.clear();
+      _seen.clear();
+    });
+  }
+
+  Future<void> _historyTap(String word) async {
+    final request = ++_request;
+    try {
+      final submit = _query.text == word || await widget.library.named(word) == null;
+      if (!mounted || request != _request) return;
+      _query.value = TextEditingValue(text: word, selection: TextSelection.collapsed(offset: word.length));
+      if (submit) {
+        await _search(word);
+      } else {
+        _edit(word);
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    final clear = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('draw', '提示')),
+        content: Text(context.label('sure_clear_search_history', '是否确认清除所有搜索历史记录')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+        ],
+      ),
+    );
+    if (clear != true) return;
+    try {
+      await widget.library.clearHistory();
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Widget _suggestions(Map colors) {
+    final query = _query.text.trim();
+    return FutureBuilder(
+      key: ValueKey(query),
+      future: Future.wait([
+        if (query.isNotEmpty) widget.library.search(query),
+        widget.library.history(query: query, recent: true),
+      ]),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+        final rows = snapshot.data;
+        if (rows == null) return const SizedBox.shrink();
+        return SearchSuggestions(
+          config: {...colors, 'labels': {
+            'shelf': context.label('bookshelf', '书架'),
+            'history': context.label('searchHistory', '搜索历史'),
+            'clear': context.label('clear', '清除'),
+          }},
+          books: query.isEmpty ? const [] : rows.first,
+          history: [for (final row in rows.last) row['word']],
+          open: (book) => widget.read(book['bookUrl']),
+          search: _historyTap, clear: _clearHistory,
+        );
+      },
+    );
+  }
+
+  Widget _menu() => PopupMenuButton<String>(
+    tooltip: context.label('more_options', '更多选项'),
+    onSelected: (key) async {
+      switch (key) {
+        case 'precision':
+          final request = _request;
+          await widget.setPrecision!(!widget.library.precisionSearch);
+          if (mounted && request == _request && _page > 0) await _search(_term);
+        case 'manage':
+          widget.manageSources!();
+        case 'scope':
+          await _chooseScope();
+        case 'log':
+          await _push(context, DiagnosticLog(crash: false, log: diagnostics));
+      }
+    },
+    itemBuilder: (context) => [
+      CheckedPopupMenuItem(value: 'precision', checked: widget.library.precisionSearch,
+        child: Text(context.label('precision_search', '精准搜索'))),
+      PopupMenuItem(value: 'manage', child: Text(context.label('book_source_manage', '书源管理'))),
+      PopupMenuItem(value: 'scope', child: Text(context.label('groups_or_source', '多分组/书源'))),
+      PopupMenuItem(value: 'log', child: Text(context.label('log', '日志'))),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: widget.colors == null ? null : Color(widget.colors!['background']),
+    floatingActionButton: !_grouped || !_loading ? null : FloatingActionButton(
+      mini: true, tooltip: context.label('stop', '停止'),
+      onPressed: () => setState(() {
+        _request++;
+        _loading = false;
+      }),
+      child: const Icon(Icons.stop),
+    ),
     appBar: AppBar(
-      title: widget.source == null
+      titleSpacing: _grouped ? 0 : null,
+      title: widget.colors != null
+          ? ReaderSearchField(
+              config: {...widget.colors!, 'labels': {
+                'clear': context.label('clear', '清除'), 'search': context.label('search', '搜索'),
+              }},
+              hint: context.label('search_book_key', '搜索书名、作者'),
+              controller: _query, focusNode: _focus, onChanged: _edit, onSubmitted: _search,
+            )
+          : widget.source == null
           ? TextFormField(
               controller: _query,
               autofocus: _term.isEmpty,
@@ -983,7 +1123,9 @@ class _OnlineSearchState extends State<OnlineSearch> {
             )
           : Text(widget.title?.isNotEmpty == true ? widget.title! : widget.source!['bookSourceName']),
       actions: [
-        if (widget.source == null)
+        if (widget.colors != null)
+          _menu()
+        else if (widget.source == null)
           IconButton(
             tooltip: '搜索范围',
             onPressed: _chooseScope,
@@ -993,9 +1135,9 @@ class _OnlineSearchState extends State<OnlineSearch> {
           ),
       ],
     ),
-    body: Column(
+    body: widget.colors != null && _page == 0 ? _suggestions(widget.colors!) : Column(
       children: [
-        if (_loading || _choosing) const LinearProgressIndicator(),
+        if (_loading || _choosing) const LinearProgressIndicator(minHeight: 2),
         if (!_loading && _errors.isNotEmpty)
           ListTile(
             title: Text('${_errors.length} 个来源读取失败'),
@@ -1020,6 +1162,18 @@ class _OnlineSearchState extends State<OnlineSearch> {
                 }
                 final group = _groups[i];
                 final (source, row) = _items[group.first];
+                if (widget.colors != null) {
+                  return SearchResultTile(
+                    config: widget.colors!, cover: widget.cover!(row),
+                    book: {
+                      'name': row['name'], 'by': "${row['author'] ?? ''}  ${row['originName']}",
+                      'kinds': (row['kind'] ?? '').toString().split(RegExp('[,，|]')).where((s) => s.isNotEmpty).toList(),
+                      'latest': row['latestChapterTitle'], 'intro': row['intro'] ?? '',
+                      'count': group.length,
+                    },
+                    onTap: () => group.length == 1 ? _details(source, row) : _chooseOrigin(group),
+                  );
+                }
                 return ListTile(
                   title: Text(row['name']),
                   subtitle: Text("${row['author']}  ${row['originName']}\n${row['latestChapterTitle']}"),

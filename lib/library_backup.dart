@@ -18,6 +18,7 @@ import 'library_offline.dart';
 import 'manga_settings.dart';
 import 'restore_ignore.dart';
 import 'reading_settings.dart';
+import 'reader_theme.dart';
 import 'api.dart';
 
 const appLanguages = {
@@ -407,19 +408,32 @@ const _storage = FlutterSecureStorage();
 const _key = 'funread.webdav';
 const _localPasswordKey = 'funread.localPassword';
 
-Future<void> editBackupPassword(BuildContext context, {bool firstOpen = false}) async {
+Widget openingDialog(Map colors, String title, Widget content, List<Widget> actions) =>
+    ReaderTheme(config: colors, child: AlertDialog(
+      scrollable: true,
+      backgroundColor: Color(colors['background']),
+      insetPadding: const EdgeInsets.symmetric(vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      title: Text(title),
+      titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
+      contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
+      contentPadding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
+      content: SizedBox(width: 480, child: content),
+      actions: actions,
+    ));
+
+Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpen = false}) async {
   var password = '';
   final save = await showDialog<bool>(
     context: context,
-    builder: (dialog) => AlertDialog(
-      scrollable: true,
-      title: Text(context.label('set_local_password', '设置本地密码')),
-      content: Column(children: [
+    builder: (dialog) => openingDialog(
+      colors, context.label('set_local_password', '设置本地密码'),
+      Column(children: [
         const Text('用于读取原版备份中加密的远程书库账号。密码仅保存在本机安全存储。不会加密导出的 ZIP。'),
         TextField(obscureText: true, autocorrect: false, enableSuggestions: false,
             decoration: const InputDecoration(labelText: '本地密码'), onChanged: (value) => password = value),
       ]),
-      actions: [
+      [
         if (!firstOpen) TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('清除密码')),
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
         TextButton(onPressed: () {

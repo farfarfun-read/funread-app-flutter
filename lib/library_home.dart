@@ -280,14 +280,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         final accepted = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
-          builder: (context) => AlertDialog(
-            title: Text(title),
-            content: SingleChildScrollView(child: Text(content)),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(refuse)),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: Text(accept)),
-            ],
-          ),
+          builder: (dialog) => openingDialog(_colors, title, Text(content), [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(refuse)),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(accept)),
+          ]),
         );
         if (!mounted) return;
         if (accepted != true) {
@@ -339,7 +335,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       });
       await _reload();
       if (firstOpen && mounted && _error == null) {
-        await _firstRun();
+        await _showText(_label('help', '帮助'), 'web/help/md/appHelp.md');
+        if (mounted) await editBackupPassword(context, _colors, firstOpen: true);
       }
       if (mounted && _error == null && await _listen()) return;
       if (mounted && _error == null && _options['autoRefresh'] == true) {
@@ -609,7 +606,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (tag is String && tag.isNotEmpty) tag,
           ],
         },
-        colors: {..._colors, 'bottom': _colors['background'], 'summary': _colors['secondary']},
+        colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background'], 'summary': _colors['secondary']},
         cover: cover,
         ink: displayMode(_options) == '3',
         actions: [
@@ -741,6 +738,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         case 'item':
           switch (value) {
             case 0:
+            case 5:
               await _search();
             case 1:
               await _import();
@@ -770,16 +768,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               _options.remove('group');
               await _save('folders', !_folders);
               await _reload();
-            case 5:
-              await Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ReaderTheme(
-                    config: _colors,
-                    child: OnlineSearch(library: db, read: _read),
-                  ),
-                ),
-              );
           }
       }
     } catch (error) {
@@ -803,10 +791,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await _reload();
   }
 
-  Future<void> _search() async {
-    final url = await showSearch<String>(context: context, delegate: _BookSearch(db));
-    if (mounted && url != null && url.isNotEmpty) await _read(url);
-  }
+  Future<void> _manageSources() => Navigator.push<void>(context, MaterialPageRoute(
+    builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
+      importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
+    )),
+  ));
+
+  Future<void> _search([String term = '']) => Navigator.push<void>(context, MaterialPageRoute(
+    builder: (_) => ReaderTheme(config: _colors, child: OnlineSearch(
+      library: db, read: _read, term: term, colors: _colors, manageSources: _manageSources,
+      setPrecision: (value) => _save('precisionSearch', value),
+      cover: (row) => _artwork(row['coverUrl'], row['name'], row['author'] ?? '', row['origin'], row['bookUrl']),
+    )),
+  ));
 
   Widget _shelf(Map theme) => ShelfView(
     data: {
@@ -979,45 +976,35 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _firstRun() async {
-    final help = await rootBundle.loadString('$_assets/web/help/md/appHelp.md');
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        insetPadding: const EdgeInsets.all(16),
-        title: Text(_label('help', '帮助')),
-        content: SizedBox(
-          width: 480, height: 460,
-          child: ReaderDocument(
-            content: help, markdown: true, color: Theme.of(dialog).colorScheme.onSurface,
-            link: (url) => openWeb(dialog, db, _label('help', '帮助'), url),
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_confirm', '确定')))],
-      ),
-    );
-    if (mounted) await editBackupPassword(context, firstOpen: true);
-  }
-
   Future<void> _showText(String title, String file) async {
     final text = await rootBundle.loadString('$_assets/$file');
     if (!mounted) return;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(title)),
-          body: SafeArea(
-            child: ReaderDocument(
-              content: text,
-              markdown: file.endsWith('.md'),
-              color: Color(_colors['text']!),
-              link: (url) => openWeb(context, db, title, url),
-            ),
+    final colors = _colors;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialog) => ReaderTheme(config: colors, child: Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 46),
+        backgroundColor: Color(colors['background']!),
+        shape: const RoundedRectangleBorder(),
+        child: Column(children: [
+          AppBar(
+            primary: false, automaticallyImplyLeading: false, title: Text(title),
+            actions: [
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor:
+                    readerBrightness(Color(colors['primary']!)) == Brightness.dark ? Colors.white : Colors.black87),
+                onPressed: () => Navigator.pop(dialog), child: Text(_label('close', '关闭')),
+              ),
+            ],
           ),
-        ),
-      ),
+          Expanded(child: ReaderDocument(
+            content: text, markdown: file.endsWith('.md'),
+            color: Color(colors['text']!).withValues(alpha: .78),
+            link: (url) => openWeb(dialog, db, title, url),
+          )),
+        ]),
+      )),
     );
   }
 
@@ -1283,11 +1270,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: icon('cfg_source'),
           title: Text(_label('book_source_manage', '书源管理')),
           subtitle: Text(_label('book_source_manage_desc', '新建、导入、编辑或管理书源')),
-          onTap: () => Navigator.push<void>(context, MaterialPageRoute(
-            builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
-              importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
-            )),
-          )),
+          onTap: _manageSources,
         ),
         for (final (tab, asset, key, summary) in [
           (1, 'toc', 'txt_toc_rule', 'config_txt_toc_rule'),
@@ -1543,7 +1526,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ListTile(
           title: Text(_label('set_local_password', '设置本地密码')),
           subtitle: const Text('用本地密码读取原版备份中加密的远程书库账号。'),
-          onTap: () => editBackupPassword(context),
+          onTap: () => editBackupPassword(context, _colors),
         ),
         ListTile(
           title: Text(_label('user_agent', '用户代理')),
@@ -1756,51 +1739,4 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-class _BookSearch extends SearchDelegate<String> {
-  _BookSearch(this.db) : super(searchFieldLabel: '搜索书名或作者');
-  final Library db;
-
-  @override
-  List<Widget> buildActions(BuildContext context) => [
-    IconButton(icon: const Icon(Icons.clear), onPressed: () => query = ''),
-  ];
-
-  @override
-  Widget buildLeading(BuildContext context) => BackButton(onPressed: () => close(context, ''));
-
-  @override
-  Widget buildResults(BuildContext context) => buildSuggestions(context);
-
-  @override
-  Widget buildSuggestions(BuildContext context) => FutureBuilder<List<Map>>(
-    future: query.isEmpty ? db.history() : db.search(query),
-    builder: (context, snapshot) {
-      if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
-      final rows = snapshot.data ?? const [];
-      if (rows.isEmpty) return const Center(child: Text('暂无结果'));
-      return ListView.builder(
-        itemCount: rows.length,
-        itemBuilder: (context, i) {
-          final item = rows[i];
-          if (item.containsKey('word')) {
-            return ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(item['word']),
-              onTap: () => query = item['word'],
-            );
-          }
-          return ListTile(
-            title: Text(item['name']),
-            subtitle: Text(item['author']),
-            onTap: () async {
-              if (query.trim().isNotEmpty) await db.saveQuery(query.trim());
-              if (context.mounted) close(context, item['bookUrl']);
-            },
-          );
-        },
-      );
-    },
-  );
 }

@@ -150,7 +150,8 @@ class Library {
   Future<Map?> named(String name, [String? author]) async =>
       (author == null ? await _read('byName', [name]) : await _read('byAuthor', [name, author])).firstOrNull;
   Future<List<Map>> marks(Map book) => _read('bookmarks', [book['name'], book['author']]);
-  Future<List<Map>> history({bool recent = false}) => _read(recent ? 'recent' : 'history');
+  Future<List<Map>> history({bool recent = false, String query = ''}) =>
+      query.isEmpty ? _read(recent ? 'recent' : 'history') : _read('searchHistory', [query]);
   Future<List<Map>> allSources(bool rss) => rss ? rssSources() : _read('bookSources');
   Future<Map> source(bool rss, String key) async {
     final rows = await _read(rss ? 'rssSource' : 'bookSource', [key]);

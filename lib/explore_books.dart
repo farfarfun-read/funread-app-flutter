@@ -144,7 +144,7 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
         itemBuilder: (_, index) {
           if (index < _books.length) {
             final book = _books[index];
-            return SearchResultTile(channel: _channel, book: book, config: config,
+            return SearchResultTile(cover: ReaderCover.row(_channel, config, book), book: book, config: config,
               onTap: () => _channel.invokeMethod('open', book['key']));
           }
           return InkWell(
