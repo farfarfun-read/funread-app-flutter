@@ -308,6 +308,8 @@ void main() {
     expect(span.toPlainText(), text);
     final paragraphs = readingSpan('甲\n　　乙\n\n😀丙', style, 15);
     expect(paragraphs.children!.first.toPlainText(), '甲\n');
+    expect(paragraphs.children![1].toPlainText(), '　　');
+    expect(readingSpan('甲\n　　乙', style, 0).toPlainText(), '甲\n　　乙');
     expect(paragraphs.children!.last.toPlainText(), '丙');
     expect(paragraphs.toPlainText(), '甲\n　　乙\n\n😀丙');
     List<int> pages(int spacing) => pageOffsets(text, const Size(200, 90), style,

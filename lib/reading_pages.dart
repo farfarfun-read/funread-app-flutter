@@ -1,6 +1,24 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import 'reader_curl.dart';
+
+// SkParagraph can collapse leading spaces after a justified line break. Reserve
+// one CJK advance per space in the painter only, keeping the selectable text intact.
+class _Indent extends TextSpan {
+  const _Indent({required super.text, required super.style});
+
+  @override
+  void build(ui.ParagraphBuilder builder, {
+    TextScaler textScaler = TextScaler.noScaling,
+    List<PlaceholderDimensions>? dimensions,
+  }) {
+    builder.pushStyle(style!.copyWith(color: Colors.transparent).getTextStyle(textScaler: textScaler));
+    builder.addText('口' * text!.length);
+    builder.pop();
+  }
+}
 
 // Keep paragraph spacing in the line metrics without inserting characters into selections.
 TextSpan readingSpan(String text, TextStyle style, int spacing, {TextRange? hit}) {
@@ -16,16 +34,24 @@ TextSpan readingSpan(String text, TextStyle style, int spacing, {TextRange? hit}
     ]);
   }
 
-  if (spacing == 0 || !text.contains('\n')) return part(0, text.length, style);
+  if (!text.contains('\n') || (spacing == 0 && !text.contains('\n　'))) return part(0, text.length, style);
   final extra = TextStyle(height: (style.height ?? 1) + spacing / 10);
   final spans = <TextSpan>[];
   var start = 0;
   // Put the extra leading on the next paragraph, leaving the previous line at normal height.
   for (final line in RegExp(r'[^\n]*\n|[^\n]+').allMatches(text)) {
     if (start > 0) {
-      final end = start + line[0]!.characters.first.length;
-      spans.add(part(start, end, extra));
-      start = end;
+      if (text.startsWith('　', start)) {
+        final indent = start;
+        while (text.startsWith('　', start)) {
+          start++;
+        }
+        spans.add(_Indent(text: text.substring(indent, start), style: extra));
+      } else if (spacing != 0) {
+        final end = start + line[0]!.characters.first.length;
+        spans.add(part(start, end, extra));
+        start = end;
+      }
     }
     if (start < line.end) spans.add(part(start, line.end));
     start = line.end;

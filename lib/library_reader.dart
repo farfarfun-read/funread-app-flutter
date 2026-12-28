@@ -1461,7 +1461,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   double get _lineRatio {
     final painter = TextPainter(
-      text: TextSpan(text: 'M', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
+      text: TextSpan(text: '中', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
       textDirection: TextDirection.ltr,
     )..layout();
     final ratio = painter.height / _font;
