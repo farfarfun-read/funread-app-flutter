@@ -1452,13 +1452,42 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Future<void> _chooseTocRule() async {
+  bool get _txtTools => widget.onTocRule != null && _book['origin'] == 'loc_book' && widget.url.endsWith('.txt');
+
+  Future<String?> _charsetDialog() {
+    String value = _book['charset'] ?? 'UTF-8';
+    return showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('set_charset', '设置编码')),
+        content: SizedBox(width: 320, child: Autocomplete<String>(
+          initialValue: TextEditingValue(text: value),
+          optionsMaxHeight: 168,
+          optionsBuilder: (input) => const [...exportCharsets, 'Unicode', 'UTF-16BE']
+              .where((name) => name.toLowerCase().contains(input.text.trim().toLowerCase())),
+          onSelected: (name) => value = name,
+          fieldViewBuilder: (_, controller, focus, submit) => TextField(
+            controller: controller, focusNode: focus,
+            decoration: InputDecoration(hintText: context.label('input_charset', '输入编码')),
+            onChanged: (name) => value = name,
+            onSubmitted: (_) => submit(),
+          ),
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: const Text('确定')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reindex({bool charset = false}) async {
     final request = _request;
     _auto?.cancel();
     _auto = null;
     _endSpeech();
-    final pattern = await widget.onTocRule!(_book['tocUrl'] ?? '');
-    if (!mounted || request != _request || pattern == null) return;
+    final value = await (charset ? _charsetDialog() : widget.onTocRule!(_book['tocUrl'] ?? ''));
+    if (!mounted || request != _request || value == null || value.isEmpty) return;
     setState(() {
       _menu = false;
       _loading = true;
@@ -1466,7 +1495,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await db.reindexText(_chapter, pattern);
+      await db.reindexText(_chapter, value, charset: charset);
       if (mounted) await _open(resume: true);
     } catch (error) {
       if (mounted) {
@@ -1833,13 +1862,18 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
                             ),
-                          if (widget.onTocRule != null && _book['origin'] == 'loc_book' && widget.url.endsWith('.txt'))
+                          if (_txtTools) ...[
                             IconButton(
                               tooltip: context.label('txt_toc_rule', 'TXT 目录规则'),
                               icon: const ImageIcon(AssetImage('assets/navigation/exchange.png')),
-                              onPressed: _chooseTocRule,
+                              onPressed: _reindex,
                             ),
-                          IconButton(
+                            IconButton(
+                              tooltip: context.label('set_charset', '设置编码'),
+                              icon: const ImageIcon(AssetImage('assets/navigation/translate.png')),
+                              onPressed: () => _reindex(charset: true),
+                            ),
+                          ] else IconButton(
                             tooltip: context.label('bookmark_add', '添加书签'),
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
@@ -1848,6 +1882,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             tooltip: '章节操作',
                             onSelected: (action) {
                               switch (action) {
+                                case 29: _mark();
                                 case 30: _chooseEngine();
                                 case 31: _speechRate();
                                 case 32: _grid();
@@ -1858,6 +1893,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               }
                             },
                             itemBuilder: (_) => [
+                              if (_txtTools) PopupMenuItem(value: 29, child: Text(context.label('bookmark_add', '添加书签'))),
                               PopupMenuItem(value: 30, child: Text(context.label('speak_engine', '朗读引擎'))),
                               PopupMenuItem(value: 31, child: Text(context.label('read_aloud_speed', '朗读语速'))),
                               PopupMenuItem(value: 32, child: Text(context.label('click_regional_config', '点击区域'))),

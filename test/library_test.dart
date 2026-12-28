@@ -100,6 +100,14 @@ void main() {
     expect(chapters.map((row) => row['title']), ['前言', '第二章 渡口', '第三章 归来']);
     expect(chapters.map((row) => row['wordCount']), ['709字', '18字', '16字']);
     expect(await db.localChapter(chapters.first), first);
+    final rules = await db.rules('txtTocRules');
+    expect(await db.reindexText(chapters.first, rules[1]['rule']), 3);
+    final changed = await db.directory(url);
+    expect(changed.first['title'], '第一章 山中来信');
+    await expectLater(db.reindexText(changed.first, 'ASCII', charset: true), throwsFormatException);
+    expect(await db.reindexText(changed.first, 'UTF-8', charset: true), 3);
+    expect((await db.book(url))!['charset'], 'UTF-8');
+    expect(await db.localChapter((await db.directory(url)).first), first);
   });
 
   test('Android TXT defaults retain IDs, examples and enabled state after a batch edit', () async {
