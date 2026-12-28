@@ -38,7 +38,7 @@ class ReaderTheme extends StatelessWidget {
             toolbarHeight: kToolbarHeight,
             shadowColor: const Color(0x44000000),
             elevation: (config['elevation'] as num?)?.toDouble(),
-            iconTheme: IconThemeData(color: dark ? Colors.white70 : Colors.black54),
+            iconTheme: IconThemeData(color: dark ? Colors.white : Colors.black87),
           ),
         ),
         child: child,

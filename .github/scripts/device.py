@@ -962,9 +962,14 @@ def source_center():
     launch()
     tab("my")
     locate(labels["book_source_manage"], tap=True)
-    locate("书源管理")
+    locate(labels["search_book_source"])
     locate("已启用|已停用")
+    locate(f"^0/{total}$")
     screen("center-managed")
+    locate(labels["revert_selection"], tap=True)
+    locate(f"^{total}/{total}$")
+    locate(labels["revert_selection"], tap=True)
+    locate(f"^0/{total}$")
     original()
 
 

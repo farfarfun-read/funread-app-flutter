@@ -27,15 +27,18 @@ class SelectionBar extends StatelessWidget {
           final available = constraints.maxWidth - (local ? 36 : 0);
           final stacked = available < 260;
           final width = available - (stacked ? 20 : 72);
-          Widget action(String key, double fraction) => Padding(padding: const EdgeInsets.all(5),
-            child: InkWell(onTap: enabled ? () => send(key) : null, child: Container(
+          Widget action(String key, double fraction) {
+            final active = enabled || (key == 'inverse' && selection['canInvert'] == true);
+            return Padding(padding: const EdgeInsets.all(5),
+            child: InkWell(onTap: active ? () => send(key) : null, child: Container(
               constraints: BoxConstraints(minWidth: 72, maxWidth: width * fraction < 72 ? 72 : width * fraction),
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
-                border: Border.all(color: enabled ? accent : disabled)),
+                border: Border.all(color: active ? accent : disabled)),
               child: Text(key == 'main' ? mainLabel : labels[key], textAlign: TextAlign.center, style: TextStyle(
-                fontSize: 14, height: 1.22, color: enabled ? accent : disabled)),
+                fontSize: 14, height: 1.22, color: active ? accent : disabled)),
             )));
+          }
           final count = MergeSemantics(child: InkWell(onTap: () => send('all'),
               child: Row(children: [
                 SizedBox(width: 32, child: Checkbox(value: all, activeColor: accent,

@@ -1122,8 +1122,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Widget _profile() {
     final accent = Color(_colors['accent']!);
     Widget icon(String name) => ImageIcon(AssetImage('assets/navigation/$name.png'), color: accent);
-    Widget section(String title) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 21, 16, 6),
+    Widget section(String title) => Container(
+      margin: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: accent.withValues(alpha: .05)))),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: accent)),
     );
     return Scaffold(
@@ -1137,10 +1139,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       body: ListTileTheme(
         data: ListTileThemeData(
           minLeadingWidth: 24,
-          minTileHeight: 60,
+          minTileHeight: 63,
+          horizontalTitleGap: 16,
           minVerticalPadding: 10,
-          titleTextStyle: TextStyle(fontSize: 16, color: Color(_colors['text']!)),
-          subtitleTextStyle: TextStyle(fontSize: 13, color: Color(_colors['secondary']!)),
+          titleTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(_colors['text']!)),
+          subtitleTextStyle: TextStyle(fontSize: 13, height: 1.45, color: Color(_colors['text']!).withValues(alpha: .70)),
         ),
         child: ListView(key: const PageStorageKey('profile'), children: [
         ListTile(
@@ -1168,27 +1171,35 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: icon('brightness'),
           title: Text(_label('theme_mode', '主题模式')),
           subtitle: Text(_label('theme_mode_desc', '选择主题模式')),
-          trailing: DropdownButton<String>(
-            underline: const SizedBox.shrink(),
-            icon: const SizedBox.shrink(),
-            style: TextStyle(fontSize: 14, color: Color(_colors['text']!)),
-            value: displayMode(_options),
-            items: [
-              for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
-                DropdownMenuItem(value: '$i', child: Text(_label(key, ['跟随系统', '日间', '夜间', '电子墨水屏'][i]))),
-            ],
-            onChanged: (mode) {
-              if (mode == null) return;
-              _options['night'] = mode == '2';
-              _save('themeMode', mode);
-            },
+          trailing: DecoratedBox(
+            decoration: BoxDecoration(color: Color(_colors['text']!).withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: DropdownButton<String>(
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                icon: const SizedBox.shrink(),
+                style: TextStyle(fontSize: 14, color: Color(_colors['text']!)),
+                value: displayMode(_options),
+                items: [
+                  for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
+                    DropdownMenuItem(value: '$i', child: Text(_label(key, ['跟随系统', '日间', '夜间', '电子墨水屏'][i]))),
+                ],
+                onChanged: (mode) {
+                  if (mode == null) return;
+                  _options['night'] = mode == '2';
+                  _save('themeMode', mode);
+                },
+              ),
+            ),
           ),
         ),
         ListTile(
           leading: icon('cfg_web'),
           title: Text(_label('web_service', '局域网 Web 服务')),
           subtitle: Text(_web == null ? _label('web_service_desc', '用浏览器写源或看书') : '服务运行中，点击管理'),
-          trailing: Switch(value: _web != null, onChanged: (_) => _webPanel()),
+          trailing: SizedBox(width: 48, child: Switch(value: _web != null, onChanged: (_) => _webPanel())),
           onTap: _webPanel,
         ),
         section(_label('setting', '设置')),

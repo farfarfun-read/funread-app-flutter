@@ -15,6 +15,7 @@ import 'api.dart';
 import 'app_labels.dart';
 import 'reader_theme.dart';
 import 'rss_grid.dart';
+import 'selection_bar.dart';
 import 'explore.dart' show ExploreList;
 import 'diagnostics.dart';
 import 'document.dart';
@@ -83,6 +84,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   final _query = TextEditingController();
   String get _kind => rss ? '订阅源' : '书源';
   String _filter = '';
+  String _sort = 'manual';
 
   final _selected = <String, Map>{};
   final _checks = <String, String>{};
@@ -112,12 +114,17 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Future<Map> _fetch() async {
     if (!widget.manage) return db.sources(rss ? 'rss' : 'explore', _filter);
-    final rows = await db.allSources(rss);
+    final rows = [...await db.allSources(rss)];
+    if (_sort != 'manual') {
+      final field = _sort == 'name' ? _name : _id;
+      rows.sort((a, b) => (a[field] as String).compareTo(b[field]));
+    }
+    Iterable<String> groups(Map row) => sourceGroups({'bookSourceGroup': row[_group]});
     return {
-      'groups': [],
+      'groups': rows.expand(groups).toSet().toList(),
       'items': [
         for (final row in rows)
-          if (_filter.isEmpty ||
+          if (_filter.startsWith('group:') ? groups(row).contains(_filter.substring(6)) : _filter.isEmpty ||
               [
                 row[rss ? 'sourceName' : 'bookSourceName'],
                 row[rss ? 'sourceUrl' : 'bookSourceUrl'],
@@ -160,16 +167,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '管理':
           await _push(context, LibrarySources(importJson: widget.importJson, library: db,
               rssHome: widget.rssHome, colors: widget.colors, read: widget.read, manage: true));
-        case '搜索':
-          final term = await inputTextDialog(context, '筛选$_kind', _filter);
-          if (term == null || !mounted) return;
-          _selected.clear();
-          _filter = term;
-          _reload();
         case '分组管理':
           await _push(context, SourceGroupsPanel(db: db, table: rss ? 'rssSources' : 'book_sources'));
           if (!mounted) return;
           _selected.clear();
+          _query.clear();
           _filter = '';
           _reload();
         case '文件导入':
@@ -271,51 +273,51 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     );
   }
 
-  Widget _tools(List items) => Row(
-    children: [
-      Checkbox(
-        value: items.every((r) => _selected.containsKey(r['key'])),
-        onChanged: (all) => setState(() {
+  Widget _tools(List items) {
+    if (_checking) {
+      return SafeArea(top: false, child: TextButton(
+        onPressed: () => setState(() {
+          _generation++;
+          _checking = false;
+        }),
+        child: const Text('停止校验'),
+      ));
+    }
+    final all = items.every((r) => _selected.containsKey(r['key']));
+    final menu = ['校验', '分组', '启用', '禁用', if (!rss) ...['开启发现', '关闭发现'], '置顶', '置底', '复制'];
+    final selected = _selected.values.toList();
+    return SelectionBar(
+      config: {
+        ...widget.colors, 'bottom': widget.colors['background'], 'bottomText': widget.colors['text'],
+        'disabled': Theme.of(context).disabledColor.toARGB32(), 'elevation': 4,
+        'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
+      },
+      selection: {
+        'enabled': selected.isNotEmpty, 'canInvert': true, 'all': all, 'revision': _generation,
+        'count': '${selected.length}/${items.length}',
+      },
+      mainLabel: context.label('delete', '删除'),
+      menu: menu.asMap(),
+      send: (action) {
+        if (action == 'main') {
+          if (selected.isNotEmpty) _batch('删除', selected);
+          return;
+        }
+        setState(() {
+          final previous = _selected.keys.toSet();
           _selected.clear();
-          if (all == true) {
-            for (final row in items) {
+          for (final row in items) {
+            if (action == 'all' ? !all : !previous.contains(row['key'])) {
               _selected[row['key']] = row['original'];
             }
           }
-        }),
-      ),
-      Expanded(child: Text('选中 ${_selected.length} / ${items.length}')),
-      if (_checking)
-        TextButton(
-          onPressed: () => setState(() {
-            _generation++;
-            _checking = false;
-          }),
-          child: const Text('停止校验'),
-        )
-      else
-        PopupMenuButton<String>(
-          enabled: _selected.isNotEmpty,
-          tooltip: '批量操作',
-          onSelected: (s) => _batch(s, _selected.values.toList()),
-          itemBuilder: (_) => [
-            for (final action in [
-              '校验',
-              '分组',
-              '启用',
-              '禁用',
-              if (!rss) ...['开启发现', '关闭发现'],
-              '置顶',
-              '置底',
-              '复制',
-              '删除',
-            ])
-              PopupMenuItem(value: action, child: Text(action)),
-          ],
-          child: const Padding(padding: EdgeInsets.all(12), child: Text('批量操作')),
-        ),
-    ],
-  );
+        });
+      },
+      onMenu: (index, _) {
+        if (selected.isNotEmpty) _batch(menu[index], selected);
+      },
+    );
+  }
 
   Future<void> _batch(String action, List<Map> rows) async {
     try {
@@ -442,10 +444,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     );
   }
 
-  Future<void> _edit(Map item) async {
+  Future<void> _edit(Map item, {bool direct = false}) async {
     try {
       final row = await db.source(rss, item['key']);
       if (!mounted) return;
+      if (direct) return await _editor(row);
       final action = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
@@ -548,11 +551,22 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     return db.runtimeSource(source);
   }
 
+  void _search(String value) {
+    _selected.clear();
+    _filter = value;
+    _reload();
+  }
+
+  Widget _groups(List groups) => PopupMenuButton<String>(
+    tooltip: context.label('group', '分组'), icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
+    onSelected: (group) {
+      _query.text = 'group:$group';
+      _search(_query.text);
+    },
+    itemBuilder: (_) => [for (final group in groups) PopupMenuItem(value: group, child: Text(group))],
+  );
+
   Widget _sourcesPage(Map colors) {
-    void search(String value) {
-      _filter = value;
-      _reload();
-    }
     return FutureBuilder<Map>(
       future: _results,
       builder: (context, snapshot) {
@@ -567,21 +581,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               child: ReaderSearchField(
                 config: {...colors, 'labels': {'clear': context.label('clear', '清空')}},
                 hint: rss ? context.label('rss', '订阅') : context.label('screen_find', '筛选发现书源'),
-                controller: _query, onChanged: search,
+                controller: _query, onChanged: _search,
               ),
             ),
             actions: [
               if (rss)
                 IconButton(tooltip: context.label('favorite', '收藏夹'), icon: const ImageIcon(AssetImage('assets/navigation/star.png')),
                     onPressed: () => _menu('收藏夹')),
-              PopupMenuButton<String>(
-                tooltip: context.label('group', '分组'), icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
-                onSelected: (group) {
-                  _query.text = 'group:$group';
-                  search(_query.text);
-                },
-                itemBuilder: (_) => [for (final group in groups) PopupMenuItem(value: group, child: Text(group))],
-              ),
+              _groups(groups),
               if (rss) IconButton(tooltip: '$_kind管理', icon: const ImageIcon(AssetImage('assets/navigation/settings.png')), onPressed: () => _menu('管理')),
             ],
           ),
@@ -621,76 +628,90 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Widget build(BuildContext context) {
     super.build(context);
     if (!widget.manage) return _sourcesPage(widget.colors);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('$_kind管理'),
-        actions: [
-          IconButton(tooltip: '筛选', icon: const Icon(Icons.search), onPressed: () => _menu('搜索')),
-          PopupMenuButton<String>(
-            onSelected: _menu,
-            itemBuilder: (_) => [
-              for (final label in [
-                '新建',
-                if (rss) '添加订阅',
-                '分组管理',
-                '文件导入',
-                '粘贴导入',
-                '网络导入',
-                if (rss) ...['收藏夹', '浏览记录'],
-              ])
-                PopupMenuItem(value: label, child: Text(label)),
-            ],
-          ),
-        ],
-      ),
-      body: FutureBuilder<Map>(
-        future: _results,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final List items = snapshot.data!['items'];
-          return Column(
-            children: [
-              if (items.isNotEmpty) _tools(items),
-              Expanded(
-                child: items.isEmpty
-                    ? Center(child: Text('暂无$_kind，请从右上角菜单导入'))
-                    : ListView.builder(
-                        itemCount: items.length,
-                        itemBuilder: (context, i) {
-                          final row = items[i];
-                          return ListTile(
-                            leading: Checkbox(
-                              value: _selected.containsKey(row['key']),
-                              onChanged: (_) => setState(() {
-                                if (_selected.remove(row['key']) == null) {
-                                  _selected[row['key']] = row['original'];
-                                }
-                              }),
-                            ),
-                            title: Text(row['name']),
-                            subtitle: Text(
-                              [
-                                row['enabled'] == 1 ? '已启用' : '已停用',
-                                if (row[_group] != null) row[_group],
-                                ?_checks[row['key']],
-                              ].join('  '),
-                            ),
-                            onTap: () => _edit(row),
-                            onLongPress: () => _edit(row),
-                            trailing: IconButton(
-                              tooltip: '管理$_kind',
-                              icon: const Icon(Icons.more_horiz),
-                              onPressed: () => _edit(row),
-                            ),
-                          );
-                        },
-                      ),
+    return FutureBuilder<Map>(
+      future: _results,
+      builder: (context, snapshot) {
+        final List items = snapshot.data?['items'] ?? const [];
+        return Scaffold(
+          backgroundColor: Color(widget.colors['background']),
+          appBar: AppBar(
+            titleSpacing: 0,
+            title: ReaderSearchField(
+              config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
+              hint: context.label(rss ? 'search_rss_source' : 'search_book_source', '筛选$_kind'),
+              controller: _query, onChanged: _search,
+            ),
+            actions: [
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.sort), tooltip: context.label('sort', '排序'),
+                onSelected: (key) {
+                  _sort = key;
+                  _reload();
+                },
+                itemBuilder: (_) => [
+                  for (final (key, label, name) in [('manual', 'sort_manual', '手动排序'),
+                      ('name', 'sort_by_name', '按名称排序'), ('url', 'sort_by_url', '按地址排序')])
+                    CheckedPopupMenuItem(value: key, checked: key == _sort, child: Text(context.label(label, name))),
+                ],
+              ),
+              _groups(snapshot.data?['groups'] ?? const []),
+              PopupMenuButton<String>(
+                onSelected: _menu,
+                itemBuilder: (_) => [
+                  for (final label in [
+                    '新建',
+                    if (rss) '添加订阅',
+                    '分组管理',
+                    '文件导入',
+                    '粘贴导入',
+                    '网络导入',
+                    if (rss) ...['收藏夹', '浏览记录'],
+                  ])
+                    PopupMenuItem(value: label, child: Text(label)),
+                ],
               ),
             ],
-          );
-        },
-      ),
+          ),
+          bottomNavigationBar: items.isEmpty ? null : _tools(items),
+          body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
+              : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
+              : items.isEmpty ? Center(child: Text('暂无$_kind，请从右上角菜单导入'))
+              : ListView.builder(
+                  itemCount: items.length,
+                  itemBuilder: (context, i) {
+                    final row = items[i];
+                    final enabled = row['enabled'] == 1;
+                    final String group = row[_group] ?? '';
+                    final name = group.trim().isEmpty ? row['name'] : "${row['name']} ($group)";
+                    void toggle() => setState(() {
+                      if (_selected.remove(row['key']) == null) _selected[row['key']] = row['original'];
+                    });
+                    return InkWell(
+                      onTap: toggle, onLongPress: () => _edit(row),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            SizedBox(width: 32, child: Checkbox(value: _selected.containsKey(row['key']),
+                                onChanged: (_) => toggle())),
+                            Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                            Semantics(label: enabled ? '已启用' : '已停用', child: Switch(
+                              value: enabled, activeTrackColor: Color(widget.colors['accent']),
+                              onChanged: (value) => _batch(value ? '启用' : '禁用', [row['original']]),
+                            )),
+                            IconButton(tooltip: context.label('edit', '编辑'), icon: const Icon(Icons.edit),
+                                onPressed: () => _edit(row, direct: true)),
+                            IconButton(tooltip: context.label('more_menu', '更多菜单'), icon: const Icon(Icons.more_vert),
+                                onPressed: () => _edit(row)),
+                          ]),
+                          if (_checks[row['key']] case final message?) Text(message),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        );
+      },
     );
   }
 }
@@ -1025,7 +1046,11 @@ class _FeedIconState extends State<_FeedIcon> {
   Future<Uint8List?> _load() async {
     if (widget.row['icon'] == null) return null;
     final source = await widget.db.source(true, widget.row['key']);
-    return sourceImage(source['sourceIcon'], source);
+    final url = source['sourceIcon'];
+    if (url == 'https://farfarfun-read.github.io/funread-cache/dist/assets/logo.svg') {
+      return (await rootBundle.load('assets/navigation/source_center.png')).buffer.asUint8List();
+    }
+    return sourceImage(url, const {});
   }
 
   @override

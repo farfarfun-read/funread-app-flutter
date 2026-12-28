@@ -36,7 +36,7 @@ class RssGrid extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(item?['name'] ?? rulesLabel, textAlign: TextAlign.center,
-                    style: TextStyle(color: secondary, fontSize: 13),
+                    style: TextStyle(color: secondary, fontSize: 13, height: 1.3),
                     maxLines: 2, overflow: TextOverflow.ellipsis),
                 ),
               ]),
