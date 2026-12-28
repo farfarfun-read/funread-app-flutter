@@ -40,7 +40,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['doubleHorizontalPage', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
+      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -64,6 +64,13 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'screenOrientation': 'screenOrientation',
+  'keepLight': 'keep_light',
+  'brightnessAuto': 'brightnessAuto',
+  'brightness': 'brightness',
+  'nightBrightness': 'nightBrightness',
+  'hideStatusBar': 'hideStatusBar',
+  'hideNavigationBar': 'hideNavigationBar',
   'doubleHorizontalPage': 'doubleHorizontalPage',
   'justify': 'textFullJustify',
   'prevKeyCodes': 'prevKeyCodes',

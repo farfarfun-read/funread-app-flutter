@@ -381,6 +381,24 @@ void main() {
     expect(displayMode({'night': false}), '1');
   });
 
+  test('reader screen overrides round trip without accepting invalid modes', () {
+    final options = androidPreferences(androidConfig({
+      'readingStyle': {
+        'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
+        'nightBrightness': 22, 'hideStatusBar': true, 'hideNavigationBar': false,
+      },
+    }));
+    final style = options['readingStyle'];
+    expect(style['screenOrientation'], '4');
+    expect(style['keepLight'], '300');
+    expect(style['brightnessAuto'], false);
+    expect(style['brightness'], 50);
+    expect(style['nightBrightness'], 22);
+    expect(style['hideStatusBar'], true);
+    expect(style['hideNavigationBar'], false);
+    expect(readingSettings({'screenOrientation': '9', 'keepLight': '-2', 'brightness': 300}), isEmpty);
+  });
+
   test('only packaged reading backgrounds can be restored from Android styles', () {
     for (final name in paperImages) {
       expect(File('assets/bg/$name').existsSync(), isTrue);

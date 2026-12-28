@@ -463,7 +463,11 @@ def legacy_restore():
     screen("legacy-merge")
     locate("^本地导入原版账号$", tap=True, scroll=True)
     pick_document("backup.zip", "导入原版远程书库")
-    locate("原版本地备份密码", tap=True)
+    field, = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+              if n.get("class") == "android.widget.EditText" and n.get("password") == "true"]
+    x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
+    shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+    time.sleep(.5)
     shell("input", "text", "ciPass")
     if "mInputShown=true" in shell("dumpsys", "input_method"):
         back()

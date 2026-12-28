@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:screen_brightness/screen_brightness.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
@@ -150,16 +154,66 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool _active = true;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
+  Timer? _screenTimer;
+  bool _awake = false;
+  bool? _barsHidden;
+
+  void _setAwake(bool value) {
+    if (_awake == value) return;
+    _awake = value;
+    unawaited(WakelockPlus.toggle(enable: value).catchError((Object error) => _message('$error')));
+  }
+
+  void _keepLight() {
+    if (!Platform.isAndroid) return;
+    _screenTimer?.cancel();
+    final seconds = int.parse(_style['keepLight'] ?? '0');
+    _setAwake(_active && seconds != 0);
+    if (_active && seconds > 0) {
+      _screenTimer = Timer(Duration(seconds: seconds), () => _setAwake(false));
+    }
+  }
+
+  void _bars(bool hide) {
+    if (!Platform.isAndroid || _barsHidden == hide) return;
+    _barsHidden = hide;
+    final top = hide && _style['hideStatusBar'] == true;
+    final bottom = hide && _style['hideNavigationBar'] == true;
+    unawaited(SystemChrome.setEnabledSystemUIMode(
+      top && bottom ? SystemUiMode.immersiveSticky : top || bottom ? SystemUiMode.manual : SystemUiMode.edgeToEdge,
+      overlays: [if (!top) SystemUiOverlay.top, if (!bottom) SystemUiOverlay.bottom],
+    ).catchError((Object error) => _message('$error')));
+  }
+
+  void _screen({bool reset = false}) {
+    if (!Platform.isAndroid) return;
+    _keepLight();
+    _barsHidden = null;
+    _bars(!reset && !_menu);
+    final direction = reset ? '0' : _style['screenOrientation'];
+    final int brightness = _style[widget.dark ? 'nightBrightness' : 'brightness'] ?? 100;
+    unawaited(SystemChrome.setPreferredOrientations(readerDirections[direction] ?? const [])
+        .catchError((Object error) => _message('$error')));
+    final screen = ScreenBrightness.instance;
+    unawaited((reset || _style['brightnessAuto'] != false
+        ? screen.resetApplicationScreenBrightness()
+        : screen.setApplicationScreenBrightness(brightness.clamp(1, 255) / 255))
+        .catchError((Object error) => _message('$error')));
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _screen();
     _open();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _active = false;
+    _screen(reset: true);
     _auto?.cancel();
     _wheel?.cancel();
     _request++;
@@ -172,6 +226,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _active = state == AppLifecycleState.resumed;
+    _screen(reset: !_active);
     if (_active) {
       _start();
     } else {
@@ -665,6 +720,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _turn(int delta) {
+    _keepLight();
     if (_text == null || _layout == null) return;
     if (_narration != null) setState(_endSpeech);
     final next = _page + delta;
@@ -809,6 +865,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _layout = null;
         _menu = false;
       });
+      _screen();
       widget.onStyle(next);
       widget.onFontSize(_font);
     } catch (e) {
@@ -1094,6 +1151,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       );
     }
+    _bars(_active && !_menu);
     final repeat = _style['keyPageOnLongPress'] == true;
     return CallbackShortcuts(
       bindings: {
@@ -1137,6 +1195,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         vertical: (_style['vertical'] ?? 38).toDouble(),
                       ),
                       child: Listener(
+                        onPointerDown: (_) => _keepLight(),
                         onPointerSignal: (event) {
                           if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
                           if (event.scrollDelta.dy == 0) return;

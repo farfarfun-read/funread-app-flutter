@@ -55,12 +55,23 @@ Set<int> pageKeyCodes(Object? value) {
   };
 }
 
+const readerDirections = <String, List<DeviceOrientation>>{
+  '0': [],
+  '1': [DeviceOrientation.portraitUp],
+  '2': [DeviceOrientation.landscapeLeft],
+  '3': DeviceOrientation.values,
+  '4': [DeviceOrientation.portraitDown],
+};
+const screenTimeouts = {'0': '跟随系统', '60': '1 分钟', '300': '5 分钟', '600': '10 分钟', '-1': '始终常亮'};
+
 Map readingSettings(Map data) {
   final taps = data['taps'];
   final styles = data['styles'];
   return {
     for (final entry in const {
       'bgAlpha': (0, 100),
+      'brightness': (0, 255),
+      'nightBrightness': (0, 255),
       'weight': (0, 2),
       'converter': (0, 2),
       'font': (0, 3),
@@ -80,11 +91,14 @@ Map readingSettings(Map data) {
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
     for (final key in ['prevKeyCodes', 'nextKeyCodes'])
       if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
+    if (readerDirections.containsKey(data['screenOrientation'])) 'screenOrientation': data['screenOrientation'],
+    if (screenTimeouts.containsKey(data['keepLight'])) 'keepLight': data['keepLight'],
     if (const ['0', '1', '2', '3'].contains(data['doubleHorizontalPage']))
       'doubleHorizontalPage': data['doubleHorizontalPage'],
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
+      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
       'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
@@ -458,6 +472,33 @@ class _ReadingPanelState extends State<ReadingPanel> {
             ),
             if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
               slider('bgAlpha', '背景不透明度', 100, 0, 100),
+            ExpansionTile(
+              title: const Text('屏幕与亮度'),
+              children: [
+                for (final (key, label, choices) in [
+                  ('screenOrientation', '屏幕方向', const {'0': '跟随系统', '1': '竖屏', '2': '横屏', '3': '自动旋转', '4': '反向竖屏'}),
+                  ('keepLight', '保持亮屏', screenTimeouts),
+                ])
+                  ListTile(
+                    title: Text(label),
+                    trailing: DropdownButton<String>(
+                      value: _draft[key] ?? '0',
+                      items: [
+                        for (final entry in choices.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                      ],
+                      onChanged: (value) => _action(key, value),
+                    ),
+                  ),
+                for (final (key, label, fallback) in [
+                  ('brightnessAuto', '亮度跟随系统', true),
+                  ('hideStatusBar', '隐藏状态栏', false),
+                  ('hideNavigationBar', '隐藏导航栏', false),
+                ])
+                  SwitchListTile(title: Text(label), value: _draft[key] ?? fallback, onChanged: (v) => _action(key, v)),
+                if (_draft['brightnessAuto'] == false)
+                  slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 0, 255),
+              ],
+            ),
             ListTile(
               title: const Text('双页显示'),
               trailing: DropdownButton<String>(
