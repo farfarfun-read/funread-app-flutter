@@ -695,17 +695,22 @@ def archive_import(name, title):
     shell("rm", path)
 
 
-def shared_document(config=False):
+def shared_uri(ext, mime):
     # MediaStore grants temporary access to a numeric URI without a filename extension.
     downloads = "content://media/external_primary/downloads"
-    ext = "json" if config else "zip"
-    mime = "application/" + ext
-    shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:funread-shared." + ext,
+    name = "书籍.txt" if ext == "txt" else "funread-shared." + ext
+    shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:" + name,
           "--bind", "mime_type:s:" + mime, "--bind", "relative_path:s:Download/")
     rows = shell("content", "query", "--uri", downloads, "--projection", "_id:_display_name")
-    match = re.search(rf"_id=(\d+),\s*_display_name=funread-shared\.{ext}\b", rows)
+    match = re.search(rf"_id=(\d+),\s*_display_name={re.escape(name)}\b", rows)
     assert match, rows
-    uri = downloads + "/" + match[1]
+    return downloads + "/" + match[1]
+
+
+def shared_document(config=False):
+    ext = "json" if config else "zip"
+    mime = "application/" + ext
+    uri = shared_uri(ext, mime)
     try:
         data = (b'[{"bookSourceName":"JsonSite","bookSourceUrl":"https://json.example.invalid","enabled":false}]'
                 if config else (FIXTURES / "shared.zip").read_bytes())
@@ -728,6 +733,54 @@ def shared_document(config=False):
         locate("Shared archive")
         screen("shared-archive")
         back()
+    finally:
+        shell("content", "delete", "--uri", uri)
+
+
+def compare_reader():
+    assert APP.endswith(".debug")
+    package = "com.farfarfun.funread"
+    data = ("第一章 山中来信\n" + "清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n" * 20
+            + "第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n").encode()
+    uri = shared_uri("txt", "text/plain")
+    try:
+        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
+        assert adb("exec-out", "content", "read", "--uri", uri) == data
+        for version, app in (("flutter", APP), ("original", package)):
+            if version == "original":
+                adb("install", "build/baseline.apk", timeout=120)
+                shell("am", "start", "-W", "-n", f"{app}/.ui.welcome.WelcomeActivity")
+                first_run(version)
+                locate("^搜索$")
+            shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
+                  "-d", uri, "-t", "text/plain", "-p", app)
+            if version == "flutter":
+                locate("导入分享文件")
+                locate("^导入$", tap=True)
+                locate("山中来信|清晨")
+            else:
+                # The original uses the granted file directly when directory selection is cancelled.
+                for _ in range(45):
+                    focus = shell("dumpsys", "window", "displays")
+                    current = next((line for line in focus.splitlines() if "mCurrentFocus=" in line), "")
+                    if "ReadBookActivity" in current:
+                        break
+                    if "documentsui" in current:
+                        back()
+                    time.sleep(1)
+                else:
+                    raise AssertionError(current)
+            time.sleep(4)
+            screen(version + "-reader")
+            width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+            shell("input", "tap", width // 2, height // 2)
+            locate("^目录")
+            screen(version + "-reader-menu")
+            locate("^目录", tap=True)
+            locate("渡口")
+            locate("归来")
+            screen(version + "-toc")
+            shell("am", "force-stop", app)
     finally:
         shell("content", "delete", "--uri", uri)
 
@@ -1145,6 +1198,10 @@ def run():
     first_run("flutter")
     locate(labels["bookshelf"])
     screen("shelf")
+    if "--reader-compare" in sys.argv:
+        compare_reader()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
     if "--source-center" in sys.argv:
         source_center()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
