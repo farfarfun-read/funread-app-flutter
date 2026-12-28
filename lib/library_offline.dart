@@ -57,10 +57,11 @@ Future<String> chapterText(
   List<Map> chapters,
   int index, {
   bool refresh = false,
+  List<int>? effective,
 }) async {
   final text = await _chapterSource(db, book, source, chapters, index, refresh);
   final row = chapters[index];
-  return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'])).single;
+  return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'], effective: effective)).single;
 }
 
 Future<String> _chapterSource(

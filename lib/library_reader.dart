@@ -14,6 +14,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'chapter_editor.dart';
+import 'effective_rules.dart';
+import 'library_rules.dart' show editReplacement;
 import 'library_backup.dart';
 import 'photo.dart';
 import 'reading_pages.dart';
@@ -155,6 +157,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map? _source;
   int? _bookAnimation;
   bool _reflow = false;
+  List<int> _effective = const [];
   List<Map> _chapters = [];
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
@@ -177,6 +180,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map? _engine;
   String? _bookSpeech, _systemPackage;
   bool _voiceReady = false;
+  (String, Completer<bool>)? _consent;
   FlutterTts? _tts;
   int _speech = 0;
   Narration? _narration;
@@ -251,6 +255,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _auto?.cancel();
     _wheel?.cancel();
     _request++;
+    _consent?.$2.complete(false);
     _endSpeech();
     _voice?.dispose();
     _stop();
@@ -413,9 +418,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final page = _book['origin'] == 'loc_book' && widget.url.endsWith('.epub')
           ? await db.chapterPage(_chapters[index])
           : null;
+      final effective = <int>[];
       final body = page == null
-          ? await chapterText(db, _book, _source, _chapters, index)
-          : (await db.filtered(_book, [page.first], chapter: _chapter['rawTitle'] ?? _chapter['title'])).single;
+          ? await chapterText(db, _book, _source, _chapters, index, effective: effective)
+          : (await db.filtered(_book, [page.first], chapter: _chapter['rawTitle'] ?? _chapter['title'], effective: effective)).single;
       if (!mounted || request != _request) return;
       final String raw = body.isEmpty ? _chapter['title'] : body;
       if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
@@ -428,6 +434,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _images = page == null ? const [] : List<String>.from(page[1]);
         _imagesOnly = body.trim().isEmpty && _images.isNotEmpty;
         _anchors = page != null && body == page.first ? List<int>.from(page[2]) : const [];
+        _effective = effective;
         _original = raw;
         _display = display;
         _text = display.text;
@@ -472,22 +479,37 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<bool> _allowSpeech(Map engine) async {
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_active || ModalRoute.isCurrentOf(context) != true) return false;
-    final prompt = MaterialPageRoute<bool>(
-      fullscreenDialog: true,
-      builder: (page) => Scaffold(
-        appBar: AppBar(title: Text(page.label('read_aloud', '朗读'))),
+    if (!mounted || !_active || _consent != null || ModalRoute.isCurrentOf(context) != true) return false;
+    final choice = Completer<bool>();
+    setState(() => _consent = (engine['name'].toString(), choice));
+    final allowed = await choice.future;
+    return allowed && mounted && _active && ModalRoute.isCurrentOf(context) == true;
+  }
+
+  Widget _speechConsent(String name, Completer<bool> choice) {
+    void finish(bool value) {
+      if (choice.isCompleted) return;
+      setState(() => _consent = null);
+      choice.complete(value);
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) finish(false);
+      },
+      child: Scaffold(
+        appBar: AppBar(automaticallyImplyLeading: false, title: Text(context.label('read_aloud', '朗读'))),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
+              Text('在线朗读会将本书朗读的文字发送至「$name」配置的语音服务。确认信任此规则和服务？'),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(onPressed: () => Navigator.pop(page), child: Text(page.label('dialog_cancel', '取消'))),
-                  FilledButton(onPressed: () => Navigator.pop(page, true), child: const Text('使用')),
+                  TextButton(onPressed: () => finish(false), child: Text(context.label('dialog_cancel', '取消'))),
+                  FilledButton(onPressed: () => finish(true), child: const Text('使用')),
                 ],
               ),
             ],
@@ -495,9 +517,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       ),
     );
-    final allowed = await Navigator.push(context, prompt);
-    await prompt.completed;
-    return allowed == true && mounted && _active && ModalRoute.isCurrentOf(context) == true;
   }
 
   Future<bool> _restoreSpeech() async {
@@ -1068,7 +1087,32 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final generation = _request;
     final row = _chapter;
     try {
-      if (action == 25) {
+      if (action == 26) {
+        final rules = {for (final rule in await db.replacements()) rule['id']: rule};
+        if (!mounted || generation != _request) return;
+        final rows = [for (final id in _effective) if (rules.containsKey(id)) rules[id] as Map];
+        final choice = await readerSheet<int>(
+          context,
+          FractionallySizedBox(
+            heightFactor: .75,
+            child: EffectiveRulesPanel(
+              rows: [
+                for (final row in rows) row['name'],
+                if ((_style['converter'] ?? 0) != 0) context.label('jf_convert', '简繁转换'),
+              ],
+              open: (index) => Navigator.pop(context, index),
+            ),
+          ),
+        );
+        if (!mounted || generation != _request || choice == null) return;
+        if (choice == rows.length) return _settings();
+        final colors = Theme.of(context).colorScheme;
+        final changed = await editReplacement(context, db, rows[choice], {
+          'primary': colors.primary.toARGB32(), 'accent': colors.primary.toARGB32(),
+          'text': colors.onSurface.toARGB32(), 'background': colors.surface.toARGB32(),
+        });
+        if (!changed) return;
+      } else if (action == 25) {
         await db.bookReflow(_book, !_reflow);
       } else if (action == 24) {
         final choice = await showDialog<int>(
@@ -1379,6 +1423,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
+    final consent = _consent;
+    if (consent != null) return _speechConsent(consent.$1, consent.$2);
     if (_loading || _error != null || _text == null) {
       return Scaffold(
         appBar: AppBar(title: Text(context.label('reading', '阅读'))),
@@ -1575,6 +1621,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 CheckedPopupMenuItem(
                                   value: 25, checked: _reflow, child: Text(context.label('re_segment', '重新分段')),
                                 ),
+                                PopupMenuItem(value: 26, child: Text(context.label('effective_replaces', '起效的替换'))),
                                 const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
                                 for (final action in [17, 18, 20])
                                   PopupMenuItem(value: action, child: Text(localizedTaps(context)[action + 1])),

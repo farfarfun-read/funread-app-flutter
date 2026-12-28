@@ -150,7 +150,9 @@ void main() {
     };
     await db.saveReplacement(null, draft);
     expect((await db.readingDirectory(book)).last['title'], '【2】雨！');
-    expect(await db.filtered(book, ['雪']), ['雪！']);
+    final effective = <int>[];
+    expect(await db.filtered(book, ['雪'], effective: effective), ['雪！']);
+    expect(effective, [4]);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
     db.threadCount = 2;

@@ -8,6 +8,54 @@ import 'rule_edit.dart';
 import 'source_fields.dart';
 import 'replace_edit.dart';
 
+Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map colors) async {
+  var changed = false;
+  final editor = MaterialPageRoute<void>(
+    builder: (route) => ReplaceEditPanel(
+      base: row,
+      keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
+      config: {
+        ...colors,
+        'labels': const {
+          'name': '名称',
+          'group': '分组',
+          'pattern': '查找内容',
+          'replacement': '替换为',
+          'scope': '适用书名或书源',
+          'exclude': '排除书名或书源',
+          'timeout': '超时（毫秒）',
+          'regex': '使用正则表达式',
+          'title': '标题',
+          'content': '正文',
+          'editor': '编辑替换规则',
+          'save': '保存',
+          'more': '更多',
+          'copy': '复制',
+          'paste': '粘贴',
+          'help': '帮助',
+        },
+      },
+      help: (keyboard) => showDialog<void>(
+        context: route,
+        builder: (dialog) => AlertDialog(
+          title: Text(keyboard ? '辅助按键' : '替换规则'),
+          content: Text(
+            keyboard ? '在规则管理的「辅助按键」页编辑常用符号。点击符号可替换当前选区。' : r'留空作用范围可应用到所有书籍。正则表达式用括号捕获文本，替换时用 $1 引用第一个分组。',
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('知道了'))],
+        ),
+      ),
+      onSave: (base, draft) async {
+        await db.saveReplacement(base, draft);
+        changed = true;
+      },
+    ),
+  );
+  await Navigator.push(context, editor);
+  await editor.completed;
+  return changed;
+}
+
 class LibraryRules extends StatefulWidget {
   const LibraryRules({super.key, required this.library, required this.colors});
   final Library library;
@@ -63,47 +111,7 @@ class _LibraryRulesState extends State<LibraryRules> {
 
   Future<void> _edit(Map? row, int? index) async {
     if (_tab == 0) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (route) => ReplaceEditPanel(
-            base: row,
-            keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
-            config: {
-              ...widget.colors,
-              'labels': const {
-                'name': '名称',
-                'group': '分组',
-                'pattern': '查找内容',
-                'replacement': '替换为',
-                'scope': '适用书名或书源',
-                'exclude': '排除书名或书源',
-                'timeout': '超时（毫秒）',
-                'regex': '使用正则表达式',
-                'title': '标题',
-                'content': '正文',
-                'editor': '编辑替换规则',
-                'save': '保存',
-                'more': '更多',
-                'copy': '复制',
-                'paste': '粘贴',
-                'help': '帮助',
-              },
-            },
-            help: (keyboard) => showDialog<void>(
-              context: route,
-              builder: (dialog) => AlertDialog(
-                title: Text(keyboard ? '辅助按键' : '替换规则'),
-                content: Text(
-                  keyboard ? '在规则管理的「辅助按键」页编辑常用符号。点击符号可替换当前选区。' : r'留空作用范围可应用到所有书籍。正则表达式用括号捕获文本，替换时用 $1 引用第一个分组。',
-                ),
-                actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('知道了'))],
-              ),
-            ),
-            onSave: db.saveReplacement,
-          ),
-        ),
-      );
+      await editReplacement(context, db, row, widget.colors);
       return;
     }
     final tab = _tab;
