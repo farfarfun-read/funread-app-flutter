@@ -101,58 +101,39 @@ class _ReadingPagesState extends State<ReadingPages> {
 
   Widget _page(int index) {
     if (widget.columns == null) return _column(index);
-    return Row(
-      key: ValueKey(index),
+    final first = index * 2;
+    final paired = first + 1 < _offsets.length;
+    final row = Row(
       textDirection: TextDirection.ltr,
       children: [
-        Expanded(child: _column(index * 2)),
+        Expanded(child: _column(first, paired: paired)),
         SizedBox(width: widget.gap),
-        Expanded(child: index * 2 + 1 < _offsets.length ? _column(index * 2 + 1) : const SizedBox()),
+        Expanded(child: paired ? _column(first + 1, paired: true) : const SizedBox()),
       ],
     );
+    if (!paired || !widget.selectText) return row;
+    return _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[first], child: row);
   }
 
-  Widget _column(int index) => ClipRect(
+  Widget _column(int index, {bool paired = false}) => ClipRect(
     key: ValueKey(index),
     child: Align(
       alignment: Alignment.topLeft,
       child: SizedBox(
         width: double.infinity,
-        child: SelectableText.rich(
-          _span(index),
-          enableInteractiveSelection: widget.selectText,
-          style: widget.style,
-          textAlign: widget.align,
-          onTap: _tap,
-          contextMenuBuilder: (_, editable) {
-            final selected = editable.textEditingValue;
-            final range = selected.selection;
-            final raw = range.isValid ? range.textInside(selected.text) : '';
-            final word = raw.trim();
-            return AdaptiveTextSelectionToolbar.buttonItems(
-              anchors: editable.contextMenuAnchors,
-              buttonItems: [
-                ...editable.contextMenuButtonItems,
-                if (word.isNotEmpty && word.length <= 128)
-                  ContextMenuButtonItem(
-                    label: '查词',
-                    onPressed: () {
-                      editable.hideToolbar();
-                      widget.lookup(word);
-                    },
-                  ),
-                if (word.isNotEmpty)
-                  ContextMenuButtonItem(
-                    label: '添加书签',
-                    onPressed: () {
-                      editable.hideToolbar();
-                      widget.mark(_offsets[index] + range.start + raw.indexOf(word), word);
-                    },
-                  ),
-              ],
-            );
-          },
-        ),
+        child: paired && widget.selectText
+            ? Text.rich(_span(index), style: widget.style, textAlign: widget.align)
+            : SelectableText.rich(
+                _span(index),
+                enableInteractiveSelection: widget.selectText,
+                style: widget.style,
+                textAlign: widget.align,
+                onTap: _tap,
+                contextMenuBuilder: (_, editable) => _toolbar(
+                  widget, _offsets[index], editable.textEditingValue.selection,
+                  editable.contextMenuAnchors, editable.contextMenuButtonItems, editable.hideToolbar,
+                ),
+              ),
       ),
     ),
   );
@@ -237,6 +218,64 @@ class _ReadingPagesState extends State<ReadingPages> {
     onPointerDown: (event) => _point = event.localPosition,
     onPointerCancel: (_) => _point = null,
     child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _tap, child: _view()),
+  );
+}
+
+Widget _toolbar(
+  ReadingPages reader, int offset, TextRange? range, TextSelectionToolbarAnchors anchors,
+  List<ContextMenuButtonItem> items, VoidCallback hide,
+) {
+  final start = offset + (range?.start ?? 0);
+  final raw = range != null && range.isValid ? reader.text.substring(start, offset + range.end) : '';
+  final word = raw.trim();
+  return AdaptiveTextSelectionToolbar.buttonItems(
+    anchors: anchors,
+    buttonItems: [
+      ...items,
+      if (word.isNotEmpty && word.length <= 128)
+        ContextMenuButtonItem(label: '查词', onPressed: () {
+          hide();
+          reader.lookup(word);
+        }),
+      if (word.isNotEmpty)
+        ContextMenuButtonItem(label: '添加书签', onPressed: () {
+          hide();
+          reader.mark(start + raw.indexOf(word), word);
+        }),
+    ],
+  );
+}
+
+class _SpreadSelection extends StatefulWidget {
+  const _SpreadSelection({super.key, required this.reader, required this.offset, required this.child});
+  final ReadingPages reader;
+  final int offset;
+  final Widget child;
+
+  @override
+  State<_SpreadSelection> createState() => _SpreadSelectionState();
+}
+
+class _SpreadSelectionState extends State<_SpreadSelection> {
+  final _selection = SelectionListenerNotifier();
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SelectionArea(
+    contextMenuBuilder: (_, region) {
+      final range = _selection.selection.range;
+      return _toolbar(
+        widget.reader, widget.offset,
+        range == null ? null : TextSelection(baseOffset: range.startOffset, extentOffset: range.endOffset),
+        region.contextMenuAnchors, region.contextMenuButtonItems, region.hideToolbar,
+      );
+    },
+    child: SelectionListener(selectionNotifier: _selection, child: widget.child),
   );
 }
 

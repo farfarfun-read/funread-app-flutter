@@ -200,6 +200,7 @@ void main() {
     expect(columnGap({...style, 'animation': 4}, const Size(700, 300), false), isNull);
     expect(columnGap({...style, 'doubleHorizontalPage': '3'}, const Size(600, 900), true), 24);
     expect(columnGap({...style, 'doubleHorizontalPage': '1'}, const Size(300, 700), false), 24);
+    final marks = <(int, String)>[];
     const columns = [0, 3, 4];
     final starts = spreadOffsets(columns, true);
     expect(starts, [0, 4]);
@@ -208,12 +209,18 @@ void main() {
         body: ReadingPages(
           text: '甲😀乙丙', starts: starts, columns: columns, gap: 24, page: index,
           mode: 3, style: const TextStyle(fontSize: 20), paper: Colors.white,
-          mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+          mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
         ),
       ),
     );
     await tester.pumpWidget(page(0));
     expect(tester.getTopLeft(find.text('乙')).dx, greaterThan(tester.getTopLeft(find.text('甲😀')).dx));
+    final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加书签'));
+    await tester.pumpAndSettle();
+    expect(marks, [(0, '甲😀乙')]);
     await tester.pumpWidget(page(1));
     await tester.pump(const Duration(milliseconds: 160));
     await tester.pumpAndSettle();
