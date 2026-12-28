@@ -24,6 +24,8 @@ import 'bookmarks.dart';
 import 'book_info.dart';
 import 'import_rows.dart';
 import 'group_edit.dart';
+import 'file_manager.dart';
+import 'private_files.dart';
 import 'library_contents.dart';
 import 'records.dart';
 import 'edit_book.dart';
@@ -97,6 +99,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   StreamSubscription<Set<String>>? _changes;
   late Directory _directory;
   late File _settings;
+  final _settingsRevision = ValueNotifier(0);
   Map<String, dynamic> _options = {};
   Future<void> _saving = Future.value();
   bool _welcoming = true;
@@ -144,6 +147,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     _library?.close();
     _scroll.dispose();
     _pages.dispose();
+    _settingsRevision.dispose();
     super.dispose();
   }
 
@@ -179,6 +183,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _save(String key, Object value) {
     setState(() => _options[key] = value);
     _library?.preferences(_options);
+    _settingsRevision.value++;
     final text = jsonEncode(_options);
     return _saving = _saving
         .then((_) async {
@@ -1092,6 +1097,28 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         child: LibraryRules(library: db, colors: _colors, initialTab: tab)),
   ));
 
+  Future<void> _files() async {
+    try {
+      final external = await getExternalStorageDirectory();
+      if (external == null) throw const FileSystemException('应用专属目录不可用');
+      final root = Directory(await external.parent.resolveSymbolicLinks());
+      if (!mounted) return;
+      final files = PrivateFiles(root, (file) async {
+        await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+      }, (name) => _confirm('永久删除「$name」？'));
+      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => FileManagerScreen(
+        action: files.action,
+        config: {
+          ..._colors, 'card': _colors['background'],
+          'hint': "${_label('screen', '筛选')} • ${_label('file_manage', '文件管理')}",
+          'labels': {'clear': _label('clear', '清空'), 'delete': _label('delete', '删除')},
+        },
+      )));
+    } catch (error) {
+      _report(error);
+    }
+  }
+
   Widget _profile() {
     final accent = Color(_colors['accent']!);
     Widget icon(String name) => ImageIcon(AssetImage('assets/navigation/$name.png'), color: accent);
@@ -1104,7 +1131,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(_label('my', '我的')),
         actions: [
-          IconButton(tooltip: _label('help', '帮助'), onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'), icon: const Icon(Icons.help_outline)),
+          IconButton(tooltip: _label('help', '帮助'), onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'), icon: const ImageIcon(AssetImage('assets/navigation/help.png'))),
         ],
       ),
       body: ListTileTheme(
@@ -1173,12 +1200,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ),
         ListTile(leading: icon('cfg_theme'), title: Text(_label('theme_setting', '应用主题')),
             subtitle: Text(_label('theme_setting_s', '与界面或颜色相关的一些设置')), onTap: () => _theme()),
-        ExpansionTile(
-          key: const PageStorageKey('other-settings'),
+        ListTile(
           leading: icon('cfg_other'),
           title: Text(_label('other_setting', '其它设置')),
           subtitle: Text(_label('other_setting_s', '与功能相关的一些设置')),
-          children: _settingRows(),
+          onTap: () => Navigator.push<void>(context, MaterialPageRoute(
+            builder: (_) => ListenableBuilder(
+              listenable: _settingsRevision,
+              builder: (_, _) => ReaderTheme(config: _colors, child: Scaffold(
+                backgroundColor: Color(_colors['background']!),
+                appBar: AppBar(title: Text(_label('other_setting', '其它设置'))),
+                body: ListView(children: _settingRows()),
+              )),
+            ),
+          )),
         ),
         section(_label('other', '其它')),
         ListTile(
@@ -1193,8 +1228,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           subtitle: Text(_label('read_record_summary', '阅读时间记录')),
           onTap: () => _records(),
         ),
+        if (Platform.isAndroid)
+          ListTile(
+            leading: icon('folder_outline'),
+            title: Text(_label('file_manage', '文件管理')),
+            subtitle: Text(_label('file_manage_summary', '管理应用专属目录中的文件')),
+            onTap: _files,
+          ),
         ListTile(leading: icon('cfg_about'), title: Text("${_label('about', '关于')} FunRead"), onTap: _about),
-        ListTile(leading: const Icon(Icons.exit_to_app), title: Text(_label('exit', '退出')), onTap: SystemNavigator.pop),
+        ListTile(leading: icon('exit'), title: Text(_label('exit', '退出')), onTap: SystemNavigator.pop),
         ListTile(leading: const Icon(Icons.qr_code_scanner), title: Text(_label('camera_scan', '扫一扫')), onTap: _scan),
         ListTile(leading: const Icon(Icons.subscriptions_outlined),
             title: Text(_label('rule_subscription', '规则订阅')), onTap: _subscriptions),

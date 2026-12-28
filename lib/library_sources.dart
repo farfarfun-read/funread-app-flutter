@@ -572,17 +572,17 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             ),
             actions: [
               if (rss)
-                IconButton(tooltip: context.label('favorite', '收藏夹'), icon: const Icon(Icons.star),
-                    onPressed: () => _menu('收藏夹'))
+                IconButton(tooltip: context.label('favorite', '收藏夹'), icon: const ImageIcon(AssetImage('assets/navigation/star.png')),
+                    onPressed: () => _menu('收藏夹')),
               PopupMenuButton<String>(
-                tooltip: context.label('group', '分组'), icon: const Icon(Icons.groups),
+                tooltip: context.label('group', '分组'), icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
                 onSelected: (group) {
                   _query.text = 'group:$group';
                   search(_query.text);
                 },
                 itemBuilder: (_) => [for (final group in groups) PopupMenuItem(value: group, child: Text(group))],
               ),
-              if (rss) IconButton(tooltip: '$_kind管理', icon: const Icon(Icons.settings), onPressed: () => _menu('管理')),
+              if (rss) IconButton(tooltip: '$_kind管理', icon: const ImageIcon(AssetImage('assets/navigation/settings.png')), onPressed: () => _menu('管理')),
             ],
           ),
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))

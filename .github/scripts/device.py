@@ -928,6 +928,13 @@ def subscriptions():
 
 def source_center():
     assert APP.endswith(".debug")
+    navigation("flutter")
+    tab("my")
+    locate(labels["book_source_manage"])
+    screen("flutter-my")
+    tab("discovery")
+    locate(labels["explore_empty"])
+    screen("flutter-discovery")
     subscriptions()
     locate("FunRead 源中心", tap=True)
     locate("精选书源")
@@ -958,6 +965,7 @@ def source_center():
     locate("书源管理")
     locate("已启用|已停用")
     screen("center-managed")
+    original()
 
 
 def run():
@@ -1021,7 +1029,7 @@ def run():
         locate(labels["cover_config"], tap=True, scroll=True)
         locate(labels["use_default_cover"], scroll=True)
         locate(labels["cover_config"], tap=True, scroll=True)
-        locate(labels["other_setting"], tap=True, scroll=True)
+        back()
         back()
 
     def rules():
@@ -1054,6 +1062,7 @@ def run():
     check("covers", covers)
     check("bookmarks", lambda: profile(labels["all_bookmark"], "暂无书签"))
     check("themes", profile, labels["theme_setting"], "趣读蓝")
+    check("files", profile, labels["file_manage"], "^root$")
     check("records", profile, labels["read_record"], "总阅读时间")
     check("rules", rules)
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
