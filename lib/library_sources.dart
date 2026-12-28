@@ -385,7 +385,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       }
     }
 
-    final int workers = sourcePolicy({'action': 'batch', 'count': rows.length})['workers'];
+    final workers = db.sourceWorkers(rows.length);
     await Future.wait(List.generate(workers, (_) => worker()));
     if (mounted && token == _generation) setState(() => _checking = false);
   }
@@ -819,7 +819,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
         }
       }
 
-      final int workers = sourcePolicy({'action': 'batch', 'count': sources.length})['workers'];
+      final workers = widget.library.sourceWorkers(sources.length);
       await Future.wait(List.generate(workers, (_) => worker()));
     } catch (error) {
       if (mounted && request == _request) _errors.add('$error');

@@ -63,6 +63,8 @@ class _Books extends Fake implements Library {
   @override
   Future<List<Map>> rules(String kind) async => [];
   @override
+  Future<List<Map>> speechEngines() async => [{'id': 123, 'name': '受限语音'}];
+  @override
   Future<List> mediaList(String url) async => [];
   @override
   Future<void> progress(Map book, Map chapter, int offset, int time) async {
@@ -252,6 +254,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(_pages(tester).text, db.bodies[1]);
     expect(db.saved.last, (1, 3));
+  });
+
+  testWidgets('restoring a speech rule never grants consent to transmit book text', (tester) async {
+    final db = _Books();
+    db.bookInfo['readConfig'] = '{"ttsEngine":"123"}';
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await _menu(tester, '朗读');
+      expect(find.textContaining('受限语音'), findsOneWidget);
+      await _tap(tester, find.text('取消'));
+      expect(find.byTooltip('停止朗读'), findsNothing);
+    }
   });
 
   testWidgets('localized reader menu and grid keep the same action indexes', (tester) async {

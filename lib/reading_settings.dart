@@ -134,7 +134,7 @@ Map readingSettings(Map data) {
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
-      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar', 'selectText',
+      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
       'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
@@ -567,6 +567,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               onChanged: (v) => _action('progressBarBehavior', v ? 'chapter' : 'page'),
             ),
             for (final (key, title, fallback) in [
+              ('tocUiUseReplace', '目录标题使用净化规则', false),
               ('selectText', '长按选择文字', true),
               ('justify', '两端对齐', true),
               ('underline', '正文下划线', false),

@@ -935,7 +935,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _contents() async {
     try {
-      final jump = await chooseChapter(context, db, _book, _chapters, _index);
+      final entries = _style['tocUiUseReplace'] == true ? _chapters : [
+        for (final row in _chapters) {...row, 'title': row['rawTitle'] ?? row['title']},
+      ];
+      final jump = await chooseChapter(context, db, _book, entries, _index);
       if (mounted && jump != null) await _load(jump.$1, position: jump.$2);
     } catch (error) {
       _message('$error');

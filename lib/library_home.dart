@@ -156,6 +156,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               db: db,
               directory: _directory,
               running: _web,
+              port: _options['webPort'] ?? 1122,
+              savePort: (port) => _save('webPort', port),
               onKeep: (service) => setState(() => _web = service),
             ),
           ),
@@ -266,6 +268,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       unawaited(cleanMedia(store).catchError(_report));
       _library = store;
+      store.threadCount = _options['threadCount'] ?? 4;
       if (_options['defaultFeeds'] != true) {
         final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');
         await db.importSources(true, false, (jsonDecode(data) as List).cast<Map>());
@@ -965,6 +968,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (!mounted || values.isEmpty) return;
               if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
               _options.addAll(values);
+              db.threadCount = _options['threadCount'] ?? 4;
               if (values.containsKey('language')) await _language();
               if (!mounted) return;
               await _save(values.keys.first, values.values.first);
@@ -1146,6 +1150,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (value == null) return;
               await _save('language', value);
               if (mounted) await _language();
+            },
+          ),
+        ),
+        ListTile(
+          title: Text(_label('threads_num_title', '并发数')),
+          subtitle: const Text('搜索与校验书源时最多同时处理 4 个来源'),
+          trailing: DropdownButton<int>(
+            value: db.threadCount.clamp(1, 4),
+            items: [for (var n = 1; n <= 4; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+            onChanged: (value) {
+              if (value == null) return;
+              db.threadCount = value;
+              _save('threadCount', value);
             },
           ),
         ),

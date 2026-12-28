@@ -11,6 +11,12 @@ class Library {
   final String directoryPath;
 
   final int _handle;
+  int threadCount = 4;
+  int sourceWorkers(int count) {
+    final int limit = sourcePolicy({'action': 'batch', 'count': count})['workers'];
+    return threadCount.clamp(0, limit);
+  }
+
   final _updates = StreamController<Set<String>>.broadcast();
   Stream<Set<String>> get changes => _updates.stream;
 

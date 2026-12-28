@@ -40,7 +40,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes'].contains(name):
+      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes', 'appTtsEngine'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -48,6 +48,8 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
 }
 
 const _androidHome = {
+  'webPort': 'webPort',
+  'threadCount': 'threadCount',
   'defaultToRead': 'defaultToRead',
   'showDiscovery': 'showDiscovery',
   'showRss': 'showRss',
@@ -64,7 +66,8 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
-  'ttsEngine': 'ttsEngine',
+  'tocUiUseReplace': 'tocUiUseReplace',
+  'ttsEngine': 'appTtsEngine',
   'pageTouchSlop': 'pageTouchSlop',
   'preDownloadNum': 'preDownloadNum',
   'seconds': 'autoReadSpeed',
@@ -255,6 +258,8 @@ String androidConfig(Map settings, {bool layout = false}) {
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
+  if (values['webPort'] case final int port when port >= 1024 && port <= 65530) 'webPort': port,
+  if (values['threadCount'] case final int count when count >= 1 && count <= 999) 'threadCount': count,
   if (values['language'] == 'auto' || appLanguages.containsKey(values['language'])) 'language': values['language'],
   if (const ['0', '1', '2', '3'].contains(values['themeMode'])) 'themeMode': values['themeMode'],
   if (values['themeConfig'] case final List themes) 'themeConfig': _themes(themes),

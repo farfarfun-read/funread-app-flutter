@@ -338,7 +338,11 @@ class WebPanel extends StatefulWidget {
     required this.directory,
     required this.running,
     required this.onKeep,
+    required this.port,
+    required this.savePort,
   });
+  final int port;
+  final ValueChanged<int> savePort;
   final LibraryWeb? running;
   final ValueChanged<LibraryWeb?> onKeep;
   final Library db;
@@ -353,7 +357,7 @@ class _WebPanelState extends State<WebPanel> {
   String? get _address => _service?.address;
   String? _error;
   bool _busy = false;
-  String _port = '1122';
+  late String _port = widget.port.toString();
   @override
   void dispose() {
     if (!_keep) _service?.stop();
@@ -422,6 +426,7 @@ class _WebPanelState extends State<WebPanel> {
           return;
         }
         _service = service;
+        widget.savePort(port);
       }
     } catch (error) {
       _error = '$error';

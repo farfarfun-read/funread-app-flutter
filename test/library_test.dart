@@ -153,6 +153,11 @@ void main() {
     expect(await db.filtered(book, ['雪']), ['雪！']);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
+    db.threadCount = 2;
+    expect(db.sourceWorkers(12), 2);
+    expect(db.sourceWorkers(0), 0);
+    db.threadCount = 999;
+    expect(db.sourceWorkers(12), 4);
     await db.bookSpeech(book, '125');
     expect(jsonDecode((await db.book(path))!['readConfig'])['ttsEngine'], '125');
     await db.bookAnimation((await db.book(path))!, 3);
@@ -390,14 +395,20 @@ void main() {
   test('reader screen overrides round trip without accepting invalid modes', () {
     final options = androidPreferences(androidConfig({
       'readingStyle': {
-        'ttsEngine': '123', 'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
+        'tocUiUseReplace': true, 'ttsEngine': '123', 'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
         'nightBrightness': 22, 'hideStatusBar': true, 'hideNavigationBar': false,
       },
     }));
     final style = options['readingStyle'];
     expect(style['screenOrientation'], '4');
     expect(style['keepLight'], '300');
+    expect(style['tocUiUseReplace'], true);
     expect(style['ttsEngine'], '123');
+    expect(androidPreferences('<map><string name="appTtsEngine">42</string></map>')['readingStyle']['ttsEngine'], '42');
+    final network = androidPreferences(androidConfig({'webPort': 4444, 'threadCount': 2}));
+    expect(network['webPort'], 4444);
+    expect(network['threadCount'], 2);
+    expect(portableSettings({'webPort': 80, 'threadCount': 0}), isEmpty);
     expect(speechChoice('{"value":"com.example.voice","token":"secret"}'), '{"title":"","value":"com.example.voice"}');
     expect(speechChoice('{"value":"https://example.invalid"}'), isNull);
     expect(style['pageTouchSlop'], 39);
