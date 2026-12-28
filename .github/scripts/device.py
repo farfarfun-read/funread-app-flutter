@@ -263,7 +263,12 @@ def transfer_timeout():
         shell("input", "keyevent", "HOME")
         time.sleep(10)
         transfer_notification(False)
-        assert address not in shell("toybox", "netstat", "-lnt")
+        for _ in range(15):
+            if address not in shell("toybox", "netstat", "-lnt"):
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError("LAN port still listening after dataSync timeout")
         launch()
         locate("后台传输超时", scroll=True)
         locate("^开启服务$", scroll=True)
@@ -454,6 +459,15 @@ def pdf_reader():
 
 
 def offline_book():
+    locate(labels["more_options"], tap=True)
+    locate(labels["offline_cache"], tap=True, scroll=True)
+    locate("^离线缓存$")
+    locate("UMD")
+    screen("offline-library")
+    locate("批量下载或导出", tap=True)
+    locate("导出全部 EPUB", tap=True)
+    locate("取消", tap=True)
+    back()
     locate("UMD", hold=True)
     locate(labels["book_info"])
     screen("book-info")

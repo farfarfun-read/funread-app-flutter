@@ -1,169 +1,178 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
-import 'reader_theme.dart';
-
-const _channel = MethodChannel('funread/cache');
+part of 'library_offline.dart';
 
 class CacheScreen extends StatefulWidget {
-  const CacheScreen({super.key});
+  const CacheScreen({super.key, required this.db, required this.groups, required this.group,
+    required this.sort, required this.open, required this.refresh});
+
+  final Library db;
+  final List<Map> groups;
+  final int group, sort;
+  final Future<void> Function(Map) open, refresh;
 
   @override
   State<CacheScreen> createState() => _CacheState();
 }
 
 class _CacheState extends State<CacheScreen> {
-  Map? _config;
-  List<Map> _books = [];
-  Map _header = const {};
-  String? _error;
+  Library get db => widget.db;
+  late int _group = widget.group == -100 ? -1 : widget.group;
+  late Future<List<Map>> _books = _load();
+  final _status = <String, String>{};
+  bool _busy = false, _stop = false;
+  _Download? _active;
 
-  @override
-  void initState() {
-    super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (!mounted) return;
-      if (call.method == 'header') {
-        setState(() => _header = call.arguments);
-      } else if (call.method == 'rows') {
-        setState(() => _books = List<Map>.from(call.arguments));
-      } else if (call.method == 'row') {
-        final index = _books.indexWhere((book) => book['url'] == call.arguments['url']);
-        if (index >= 0) setState(() => _books[index] = call.arguments);
-      }
+  Future<List<Map>> _load() async {
+    final id = _group;
+    final sort = widget.groups.where((g) => g['groupId'] == id).firstOrNull?['bookSort'];
+    final rows = await db.shelf({
+      'group': id, 'sort': sort is int && sort >= 0 && sort <= 5 ? sort : widget.sort,
+      'folders': false, 'showTime': false, 'showUnread': false,
     });
-    _load();
+    final books = {for (final book in await db.books()) book['bookUrl']: book};
+    return [
+      for (final row in rows)
+        if (books[row['key']] case final Map book when _supported(book)) book,
+    ];
+  }
+
+  bool _supported(Map book) {
+    final String url = book['bookUrl'];
+    if (book['origin'] == 'loc_book') {
+      return url.startsWith('${db.directoryPath}/books/') && !url.endsWith('.pdf');
+    }
+    return (book['type'] as int) & (8 | 32 | 64) != 0;
+  }
+
+  void _cancel() {
+    _stop = true;
+    _active?.stop();
   }
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
+    _cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    try {
-      final config = await _channel.invokeMapMethod('config');
-      final state = (await _channel.invokeMapMethod('ready'))!;
-      if (!mounted) return;
-      setState(() {
-        _config = config;
-        _header = state;
-        _books = List<Map>.from(state['rows']);
-        _error = null;
-      });
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
-    }
-  }
-
-  Future<void> _send(String method, [Object? arguments]) async {
-    try {
-      await _channel.invokeMethod<void>(method, arguments);
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
-    }
-  }
-
-  Future<void> _menu(BuildContext anchor, String kind) async {
-    try {
-      final labels = _config!['labels'];
-      final items = kind == 'download'
-          ? <Map>[{'id': 0, 'title': labels['after']}, {'id': 1, 'title': labels['all']}]
-          : await _channel.invokeListMethod<Map>(kind);
-      if (!anchor.mounted || items == null) return;
-      final id = await readerActionMenu(anchor, items);
-      if (!mounted || id == null) return;
-      if (kind == 'download') {
-        await _send('download', id == 1);
-      } else {
-        await _send(kind == 'groups' ? 'group' : 'action', id);
-      }
-    } on PlatformException catch (error) {
-      if (mounted) setState(() => _error = error.message ?? error.code);
-    }
-  }
-
-  AppBar _toolbar(Map config) {
-    final labels = config['labels'];
-    final running = _header['running'] == true;
-    return AppBar(
-      leadingWidth: 48, titleSpacing: 8,
-      leading: BackButton(onPressed: () => _send('back')),
-      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(labels['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
-        Text(_header['subtitle'], maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal)),
-      ]),
+  Future<void> _batch(String mode, List<Map> books) async {
+    final export = mode == 'EPUB' || mode == 'TXT';
+    final targets = books.where((b) => export
+        ? (b['type'] as int) & 8 != 0 : b['origin'] != 'loc_book').toList();
+    if (targets.isEmpty || _busy) return;
+    final ok = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+      title: Text('${export ? '导出 $mode' : mode} · ${targets.length} 本'),
+      content: Text('将通过原书源下载缺失内容。${export ? '成功的书籍将交给系统分享。' : ''}退出此页将停止批量任务。'),
       actions: [
-        Builder(builder: (anchor) => IconButton(
-          tooltip: labels[running ? 'stop' : 'download'],
-          icon: ImageIcon(MemoryImage(config[running ? 'stop' : 'start'])),
-          onPressed: () => _send('download', false),
-          onLongPress: () => _menu(anchor, 'download'),
-        )),
-        Builder(builder: (anchor) => IconButton(
-          tooltip: labels['group'], icon: ImageIcon(MemoryImage(config['groupIcon'])),
-          onPressed: () => _menu(anchor, 'groups'),
-        )),
-        Builder(builder: (anchor) => IconButton(
-          tooltip: labels['more'], icon: const Icon(Icons.more_vert),
-          onPressed: () => _menu(anchor, 'menu'),
-        )),
-      ],
-    );
-  }
-
-  Widget _row(BuildContext context, int index) {
-    final book = _books[index];
-    final config = _config!;
-    final String url = book['url'];
-    final String action = book['running'] ? 'stop' : 'start';
-    final secondary = Color(config['secondary']);
-    final int total = book['total'];
-    final int? progress = book['progress'];
-    return Padding(key: ValueKey(url), padding: const EdgeInsets.all(16), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final key in ['name', 'author', 'status'])
-              Text(book[key], maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
-                style: key == 'status' ? TextStyle(color: secondary) : null),
-          ])),
-          if (!book['local']) SizedBox.square(dimension: 36, child: IconButton(
-            tooltip: config['labels'][action], padding: const EdgeInsets.all(6),
-            icon: ImageIcon(MemoryImage(config[action]), color: Color(config['text'])),
-            onPressed: () => _send('toggle', url),
-          )),
-          InkWell(onTap: () => _send('export', url), child: Semantics(button: true,
-            child: Padding(padding: const EdgeInsets.all(10), child: Text(config['labels']['export'])))),
-        ]),
-        if (book['message'] != null)
-          Text(book['message'], style: TextStyle(color: secondary))
-        else if (progress != null)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: LinearProgressIndicator(
-            color: Color(config['accent']), value: total <= 0 ? 0 : (progress / total).clamp(0.0, 1.0),
-          )),
+        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('开始')),
       ],
     ));
+    if (!mounted || ok != true) return;
+    setState(() { _busy = true; _stop = false; _status.clear(); });
+    final files = <XFile>[];
+    try {
+      for (final item in targets) {
+        if (_stop) break;
+        final String url = item['bookUrl'];
+        setState(() => _status[url] = '准备中');
+        try {
+          final book = await db.book(url);
+          if (book == null || book['origin'] != item['origin'] || book['name'] != item['name'] ||
+              book['author'] != item['author']) {
+            throw const FormatException('书籍已变更');
+          }
+          final local = book['origin'] == 'loc_book';
+          if (!local && !await db.hasDirectory(url) && !_stop) await widget.refresh(book);
+          final entries = await db.directory(url);
+          if (_stop) break;
+          if (entries.isEmpty) throw const FormatException('目录为空');
+          if (!local) {
+            final media = (book['type'] as int) & 96 != 0;
+            final cached = media ? (await savedMedia(db, url)).keys.toSet() : await db.cachedPages(url);
+            if (_stop) break;
+            if (_Download.active.containsKey((db, url))) throw const FormatException('已有下载任务');
+            final first = mode == '从当前章下载'
+                ? (book['durChapterIndex'] as int).clamp(0, entries.length - 1) : 0;
+            final task = _Download(db, book, entries, cached, first, entries.length - 1);
+            _active = task;
+            void progress() {
+              if (mounted) setState(() => _status[url] = '已缓存 ${task.cached.length}/${entries.length}');
+            }
+            task.addListener(progress);
+            try {
+              await task.run(false);
+            } finally {
+              task.removeListener(progress);
+              _active = null;
+            }
+            if (_stop) break;
+            if (task.timedOut) _stop = true;
+            if (task.failed.isNotEmpty) throw FormatException(task.failed.values.first);
+          }
+          if (export) files.add(XFile(await db.exportText(book, entries, mode == 'EPUB', _uuid())));
+          _status[url] = export ? '已生成 $mode' : '下载完成';
+        } catch (error) {
+          _status[url] = '$error';
+        }
+      }
+      if (mounted && !_stop && files.isNotEmpty) {
+        await SharePlus.instance.share(ShareParams(files: files, title: '批量导出 $mode'));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() {
+        _busy = false;
+        if (_stop) _status.clear();
+      });
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    final config = _config;
-    if (config == null) return const SizedBox.shrink();
-    return ReaderTheme(config: config, child: Scaffold(
-      backgroundColor: Color(config['background']),
-      appBar: _toolbar(config),
-      body: DefaultTextStyle(
-        style: TextStyle(fontSize: 14, height: 1.35, color: Color(config['text'])),
-        child: ListView.builder(
-          padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          itemCount: _books.length, itemBuilder: _row,
-        ),
-      ),
-    ));
-  }
+  Widget build(BuildContext context) => FutureBuilder<List<Map>>(
+    future: _books,
+    builder: (context, snapshot) {
+      final books = snapshot.connectionState == ConnectionState.done ? snapshot.data ?? <Map>[] : <Map>[];
+      return Scaffold(
+        appBar: AppBar(title: const Text('离线缓存'), actions: [
+          if (_busy) IconButton(tooltip: '停止', onPressed: _cancel, icon: const Icon(Icons.stop))
+          else ...[
+            PopupMenuButton<int>(
+              icon: const Icon(Icons.folder_outlined), tooltip: '分组',
+              onSelected: (id) => setState(() { _group = id; _books = _load(); _status.clear(); }),
+              itemBuilder: (_) => [
+                for (final group in widget.groups)
+                  if (group['groupId'] != -100)
+                    CheckedPopupMenuItem(value: group['groupId'], checked: _group == group['groupId'],
+                        child: Text(group['groupName'])),
+              ],
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.download), tooltip: '批量下载或导出', enabled: books.isNotEmpty,
+              onSelected: (mode) => _batch(mode, books),
+              itemBuilder: (_) => [
+                if (books.any((book) => book['origin'] != 'loc_book'))
+                  for (final mode in ['从当前章下载', '下载全部']) PopupMenuItem(value: mode, child: Text(mode)),
+                if (books.any((book) => (book['type'] as int) & 8 != 0))
+                  for (final mode in ['TXT', 'EPUB']) PopupMenuItem(value: mode, child: Text('导出全部 $mode')),
+              ],
+            ),
+          ],
+        ]),
+        body: SafeArea(child: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
+            : snapshot.connectionState != ConnectionState.done ? const Center(child: CircularProgressIndicator())
+            : books.isEmpty ? const Center(child: Text('此分组没有可缓存的书籍'))
+            : ListView.builder(itemCount: books.length, itemBuilder: (_, i) {
+                final book = books[i];
+                final url = book['bookUrl'];
+                return ListTile(
+                  title: Text(book['name']), enabled: !_busy,
+                  subtitle: Text(_status[url] ?? (book['origin'] == 'loc_book' ? '本地书籍' : book['originName'] ?? '网络书籍')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => widget.open(book),
+                );
+              })),
+      );
+    },
+  );
 }

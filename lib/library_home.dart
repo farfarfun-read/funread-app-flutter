@@ -513,6 +513,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _offline(Map book) async {
+    final choice = await Navigator.push<(int, int)>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReaderTheme(
+          config: _colors,
+          child: OfflineBook(library: db, book: book),
+        ),
+      ),
+    );
+    if (mounted && choice != null) await _read(book['bookUrl'], chapter: choice.$1, position: choice.$2);
+  }
+
   Future<void> _info(String url) async {
     final book = await db.book(url);
     if (!mounted || book == null) return;
@@ -613,16 +626,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         await db.updates([url], choice == '启用更新');
       case '媒体离线':
       case '离线、搜索与导出':
-        final choice = await Navigator.push<(int, int)>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ReaderTheme(
-              config: _colors,
-              child: OfflineBook(library: db, book: book),
-            ),
-          ),
-        );
-        if (mounted && choice != null) await _read(url, chapter: choice.$1, position: choice.$2);
+        await _offline(book);
       case '更新目录':
         await _updateDirectory(book);
         _report('目录已更新');
@@ -697,6 +701,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               await _manage(groups: true);
             case 8:
               await _refreshShelf();
+            case 12:
+              await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ReaderTheme(
+                config: _colors,
+                child: CacheScreen(db: db, groups: _groups, group: _group, sort: _sort,
+                    open: _offline, refresh: _updateDirectory),
+              )));
             case 10:
               await _pickList();
             case 11:
@@ -783,6 +793,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         4: '书架排序',
         5: '搜索网络书籍',
         6: '书架管理',
+        12: _label('offline_cache', '离线缓存'),
         7: '分组管理',
         9: _folders ? '使用分组标签' : '使用文件夹',
         8: '更新当前书架',

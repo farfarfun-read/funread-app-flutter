@@ -24,7 +24,7 @@ class _SourceGroupsState extends State<SourceGroupsPanel> {
     super.initState();
     _changes = widget.db.changes.listen((tables) {
       if (mounted && !_busy && tables.contains(widget.table)) {
-        setState(() => _names = widget.db.sourceGroups(widget.table));
+        setState(() { _names = widget.db.sourceGroups(widget.table); });
       }
     });
   }

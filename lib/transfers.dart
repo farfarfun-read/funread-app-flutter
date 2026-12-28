@@ -46,32 +46,22 @@ class Transfers {
 Future<void> setTransfer(Object owner, String? label, {void Function()? onTimeout}) =>
     Platform.isAndroid ? _transfers.set(owner, label, onTimeout: onTimeout) : Future.value();
 
-@pragma('vm:entry-point')
-void _transferTask() => FlutterForegroundTask.setTaskHandler(_TransferHandler());
+// The system can stop dataSync without delivering the background isolate's final message.
+Timer? _watch;
 
-class _TransferHandler extends TaskHandler {
-  @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
-
-  @override
-  void onRepeatEvent(DateTime timestamp) {}
-
-  @override
-  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
-    if (isTimeout) FlutterForegroundTask.sendDataToMain('dataSyncTimeout');
-  }
-}
-
-void _onTransferEvent(Object event) {
-  if (event == 'dataSyncTimeout') {
-    unawaited(_transfers.expire(() => FlutterForegroundTask.isRunningService));
-  }
+void _checkService(Timer timer) {
+  unawaited(_transfers.expire(() async {
+    if (await FlutterForegroundTask.isRunningService) return true;
+    timer.cancel();
+    return false;
+  }));
 }
 
 final _transfers = Transfers((text) async {
   final running = await FlutterForegroundTask.isRunningService;
   ServiceRequestResult result;
   if (text == null) {
+    _watch?.cancel();
     if (!running) return;
     result = await FlutterForegroundTask.stopService();
   } else if (running) {
@@ -81,8 +71,6 @@ final _transfers = Transfers((text) async {
         await FlutterForegroundTask.requestNotificationPermission() != NotificationPermission.granted) {
       throw const FormatException('请允许通知后再开启后台传输');
     }
-    FlutterForegroundTask.initCommunicationPort();
-    FlutterForegroundTask.addTaskDataCallback(_onTransferEvent);
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(channelId: 'transfers', channelName: '数据传输'),
       iosNotificationOptions: const IOSNotificationOptions(),
@@ -94,11 +82,13 @@ final _transfers = Transfers((text) async {
     );
     result = await FlutterForegroundTask.startService(
       serviceId: 1122,
-      callback: _transferTask,
       serviceTypes: [ForegroundServiceTypes.dataSync],
       notificationTitle: '趣读 · 传输中',
       notificationText: text,
     );
   }
   if (result is ServiceRequestFailure) throw result.error;
+  if (text != null && _watch?.isActive != true) {
+    _watch = Timer.periodic(const Duration(seconds: 4), _checkService);
+  }
 });

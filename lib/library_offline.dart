@@ -11,6 +11,8 @@ import 'api.dart';
 import 'source_reader.dart';
 import 'transfers.dart';
 
+part 'cache.dart';
+
 const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3', 'pdf'];
 const archiveExtensions = ['zip', 'rar', '7z'];
 
@@ -137,7 +139,7 @@ class _Download extends ChangeNotifier {
   final int first, last;
   final failed = <int, String>{};
   int at;
-  bool foregroundOnly = false;
+  bool foregroundOnly = false, timedOut = false;
   void Function()? abort;
   (Library, String) get key => (db, book['bookUrl'] as String);
   bool get live => active[key] == this;
@@ -158,6 +160,7 @@ class _Download extends ChangeNotifier {
       try {
         await setTransfer(this, '离线下载', onTimeout: () {
           if (!live) return;
+          timedOut = true;
           failed[at.clamp(first, last)] = '后台传输已超时，请重新开始下载';
           stop();
         });
