@@ -59,6 +59,23 @@ void main() {
     }
   });
 
+  test('each form POST needs a separate approval and replay stops after three steps', () {
+    const first = '/step,{"method":"POST","body":"1","headers":{}}';
+    const second = '/step,{"method":"POST","body":"token","headers":{}}';
+    final source = {
+      'bookSourceUrl': 'https://example.org/',
+      'loginUrl': '''@js:function login(){
+        const token=java.post('/step','1').body();
+        source.putLoginHeader({Cookie:java.post('/step',token).body()});
+      }''',
+    };
+    String run(Map replies) => loginCookie(source, [], [], null, replies: replies);
+    expect(() => run({}), throwsA(isA<ScriptRequest>().having((e) => e.address, 'step', first)));
+    expect(() => run({first:'token'}), throwsA(isA<ScriptRequest>().having((e) => e.address, 'step', second)));
+    expect(run({first:'token',second:'sid=ok'}), 'sid=ok');
+    expect(() => run({first:'token', '${first} ': 'a', '${first}  ': 'b'}), throwsFormatException);
+  });
+
   test('only the active source can use its HTTPS login and cookie values never become other headers', () {
     final target = Uri.parse('https://example.org/api');
     final source = {'bookSourceUrl': 'https://example.org/a', 'enabledCookieJar': 1, 'lastUpdateTime': 2};

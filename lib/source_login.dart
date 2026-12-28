@@ -334,9 +334,13 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
   final action = button == null ? 'login();' : rows[button]['action'];
   if (action is! String || action.isEmpty) throw const FormatException('未设置按钮动作');
   try {
-    // Only the form dialog can approve a single same-origin POST.
+    // Every outbound step is replayed with its exact approved request and response.
     final header = sourceScript('''
       let loginHeader;
+      globalThis.java = Object.freeze({...java, post(url,body,headers) {
+        const text = java.ajax(String(url)+','+JSON.stringify({method:'POST',body,headers:headers ?? {}}));
+        return Object.freeze({body:()=>text, toString:()=>text});
+      }});
       source.getLoginInfo = () => JSON.stringify(result);
       source.getLoginInfoMap = () => result;
       source.putLoginHeader = value => loginHeader = typeof value === 'string' ? JSON.parse(value) : value;
@@ -352,7 +356,12 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
       return cookieHeader(header['Cookie'] ?? header['cookie']);
     }
   } on ScriptRequest {
-    if (replies != null && replies.isEmpty) rethrow;
+    if (replies != null && replies.length < 3) {
+      for (final address in replies.keys) {
+        loginPost(source, address);
+      }
+      rethrow;
+    }
   } catch (_) {
     // Script errors and ajax arguments can contain passwords.
   }
@@ -363,30 +372,38 @@ Future<String> _formCookie(Map source, List<Map> rows, List values, int? button,
     Isolate.run(() => loginCookie(source, rows, values, button, replies: replies));
 
 Future<String?> _confirmedCookie(BuildContext context, Map source, List<Map> rows, List values, int? button) async {
-  try {
-    return await _formCookie(source, rows, values, button, const {});
-  } on ScriptRequest catch (request) {
-    if (!context.mounted) return null;
-    loginPost(source, request.address);
-    final allowed = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('提交登录表单？'),
-        content: Text('来源脚本请求将表单内容（可能包含密码）发送至 ${loginOrigin(source)}。仅允许一次 HTTPS POST，不跟随重定向。'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('提交一次')),
-        ],
-      ),
-    );
-    if (allowed != true || !context.mounted) return null;
+  final replies = <String, String>{};
+  var remaining = 4 << 20;
+  while (context.mounted) {
     try {
-      final reply = await submitLogin(source, request.address);
-      return await _formCookie(source, rows, values, button, {request.address: reply});
-    } catch (_) {
-      throw const FormatException('登录失败，请检查账号或改用网页登录');
+      return await _formCookie(source, rows, values, button, replies);
+    } on ScriptRequest catch (request) {
+      if (!context.mounted) return null;
+      loginPost(source, request.address);
+      if (replies.containsKey(request.address)) throw const FormatException('登录请求重复');
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('提交第 ${replies.length + 1} 步登录表单？'),
+          content: Text('来源脚本请求将表单内容（可能包含密码）发送至 ${loginOrigin(source)}。本次仅允许一次 HTTPS POST，不跟随重定向。后续步骤需重新确认。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('提交一次')),
+          ],
+        ),
+      );
+      if (allowed != true || !context.mounted) return null;
+      try {
+        final reply = await submitLogin(source, request.address);
+        remaining -= reply.length;
+        if (remaining < 0) throw const FormatException('登录响应过大');
+        replies[request.address] = reply;
+      } catch (_) {
+        throw const FormatException('登录失败，请检查账号或改用网页登录');
+      }
     }
   }
+  return null;
 }
 
 Future<void> showSourceLogin(BuildContext context, Map source) async {
