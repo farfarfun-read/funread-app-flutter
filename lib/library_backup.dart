@@ -83,6 +83,7 @@ const _androidHome = {
   'defaultHomePage': 'defaultHomePage',
   'record': 'enableReadRecord',
   'unread': 'showUnread',
+  'waitCount': 'showWaitUpCount',
   'time': 'showLastUpdateTime',
   'fast': 'showBookshelfFastScroller',
   'layout': 'bookshelfLayout',
@@ -363,6 +364,7 @@ Map<String, dynamic> portableSettings(Map values) => {
     'fast',
     'night',
     'unread',
+    'waitCount',
     'time',
     'record',
     'precisionSearch',
@@ -394,7 +396,7 @@ Map<String, dynamic> portableSettings(Map values) => {
   ])
     if (values[key] is bool) key: values[key],
   if (homePages.contains(values['defaultHomePage'])) 'defaultHomePage': values['defaultHomePage'],
-  for (final entry in const {'sort': 5, 'layout': 3, 'recordSort': 2, 'mangaFlags': 511}.entries)
+  for (final entry in const {'sort': 5, 'layout': 4, 'recordSort': 2, 'mangaFlags': 511}.entries)
     if (values[entry.key] case final int value when value >= 0 && value <= entry.value) entry.key: value,
   if (values['mangaFooter'] case final String data) 'mangaFooter': mangaFooterJson(mangaFlags(data)),
   if (values['mangaColor'] case final String data) 'mangaColor': mangaColorJson(mangaColors(data)),
@@ -744,7 +746,9 @@ Map<String, List<String>> restoredServers(List rows, Iterable<String> existing) 
 }
 
 class BackupScreen extends StatefulWidget {
+  final bool remote;
   const BackupScreen({
+    this.remote = false,
     required this.colors,
     super.key,
     required this.library,
@@ -1320,7 +1324,8 @@ class _BackupScreenState extends State<BackupScreen> {
       canPop: !_busy,
       child: Scaffold(
         backgroundColor: Color(widget.colors['background']!),
-        appBar: AppBar(title: Text(label('backup_restore', '备份与恢复')), actions: [
+        appBar: widget.remote ? AppBar(title: Text(label('add_remote_book', '远程书籍'))) :
+            AppBar(title: Text(label('backup_restore', '备份与恢复')), actions: [
           IconButton(
             icon: const ImageIcon(AssetImage('assets/navigation/help.png')),
             tooltip: label('help', '帮助'),
@@ -1355,6 +1360,9 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_status.isNotEmpty)
             Padding(padding: const EdgeInsets.all(8), child: SelectableText(_status, maxLines: 3)),
           Expanded(child: ListView(children: [
+            if (widget.remote) ...[
+              if (_configured) _row('WebDav', _address, () => _run('远程书库')),
+            ] else ...[
             _category(label('web_dav_set', 'WebDav 设置')),
             _field('web_dav_url', 'WebDav 服务器地址', _address, (value) {
               _address = value;
@@ -1389,6 +1397,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 label('restore_ignore_summary', '恢复时忽略一些内容不恢复，方便不同手机配置不同'), _exclusions),
             for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
+            ],
             IgnorePointer(
               ignoring: _busy,
               child: ServersPanel(

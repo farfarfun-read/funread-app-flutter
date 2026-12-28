@@ -1067,10 +1067,40 @@ class _OnlineSearchState extends State<OnlineSearch> {
     );
   }
 
-  Widget _menu() => PopupMenuButton<String>(
-    tooltip: context.label('more_options', '更多选项'),
-    onSelected: (key) async {
-      switch (key) {
+  Future<void> _menu() async {
+    try {
+      final rows = (await widget.library.allSources(false)).where(const SearchScope().accepts);
+      if (!mounted) return;
+      final groups = rows.expand(sourceGroups).toSet();
+      final single = _scope.url == null ? null :
+          rows.where((row) => row['bookSourceUrl'] == _scope.url).firstOrNull;
+      final selected = _scope.groups.where(groups.contains).toList();
+      PopupMenuItem<(String, String?)> item(String key, String title, [IconData? icon, String? group]) =>
+          PopupMenuItem(value: (key, group), child: Row(children: [
+            Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            if (icon != null) Icon(icon, size: 22, color: Color(widget.colors!['text'])),
+          ]));
+      final size = MediaQuery.sizeOf(context);
+      final action = await showMenu<(String, String?)>(
+        context: context, requestFocus: false,
+        constraints: const BoxConstraints.tightFor(width: 196),
+        menuPadding: EdgeInsets.zero,
+        position: RelativeRect.fromLTRB(size.width - 48, MediaQuery.paddingOf(context).top + 52, 0, 0),
+        items: [
+          item('precision', context.label('precision_search', '精准搜索'),
+              widget.library.precisionSearch ? Icons.check_box : Icons.check_box_outline_blank),
+          item('manage', context.label('book_source_manage', '书源管理')),
+          item('scope', context.label('groups_or_source', '多分组/书源')),
+          if (single != null) item('all', single['bookSourceName'], Icons.check_box),
+          for (final name in selected) item('remove', name, Icons.check_box, name),
+          item('all', context.label('all_source', '全部书源'),
+              selected.isEmpty && single == null ? Icons.radio_button_checked : Icons.radio_button_off),
+          for (final name in groups.difference(selected.toSet())) item('group', name, Icons.radio_button_off, name),
+          item('log', context.label('log', '日志')),
+        ],
+      );
+      if (action == null || !mounted) return;
+      switch (action.$1) {
         case 'precision':
           final request = _request;
           await widget.setPrecision!(!widget.library.precisionSearch);
@@ -1081,16 +1111,18 @@ class _OnlineSearchState extends State<OnlineSearch> {
           await _chooseScope();
         case 'log':
           await _push(context, DiagnosticLog(crash: false, log: diagnostics));
+        default:
+          _scope = SearchScope(groups: switch (action.$1) {
+            'remove' => (selected..remove(action.$2)),
+            'group' => [action.$2!],
+            _ => const [],
+          });
+          if (_page > 0) await _search(_term);
       }
-    },
-    itemBuilder: (context) => [
-      CheckedPopupMenuItem(value: 'precision', checked: widget.library.precisionSearch,
-        child: Text(context.label('precision_search', '精准搜索'))),
-      PopupMenuItem(value: 'manage', child: Text(context.label('book_source_manage', '书源管理'))),
-      PopupMenuItem(value: 'scope', child: Text(context.label('groups_or_source', '多分组/书源'))),
-      PopupMenuItem(value: 'log', child: Text(context.label('log', '日志'))),
-    ],
-  );
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1124,7 +1156,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
           : Text(widget.title?.isNotEmpty == true ? widget.title! : widget.source!['bookSourceName']),
       actions: [
         if (widget.colors != null)
-          _menu()
+          SizedBox(width: 40, child: IconButton(tooltip: context.label('more_options', '更多选项'),
+              onPressed: _menu, icon: const Icon(Icons.more_vert)))
         else if (widget.source == null)
           IconButton(
             tooltip: '搜索范围',

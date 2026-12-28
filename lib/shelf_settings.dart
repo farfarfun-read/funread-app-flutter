@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 import 'reader_theme.dart';
 
 class ShelfSettingsPanel extends StatefulWidget {
-  const ShelfSettingsPanel({super.key});
+  const ShelfSettingsPanel({super.key, this.config});
+  final Map? config;
 
   @override
   State<ShelfSettingsPanel> createState() => _ShelfSettingsState();
@@ -30,7 +31,7 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
     _busy = true;
     try {
       if (action == 'config') {
-        final c = (await _channel.invokeMapMethod(action))!;
+        final c = widget.config ?? (await _channel.invokeMapMethod(action))!;
         if (mounted) {
           setState(() {
             _config = c;
@@ -39,6 +40,8 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
             _error = null;
           });
         }
+      } else if (widget.config != null) {
+        Navigator.pop(context, action == 'save' ? _values : null);
       } else {
         await _channel.invokeMethod<void>(action, action == 'save' ? _values : null);
       }

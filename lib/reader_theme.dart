@@ -33,6 +33,11 @@ class ReaderTheme extends StatelessWidget {
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
+          popupMenuTheme: PopupMenuThemeData(
+            color: background, position: PopupMenuPosition.under,
+            shape: const RoundedRectangleBorder(),
+            textStyle: TextStyle(fontSize: 14, color: Color(config['text'] ?? (dark ? 0xffffffff : 0xff212121))),
+          ),
           switchTheme: SwitchThemeData(
             thumbColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.disabled)) return null;
@@ -97,8 +102,8 @@ class ReaderSearchField extends StatelessWidget {
               hint: ReaderSearchHint(label: hint ?? config['hint'], foreground: fg)),
           )),
           ValueListenableBuilder(valueListenable: controller, builder: (_, value, _) =>
-            value.text.isEmpty ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, children: [
-            IconButton(
+            Row(mainAxisSize: MainAxisSize.min, children: [
+            if (value.text.isNotEmpty) IconButton(
               onPressed: () {
                 controller.clear();
                 onChanged?.call('');
@@ -109,7 +114,7 @@ class ReaderSearchField extends StatelessWidget {
             if (onSubmitted != null && config['labels']['search'] != null) IconButton(
               onPressed: () => onSubmitted!(value.text), tooltip: config['labels']['search'],
               constraints: const BoxConstraints.tightFor(width: 28), padding: EdgeInsets.zero,
-              icon: Icon(Icons.arrow_forward, color: fg, size: 18)),
+              icon: Icon(Icons.chevron_right, color: fg, size: 24)),
           ])),
         ]));
   }

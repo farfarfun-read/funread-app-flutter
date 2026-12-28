@@ -47,6 +47,7 @@ import 'reader_color.dart';
 import 'reading_settings.dart' show defaultPapers, readerAnimations, readingFont, saveArtwork, savePaper;
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
+import 'shelf_settings.dart';
 import 'search_scope.dart';
 import 'source_reader.dart';
 import 'welcome.dart';
@@ -738,16 +739,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         case 'item':
           switch (value) {
             case 0:
-            case 5:
               await _search();
             case 1:
               await _import();
             case 2:
-              await _editGroup();
+              await _backup(remote: true);
             case 3:
-              await _save('layout', (_layout + 1) % 4);
+              await _shelfSettings();
             case 4:
-              await _sortBy();
+              await _addByUrl();
+            case 5:
+              await Navigator.push<void>(context, MaterialPageRoute(
+                builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+              ));
             case 6:
               await _manage(groups: false);
             case 7:
@@ -764,31 +768,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               await _pickList();
             case 11:
               await _exportList();
-            case 9:
-              _options.remove('group');
-              await _save('folders', !_folders);
-              await _reload();
           }
       }
     } catch (error) {
       _report(error);
     }
-  }
-
-  Future<void> _sortBy() async {
-    final sort = await showDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('书架排序'),
-        children: [
-          for (final (id, label) in _sorts.indexed)
-            SimpleDialogOption(onPressed: () => Navigator.pop(context, id), child: Text(label)),
-        ],
-      ),
-    );
-    if (!mounted || sort == null) return;
-    await _save('sort', sort);
-    await _reload();
   }
 
   Future<void> _manageSources() => Navigator.push<void>(context, MaterialPageRoute(
@@ -839,18 +823,17 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         'cover': _label('img_cover', '封面'),
       },
       'actions': {
-        1: '导入本地书籍',
-        2: '新建分组',
-        3: '切换布局',
-        4: '书架排序',
-        5: '搜索网络书籍',
-        6: '书架管理',
-        12: _label('offline_cache', '离线缓存'),
-        7: '分组管理',
-        9: _folders ? '使用分组标签' : '使用文件夹',
-        8: '更新当前书架',
-        10: '导入书单',
-        11: '导出书单',
+        8: _label('update_toc', '更新目录'),
+        1: _label('book_local', '添加本地'),
+        2: _label('add_remote_book', '远程书籍'),
+        4: _label('add_url', '添加网址'),
+        6: _label('bookshelf_management', '书架管理'),
+        12: _label('cache_export', '缓存/导出'),
+        7: _label('group_manage', '分组管理'),
+        3: _label('bookshelf_layout', '书架布局'),
+        11: _label('export_bookshelf', '导出书单'),
+        10: _label('import_bookshelf', '导入书单'),
+        5: _label('log', '日志'),
       },
     },
   );
@@ -1061,7 +1044,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _backup() async {
+  Future<void> _backup({bool remote = false}) async {
     if (_web != null) {
       _report('请先关闭局域网 Web 服务，再备份或恢复');
       return;
@@ -1072,6 +1055,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         builder: (_) => ReaderTheme(
           config: _colors,
           child: BackupScreen(
+            remote: remote,
             colors: _colors,
             library: db,
             directory: _directory,
@@ -1636,19 +1620,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             _save('recordLog', value);
           },
         ),
-        for (final setting in {
-          'unread': _label('show_unread', '显示未读章节数'),
-          'time': _label('show_last_update_time', '显示更新时间'),
-          'fast': _label('show_bookshelf_fast_scroller', '显示快速滚动条'),
-        }.entries)
-          SwitchListTile(
-            title: Text(setting.value),
-            value: _options[setting.key] ?? (setting.key == 'unread'),
-            onChanged: (v) async {
-              await _save(setting.key, v);
-              if (mounted) await _reload();
-            },
-          ),
       ];
 
   Map<String, int> get _colors {
@@ -1724,6 +1695,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     BottomNavigationBarItem tab(String icon, String label, {bool badge = false}) {
       Widget image(String state) {
         final glyph = ImageIcon(AssetImage('assets/navigation/${icon}_$state.png'));
+        if (icon == 'books' && _options['waitCount'] == true && _refreshing.isNotEmpty) {
+          return Badge.count(count: _refreshing.length, child: glyph);
+        }
         return badge ? Badge(child: glyph) : glyph;
       }
       return BottomNavigationBarItem(icon: image('e'), activeIcon: image('s'), label: label);

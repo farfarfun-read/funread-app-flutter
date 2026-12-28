@@ -24,7 +24,115 @@ Set<(String, String)> shelfTitles(List rows) {
   return titles;
 }
 
+Future<Map?> bookSourceForUrl(Uri target, List<Map> sources) async {
+  final enabled = sources.where((row) => row['enabled'] == 1);
+  for (final row in enabled) {
+    if (row['bookSourceUrl'] == target.origin) return row;
+  }
+  final patterns = [
+    for (final row in enabled)
+      if (row['bookUrlPattern'] case final String pattern when pattern.trim().isNotEmpty && pattern != 'NONE') row,
+  ];
+  if (patterns.isEmpty) return null;
+  final url = target.toString();
+  return evaluateSource<Map?>(const {}, (_) {
+    for (final row in patterns) {
+      try {
+        final pattern = RegExp('^(?:${row['bookUrlPattern']})\$');
+        if (pattern.hasMatch(url)) return row;
+      } on FormatException {
+        continue;
+      }
+    }
+    return null;
+  });
+}
+
 extension _ShelfActions on _LibraryHomeState {
+  Future<void> _shelfSettings() async {
+    final draft = await showDialog<Int32List>(
+      context: context,
+      builder: (_) => SafeArea(child: ShelfSettingsPanel(config: {
+        ..._colors, 'card': _colors['background'],
+        'values': Int32List.fromList([
+          _folders ? 1 : 0, _layout, _sort, _options['unread'] != false ? 1 : 0,
+          for (final key in ['time', 'waitCount', 'fast']) _options[key] == true ? 1 : 0,
+        ]),
+        'groups': ['标签', '文件夹'],
+        'layouts': [
+          _label('layout_list', '列表'),
+          for (var n = 3; n <= 6; n++) _label('layout_grid$n', '网格$n列'),
+        ],
+        'sorts': [for (final (i, name) in _sorts.indexed) _label('bookshelf_px_$i', name)],
+        'switches': [
+          _label('show_unread', '显示未读标志'), _label('show_last_update_time', '显示上次更新时间'),
+          _label('show_wait_up_count', '显示等待更新数量'), _label('show_bookshelf_fast_scroller', '显示快速滚动条'),
+        ],
+        'labels': {
+          'title': _label('bookshelf_layout', '书架布局'), 'group': _label('group_style', '分组样式'),
+          'view': _label('view', '视图'), 'sort': _label('sort', '排序'),
+          'ok': _label('ok', '确定'), 'cancel': _label('cancel', '取消'),
+        },
+      })),
+    );
+    if (draft == null || !mounted) return;
+    final folders = draft[0] == 1;
+    if (_folders != folders) _options.remove('group');
+    _options.addAll({
+      'folders': folders, 'sort': draft[2], 'unread': draft[3] == 1,
+      'time': draft[4] == 1, 'waitCount': draft[5] == 1, 'fast': draft[6] == 1,
+    });
+    await _save('layout', draft[1]);
+    if (mounted) await _reload();
+  }
+
+  Future<void> _addByUrl() async {
+    if (_importing) return;
+    final text = await inputTextDialog(context, _label('add_book_url', '添加书籍网址'), '', multiline: true);
+    if (text == null || !mounted || text.isEmpty) return;
+    final urls = const LineSplitter().convert(text).map((line) => line.trim()).where((s) => s.isNotEmpty).toSet();
+    _setImporting(true);
+    var added = 0, existing = 0;
+    final errors = <String>[];
+    try {
+      final sources = await db.allSources(false);
+      for (final url in urls) {
+        if (!mounted) return;
+        try {
+          final target = sourceUri(url);
+          if (await db.book(url) != null) {
+            existing++;
+            continue;
+          }
+          final row = await bookSourceForUrl(target, sources);
+          if (row == null) throw const FormatException('未找到匹配的已启用书源');
+          final root = Uri.tryParse(row['bookSourceUrl']);
+          final sameOrigin = root != null && root.host.isNotEmpty &&
+              const {'https', 'http'}.contains(root.scheme) && root.origin == target.origin;
+          final source = await db.runtimeSource(row, session: sameOrigin);
+          if (!sameOrigin) source.remove('header');
+          final book = await onlineDetails(source, {
+            'bookUrl': url, 'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'], 'author': '',
+          });
+          if ((book['name'] ?? '').trim().isEmpty) throw const FormatException('未解析到书名');
+          final entries = await onlineDirectory(source, book);
+          if (!mounted) return;
+          await db.onlineBook(book, entries, source['lastUpdateTime']);
+          added++;
+        } catch (error) {
+          errors.add('$error');
+        }
+      }
+    } finally {
+      if (mounted) {
+        _setImporting(false);
+        await _reload();
+        if (mounted) _report('已加入 $added 本，已在书架 $existing 本，失败 ${errors.length} 本'
+            '${errors.isEmpty ? '' : '\n${errors.first}'}');
+      }
+    }
+  }
+
   Future<void> _exportList([List<Map>? selected]) async {
     final keys = {for (final row in _items!) row['key']};
     final books = selected ?? (await db.books()).where((row) => keys.contains(row['bookUrl']));

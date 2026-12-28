@@ -552,6 +552,25 @@ void main() {
     }
   });
 
+  test('书架六列布局和等待更新数量可通过原版设置往返', () {
+    final values = androidPreferences(androidConfig({'layout': 4, 'waitCount': true, 'folders': true}));
+    expect(values['layout'], 4);
+    expect(values['waitCount'], true);
+    expect(values['folders'], true);
+  });
+
+  test('添加网址优先使用启用的同站书源，回退规则须匹配完整网址', () async {
+    final target = Uri.parse('https://example.org/book/12');
+    final direct = {'enabled': 1, 'bookSourceUrl': target.origin};
+    final rule = {'enabled': 1, 'bookSourceUrl': 'https://other.org', 'bookUrlPattern': r'https://example\.org/book/\d+'};
+    final rows = [
+      {...direct, 'enabled': 0}, {...rule, 'bookUrlPattern': '['}, rule,
+    ];
+    expect(await bookSourceForUrl(target, [...rows, direct]), direct);
+    expect(await bookSourceForUrl(target, rows), rule);
+    expect(await bookSourceForUrl(Uri.parse('$target/other'), rows), isNull);
+  });
+
   test('legacy shelf export hides file paths and import matches both title and author', () {
     final rows = shelfList([
       {'name': '雨', 'author': '甲', 'intro': 'a', 'customIntro': 'b', 'bookUrl': '/private', 'origin': 's'},

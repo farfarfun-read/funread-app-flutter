@@ -490,7 +490,7 @@ def pdf_reader():
 
 def offline_book():
     locate(labels["more_options"], tap=True)
-    locate(labels["offline_cache"], tap=True, scroll=True)
+    locate(labels["cache_export"], tap=True, scroll=True)
     locate("^离线缓存$")
     locate("UMD")
     screen("offline-library")
@@ -529,11 +529,13 @@ def offline_book():
 
 def shelf_menu():
     locate(labels["more_options"], tap=True)
-    locate("书架排序", tap=True)
-    locate("最近阅读或更新")
+    locate(labels["bookshelf_layout"], tap=True, scroll=True)
+    locate("综合排序", scroll=True)
     screen("shelf-sort")
-    locate("^书名$", tap=True)
+    locate("按书名", tap=True, scroll=True)
+    locate("^确认$", tap=True)
     locate(labels["more_options"], tap=True)
+    locate(labels["group_manage"], tap=True, scroll=True)
     locate("新建分组", tap=True)
     locate("^新建分组$")
     # Android omits the floating label on a focused, empty Flutter text field.
@@ -542,6 +544,8 @@ def shelf_menu():
     shell("input", "text", FLUTTER_GROUP)
     locate(FLUTTER_GROUP)
     locate("确定", tap=True)
+    locate(FLUTTER_GROUP, scroll=True)
+    back()
     # Empty groups are hidden from the tab bar. Add the UMD before selecting the tab.
     locate("UMD", hold=True)
     locate(labels["book_info"])
@@ -675,7 +679,7 @@ def archive_import(name, title):
     adb("push", FIXTURES / name, path)
     shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     locate(labels["more_options"], tap=True)
-    locate("^导入本地书籍$", tap=True)
+    locate("^" + labels["book_local"] + "$", tap=True)
     expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+FormatException"
     pick_document(name, expected)
     screen(name)
@@ -828,19 +832,30 @@ def navigation(version):
     order = sorted(tabs, key=lambda label: tabs[label]["bounds"][0])
     assert order == [labels[k] for k in ("bookshelf", "discovery", "rss", "my")], tabs
     if "--source-center" in sys.argv:
+        locate(labels["more_options"], tap=True)
+        locate(labels["update_toc"])
+        screen(version + "-shelf-menu")
+        locate(labels["bookshelf_layout"], tap=True, scroll=True)
+        locate(labels["group_style"])
+        locate(labels["show_wait_up_count"])
+        screen(version + "-shelf-layout")
+        back()
         locate("^搜索$", tap=True)
         locate("^搜索历史$")
         screen(version + "-search")
         locate(labels["more_options"], tap=True)
         locate("精准搜索")
         locate("多分组/书源")
+        locate("全部书源")
         screen(version + "-search-menu")
         back()
-        # The software keyboard may consume the first Back.
-        back()
-        shell("uiautomator", "dump", "/sdcard/window.xml")
-        if "搜索历史" in shell("cat", "/sdcard/window.xml"):
+        if version == "original":
+            locate("^转到上一层级$", tap=True)
+        else:
             back()
+            shell("uiautomator", "dump", "/sdcard/window.xml")
+            if "搜索历史" in shell("cat", "/sdcard/window.xml"):
+                back()
         locate("^" + labels["my"] + r"(?:\n|$)")
 
 
