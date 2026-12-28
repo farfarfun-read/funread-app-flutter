@@ -80,10 +80,22 @@ class _ShelfViewState extends State<ShelfView> {
               onPressed: () => invoke('item', config['search'])),
             SizedBox(width: 40, child: PopupMenuButton<int>(
               tooltip: label('more'),
+              constraints: const BoxConstraints.tightFor(width: 196),
+              menuPadding: EdgeInsets.zero,
+              offset: const Offset(0, 12),
               onSelected: (id) => invoke('item', id),
               itemBuilder: (_) => [
                 for (final action in actions.entries)
-                  PopupMenuItem(value: action.key, child: Text(action.value)),
+                  PopupMenuItem(
+                    value: action.key, padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(children: [
+                      if (config['icons']?[action.key] case final String icon) ...[
+                        ImageIcon(AssetImage('assets/navigation/$icon.png'), color: color('text')),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(child: Text(action.value)),
+                    ]),
+                  ),
               ],
             )),
           ],

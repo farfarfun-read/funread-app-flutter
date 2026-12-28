@@ -71,7 +71,7 @@ extension _ShelfActions on _LibraryHomeState {
         'labels': {
           'title': _label('bookshelf_layout', '书架布局'), 'group': _label('group_style', '分组样式'),
           'view': _label('view', '视图'), 'sort': _label('sort', '排序'),
-          'ok': _label('ok', '确定'), 'cancel': _label('cancel', '取消'),
+          'ok': MaterialLocalizations.of(context).okButtonLabel, 'cancel': _label('cancel', '取消'),
         },
       })),
     );

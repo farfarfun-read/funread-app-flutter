@@ -533,7 +533,7 @@ def shelf_menu():
     locate("综合排序", scroll=True)
     screen("shelf-sort")
     locate("按书名", tap=True, scroll=True)
-    locate("^确认$", tap=True)
+    locate("^确定$", tap=True)
     locate(labels["more_options"], tap=True)
     locate(labels["group_manage"], tap=True, scroll=True)
     locate("新建分组", tap=True)
@@ -765,7 +765,10 @@ def compare_reader():
                     current = next((line for line in focus.splitlines() if "mCurrentFocus=" in line), "")
                     if "ReadBookActivity" in current:
                         break
-                    if "documentsui" in current:
+                    if "HandleFileActivity" in current:
+                        locate(labels["select_book_folder"])
+                        back()
+                    elif "documentsui" in current:
                         back()
                     time.sleep(1)
                 else:
@@ -902,13 +905,15 @@ def navigation(version):
         locate("全部书源")
         screen(version + "-search-menu")
         back()
-        if version == "original":
-            locate("^转到上一层级$", tap=True)
-        else:
-            back()
-            shell("uiautomator", "dump", "/sdcard/window.xml")
-            if "搜索历史" in shell("cat", "/sdcard/window.xml"):
+        # SearchActivity.finish() clears focus before a second navigation closes the page.
+        for _ in range(2):
+            if version == "original":
+                locate("^转到上一层级$", tap=True)
+            else:
                 back()
+            shell("uiautomator", "dump", "/sdcard/window.xml")
+            if "搜索历史" not in shell("cat", "/sdcard/window.xml"):
+                break
         locate("^" + labels["my"] + r"(?:\n|$)")
 
 

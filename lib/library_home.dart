@@ -819,6 +819,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     config: {
       ...theme,
       'search': 0,
+      'icons': const {
+        8: 'refresh_black_24dp', 1: 'add', 2: 'add', 4: 'add_online', 6: 'arrange', 12: 'download_line',
+        7: 'groups', 3: 'view_quilt', 11: 'export', 10: 'import', 5: 'cfg_about',
+      },
       'labels': {
         'empty': _label('bookshelf_empty', '书架还空着，先去搜索书籍或从发现里添加吧！'),
         'title': _label('bookshelf', '书架'),

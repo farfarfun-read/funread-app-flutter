@@ -68,15 +68,20 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
     }
     final labels = c['labels'];
     final accent = Color(c['accent']);
-    final text = TextStyle(color: Color(c['text']), fontSize: 16);
+    final text = TextStyle(color: Color(c['text']), fontSize: 14, letterSpacing: 0);
+    final compact = MediaQuery.textScalerOf(context).scale(14) <= 18;
     Widget choices(int index, String title, List names) => Expanded(
       child: RadioGroup<int>(
         groupValue: _values[index], onChanged: (v) => _set(index, v),
-        child: Column(children: [
-          Text(labels[title], style: text.copyWith(fontWeight: FontWeight.bold)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(labels[title], style: text.copyWith(color: accent, fontSize: 16))),
           for (var i = 0; i < names.length; i++)
-            RadioListTile<int>(value: i, title: Text(names[i], style: text),
-              activeColor: accent, contentPadding: EdgeInsets.zero, dense: true),
+            MergeSemantics(child: InkWell(onTap: () => _set(index, i), child: Row(children: [
+              SizedBox(width: 26, height: compact ? 32 : 48, child: Radio<int>(
+                value: i, activeColor: accent, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+              Expanded(child: Text(names[i], style: text)),
+            ]))),
         ]),
       ),
     );
@@ -85,7 +90,7 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
       Center(child: FractionallySizedBox(widthFactor: .95, child: Material(
         color: Color(c['card']), borderRadius: BorderRadius.circular(14),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(22, 20, 12, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500)),
               Row(children: [
@@ -96,8 +101,11 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
               ]),
               for (var i = 0; i < 4; i++)
                 SwitchListTile(contentPadding: EdgeInsets.zero, activeThumbColor: accent,
+                  visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, dense: compact,
                   title: Text(c['switches'][i], style: text), value: _values[i + 3] == 1,
                   onChanged: (v) => _set(i + 3, v ? 1 : 0)),
+              const SizedBox(height: 4),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 choices(1, 'view', c['layouts']), choices(2, 'sort', c['sorts']),
               ]),

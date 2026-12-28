@@ -734,6 +734,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               ),
               _groups(snapshot.data?['groups'] ?? const []),
               PopupMenuButton<String>(
+                tooltip: context.label('more_options', '更多选项'),
                 onSelected: _menu,
                 itemBuilder: (_) => [
                   for (final entry in {
