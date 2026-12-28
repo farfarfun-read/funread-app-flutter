@@ -1048,7 +1048,7 @@ def run():
             launch()
 
     check("navigation", navigation, "flutter")
-    check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
+    check("discover", lambda: (tab("discovery"), locate(labels["screen_find"]), locate(labels["explore_empty"]), screen("flutter-discovery")))
     check("subscriptions", subscriptions)
     check("profile", lambda: (tab("my"), locate(labels["book_source_manage"]), screen("flutter-my")))
     check("covers", covers)

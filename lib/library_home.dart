@@ -1104,13 +1104,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(_label('my', '我的')),
         actions: [
-          IconButton(tooltip: _label('camera_scan', '扫一扫'), onPressed: _scan, icon: const Icon(Icons.qr_code_scanner)),
-          IconButton(onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'), icon: const Icon(Icons.help_outline)),
+          IconButton(tooltip: _label('help', '帮助'), onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'), icon: const Icon(Icons.help_outline)),
         ],
       ),
       body: ListTileTheme(
         data: ListTileThemeData(
           minLeadingWidth: 24,
+          minTileHeight: 60,
+          minVerticalPadding: 10,
+          titleTextStyle: TextStyle(fontSize: 16, color: Color(_colors['text']!)),
           subtitleTextStyle: TextStyle(fontSize: 13, color: Color(_colors['secondary']!)),
         ),
         child: ListView(key: const PageStorageKey('profile'), children: [
@@ -1140,6 +1142,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           title: Text(_label('theme_mode', '主题模式')),
           subtitle: Text(_label('theme_mode_desc', '选择主题模式')),
           trailing: DropdownButton<String>(
+            underline: const SizedBox.shrink(),
+            icon: const SizedBox.shrink(),
+            style: TextStyle(fontSize: 14, color: Color(_colors['text']!)),
             value: displayMode(_options),
             items: [
               for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
@@ -1156,6 +1161,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: icon('cfg_web'),
           title: Text(_label('web_service', '局域网 Web 服务')),
           subtitle: Text(_web == null ? _label('web_service_desc', '用浏览器写源或看书') : '服务运行中，点击管理'),
+          trailing: Switch(value: _web != null, onChanged: (_) => _webPanel()),
           onTap: _webPanel,
         ),
         section(_label('setting', '设置')),
@@ -1172,7 +1178,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: icon('cfg_other'),
           title: Text(_label('other_setting', '其它设置')),
           subtitle: Text(_label('other_setting_s', '与功能相关的一些设置')),
-          children: _settings(),
+          children: _settingRows(),
         ),
         section(_label('other', '其它')),
         ListTile(
@@ -1188,6 +1194,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           onTap: () => _records(),
         ),
         ListTile(leading: icon('cfg_about'), title: Text("${_label('about', '关于')} FunRead"), onTap: _about),
+        ListTile(leading: const Icon(Icons.exit_to_app), title: Text(_label('exit', '退出')), onTap: SystemNavigator.pop),
+        ListTile(leading: const Icon(Icons.qr_code_scanner), title: Text(_label('camera_scan', '扫一扫')), onTap: _scan),
         ListTile(leading: const Icon(Icons.subscriptions_outlined),
             title: Text(_label('rule_subscription', '规则订阅')), onTap: _subscriptions),
         ListTile(leading: const Icon(Icons.rule), title: const Text('规则管理'), onTap: () => _rules(0)),
@@ -1224,7 +1232,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
-  List<Widget> _settings() => [
+  List<Widget> _settingRows() => [
         ListTile(
           title: Text(_label('font_scale', '字体大小')),
           trailing: DropdownButton<int>(

@@ -566,7 +566,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               padding: const EdgeInsets.only(left: 16),
               child: ReaderSearchField(
                 config: {...colors, 'labels': {'clear': context.label('clear', '清空')}},
-                hint: rss ? context.label('rss', '订阅') : context.label('discovery', '发现'),
+                hint: rss ? context.label('rss', '订阅') : context.label('screen_find', '筛选发现书源'),
                 controller: _query, onChanged: search,
               ),
             ),
@@ -574,9 +574,6 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               if (rss)
                 IconButton(tooltip: context.label('favorite', '收藏夹'), icon: const Icon(Icons.star),
                     onPressed: () => _menu('收藏夹'))
-              else
-                IconButton(tooltip: '搜索网络书籍', icon: const Icon(Icons.travel_explore),
-                    onPressed: () => _push(context, OnlineSearch(library: db, read: widget.read))),
               PopupMenuButton<String>(
                 tooltip: context.label('group', '分组'), icon: const Icon(Icons.groups),
                 onSelected: (group) {
@@ -585,14 +582,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 },
                 itemBuilder: (_) => [for (final group in groups) PopupMenuItem(value: group, child: Text(group))],
               ),
-              IconButton(tooltip: '$_kind管理', icon: const Icon(Icons.settings), onPressed: () => _menu('管理')),
+              if (rss) IconButton(tooltip: '$_kind管理', icon: const Icon(Icons.settings), onPressed: () => _menu('管理')),
             ],
           ),
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
               : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
               : !rss ? ExploreList(
                   items: (snapshot.requireData['items'] as List).cast<Map>(),
-                  empty: context.label('explore_empty', '暂无发现书源'),
+                  empty: _filter.isEmpty ? context.label('explore_empty', '暂无发现书源') : '',
                   eInk: colors['background'] == 0xffffffff, text: Color(colors['text']),
                   secondary: Color(colors['secondary']), accent: Color(colors['accent']),
                   onMenu: (_, row) => _edit(row),
@@ -604,7 +601,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   },
                   open: (row, title, url) async {
                     final source = await _exploreSource(row);
-                    if (mounted) await _push(this.context, OnlineSearch(
+                    if (!mounted) return;
+                    await _push(this.context, OnlineSearch(
                       library: db, read: widget.read, source: source, path: url, title: title,
                     ));
                   },
@@ -662,7 +660,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                         itemBuilder: (context, i) {
                           final row = items[i];
                           return ListTile(
-                      leading: Checkbox(
+                            leading: Checkbox(
                               value: _selected.containsKey(row['key']),
                               onChanged: (_) => setState(() {
                                 if (_selected.remove(row['key']) == null) {
