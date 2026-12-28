@@ -306,7 +306,8 @@ Future<String?> readingFont(String root, int choice, {XFile? selected}) async {
 }
 
 class ReadingPanel extends StatefulWidget {
-  const ReadingPanel({super.key, required this.style, required this.dark, required this.size});
+  const ReadingPanel({super.key, required this.style, required this.dark, required this.size, required this.appearance});
+  final bool appearance;
   final Map style;
   final bool dark;
   final double size;
@@ -476,7 +477,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       heightFactor: .86,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(context.label('read_config', '阅读设置')),
+          title: Text(widget.appearance ? context.label('interface_setting', '界面') : context.label('read_config', '阅读设置')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, _draft),
@@ -486,6 +487,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         ),
         body: ListView(
           children: [
+            if (widget.appearance) ...[
             ReadStyleControls(
               config: {
                 'weight': _draft['weight'] ?? 0,
@@ -609,6 +611,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
             ),
             if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
               slider('bgAlpha', '背景不透明度', 100, 0, 100),
+            ] else ...[
             ExpansionTile(
               title: const Text('屏幕与亮度'),
               children: [
@@ -701,6 +704,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
                   ],
                 ),
               ),
+            ],
           ],
         ),
       ),

@@ -454,9 +454,10 @@ void main() {
     db.fail = false;
     await _tap(tester, find.text('重试'));
     expect(_pages(tester).text, db.bodies.first);
-    await _menu(tester, '放大');
+    await _menu(tester, '章节操作');
+    await _tap(tester, find.text('放大'));
     expect(sizes.single, 21);
-    await _tap(tester, find.byTooltip('阅读设置'));
+    await _tap(tester, find.byTooltip('界面'));
     await tester.ensureVisible(find.text('滑动'));
     await _tap(tester, find.text('滑动'));
     await _tap(tester, find.text('应用'));
@@ -514,7 +515,9 @@ void main() {
     final styles = <Map>[];
     await tester.pumpWidget(_reader(_Books(), style: styles.add));
     await tester.pumpAndSettle();
-    await _menu(tester, '朗读语速');
+    await _tap(tester, find.byType(ReadingPages));
+    await tester.longPress(find.byTooltip('朗读'));
+    await tester.pumpAndSettle();
     await _tap(tester, find.text('按页分段朗读'));
     await _tap(tester, find.byType(Slider));
     await _tap(tester, find.text('应用'));

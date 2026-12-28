@@ -59,6 +59,8 @@ class LibraryReader extends StatefulWidget {
     required this.style,
     required this.onStyle,
     required this.dark,
+    this.onDark,
+    this.onRules,
     required this.onFontSize,
   });
 
@@ -69,6 +71,8 @@ class LibraryReader extends StatefulWidget {
   final double fontSize;
   final Map style;
   final bool dark;
+  final ValueChanged<bool>? onDark;
+  final Future<void> Function()? onRules;
   final ValueChanged<Map> onStyle;
   final ValueChanged<double> onFontSize;
 
@@ -145,6 +149,7 @@ List<int> illustratedPages(
 
 class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserver {
   late final Library db = widget.library;
+  late bool _dark = widget.dark;
   late double _font = widget.fontSize;
   late Map _style = readingSettings(widget.style);
   late List<int> _taps = List<int>.from(_style['taps'] ?? defaultTaps());
@@ -154,7 +159,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Timer? _auto, _wheel;
   bool _confirmedSeek = false;
   String? _fontFamily;
-  Map get _paper => readingPaper(_style, widget.dark);
+  Map get _paper => readingPaper(_style, _dark);
   late Map _book;
   Map? _source;
   int? _bookAnimation;
@@ -233,7 +238,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _barsHidden = null;
     _bars(!reset && !_menu);
     final direction = reset ? '0' : _style['screenOrientation'];
-    final int brightness = _style[widget.dark ? 'nightBrightness' : 'brightness'] ?? 100;
+    final int brightness = _style[_dark ? 'nightBrightness' : 'brightness'] ?? 100;
     unawaited(SystemChrome.setPreferredOrientations(readerDirections[direction] ?? const [])
         .catchError((Object error) => _message('$error')));
     final screen = ScreenBrightness.instance;
@@ -857,6 +862,69 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _replaceRules() async {
+    if (widget.onRules == null) return _chapterAction(26);
+    final generation = _request;
+    await widget.onRules!();
+    if (mounted && generation == _request) await _load(_index, position: _position);
+  }
+
+  Widget _bottomMenu() {
+    final theme = Theme.of(context);
+    Widget icon(String asset, double size) =>
+        ImageIcon(AssetImage('assets/navigation/$asset.png'), size: size, color: theme.colorScheme.onSurface);
+    Widget floating(String asset, String label, VoidCallback action) => FloatingActionButton.small(
+      heroTag: null, tooltip: label, backgroundColor: theme.scaffoldBackgroundColor,
+      shape: const CircleBorder(), elevation: 2, onPressed: action, child: icon(asset, 24),
+    );
+    Widget entry(String asset, String label, VoidCallback action, {VoidCallback? hold, String? tooltip}) =>
+        Tooltip(message: tooltip ?? label, child: InkWell(
+          onTap: action, onLongPress: hold,
+          child: SizedBox(width: 60, height: 52, child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              icon(asset, 20),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+            ],
+          )),
+        ));
+    Widget chapter(String label, int delta) => Tooltip(message: label, child: TextButton(
+      onPressed: _index + delta < 0 || _index + delta >= _chapters.length ? null : () => _load(_index + delta),
+      style: TextButton.styleFrom(foregroundColor: theme.colorScheme.onSurface),
+      child: Text(label),
+    ));
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          floating('search', '搜索正文与离线管理', _search),
+          floating('auto_page', _auto == null ? context.label('auto_next_page', '自动翻页') : '停止自动翻页', _automatic),
+          floating('find_replace', context.label('replace_rule', '替换规则'), _replaceRules),
+          floating('brightness', _dark ? '日间模式' : '夜间模式', () {
+            setState(() => _dark = !_dark);
+            widget.onDark?.call(_dark);
+            _screen();
+          }),
+        ]),
+      ),
+      Material(color: theme.scaffoldBackgroundColor, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          child: Row(children: [
+            chapter(context.label('previous_chapter', '上一章'), -1),
+            Expanded(child: _seekBar()),
+            chapter(context.label('next_chapter', '下一章'), 1),
+          ]),
+        ),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          entry('toc', context.label('chapter_list', '目录'), _contents),
+          entry('read_aloud', _speaking ? '停止朗读' : context.label('read_aloud', '朗读'), _speak, hold: _speechRate),
+          entry('interface_setting', context.label('interface_setting', '界面'), _settings),
+          entry('settings', context.label('setting', '设置'), () => _settings(appearance: false),
+              tooltip: context.label('read_config', '阅读设置')),
+        ]),
+      ])),
+    ]);
+  }
+
   Widget _seekBar() {
     final chapter = _style['progressBarBehavior'] == 'chapter';
     final count = chapter ? _chapters.length : _starts.length;
@@ -1038,11 +1106,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _settings() async {
+  Future<void> _settings({bool appearance = true}) async {
     if (_narration != null) setState(_endSpeech);
     final result = await readerSheet<Map>(
       context,
-      ReadingPanel(style: _style, dark: widget.dark, size: _font),
+      ReadingPanel(style: _style, dark: _dark, size: _font, appearance: appearance),
     );
     if (result == null || !mounted) return;
     try {
@@ -1551,7 +1619,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 children: [
                   if (_paper['image'] != null)
                     Positioned.fill(
-                      child: Image(image: readingBackground(db.directoryPath, _style, widget.dark),
+                      child: Image(image: readingBackground(db.directoryPath, _style, _dark),
                           fit: BoxFit.fill, excludeFromSemantics: true, errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
                     ),
@@ -1613,16 +1681,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         title: Text(_book['name']),
                         leading: BackButton(onPressed: () => Navigator.pop(context)),
                         actions: [
-                          IconButton(
-                            tooltip: _speaking ? '停止朗读' : context.label('read_aloud', '朗读'),
-                            onPressed: _speak,
-                            icon: Icon(_speaking ? Icons.stop : Icons.record_voice_over),
-                          ),
-                          IconButton(
-                            tooltip: context.label('speak_engine', '朗读引擎'),
-                            onPressed: _chooseEngine,
-                            icon: const Icon(Icons.settings_voice_outlined),
-                          ),
                           if (_narration != null)
                             PopupMenuButton<int>(
                               tooltip: '定时停止朗读',
@@ -1634,87 +1692,48 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               ],
                             ),
                           IconButton(
-                            tooltip: context.label('read_aloud_speed', '朗读语速'),
-                            icon: const Icon(Icons.speed),
-                            onPressed: _speechRate,
-                          ),
-                          IconButton(
                             tooltip: context.label('bookmark_add', '添加书签'),
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
                           ),
+                          PopupMenuButton<int>(
+                            tooltip: '章节操作',
+                            onSelected: (action) {
+                              switch (action) {
+                                case 30: _chooseEngine();
+                                case 31: _speechRate();
+                                case 32: _grid();
+                                case 33: _pictures();
+                                case 34: _resize(-1);
+                                case 35: _resize(1);
+                                default: _chapterAction(action);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(value: 30, child: Text(context.label('speak_engine', '朗读引擎'))),
+                              PopupMenuItem(value: 31, child: Text(context.label('read_aloud_speed', '朗读语速'))),
+                              PopupMenuItem(value: 32, child: Text(context.label('click_regional_config', '点击区域'))),
+                              if (_images.isNotEmpty) const PopupMenuItem(value: 33, child: Text('本章插图')),
+                              const PopupMenuItem(value: 34, child: Text('缩小')),
+                              const PopupMenuItem(value: 35, child: Text('放大')),
+                              if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1) ...[
+                                PopupMenuItem(value: 21, child: Text(context.label('reverse_content', '反转本章正文'))),
+                                if (_source != null) PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新本章'))),
+                                PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
+                              ],
+                              CheckedPopupMenuItem(
+                                value: 25, checked: _reflow, child: Text(context.label('re_segment', '重新分段')),
+                              ),
+                              PopupMenuItem(value: 26, child: Text(context.label('effective_replaces', '起效的替换'))),
+                              const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
+                              for (final action in [17, 18, 20])
+                                PopupMenuItem(value: action, child: Text(localizedTaps(context)[action + 1])),
+                            ],
+                          ),
                         ],
                       ),
                     ),
-                    Positioned(
-                      bottom: 0,
-                      left: 0,
-                      right: 0,
-                      child: Material(
-                        elevation: 8,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceEvenly,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _seekBar(),
-                            if (_images.isNotEmpty)
-                              IconButton(
-                                tooltip: '本章插图',
-                                onPressed: _pictures,
-                                icon: const Icon(Icons.collections_outlined),
-                              ),
-                            PopupMenuButton<int>(
-                              tooltip: '章节操作',
-                              onSelected: _chapterAction,
-                              itemBuilder: (_) => [
-                                if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1) ...[
-                                  PopupMenuItem(value: 21, child: Text(context.label('reverse_content', '反转本章正文'))),
-                                  if (_source != null) PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新本章'))),
-                                  PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
-                                ],
-                                CheckedPopupMenuItem(
-                                  value: 25, checked: _reflow, child: Text(context.label('re_segment', '重新分段')),
-                                ),
-                                PopupMenuItem(value: 26, child: Text(context.label('effective_replaces', '起效的替换'))),
-                                const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
-                                for (final action in [17, 18, 20])
-                                  PopupMenuItem(value: action, child: Text(localizedTaps(context)[action + 1])),
-                              ],
-                            ),
-                            IconButton(tooltip: context.label('click_regional_config', '点击区域'), onPressed: _grid, icon: const Icon(Icons.grid_3x3)),
-                            IconButton(tooltip: context.label('read_config', '阅读设置'), onPressed: _settings, icon: const Icon(Icons.tune)),
-                            IconButton(
-                              tooltip: _auto == null ? context.label('auto_next_page', '自动翻页') : '停止自动翻页',
-                              onPressed: _automatic,
-                              icon: Icon(_auto == null ? Icons.timer_outlined : Icons.timer_off),
-                            ),
-                            IconButton(tooltip: '搜索正文与离线管理', onPressed: _search, icon: const Icon(Icons.search)),
-                            IconButton(tooltip: context.label('chapter_list', '目录'), onPressed: _contents, icon: const Icon(Icons.list)),
-                            IconButton(
-                              tooltip: context.label('previous_chapter', '上一章'),
-                              onPressed: () => _load(_index - 1),
-                              icon: const Icon(Icons.skip_previous),
-                            ),
-                            IconButton(
-                              tooltip: '缩小',
-                              onPressed: () => _resize(-1),
-                              icon: const Icon(Icons.text_decrease),
-                            ),
-                            Text('${_font.toInt()}'),
-                            IconButton(
-                              tooltip: '放大',
-                              onPressed: () => _resize(1),
-                              icon: const Icon(Icons.text_increase),
-                            ),
-                            IconButton(
-                              tooltip: context.label('next_chapter', '下一章'),
-                              onPressed: () => _load(_index + 1),
-                              icon: const Icon(Icons.skip_next),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
                   ],
                 ],
               ),

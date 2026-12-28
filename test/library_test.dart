@@ -29,6 +29,18 @@ void main() {
     return temp;
   }
 
+  test('bundled Android paper preserves day, night, typography and footer', () {
+    final options = androidSettings({
+      'readConfig': jsonDecode(File('android/app/src/main/assets/defaultData/readConfig.json').readAsStringSync()),
+    });
+    final Map style = options['readingStyle'];
+    expect(options['fontSize'], 22);
+    expect(readingPaper(style, false)['background'], 0xfff7f3e9);
+    expect(readingPaper(style, true)['background'], 0xff17191e);
+    expect([style['indent'], style['lines'], style['paddingLeft']], [2, 12, 22]);
+    expect([style['tipFooterLeft'], style['tipFooterRight']], [7, 6]);
+  });
+
   test('reading position survives indentation and changing UTF-16 character widths', () async {
     final text = ReadingText(
       '　　𠗣\n\n　　書',

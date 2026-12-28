@@ -255,6 +255,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
+      final Map style = _options['readingStyle'] ?? const {};
+      if (!_options.containsKey('fontSize') && !style.keys.any(
+          (key) => !const {'volume', 'taps'}.contains(key))) {
+        final configs = jsonDecode(await rootBundle.loadString('$_assets/defaultData/readConfig.json'));
+        final defaults = androidSettings({'readConfig': configs});
+        _options['fontSize'] = defaults['fontSize'];
+        _options['readingStyle'] = {...defaults['readingStyle'] as Map, ...style};
+      }
+      if (!mounted) return;
       diagnostics.debug = _options['recordLog'] == true;
       await _language();
       if (!mounted) return;
@@ -528,10 +537,16 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           style: readerAnimations(_options['readingStyle'] ?? const {}, ink),
           onStyle: (settings) => _save('readingStyle', readerAnimations(settings, ink)),
           dark: _period == 'night',
+          onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
+          onRules: () => _rules(0),
         );
       }
       final route = MaterialPageRoute<void>(
-        builder: (_) => ReaderTheme(config: _colors, child: page),
+        builder: (_) => ListenableBuilder(
+          listenable: _settingsRevision,
+          builder: (_, child) => ReaderTheme(config: _colors, child: child!),
+          child: page,
+        ),
       );
       await Navigator.push<void>(context, route);
       await route.completed;
