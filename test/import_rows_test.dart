@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
@@ -55,6 +57,46 @@ void main() {
     expect(find.text('修改后'), findsOneWidget);
     expect(find.textContaining('已选 1/2'), findsOneWidget);
     expect(find.text('仅新增'), findsOneWidget);
+  });
+
+  testWidgets('写入书源期间不能退出或重复提交，失败保留选择，重试成功后关闭', (tester) async {
+    final pending = Completer<void>();
+    var calls = 0;
+    final submissions = <List<List<Map?>>>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportRowsPanel(
+        kind: 'bookSource', previous: const {}, options: const {},
+        rows: const [{'bookSourceUrl': 'a', 'bookSourceName': '甲'}, {'bookSourceUrl': 'b', 'bookSourceName': '乙'}],
+        saveSources: (pairs) async {
+          submissions.add(pairs);
+          if (++calls == 1) await pending.future;
+        },
+      ))), child: const Text('开始'),
+    )))));
+    await tester.tap(find.text('开始'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('乙'));
+    await tester.pump();
+    final submit = tester.widget<FilledButton>(find.byType(FilledButton)).onPressed!;
+    submit();
+    submit();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(calls, 1);
+    pending.completeError(const FormatException('来源已变更'));
+    await tester.pumpAndSettle();
+    expect(find.text('来源已变更'), findsOneWidget);
+    expect(find.textContaining('已选 1/2'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅新增'));
+    await tester.pumpAndSettle();
+    expect(find.text('开始'), findsOneWidget);
+    expect(calls, 2);
+    expect(submissions.first, submissions.last);
+    expect(submissions.last.single.last!['bookSourceName'], '甲');
   });
 
   for (final rss in [false, true]) {

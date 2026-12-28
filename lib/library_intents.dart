@@ -362,21 +362,21 @@ extension _Incoming on _LibraryHomeState {
       }
     }
     if (!mounted) return;
+    late int saved;
     final result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
       context,
       MaterialPageRoute(builder: (_) => ReaderTheme(
         config: _colors,
-        child: ImportRowsPanel(kind: kind, rows: rows, options: _options, previous: previous),
+        child: ImportRowsPanel(kind: kind, rows: rows, options: _options, previous: previous,
+            saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null),
       )),
     );
     if (result == null || !mounted) return;
     if (source) {
-      final count = await db.reviewSources(rss, result.$1);
-      if (!mounted) return;
       for (final entry in result.$2.entries) {
         if (mounted && _options[entry.key] != entry.value) await _save(entry.key, entry.value);
       }
-      _report(rss ? '已保存 $count 个订阅源' : '已保存 $count 个书源，可在我的 → 书源管理中查看');
+      _report(rss ? '已保存 $saved 个订阅源' : '已保存 $saved 个书源，可在我的 → 书源管理中查看');
       return;
     }
     if (kind == 'theme') {

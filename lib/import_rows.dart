@@ -29,12 +29,13 @@ String? importIdentity(String kind, Map row) {
 
 class ImportRowsPanel extends StatefulWidget {
   const ImportRowsPanel({super.key, required this.kind, required this.rows, required this.previous,
-    required this.options});
+    required this.options, this.saveSources});
 
   final String kind;
   final List<Map> rows;
   final Map<String, Map> previous;
   final Map options;
+  final Future<void> Function(List<List<Map?>>)? saveSources;
 
   @override
   State<ImportRowsPanel> createState() => _ImportRowsState();
@@ -64,6 +65,26 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';
   bool append = true;
+  bool _saving = false;
+
+  Future<void> _submit() async {
+    if (_saving || selected.isEmpty) return;
+    final rows = <List<Map?>>[for (final row in widget.rows) if (selected.contains(row)) [old(row), draft(row)]];
+    final save = widget.saveSources;
+    if (save != null) {
+      setState(() => _saving = true);
+      try {
+        await save(rows);
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _saving = false);
+        final reason = error is FormatException ? error.message : '保存失败，请重试';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reason)));
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context, (rows, keep));
+  }
 
   void toggle(Iterable<Map> rows) => setState(() {
     if (rows.every(selected.contains)) {
@@ -164,7 +185,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       'bookSource': '书源', 'rssSource': '订阅源', 'replaceRule': '替换规则', 'txtRule': 'TXT 目录规则',
       'dictRule': '词典', 'httpTts': '在线朗读', 'theme': '主题',
     }[widget.kind];
-    return Scaffold(
+    final panel = Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !source,
         title: Text(source ? context.label(rss ? 'import_rss_source' : 'import_book_source', '导入$title') : '导入$title'),
@@ -216,12 +237,16 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               ? context.label('un_select_all', '取消全选') : context.label('select_all', '全选'))),
           TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'))),
           FilledButton(style: FilledButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
-            onPressed: selected.isEmpty ? null : () {
-            final rows = <List<Map?>>[for (final row in widget.rows) if (selected.contains(row)) [old(row), draft(row)]];
-            Navigator.pop(context, (rows, keep));
-          }, child: Text(count == 0 ? '仅新增' : '允许覆盖')),
+            onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(count == 0 ? '仅新增' : '允许覆盖')),
         ]),
       ])),
     );
+    return PopScope(canPop: !_saving, child: Stack(children: [
+      panel,
+      if (_saving) ...[
+        const ModalBarrier(dismissible: false, color: Colors.black38),
+        const Center(child: CircularProgressIndicator(semanticsLabel: '正在保存来源')),
+      ],
+    ]));
   }
 }
