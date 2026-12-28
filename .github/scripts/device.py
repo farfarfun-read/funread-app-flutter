@@ -55,6 +55,12 @@ def locate(value, *, tap=False, hold=False, scroll=False, slide=False, timeout=3
         raw = adb("exec-out", "cat", "/sdcard/window.xml")
         (OUT / "last.xml").write_bytes(raw)
         tree = ElementTree.fromstring(raw)
+        # The launcher ANR can appear after the app has already gained focus.
+        if value != "^Wait$" and any(n.get("package") == "android" and
+                                     n.get("text") == "Pixel Launcher isn't responding" for n in tree.iter("node")):
+            print("Waiting for Pixel Launcher", flush=True)
+            locate("^Wait$", tap=True, timeout=6)
+            continue
         for node in tree.iter("node"):
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
             found = pattern.search(label.strip())
@@ -107,7 +113,6 @@ def launch(*, retry_home=True):
         focus = shell("dumpsys", "window", "displays")
         if any("mCurrentFocus=" in line and "Application Not Responding: com.google.android.apps.nexuslauncher" in line
                for line in focus.splitlines()):
-            locate("^Pixel Launcher isn.t responding$", timeout=6)
             locate("^Wait$", tap=True, timeout=6)
             continue
         if any("mCurrentFocus=" in line and f"{APP}/" in line and

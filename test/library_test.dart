@@ -166,6 +166,11 @@ void main() {
     await db.bookReplace((await db.book(path))!, false);
     await db.bookAnimation((await db.book(path))!, null);
     expect(await db.filtered(book, ['雪']), ['雪']);
+    await db.bookReflow((await db.book(path))!, true);
+    expect(await db.filtered(book, ['标题\n甲😀\n乙'], chapter: '标题'), ['甲😀乙']);
+    expect(await db.filtered(book, ['甲\n乙'], title: true), ['甲\n乙']);
+    expect(await db.localChapter(chapters.last), '【2】雨\n雪');
+    await db.bookReflow((await db.book(path))!, false);
     await db.bookReplace((await db.book(book['bookUrl']))!, true);
     final chapter = chapters.last;
     await db.editChapter(chapter, null, '新标题', '新内容\n雪');

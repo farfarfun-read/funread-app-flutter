@@ -154,6 +154,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late Map _book;
   Map? _source;
   int? _bookAnimation;
+  bool _reflow = false;
   List<Map> _chapters = [];
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
@@ -315,9 +316,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _book = state['book'];
       _source = state['source'];
       _bookAnimation = null;
+      _reflow = false;
       _bookSpeech = null;
       try {
         final config = jsonDecode(_book['readConfig'] ?? 'null');
+        _reflow = config is Map && config['reSegment'] == true;
         if (config is Map) _bookSpeech = speechChoice(config['ttsEngine']);
         final mode = config is Map ? config['pageAnim'] : null;
         if (mode is int && mode >= 0 && mode < androidAnimations.length) _bookAnimation = mode;
@@ -412,7 +415,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           : null;
       final body = page == null
           ? await chapterText(db, _book, _source, _chapters, index)
-          : (await db.filtered(_book, [page.first])).single;
+          : (await db.filtered(_book, [page.first], chapter: _chapter['rawTitle'] ?? _chapter['title'])).single;
       if (!mounted || request != _request) return;
       final String raw = body.isEmpty ? _chapter['title'] : body;
       if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
@@ -1062,7 +1065,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final generation = _request;
     final row = _chapter;
     try {
-      if (action == 24) {
+      if (action == 25) {
+        await db.bookReflow(_book, !_reflow);
+      } else if (action == 24) {
         final choice = await showDialog<int>(
           context: context,
           builder: (dialog) => SimpleDialog(
@@ -1564,6 +1569,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   if (_source != null) PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新本章'))),
                                   PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
                                 ],
+                                CheckedPopupMenuItem(
+                                  value: 25, checked: _reflow, child: Text(context.label('re_segment', '重新分段')),
+                                ),
                                 const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
                                 for (final action in [17, 18, 20])
                                   PopupMenuItem(value: action, child: Text(localizedTaps(context)[action + 1])),

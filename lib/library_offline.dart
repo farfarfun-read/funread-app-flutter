@@ -59,7 +59,8 @@ Future<String> chapterText(
   bool refresh = false,
 }) async {
   final text = await _chapterSource(db, book, source, chapters, index, refresh);
-  return (await db.filtered(book, [text])).single;
+  final row = chapters[index];
+  return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'])).single;
 }
 
 Future<String> _chapterSource(

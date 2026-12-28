@@ -147,7 +147,7 @@ class _ReadingPagesState extends State<ReadingPages> {
     if (image == null && heading == null) return text;
     return Column(children: [
       if (heading != null) SelectionContainer.disabled(child: heading),
-      if (image != null) image,
+      ?image,
       Expanded(child: text),
     ]);
   }

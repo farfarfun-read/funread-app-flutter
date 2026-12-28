@@ -237,8 +237,8 @@ class Library {
   Future<Map?> article(String origin, String link) async => (await _read('article', [origin, link])).firstOrNull;
   Future<List<Map>> servers() => _read('servers');
   Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
-  Future<List<String>> filtered(Map book, List<String> text, {bool title = false}) async =>
-      List<String>.from(await _call('filteredText', [book['bookUrl'] ?? '', book['name'], book['origin'], title, text]));
+  Future<List<String>> filtered(Map book, List<String> text, {bool title = false, String chapter = ''}) async =>
+      List<String>.from(await _call('filteredText', [book['bookUrl'] ?? '', book['name'], book['origin'], title, text, chapter]));
 
   Future<List<Map>> readingDirectory(Map book) async {
     final entries = await directory(book['bookUrl']);
@@ -327,6 +327,9 @@ class Library {
 
   Future<void> bookAnimation(Map book, int? mode) =>
       _call('bookAnimation', [book['bookUrl'], book['origin'], book['readConfig'], mode]);
+
+  Future<void> bookReflow(Map book, bool enabled) =>
+      _call('bookReflow', [book['bookUrl'], book['origin'], book['readConfig'], enabled]);
 
   Future<void> bookReplace(Map book, bool enabled) =>
       _call('bookReplace', [book['bookUrl'], book['origin'], book['readConfig'], enabled]);
