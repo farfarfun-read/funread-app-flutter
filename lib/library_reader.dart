@@ -883,6 +883,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (mounted && generation == _request) await _load(_index, position: _position);
   }
 
+  SliderThemeData get _sliderTheme => SliderTheme.of(context).copyWith(
+    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, disabledThumbRadius: 4, elevation: 0),
+    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+    tickMarkShape: SliderTickMarkShape.noTickMark,
+    trackShape: const RectangularSliderTrackShape(),
+    trackHeight: 2,
+    inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .2),
+  );
+
   Widget _brightnessBar() {
     final theme = Theme.of(context);
     final right = _style['brightnessVwPos'] == true;
@@ -905,7 +914,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 color: automatic ? theme.primaryColor : theme.disabledColor),
             onPressed: () => toggle('brightnessAuto', !automatic),
           ),
-          Expanded(child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
+          Expanded(child: SliderTheme(data: _sliderTheme, child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
             builder: (_, update) => Slider(
               max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
               activeColor: theme.primaryColor,
@@ -915,7 +924,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               },
               onChangeEnd: (_) => widget.onStyle(_style),
             ),
-          ))),
+          )))),
           IconButton(
             constraints: const BoxConstraints.tightFor(height: 44),
             tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
@@ -941,11 +950,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     Widget entry(String asset, String label, VoidCallback action, {VoidCallback? hold, String? tooltip}) =>
         Tooltip(message: tooltip ?? label, child: InkWell(
           onTap: action, onLongPress: hold,
-          child: SizedBox(width: 60, height: 52, child: Column(
+          child: SizedBox(width: 60, height: 48, child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon(asset, 20),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 3),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+              const SizedBox(height: 7),
             ],
           )),
         ));
@@ -971,7 +982,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
           child: Row(children: [
             chapter(context.label('previous_chapter', '上一章'), -1),
-            Expanded(child: _seekBar()),
+            Expanded(child: SliderTheme(data: _sliderTheme, child: _seekBar())),
             chapter(context.label('next_chapter', '下一章'), 1),
           ]),
         ),
@@ -997,6 +1008,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return StatefulBuilder(
       builder: (context, update) => Slider(
         key: const ValueKey('readingProgress'),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         activeColor: Theme.of(context).primaryColor,
         value: value.toDouble(),
         max: count - 1.0,
@@ -1703,8 +1715,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               value: ThemeData.estimateBrightnessForColor(_menu ? Theme.of(context).primaryColor :
                   Color(_paper['background'])) == Brightness.light
                   ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
-              child: SafeArea(
-              child: Stack(
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: _menu && MediaQuery.paddingOf(context).top > 0
+                    ? Border(top: BorderSide(color: Theme.of(context).primaryColor, width: MediaQuery.paddingOf(context).top))
+                    : null),
+                child: SafeArea(child: Stack(
                 children: [
                   if (_menu) Positioned.fill(child: ColoredBox(color: Color(_paper['background']))),
                   if (_paper['image'] != null)
@@ -1769,6 +1784,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       right: 0,
                       height: kToolbarHeight + 22,
                       child: AppBar(
+                        primary: false,
                         title: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
                         bottom: PreferredSize(preferredSize: const Size.fromHeight(22),
                           child: Container(alignment: Alignment.centerLeft, height: 22,
@@ -1836,7 +1852,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                     Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
                   ],
                 ],
-              )),
+                )),
+              ),
             ),
           ),
         ),

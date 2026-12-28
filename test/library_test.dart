@@ -94,7 +94,7 @@ void main() {
     final path = '${folder.path}/books/tmp/read.txt';
     await File(path).create(recursive: true);
     final first = '第一章 山中来信\n${'清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n' * 20}';
-    await File(path).writeAsString('${first}第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n');
+    await File(path).writeAsString('$first第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n');
     final url = await db.importLocal(path, '书籍.txt');
     final chapters = await db.directory(url);
     expect(chapters.map((row) => row['title']), ['前言', '第二章 渡口', '第三章 归来']);
