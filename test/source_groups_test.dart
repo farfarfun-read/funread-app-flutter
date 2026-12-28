@@ -4,9 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
-import 'package:funread_app_flutter/library_sources.dart' show managedSources;
+import 'package:funread_app_flutter/library_sources.dart' show managedSources, selectSourceInterval;
 
 void main() {
+  test('选中所选区间使用当前显示顺序并保留已选快照', () {
+    final rows = [for (final key in ['b', 'a', 'c', 'd']) {'key': key, 'original': {'name': key}}];
+    final selected = <String, Map>{};
+    selectSourceInterval(rows, selected);
+    expect(selected, isEmpty);
+    selected.addAll({'c': {'name': '旧名'}, 'b': {'name': 'b'}});
+    selectSourceInterval(rows, selected);
+    expect(selected.keys, unorderedEquals(['b', 'a', 'c']));
+    expect(selected['c']!['name'], '旧名');
+  });
+
   test('书源管理按状态和分组筛选，反序不修改原顺序', () {
     final rows = [
       {'bookSourceUrl': 'https://b.org', 'bookSourceGroup': '北,南', 'enabled': 1,

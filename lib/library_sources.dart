@@ -111,6 +111,16 @@ List<Map> managedSources(List<Map> entries, {required bool rss, required String 
   return reverse && !byHost ? rows.reversed.toList() : rows;
 }
 
+void selectSourceInterval(List items, Map<String, Map> selected) {
+  bool picked(dynamic row) => selected.containsKey(row['key']);
+  final first = items.indexWhere(picked);
+  if (first < 0) return;
+  final last = items.lastIndexWhere(picked);
+  for (final row in items.getRange(first, last + 1)) {
+    selected.putIfAbsent(row['key'], () => row['original']);
+  }
+}
+
 class LibrarySources extends StatefulWidget {
   const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
     required this.colors, required this.read, this.manage = false});
@@ -336,9 +346,27 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       ));
     }
     final all = items.isNotEmpty && items.every((r) => _selected.containsKey(r['key']));
-    final menu = ['启用', '禁用', '添加分组', '移除分组', if (!rss) ...['开启发现', '关闭发现'],
-        '置顶', '置底', '复制', '校验', '分组'];
-    final selected = _selected.values.toList();
+    final menu = {
+      '启用': context.label('enable_selection', '启用所选'),
+      '禁用': context.label('disable_selection', '禁用所选'),
+      '添加分组': context.label('add_group', '添加分组'),
+      '移除分组': context.label('remove_group', '移除分组'),
+      if (!rss) ...{
+        '开启发现': context.label('enable_explore', '启用发现'),
+        '关闭发现': context.label('disable_explore', '禁用发现'),
+      },
+      '置顶': context.label('selection_to_top', '置顶所选'),
+      '置底': context.label('selection_to_bottom', '置底所选'),
+      '分享': context.label('share_selected_source', '分享选中源'),
+      '校验': context.label('check_select_source', '校验所选'),
+      '区间': context.label('check_selected_interval', '选中所选区间'),
+      '复制': '复制',
+      '分组': '替换全部分组',
+    };
+    final selected = <Map>[
+      for (final item in items)
+        if (_selected[item['key']] case final Map row) row,
+    ];
     return SelectionBar(
       config: {
         ...widget.colors, 'bottom': widget.colors['bottom'] ?? widget.colors['background'], 'bottomText': widget.colors['text'],
@@ -350,7 +378,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         "count": "${context.label('select_all', '全选')}\n(${selected.length}/${items.length})",
       },
       mainLabel: context.label('delete', '删除'),
-      menu: menu.asMap(),
+      menu: menu.values.toList().asMap(),
       send: (action) {
         if (action == 'main') {
           if (selected.isNotEmpty) _batch('删除', selected);
@@ -366,8 +394,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           }
         });
       },
-      onMenu: (index, _) {
-        if (selected.isNotEmpty) _batch(menu[index], selected);
+      onMenu: (index, revision) {
+        if (revision != _generation || selected.isEmpty) return;
+        final action = menu.keys.elementAt(index);
+        if (action == '区间') {
+          setState(() => selectSourceInterval(items, _selected));
+        } else {
+          _batch(action, selected);
+        }
       },
     );
   }
@@ -375,6 +409,15 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<void> _batch(String action, List<Map> rows) async {
     try {
       if (action == '校验') return await _check(rows);
+      if (action == '分享') {
+        final name = rss ? 'exportRssSource.json' : 'bookSource.json';
+        final bytes = utf8.encode(jsonEncode(rows.map(webSource).toList()));
+        await SharePlus.instance.share(ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'application/json')],
+          fileNameOverrides: [name], title: '分享选中源',
+        ));
+        return;
+      }
       if (action == '复制') {
         await Clipboard.setData(ClipboardData(text: jsonEncode(rows.map(webSource).toList())));
         if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');

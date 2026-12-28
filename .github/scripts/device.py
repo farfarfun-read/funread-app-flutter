@@ -1144,15 +1144,26 @@ def source_center():
     screen("center-review")
     locate("仅新增", tap=True)
     locate("FunRead 导入", scroll=True)
-    shell("am", "force-stop", APP)
-    path = FIXTURES / "funread.db"
-    for suffix in ("", "-wal"):
-        if path.name + suffix in shell("run-as", APP, "ls", "databases").splitlines():
-            Path(str(path) + suffix).write_bytes(adb("exec-out", "run-as", APP, "cat", "databases/" + path.name + suffix))
-    with sqlite3.connect(path) as conn:
-        count, = conn.execute("SELECT count(*) FROM book_sources").fetchone()
-        assert count == int(total), (count, total)
-        print("Persisted book sources", count, flush=True)
+
+    def persisted_groups():
+        shell("am", "force-stop", APP)
+        path = FIXTURES / "funread.db"
+        files = shell("run-as", APP, "ls", "databases").splitlines()
+        for suffix in ("", "-wal", "-shm"):
+            dest = Path(str(path) + suffix)
+            dest.unlink(missing_ok=True)
+            if suffix != "-shm" and dest.name in files:
+                dest.write_bytes(adb("exec-out", "run-as", APP, "cat", "databases/" + dest.name))
+        conn = sqlite3.connect(path)
+        try:
+            return {url: {g.strip() for g in re.split("[,;，；]", names or "") if g.strip()}
+                    for url, names in conn.execute("SELECT bookSourceUrl,bookSourceGroup FROM book_sources")}
+        finally:
+            conn.close()
+
+    before = persisted_groups()
+    assert len(before) == int(total), (len(before), total)
+    print("Persisted book sources", len(before), flush=True)
     launch()
     tab("my")
     locate(labels["book_source_manage"], tap=True)
@@ -1168,6 +1179,22 @@ def source_center():
     locate("暂无书源")
     locate(labels["clear"], tap=True)
     locate(rf"全选\s*\(0/{total}\)")
+    marker = "718295463"
+    assert not any(marker in groups for groups in before.values())
+    for action in ("add_group", "remove_group"):
+        locate(labels["revert_selection"], tap=True)
+        locate(rf"全选\s*\({total}/{total}\)")
+        locate("批量操作", tap=True)
+        locate(labels[action], tap=True)
+        locate("多个分组用逗号分隔")
+        shell("input", "text", marker)
+        locate("^确定$", tap=True)
+        locate(rf"全选\s*\(0/{total}\)")
+        if action == "add_group":
+            locate(marker)
+            screen("center-group")
+    assert persisted_groups() == before, "Batch grouping changed unrelated source memberships"
+    print("Restored all source groups after adding and removing a temporary group", flush=True)
     original()
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
 
