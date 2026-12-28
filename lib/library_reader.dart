@@ -1767,6 +1767,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       top: 0,
                       left: 0,
                       right: 0,
+                      height: kToolbarHeight + 22,
                       child: AppBar(
                         title: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
                         bottom: PreferredSize(preferredSize: const Size.fromHeight(22),

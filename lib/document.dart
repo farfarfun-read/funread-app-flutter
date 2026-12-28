@@ -96,6 +96,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                     factoryBuilder: DocumentFactory.new,
                     customStylesBuilder: !widget.markdown || widget.notes ? null : (element) => switch (element.localName) {
                       'h1' || 'h2' => {'border-bottom': '1px solid #aaa', 'font-weight': '500'},
+                      'ul' || 'ol' => {'padding-left': '24px'},
                       'blockquote' => {'border-left': '4px solid #ddd', 'margin-left': '4px', 'margin-right': '0', 'padding-left': '16px'},
                       _ => null,
                     },
