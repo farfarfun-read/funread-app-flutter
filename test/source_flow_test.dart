@@ -90,6 +90,7 @@ void main() {
     '/rss':
         '<rss version="2.0"><channel><title>摘录</title><item><title>文章</title>'
         '<link>$_origin/article</link><description>摘要</description></item></channel></rss>',
+    '/login': 'sid=fixture',
     '/dict': '{"meaning":"<p>雪花</p>"}',
   };
   setUpAll(() async {
@@ -173,6 +174,29 @@ void main() {
     () => IOOverrides.runWithIOOverrides(run, _FixtureSockets(server.port)),
     _RealHttp(),
   );
+
+  test('article narration falls back to a summary and skips markup and scripts', () {
+    final body = articleBody({'content': '  ', 'description': '<p>一&amp;二</p><script>ignore()</script><p>三</p>'});
+    expect(articleSpeech(body).join().replaceAll(RegExp(r'\s'), ''), '一&二三');
+    expect(articleBody({'content': '正文', 'description': '摘要'}), '正文');
+    expect(articleBody(null), isEmpty);
+  });
+
+  test('confirmed login sends one POST without saved cookies and refuses even same-origin redirects',
+      () => connect(() async {
+    final source = {..._source, #session: true, 'lastUpdateTime': 1};
+    await saveSession(source, 'sid=previous');
+    const options = ',{"method":"POST","body":"user=reader&pass=fixture"}';
+    expect(await submitLogin(source, '/login$options'), 'sid=fixture');
+    final login = requests.single;
+    expect(login.method, 'POST');
+    expect(login.body, 'user=reader&pass=fixture');
+    expect(login.cookie, isNull);
+    expect(login.authorization, isNull);
+    await expectLater(submitLogin(source, '/book$options'), throwsFormatException);
+    await expectLater(submitLogin(source, '/cross$options'), throwsFormatException);
+    expect(requests.map((row) => row.uri.path), ['/login', '/book', '/cross']);
+  }));
 
   test('WebDAV only syncs opted-in accounts and never uploads during opening', () async {
     final db = await _library();

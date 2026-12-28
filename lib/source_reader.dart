@@ -677,6 +677,15 @@ List<dynamic> _selectOne(dynamic root, String path) {
   return rows;
 }
 
+String articleBody(Map? article) {
+  for (final key in ['content', 'description']) {
+    if (article?[key] case final String value when value.trim().isNotEmpty) return value;
+  }
+  return '';
+}
+
+List<String> articleSpeech(String body) => utterances(_text(html.parse(body).body!));
+
 String _text(Element node) {
   final buffer = StringBuffer();
   void visit(Node child) {

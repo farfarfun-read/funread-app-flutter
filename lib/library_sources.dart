@@ -6,6 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
+
+import 'library_audio.dart' show Narration;
 
 import 'api.dart';
 import 'document.dart';
@@ -1193,7 +1197,67 @@ class _WebPageState extends State<_WebPage> {
   WebViewController? _controller;
   late bool _starred = widget.starred;
   bool _saving = false, _canBack = false;
-  late final String _body = widget.article?['content'] ?? widget.article?['description'] ?? '';
+  late final String _body = articleBody(widget.article);
+  late final _parts = articleSpeech(_body);
+  Narration? _voice;
+  FlutterTts? _tts;
+  int _part = 0, _generation = 0;
+  bool _speaking = false;
+
+  void _pause() {
+    _generation++;
+    _tts?.stop();
+    _speaking = false;
+  }
+
+  void _stop() {
+    _pause();
+    _voice?.close();
+    _voice = null;
+    _part = 0;
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    if (_speaking) return;
+    final request = ++_generation;
+    setState(() => _speaking = true);
+    try {
+      if (_parts.isEmpty) throw const FormatException('没有可朗读的文字');
+      final voice = _voice ??= Narration(
+        onPause: () => setState(_pause),
+        play: _read,
+        stop: () => setState(_stop),
+        skip: (step) {
+          final next = _part + step;
+          if (next < 0 || next >= _parts.length) return;
+          _pause();
+          _part = next;
+          _read();
+        },
+      );
+      await voice.resume();
+      if (!mounted || request != _generation) return;
+      voice.chapter({'name': widget.uri.host, 'author': ''}, {'title': widget.title, 'url': widget.uri.toString()});
+      final tts = _tts ??= FlutterTts();
+      await tts.awaitSpeakCompletion(true);
+      while (mounted && request == _generation && _part < _parts.length) {
+        final ok = await tts.speak(_parts[_part]);
+        if (!mounted || request != _generation) return;
+        if (ok != 1) throw const FormatException('请检查系统语音引擎');
+        _part++;
+      }
+    } catch (error) {
+      if (mounted && request == _generation) _message(context, '朗读失败  $error');
+    } finally {
+      if (mounted && request == _generation) setState(_stop);
+    }
+  }
   String? _error;
   int _progress = 0;
 
@@ -1204,6 +1268,7 @@ class _WebPageState extends State<_WebPage> {
   }
 
   Future<void> _web(Uri uri) async {
+    _stop();
     try {
       final web = WebViewController();
       await web.setJavaScriptMode(JavaScriptMode.disabled);
@@ -1281,13 +1346,33 @@ class _WebPageState extends State<_WebPage> {
                 onPressed: () => _web(widget.uri),
                 icon: const Icon(Icons.open_in_browser),
               ),
-            IconButton(
-              tooltip: '复制链接',
-              icon: const Icon(Icons.link),
-              onPressed: () async {
-                final url = await web?.currentUrl();
-                await Clipboard.setData(ClipboardData(text: url ?? widget.uri.toString()));
+            if (web == null && _body.isNotEmpty)
+              IconButton(
+                tooltip: _speaking ? '暂停朗读' : '朗读',
+                icon: Icon(_speaking ? Icons.pause : Icons.record_voice_over),
+                onPressed: _speaking ? () => _voice?.pause() : _read,
+              ),
+            PopupMenuButton<String>(
+              onSelected: (action) async {
+                if (action == '停止朗读') {
+                  setState(_stop);
+                  return;
+                }
+                try {
+                  final link = sourceUri(await web?.currentUrl() ?? widget.uri.toString()).toString();
+                  if (action == '分享') {
+                    await SharePlus.instance.share(ShareParams(text: '${widget.title}\n$link'));
+                  } else {
+                    await Clipboard.setData(ClipboardData(text: link));
+                  }
+                } catch (error) {
+                  if (mounted) _message(context, error);
+                }
               },
+              itemBuilder: (_) => [
+                for (final label in ['复制链接', '分享', if (_voice != null) '停止朗读'])
+                  PopupMenuItem(value: label, child: Text(label)),
+              ],
             ),
           ],
         ),
