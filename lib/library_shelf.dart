@@ -198,6 +198,10 @@ extension _ShelfActions on _LibraryHomeState {
 
   Future<Uint8List> _image(String path, String origin) async {
     if (path.startsWith('data:image/') && path.length < 2 << 20) return Uri.parse(path).data!.contentAsBytes();
+    if (!await canLoadCover(db.coverOnlyWifi)) {
+      _covers.remove((origin, path));
+      throw const FormatException('仅在 WiFi 下加载网络封面');
+    }
     final bytes = await sourceImage(path, {'bookSourceUrl': origin});
     if (bytes.length > 2 << 20) _covers.remove((origin, path));
     return bytes;

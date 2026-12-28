@@ -41,12 +41,14 @@ class Library {
   final int _handle;
   int threadCount = 4;
   int? sourceEditMaxLine;
+  bool coverOnlyWifi = false;
   String exportCharset = 'UTF-8', bookExportFileName = '', episodeExportFileName = '';
   bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false;
 
   void preferences(Map values) {
     threadCount = values['threadCount'] ?? 4;
     sourceEditMaxLine = values['sourceEditMaxLine'];
+    coverOnlyWifi = values['loadCoverOnlyWifi'] == true;
     exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
     episodeExportFileName = values['episodeExportFileName'] ?? '';
     bookExportFileName = values['bookExportFileName'] ?? '';

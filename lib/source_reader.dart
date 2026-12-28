@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
 
@@ -16,7 +17,6 @@ import 'api.dart';
 const defaultUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 String sourceUserAgent = defaultUserAgent;
-
 
 Uri sourceUri(String path, [Uri? base]) {
   final value = path.trim();
@@ -848,6 +848,14 @@ String _field(dynamic row, String? rule, Uri base, String key, [_Rules? scope]) 
   final value = _value(row, rule, scope ?? _Rules(const {}, base));
   if (value.isEmpty || !{'bookUrl', 'coverUrl', 'tocUrl', 'url', 'link', 'image'}.contains(key)) return value;
   return sourceUri(value, base).toString();
+}
+
+Future<bool> canLoadCover(bool onlyWifi) async =>
+    !onlyWifi || (await Connectivity().checkConnectivity()).contains(ConnectivityResult.wifi);
+
+Future<String> lookupCover(String url, String rule, String name) async {
+  final (base, body) = await sourceDocument(url, key: name, template: true);
+  return Isolate.run(() => _field(_document(body), rule, base, 'coverUrl'));
 }
 
 Future<String> dictionaryLookup(Map rule, String word) async {

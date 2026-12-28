@@ -195,6 +195,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   }
 
   Future<void> _save(String key, Object value) {
+    if (key == 'loadCoverOnlyWifi') _covers.clear();
     setState(() => _options[key] = value);
     _applyPreferences();
     _settingsRevision.value++;
@@ -256,7 +257,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       await _language();
       if (!mounted) return;
       final image = File('${support.path}/welcome-$_period');
-      final custom = _options['customWelcome'] != false && await image.exists();
+      for (final mode in ['day', 'night']) {
+        _options['${mode}WelcomeImage'] = await File('${support.path}/welcome-$mode').exists();
+      }
+      final custom = _options['customWelcome'] != false && _options['${_period}WelcomeImage'] == true;
       if (!mounted) return;
       setState(() {
         _error = null;
@@ -559,6 +563,29 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (!mounted || book == null) return;
     final local = book['origin'] == 'loc_book';
     final details = shelfList([book]).single;
+    final rule = _options['coverRule'];
+    if (rule is Map && rule['enable'] == true && _options['useDefaultCover'] != true &&
+        (book['customCoverUrl'] ?? '').isEmpty && (book['coverUrl'] ?? '').isEmpty) {
+      try {
+        if (await canLoadCover(db.coverOnlyWifi)) {
+          final cover = await lookupCover(rule['searchUrl'], rule['coverRule'], book['name'])
+              .timeout(const Duration(seconds: 6));
+          if (!mounted) return;
+          if (cover.isNotEmpty) {
+            final int type = book['type'];
+            await db.editMetadata(book, {
+              'name': book['name'], 'author': book['author'] ?? '', 'cover': cover,
+              'type': type & 32 != 0 ? 1 : type & 64 != 0 ? 2 : 0,
+              'intro': book['customIntro'] ?? book['intro'] ?? '',
+            });
+            book['customCoverUrl'] = cover;
+          }
+        }
+      } catch (_) {
+        _report('封面规则未能获取图片，继续显示默认封面');
+      }
+      if (!mounted) return;
+    }
     Widget cover(BuildContext _) => _artwork(book['customCoverUrl'] ?? book['coverUrl'],
         book['name'], details['author'], book['origin'], url);
     final route = MaterialPageRoute<String>(
@@ -1112,7 +1139,13 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         await saveArtwork(image, selected);
       }
       await FileImage(image).evict();
-      if (!reset && mounted) await _save('customWelcome', true);
+      if (!mounted) return;
+      if (reset) {
+        _options['${period}Title'] = _options['${period}Logo'] = true;
+      } else {
+        _options['customWelcome'] = true;
+      }
+      await _save('${period}WelcomeImage', !reset);
       _report(reset ? '已恢复默认启动图' : '新图片将在下次启动时生效');
     } catch (error) {
       _report(error);
@@ -1398,6 +1431,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   List<Widget> _themeRows() => [
         if (Platform.isAndroid)
           ListTile(
+            minTileHeight: 84,
             title: Text(_label('change_icon', '切换图标')),
             subtitle: Text(_label('change_icon_summary', '切换桌面图标')),
             trailing: ClipOval(child: _options['lightIcon'] == true

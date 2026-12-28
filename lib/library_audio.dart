@@ -464,6 +464,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
       final String? link = service.book?['customCoverUrl'] ?? service.book?['coverUrl'];
       if (link != null && link.isNotEmpty) {
         try {
+          if (!link.startsWith('data:image/') && !await canLoadCover(widget.library.coverOnlyWifi)) return;
           final bytes = link.startsWith('data:image/')
               ? Uri.parse(link).data!.contentAsBytes()
               : await sourceImage(link, service.source ?? const {});

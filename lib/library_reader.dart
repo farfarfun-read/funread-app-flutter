@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -192,6 +193,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map<String, String>? _selectedVoice;
   bool _active = true;
   bool _checkingProgress = false;
+  StreamSubscription<bool>? _connection;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   Timer? _screenTimer;
@@ -245,12 +247,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid) {
+      _connection = Connectivity().onConnectivityChanged
+          .map((networks) => networks.any((entry) => entry != ConnectivityResult.none))
+          .distinct().skip(1).listen((online) {
+            if (online) _checkProgressOnResume();
+          }, onError: (Object error) => _message('网络状态不可用'));
+    }
     _screen();
     _open();
   }
 
   @override
   void dispose() {
+    _connection?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _active = false;
     _screen(reset: true);

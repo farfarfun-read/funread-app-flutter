@@ -297,6 +297,7 @@ class LibraryWeb {
           return Uri.parse(link).data!.contentAsBytes();
         }
         sourceUri(link);
+        if (path == '/cover' && !await canLoadCover(db.coverOnlyWifi)) throw const FormatException('仅在 WiFi 下加载网络封面');
         return sourceImage(link, const {});
       default:
         throw const FormatException('未知的网页请求');

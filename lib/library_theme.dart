@@ -238,8 +238,9 @@ extension _Appearance on _LibraryHomeState {
       _section(_label(mode, mode == 'day' ? '日间' : '夜间')),
       ListTile(
         title: Text(_label('background_image', '背景图片')),
+        subtitle: Text(_label('select_image', '选择图片')),
         onTap: () => _chooseWelcome(mode, false),
-        trailing: IconButton(tooltip: '恢复默认', onPressed: () => _chooseWelcome(mode, true),
+        trailing: _options['${mode}WelcomeImage'] != true ? null : IconButton(tooltip: '恢复默认', onPressed: () => _chooseWelcome(mode, true),
             icon: const Icon(Icons.restore)),
       ),
       for (final (suffix, title, summary) in [
@@ -248,12 +249,54 @@ extension _Appearance on _LibraryHomeState {
         SwitchListTile(
           title: Text(_label(title, title)), subtitle: Text(_label(summary, '')),
           value: _options['$mode$suffix'] != false,
-          onChanged: (value) => _save('$mode$suffix', value),
+          onChanged: _options['${mode}WelcomeImage'] != true ? null : (value) => _save('$mode$suffix', value),
         ),
     ],
   ];
 
+  Future<void> _coverRule() async {
+    final Map rule = _options['coverRule'] ?? const {};
+    bool enabled = rule['enable'] == true;
+    String url = rule['searchUrl'] ?? '', selector = rule['coverRule'] ?? '';
+    final result = await showDialog<Map>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (_, change) => AlertDialog(
+        title: Text(_label('cover_rule', '封面规则')),
+        scrollable: true,
+        content: Column(children: [
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('启用'),
+              value: enabled, onChanged: (value) => change(() => enabled = value)),
+          TextFormField(initialValue: url, maxLines: null,
+              decoration: InputDecoration(labelText: _label('r_search_url', '搜索地址'), hintText: 'https://…?q={{key}}'),
+              onChanged: (text) => change(() => url = text.trim())),
+          TextFormField(initialValue: selector, maxLines: null,
+              decoration: InputDecoration(labelText: _label('rule_cover_url', '封面规则'), hintText: 'img@src'),
+              onChanged: (text) => change(() => selector = text.trim())),
+          const Text('启用后，进入没有封面的书籍详情时会将书名发给指定网站。'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, const {}), child: const Text('删除')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: url.isEmpty || selector.isEmpty ? null : () => Navigator.pop(dialog,
+              {'enable': enabled, 'searchUrl': url, 'coverRule': selector}), child: const Text('确定')),
+        ],
+      )),
+    );
+    if (mounted && result != null) await _save('coverRule', result);
+  }
+
   List<Widget> _coverRows() => [
+    SwitchListTile(
+      title: Text(_label('only_wifi', '仅 WiFi')),
+      subtitle: Text(_label('only_wifi_summary', '仅在 WiFi 下加载网络封面')),
+      value: db.coverOnlyWifi,
+      onChanged: (value) => _save('loadCoverOnlyWifi', value),
+    ),
+    ListTile(
+      title: Text(_label('cover_rule', '封面规则')),
+      subtitle: Text(_label('cover_rule_summary', '进入详情页时使用封面规则重新获取封面')),
+      onTap: _coverRule,
+    ),
     SwitchListTile(
       title: Text(_label('use_default_cover', '总是使用默认封面')),
       subtitle: Text(_label('use_default_cover_s', '总是显示默认封面（不显示网络封面）')),
@@ -264,6 +307,7 @@ extension _Appearance on _LibraryHomeState {
       _section(_label(mode, mode == 'day' ? '日间' : '夜间')),
       ListTile(
         title: Text(_label('default_cover', '默认封面')),
+        subtitle: Text(_label('select_image', '选择图片')),
         onTap: () => _defaultCover('${mode}Cover'),
         trailing: _options['${mode}Cover'] != true ? null : IconButton(
           tooltip: '恢复默认封面', onPressed: () => _defaultCover('${mode}Cover', reset: true),

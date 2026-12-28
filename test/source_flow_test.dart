@@ -201,10 +201,15 @@ void main() {
     expect(requests.map((row) => row.uri.path), ['/login', '/book', '/cross']);
   }));
 
+  test('封面规则解析相对图片地址并拒绝非网页地址', () => connect(() async {
+    expect(await lookupCover('$_origin/novel/index', 'img@src', '月'), '$_origin/cover.png');
+    await expectLater(lookupCover('file:///data/private', 'img@src', '月'), throwsFormatException);
+  }));
+
   test('用户代理可设置，书源请求头优先', () => connect(() async {
     addTearDown(() => sourceUserAgent = defaultUserAgent);
     sourceUserAgent = 'Reader/1';
-    await sourceDocument('$_origin/next');
+    await sourceDocument('$_origin/script');
     await onlineResults({..._source, 'header': {'User-Agent': 'Source/2'}}, _source['searchUrl'] as String, key: '月');
     expect(agents, ['Reader/1', 'Source/2']);
   }));
