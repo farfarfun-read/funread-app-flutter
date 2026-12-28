@@ -1,10 +1,10 @@
 import 'dart:io';
 
 class PrivateFiles {
-  PrivateFiles(this.root, this.share, this.confirm);
+  PrivateFiles(this.root, this.open, this.confirm);
 
   final Directory root;
-  final Future<void> Function(File) share;
+  final Future<void> Function(File) open;
   final Future<bool> Function(String) confirm;
   final _path = <String>[];
   List<FileSystemEntity> _entries = [];
@@ -38,7 +38,7 @@ class PrivateFiles {
           await _check(entry);
           await entry.delete();
         } else if (entry is File) {
-          await share(entry);
+          await open(entry);
           return null;
         } else {
           next.add(_name(entry));

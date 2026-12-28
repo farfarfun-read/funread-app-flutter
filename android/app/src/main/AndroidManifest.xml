@@ -28,6 +28,11 @@
         android:theme="@style/AppTheme"
         tools:ignore="AllowBackup,GoogleAppIndexingWarning,UnusedAttribute">
         <meta-data android:name="flutterEmbedding" android:value="2" />
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/view_files" />
+        </provider>
         <receiver android:name="com.pravera.flutter_foreground_task.service.RebootReceiver" tools:node="remove" />
         <service android:name="io.apparence.quick_settings.QuickSettingsService"
             android:icon="@drawable/ic_launcher_funread_mono" android:label="趣读 Flutter 传书"

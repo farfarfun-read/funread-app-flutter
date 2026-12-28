@@ -1330,6 +1330,31 @@ def run():
         back()
         back()
 
+    def view_file():
+        tab("my")
+        locate(labels["file_manage"], tap=True, scroll=True)
+        locate("^root$")
+        target = f"/sdcard/Android/data/{APP}/files/view-test.txt"
+        try:
+            adb("push", "pubspec.yaml", target)
+            locate("^files$", tap=True)
+            locate(r"^view-test\.txt$", tap=True)
+            for _ in range(15):
+                log = shell("logcat", "-d", "-s", "ActivityTaskManager:I")
+                match = next((line for line in log.splitlines() if "act=android.intent.action.VIEW" in line
+                              and f"content://{APP}.files/" in line and "typ=text/plain" in line), None)
+                if match:
+                    flags = int(re.search(r"flg=(0x[0-9a-fA-F]+)", match)[1], 16)
+                    assert flags & 3 == 1, match
+                    print("File viewer received read-only VIEW intent", flush=True)
+                    return
+                time.sleep(.5)
+            raise AssertionError("Missing text/plain VIEW intent")
+        finally:
+            shell("rm", "-f", target)
+            shell("am", "force-stop", APP)
+            launch()
+
     def covers():
         tab("my")
         locate(labels["theme_setting"], tap=True, scroll=True)
@@ -1391,6 +1416,7 @@ def run():
     check("bookmarks", lambda: profile(labels["all_bookmark"], "^" + labels["all_bookmark"] + "$"))
     check("themes", themes)
     check("files", profile, labels["file_manage"], "^root$")
+    check("file-view", view_file)
     check("records", profile, labels["read_record"], "总阅读时间")
     check("rules", rules)
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))

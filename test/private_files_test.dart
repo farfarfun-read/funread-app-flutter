@@ -11,14 +11,14 @@ void main() {
     final file = await File('${dir.path}/book.txt').writeAsString('abc');
     await Link('${root.path}/outside').create(root.parent.path);
     var accepted = false;
-    final shared = <String>[];
-    final files = PrivateFiles(root, (f) async { shared.add(f.path); }, (_) async => accepted);
+    final opened = <String>[];
+    final files = PrivateFiles(root, (f) async { opened.add(f.path); }, (_) async => accepted);
     final listing = await files.action('load', {});
     expect(listing!['items'], [{'name': 'files', 'icon': 'folder'}]);
     await files.action('open', {'revision': 1, 'index': 0});
     final args = {'revision': 2, 'index': 1};
     await files.action('open', args);
-    expect(shared, [file.path]);
+    expect(opened, [file.path]);
     await files.action('delete', args);
     expect(await file.exists(), isTrue);
     accepted = true;

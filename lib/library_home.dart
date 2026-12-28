@@ -27,6 +27,7 @@ import 'import_rows.dart';
 import 'group_edit.dart';
 import 'file_manager.dart';
 import 'private_files.dart';
+import 'open_android_file.dart';
 import 'library_contents.dart';
 import 'records.dart';
 import 'edit_book.dart';
@@ -1281,9 +1282,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       await getExternalCacheDirectories();
       final root = Directory(await external.parent.resolveSymbolicLinks());
       if (!mounted) return;
-      final files = PrivateFiles(root, (file) async {
-        await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
-      }, (name) => _confirm('永久删除「$name」？'));
+      final files = PrivateFiles(root, openAndroidFile, (name) => _confirm('永久删除「$name」？'));
       await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => FileManagerScreen(
         action: files.action,
         config: {
