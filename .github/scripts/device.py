@@ -781,6 +781,23 @@ def offline_audio():
     locate("停止播放", tap=True)
 
 
+def navigation(version):
+    locate("^" + labels["my"] + r"(?:\n|$)")
+    screen(version + "-home")
+    raw = (OUT / "last.xml").read_bytes()
+    (OUT / f"{version}-home.xml").write_bytes(raw)
+    tabs = {}
+    for node in ElementTree.fromstring(raw).iter("node"):
+        label = (node.get("content-desc") or node.get("text") or "").split("\n")[0]
+        if label in [labels[k] for k in ("bookshelf", "discovery", "rss", "my")]:
+            bounds = list(map(int, re.findall(r"\d+", node.get("bounds"))))
+            if label not in tabs or bounds[1] > tabs[label]["bounds"][1]:
+                tabs[label] = dict(bounds=bounds, selected=node.get("selected"), checked=node.get("checked"))
+    (OUT / f"{version}-tabs.json").write_text(json.dumps(tabs, indent=2))
+    order = sorted(tabs, key=lambda label: tabs[label]["bounds"][0])
+    assert order == [labels[k] for k in ("bookshelf", "discovery", "rss", "my")], tabs
+
+
 def original():
     package = "com.farfarfun.funread"
     adb("install", "build/baseline.apk", timeout=120)
@@ -791,6 +808,7 @@ def original():
     back()
     locate(labels["set_local_password"])
     locate("^Cancel$", tap=True)
+    navigation("original")
     return package
 
 
@@ -933,6 +951,17 @@ def run():
         back()
         back()
 
+    def export_encoding():
+        for current, target in (("UTF-8", "GB2312"), ("GB2312", "UTF-8")):
+            tab("my")
+            locate("^" + current + "$", tap=True, scroll=True)
+            locate("^" + target + "$", tap=True)
+            locate("^" + target + "$")
+            screen("encoding-" + target)
+            shell("am", "force-stop", APP)
+            launch()
+
+    check("navigation", navigation, "flutter")
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
     check("covers", covers)
@@ -942,6 +971,7 @@ def run():
     check("rules", rules)
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
+    check("export-encoding", export_encoding)
     check("about", lambda: profile(labels["about"] + " FunRead", "基线 v1.3.1"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)

@@ -6,7 +6,7 @@ Future<List> _request(int handle, String action, Object? arguments) => Isolate.r
   return response as List;
 });
 
-const exportCharsets = ['UTF-8', 'GBK', 'GB18030', 'UTF-16', 'UTF-16LE', 'ASCII'];
+const exportCharsets = ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'UTF-16', 'UTF-16LE', 'ASCII'];
 
 String? exportEncoding(Object? value) {
   if (value is! String) return null;

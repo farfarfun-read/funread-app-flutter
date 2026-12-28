@@ -84,6 +84,15 @@ void main() {
     final wide = File(await reopened.exportText(book, chapters, false, uid));
     expect(wide.path, endsWith('_雪.txt'));
     expect(await wide.readAsBytes(), containsAllInOrder([0x3d, 0xd8, 0, 0xde]));
+    final legacy = androidPreferences(androidConfig({'exportCharset': 'GB2312'}));
+    reopened.preferences(legacy);
+    expect(reopened.exportCharset, 'GB2312');
+    final exports = wide.parent.parent;
+    final before = await exports.list().length;
+    await expectLater(reopened.exportText(book, chapters, false, uid), throwsFormatException);
+    expect(await exports.list().length, before);
+    final strict = File(await reopened.exportText(book, [chapters.last], false, uid));
+    expect((await strict.readAsBytes()).reversed.take(3), [10, 0xa3, 0xba]);
     reopened.preferences({'exportCharset': 'ASCII'});
     await expectLater(reopened.exportText(book, chapters, false, uid), throwsFormatException);
     reopened.preferences({});

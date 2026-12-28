@@ -2,6 +2,8 @@
 
 ## 2026-12-28 独立客户端
 
+- 新增严格 GB2312 导出、原版设置往返和失败清理检查。设备回放对照原版与新版的底部导航，并保留两组截图。
+- ddf7c0b7 通过[常规验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52222672316)、[三架构及原版升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52222671687)和[反向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52222674833)，包括传书超时后两个端口均拒绝新连接。
 - [641451a5 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52215895782/job/161470294658)通过 299 项测试。[三架构构建](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52215894276/job/161470296076)和[浏览器对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52215895782/job/161471819713)通过。该版调试回放通过 45/46 项，超时关端口失败。另两轮分别通过原版升级和[反向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52216440919/job/161473375567)步骤，两轮均有 PDF 书签入口定位和传书超时失败。
 - 规则导入按原版编号匹配，词典按名称匹配，默认不选覆盖。[Rust 写入](https://github.com/farfarfun-read/funread-app-api/actions/runs/52214948084)会复核旧记录，发生冲突时撤销整批改动。排版导入会提示同名主题，背景校验后替换。单书及批量支持 TXT 和 EPUB，可选择分享或确认后上传 WebDAV 的 books 目录。命名表达式在受限脚本环境运行，不能请求网络。TXT 支持 UTF-8、GBK、GB18030、UTF-16、UTF-16LE、ASCII，严格 GB2312 尚未实现。
 - [99f50251 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52212231696/job/161458584445)通过 298 项测试，ARM64 构建通过。正文、页眉、页脚四边可分别设置，Android ZIP 往返验证 12 个值。书架支持按组批量缓存，下载中断后保留提示。[导出 API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52212567529)支持校验文件名、分章编码和无法编码时报错。
