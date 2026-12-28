@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_labels.dart';
+
 class TapGridScreen extends StatefulWidget {
   const TapGridScreen({super.key, required this.cells, required this.actions, required this.save});
   final List<int> cells;
@@ -38,11 +40,11 @@ class _TapGridScreenState extends State<TapGridScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const labels = {'title': '点击区域', 'close': '关闭'};
+    final labels = {'title': context.label('click_regional_config', '点击区域设置'), 'close': context.label('close', '关闭')};
     Widget card(Widget child) => Padding(
       padding: const EdgeInsets.all(3),
       child: Material(
-        color: const Color(0xff343434),
+        color: const Color(0xb3343434),
         textStyle: const TextStyle(color: Colors.white, fontSize: 14),
         borderRadius: BorderRadius.circular(3),
         clipBehavior: Clip.antiAlias,

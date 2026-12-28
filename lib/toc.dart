@@ -136,7 +136,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
             ),
           ],
         ),
-        body: TabBarView(
+        body: SafeArea(top: false, child: TabBarView(
           controller: tabs,
           children: [
             Column(
@@ -159,15 +159,27 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                     },
                   ),
                 ),
-                if (current >= 0)
-                  TextButton(
-                    onPressed: () => jump(current),
-                    child: Text(
-                      "${rows[current].$2['title']}(${current + 1}/${rows.length})",
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                Material(elevation: 5, color: Theme.of(context).scaffoldBackgroundColor, child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(children: [
+                    Expanded(child: InkWell(
+                      onTap: current < 0 ? null : () => jump(current),
+                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(current < 0 ? '' : "${rows[current].$2['title']}(${current + 1}/${rows.length})",
+                          style: const TextStyle(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    )),
+                    for (final (key, name, icon) in [
+                      ('go_to_top', '顶部', Icons.arrow_drop_up),
+                      ('go_to_bottom', '底部', Icons.arrow_drop_down),
+                    ])
+                      IconButton(
+                        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                        padding: EdgeInsets.zero, tooltip: context.label(key, name),
+                        icon: Icon(icon), onPressed: () => action(name),
+                      ),
+                  ]),
+                )),
               ],
             ),
             BookmarksScreen(
@@ -183,7 +195,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
               },
             ),
           ],
-        ),
+        )),
       ),
     );
   }

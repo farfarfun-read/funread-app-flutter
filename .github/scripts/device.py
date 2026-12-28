@@ -559,6 +559,8 @@ def shelf_menu():
 
 def reopen_reader():
     locate("UMD", tap=True)
+    locate(labels["click_regional_config"])
+    back()
     locate("第一章")
     screen("read")
     back()
@@ -757,6 +759,9 @@ def compare_reader():
             if version == "flutter":
                 locate("导入分享文件")
                 locate("^导入$", tap=True)
+                locate(labels["click_regional_config"])
+                screen(version + "-reader-grid")
+                back()
                 locate("山中来信|清晨")
             else:
                 # A temporary VIEW grant expires when FileAssociationActivity finishes.
@@ -766,12 +771,16 @@ def compare_reader():
                 locate("使用[此该]文件夹", tap=True)
                 locate("^允许$", tap=True)
                 locate(labels["click_regional_config"])
+                screen(version + "-reader-grid")
                 back()
                 assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
             time.sleep(4)
             screen(version + "-reader")
             width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
             shell("input", "tap", width // 2, height // 2)
+            locate("^" + labels["help"] + "$")
+            screen(version + "-reader-help")
+            back()
             locate("^目录")
             screen(version + "-reader-menu")
             locate("^目录", tap=True)

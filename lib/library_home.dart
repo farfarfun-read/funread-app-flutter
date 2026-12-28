@@ -539,6 +539,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           dark: _period == 'night',
           onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
           onRules: () => _rules(0),
+          onGridHelp: _options['readHelp'] == true ? null : () => _save('readHelp', true),
+          onMenuHelp: () async {
+            if (_options['readMenuHelp'] == true) return;
+            await _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md');
+            if (mounted) await _save('readMenuHelp', true);
+          },
         );
       }
       final route = MaterialPageRoute<void>(

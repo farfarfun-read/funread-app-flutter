@@ -29,11 +29,10 @@ Future<(int, int)?> chooseChapter(
   bool showWords = true,
   ValueChanged<bool>? onWords,
 }) async {
-  return readerSheet<(int, int)>(
-    context,
-    FractionallySizedBox(
-      heightFactor: .85,
-      child: TocScreen(
+  final route = MaterialPageRoute<(int, int)>(
+    builder: (page) => InheritedTheme.captureAll(
+      context,
+      TocScreen(
         entries: chapters,
         showWords: showWords,
         onWords: onWords,
@@ -44,4 +43,7 @@ Future<(int, int)?> chooseChapter(
       ),
     ),
   );
+  final choice = await Navigator.push(context, route);
+  await route.completed;
+  return choice;
 }

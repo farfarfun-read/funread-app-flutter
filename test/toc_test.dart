@@ -37,6 +37,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('100字'), findsNWidgets(2));
+    expect(find.byTooltip('顶部'), findsOneWidget);
+    expect(find.byTooltip('底部'), findsOneWidget);
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('字数'));

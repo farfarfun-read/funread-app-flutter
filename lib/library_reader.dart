@@ -61,6 +61,8 @@ class LibraryReader extends StatefulWidget {
     required this.dark,
     this.onDark,
     this.onRules,
+    this.onGridHelp,
+    this.onMenuHelp,
     required this.onFontSize,
   });
 
@@ -72,6 +74,7 @@ class LibraryReader extends StatefulWidget {
   final Map style;
   final bool dark;
   final ValueChanged<bool>? onDark;
+  final VoidCallback? onGridHelp, onMenuHelp;
   final Future<void> Function()? onRules;
   final ValueChanged<Map> onStyle;
   final ValueChanged<double> onFontSize;
@@ -390,6 +393,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (index < 0) throw const FormatException('章节已变更');
       final same = state['chapter']?['url'] == _chapters[index]['url'];
       await _load(index, position: (resume ? null : widget.position) ?? (same ? state['position'] : 0));
+      if (!resume && mounted && _text != null && widget.onGridHelp != null) {
+        await _grid();
+        if (mounted) widget.onGridHelp!();
+      }
     } catch (error) {
       if (mounted && request == _request) {
         setState(() {
@@ -1088,6 +1095,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _contents() async {
+    if (_menu) setState(() => _menu = false);
     try {
       final entries = _style['tocUiUseReplace'] == true ? _chapters : [
         for (final row in _chapters) {...row, 'title': row['rawTitle'] ?? row['title']},
@@ -1305,6 +1313,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     switch (action) {
       case 0:
         setState(() => _menu = true);
+        widget.onMenuHelp?.call();
       case 1:
         _turn(1);
       case 2:
@@ -1348,8 +1357,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<void> _grid() async {
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
+      PageRouteBuilder<void>(
+        opaque: false,
+        barrierColor: Colors.black54,
+        pageBuilder: (_, _, _) => Scaffold(
+          backgroundColor: Colors.transparent,
           body: SafeArea(
             child: TapGridScreen(
               actions: localizedTaps(context),
@@ -1375,6 +1387,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       paddingKeys.any((key) => !key.startsWith('padding') && _style.containsKey(key)) ||
       const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].any(_style.containsKey);
 
+  double get _lineRatio {
+    final painter = TextPainter(
+      text: TextSpan(text: '国', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final ratio = painter.height / _font;
+    painter.dispose();
+    return ratio;
+  }
+
   Widget _pageView(BuildContext context, BoxConstraints outer) {
     final insets = readerInsets(_style, outer.biggest, _customTips);
     final constraints = outer.deflate(insets);
@@ -1384,7 +1406,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       decoration: _style['underline'] == true ? TextDecoration.underline : TextDecoration.none,
       fontFamily: _fontFamily,
       fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
-      height: (_style['lines'] ?? 16) / 10,
+      // Android multiplies the font metrics height, Flutter multiplies the em size.
+      height: _style['lines'] == null ? 1.6 : _style['lines'] / 10 * _lineRatio,
       letterSpacing: (_style['letters'] ?? 0) / 10,
     );
     final scaler = MediaQuery.textScalerOf(context);
@@ -1412,8 +1435,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           !_original.startsWith('$title\r') &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
-        final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble();
+        final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
+            (_font + (_style['titleSize'] as int? ?? 4)) * (_style['paragraphSpacing'] as int? ?? 0) / 10;
         final span = TextSpan(text: title, style: style.copyWith(
+          fontWeight: FontWeight.bold,
           fontSize: _font + (_style['titleSize'] as int? ?? 4),
           decoration: TextDecoration.none,
         ));
@@ -1614,7 +1639,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           child: Scaffold(
             backgroundColor: Color(_paper['background']),
             bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
-            body: SafeArea(
+            body: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: ThemeData.estimateBrightnessForColor(Color(_paper['background'])) == Brightness.light
+                  ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+              child: SafeArea(
               child: Stack(
                 children: [
                   if (_paper['image'] != null)
@@ -1624,7 +1652,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
                     ),
                   Positioned.fill(
-                    child: Listener(
+                    child: ExcludeSemantics(excluding: _menu, child: Listener(
                       onPointerDown: (_) => _keepLight(),
                       onPointerSignal: (event) {
                         if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
@@ -1647,7 +1675,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               ),
                               child: LayoutBuilder(builder: _pageView),
                             ),
-                    ),
+                    )),
                   ),
                   if (!_customTips && (_style['tips'] ?? 0) == 0)
                     Positioned(
@@ -1736,7 +1764,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                     Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
                   ],
                 ],
-              ),
+              )),
             ),
           ),
         ),
