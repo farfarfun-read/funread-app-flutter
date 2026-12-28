@@ -2,6 +2,9 @@
 
 ## 2026-12-28 独立客户端
 
+- [59f87b36 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52196265985/job/161407354715)通过分析和 280 项测试。双页跨栏选字、预读数量与付费跳过、原版手势、EPUB 图文分页及传输通知队列均有测试。插图按正文位置分栏，无法匹配编辑或净化后的正文时仍可在图集查看。[插图位置 API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52194822898) 已通过。
+- ce6a898d 的[三架构预演和原地升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193571553)与[调试包整轮验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193546145)均通过。后续 [7ab50405](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193895289) 也通过，涵盖自动翻页、选字开关、长拖翻页与短拖取消。
+
 - f23b6fe1 的[手动设备预演](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52191875436)和[推送验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52191876504)均通过。原版 1.3.1 从系统文件选择器恢复 Flutter 分享的 ZIP，重启后看到 MyShelf 分组。加密账号选择和删除、后台有声书暂停及重启续播均通过模拟器回放。
 - [ce6a898d 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193546145/job/161398639287)通过分析和 277 项测试。新增订阅布局和单源缓存管理、文章朗读与分享、漫画音量键翻页、升级后可选导入旧版书库。独立客户端的核验范围以具体用例为准，旧宿主的核查条目不能直接用来计算完成率。
 - [三架构预演与原地升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52188588956) 已通过。校验原版 v1.3.1 ARM64 APK 后，用模拟器临时密钥签署两版测试副本，在原版新建 RoomUpgrade 分组，覆盖安装和强制停止后重启均能看到分组。验证范围为该分组和同一模拟器上的基础流程，未使用正式签名。
@@ -12,7 +15,7 @@
 - [API 08905e6](https://github.com/farfarfun-read/funread-app-api/actions/runs/52185993226) 通过 274 项 Rust 测试。[9b2585c0 的核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52186252015/job/161375167340) 通过 262 项测试，覆盖旧版阅读样式、共享排版、日夜主题与反向 ZIP 往返。旧版导出只包含当前阅读配色与排版、内置样式和支持的主题。新版 ZIP 可保存本地文件与正文编辑。账号、外部字体和背景图片未随 ZIP 迁移。
 - 文字、漫画和音频下载可在同一应用进程内跨页面继续，重开离线管理可停止。传书服务默认随页面关闭，本次配对可选择继续运行。服务开关说明被回放误认为按钮，已改用完整按钮文本匹配，保留旧连接码拒绝检查。
 - 独立阅读器接入自定义翻页键、章节和正文编辑、净化、点击区、覆盖翻页、朗读计时与焦点恢复、手动进度同步。原版书单支持名称和作者匹配，导出只含名称、作者、简介。
-- 尚需核对原版实际恢复新版导出的数据、锁屏与进程回收、后台服务、真实 WebDAV 冲突、复杂书源脚本、排版逐行坐标和系统入口。下文旧宿主的 497 项清单与浏览器抽样均不能表示独立版完成比例。
+- 尚需核对原版恢复分组以外的数据、锁屏与进程回收、后台服务、真实 WebDAV 冲突、复杂书源脚本、排版逐行坐标和系统入口。下文旧宿主的 497 项清单与浏览器抽样均不能表示独立版完成比例。
 
 ## Android 分包
 

@@ -35,6 +35,7 @@ import 'photo.dart';
 import 'qr_actions.dart';
 import 'cover_text.dart';
 import 'reader_theme.dart';
+import 'reading_settings.dart' show readerAnimations;
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
 import 'search_scope.dart';
@@ -469,6 +470,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           onFlags: (value) => _save('mangaFlags', value),
         );
       } else {
+        final ink = displayMode(_options) == '3';
         page = LibraryReader(
           library: db,
           url: url,
@@ -477,8 +479,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           recordTime: _options['record'] != false,
           fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
           onFontSize: (size) => _save('fontSize', size),
-          style: _options['readingStyle'] ?? const {},
-          onStyle: (settings) => _save('readingStyle', settings),
+          style: readerAnimations(_options['readingStyle'] ?? const {}, ink),
+          onStyle: (settings) => _save('readingStyle', readerAnimations(settings, ink)),
           dark: _period == 'night',
         );
       }

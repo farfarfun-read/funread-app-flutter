@@ -64,6 +64,7 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'pageTouchSlop': 'pageTouchSlop',
   'preDownloadNum': 'preDownloadNum',
   'seconds': 'autoReadSpeed',
   'selectText': 'selectText',
@@ -96,7 +97,7 @@ int? themeColor(dynamic value) {
 }
 
 const _palette = {'primary': 'colorPrimary', 'accent': 'colorAccent', 'background': 'colorBackground'};
-const _animations = [5, 2, 3, 4, 0];
+const androidAnimations = [5, 2, 3, 4, 0];
 
 List<Map> _themes(List rows) => [
   for (final row in rows.take(100).whereType<Map>())
@@ -121,6 +122,7 @@ Map _androidLayout(Map values) {
   final layout = values['shareLayout'] == true && shared is Map ? shared : selected;
   final size = layout['textSize'];
   final animation = layout['pageAnim'] ?? 0;
+  final ink = layout['pageAnimEInk'] ?? 4;
   final styles = <Map>[];
   for (final row in [selected, ...configs.where((row) => row != selected)].whereType<Map>()) {
     for (final suffix in ['', 'Night']) {
@@ -147,7 +149,8 @@ Map _androidLayout(Map values) {
     if (layout['paragraphIndent'] case final String indent when indent.trim().isEmpty) 'indent': indent.length,
     if (layout['letterSpacing'] case final num spacing when spacing.abs() <= 1 && size is int && size >= 12 && size <= 48)
       'letters': (spacing * size * 10).round(),
-    if (animation is int && animation >= 0 && animation < _animations.length) 'animation': _animations[animation],
+    if (ink is int && ink >= 0 && ink < androidAnimations.length) 'inkAnimation': androidAnimations[ink],
+    if (animation is int && animation >= 0 && animation < androidAnimations.length) 'animation': androidAnimations[animation],
     if (styles.isNotEmpty) ...{'styles': styles, 'day': 0, 'night': styles.length > 1 ? 1 : 0},
   };
 }
@@ -176,7 +179,8 @@ Map androidBackupSettings(Map settings, List defaults) {
     'paragraphIndent': '　' * (style['indent'] ?? 0),
     'paddingLeft': style['padding'] ?? 16,
     'paddingRight': style['padding'] ?? 16,
-    'pageAnim': style['animation'] == 1 ? 4 : _animations.indexOf(style['animation'] ?? 0),
+    'pageAnimEInk': style['inkAnimation'] == 1 ? 4 : androidAnimations.indexOf(style['inkAnimation'] ?? 0),
+    'pageAnim': style['animation'] == 1 ? 4 : androidAnimations.indexOf(style['animation'] ?? 0),
   };
   return {
     'xml': androidConfig(values, layout: true),

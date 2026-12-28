@@ -253,6 +253,14 @@ void main() {
     expect(db.saved.last, (1, 3));
   });
 
+  testWidgets('per-book Android animation overrides global mode', (tester) async {
+    final db = _Books();
+    db.bookInfo['readConfig'] = '{"pageAnim":2}';
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).mode, 3);
+  });
+
   testWidgets('reversing a network chapter previews code points and waits for save', (tester) async {
     final db = _OnlineBooks()..pending = (Completer<void>()..complete());
     db.bookInfo['origin'] = 'remote';

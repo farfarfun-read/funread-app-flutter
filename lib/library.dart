@@ -316,6 +316,9 @@ class Library {
     ]);
   }
 
+  Future<void> bookAnimation(Map book, int? mode) =>
+      _call('bookAnimation', [book['bookUrl'], book['origin'], book['readConfig'], mode]);
+
   Future<void> bookReplace(Map book, bool enabled) =>
       _call('bookReplace', [book['bookUrl'], book['origin'], book['readConfig'], enabled]);
 

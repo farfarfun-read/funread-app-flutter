@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -150,6 +150,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map get _paper => readingPaper(_style, widget.dark);
   late Map _book;
   Map? _source;
+  int? _bookAnimation;
   List<Map> _chapters = [];
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
@@ -307,6 +308,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (!mounted || request != _request) return;
       _book = state['book'];
       _source = state['source'];
+      _bookAnimation = null;
+      try {
+        final config = jsonDecode(_book['readConfig'] ?? 'null');
+        final mode = config is Map ? config['pageAnim'] : null;
+        if (mode is int && mode >= 0 && mode < androidAnimations.length) _bookAnimation = mode;
+      } on FormatException {
+        // Invalid legacy options should not block opening the book.
+      }
       _chapters = entries.take(state['visible']).toList();
       if (_chapters.isEmpty) throw const FormatException('没有可阅读的章节');
       final requested = resume ? state['index'] as int : widget.chapter ?? state['index'] as int;
@@ -963,7 +972,26 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final generation = _request;
     final row = _chapter;
     try {
-      if (action == 22) {
+      if (action == 24) {
+        final choice = await showDialog<int>(
+          context: context,
+          builder: (dialog) => SimpleDialog(
+            title: const Text('本书翻页动画'),
+            children: [
+              for (final (index, label) in ['跟随阅读设置', '覆盖', '滑动', '拟真', '滚动', '无动画'].indexed)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(dialog, index - 1),
+                  child: Row(children: [
+                    Expanded(child: Text(label)),
+                    if (index - 1 == (_bookAnimation ?? -1)) const Icon(Icons.check),
+                  ]),
+                ),
+            ],
+          ),
+        );
+        if (!mounted || generation != _request || choice == null) return;
+        await db.bookAnimation(_book, choice < 0 ? null : choice);
+      } else if (action == 22) {
         if (await db.chapterEdit(row) != null) throw const FormatException('请先在章节编辑中重置本章修改');
         if (!mounted || generation != _request) return;
         await chapterText(db, _book, _source, _chapters, _index, refresh: true);
@@ -1097,7 +1125,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
-    final gap = columnGap(_style, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
+    final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
+    final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
     final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
     final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap);
     if (_layout != layout) {
@@ -1155,7 +1184,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             onIncrease: _page + 1 < _starts.length || _index + 1 < _chapters.length ? () => _turn(1) : null,
             onDecrease: _page > 0 || _index > 0 ? () => _turn(-1) : null,
             child: ReadingPages(
-              key: ValueKey((_index, _layout, _style['animation'])),
+              key: ValueKey((_index, _layout, animation)),
               text: _text!,
               highlight: _highlight(),
               starts: _starts,
@@ -1188,7 +1217,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               gap: gap ?? 0,
               align: _style['justify'] == false ? TextAlign.start : TextAlign.justify,
               page: _page,
-              mode: _style['animation'] ?? 0,
+              mode: animation,
               style: style,
               paper: Color(_paper['background']),
               lookup: _dictionary,
@@ -1305,7 +1334,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             }
                           });
                         },
-                        child: LayoutBuilder(builder: _pageView),
+                        child: (_style['pageTouchSlop'] ?? 0) == 0
+                            ? LayoutBuilder(builder: _pageView)
+                            : MediaQuery(
+                                data: MediaQuery.of(context).copyWith(
+                                  gestureSettings: DeviceGestureSettings(
+                                    touchSlop: _style['pageTouchSlop'] / MediaQuery.devicePixelRatioOf(context),
+                                  ),
+                                ),
+                                child: LayoutBuilder(builder: _pageView),
+                              ),
                       ),
                     ),
                   ),
@@ -1400,6 +1438,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   if (_source != null) const PopupMenuItem(value: 22, child: Text('刷新本章')),
                                   const PopupMenuItem(value: 23, child: Text('单章换源')),
                                 ],
+                                const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
                                 for (final action in [17, 18, 20])
                                   PopupMenuItem(value: action, child: Text(tapLabels[action + 1])),
                               ],

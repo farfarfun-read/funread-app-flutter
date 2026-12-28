@@ -153,7 +153,11 @@ void main() {
     expect(await db.filtered(book, ['雪']), ['雪！']);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
-    await db.bookReplace(book, false);
+    await db.bookAnimation(book, 3);
+    expect(jsonDecode((await db.book(path))!['readConfig'])['pageAnim'], 3);
+    await expectLater(db.bookAnimation(book, null), throwsFormatException);
+    await db.bookReplace((await db.book(path))!, false);
+    await db.bookAnimation((await db.book(path))!, null);
     expect(await db.filtered(book, ['雪']), ['雪']);
     await db.bookReplace((await db.book(book['bookUrl']))!, true);
     final chapter = chapters.last;
@@ -384,13 +388,14 @@ void main() {
   test('reader screen overrides round trip without accepting invalid modes', () {
     final options = androidPreferences(androidConfig({
       'readingStyle': {
-        'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
+        'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
         'nightBrightness': 22, 'hideStatusBar': true, 'hideNavigationBar': false,
       },
     }));
     final style = options['readingStyle'];
     expect(style['screenOrientation'], '4');
     expect(style['keepLight'], '300');
+    expect(style['pageTouchSlop'], 39);
     expect(style['preDownloadNum'], 0);
     expect(style['seconds'], 1);
     expect(style['selectText'], false);
@@ -433,7 +438,7 @@ void main() {
         {'name': '雪', 'bgStr': '#ffffff', 'textColor': '#111111', 'bgStrNight': '#222222', 'textColorNight': '#eeeeee'},
       ],
       'shareReadConfig': {
-        'textSize': 25, 'textBold': 1, 'underline': true, 'pageAnim': 0, 'paragraphIndent': '　　',
+        'textSize': 25, 'textBold': 1, 'underline': true, 'pageAnim': 0, 'pageAnimEInk': 3, 'paragraphIndent': '　　',
         'letterSpacing': 0.04, 'textFont': '/private/font.ttf',
       },
       'themeConfig': [
@@ -453,6 +458,11 @@ void main() {
     expect(restored['fontSize'], 25);
     final style = restored['readingStyle'];
     expect(style['animation'], 5);
+    final ink = readerAnimations(style, true);
+    expect(ink['animation'], 4);
+    final saved = readerAnimations({...ink, 'animation': 0}, true);
+    expect(saved['animation'], 5);
+    expect(saved['inkAnimation'], 0);
     expect(style['justify'], false);
     expect(style['underline'], true);
     expect(style['doubleHorizontalPage'], '3');

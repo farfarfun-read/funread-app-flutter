@@ -64,6 +64,13 @@ const readerDirections = <String, List<DeviceOrientation>>{
 };
 const screenTimeouts = {'0': '跟随系统', '60': '1 分钟', '300': '5 分钟', '600': '10 分钟', '-1': '始终常亮'};
 
+// The panel edits the active animation. Swap back before saving the shared preferences.
+Map readerAnimations(Map style, bool ink) => ink ? {
+  ...style,
+  'animation': style['inkAnimation'] ?? 0,
+  'inkAnimation': style['animation'] ?? 0,
+} : style;
+
 Map readingSettings(Map data) {
   final taps = data['taps'];
   final styles = data['styles'];
@@ -82,6 +89,8 @@ Map readingSettings(Map data) {
       'vertical': (32, 72),
       'tips': (0, 2),
       'animation': (0, 5),
+      'inkAnimation': (0, 5),
+      'pageTouchSlop': (0, 9999),
       'preDownloadNum': (0, 9999),
       'seconds': (1, 300),
       'ttsSpeechRate': (0, 45),
@@ -511,16 +520,20 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 onChanged: (value) => _action('doubleHorizontalPage', value),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextFormField(
-                initialValue: '${_draft['preDownloadNum'] ?? 10}',
-                decoration: const InputDecoration(labelText: '网络书籍预读章数', helperText: '0 关闭，向前回读最多缓存 5 章'),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                onChanged: (value) => _draft['preDownloadNum'] = int.tryParse(value) ?? 0,
+            for (final (key, title, helper, initial) in [
+              ('preDownloadNum', '网络书籍预读章数', '0 关闭，向前回读最多缓存 5 章', 10),
+              ('pageTouchSlop', '翻页触摸阈值（像素）', '0 使用系统默认值', 0),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TextFormField(
+                  initialValue: '${_draft[key] ?? initial}',
+                  decoration: InputDecoration(labelText: title, helperText: helper),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                  onChanged: (value) => _draft[key] = int.tryParse(value) ?? 0,
+                ),
               ),
-            ),
             SwitchListTile(
               title: const Text('进度条按章节跳转'),
               subtitle: const Text('关闭时按当前章节的页码跳转'),
