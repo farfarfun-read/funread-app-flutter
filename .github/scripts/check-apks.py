@@ -75,7 +75,7 @@ for path, abi in expected.items():
         version = tag[1:].removeprefix(".") if tag.startswith(("v", "V")) else tag
         aapt = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0/aapt2"
         package = subprocess.check_output([aapt, "dump", "badging", path], text=True).splitlines()[0]
-        if f"versionName='{version}'" not in package or "name='com.farfarfun.funread'" not in package:
+        if f"versionName='{version}'" not in package or "name='com.farfarfun.funread.flutter'" not in package:
             raise SystemExit(f"Unexpected release package for {tag}: {package}")
         print(abi, package)
     with ZipFile(path) as apk:

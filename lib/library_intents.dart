@@ -99,7 +99,7 @@ extension _Incoming on _LibraryHomeState {
     if (uri.scheme != 'content' ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        uri.host.startsWith('com.farfarfun.funread')) {
+        uri.host.startsWith('com.farfarfun.funread.flutter')) {
       throw const FormatException('只允许打开系统分享的外部文件');
     }
     var name = uri.pathSegments.lastOrNull?.split('/').last ?? '';

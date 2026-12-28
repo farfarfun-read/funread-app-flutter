@@ -1,4 +1,4 @@
-"""Exercise the installed Flutter app and Rust server and the Release upgrade from v1.3.1."""
+"""Exercise the installed Flutter app and Rust server alongside v1.3.1."""
 from hashlib import sha256
 from http.client import HTTPResponse
 import json
@@ -17,8 +17,8 @@ from xml.etree import ElementTree
 
 APK, = Path("build/device-apk").glob("*.apk")
 APP = {
-    "app-arm64-v8a-app-debug.apk": "com.farfarfun.funread.debug",
-    "app-arm64-v8a-app-release.apk": "com.farfarfun.funread",
+    "app-arm64-v8a-app-debug.apk": "com.farfarfun.funread.flutter.debug",
+    "app-arm64-v8a-app-release.apk": "com.farfarfun.funread.flutter",
 }[APK.name]
 OUT = Path("build/device")
 OUT.mkdir(exist_ok=True, parents=True)
@@ -108,7 +108,7 @@ def tab(key):
 
 def launch(*, retry_home=True):
     # The launcher alias uses the manifest namespace for both build modes.
-    alias = "com.farfarfun.funread.DEFAULT"
+    alias = "com.farfarfun.funread.flutter.DEFAULT"
     result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
                  "-c", "android.intent.category.LAUNCHER", "-n", f"{APP}/{alias}", timeout=60)
     print(result.decode(), flush=True)
@@ -342,7 +342,7 @@ def paired_session(check):
     locate("服务运行中", scroll=True)
     assert web(address, "getBookshelf", token)[0] == 200
     shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "--es", "route", "/lan-transfer",
-          "-n", f"{APP}/com.farfarfun.funread.DEFAULT")
+          "-n", f"{APP}/com.farfarfun.funread.flutter.DEFAULT")
     locate("添加传书快捷入口")
     assert locate(code, scroll=True).groups() == (address, token)
     assert web(address, "getBookshelf")[0] == 403
@@ -722,7 +722,7 @@ def shared_document(config=False):
 
 def offline_audio():
     # Only the disposable debug install permits run-as. Seed the cache with no live book source.
-    assert APP == "com.farfarfun.funread.debug"
+    assert APP == "com.farfarfun.funread.flutter.debug"
     shell("am", "force-stop", APP)
     root = "databases/"
     db = root + "funread.db"
@@ -836,7 +836,7 @@ def original():
 
 
 def reverse_restore():
-    assert APP == "com.farfarfun.funread.debug"
+    assert APP == "com.farfarfun.funread.flutter.debug"
     shell("am", "force-stop", APP)
     launch()
     tab("my")
@@ -879,38 +879,41 @@ def reverse_restore():
     shell("rm", path)
 
 
-def upgrade():
-    assert original() == APP
+def coexist():
+    package = original()
     locate(labels["more_options"], tap=True)
     locate(labels["group_manage"], tap=True, scroll=True)
     locate(labels["add_group"], tap=True)
     locate(labels["group_name"], tap=True)
-    shell("input", "text", "RoomUpgrade")
+    shell("input", "text", "OriginalShelf")
     locate("^OK$", tap=True)
-    locate("RoomUpgrade", scroll=True)
-    screen("upgrade-original")
-    shell("am", "force-stop", APP)
-    adb("install", "-r", APK, timeout=120)
+    locate("OriginalShelf", scroll=True)
+    shell("am", "force-stop", package)
+    adb("install", APK, timeout=120)
     launch()
     locate(labels["privacy_policy"], timeout=60)
     locate("^Agree$", tap=True)
-    for step in ("upgrade-flutter", "upgrade-restart"):
-        locate(labels["more_options"], tap=True)
-        locate("分组管理", tap=True, scroll=True)
-        locate("RoomUpgrade", scroll=True)
-        screen(step)
-        shell("am", "force-stop", APP)
-        if step == "upgrade-flutter":
-            launch()
+    navigation("flutter")
+    shell("am", "force-stop", APP)
+    installed = shell("pm", "list", "packages", "-U", package)
+    print(installed, flush=True)
+    uids = dict(re.findall(r"package:(\S+) uid:(\d+)", installed))
+    assert uids[package] != uids[APP], installed
+    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+    locate(labels["more_options"], tap=True)
+    locate(labels["group_manage"], tap=True, scroll=True)
+    locate("OriginalShelf", scroll=True)
+    screen("original-after-flutter-install")
+    shell("am", "force-stop", package)
 
 
 def run():
     supported = shell("getprop", "ro.product.cpu.abilist").split(",")
     print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
     assert "arm64-v8a" in supported, supported
-    if APP == "com.farfarfun.funread":
-        print("Checking upgrade from Android v1.3.1 before clean install tests", flush=True)
-        upgrade()
+    if not APP.endswith(".debug"):
+        print("Checking side-by-side installation with Android v1.3.1", flush=True)
+        coexist()
     else:
         adb("install", "-r", APK, timeout=120)
     package = shell("dumpsys", "package", APP)
@@ -996,7 +999,7 @@ def run():
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
     check("export-encoding", export_encoding)
-    check("about", lambda: profile(labels["about"] + " FunRead", r"v0\.0\.1 · 基线 v1\.3\.1"))
+    check("about", lambda: profile(labels["about"] + " FunRead", r"v0\.0\.2 · 基线 v1\.3\.1"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)
     check("review-sources", reviewed_sources)

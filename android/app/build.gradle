@@ -55,7 +55,7 @@ android {
     compileSdk = compile_sdk_version
     ndkVersion = project.providers.gradleProperty('funreadNdkVersion').get()
 
-    namespace = 'com.farfarfun.funread'
+    namespace = 'com.farfarfun.funread.flutter'
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -72,7 +72,7 @@ android {
         }
     }
     defaultConfig {
-        applicationId "com.farfarfun.funread"
+        applicationId "com.farfarfun.funread.flutter"
         minSdk = 24
         targetSdk 36
         // Flutter adds the ABI-specific offset to this base for split APKs.

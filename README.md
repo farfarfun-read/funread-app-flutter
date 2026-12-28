@@ -38,7 +38,7 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 | 手动勾选 `release_apks` | 同一次 Gradle 构建生成三份独立的未签名 Release 包 | 仅给 `arm64-v8a` 的测试副本临时签名并安装，保留未签名产物 |
 | 手动填写 `publish_tag` 或发布 GitHub Release | `funread-arm64-v8a.apk`、`funread-armeabi-v7a.apk`、`funread-x86_64.apk` 和 `SHA256SUMS.txt` | 验证 ARM64 和浏览器，成功后才签名并附加到该版本 |
 
-Flutter 独立版使用新的生产签名。与 Android v1.3.1 包名相同，签名不同，无法直接覆盖安装或在同一用户下共存。请先将原版备份和本地书籍复制到应用目录外，检查文件可读后再考虑卸载。模拟器中的升级回放使用同一临时签名，只验证数据迁移。
+从 v.0.0.2 起，趣读 Flutter 使用独立包名 `com.farfarfun.funread.flutter`，可与原版或 Flutter v.0.0.1 共存。无需卸载旧版。两个应用的数据相互独立，可通过本地 ZIP 备份恢复书架，本地书籍文件需另行导入。
 
 现代安卓手机通常选择 `arm64-v8a`。`armeabi-v7a` 供 32 位 ARM 设备使用，`x86_64` 供对应架构的设备使用。后两种只在 Release 构建中检查分包及原生库，不运行设备测试。正式发布依赖仓库的 `RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS` 和 `RELEASE_KEY_PASSWORD`，缺少签名配置时不会上传 APK。
 
