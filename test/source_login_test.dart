@@ -59,6 +59,20 @@ void main() {
     }
   });
 
+  test('image verification requires a same-origin request and only replays the approved image once', () {
+    String run(String url, Map replies) => loginCookie({
+      'bookSourceUrl': 'https://example.org/',
+      'loginUrl': '@js:function login(){source.putLoginHeader({Cookie:"sid="+java.getVerificationCode("$url")})}',
+    }, [], [], null, replies: replies);
+    const image = 'verification:/code';
+    expect(() => run('/code', {}), throwsA(isA<ScriptRequest>().having((e) => e.address, 'image', image)));
+    expect(run('/code', {image: '1234'}), 'sid=1234');
+    expect(() => run('/new', {image: '1234'}), throwsFormatException);
+    for (final address in ['https://other.invalid/code', 'http://example.org/code', '//other.invalid/code']) {
+      expect(() => run(address, {}), throwsFormatException);
+    }
+  });
+
   test('each form POST needs a separate approval and replay stops after three steps', () {
     const first = '/step,{"method":"POST","body":"1","headers":{}}';
     const second = '/step,{"method":"POST","body":"token","headers":{}}';

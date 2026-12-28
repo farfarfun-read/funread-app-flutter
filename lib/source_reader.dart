@@ -290,6 +290,16 @@ String loginPost(Map source, String address) {
   }
 }
 
+Future<Uint8List> verificationImage(Map source, String path) async {
+  final url = scriptUri(path, source);
+  final response = await _request(url.toString(), source: const {}, script: true, login: true);
+  if (response.data.isEmpty || response.data.length > 1 << 20 ||
+      response.contentType?.toLowerCase().startsWith('image/') != true) {
+    throw const FormatException('未收到验证码图片');
+  }
+  return response.data;
+}
+
 Future<String> submitLogin(Map source, String address) async {
   final request = loginPost(source, address);
   final response = await _request(request, source: const {}, optionsAllowed: true, login: true);

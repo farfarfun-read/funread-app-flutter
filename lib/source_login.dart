@@ -6,7 +6,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 import 'source_session.dart';
-import 'source_reader.dart' show loginPost, submitLogin;
+import 'source_reader.dart' show loginPost, scriptUri, submitLogin, verificationImage;
+import 'verification.dart';
 
 import 'notice.dart';
 import 'reader_theme.dart';
@@ -321,6 +322,21 @@ List<Map> loginRows(Object? raw) {
   return rows;
 }
 
+const _verification = 'verification:';
+
+void _validateLoginSteps(Map source, Iterable addresses) {
+  var images = 0, posts = 0;
+  for (final String address in addresses) {
+    if (address.startsWith(_verification)) {
+      if (++images > 1) throw const FormatException('验证码请求重复');
+      scriptUri(address.substring(_verification.length), source);
+    } else {
+      if (++posts > 3) throw const FormatException('登录请求次数超限');
+      loginPost(source, address);
+    }
+  }
+}
+
 String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? replies}) {
   final origin = loginOrigin(source);
   final fields = {
@@ -337,7 +353,9 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
     // Every outbound step is replayed with its exact approved request and response.
     final header = sourceScript('''
       let loginHeader;
-      globalThis.java = Object.freeze({...java, post(url,body,headers) {
+      globalThis.java = Object.freeze({...java,
+        getVerificationCode(url) { return java.ajax('$_verification'+String(url)); },
+        post(url,body,headers) {
         const text = java.ajax(String(url)+','+JSON.stringify({method:'POST',body,headers:headers ?? {}}));
         return Object.freeze({body:()=>text, toString:()=>text});
       }});
@@ -355,10 +373,12 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
     if (header is Map && header.length == 1) {
       return cookieHeader(header['Cookie'] ?? header['cookie']);
     }
-  } on ScriptRequest {
-    if (replies != null && replies.length < 3) {
-      for (final address in replies.keys) {
-        loginPost(source, address);
+  } on ScriptRequest catch (request) {
+    if (replies != null) {
+      try {
+        _validateLoginSteps(source, [...replies.keys, request.address]);
+      } catch (_) {
+        throw const FormatException('来源登录请求无效或次数超限');
       }
       rethrow;
     }
@@ -379,21 +399,34 @@ Future<String?> _confirmedCookie(BuildContext context, Map source, List<Map> row
       return await _formCookie(source, rows, values, button, replies);
     } on ScriptRequest catch (request) {
       if (!context.mounted) return null;
-      loginPost(source, request.address);
+      final image = request.address.startsWith(_verification);
       if (replies.containsKey(request.address)) throw const FormatException('登录请求重复');
       final allowed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: Text('提交第 ${replies.length + 1} 步登录表单？'),
-          content: Text('来源脚本请求将表单内容（可能包含密码）发送至 ${loginOrigin(source)}。本次仅允许一次 HTTPS POST，不跟随重定向。后续步骤需重新确认。'),
+          title: Text(image ? '加载图片验证码？' : '提交第 ${replies.length + 1} 步登录表单？'),
+          content: Text(image
+              ? '来源脚本请求访问 ${loginOrigin(source)} 获取图片，地址可能包含表单数据。仅在信任该来源时继续。'
+              : '来源脚本请求将表单内容（可能包含密码）发送至 ${loginOrigin(source)}。本次仅允许一次 HTTPS POST，不跟随重定向。后续步骤需重新确认。'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-            TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('提交一次')),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(image ? '加载一次' : '提交一次')),
           ],
         ),
       );
       if (allowed != true || !context.mounted) return null;
       try {
+        if (image) {
+          final bytes = await verificationImage(source, request.address.substring(_verification.length));
+          if (!context.mounted) return null;
+          final code = await showDialog<String>(
+            context: context,
+            builder: (_) => VerificationPanel(origin: loginOrigin(source).toString(), image: bytes),
+          );
+          if (code == null) return null;
+          replies[request.address] = code;
+          continue;
+        }
         final reply = await submitLogin(source, request.address);
         remaining -= reply.length;
         if (remaining < 0) throw const FormatException('登录响应过大');
