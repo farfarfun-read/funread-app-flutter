@@ -466,8 +466,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<bool> _allowSpeech(Map engine) async {
+    await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !_active || ModalRoute.isCurrentOf(context) != true) return false;
-    return await showDialog<bool>(
+    final prompt = DialogRoute<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         content: Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
@@ -476,7 +477,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
         ],
       ),
-    ) == true;
+    );
+    final allowed = await Navigator.push(context, prompt);
+    await prompt.completed;
+    return allowed == true && mounted && _active && ModalRoute.isCurrentOf(context) == true;
   }
 
   Future<bool> _restoreSpeech() async {
