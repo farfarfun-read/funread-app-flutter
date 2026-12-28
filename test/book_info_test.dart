@@ -5,8 +5,10 @@ import 'package:funread_app_flutter/book_info.dart';
 void main() {
   for (final landscape in [false, true]) {
     testWidgets('book info, shelf and chapter actions in landscape=$landscape', (tester) async {
-      await tester.binding.setSurfaceSize(landscape ? const Size(900, 500) : const Size(420, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = landscape ? const Size(900, 500) : const Size(420, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final calls = <String>[];
       const cover = Key('cover');
       Widget page(bool shelf) => MaterialApp(home: BookInfoScreen(

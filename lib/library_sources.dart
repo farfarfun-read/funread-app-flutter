@@ -58,7 +58,8 @@ Future<String?> _input(BuildContext context, String title, String value, {bool m
     );
 
 class LibrarySources extends StatefulWidget {
-  const LibrarySources({super.key, required this.library, required this.rss, required this.read});
+  const LibrarySources({super.key, required this.importJson, required this.library, required this.rss, required this.read});
+  final Future<void> Function(String, {String? expected}) importJson;
   final Library library;
   final bool rss;
   final Future<void> Function(String) read;
@@ -126,31 +127,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     _results = _fetch();
   });
 
-  Future<void> _import(String text) async {
-    final data = jsonDecode(text);
-    final rows = (data is List ? data : [data]).cast<Map>();
-    if (rows.isEmpty || rows.any((r) => r[rss ? 'sourceUrl' : 'bookSourceUrl'] is! String)) {
-      throw FormatException('无效的$_kind文件');
-    }
-    if (!mounted) return;
-    final replace = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('导入 ${rows.length} 个$_kind'),
-        content: Text(
-          '${rows.take(6).map((r) => r[rss ? 'sourceName' : 'bookSourceName']).join('\n')}\n\n请确认来源可信。',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('仅新增')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('允许覆盖')),
-        ],
-      ),
-    );
-    if (replace == null || !mounted) return;
-    final count = await db.importSources(rss, replace, rows);
-    if (mounted) _message(context, '已保存 $count 个$_kind');
-  }
+  Future<void> _import(String text) =>
+      widget.importJson(text, expected: rss ? 'rssSource' : 'bookSource');
 
   Future<void> _menu(String action) async {
     try {

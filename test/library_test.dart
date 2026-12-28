@@ -671,6 +671,10 @@ void main() {
       await db.editSource(rss, current, {...current, name: '更新'});
       expect((await db.source(rss, current[url]))[name], '更新');
       await expectLater(db.editSource(rss, current, current), throwsFormatException);
+      await expectLater(db.reviewSources(rss, [[current, current]]), throwsFormatException);
+      final fresh = await db.source(rss, current[url]);
+      expect(await db.reviewSources(rss, [[fresh, {...fresh, name: '覆盖'}], [null, {url: 'c', name: '新增'}]]), 2);
+      expect((await db.source(rss, current[url]))[name], '覆盖');
     });
   }
 

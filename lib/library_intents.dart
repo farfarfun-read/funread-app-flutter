@@ -220,16 +220,36 @@ extension _Incoming on _LibraryHomeState {
     if (kinds.length != 1 || kinds.single.isEmpty) throw const FormatException('配置类型无效或混合了不同类型');
     final kind = kinds.single;
     if (expected != null && expected != kind) throw const FormatException('下载内容与所选订阅类型不一致');
-    if (!await _confirm(
-          '将导入 ${rows.length} 项 $kind，已有来源将保留。来源中可能包含脚本，请确认可信。\n\n${rows.take(5).map((r) => r['bookSourceName'] ?? r['sourceName'] ?? r['themeName'] ?? r['name'] ?? '').join('\n')}',
-        ) ||
-        !mounted) {
+    if (kind == 'bookSource' || kind == 'rssSource') {
+      final rss = kind == 'rssSource';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+      if (rows.any((r) => r[key] is! String || r[name] is! String ||
+          r[group] != null && r[group] is! String)) throw const FormatException('来源格式无效');
+      final previous = await db.allSources(rss);
+      if (!mounted) return;
+      final result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
+        context,
+        MaterialPageRoute(builder: (_) => ReaderTheme(
+          config: _colors,
+          child: ImportRowsPanel(rss: rss, rows: rows, options: _options,
+              previous: {for (final row in previous) row[key]: row}),
+        )),
+      );
+      if (result == null || !mounted) return;
+      final count = await db.reviewSources(rss, result.$1);
+      if (!mounted) return;
+      for (final entry in result.$2.entries) {
+        if (mounted && _options[entry.key] != entry.value) await _save(entry.key, entry.value);
+      }
+      _report('已保存 $count 个来源');
       return;
     }
-    if (kind == 'bookSource' || kind == 'rssSource') {
-      final count = await db.importSources(kind == 'rssSource', false, rows);
-      _report('已新增 $count 个来源');
-    } else if (kind == 'theme') {
+    if (!await _confirm(
+          '将导入 ${rows.length} 项 $kind，请确认来源可信。\n\n${rows.take(5).map((r) => r['themeName'] ?? r['name'] ?? '').join('\n')}',
+        ) || !mounted) return;
+    if (kind == 'theme') {
       await _theme(rows);
     } else {
       final count = await db.importRules(kind, rows);

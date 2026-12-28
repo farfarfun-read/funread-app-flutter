@@ -183,6 +183,9 @@ class Library {
     ],
     DateTime.now().microsecondsSinceEpoch,
   ]);
+  Future<int> reviewSources(bool rss, List<List<Map?>> rows) async =>
+      await _call('reviewSources', [rss, rows, DateTime.now().millisecondsSinceEpoch]);
+
   Future<int> importSources(bool rss, bool replace, List<Map> rows) async =>
       await _call('importSources', [rss, replace, DateTime.now().millisecondsSinceEpoch, rows]);
   Future<void> removeSource(bool rss, Map row) => changeSources(rss, [row], '删除');

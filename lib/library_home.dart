@@ -22,6 +22,7 @@ import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
 import 'book_info.dart';
+import 'import_rows.dart';
 import 'library_contents.dart';
 import 'records.dart';
 import 'edit_book.dart';
@@ -1459,8 +1460,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         },
         pages: [
           _shelf(theme),
-          if (discovery) LibrarySources(key: const ValueKey(false), library: db, rss: false, read: _read),
-          if (rss) LibrarySources(key: const ValueKey(true), library: db, rss: true, read: _read),
+          if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, rss: false, read: _read),
+          if (rss) LibrarySources(importJson: _importJson, key: const ValueKey(true), library: db, rss: true, read: _read),
           _profile(),
         ],
         tabs: [
