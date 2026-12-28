@@ -95,6 +95,9 @@ void main() {
     await drag.moveBy(const Offset(0, 38));
     await tester.pumpAndSettle();
     await drag.up();
+    // Let the drop animation finish before observing the persisted list.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     await waitUntil(tester, () => find.text('丙 (正文)').evaluate().isNotEmpty &&
         tester.getCenter(find.text('丙 (正文)')).dy < tester.getCenter(find.text('甲 (正文)')).dy);
     final rows = await tester.runAsync(db.replacements);
