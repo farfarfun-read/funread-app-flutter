@@ -46,6 +46,9 @@ Future<List<List<int>>> searchGroups(String key, bool precision, List<List<Strin
   return [for (final group in groups) List<int>.from(group)];
 });
 
+List<String> pageTips(int chapter, int chapters, int page, int pages) =>
+    _process<List>(40, jsonEncode([chapter, chapters, page, pages])).cast<String>();
+
 Map sourcePolicy(Map input) => _process<Map>(39, jsonEncode(input));
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));

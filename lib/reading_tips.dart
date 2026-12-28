@@ -1,0 +1,114 @@
+import 'dart:async';
+
+import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/material.dart';
+
+import 'reading_settings.dart';
+
+class ReadingTips extends StatefulWidget {
+  const ReadingTips({super.key, required this.style, required this.book, required this.chapter,
+    required this.labels, required this.color, required this.statusHidden});
+
+  final Map style;
+  final String book, chapter;
+  final List<String> labels;
+  final Color color;
+  final bool statusHidden;
+
+  @override
+  State<ReadingTips> createState() => _ReadingTipsState();
+}
+
+class _ReadingTipsState extends State<ReadingTips> {
+  Timer? _timer;
+  int? _level;
+
+  @override
+  void initState() {
+    super.initState();
+    _update();
+  }
+
+  Future<void> _update() async {
+    final values = tipSlots.entries.map((e) => widget.style[e.key] ?? e.value);
+    if (!values.any(const {2, 3, 8, 9, 10}.contains)) return;
+    if (values.any(const {3, 8, 9, 10}.contains)) {
+      try {
+        final level = await Battery().batteryLevel;
+        _level = level >= 0 && level <= 100 ? level : null;
+      } on Exception {
+        _level = null;
+      }
+    }
+    if (!mounted) return;
+    setState(() {});
+    _timer = Timer(Duration(seconds: 60 - DateTime.now().second), _update);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = widget.style;
+    final now = DateTime.now();
+    final time = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
+    final level = _level;
+    final [chapters, pages, percent, combined] = widget.labels;
+    Widget slot(String key, MainAxisAlignment align) {
+      final int id = style[key] ?? tipSlots[key];
+      final battery = level == null ? '' : '$level%';
+      final value = switch (id) {
+        1 => widget.chapter,
+        2 || 8 => time,
+        4 => pages,
+        5 => percent,
+        6 => combined,
+        7 => widget.book,
+        9 => '$time $battery',
+        10 => battery,
+        11 => chapters,
+        _ => '',
+      };
+      return Expanded(child: Row(
+        mainAxisAlignment: align,
+        children: [
+          if (value.isNotEmpty) Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: widget.color, fontSize: 12))),
+          if ((id == 3 || id == 8) && level != null)
+            SizedBox(width: 24, height: 12, child: DecoratedBox(
+              decoration: BoxDecoration(border: Border.all(color: widget.color)),
+              child: Padding(padding: const EdgeInsets.all(2), child: FractionallySizedBox(
+                alignment: Alignment.centerLeft, widthFactor: level / 100, child: ColoredBox(color: widget.color),
+              )),
+            )),
+        ],
+      ));
+    }
+
+    Widget bar(String part) {
+      final header = part == 'Header';
+      final line = BorderSide(color: widget.color.withValues(alpha: .35), width: .5);
+      return Positioned(
+        top: header ? -30 : null, bottom: header ? null : -30, left: 0, right: 0, height: 26,
+        child: Container(
+          decoration: (style['show${part}Line'] ?? !header)
+              ? BoxDecoration(border: header ? Border(bottom: line) : Border(top: line)) : null,
+          child: Row(children: [
+            slot('tip${part}Left', MainAxisAlignment.start),
+            slot('tip${part}Middle', MainAxisAlignment.center),
+            slot('tip${part}Right', MainAxisAlignment.end),
+          ]),
+        ),
+      );
+    }
+
+    return IgnorePointer(child: ExcludeSemantics(child: Stack(clipBehavior: Clip.none, children: [
+      if (style['headerMode'] == 1 || (style['headerMode'] ?? 0) == 0 && widget.statusHidden) bar('Header'),
+      if (style['footerMode'] != 1) bar('Footer'),
+    ])));
+  }
+}

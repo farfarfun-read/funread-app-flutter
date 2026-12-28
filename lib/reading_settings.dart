@@ -96,6 +96,13 @@ String? speechChoice(Object? value) {
   }
 }
 
+const tipSlots = {
+  'tipHeaderLeft': 2, 'tipHeaderMiddle': 0, 'tipHeaderRight': 3,
+  'tipFooterLeft': 1, 'tipFooterMiddle': 0, 'tipFooterRight': 6,
+};
+const tipLabels = ['无', '标题', '时间', '电量', '页数', '进度(%)', '页数及进度', '书名',
+  '时间及电量', '时间及电量%', '电量%', '章节数'];
+
 Map readingSettings(Map data) {
   final taps = data['taps'];
   final styles = data['styles'];
@@ -113,6 +120,8 @@ Map readingSettings(Map data) {
       'padding': (0, 48),
       'vertical': (32, 72),
       'tips': (0, 2),
+      'headerMode': (0, 2),
+      'footerMode': (0, 1),
       'titleMode': (0, 2),
       'titleSize': (0, 10),
       'titleTopSpacing': (0, 100),
@@ -128,6 +137,8 @@ Map readingSettings(Map data) {
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    for (final key in tipSlots.keys)
+      if (data[key] case final int n when n >= 0 && n < tipLabels.length) key: n,
     if (speechChoice(data['ttsEngine']) case final String engine) 'ttsEngine': engine,
     for (final key in ['prevKeyCodes', 'nextKeyCodes'])
       if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
@@ -140,7 +151,7 @@ Map readingSettings(Map data) {
     for (final key in [
       'brightnessAuto', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
-      'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
+      'showHeaderLine', 'showFooterLine', 'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
@@ -401,6 +412,10 @@ class _ReadingPanelState extends State<ReadingPanel> {
       if (!mounted) return;
       setState(() {
         if (key == 'share' && value == true) _draft['day'] = _paperIndex(_draft, widget.dark);
+        if (key == 'tips') {
+          _draft.removeWhere((k, _) => tipSlots.containsKey(k) ||
+              const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].contains(k));
+        }
         _draft[key == 'select' ? _key : key] = value;
       });
     } catch (error) {
@@ -492,6 +507,30 @@ class _ReadingPanelState extends State<ReadingPanel> {
               ],
               preview: (_) async => null,
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
+            ),
+            ExpansionTile(
+              title: Text(context.label('header_footer', '页眉页脚')),
+              children: [
+                for (final (part, title, modes) in [
+                  ('Header', '页眉', ['显示状态栏时隐藏', '显示', '隐藏']),
+                  ('Footer', '页脚', ['显示', '隐藏']),
+                ]) ...[
+                  ListTile(title: Text(title), trailing: DropdownButton<int>(
+                    value: _draft['${part.toLowerCase()}Mode'] ?? 0,
+                    items: [for (final (i, label) in modes.indexed) DropdownMenuItem(value: i, child: Text(label))],
+                    onChanged: (value) => _action('${part.toLowerCase()}Mode', value),
+                  )),
+                  for (final (side, label) in [('Left', '左'), ('Middle', '中'), ('Right', '右')])
+                    ListTile(title: Text(label), trailing: DropdownButton<int>(
+                      value: _draft['tip$part$side'] ?? tipSlots['tip$part$side'],
+                      items: [for (final (i, name) in tipLabels.indexed) DropdownMenuItem(value: i, child: Text(name))],
+                      onChanged: (value) => _action('tip$part$side', value),
+                    )),
+                  SwitchListTile(title: Text('$title分隔线'),
+                    value: _draft['show${part}Line'] ?? (part == 'Footer'),
+                    onChanged: (value) => _action('show${part}Line', value)),
+                ],
+              ],
             ),
             ExpansionTile(
               title: Text(context.label('title', '标题')),

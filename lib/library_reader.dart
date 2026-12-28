@@ -20,6 +20,7 @@ import 'library_backup.dart';
 import 'photo.dart';
 import 'reading_pages.dart';
 import 'reading_settings.dart';
+import 'reading_tips.dart';
 import 'tap_grid.dart';
 import 'api.dart';
 import 'bookmarks.dart';
@@ -1257,6 +1258,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     widget.onFontSize(_font);
   }
 
+  bool get _customTips => tipSlots.keys.any(_style.containsKey) ||
+      const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].any(_style.containsKey);
+
   Widget _pageView(BuildContext context, BoxConstraints constraints) {
     final style = DefaultTextStyle.of(context).style.copyWith(
       color: Color(_paper['color']),
@@ -1409,7 +1413,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ),
           ),
         ),
-        if (_style['tips'] != 2)
+        if (_customTips)
+          Positioned.fill(child: ReadingTips(
+            key: ObjectKey(_style),
+            style: _style, book: _book['name'], chapter: _chapter['title'],
+            labels: pageTips(_index, _chapters.length, _page, _starts.length),
+            color: Color(_paper['color']), statusHidden: _style['hideStatusBar'] == true && !_menu,
+          ))
+        else if (_style['tips'] != 2)
           Positioned(
             bottom: -24,
             right: 0,
@@ -1527,7 +1538,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       ),
                     ),
                   ),
-                  if ((_style['tips'] ?? 0) == 0)
+                  if (!_customTips && (_style['tips'] ?? 0) == 0)
                     Positioned(
                       left: 20,
                       right: 20,

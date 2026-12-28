@@ -23,6 +23,7 @@ dependencies:
   xml: ^7.1.0
   html: ^0.15.8
   webview_flutter: ^4.14.1
+  battery_plus: ^7.1.2
   audio_service: ^0.18.19
   flutter_foreground_task: ^11.0.3
   quick_settings_with_flutter_plugins: ^1.3.1
@@ -40,6 +41,10 @@ dependencies:
   code_assets: ^2.2.0
   hooks: ^2.2.0
   native_toolchain_rust: ^1.2.0
+
+# Linux-only battery backend must use the dbus 0.8 API already locked for XML 7.
+dependency_overrides:
+  upower: 0.8.0
 
 dev_dependencies:
   flutter_test:
