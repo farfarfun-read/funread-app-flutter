@@ -890,6 +890,29 @@ void main() {
   });
 
   for (final rss in [false, true]) {
+    test('批量添加和移除分组保留其它名称，遇到过期记录整批回滚 rss=$rss', () async {
+      final db = await open(await root());
+      final url = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+      await db.importSources(rss, false, [
+        for (final id in ['a', 'b']) {url: id, name: id, group: '原组，$id组'},
+      ]);
+      final before = await db.allSources(rss);
+      await db.changeSources(rss, before, '添加分组', group: '新组；原组');
+      final after = await db.allSources(rss);
+      for (final row in after) {
+        expect(row[group], '原组,${row[url]}组,新组');
+      }
+      await db.changeSources(rss, [after.last], '移除分组', group: '原组');
+      await expectLater(db.changeSources(rss, after, '移除分组', group: '新组'), throwsFormatException);
+      expect((await db.source(rss, after.first[url]))[group], after.first[group]);
+      await db.changeSources(rss, await db.allSources(rss), '移除分组', group: '原组,新组');
+      for (final row in await db.allSources(rss)) {
+        expect(row[group], '${row[url]}组');
+      }
+    });
+
     test('group and edit refuse stale source snapshots rss=$rss', () async {
       final db = await open(await root());
       final url = rss ? 'sourceUrl' : 'bookSourceUrl',

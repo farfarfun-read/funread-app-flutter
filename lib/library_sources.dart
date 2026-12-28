@@ -336,7 +336,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       ));
     }
     final all = items.isNotEmpty && items.every((r) => _selected.containsKey(r['key']));
-    final menu = ['校验', '分组', '启用', '禁用', if (!rss) ...['开启发现', '关闭发现'], '置顶', '置底', '复制'];
+    final menu = ['启用', '禁用', '添加分组', '移除分组', if (!rss) ...['开启发现', '关闭发现'],
+        '置顶', '置底', '复制', '校验', '分组'];
     final selected = _selected.values.toList();
     return SelectionBar(
       config: {
@@ -380,6 +381,33 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         return;
       }
       String? group;
+      if (action == '添加分组' || action == '移除分组') {
+        final names = await db.sourceGroups(rss ? 'rssSources' : 'book_sources');
+        if (!mounted) return;
+        var value = '';
+        group = await showDialog<String>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(action),
+            content: SizedBox(width: 320, child: Autocomplete<String>(
+              optionsMaxHeight: 180,
+              optionsBuilder: (input) => names.where((name) => name.contains(input.text.trim())),
+              onSelected: (name) => value = name,
+              fieldViewBuilder: (_, controller, focus, submit) => TextField(
+                controller: controller, focusNode: focus, autofocus: true,
+                decoration: const InputDecoration(hintText: '分组名称', helperText: '多个分组用逗号分隔'),
+                onChanged: (text) => value = text,
+                onSubmitted: (_) => submit(),
+              ),
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: const Text('确定')),
+            ],
+          ),
+        );
+        if (!mounted || group == null || group.isEmpty) return;
+      }
       if (action == '分组') {
         group = await inputTextDialog(context, '分组（逗号分隔，留空清除）', rows.length == 1 ? rows.single[_group] ?? '' : '');
         if (group == null || !mounted) return;

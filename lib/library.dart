@@ -191,6 +191,8 @@ class Library {
       '开启发现' || '关闭发现' when !rss => _call('enableExplore', [selected, action == '开启发现']),
       '启用' || '禁用' => _call(rss ? 'enableRss' : 'enableBooks', [selected, action == '启用']),
       '删除' => _call('removeSelected', [!rss, selected]),
+      '添加分组' when group != null => _call('addSourceGroups', [!rss, selected, group]),
+      '移除分组' when group != null => _call('removeSourceGroups', [!rss, selected, group]),
       '分组' when group != null => _call('groupSources', [!rss, selected, group]),
       _ => throw const FormatException('无法执行该操作'),
     };
