@@ -86,7 +86,9 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
     doublePage ? [for (var i = 0; i < offsets.length; i += 2) offsets[i]] : offsets;
 
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
-List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction) {
+List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
+  double header = 0,
+}) {
   if (text.isEmpty || size.isEmpty) return [0];
   final painter = TextPainter(
     text: TextSpan(text: text, style: style),
@@ -98,7 +100,11 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
     if (lines.isEmpty) return [0];
     final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), [
       // Android rounds baselines to pixels, so a fallback glyph can start just above zero.
-      for (final line in lines) [(line.baseline - line.ascent).clamp(0.0, double.infinity), line.baseline + line.descent],
+      for (final (index, line) in lines.indexed)
+        [
+          (line.baseline - line.ascent).clamp(0.0, double.infinity) + (index == 0 ? 0 : header),
+          line.baseline + line.descent + header,
+        ],
     ]);
     final offsets = [0];
     for (final index in starts.skip(1)) {
@@ -111,6 +117,22 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
   } finally {
     painter.dispose();
   }
+}
+
+List<int> illustratedPages(
+  String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
+  Map<int, List<int>> images, double height,
+) {
+  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction);
+  final breaks = {0, ...images.keys, text.length}.toList()..sort();
+  final pages = <int>[];
+  for (var i = 0; i + 1 < breaks.length; i++) {
+    final start = breaks[i];
+    final part = text.substring(start, breaks[i + 1]);
+    final offsets = pageOffsets(part, size, style, scaler, direction, header: images.containsKey(start) ? height : 0);
+    pages.addAll(offsets.map((offset) => start + offset));
+  }
+  return pages.isEmpty ? [0] : pages;
 }
 
 class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserver {
@@ -132,6 +154,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map get _chapter => _chapters[_index];
   List<String> _images = const [];
   bool _imagesOnly = false;
+  List<int> _anchors = const [];
+  Map<int, List<int>> _illustrations = const {};
+  double _imageHeight = 0;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
   (Size, TextStyle, TextScaler, TextDirection, double?)? _layout;
@@ -381,6 +406,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       setState(() {
         _images = page == null ? const [] : List<String>.from(page[1]);
         _imagesOnly = body.trim().isEmpty && _images.isNotEmpty;
+        _anchors = page != null && body == page.first ? List<int>.from(page[2]) : const [];
         _original = raw;
         _display = display;
         _text = display.text;
@@ -399,9 +425,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  void _pictures() {
+  void _pictures([int initial = 0]) {
     final files = _images, url = widget.url;
-    showPhotos(context, count: files.length, load: (index) => db.epubImage(url, files[index]));
+    showPhotos(context, count: files.length, initial: initial, load: (index) => db.epubImage(url, files[index]));
   }
 
   void _endSpeech() {
@@ -1061,7 +1087,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap);
     if (_layout != layout) {
       final initial = _layout == null;
-      final offsets = pageOffsets(_text!, layout.$1, style, scaler, direction);
+      _illustrations = {};
+      _imageHeight = layout.$1.height * (_imagesOnly ? .8 : .4);
+      for (final (index, at) in _anchors.indexed) {
+        var pos = _display.rendered(at).clamp(0, _text!.length);
+        if (pos == _text!.length && pos > 0) {
+          pos = _text!.lastIndexOf('\n') + 1;
+          if (pos == _text!.length) pos = 0;
+        }
+        (_illustrations[pos] ??= []).add(index);
+      }
+      final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -1110,6 +1146,30 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,
+              illustration: _illustrations.isEmpty ? null : (at) {
+                final files = _illustrations[at];
+                if (files == null) return null;
+                return SizedBox(
+                  height: _imageHeight,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: files.length,
+                    itemExtent: width,
+                    itemBuilder: (_, i) {
+                      final index = files[i];
+                      final name = _images[index];
+                      return InkWell(
+                        onTap: () => _pictures(index),
+                        child: PhotoPanel(
+                          key: ValueKey((widget.url, name, index)),
+                          load: () => db.epubImage(widget.url, name),
+                          label: '本章插图 ${index + 1} / ${_images.length}',
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
               gap: gap ?? 0,
               align: _style['justify'] == false ? TextAlign.start : TextAlign.justify,
               page: _page,
@@ -1248,7 +1308,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         ),
                       ),
                     ),
-                  if (!_menu && _images.isNotEmpty)
+                  if (!_menu && _images.isNotEmpty && _illustrations.isEmpty)
                     Align(
                       alignment: _imagesOnly ? Alignment.center : Alignment.bottomCenter,
                       child: FilledButton.tonalIcon(

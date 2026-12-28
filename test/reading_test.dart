@@ -193,6 +193,26 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('EPUB artwork leaves searchable UTF-16 offsets unchanged and reserves space', (tester) async {
+    const text = '甲😀乙丙丁戊己庚辛壬癸';
+    const size = Size(60, 60);
+    const style = TextStyle(fontSize: 20, height: 1);
+    final starts = illustratedPages(text, size, style, TextScaler.noScaling, TextDirection.ltr, {
+      3: [0, 1],
+    }, 35);
+    expect(starts.take(2), [0, 3]);
+    expect(starts[2], lessThanOrEqualTo(6));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: ReadingPages(
+        text: text, starts: starts, page: 1, mode: 0, style: style, paper: Colors.white,
+        illustration: (offset) => offset == 3 ? const SizedBox(height: 35, child: Icon(Icons.image)) : null,
+        mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+      )),
+    ));
+    expect(tester.getTopLeft(find.byType(SelectableText)).dy, 35);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!.toPlainText(), text.substring(3, starts[2]));
+  });
+
   testWidgets('two-column spreads retain UTF-16 offsets, odd final columns and original mode rules', (tester) async {
     final style = readingSettings({'doubleHorizontalPage': '2', 'padding': 12, 'underline': true, 'justify': false});
     expect(columnGap(style, const Size(700, 300), false), 24);
@@ -216,10 +236,11 @@ void main() {
     await tester.pumpWidget(page(0));
     expect(tester.getTopLeft(find.text('乙')).dx, greaterThan(tester.getTopLeft(find.text('甲😀')).dx));
     final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
-    region.selectAll(SelectionChangedCause.toolbar);
+    region.selectAll();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('添加书签'));
-    await tester.pumpAndSettle();
+    final area = tester.widget<SelectionArea>(find.byType(SelectionArea));
+    final toolbar = area.contextMenuBuilder!(region.context, region) as AdaptiveTextSelectionToolbar;
+    toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
     expect(marks, [(0, '甲😀乙')]);
     await tester.pumpWidget(page(1));
     await tester.pump(const Duration(milliseconds: 160));

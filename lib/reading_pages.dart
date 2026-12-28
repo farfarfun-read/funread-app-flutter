@@ -17,6 +17,7 @@ class ReadingPages extends StatefulWidget {
     required this.mark,
     this.highlight,
     this.columns,
+    this.illustration,
     this.gap = 0,
     this.selectText = true,
     this.align = TextAlign.start,
@@ -25,6 +26,7 @@ class ReadingPages extends StatefulWidget {
   final TextRange? highlight;
   final List<int> starts;
   final List<int>? columns;
+  final Widget? Function(int)? illustration;
   final bool selectText;
   final double gap;
   final TextAlign align;
@@ -115,28 +117,33 @@ class _ReadingPagesState extends State<ReadingPages> {
     return _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[first], child: row);
   }
 
-  Widget _column(int index, {bool paired = false}) => ClipRect(
-    key: ValueKey(index),
-    child: Align(
-      alignment: Alignment.topLeft,
-      child: SizedBox(
-        width: double.infinity,
-        child: paired && widget.selectText
-            ? Text.rich(_span(index), style: widget.style, textAlign: widget.align)
-            : SelectableText.rich(
-                _span(index),
-                enableInteractiveSelection: widget.selectText,
-                style: widget.style,
-                textAlign: widget.align,
-                onTap: _tap,
-                contextMenuBuilder: (_, editable) => _toolbar(
-                  widget, _offsets[index], editable.textEditingValue.selection,
-                  editable.contextMenuAnchors, editable.contextMenuButtonItems, editable.hideToolbar,
+  Widget _column(int index, {bool paired = false}) {
+    final image = widget.illustration?.call(_offsets[index]);
+    final text = ClipRect(
+      key: ValueKey(index),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: double.infinity,
+          child: paired && widget.selectText
+              ? Text.rich(_span(index), style: widget.style, textAlign: widget.align)
+              : SelectableText.rich(
+                  _span(index),
+                  enableInteractiveSelection: widget.selectText,
+                  style: widget.style,
+                  textAlign: widget.align,
+                  onTap: _tap,
+                  contextMenuBuilder: (_, editable) => _toolbar(
+                    widget, _offsets[index], editable.textEditingValue.selection,
+                    editable.contextMenuAnchors, editable.contextMenuButtonItems, editable.hideToolbar,
+                  ),
                 ),
-              ),
+        ),
       ),
-    ),
-  );
+    );
+    if (image == null) return text;
+    return Column(children: [image, Expanded(child: text)]);
+  }
 
   void _tap() {
     final point = _point;
@@ -167,7 +174,7 @@ class _ReadingPagesState extends State<ReadingPages> {
       child: _page(page),
       builder: (context, t, child) {
         if (t >= 1) return child!;
-        if (widget.mode == 3) {
+        if (widget.mode == 3 && widget.illustration == null) {
           return CustomPaint(
             painter: _Turn(
               _spread(from),

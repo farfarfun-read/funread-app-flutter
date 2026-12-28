@@ -262,7 +262,7 @@ void main() {
       }
       expect(await db.cachedText(chapters.last), isNull);
       await prefetchChapters(db, saved, source, chapters, 1, 1, () => true);
-      expect(await db.cachedText(chapters.last), '禁止串章');
+      expect(await db.cachedText(chapters.last), '乙禁止串章');
       await prefetchChapters(db, saved, source, chapters, 1, 10, () => true);
       expect(requests.where((r) => r.uri.path == '/two'), hasLength(1));
       expect(requests.every((r) => r.cookie == 'session=test'), isTrue);
