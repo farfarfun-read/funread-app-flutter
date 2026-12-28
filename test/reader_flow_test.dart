@@ -487,13 +487,24 @@ void main() {
     expect(db.saved.last, (1, 0));
   });
 
+  testWidgets('阅读菜单切换亮度位置和自动亮度后保存', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add));
+    await tester.pumpAndSettle();
+    await _menu(tester, '亮度条移到右侧');
+    expect(styles.single['brightnessVwPos'], true);
+    await _tap(tester, find.byTooltip('关闭自动亮度'));
+    expect(styles.last['brightnessAuto'], false);
+    expect(find.byTooltip('亮度条移到左侧'), findsOneWidget);
+  });
+
   testWidgets('chapter seek previews until release and asks once before moving', (tester) async {
     final db = _Books();
     await tester.pumpWidget(_reader(db, chapters: true));
     await tester.pumpAndSettle();
     await _tap(tester, find.byType(ReadingPages));
     Future<void> seek(double value) async {
-      final slider = tester.widget<Slider>(find.byType(Slider));
+      final slider = tester.widget<Slider>(find.byKey(const ValueKey('readingProgress')));
       slider.onChanged!(value);
       await tester.pump();
       expect(find.text('章节跳转确认'), findsNothing);

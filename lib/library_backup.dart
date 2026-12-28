@@ -105,6 +105,8 @@ const _androidReading = {
   'screenOrientation': 'screenOrientation',
   'keepLight': 'keep_light',
   'brightnessAuto': 'brightnessAuto',
+  'showBrightnessView': 'showBrightnessView',
+  'brightnessVwPos': 'brightnessVwPos',
   'brightness': 'brightness',
   'nightBrightness': 'nightBrightness',
   'hideStatusBar': 'hideStatusBar',

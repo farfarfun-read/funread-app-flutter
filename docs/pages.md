@@ -6,11 +6,11 @@
 
 |序号|操作|当前实现（Dart 文件位于 lib 下）|
 |---|---|---|
-|1–3|启动、备用图标、主页|AndroidManifest.xml、welcome.dart、main.dart、main_navigation.dart、library_home.dart|
-|4–8|阅读、漫画、书籍详情、编辑、有声书|library_reader.dart、reading_pages.dart、library_manga.dart、book_info.dart、edit_book.dart、library_audio.dart|
+|1–3|启动、备用图标、主页|AndroidManifest.xml、welcome.dart、main.dart、main_navigation.dart、library_home.dart、shelf.dart、shelf_settings.dart|
+|4–8|阅读、漫画、书籍详情、编辑、有声书|library_reader.dart、reading_pages.dart、reading_tips.dart、tap_grid.dart、library_manga.dart、book_info.dart、edit_book.dart、library_audio.dart|
 |9–11|按需授权、扫码、规则订阅|qr_actions.dart、transfers.dart、rule_subscriptions.dart|
 |12–14|编辑书源、订阅源和替换规则|library_sources.dart、source_fields.dart、replace_edit.dart|
-|15–17|个人设置、搜索、关于|library_home.dart、reading_settings.dart、library_backup.dart、library_sources.dart、about.dart|
+|15–17|个人设置、搜索、关于|library_home.dart、reading_settings.dart、library_backup.dart、library_sources.dart、search.dart、about.dart|
 |18–21|管理来源、分组、TXT 目录规则、替换规则|library_sources.dart、source_groups.dart、library_rules.dart、rule_edit.dart|
 |22–25|书架管理、书源调试、目录、正文搜索|library_shelf.dart、source_debug.dart、toc.dart、library_contents.dart、library_offline.dart|
 |26–27|订阅分类及文章阅读|library_sources.dart、source_login.dart|

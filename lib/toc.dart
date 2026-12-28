@@ -27,7 +27,9 @@ class TocScreen extends StatefulWidget {
 
 class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMixin {
   late final tabs = TabController(length: 2, vsync: this);
-  late final scroll = ScrollController(initialScrollOffset: widget.index * 56.0);
+  late final hasCounts = widget.entries.any((row) => (row['wordCount'] ?? '') != '');
+  double get extent => words && hasCounts ? 65 : 48;
+  late final scroll = ScrollController(initialScrollOffset: widget.index * extent);
   String query = '';
   bool searching = false, marks = false, reverse = false;
   late bool words = widget.showWords;
@@ -52,7 +54,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   }
 
   void jump(int index) {
-    if (scroll.hasClients) scroll.jumpTo((index * 56.0).clamp(0.0, scroll.position.maxScrollExtent));
+    if (scroll.hasClients) scroll.jumpTo((index * extent).clamp(0.0, scroll.position.maxScrollExtent));
   }
 
   Future<void> action(String value) async {
@@ -144,22 +146,34 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 Expanded(
                   child: ListView.builder(
                     controller: scroll,
-                    itemExtent: 56,
+                    itemExtent: extent,
                     itemCount: rows.length,
                     itemBuilder: (_, i) {
                       final (index, row) = rows[i];
-                      return ListTile(
-                        title: Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
-                        selected: index == widget.index,
-                        trailing: words && row['isVolume'] != 1 && (row['wordCount'] ?? '') != ''
-                            ? Text('${row['wordCount']}')
-                            : null,
+                      final selected = index == widget.index;
+                      final theme = Theme.of(context);
+                      return InkWell(
                         onTap: () => Navigator.pop(context, (index, 0)),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: theme.dividerColor, width: .5))),
+                          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+                            Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 14, color: selected ? theme.colorScheme.primary : null)),
+                                if (words && row['isVolume'] != 1 && (row['wordCount'] ?? '') != '')
+                                  Text('${row['wordCount']}', maxLines: 1, style: theme.textTheme.bodySmall),
+                              ],
+                            )),
+                            if (selected) const Icon(Icons.check, size: 16),
+                          ])),
+                        ),
                       );
                     },
                   ),
                 ),
-                Material(elevation: 5, color: Theme.of(context).scaffoldBackgroundColor, child: Padding(
+                Material(elevation: 5, color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).scaffoldBackgroundColor : const Color(0xffebeef7), child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(children: [
                     Expanded(child: InkWell(

@@ -792,6 +792,8 @@ def compare_reader():
             locate("^目录", tap=True)
             locate("渡口")
             locate("归来")
+            locate("18字")
+            locate("16字")
             screen(version + "-toc")
             shell("am", "force-stop", app)
     finally:
@@ -1187,9 +1189,21 @@ def chinese_device():
         config = shell("am", "get-config")
         if "zh-rCN" in config or "zh-CN" in config:
             print(config.splitlines()[0], flush=True)
-            adb("unroot")
-            adb("wait-for-device", timeout=60)
-            assert shell("id", "-u") == "2000"
+            for attempt in range(3):
+                try:
+                    adb("wait-for-device", timeout=60)
+                    if shell("id", "-u") != "2000":
+                        adb("unroot")
+                        time.sleep(1)
+                        adb("wait-for-device", timeout=60)
+                    if shell("id", "-u") == "2000":
+                        break
+                except subprocess.CalledProcessError:
+                    if attempt == 2:
+                        raise
+                time.sleep(2)
+            else:
+                raise AssertionError("Android adb did not return to shell uid 2000")
             shell("wm", "dismiss-keyguard")
             return
         time.sleep(1)

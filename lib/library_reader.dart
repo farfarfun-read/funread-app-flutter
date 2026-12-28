@@ -241,9 +241,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _barsHidden = null;
     _bars(!reset && !_menu);
     final direction = reset ? '0' : _style['screenOrientation'];
-    final int brightness = _style[_dark ? 'nightBrightness' : 'brightness'] ?? 100;
     unawaited(SystemChrome.setPreferredOrientations(readerDirections[direction] ?? const [])
         .catchError((Object error) => _message('$error')));
+    _brightness(reset: reset);
+  }
+
+  String get _brightnessKey => _dark ? 'nightBrightness' : 'brightness';
+
+  void _brightness({bool reset = false}) {
+    if (!Platform.isAndroid) return;
+    final int brightness = _style[_brightnessKey] ?? 100;
     final screen = ScreenBrightness.instance;
     unawaited((reset || _style['brightnessAuto'] != false
         ? screen.resetApplicationScreenBrightness()
@@ -876,12 +883,59 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (mounted && generation == _request) await _load(_index, position: _position);
   }
 
+  Widget _brightnessBar() {
+    final theme = Theme.of(context);
+    final right = _style['brightnessVwPos'] == true;
+    final automatic = _style['brightnessAuto'] != false;
+    void toggle(String key, bool value) {
+      setState(() => _style = {..._style, key: value});
+      if (key == 'brightnessAuto') _brightness();
+      widget.onStyle(_style);
+    }
+    return Positioned(
+      top: 94, bottom: 182, left: right ? null : 16, right: right ? 16 : null, width: 44,
+      child: Material(
+        borderRadius: BorderRadius.circular(16),
+        color: _menuColor.withValues(alpha: .85),
+        child: Column(children: [
+          IconButton(
+            constraints: const BoxConstraints.tightFor(height: 44),
+            tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
+            icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
+                color: automatic ? theme.primaryColor : theme.disabledColor),
+            onPressed: () => toggle('brightnessAuto', !automatic),
+          ),
+          Expanded(child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
+            builder: (_, update) => Slider(
+              max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
+              activeColor: theme.primaryColor,
+              onChanged: automatic ? null : (value) {
+                update(() => _style = {..._style, _brightnessKey: value.round()});
+                _brightness();
+              },
+              onChangeEnd: (_) => widget.onStyle(_style),
+            ),
+          ))),
+          IconButton(
+            constraints: const BoxConstraints.tightFor(height: 44),
+            tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
+            icon: const ImageIcon(AssetImage('assets/navigation/swap_horiz.png')),
+            onPressed: () => toggle('brightnessVwPos', !right),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Color get _menuColor => Theme.of(context).brightness == Brightness.dark
+      ? Theme.of(context).scaffoldBackgroundColor : const Color(0xffebeef7);
+
   Widget _bottomMenu() {
     final theme = Theme.of(context);
     Widget icon(String asset, double size) =>
         ImageIcon(AssetImage('assets/navigation/$asset.png'), size: size, color: theme.colorScheme.onSurface);
     Widget floating(String asset, String label, VoidCallback action) => FloatingActionButton.small(
-      heroTag: null, tooltip: label, backgroundColor: theme.scaffoldBackgroundColor,
+      heroTag: null, tooltip: label, backgroundColor: _menuColor,
       shape: const CircleBorder(), elevation: 2, onPressed: action, child: icon(asset, 24),
     );
     Widget entry(String asset, String label, VoidCallback action, {VoidCallback? hold, String? tooltip}) =>
@@ -906,14 +960,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           floating('search', '搜索正文与离线管理', _search),
           floating('auto_page', _auto == null ? context.label('auto_next_page', '自动翻页') : '停止自动翻页', _automatic),
           floating('find_replace', context.label('replace_rule', '替换规则'), _replaceRules),
-          floating('brightness', _dark ? '日间模式' : '夜间模式', () {
+          floating(_dark ? 'daytime' : 'brightness', _dark ? '日间模式' : '夜间模式', () {
             setState(() => _dark = !_dark);
             widget.onDark?.call(_dark);
             _screen();
           }),
         ]),
       ),
-      Material(color: theme.scaffoldBackgroundColor, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Material(color: _menuColor, child: Column(mainAxisSize: MainAxisSize.min, children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
           child: Row(children: [
             chapter(context.label('previous_chapter', '上一章'), -1),
@@ -942,6 +996,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     var value = current;
     return StatefulBuilder(
       builder: (context, update) => Slider(
+        key: const ValueKey('readingProgress'),
+        activeColor: Theme.of(context).primaryColor,
         value: value.toDouble(),
         max: count - 1.0,
         divisions: count - 1,
@@ -1393,7 +1449,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   double get _lineRatio {
     final painter = TextPainter(
-      text: TextSpan(text: '国', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
+      text: TextSpan(text: 'M', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
       textDirection: TextDirection.ltr,
     )..layout();
     final ratio = painter.height / _font;
@@ -1641,14 +1697,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             if (!done) setState(() => _menu = false);
           },
           child: Scaffold(
-            backgroundColor: Color(_paper['background']),
+            backgroundColor: _menu ? _menuColor : Color(_paper['background']),
             bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
             body: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: ThemeData.estimateBrightnessForColor(Color(_paper['background'])) == Brightness.light
+              value: ThemeData.estimateBrightnessForColor(_menu ? Theme.of(context).primaryColor :
+                  Color(_paper['background'])) == Brightness.light
                   ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
               child: SafeArea(
               child: Stack(
                 children: [
+                  if (_menu) Positioned.fill(child: ColoredBox(color: Color(_paper['background']))),
                   if (_paper['image'] != null)
                     Positioned.fill(
                       child: Image(image: readingBackground(db.directoryPath, _style, _dark),
@@ -1710,7 +1768,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       left: 0,
                       right: 0,
                       child: AppBar(
-                        title: Text(_book['name']),
+                        title: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                        bottom: PreferredSize(preferredSize: const Size.fromHeight(22),
+                          child: Container(alignment: Alignment.centerLeft, height: 22,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(_chapter['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, color: Colors.white70)),
+                          ),
+                        ),
                         leading: BackButton(onPressed: () => Navigator.pop(context)),
                         actions: [
                           if (_narration != null)
@@ -1765,6 +1830,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         ],
                       ),
                     ),
+                    if (_style['showBrightnessView'] != false && MediaQuery.sizeOf(context).height -
+                        MediaQuery.paddingOf(context).vertical >= 420) _brightnessBar(),
                     Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
                   ],
                 ],
