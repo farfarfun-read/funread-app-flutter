@@ -6,6 +6,7 @@ import 'api.dart';
 import 'keyboard_assists.dart';
 import 'rule_edit.dart';
 import 'source_fields.dart';
+import 'source_groups.dart';
 import 'replace_edit.dart';
 
 Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map colors) async {
@@ -219,6 +220,10 @@ class _LibraryRulesState extends State<LibraryRules> {
     final tab = _tab;
     try {
       switch (method) {
+        case 'groups':
+          await Navigator.push<void>(context, MaterialPageRoute(
+            builder: (_) => SourceGroupsPanel(db: db, table: 'replace_rules'),
+          ));
         case 'edit':
           await _edit(row, index);
         case 'test':
@@ -283,6 +288,8 @@ class _LibraryRulesState extends State<LibraryRules> {
     appBar: AppBar(
       title: const Text('规则管理'),
       actions: [
+        if (_tab == 0) IconButton(tooltip: '分组管理', icon: const Icon(Icons.folder_outlined),
+            onPressed: () => _act('groups')),
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
         IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy')),
         IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),

@@ -1,88 +1,103 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import 'reader_theme.dart';
-
-const _channel = MethodChannel('funread/sourceGroups');
+import 'api.dart';
+import 'app_labels.dart';
 
 class SourceGroupsPanel extends StatefulWidget {
-  const SourceGroupsPanel({super.key});
+  const SourceGroupsPanel({super.key, required this.db, required this.table});
+  final Library db;
+  final String table;
 
   @override
   State<SourceGroupsPanel> createState() => _SourceGroupsState();
 }
 
 class _SourceGroupsState extends State<SourceGroupsPanel> {
-  Map? _config;
-  String? _error;
-  List<String> _names = [];
+  late Future<List<String>> _names = widget.db.sourceGroups(widget.table);
+  bool _busy = false;
+  late final StreamSubscription<Set<String>> _changes;
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'groups') {
-        setState(() => _names = List<String>.from(call.arguments));
+    _changes = widget.db.changes.listen((tables) {
+      if (mounted && !_busy && tables.contains(widget.table)) {
+        setState(() => _names = widget.db.sourceGroups(widget.table));
       }
     });
-    _load();
   }
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
+    _changes.cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
+
+  Future<void> _edit(String old, {bool remove = false}) async {
+    var name = old;
+    final next = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(remove ? '删除分组' : old.isEmpty ? '新增分组' : '重命名'),
+        content: remove ? Text('移除「$old」分组？保留组内项目及其他分组。') :
+          TextFormField(initialValue: old, autofocus: true, onChanged: (value) => name = value,
+            decoration: InputDecoration(labelText: '分组名称',
+              helperText: old.isEmpty ? '所有未分组项目将归入此组' : '同名分组将合并', helperMaxLines: 2)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
+          TextButton(onPressed: () {
+            if (remove || name.trim().isNotEmpty) Navigator.pop(dialog, remove ? '' : name.trim());
+          }, child: Text(context.label('ok', '确定'))),
+        ],
+      ),
+    );
+    if (!mounted || next == null || next == old) return;
+    setState(() => _busy = true);
     try {
-      final config = await _channel.invokeMapMethod('config');
+      final count = await widget.db.renameSourceGroup(widget.table, old, next);
       if (!mounted) return;
-      setState(() {
-        _config = config;
-        _error = null;
-      });
-      await _channel.invokeMethod<void>('ready');
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
+      if (count == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('没有符合条件的项目')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _names = widget.db.sourceGroups(widget.table);
+          _busy = false;
+        });
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    final config = _config;
-    if (config == null) return const SizedBox.shrink();
-    final labels = config['labels'] as Map;
-    final text = TextStyle(color: Color(config['text']), fontSize: 14, height: 1.43);
-    Widget action(String key, [String? name]) => InkWell(
-      onTap: () => _channel.invokeMethod<void>(key, name),
-      child: Semantics(button: true, child: Padding(
-        padding: EdgeInsets.all(name == null ? 12 : 8),
-        child: Text(labels[key], style: name == null ? text.copyWith(color: Color(config['accent'])) : text),
-      )),
-    );
-    return ReaderTheme(config: config, child: Material(
-      color: Color(config['background']),
-      child: Column(children: [
-        AppBar(automaticallyImplyLeading: false, title: Text(labels['title']), actions: [
-          IconButton(tooltip: labels['add'], icon: ImageIcon(MemoryImage(config['add'])),
-            onPressed: () => _channel.invokeMethod<void>('add')),
-        ]),
-        Expanded(child: Scrollbar(interactive: true, child: ListView.separated(
-          padding: EdgeInsets.zero, itemCount: _names.length,
-          separatorBuilder: (_, _) => const ReaderDivider(),
-          itemBuilder: (_, index) {
-            final name = _names[index];
-            return Padding(padding: const EdgeInsets.fromLTRB(8, 8, 20, 8), child: Row(children: [
-              Expanded(child: Text(name, style: text)),
-              action('edit', name), action('delete', name),
-            ]));
-          },
-        ))),
-        if (config['showOk'] == true) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Align(alignment: AlignmentDirectional.centerEnd, child: action('ok'))),
-      ]),
-    ));
-  }
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(context.label('change_group', '分组管理')), actions: [
+      IconButton(tooltip: context.label('add_group', '新增分组'), icon: const Icon(Icons.add),
+        onPressed: _busy ? null : () => _edit('')),
+    ]),
+    body: FutureBuilder<List<String>>(
+      future: _names,
+      builder: (_, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final names = snapshot.requireData;
+        if (names.isEmpty) return const Center(child: Text('暂无分组'));
+        return ListView.builder(itemCount: names.length, itemBuilder: (_, i) => ListTile(
+          title: Text(names[i]),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(tooltip: context.label('edit', '编辑'), icon: const Icon(Icons.edit),
+              onPressed: _busy ? null : () => _edit(names[i])),
+            IconButton(tooltip: context.label('delete', '删除'), icon: const Icon(Icons.delete_outline),
+              onPressed: _busy ? null : () => _edit(names[i], remove: true)),
+          ]),
+        ));
+      },
+    ),
+  );
 }

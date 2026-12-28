@@ -1,54 +1,57 @@
-import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
 
 void main() {
   for (final rss in [false, true]) {
-    testWidgets('source groups use the displayed names and follow Room updates (rss=$rss)', (tester) async {
-      const channel = MethodChannel('funread/sourceGroups');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'config') {
-          return {
-            'background': 0xffffffff, 'primary': 0xff000000, 'accent': 0xff444444, 'text': 0xff111111,
-            'showOk': rss, 'labels': {'title': 'Groups', 'add': 'Add', 'edit': 'Edit', 'delete': 'Delete', 'ok': 'OK'},
-            'add': base64Decode(
-              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
-          };
+    testWidgets('group editing writes the selected source table and keeps other labels rss=$rss', (tester) async {
+      final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('groups-')))!;
+      addTearDown(() => root.delete(recursive: true));
+      final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+      addTearDown(db.close);
+      final table = rss ? 'rssSources' : 'book_sources';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+      await tester.runAsync(() => db.importSources(rss, false, [
+        {key: 'a', name: 'A', group: '旧组，雪😀'}, {key: 'b', name: 'B'},
+      ]));
+      await tester.pumpWidget(MaterialApp(home: SourceGroupsPanel(db: db, table: table)));
+      Future<void> wait(String label) async {
+        for (var i = 0; i < 100 && find.text(label).evaluate().isEmpty; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump();
         }
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(const MaterialApp(home: SourceGroupsPanel()));
-      await tester.pumpAndSettle();
-      expect(calls.single.method, 'ready');
-      Future<void> display(List<String> groups) async {
-        await messenger.handlePlatformMessage(channel.name,
-          channel.codec.encodeMethodCall(MethodCall('groups', groups)), (_) {});
+        expect(find.text(label), findsOneWidget);
+      }
+      Future<void> edit(Finder button, String value) async {
+        await tester.tap(button);
         await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextFormField), value);
+        await tester.tap(find.text('确定'));
+        await tester.pumpAndSettle();
+        await wait(value);
       }
-      await tester.tap(find.byTooltip('Add'));
-      expect(calls.last.method, 'add');
-      await display(['旧组', '雪😀']);
-      await tester.tap(find.text('Edit').last);
-      expect(calls.last.method, 'edit');
-      expect(calls.last.arguments, '雪😀');
-      await display(['新组', '旧组']);
-      await tester.tap(find.text('Delete').first);
-      expect(calls.last.method, 'delete');
-      expect(calls.last.arguments, '新组');
-      await display([]);
-      expect(find.text('Delete'), findsNothing);
-      expect(find.text('OK'), rss ? findsOneWidget : findsNothing);
-      if (rss) {
-        await tester.tap(find.text('OK'));
-        expect(calls.last.method, 'ok');
+      await wait('雪😀');
+      Finder action(String label, String tooltip) => find.descendant(
+        of: find.widgetWithText(ListTile, label), matching: find.byTooltip(tooltip),
+      );
+      await edit(action('旧组', '编辑'), '新组');
+      await edit(find.byTooltip('新增分组'), '未分组项目');
+      await tester.tap(action('雪😀', '删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 100 && find.text('雪😀').evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
       }
+      expect(find.text('雪😀'), findsNothing);
+      expect((await tester.runAsync(() => db.source(rss, 'a')))![group], '新组');
+      expect((await tester.runAsync(() => db.source(rss, 'b')))![group], '未分组项目');
     });
   }
 }

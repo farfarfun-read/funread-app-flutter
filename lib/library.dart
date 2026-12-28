@@ -61,6 +61,11 @@ class Library {
     return Isolate.run(() => shelfRows((id, options)));
   }
 
+  Future<List<String>> sourceGroups(String table) async =>
+      List<String>.from(await _call('sourceGroups', table));
+  Future<int> renameSourceGroup(String table, String old, String next) async =>
+      await _call('renameSourceGroup', [table, old, next]);
+
   Future<Map> sources(String kind, String search) {
     final id = _handle;
     return Isolate.run(() => homeSources((id, kind, search)));

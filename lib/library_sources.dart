@@ -21,6 +21,7 @@ import 'check_source.dart';
 import 'source_login.dart';
 import 'source_session.dart';
 import 'source_fields.dart';
+import 'source_groups.dart';
 import 'library_web.dart' show webSource;
 import 'search_scope.dart';
 import 'source_debug.dart';
@@ -145,6 +146,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           if (term == null || !mounted) return;
           _selected.clear();
           _filter = term;
+          _reload();
+        case '分组管理':
+          await _push(context, SourceGroupsPanel(db: db, table: rss ? 'rssSources' : 'book_sources'));
+          if (!mounted) return;
+          _selected.clear();
+          _filter = '';
           _reload();
         case '文件导入':
           final file = await openFile(
@@ -580,6 +587,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 '管理',
                 '新建',
                 if (rss) '添加订阅',
+                '分组管理',
                 '文件导入',
                 '粘贴导入',
                 '网络导入',
