@@ -52,7 +52,7 @@ class SelectionBar extends StatelessWidget {
                 SizedBox(width: 32, child: Checkbox(value: all, activeColor: accent,
                   onChanged: (_) => send('all'))),
                 Expanded(child: Padding(padding: const EdgeInsets.all(5),
-                  child: Text(selection['count'], style: TextStyle(color: text, fontSize: 14, height: 16 / 14)))),
+                  child: Text(selection['count'], style: TextStyle(color: text, fontSize: 14, height: 20 / 14, letterSpacing: 0)))),
               ])));
           final buttons = [
             action('inverse', .38),

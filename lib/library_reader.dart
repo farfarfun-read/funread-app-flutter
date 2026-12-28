@@ -1557,6 +1557,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final constraints = outer.deflate(insets);
     final ratio = _lineRatio;
     final spacing = ((_style['paragraphSpacing'] as int? ?? 0) * ratio).round();
+    final scaler = MediaQuery.textScalerOf(context);
+    final pixels = scaler.scale(_font) * MediaQuery.devicePixelRatioOf(context);
+    final lines = _style['lines'] as int?;
     final style = DefaultTextStyle.of(context).style.copyWith(
       color: Color(_paper['color']),
       fontSize: _font,
@@ -1564,10 +1567,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       fontFamily: _fontFamily,
       fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
       // Android multiplies the font metrics height, Flutter multiplies the em size.
-      height: _style['lines'] == null ? 1.6 : _style['lines'] / 10 * ratio,
+      height: lines == null || pixels == 0 ? 1.6 : (pixels * lines / 10 * ratio).ceil() / pixels,
       letterSpacing: (_style['letters'] ?? 0) / 10,
     );
-    final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
     final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
     final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
@@ -1613,6 +1615,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               padding: EdgeInsets.only(top: padding),
               child: RichText(
                 text: span, textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
+                textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false),
                 textAlign: _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
               ),
             ),
