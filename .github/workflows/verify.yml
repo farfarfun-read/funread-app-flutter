@@ -207,6 +207,8 @@ jobs:
           ./gradlew --stacktrace --build-cache -Psplit-per-abi=true "-Ptarget-platform=$targets" \
             "${args[@]}" ":app:assembleApp${BUILD_MODE^}"
       - name: Check split ABIs, ARM64 libraries, permissions and offline assets
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: python3 .github/scripts/check-apks.py
       - uses: actions/upload-artifact@v7
         id: app
@@ -340,7 +342,8 @@ jobs:
             "$signer" sign --ks "$key" --ks-key-alias "$RELEASE_KEY_ALIAS" \
               --ks-pass env:RELEASE_STORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD \
               --out "$apk" "unsigned/app-$abi-app-release.apk"
-            "$signer" verify "$apk"
+            "$signer" verify --print-certs "$apk" | grep -Fx \
+              'Signer #1 certificate SHA-256 digest: 539f7e3e2dd675a7a608d5e274f53086b086255ac1c95c0d528b0302d631ceae'
           done
           (cd signed && sha256sum *.apk > SHA256SUMS.txt)
       - name: Attach APKs only to the published release

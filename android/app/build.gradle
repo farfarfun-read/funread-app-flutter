@@ -9,7 +9,7 @@ static def releaseTime() {
 }
 
 def version = project.hasProperty("VERSION_NAME")
-        ? project.property("VERSION_NAME").toString().replaceFirst(/^[vV]/, "")
+        ? project.property("VERSION_NAME").toString().replaceFirst(/^[vV][.]?/, "")
         : "1." + releaseTime()
 def gitCommits = {
     try {
