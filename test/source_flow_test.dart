@@ -368,6 +368,13 @@ void main() {
       await db.starArticle(feed, link);
       expect((await db.articles(feed, '新闻')).first['read'], isTrue);
       expect((await db.favorite(feed, link))!['content'], body);
+      await db.articleSettings(source, 0);
+      expect((await db.source(true, feed))['articleStyle'], 1);
+      await expectLater(db.articleSettings(source, 0, clear: true), throwsFormatException);
+      await db.articleSettings(source, 1, clear: true);
+      expect(await db.articles(feed, '新闻'), isEmpty);
+      expect((await db.favorite(feed, link))!['content'], body);
+      expect((await db.rssHistory()).single['record'], link);
       await checkSource(source, true, {}, () => true);
       final numbered = {...source, 'ruleNextPage': 'PAGE'};
       final first = await subscriptionPage(numbered, '新闻', '/feed?p={{page}}');

@@ -944,6 +944,35 @@ class _OnlineSearchState extends State<OnlineSearch> {
   );
 }
 
+class _FeedImage extends StatefulWidget {
+  _FeedImage(this.source, this.link) : super(key: ValueKey(link));
+  final Map source;
+  final String link;
+
+  @override
+  State<_FeedImage> createState() => _FeedImageState();
+}
+
+class _FeedImageState extends State<_FeedImage> {
+  void Function()? _cancel;
+  late final _bytes = sourceImage(widget.link, widget.source, cancel: (cancel) => _cancel = cancel);
+
+  @override
+  void dispose() {
+    _cancel?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: _bytes,
+    builder: (context, result) => result.hasData
+        ? Image.memory(result.requireData, cacheWidth: 720, fit: BoxFit.cover,
+            excludeFromSemantics: true, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined))
+        : const Icon(Icons.image_outlined),
+  );
+}
+
 class _Articles extends StatefulWidget {
   const _Articles({required this.db, required this.source, required this.category, required this.path});
   final Library db;
@@ -1040,11 +1069,100 @@ class _ArticlesState extends State<_Articles> {
     }
   }
 
+  late int _style = widget.source['articleStyle'] ?? 0;
+
+  Future<void> _action(String action) async {
+    try {
+      if (action == '浏览记录') return await _push(context, _FeedArchive(db: widget.db));
+      if (action == '登录') return await showSourceLogin(context, widget.source);
+      final clear = action == '清空文章缓存';
+      if (clear) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('清空该订阅源所有分类的文章缓存？'),
+            content: const Text('保留收藏夹和浏览记录。下拉可重新获取文章。'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('清空')),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+      if (_loading) return;
+      setState(() => _loading = true);
+      try {
+        await widget.db.articleSettings(widget.source, _style, clear: clear);
+        if (!mounted) return;
+        if (clear) {
+          _rows = [];
+          _pages.clear();
+          _after = null;
+          _next = null;
+          _error = null;
+        } else {
+          _style = _style == 0 ? 1 : _style == 1 ? 2 : 0;
+        }
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Widget _item(BuildContext context, int index) {
+    if (index == _rows.length) {
+      return TextButton(onPressed: () => _load(more: true), child: const Text('下一页'));
+    }
+    final row = _rows[index];
+    final String? link = row['image'];
+    final image = link == null ? null : _FeedImage(widget.source, link);
+    final title = Text(row['title'], maxLines: 2, overflow: TextOverflow.ellipsis,
+        style: row['read'] == true ? TextStyle(color: Theme.of(context).hintColor) : null);
+    final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall);
+    if (_style != 1 && _style != 2) {
+      return ListTile(
+        title: title,
+        subtitle: date,
+        trailing: image == null ? null : SizedBox(width: 110, height: 68, child: image),
+        onTap: () => _article(row),
+      );
+    }
+    return InkWell(
+      onTap: () => _article(row),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_style == 2)
+            Expanded(child: image ?? const Icon(Icons.image_outlined))
+          else if (image != null)
+            SizedBox(height: 220, child: image),
+          const SizedBox(height: 8),
+          title,
+          date,
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(widget.category.isEmpty ? widget.source['sourceName'] : widget.category),
-      actions: [IconButton(tooltip: '刷新', onPressed: () => _load(refresh: true), icon: const Icon(Icons.refresh))],
+      actions: [
+        IconButton(tooltip: '刷新', onPressed: () => _load(refresh: true), icon: const Icon(Icons.refresh)),
+        PopupMenuButton<String>(
+          enabled: !_loading,
+          onSelected: _action,
+          itemBuilder: (_) => [
+            for (final label in ['切换布局', '浏览记录', '登录', '清空文章缓存'])
+              PopupMenuItem(value: label, child: Text(label)),
+          ],
+        ),
+      ],
     ),
     body: Column(
       children: [
@@ -1055,32 +1173,27 @@ class _ArticlesState extends State<_Articles> {
             trailing: const Icon(Icons.refresh),
             onTap: () => _load(refresh: !_retryMore, more: _retryMore),
           ),
-        if (!_loading && _rows.isEmpty && _error == null)
-          const Expanded(child: Center(child: Text('暂无文章')))
-        else
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => _load(refresh: true),
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
-                itemBuilder: (context, i) {
-                  if (i == _rows.length) {
-                    return TextButton(onPressed: () => _load(more: true), child: const Text('下一页'));
-                  }
-                  final row = _rows[i];
-                  return ListTile(
-                    title: Text(
-                      row['title'],
-                      style: row['read'] == true ? TextStyle(color: Theme.of(context).hintColor) : null,
-                    ),
-                    subtitle: Text(row['date']),
-                    onTap: () => _article(row),
-                  );
-                },
-              ),
-            ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _load(refresh: true),
+            child: _rows.isEmpty
+                ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+                    if (!_loading && _error == null) const Center(child: Text('暂无文章')),
+                  ])
+                : _style == 2
+                ? GridView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 356),
+                    itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
+                    itemBuilder: _item,
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
+                    itemBuilder: _item,
+                  ),
           ),
+        ),
       ],
     ),
   );

@@ -112,6 +112,9 @@ class Library {
     return {...row, #variable: value, if (session) #session: true};
   }
 
+  Future<void> articleSettings(Map source, int style, {bool clear = false}) =>
+      _call(clear ? 'clearArticles' : 'articleStyle', [source['sourceUrl'], source['lastUpdateTime'], style]);
+
   Future<void> articleContent(Map source, String link, String content) =>
       _call('articleContent', [source['sourceUrl'], link, source['lastUpdateTime'], content]);
 
