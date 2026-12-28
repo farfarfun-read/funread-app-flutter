@@ -20,7 +20,7 @@
 |39–40|文件管理和打开文件|file_manager.dart、系统文件选择器、library_intents.dart|
 |41–45|接收分享、在线导入、验证、打开网址确认、文件关联|Android Intent、library_intents.dart、import_rows.dart、verification.dart、source_login.dart|
 
-批量导出目前通过系统分享发送 TXT 或 EPUB。自定义编码、命名及直接导出到 WebDAV 尚待核对。来源登录需逐站验证，模拟器回放也不能证明所有真机的后台行为或所有页面的视觉一致性。
+批量导出目前通过系统分享发送 TXT 或 EPUB。单书与批量共用命名规则和编码。GB2312、直接导出到 WebDAV 尚待核对。来源登录需逐站验证，模拟器回放也不能证明所有真机的后台行为或所有页面的视觉一致性。
 
 ## 旧宿主记录
 

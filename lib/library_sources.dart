@@ -36,7 +36,7 @@ void _message(BuildContext context, Object error) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
 }
 
-Future<String?> _input(BuildContext context, String title, String value, {bool multiline = false}) =>
+Future<String?> inputTextDialog(BuildContext context, String title, String value, {bool multiline = false}) =>
     showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -142,7 +142,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           _filter = '';
           _reload();
         case '搜索':
-          final term = await _input(context, '筛选$_kind', _filter);
+          final term = await inputTextDialog(context, '筛选$_kind', _filter);
           if (term == null || !mounted) return;
           _selected.clear();
           _filter = term;
@@ -165,18 +165,18 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '粘贴导入':
           final data = await Clipboard.getData(Clipboard.kTextPlain);
           if (!mounted) return;
-          final json = await _input(context, '导入$_kind', data?.text ?? '', multiline: true);
+          final json = await inputTextDialog(context, '导入$_kind', data?.text ?? '', multiline: true);
           if (json != null) await _import(json);
         case '网络导入':
-          final url = await _input(context, '输入$_kind地址', '');
+          final url = await inputTextDialog(context, '输入$_kind地址', '');
           if (url == null || url.isEmpty) return;
           final (_, data) = await sourceDocument(url);
           await _import(data);
         case '添加订阅':
-          final url = await _input(context, 'RSS 或 Atom 地址', '');
+          final url = await inputTextDialog(context, 'RSS 或 Atom 地址', '');
           if (!mounted || url == null || url.isEmpty) return;
           final feed = sourceUri(url);
-          final name = await _input(context, '订阅名称', feed.host);
+          final name = await inputTextDialog(context, '订阅名称', feed.host);
           if (name != null) await _import(jsonEncode({'sourceName': name, 'sourceUrl': feed.toString()}));
         case '收藏夹':
           await _push(
@@ -309,7 +309,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       }
       String? group;
       if (action == '分组') {
-        group = await _input(context, '分组（逗号分隔，留空清除）', rows.length == 1 ? rows.single[_group] ?? '' : '');
+        group = await inputTextDialog(context, '分组（逗号分隔，留空清除）', rows.length == 1 ? rows.single[_group] ?? '' : '');
         if (group == null || !mounted) return;
       }
       if (action == '删除') {

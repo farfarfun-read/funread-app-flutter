@@ -2,6 +2,7 @@
 
 ## 2026-12-28 独立客户端
 
+- [99f50251 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52212231696/job/161458584445)通过 298 项测试，ARM64 构建通过。正文、页眉、页脚四边可分别设置，Android ZIP 往返验证 12 个值。书架支持按组批量缓存，下载中断后保留提示。[导出 API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52212567529)支持校验文件名、分章编码和无法编码时报错。
 - [61642840 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52209825114/job/161450907229)通过 297 项测试。规则与主题支持逐项预览，[排版包导入](https://github.com/farfarfun-read/funread-app-api/actions/runs/52209077257)按文件类型和大小筛选。另有[来源分组写入检查](https://github.com/farfarfun-read/funread-app-api/actions/runs/52210317752)。
 - [8472a8cf 三架构构建和升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52208039918)使用临时测试签名通过。段距用于分页和绘制，书架分组可选封面。[后续调试设备回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52209273224/job/161450729966)通过封面检查，后台传书超时检查失败。
 - [2ead2093 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52207399948/job/161442997503)和 ARM64 调试构建通过。原版页眉、页脚六个位置支持时间、电量、书名、标题、章数和页码，读书进度由 [Rust 计算](https://github.com/farfarfun-read/funread-app-api/actions/runs/52207065879)，最后一页之前最多显示 99.9%。电量插件的 Linux 依赖固定到兼容 dbus 0.8 的 upower 0.8.0，本项目只构建 Android。

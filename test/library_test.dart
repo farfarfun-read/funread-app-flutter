@@ -75,6 +75,15 @@ void main() {
     expect([state['index'], state['position']], [0, 6]);
     expect((await reopened.marks(book)).single['content'], '笔记');
     const uid = 'da2ae509-44fb-4e60-ac8d-636667d40244';
+    expect(await exportFilename('雪', '作者：川端 著', ''), '雪 作者：川端');
+    expect(await exportFilename('雪', '川端', 'invalid('), '雪 作者：川端');
+    reopened.preferences({'exportCharset': 'utf-16le', 'bookExportFileName': 'name + "/雪" + epubIndex'});
+    final wide = File(await reopened.exportText(book, chapters, false, uid));
+    expect(wide.path, endsWith('_雪.txt'));
+    expect(await wide.readAsBytes(), containsAllInOrder([0x3d, 0xd8, 0, 0xde]));
+    reopened.preferences({'exportCharset': 'ASCII'});
+    await expectLater(reopened.exportText(book, chapters, false, uid), throwsFormatException);
+    reopened.preferences({});
     final text = File(await reopened.exportText(book, chapters, false, uid));
     expect(await text.readAsString(), contains('第二章\n海'));
     final options = androidPreferences(androidConfig({
@@ -520,6 +529,7 @@ void main() {
       'colorPrimaryNight': -1,
       'readStyleSelect': 1,
       'shareLayout': true,
+      'exportCharset': 'GB18030', 'bookExportFileName': 'name + " - " + author',
       'readConfig': [
         {},
         {'name': '雪', 'bgStr': '#ffffff', 'textColor': '#111111', 'bgStrNight': '#222222', 'textColorNight': '#eeeeee'},
@@ -546,6 +556,8 @@ void main() {
     expect(restored['nightPalette'], {'primary': 0xffffffff});
     expect(restored['themeConfig'].single['themeName'], '雪');
     expect(restored['fontSize'], 25);
+    expect(restored['exportCharset'], 'GB18030');
+    expect(restored['bookExportFileName'], 'name + " - " + author');
     final style = restored['readingStyle'];
     expect(style['titleMode'], 1);
     expect(style['titleSize'], 6);

@@ -6,16 +6,47 @@ Future<List> _request(int handle, String action, Object? arguments) => Isolate.r
   return response as List;
 });
 
+const exportCharsets = ['UTF-8', 'GBK', 'GB18030', 'UTF-16', 'UTF-16LE', 'ASCII'];
+
+String? exportEncoding(Object? value) {
+  if (value is! String) return null;
+  final name = value.trim().toUpperCase();
+  if (name == 'UNICODE') return 'UTF-16';
+  return exportCharsets.contains(name) ? name : null;
+}
+
+Future<String> exportFilename(String name, String rawAuthor, String script) async {
+  final author = rawAuthor.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
+  final fallback = '$name 作者：$author';
+  if (script.trim().isEmpty || script.length > 4096) return fallback;
+  return Isolate.run(() {
+    try {
+      final result = sourceScript('var name=book.name, author=book.author, epubIndex="";\n$script', {
+        'book': {'name': name, 'author': author},
+      });
+      if (result is String && result.trim().isNotEmpty) return result;
+    } on FormatException {
+      return fallback;
+    } on ScriptRequest {
+      return fallback;
+    }
+    return fallback;
+  });
+}
+
 class Library {
   Library._(this._handle, this.directoryPath);
   final String directoryPath;
 
   final int _handle;
   int threadCount = 4;
+  String exportCharset = 'UTF-8', bookExportFileName = '';
   bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false;
 
   void preferences(Map values) {
     threadCount = values['threadCount'] ?? 4;
+    exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
+    bookExportFileName = values['bookExportFileName'] ?? '';
     precisionSearch = values['precisionSearch'] == true;
     exportUseReplace = values['exportUseReplace'] != false;
     exportNoChapterName = values['exportNoChapterName'] == true;
@@ -394,6 +425,8 @@ class Library {
         ],
         exportNoChapterName,
         !exportUseReplace,
+        exportCharset,
+        await exportFilename(book['name'], book['author'], bookExportFileName),
       ]);
   Future<List> chapterPage(Map entry) async =>
       await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]);

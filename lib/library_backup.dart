@@ -40,7 +40,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes', 'appTtsEngine'].contains(name):
+      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes', 'appTtsEngine', 'bookExportFileName', 'exportCharset'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -57,6 +57,8 @@ const _androidHome = {
   'coverShowAuthorN': 'coverShowAuthorN',
   'exportUseReplace': 'exportUseReplace',
   'exportNoChapterName': 'exportNoChapterName',
+  'bookExportFileName': 'bookExportFileName',
+  'exportCharset': 'exportCharset',
   'importKeepName': 'importKeepName',
   'importKeepGroup': 'importKeepGroup',
   'importKeepEnable': 'importKeepEnable',
@@ -308,6 +310,9 @@ String androidConfig(Map settings, {bool layout = false}) {
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
+  if (exportEncoding(values['exportCharset']) case final String encoding) 'exportCharset': encoding,
+  if (values['bookExportFileName'] case final String rule when rule.length <= 4096 &&
+      !rule.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) 'bookExportFileName': rule,
   if (values['fontScale'] case final int scale when scale == 0 || (scale >= 8 && scale <= 16)) 'fontScale': scale,
   if (values['webPort'] case final int port when port >= 1024 && port <= 65530) 'webPort': port,
   if (values['threadCount'] case final int count when count >= 1 && count <= 999) 'threadCount': count,
