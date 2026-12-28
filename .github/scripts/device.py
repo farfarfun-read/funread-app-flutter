@@ -826,6 +826,21 @@ def navigation(version):
     assert order == [labels[k] for k in ("bookshelf", "discovery", "rss", "my")], tabs
 
 
+def profile_screens(version):
+    for key in ("book_source_manage", "txt_toc_rule", "replace_purify", "dict_rule",
+                "backup_restore", "theme_setting", "other_setting", "all_bookmark",
+                "read_record", "file_manage", "about"):
+        print("Capturing", version, labels[key], flush=True)
+        locate(re.escape(labels[key]) if key == "all_bookmark" else "^" + re.escape(labels[key]), tap=True, scroll=True)
+        if version == "original" and key in ("book_source_manage", "backup_restore"):
+            locate("^" + labels["help"] + "$")
+            back()
+        time.sleep(.6)
+        screen(version + "-" + key)
+        back()
+        locate("^" + labels["bookshelf"] + "$")
+
+
 def original():
     package = "com.farfarfun.funread"
     adb("install", "build/baseline.apk", timeout=120)
@@ -846,6 +861,8 @@ def original():
     locate("^" + labels["my"] + "$", tap=True)
     locate(labels["book_source_manage"])
     screen("original-my")
+    if "--source-center" in sys.argv:
+        profile_screens("original")
     locate("^" + labels["bookshelf"] + "$", tap=True)
     return package
 
@@ -952,6 +969,7 @@ def source_center():
     tab("my")
     locate(labels["book_source_manage"])
     screen("flutter-my")
+    profile_screens("flutter")
     discovery()
     subscriptions()
     locate("FunRead 源中心", tap=True)
