@@ -218,6 +218,15 @@ void main() {
       expect(name, '/bookProgress/${progressFile(book)}');
       await syncSavedBook(db, url, opening: false);
       expect(requests.map((r) => r.method), ['GET', 'MKCOL', 'GET', 'PUT']);
+      requests.clear();
+      await syncSavedBook(db, url, opening: true, resumed: true);
+      expect(requests, isEmpty);
+      FlutterSecureStorage.setMockInitialValues({
+        'funread.webdav': jsonEncode([...account, true, 'funread', '手机', true]),
+      });
+      await syncSavedBook(db, url, opening: true, resumed: true);
+      expect(requests.single.method, 'GET');
+      expect(requests.single.uri.path, '/funread$name');
     }, _RealHttp());
   });
 

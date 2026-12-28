@@ -191,6 +191,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int get _rate => _followSystem ? 10 : (_style['ttsSpeechRate'] as int? ?? 5) + 5;
   Map<String, String>? _selectedVoice;
   bool _active = true;
+  bool _checkingProgress = false;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   Timer? _screenTimer;
@@ -269,8 +270,42 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _screen(reset: !_active);
     if (_active) {
       _start();
+      _checkProgressOnResume();
     } else {
       _stop();
+    }
+  }
+
+  Future<void> _checkProgressOnResume() async {
+    final request = _request, offset = _position;
+    bool current() => mounted && _active && !_loading && !_speaking && _auto == null &&
+        _text != null && request == _request && offset == _position && ModalRoute.isCurrentOf(context) == true;
+    if (_checkingProgress || !current()) return;
+    _checkingProgress = true;
+    var accepted = false;
+    try {
+      await _writes;
+      if (!current()) return;
+      await syncSavedBook(db, widget.url, opening: true, resumed: true, confirm: (chapter, position) async {
+        if (!mounted || !current()) return false;
+        final choice = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            content: Text('远端进度在「$chapter」位置 $position，比本地更靠前。使用远端进度继续阅读？'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+            ],
+          ),
+        );
+        accepted = choice == true && current();
+        return accepted;
+      });
+      if (accepted && current()) await _open(resume: true);
+    } catch (error) {
+      if (current()) _message('同步失败，继续使用本地进度  $error');
+    } finally {
+      _checkingProgress = false;
     }
   }
 

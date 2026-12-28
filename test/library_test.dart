@@ -996,11 +996,17 @@ void main() {
   });
 
   test('remote files never escape the account directory and conditional deletion needs strong tags', () {
-    final dav = Dav('https://example.org/reader/', 'user', 'pass');
+    final legacy = ['https://example.org/reader/', 'user', 'pass', false];
+    final dav = Dav.saved(legacy);
+    expect(dav.root.toString(), legacy.first);
+    final nested = Dav.saved([...legacy, '书 架', '手机', false]);
+    addTearDown(nested.close);
+    expect(nested.root.pathSegments, ['reader', '书 架', '']);
     addTearDown(dav.close);
     expect(dav.path(['书 架', 'a+b.txt']), '%E4%B9%A6%20%E6%9E%B6/a%2Bb.txt');
     for (final invalid in ['..', 'a/b', 'a\\b', '%2F', 'https://evil.invalid']) {
       expect(() => dav.path([invalid]), throwsFormatException);
+      expect(() => Dav.saved([...legacy, invalid]), throwsFormatException);
     }
     final entries = dav.children('''<multistatus xmlns="DAV:">
       <response><href>/reader/</href></response>
@@ -1014,10 +1020,11 @@ void main() {
     expect(dav.backupNames('''<multistatus xmlns="DAV:">
       <response><href>/reader/backup.zip</href></response>
       <response><href>/reader/backup2026-01-02-手机.zip</href></response>
+      <response><href>/reader/FunRead-456-手机.zip</href></response>
       <response><href>/reader/FunRead-123.zip</href></response>
       <response><href>/reader/sub/backup.zip</href></response>
       <response><href>/other/backup.zip</href></response>
-    </multistatus>'''), ['backup2026-01-02-手机.zip', 'backup.zip', 'FunRead-123.zip']);
+    </multistatus>'''), ['backup2026-01-02-手机.zip', 'backup.zip', 'FunRead-456-手机.zip', 'FunRead-123.zip']);
     expect(androidSettings({}), isEmpty);
   });
 

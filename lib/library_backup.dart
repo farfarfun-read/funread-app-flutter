@@ -9,6 +9,9 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
+import 'app_labels.dart';
+import 'diagnostics.dart';
+import 'logs.dart' show DiagnosticLog;
 import 'file_manager.dart';
 import 'servers.dart';
 import 'library_offline.dart';
@@ -403,6 +406,7 @@ List<Map> progressBooks(List<Map> books, String? url) {
 Future<void> syncSavedBook(Library db, String url, {
   required bool opening,
   bool manual = false,
+  bool resumed = false,
   Future<bool> Function(String, int)? confirm,
 }) async {
   final raw = await _storage.read(key: _key);
@@ -411,8 +415,9 @@ Future<void> syncSavedBook(Library db, String url, {
     return;
   }
   final account = jsonDecode(raw);
-  if (!manual && (account is! List || account.length != 4 || account.last != true)) return;
-  final dav = Dav(account[0], account[1], account[2]);
+  if (!manual && (account is! List || account.length < 4 || account[3] != true)) return;
+  if (resumed && (account.length < 7 || account[6] != true)) return;
+  final dav = Dav.saved(account);
   try {
     final task = dav.sync(db, (_, _) {}, url: url, downloadOnly: opening,
         confirm: manual ? null : opening && confirm != null ? confirm : (_, _) async => false);
@@ -430,24 +435,29 @@ Future<Dav> savedExportDav() async {
   final raw = await _storage.read(key: _key);
   if (raw == null) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
   final account = jsonDecode(raw);
-  return Dav(account[0], account[1], account[2]);
+  return Dav.saved(account);
 }
 
 class Dav {
   static final _strongTag = RegExp(r'^"[\x21\x23-\x7e\x80-\xff]*"$');
-  Dav(String url, String username, String password)
-    : root = Uri.parse(url.endsWith('/') ? url : '$url/'),
-      _authorization = 'Basic ${base64Encode(utf8.encode('$username:$password'))}' {
-    if (root.scheme != 'https' ||
-        root.host.isEmpty ||
-        root.userInfo.isNotEmpty ||
-        root.hasQuery ||
-        root.hasFragment) {
+  // Older accounts already pointed at the final directory.
+  factory Dav.saved(List account) => Dav(account[0], account[1], account[2],
+      folder: account.length > 4 ? account[4] : '');
+
+  Dav(String url, String username, String password, {String folder = ''})
+    : _authorization = 'Basic ${base64Encode(utf8.encode('$username:$password'))}' {
+    final base = Uri.parse(url.endsWith('/') ? url : '$url/');
+    root = folder.isEmpty ? base : base.resolve(path([folder], directory: true));
+    if (base.scheme != 'https' ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment) {
       throw const FormatException('请输入不含账号和查询参数的 HTTPS 目录地址');
     }
     if (username.isEmpty || username.contains(':') || password.isEmpty) throw const FormatException('请填写账号和密码');
   }
-  final Uri root;
+  late final Uri root;
   final String _authorization;
   final _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   void close() => _client.close(force: true);
@@ -579,7 +589,7 @@ class Dav {
   }
 
   List<String> backupNames(String xml) {
-    final pattern = RegExp(r'^(?:FunRead-[0-9]+|backup(?:\d{4}-\d{2}-\d{2}(?:-.+)?)?)\.zip$');
+    final pattern = RegExp(r'^(?:FunRead-[0-9]+(?:-.+)?|backup(?:\d{4}-\d{2}-\d{2}(?:-.+)?)?)\.zip$');
     final files = [
       for (final row in children(xml, const []))
         if (row['directory'] == false && pattern.hasMatch(row['name'])) row['name'] as String,
@@ -597,8 +607,9 @@ class Dav {
     await _send('PUT', target, selected: file, create: true);
   }
 
-  Future<void> upload(File file) async {
-    await _send('PUT', 'FunRead-${DateTime.now().millisecondsSinceEpoch}.zip', upload: file, create: true);
+  Future<void> upload(File file, {String device = ''}) async {
+    final suffix = device.isEmpty ? '' : '-$device';
+    await _send('PUT', path(['FunRead-${DateTime.now().millisecondsSinceEpoch}$suffix.zip']), upload: file, create: true);
   }
 
   Future<void> download(String name, File file) async {
@@ -718,9 +729,9 @@ class _BackupScreenState extends State<BackupScreen> {
   static const _serversKey = 'funread.webdav.servers';
   Map<String, dynamic> _servers = {};
   bool _automatic = false;
-  final _address = TextEditingController(text: 'https://dav.jianguoyun.com/dav/');
-  final _user = TextEditingController();
-  final _password = TextEditingController();
+  bool _enhanced = false;
+  String _address = '', _user = '', _password = '', _folder = 'funread', _device = '';
+  bool get _configured => _address.isNotEmpty && _user.isNotEmpty && _password.isNotEmpty;
   Dav? _dav;
   bool _busy = true;
   String _status = '';
@@ -733,15 +744,26 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _load() async {
     try {
+      if (Platform.isAndroid) {
+        try {
+          final model = await Process.run('/system/bin/getprop', ['ro.product.model']);
+          if (model.exitCode == 0) _device = model.stdout.toString().trim();
+        } on ProcessException {
+          // Device names are optional on restricted systems.
+        }
+      }
       final saved = await _storage.read(key: _serversKey);
       if (saved != null) _servers = jsonDecode(saved);
       final raw = await _storage.read(key: _key);
       if (!mounted || raw == null) return;
       final settings = jsonDecode(raw);
-      _address.text = settings[0];
-      _user.text = settings[1];
-      _password.text = settings[2];
-      _automatic = settings.length == 4 && settings[3] == true;
+      _address = settings[0];
+      _user = settings[1];
+      _password = settings[2];
+      _automatic = settings.length >= 4 && settings[3] == true;
+      _folder = settings.length > 4 ? settings[4] : '';
+      if (settings.length > 5) _device = settings[5];
+      _enhanced = settings.length > 6 && settings[6] == true;
     } catch (e) {
       _status = '读取账号失败，请检查安全存储';
     } finally {
@@ -752,9 +774,6 @@ class _BackupScreenState extends State<BackupScreen> {
   @override
   void dispose() {
     _dav?.close();
-    _address.dispose();
-    _user.dispose();
-    _password.dispose();
     super.dispose();
   }
 
@@ -1078,21 +1097,23 @@ class _BackupScreenState extends State<BackupScreen> {
     });
     try {
       final remote = !action.startsWith('本地') && action != '忘记账号';
-      final address = _address.text.trim(), user = _user.text.trim(), password = _password.text;
-      final dav = _dav = remote ? Dav(address, user, password) : null;
+      final dav = _dav = remote ? Dav(_address, _user, _password, folder: _folder) : null;
       switch (action) {
         case '远程书库':
           await _browse(dav!);
           _status = '';
         case '保存账号':
+          if (_folder.isNotEmpty) await dav!._send('MKCOL', '');
           await dav!.backups();
-          await _storage.write(key: _key, value: jsonEncode([address, user, password, _automatic]));
+          await _storage.write(key: _key, value: jsonEncode([
+            _address, _user, _password, _automatic, _folder, _device, _enhanced,
+          ]));
           _status = '已连接并安全保存账号';
         case '忘记账号':
           await _storage.delete(key: _key);
           if (!mounted) return;
-          _user.clear();
-          _password.clear();
+          _user = _password = '';
+          _enhanced = false;
           _automatic = false;
           _status = '账号已清除';
         case '同步阅读进度':
@@ -1128,7 +1149,7 @@ class _BackupScreenState extends State<BackupScreen> {
               await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: 'FunRead 备份'));
               _status = '已生成备份';
             } else {
-              await dav.upload(file);
+              await dav.upload(file, device: _device);
               _status = '上传完成';
             }
           } finally {
@@ -1144,52 +1165,154 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
+  Future<void> _edit(String title, String initial, ValueChanged<String> save, {bool secret = false}) async {
+    var draft = initial;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: TextFormField(
+          initialValue: initial,
+          autofocus: true,
+          obscureText: secret,
+          autocorrect: false,
+          enableSuggestions: false,
+          onChanged: (value) => draft = value,
+          onFieldSubmitted: (value) => Navigator.pop(dialog, value),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(dialog, draft), child: const Text('确定')),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    final value = secret ? result : result.trim();
+    if (value != initial) setState(() {
+      save(value);
+      _status = '更改尚未保存，请点「保存账号」验证并保存';
+    });
+  }
+
+  Widget _category(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 21, 16, 6),
+    child: Text(title, style: TextStyle(fontSize: 13, height: 1.25, fontWeight: FontWeight.bold,
+        color: Theme.of(context).colorScheme.secondary)),
+  );
+
+  Widget _row(String title, String summary, VoidCallback? tap, {VoidCallback? hold, Widget? trailing}) =>
+      MergeSemantics(child: InkWell(
+        onTap: _busy ? null : tap,
+        onLongPress: _busy ? null : hold,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: TextStyle(fontSize: 16, height: 1.4,
+                  color: tap == null ? Theme.of(context).disabledColor : null)),
+              if (summary.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(summary, style: TextStyle(fontSize: 13, height: 1.4,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ],
+            ])),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing],
+          ]),
+        ),
+      ));
+
+  Widget _field(String key, String fallback, String value, ValueChanged<String> save,
+      {String hint = '', bool secret = false}) {
+    final title = context.label(key, fallback);
+    return _row(title, value.isEmpty ? hint : secret ? '*' * value.length : value,
+        () => _edit(title, value, save, secret: secret));
+  }
+
+  Widget _toggle(String title, String summary, bool value, ValueChanged<bool>? save) {
+    void change(bool next) => setState(() {
+      save!(next);
+      _status = '更改尚未保存，请点「保存账号」验证并保存';
+    });
+    return _row(title, summary, save == null ? null : () => change(!value),
+        trailing: Switch(value: value, onChanged: _busy || save == null ? null : change));
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('备份与恢复')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_status.isNotEmpty)
-              Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(_status)),
-            Wrap(
-              spacing: 12,
-              children: [
-                OutlinedButton(onPressed: _busy ? null : _exclusions, child: Text('恢复忽略 (${_ignored.length})')),
-                for (final action in ['本地备份', '本地恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
-                  OutlinedButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
-              ],
-            ),
-            const Divider(),
-            Text('WebDAV', style: Theme.of(context).textTheme.titleMedium),
-            for (final (controller, label) in [(_address, '现有目录地址'), (_user, '账号'), (_password, '应用密码')])
-              TextField(
-                controller: controller,
-                decoration: InputDecoration(labelText: label),
-                enabled: !_busy,
-                onChanged: controller == _address ? (_) => _password.clear() : null,
-                obscureText: controller == _password,
-                autocorrect: false,
-                enableSuggestions: false,
+  Widget build(BuildContext context) {
+    final label = context.label;
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(title: Text(label('backup_restore', '备份与恢复')), actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: label('help', '帮助'),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text(label('help', '帮助')),
+                scrollable: true,
+                content: const Text('输入 HTTPS 服务器地址、账号和授权密码，点「保存账号」验证连接。子文件夹留空可直接使用现有目录。更改同步选项后请再次保存。\n\n长按「恢复」选择本地 ZIP。请只恢复可信文件。备份未加密，请妥善保管。'),
+                actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('确定'))],
               ),
-            SwitchListTile(
-              title: const Text('自动同步阅读进度'),
-              subtitle: const Text('保存账号后生效。打开时询问是否采用更靠前的远端进度，退出时仅上传更靠前的本地进度。'),
-              value: _automatic,
-              onChanged: _busy ? null : (value) => setState(() => _automatic = value),
             ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final action in ['保存账号', '忘记账号', '远程书库', '同步阅读进度', '远程备份', '远程恢复'])
-                  TextButton(onPressed: _busy ? null : () => _run(action), child: Text(action)),
-              ],
-            ),
-            const Divider(),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (action) {
+              if (action == 'log') {
+                Navigator.push<void>(context, MaterialPageRoute(
+                    builder: (_) => DiagnosticLog(crash: false, log: diagnostics)));
+              } else {
+                _run(action);
+              }
+            },
+            itemBuilder: (_) => [
+              for (final action in ['保存账号', '忘记账号', '远程书库', '同步阅读进度'])
+                PopupMenuItem(value: action, enabled: !_busy, child: Text(action)),
+              PopupMenuItem(value: 'log', child: Text(label('log', '日志'))),
+            ],
+          ),
+        ]),
+        body: SafeArea(child: Column(children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (_status.isNotEmpty)
+            Padding(padding: const EdgeInsets.all(8), child: SelectableText(_status, maxLines: 3)),
+          Expanded(child: ListView(children: [
+            _category(label('web_dav_set', 'WebDav 设置')),
+            _field('web_dav_url', 'WebDav 服务器地址', _address, (value) {
+              _address = value;
+              _password = '';
+            }, hint: label('web_dav_url_s', '输入你的服务器地址')),
+            _field('web_dav_account', 'WebDav 账号', _user, (value) => _user = value,
+                hint: label('web_dav_account_s', '输入你的 WebDav 账号')),
+            _field('web_dav_pw', 'WebDav 密码', _password, (value) => _password = value,
+                hint: label('web_dav_pw_s', '输入你的 WebDav 授权密码'), secret: true),
+            _field('sub_dir', '子文件夹', _folder, (value) => _folder = value),
+            _field('webdav_device_name', '设备名称', _device, (value) => _device = value),
+            _toggle(label('sync_book_progress_t', '同步阅读进度'),
+                label('sync_book_progress_s', '进入退出阅读界面时同步阅读进度'),
+                _automatic, (value) => _automatic = value),
+            _toggle(label('sync_book_progress_plus_t', '同步增强'),
+                '从息屏或后台返回文字阅读页时检查云端进度，同步新进度会询问',
+                _enhanced, _automatic ? (value) => _enhanced = value : null),
+            _category(label('backup_restore', '备份与恢复')),
+            _row(label('backup', '备份'), '选择本地备份或远程备份', () async {
+              final choice = await showDialog<String>(
+                context: context,
+                builder: (dialog) => SimpleDialog(title: Text(label('backup', '备份')), children: [
+                  for (final action in ['本地备份', '远程备份'])
+                    SimpleDialogOption(onPressed: () => Navigator.pop(dialog, action), child: Text(action)),
+                ]),
+              );
+              if (mounted && choice != null) await _run(choice);
+            }),
+            _row(label('restore', '恢复'), label('restore_summary', '优先从 WebDav 恢复，长按从本地恢复'),
+                () => _run(_configured ? '远程恢复' : '本地恢复'), hold: () => _run('本地恢复')),
+            _row(label('restore_ignore', '恢复忽略列表'),
+                label('restore_ignore_summary', '恢复时忽略一些内容不恢复，方便不同手机配置不同'), _exclusions),
+            for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
+              _row(action, '', () => _run(action)),
             IgnorePointer(
               ignoring: _busy,
               child: ServersPanel(
@@ -1199,9 +1322,9 @@ class _BackupScreenState extends State<BackupScreen> {
                 remove: (name) => _server(name),
               ),
             ),
-          ],
-        ),
+          ])),
+        ])),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/library_audio.dart';
@@ -144,6 +146,32 @@ Future<void> _menu(WidgetTester tester, String action) async {
 ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
 
 void main() {
+  testWidgets('WebDav 取消编辑保留密码，确认换地址后清除密码', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'funread.webdav': '["https://old.example/", "reader", "secret", false]',
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      library: _Books(), directory: Directory('unused'), settings: const {}, onSettings: (_) async {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('secret'), findsNothing);
+    expect(find.text('******'), findsOneWidget);
+    for (final action in ['取消', '确定']) {
+      await tester.tap(find.text('WebDav 服务器地址'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'https://new.example/');
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      if (action == '取消') {
+        expect(find.text('https://old.example/'), findsOneWidget);
+        expect(find.text('******'), findsOneWidget);
+      }
+    }
+    expect(find.text('https://new.example/'), findsOneWidget);
+    expect(find.text('输入你的 WebDav 授权密码'), findsOneWidget);
+  });
+
   test('only temporary audio focus loss resumes narration, once and while still connected', () {
     final calls = <String>[];
     final voice = Narration(

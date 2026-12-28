@@ -628,7 +628,10 @@ def legacy_restore():
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     tab("my")
     locate(labels["backup_restore"], tap=True, scroll=True)
-    locate("^本地恢复$", tap=True)
+    locate("^WebDav 密码", tap=True)
+    locate("^取消$", tap=True)
+    locate("输入你的 WebDav 授权密码")
+    locate(r"^恢复(?:\n|$)", hold=True, scroll=True)
     pick_document("backup.zip", "合并备份")
     locate("^确定$", tap=True)
     locate("原版备份已合并")
@@ -843,7 +846,9 @@ def profile_screens(version):
         elif key == "book_source_manage" and version == "flutter":
             locate("暂无书源")
         elif key == "backup_restore":
-            locate("WebDAV")
+            locate("WebDav 服务器地址")
+            locate("子文件夹")
+            locate("设备名称")
         else:
             time.sleep(1)
         screen(version + "-" + key)
