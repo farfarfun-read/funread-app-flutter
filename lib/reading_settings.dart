@@ -82,7 +82,7 @@ Map readingSettings(Map data) {
       'vertical': (32, 72),
       'tips': (0, 2),
       'animation': (0, 5),
-      'seconds': (2, 300),
+      'seconds': (1, 300),
       'ttsSpeechRate': (0, 45),
       'ttsTimer': (0, 180),
       'day': (0, 15),
@@ -98,7 +98,7 @@ Map readingSettings(Map data) {
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
-      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar',
+      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar', 'selectText',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
       'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
@@ -446,7 +446,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 slider('letters', '字距', 0, -5, 40, unit: 10),
                 slider('padding', '左右', 20, 0, 48),
                 slider('vertical', '上下', 38, 32, 72),
-                slider('seconds', '翻页秒数', 15, 2, 300),
+                slider('seconds', '翻页秒数', 10, 1, 300),
               ],
               preview: (_) async => null,
               onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
@@ -517,6 +517,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               onChanged: (v) => _action('progressBarBehavior', v ? 'chapter' : 'page'),
             ),
             for (final (key, title, fallback) in [
+              ('selectText', '长按选择文字', true),
               ('justify', '两端对齐', true),
               ('underline', '正文下划线', false),
               ('volume', '音量键翻页', true),

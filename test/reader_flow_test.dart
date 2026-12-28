@@ -106,13 +106,13 @@ class _OnlineBooks extends _Books {
   }
 }
 
-Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false}) => MaterialApp(
+Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
     recordTime: false,
     fontSize: 20,
-    style: {'seconds': 2, if (chapters) 'progressBarBehavior': 'chapter'},
+    style: {'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
     dark: false,
     onStyle: style ?? (_) {},
     onFontSize: size ?? (_) {},
@@ -412,6 +412,25 @@ void main() {
     await _tap(tester, find.text('应用'));
     expect(styles.single['readAloudByPage'], true);
     expect(styles.single['ttsTimer'], 90);
+  });
+
+  testWidgets('slow swipe turns a page but a short drag cancels with text selection disabled', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db, select: false));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).enableInteractiveSelection, false);
+    Future<void> swipe(double distance) async {
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(ReadingPages)));
+      await gesture.moveBy(const Offset(-24, 0));
+      await gesture.moveBy(Offset(-distance, 0));
+      await tester.pump(const Duration(milliseconds: 500));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+    await swipe(20);
+    expect(db.saved.last, (0, 0));
+    await swipe(260);
+    expect(db.saved.last, (1, 0));
   });
 
   testWidgets('automatic paging pauses in the background and stops at the last chapter', (tester) async {

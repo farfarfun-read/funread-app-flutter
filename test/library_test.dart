@@ -384,13 +384,15 @@ void main() {
   test('reader screen overrides round trip without accepting invalid modes', () {
     final options = androidPreferences(androidConfig({
       'readingStyle': {
-        'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
+        'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
         'nightBrightness': 22, 'hideStatusBar': true, 'hideNavigationBar': false,
       },
     }));
     final style = options['readingStyle'];
     expect(style['screenOrientation'], '4');
     expect(style['keepLight'], '300');
+    expect(style['seconds'], 1);
+    expect(style['selectText'], false);
     expect(style['brightnessAuto'], false);
     expect(style['brightness'], 50);
     expect(style['nightBrightness'], 22);

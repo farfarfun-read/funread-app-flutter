@@ -18,12 +18,14 @@ class ReadingPages extends StatefulWidget {
     this.highlight,
     this.columns,
     this.gap = 0,
+    this.selectText = true,
     this.align = TextAlign.start,
   });
   final String text;
   final TextRange? highlight;
   final List<int> starts;
   final List<int>? columns;
+  final bool selectText;
   final double gap;
   final TextAlign align;
   final int page, mode;
@@ -118,13 +120,15 @@ class _ReadingPagesState extends State<ReadingPages> {
         width: double.infinity,
         child: SelectableText.rich(
           _span(index),
+          enableInteractiveSelection: widget.selectText,
           style: widget.style,
           textAlign: widget.align,
           onTap: _tap,
           contextMenuBuilder: (_, editable) {
             final selected = editable.textEditingValue;
             final range = selected.selection;
-            final word = range.isValid ? range.textInside(selected.text).trim() : '';
+            final raw = range.isValid ? range.textInside(selected.text) : '';
+            final word = raw.trim();
             return AdaptiveTextSelectionToolbar.buttonItems(
               anchors: editable.contextMenuAnchors,
               buttonItems: [
@@ -142,7 +146,7 @@ class _ReadingPagesState extends State<ReadingPages> {
                     label: '添加书签',
                     onPressed: () {
                       editable.hideToolbar();
-                      widget.mark(_offsets[index] + range.start, word);
+                      widget.mark(_offsets[index] + range.start + raw.indexOf(word), word);
                     },
                   ),
               ],

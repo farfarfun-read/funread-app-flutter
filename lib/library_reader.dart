@@ -719,6 +719,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
+  double _drag = 0;
+
   void _turn(int delta) {
     _keepLight();
     if (_text == null || _layout == null) return;
@@ -885,7 +887,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _schedule() {
-    _auto = Timer(Duration(seconds: _style['seconds'] ?? 15), () {
+    _auto = Timer(Duration(seconds: _style['seconds'] ?? 10), () {
       if (!mounted) return;
       if (_error != null || (_index == _chapters.length - 1 && _page == _starts.length - 1 && !_loading)) {
         setState(() => _auto = null);
@@ -1068,9 +1070,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => _drag = 0,
+          onHorizontalDragUpdate: (event) => _drag += event.delta.dx,
           onHorizontalDragEnd: (event) {
             final speed = event.primaryVelocity ?? 0;
-            if (speed.abs() > 50) _turn(speed < 0 ? 1 : -1);
+            if (speed.abs() > 50) {
+              _turn(speed < 0 ? 1 : -1);
+            } else if (_drag.abs() > constraints.maxWidth / 4) {
+              _turn(_drag < 0 ? 1 : -1);
+            }
           },
           child: Semantics(
             container: true,
@@ -1086,6 +1094,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               text: _text!,
               highlight: _highlight(),
               starts: _starts,
+              selectText: _style['selectText'] != false,
               columns: _columns,
               gap: gap ?? 0,
               align: _style['justify'] == false ? TextAlign.start : TextAlign.justify,
