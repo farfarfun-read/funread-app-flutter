@@ -474,19 +474,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<bool> _allowSpeech(Map engine) async {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !_active || ModalRoute.isCurrentOf(context) != true) return false;
-    final allowed = await readerSheet<bool>(
-      context,
-      SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
+    final prompt = MaterialPageRoute<bool>(
+      fullscreenDialog: true,
+      builder: (page) => Scaffold(
+        appBar: AppBar(title: Text(page.label('read_aloud', '朗读'))),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
             children: [
               Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('dialog_cancel', '取消'))),
-                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('使用')),
+                  TextButton(onPressed: () => Navigator.pop(page), child: Text(page.label('dialog_cancel', '取消'))),
+                  FilledButton(onPressed: () => Navigator.pop(page, true), child: const Text('使用')),
                 ],
               ),
             ],
@@ -494,6 +495,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       ),
     );
+    final allowed = await Navigator.push(context, prompt);
+    await prompt.completed;
     return allowed == true && mounted && _active && ModalRoute.isCurrentOf(context) == true;
   }
 
