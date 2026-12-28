@@ -2,6 +2,8 @@
 
 ## 2026-12-28 独立客户端
 
+- [641451a5 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52215895782/job/161470294658)通过 299 项测试。[三架构构建](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52215894276/job/161470296076)和[浏览器对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52215895782/job/161471819713)通过。该版调试回放通过 45/46 项，超时关端口失败。另两轮分别通过原版升级和[反向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52216440919/job/161473375567)步骤，两轮均有 PDF 书签入口定位和传书超时失败。
+- 规则导入按原版编号匹配，词典按名称匹配，默认不选覆盖。[Rust 写入](https://github.com/farfarfun-read/funread-app-api/actions/runs/52214948084)会复核旧记录，发生冲突时撤销整批改动。排版导入会提示同名主题，背景校验后替换。单书及批量支持 TXT 和 EPUB，可选择分享或确认后上传 WebDAV 的 books 目录。命名表达式在受限脚本环境运行，不能请求网络。TXT 支持 UTF-8、GBK、GB18030、UTF-16、UTF-16LE、ASCII，严格 GB2312 尚未实现。
 - [99f50251 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52212231696/job/161458584445)通过 298 项测试，ARM64 构建通过。正文、页眉、页脚四边可分别设置，Android ZIP 往返验证 12 个值。书架支持按组批量缓存，下载中断后保留提示。[导出 API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52212567529)支持校验文件名、分章编码和无法编码时报错。
 - [61642840 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52209825114/job/161450907229)通过 297 项测试。规则与主题支持逐项预览，[排版包导入](https://github.com/farfarfun-read/funread-app-api/actions/runs/52209077257)按文件类型和大小筛选。另有[来源分组写入检查](https://github.com/farfarfun-read/funread-app-api/actions/runs/52210317752)。
 - [8472a8cf 三架构构建和升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52208039918)使用临时测试签名通过。段距用于分页和绘制，书架分组可选封面。[后续调试设备回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52209273224/job/161450729966)通过封面检查，后台传书超时检查失败。

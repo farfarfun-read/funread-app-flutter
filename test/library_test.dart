@@ -13,6 +13,8 @@ import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 
+Future<bool> stopFromWorker(String token) => Isolate.run(() => stopWebListeners(token));
+
 void main() {
   Future<Library> open(Directory directory) async {
     final db = await Library.open(directory.path, 'zh_CN');
@@ -270,9 +272,9 @@ void main() {
     expect(ws.closeCode, 1000);
     expect(ws.closeReason, 'Search finish');
     final token = service.token;
-    expect(await Isolate.run(() => stopWebListeners('stale')), false);
-    expect(await Isolate.run(() => stopWebListeners(token)), true);
-    expect(await Isolate.run(() => stopWebListeners(token)), false);
+    expect(await stopFromWorker('stale'), false);
+    expect(await stopFromWorker(token), true);
+    expect(await stopFromWorker(token), false);
     final rebound = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
     await rebound.close();
   });
