@@ -1182,6 +1182,8 @@ def source_center():
     marker = "718295463"
     assert not any(marker in groups for groups in before.values())
     for action in ("add_group", "remove_group"):
+        if "mInputShown=true" in shell("dumpsys", "input_method"):
+            back()
         locate(labels["revert_selection"], tap=True)
         locate(rf"全选\s*\({total}/{total}\)")
         locate("批量操作", tap=True)
