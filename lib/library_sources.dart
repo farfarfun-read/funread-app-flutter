@@ -914,7 +914,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                       ),
                     );
                     return ReorderableDelayedDragStartListener(
-                      key: ValueKey(row['key']), index: i, enabled: manual, child: tile,
+                      key: ValueKey<String>(row['key']), index: i, enabled: manual, child: tile,
                     );
                   },
                 ),
