@@ -94,7 +94,7 @@ def tab(key):
     screen(key)
 
 
-def launch():
+def launch(*, retry_home=True):
     # The launcher alias uses the manifest namespace for both build modes.
     alias = "com.farfarfun.funread.DEFAULT"
     result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
@@ -115,7 +115,12 @@ def launch():
             break
         time.sleep(1)
     else:
-        raise AssertionError(f"Launcher never gained focus for {APP}")
+        current = [line for line in focus.splitlines() if "mCurrentFocus=" in line]
+        if retry_home and any("nexuslauncher/.NexusLauncherActivity" in line for line in current):
+            assert not shell("logcat", "-d", "-b", "crash")
+            print("System launcher took focus during startup, retrying once", flush=True)
+            return launch(retry_home=False)
+        raise AssertionError(f"Launcher never gained focus for {APP}: {current}")
     activity = shell("dumpsys", "activity", "activities")
     assert any(APP in line and ("AudioServiceActivity" in line or alias in line)
                for line in activity.splitlines()), activity[:1800]

@@ -297,7 +297,11 @@ List<Map> progressBooks(List<Map> books, String? url) {
   return selected;
 }
 
-Future<void> syncSavedBook(Library db, String url, {required bool opening, bool manual = false}) async {
+Future<void> syncSavedBook(Library db, String url, {
+  required bool opening,
+  bool manual = false,
+  Future<bool> Function(String, int)? confirm,
+}) async {
   final raw = await _storage.read(key: _key);
   if (raw == null) {
     if (manual) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
@@ -307,7 +311,13 @@ Future<void> syncSavedBook(Library db, String url, {required bool opening, bool 
   if (!manual && (account is! List || account.length != 4 || account.last != true)) return;
   final dav = Dav(account[0], account[1], account[2]);
   try {
-    await dav.sync(db, (_, _) {}, url: url, downloadOnly: opening).timeout(const Duration(seconds: 6));
+    final task = dav.sync(db, (_, _) {}, url: url, downloadOnly: opening,
+        confirm: manual ? null : opening && confirm != null ? confirm : (_, _) async => false);
+    if (opening) {
+      await task;
+    } else {
+      await task.timeout(const Duration(seconds: 6));
+    }
   } finally {
     dav.close();
   }
@@ -477,15 +487,20 @@ class Dav {
     void Function(int, int) progress, {
     String? url,
     bool downloadOnly = false,
+    Future<bool> Function(String, int)? confirm,
   }) async {
     final books = progressBooks(await db.books(), url);
     if (books.isEmpty) return;
     if (!downloadOnly) await _send('MKCOL', 'bookProgress/');
     for (final (index, book) in books.indexed) {
       final path = 'bookProgress/${progressFile(book)}';
-      final (remote, tag) = await _send('GET', path);
+      final request = _send('GET', path);
+      final (remote, tag) = await (downloadOnly ? request.timeout(const Duration(seconds: 6)) : request);
       if (downloadOnly && remote == null) return;
-      final plan = await db.syncProgress(book, remote);
+      final plan = await db.syncProgress(book, remote, preview: confirm != null);
+      if (confirm != null && plan.first == 'download') {
+        if (await confirm(plan[1], plan[2])) await db.syncProgress(book, remote);
+      }
       if (!downloadOnly && plan.first == 'upload') {
         if (remote != null && (tag == null || !_strongTag.hasMatch(tag))) {
           throw const FormatException('服务端未返回有效的 ETag，已保留远端进度');
@@ -1013,7 +1028,7 @@ class _BackupScreenState extends State<BackupScreen> {
               ),
             SwitchListTile(
               title: const Text('自动同步阅读进度'),
-              subtitle: const Text('保存账号后生效。打开时读取远端进度，退出阅读时同步当前书籍。'),
+              subtitle: const Text('保存账号后生效。打开时询问是否采用更靠前的远端进度，退出时仅上传更靠前的本地进度。'),
               value: _automatic,
               onChanged: _busy ? null : (value) => setState(() => _automatic = value),
             ),

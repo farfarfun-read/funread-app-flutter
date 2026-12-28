@@ -72,7 +72,13 @@ void main() {
     expect(writes, ['*']);
     final first = remote!;
     remote = jsonEncode({...jsonDecode(first) as Map, 'durChapterIndex': 1, 'durChapterTitle': '第二章'});
-    await sync();
+    await dav.sync(db, (_, _) {}, downloadOnly: true, confirm: (title, offset) async {
+      expect([title, offset], ['第二章', 0]);
+      return false;
+    });
+    expect((await db.books()).single['durChapterIndex'], 0);
+    expect(writes, ['*']);
+    await dav.sync(db, (_, _) {}, downloadOnly: true, confirm: (_, _) async => true);
     expect((await db.books()).single['durChapterIndex'], 1);
     remote = first;
     for (final invalid in ['*', 'W/"first"', '"one","two"']) {

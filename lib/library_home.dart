@@ -381,7 +381,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Future<void> _syncBook(String url, {required bool opening}) async {
     try {
-      await syncSavedBook(db, url, opening: opening);
+      await syncSavedBook(db, url, opening: opening, confirm: (chapter, position) async {
+        if (!mounted) return false;
+        return _confirm('远端进度在「$chapter」位置 $position，比本地更靠前。使用远端进度继续阅读？');
+      });
     } catch (error) {
       _report('自动同步失败，继续使用本地进度  $error');
     }

@@ -77,8 +77,8 @@ class Library {
     return Isolate.run(() => storedArticles((id, origin, category)));
   }
 
-  Future<List> syncProgress(Map book, String? remote) async =>
-      await _call('syncProgress', [book, remote, DateTime.now().millisecondsSinceEpoch]);
+  Future<List> syncProgress(Map book, String? remote, {bool preview = false}) async =>
+      await _call(preview ? 'previewProgress' : 'syncProgress', [book, remote, DateTime.now().millisecondsSinceEpoch]);
   Future<List> backupAccounts(String path, String password) async =>
       await _call('backupAccounts', [path, password]);
   Future<String> backupAndroid(Object preferences) async => await _call('backupAndroid', preferences);
