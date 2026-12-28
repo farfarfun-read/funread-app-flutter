@@ -9,9 +9,9 @@ void main() {
         const EdgeInsets.symmetric(horizontal: 12, vertical: 36));
     const style = {'paddingLeft': 7, 'paddingRight': 19, 'paddingTop': 2, 'paddingBottom': 5,
       'headerPaddingTop': 3, 'footerPaddingBottom': 8};
-    expect(readerInsets(style, screen, true), const EdgeInsets.fromLTRB(7, 2, 19, 39));
+    expect(readerInsets(style, screen, true), const EdgeInsets.fromLTRB(7, 2, 19, 42));
     expect(readerInsets({...style, 'headerMode': 1, 'footerMode': 1}, screen, true),
-        const EdgeInsets.fromLTRB(7, 25, 19, 5));
+        const EdgeInsets.fromLTRB(7, 28, 19, 5));
     expect(readerInsets({'paddingTop': 200}, const Size(640, 200), false).vertical, closeTo(160, .01));
   });
 

@@ -1607,6 +1607,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             scaler.scale(_font) * style.height!;
         headingHeight = (painter.height + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
         final padding = (headingHeight - painter.height).clamp(0.0, top);
+        // Android adds line spacing after the title, not above its first glyph.
+        final single = painter.computeLineMetrics().length == 1;
         painter.dispose();
         if (headingHeight > 0) {
           _heading = SizedBox(
@@ -1614,8 +1616,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             child: Padding(
               padding: EdgeInsets.only(top: padding),
               child: RichText(
-                text: span, textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
-                textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false),
+                text: single ? TextSpan(text: title, style: span.style!.copyWith(
+                    height: 1, leadingDistribution: TextLeadingDistribution.even)) : span,
+                textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
                 textAlign: _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
               ),
             ),

@@ -8,9 +8,12 @@ import 'reading_settings.dart';
 bool showHeader(Map style, bool statusHidden) =>
     style['headerMode'] == 1 || (style['headerMode'] ?? 0) == 0 && statusHidden;
 
+// view_book_page.xml uses a 12sp BatteryView with 3dp top/bottom padding.
+const _tipHeight = 17.0 + 2 * 3;
+
 EdgeInsets readerInsets(Map style, Size size, bool custom) {
   double inset(String side) => readingInset(style, 'padding', side).toDouble();
-  double space(String part) => 20.0 + readingInset(style, part, 'Top') + readingInset(style, part, 'Bottom');
+  double space(String part) => _tipHeight + readingInset(style, part, 'Top') + readingInset(style, part, 'Bottom');
   final top = custom
       ? (showHeader(style, style['hideStatusBar'] == true) ? space('headerPadding') : 0.0) : 32.0;
   final bottom = custom ? (style['footerMode'] == 1 ? 0.0 : space('footerPadding')) : 32.0;
@@ -111,9 +114,9 @@ class _ReadingTipsState extends State<ReadingTips> {
       double inset(String side) => readingInset(style, '${part.toLowerCase()}Padding', side).toDouble();
       return Positioned(
         top: header ? 0 : null, bottom: header ? null : 0, left: 0, right: 0,
-        height: 20 + inset('Top') + inset('Bottom'),
+        height: _tipHeight + inset('Top') + inset('Bottom'),
         child: Container(
-          padding: EdgeInsets.fromLTRB(inset('Left'), inset('Top'), inset('Right'), inset('Bottom')),
+          padding: EdgeInsets.fromLTRB(inset('Left') + 4, inset('Top') + 3, inset('Right') + 6, inset('Bottom') + 3),
           decoration: (style['show${part}Line'] ?? !header)
               ? BoxDecoration(border: header ? Border(bottom: line) : Border(top: line)) : null,
           child: Row(children: [
