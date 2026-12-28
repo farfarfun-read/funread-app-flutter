@@ -49,6 +49,10 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
 
 const _androidHome = {
   'fontScale': 'fontScale',
+  'transparentStatusBar': 'transparentStatusBar',
+  'immNavigationBar': 'immNavigationBar',
+  'barElevation': 'barElevation',
+  'autoRefresh': 'auto_refresh',
   'precisionSearch': 'precisionSearch',
   'useDefaultCover': 'useDefaultCover',
   'coverShowName': 'coverShowName',
@@ -325,6 +329,7 @@ Map<String, dynamic> portableSettings(Map values) => {
   for (final key in ['bookExportFileName', 'episodeExportFileName'])
     if (values[key] case final String rule when rule.length <= 4096 &&
       !rule.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) key: rule,
+  if (values['barElevation'] case final int elevation when elevation >= 0 && elevation <= 16) 'barElevation': elevation,
   if (values['fontScale'] case final int scale when scale == 0 || (scale >= 8 && scale <= 16)) 'fontScale': scale,
   if (values['webPort'] case final int port when port >= 1024 && port <= 65530) 'webPort': port,
   if (values['threadCount'] case final int count when count >= 1 && count <= 999) 'threadCount': count,
@@ -359,6 +364,9 @@ Map<String, dynamic> portableSettings(Map values) => {
     'recordLog',
     'dayCover',
     'nightCover',
+    'transparentStatusBar',
+    'immNavigationBar',
+    'autoRefresh',
     'defaultToRead',
     'showDiscovery',
     'showRss',

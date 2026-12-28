@@ -1111,10 +1111,20 @@ def run():
 
     def covers():
         tab("my")
-        locate(labels["other_setting"], tap=True, scroll=True)
+        locate(labels["theme_setting"], tap=True, scroll=True)
         locate(labels["cover_config"], tap=True, scroll=True)
         locate(labels["use_default_cover"], scroll=True)
         locate(labels["cover_config"], tap=True, scroll=True)
+        back()
+        back()
+
+    def themes():
+        tab("my")
+        locate(labels["theme_setting"], tap=True, scroll=True)
+        locate(labels["theme_list"], tap=True, scroll=True)
+        locate("趣读蓝")
+        screen("theme-list")
+        back()
         back()
         back()
 
@@ -1147,7 +1157,7 @@ def run():
     check("profile", lambda: (tab("my"), locate(labels["book_source_manage"]), screen("flutter-my")))
     check("covers", covers)
     check("bookmarks", lambda: profile(labels["all_bookmark"], "暂无书签"))
-    check("themes", profile, labels["theme_setting"], "趣读蓝")
+    check("themes", themes)
     check("files", profile, labels["file_manage"], "^root$")
     check("records", profile, labels["read_record"], "总阅读时间")
     check("rules", rules)

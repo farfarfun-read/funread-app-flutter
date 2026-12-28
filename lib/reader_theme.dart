@@ -41,7 +41,18 @@ class ReaderTheme extends StatelessWidget {
             iconTheme: IconThemeData(color: dark ? Colors.white : Colors.black87),
           ),
         ),
-        child: child,
+        child: !config.containsKey('statusShade') ? child : Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            if (config['statusShade'] case final int shade when shade != 0)
+              Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top,
+                  child: IgnorePointer(child: ColoredBox(color: Color(shade)))),
+            if (config['navigationShade'] case final int shade when shade != 0)
+              Positioned(bottom: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).bottom,
+                  child: IgnorePointer(child: ColoredBox(color: Color(shade)))),
+          ],
+        ),
       ),
     );
   }
