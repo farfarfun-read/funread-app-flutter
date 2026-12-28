@@ -15,13 +15,13 @@ String? exportEncoding(Object? value) {
   return exportCharsets.contains(name) ? name : null;
 }
 
-Future<String> exportFilename(String name, String rawAuthor, String script) async {
+Future<String> exportFilename(String name, String rawAuthor, String script, {int? volume}) async {
   final author = rawAuthor.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
-  final fallback = '$name 作者：$author';
+  final fallback = '$name 作者：$author${volume == null ? "" : " [$volume]"}';
   if (script.trim().isEmpty || script.length > 4096) return fallback;
   return Isolate.run(() {
     try {
-      final result = sourceScript('var name=book.name, author=book.author, epubIndex="";\n$script', {
+      final result = sourceScript('var name=book.name, author=book.author, epubIndex=${jsonEncode(volume ?? "")};\n$script', {
         'book': {'name': name, 'author': author},
       });
       if (result is String && result.trim().isNotEmpty) return result;
@@ -40,12 +40,13 @@ class Library {
 
   final int _handle;
   int threadCount = 4;
-  String exportCharset = 'UTF-8', bookExportFileName = '';
+  String exportCharset = 'UTF-8', bookExportFileName = '', episodeExportFileName = '';
   bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false;
 
   void preferences(Map values) {
     threadCount = values['threadCount'] ?? 4;
     exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
+    episodeExportFileName = values['episodeExportFileName'] ?? '';
     bookExportFileName = values['bookExportFileName'] ?? '';
     precisionSearch = values['precisionSearch'] == true;
     exportUseReplace = values['exportUseReplace'] != false;
@@ -412,7 +413,12 @@ class Library {
     text,
   ]);
   Future<void> clearText(String url) => _call('clearText', [url]);
-  Future<String> exportText(Map book, List<Map> chapters, bool epub, String uuid) async =>
+  Future<List<List<int>>> epubPlan(String scope, int count, int size) async {
+    final List parts = await _call('epubPlan', [scope, count, size]);
+    return [for (final List part in parts) List<int>.from(part)];
+  }
+
+  Future<String> exportText(Map book, List<Map> chapters, bool epub, String uuid, {int? volume}) async =>
       await _call('exportText', [
         book['bookUrl'],
         book['origin'],
@@ -429,7 +435,8 @@ class Library {
         exportNoChapterName,
         !exportUseReplace,
         exportCharset,
-        await exportFilename(book['name'], book['author'], bookExportFileName),
+        await exportFilename(book['name'], book['author'],
+            volume == null ? bookExportFileName : episodeExportFileName, volume: volume),
       ]);
   Future<List> chapterPage(Map entry) async =>
       await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]);

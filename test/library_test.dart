@@ -54,6 +54,26 @@ void main() {
     expect(tapAction(99, 50, 100, 100, defaultTaps(), false), 1);
   });
 
+  test('EPUB volumes merge overlapping ranges and preserve the original numbering rule', () async {
+    final folder = await root();
+    final db = await open(folder);
+    expect(await db.epubPlan('5,1-2,2,4-9', 5, 3), [[0, 1, 3], [4]]);
+    for (final invalid in ['1-2,4-3', '0', '9', '1,']) {
+      await expectLater(db.epubPlan(invalid, 5, 1), throwsFormatException);
+    }
+    await expectLater(db.epubPlan('1', 5, 0), throwsFormatException);
+    expect(await exportFilename('山', '甲', '', volume: 1), '山 作者：甲 [1]');
+    db.preferences(androidPreferences(androidConfig({'episodeExportFileName': 'name + "-" + epubIndex'})));
+    final file = await File('${folder.path}/books/tmp/book.txt').create(recursive: true);
+    await file.writeAsString('第一章\n雪\n第二章\n海');
+    final url = await db.importLocal(file.path, '《山海》作者：甲.txt');
+    final chapters = await db.directory(url);
+    final path = await db.exportText((await db.book(url))!, [chapters.last], true,
+        'da2ae509-44fb-4e60-ac8d-636667d40244', volume: 2);
+    expect(path, endsWith('山海-2.epub'));
+    expect((await File(path).readAsBytes()).take(2), [80, 75]);
+  });
+
   test('a private book reopens at the same UTF-16 offset and rejects stale writes', () async {
     final folder = await root();
     final path = '${folder.path}/books/tmp/book.txt';

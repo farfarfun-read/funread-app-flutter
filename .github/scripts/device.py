@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import shlex
+from io import BytesIO
 import subprocess
 from threading import Timer
 import time
@@ -497,6 +499,24 @@ def offline_book():
     locate(r"已离线\s*3/3")
     locate("导出 EPUB")
     screen("offline")
+    locate("^EPUB 分卷$", tap=True)
+    locate("生成并分享", tap=True)
+    for _ in range(30):
+        if "ChooserActivity" in shell("dumpsys", "activity", "activities"):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Android chooser never received the EPUB volumes")
+    if APP.endswith(".debug"):
+        paths = shell("run-as", APP, "find", "databases/exports", "-type", "f").splitlines()
+        for index in range(3):
+            path, = [p for p in paths if p.endswith(f" [{index + 1}].epub")]
+            data = adb("shell", "-T", f"run-as {APP} cat {shlex.quote(path)}")
+            with ZipFile(BytesIO(data)) as archive:
+                assert archive.testzip() is None
+                assert [n for n in archive.namelist() if n.endswith(".xhtml")] == [f"OEBPS/chapter-{index}.xhtml"]
+    back()
+    locate("导出 EPUB")
     back()
 
 

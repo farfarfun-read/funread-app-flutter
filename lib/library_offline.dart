@@ -363,7 +363,37 @@ class _OfflineBookState extends State<OfflineBook> {
     Navigator.pop(context, (row['index'] as int, offset));
   }
 
-  Future<void> _run(String action, {bool upload = false}) async {
+  Future<void> _splitEpub() async {
+    var scope = '${_first + 1}-${_last + 1}', size = '1';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('EPUB 分卷导出'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextFormField(
+              initialValue: scope,
+              decoration: const InputDecoration(labelText: '章节范围', helperText: '例如 1-5,8,10-18，重复章节只导出一次'),
+              onChanged: (value) => scope = value.trim(),
+            ),
+            TextFormField(
+              initialValue: size,
+              decoration: const InputDecoration(labelText: '每卷章节数'),
+              keyboardType: TextInputType.number,
+              onChanged: (value) => size = value.trim(),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('生成并分享')),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _run('EPUB', split: (scope, int.tryParse(size) ?? 0));
+  }
+
+  Future<void> _run(String action, {bool upload = false, (String, int)? split}) async {
     if (_busy) return;
     final keyword = _search.text.trim();
     if (action == '搜索' && keyword.isEmpty) return;
@@ -411,7 +441,10 @@ class _OfflineBookState extends State<OfflineBook> {
         return;
       }
       Map? source;
-      for (var i = _first; i <= _last; i++) {
+      final volumes = split == null ? null : await db.epubPlan(split.$1, _chapters.length, split.$2);
+      final selected = volumes?.expand((part) => part) ??
+          Iterable<int>.generate(_last - _first + 1, (i) => _first + i);
+      for (final i in selected) {
         if (!mounted || generation != _request) return;
         if (_available(i) != (action == '搜索')) continue;
         try {
@@ -437,21 +470,30 @@ class _OfflineBookState extends State<OfflineBook> {
           if (!mounted || generation != _request) return;
           _failed[i] = '$e';
         }
-        setState(() => _at = i + 1);
+        if (volumes == null) setState(() => _at = i + 1);
       }
       if (!mounted || generation != _request || _failed.isNotEmpty) return;
       if (action == 'TXT' || action == 'EPUB') {
-        final path = await db.exportText(
-          widget.book,
-          _chapters.sublist(_first, _last + 1),
-          action == 'EPUB',
-          _uuid(),
-        );
-        if (!mounted || generation != _request) return;
+        final files = <XFile>[];
+        final names = <String>{};
+        for (var i = 0; i < (volumes?.length ?? 1); i++) {
+          final entries = volumes == null
+              ? _chapters.sublist(_first, _last + 1)
+              : [for (final index in volumes[i]) _chapters[index]];
+          final file = XFile(await db.exportText(widget.book, entries, action == 'EPUB', _uuid(),
+              volume: volumes == null ? null : i + 1));
+          if (!mounted || generation != _request) return;
+          if (!names.add(file.name)) throw const FormatException('分卷文件重名，请在文件名中加入 epubIndex');
+          files.add(file);
+          if (volumes != null) {
+            final fraction = files.length / volumes.length;
+            setState(() => _at = _first + (fraction * (_last - _first + 1)).round());
+          }
+        }
         if (dav == null) {
-          await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: widget.book['name']));
+          await SharePlus.instance.share(ShareParams(files: files, title: widget.book['name']));
         } else {
-          await dav.uploadBook(XFile(path));
+          await dav.uploadBook(files.single);
           if (mounted && generation == _request) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已上传到 WebDAV')));
           }
@@ -501,6 +543,8 @@ class _OfflineBookState extends State<OfflineBook> {
                 onPressed: _busy ? null : () => _run(label),
                 child: Text(['TXT', 'EPUB'].contains(label) ? '导出 $label' : label),
               ),
+            if (!media)
+              TextButton(onPressed: _busy ? null : _splitEpub, child: const Text('EPUB 分卷')),
             if (!media)
               PopupMenuButton<String>(
                 tooltip: '上传到 WebDAV', enabled: !_busy, icon: const Icon(Icons.cloud_upload_outlined),

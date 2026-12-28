@@ -1276,21 +1276,25 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             },
           ),
         ),
-        ListTile(
-          title: Text(_label('export_file_name', '导出文件名')),
-          subtitle: Text(db.bookExportFileName.isEmpty ? '书名 作者：作者名' : db.bookExportFileName,
-              maxLines: 2, overflow: TextOverflow.ellipsis),
-          onTap: () async {
-            final rule = await inputTextDialog(context, '文件名 JS 表达式（name、author，留空恢复默认）',
-                db.bookExportFileName, multiline: true);
-            if (rule == null || !mounted) return;
-            if (portableSettings({'bookExportFileName': rule}).isEmpty) {
-              _report('规则不能包含控制字符或超过 4096 个字符');
-              return;
-            }
-            await _save('bookExportFileName', rule);
-          },
-        ),
+        for (final (key, title, ruleText, fallback) in [
+          ('bookExportFileName', _label('export_file_name', '导出文件名'), db.bookExportFileName, '书名 作者：作者名'),
+          ('episodeExportFileName', 'EPUB 分卷文件名', db.episodeExportFileName, '书名 作者：作者名 [卷号]'),
+        ])
+          ListTile(
+            title: Text(title),
+            subtitle: Text(ruleText.isEmpty ? fallback : ruleText,
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            onTap: () async {
+              final rule = await inputTextDialog(context, '文件名 JS 表达式（name、author、epubIndex，留空恢复默认）',
+                  ruleText, multiline: true);
+              if (rule == null || !mounted) return;
+              if (portableSettings({key: rule}).isEmpty) {
+                _report('规则不能包含控制字符或超过 4096 个字符');
+                return;
+              }
+              await _save(key, rule);
+            },
+          ),
         for (final (key, label, fallback) in [
           ('precisionSearch', _label('precision_search', '精准搜索'), false),
           ('exportUseReplace', '导出时使用本书净化规则', true),
