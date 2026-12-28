@@ -893,6 +893,10 @@ def run():
 
     def profile(title, expected):
         tab("my")
+        if title == labels["all_bookmark"]:
+            # Bookmarks precede the LAN setting. The profile remembers its previous offset.
+            width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+            shell("input", "swipe", width // 2, height // 4, width // 2, height * 3 // 4, 180)
         locate(title, tap=True, scroll=True)
         locate(expected)
         screen(title)

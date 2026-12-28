@@ -336,6 +336,9 @@ Future<Map> readerPackage(Uint8List data) =>
 
 String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
 
+// Only call on a worker isolate. Rust waits for both listener threads to exit.
+bool stopWebListeners(String token) => _process<bool>(32, jsonEncode([token, 'stop', null]));
+
 Future<dynamic> webService(String token, String command, [Object? payload]) => Isolate.run(() {
   final response = _process<Object?>(32, jsonEncode([token, command, payload]));
   if (response is Map) throw FormatException(response['error']);

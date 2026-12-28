@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import 'api.dart' show stopWebListeners;
+
 class Transfers {
   Transfers(this.notify);
   final Future<void> Function(String?) notify;
@@ -46,23 +48,47 @@ class Transfers {
 Future<void> setTransfer(Object owner, String? label, {void Function()? onTimeout}) =>
     Platform.isAndroid ? _transfers.set(owner, label, onTimeout: onTimeout) : Future.value();
 
+String? _webToken;
+
+void watchWebTransfer(String token, bool enabled) {
+  if (!Platform.isAndroid || (!enabled && token != _webToken)) return;
+  _webToken = enabled ? token : null;
+  FlutterForegroundTask.sendDataToTask(_webToken ?? '');
+}
+
 @pragma('vm:entry-point')
 void _transferTask() => FlutterForegroundTask.setTaskHandler(_TransferHandler());
 
 class _TransferHandler extends TaskHandler {
+  String _token = '';
+
   @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    FlutterForegroundTask.sendDataToMain('transferReady');
+  }
+
+  @override
+  void onReceiveData(Object data) {
+    if (data is String) _token = data;
+  }
 
   @override
   void onRepeatEvent(DateTime timestamp) {}
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
-    if (isTimeout) FlutterForegroundTask.sendDataToMain('dataSyncTimeout');
+    if (!isTimeout) return;
+    try {
+      // Android may freeze the UI isolate before it can dispatch the stop request.
+      if (_token.isNotEmpty) stopWebListeners(_token);
+    } finally {
+      FlutterForegroundTask.sendDataToMain('dataSyncTimeout');
+    }
   }
 }
 
 void _onTransferEvent(Object event) {
+  if (event == 'transferReady' && _webToken != null) FlutterForegroundTask.sendDataToTask(_webToken!);
   final timer = _watch;
   if (event == 'dataSyncTimeout' && timer != null && timer.isActive) _checkService(timer);
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
@@ -268,6 +269,12 @@ void main() {
     await ws.drain<void>();
     expect(ws.closeCode, 1000);
     expect(ws.closeReason, 'Search finish');
+    final token = service.token;
+    expect(await Isolate.run(() => stopWebListeners('stale')), false);
+    expect(await Isolate.run(() => stopWebListeners(token)), true);
+    expect(await Isolate.run(() => stopWebListeners(token)), false);
+    final rebound = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+    await rebound.close();
   });
 
   test('shared book links only offer enabled same-origin HTTPS sources', () {

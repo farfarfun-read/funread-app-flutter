@@ -65,6 +65,7 @@ class LibraryWeb {
 
   Future<void> stop() async {
     _running = false;
+    watchWebTransfer(token, false);
     _active.clear();
     try {
       await webService(token, 'stop');
@@ -77,7 +78,11 @@ class LibraryWeb {
     try {
       while (_running) {
         final event = await webService(token, 'next');
-        if (event == false || !_running) break;
+        if (!_running) break;
+        if (event == false) {
+          timeout();
+          break;
+        }
         if (event == null) continue;
         final int id = event[0];
         if (event.length == 1) {
@@ -420,6 +425,7 @@ class _WebPanelState extends State<WebPanel> {
     try {
       await setTransfer(service, value ? '局域网 Web 服务' : null, onTimeout: service.timeout);
       if (!mounted) return;
+      watchWebTransfer(service.token, value);
       _keep = value;
       widget.onKeep(value ? service : null);
     } catch (error) {
