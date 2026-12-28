@@ -73,7 +73,7 @@ class _ShelfViewState extends State<ShelfView> {
         backgroundColor: background,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          titleSpacing: tabs.isEmpty ? 16 : 0,
+          titleSpacing: tabs.isEmpty ? 16 : 12,
           title: _title(data, tabs),
           actions: [
             IconButton(tooltip: label('search'), icon: config['icon'] == null ? const Icon(Icons.search) : ImageIcon(MemoryImage(config['icon'])),
@@ -111,6 +111,7 @@ class _ShelfViewState extends State<ShelfView> {
         indicatorSize: TabBarIndicatorSize.label,
         indicatorColor: color('accent'),
         labelColor: selected,
+        labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
         unselectedLabelColor: dark ? Colors.white70 : Colors.black54,
         onTap: (index) => tab(tabs[index]['id']),
         tabs: [

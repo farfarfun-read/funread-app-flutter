@@ -263,7 +263,7 @@ def transfer_timeout():
     assert tcp_listeners("tcp 0 0 a:1 b:2 TIME_WAIT\ntcp 0 0 a:10 b:1 LISTEN") == {"a:10"}
     shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
     tab("my")
-    locate("局域网 Web 服务", tap=True, scroll=True)
+    locate(labels["web_service"], tap=True, scroll=True)
     locate("开启服务", tap=True)
     address, token = locate(r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})", scroll=True).groups()
     assert web(address, "getBookshelf", token)[0] == 200
@@ -309,13 +309,13 @@ def transfer_timeout():
 
 def transfer_tile():
     tab("my")
-    locate("局域网 Web 服务", tap=True, scroll=True)
+    locate(labels["web_service"], tap=True, scroll=True)
     locate("添加传书快捷入口", tap=True)
     locate("^Add tile$", tap=True)
     tile = f"{APP}/io.apparence.quick_settings.QuickSettingsService"
     assert tile in shell("settings", "get", "secure", "sysui_qs_tiles")
     back()
-    locate("局域网 Web 服务", scroll=True)
+    locate(labels["web_service"], scroll=True)
     shell("cmd", "statusbar", "click-tile", tile)
     locate("添加传书快捷入口")
     locate("^开启服务$")
@@ -326,7 +326,7 @@ def transfer_tile():
 
 def paired_session(check):
     shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
-    locate("局域网 Web 服务", tap=True, scroll=True)
+    locate(labels["web_service"], tap=True, scroll=True)
     locate("开启服务", tap=True)
     code = r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})"
     address, token = locate(code, scroll=True).groups()
@@ -833,9 +833,15 @@ def original():
     locate(labels["set_local_password"])
     locate("^Cancel$", tap=True)
     navigation("original")
+    locate("^" + labels["discovery"] + "$", tap=True)
+    time.sleep(1)
+    screen("original-discovery")
     locate("^" + labels["rss"] + "$", tap=True)
     locate(labels["rule_subscription"])
     screen("original-rss")
+    locate("^" + labels["my"] + "$", tap=True)
+    locate(labels["book_source_manage"])
+    screen("original-my")
     locate("^" + labels["bookshelf"] + "$", tap=True)
     return package
 
@@ -947,9 +953,8 @@ def source_center():
         assert count == int(total), (count, total)
         print("Persisted book sources", count, flush=True)
     launch()
-    tab("discovery")
-    locate("更多选项|More options", tap=True)
-    locate("^管理$", tap=True)
+    tab("my")
+    locate(labels["book_source_manage"], tap=True)
     locate("书源管理")
     locate("已启用|已停用")
     screen("center-managed")
@@ -1012,9 +1017,11 @@ def run():
 
     def covers():
         tab("my")
+        locate(labels["other_setting"], tap=True, scroll=True)
         locate(labels["cover_config"], tap=True, scroll=True)
         locate(labels["use_default_cover"], scroll=True)
         locate(labels["cover_config"], tap=True, scroll=True)
+        locate(labels["other_setting"], tap=True, scroll=True)
         back()
 
     def rules():
@@ -1032,6 +1039,7 @@ def run():
         setting = "^" + re.escape(labels["export_charset"]) + r"\nTXT\n"
         for current, target in (("UTF-8", "GB2312"), ("GB2312", "UTF-8")):
             tab("my")
+            locate(labels["other_setting"], tap=True, scroll=True)
             locate(setting + current + "$", tap=True, trailing=True, scroll=True)
             locate("^" + target + "$", tap=True)
             locate(setting + target + "$")
@@ -1042,6 +1050,7 @@ def run():
     check("navigation", navigation, "flutter")
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", subscriptions)
+    check("profile", lambda: (tab("my"), locate(labels["book_source_manage"]), screen("flutter-my")))
     check("covers", covers)
     check("bookmarks", lambda: profile(labels["all_bookmark"], "暂无书签"))
     check("themes", profile, labels["theme_setting"], "趣读蓝")

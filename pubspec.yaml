@@ -54,6 +54,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/navigation/
     - assets/image_funread.png
     - assets/image_rss.jpg
     - assets/image_cover_default.jpg

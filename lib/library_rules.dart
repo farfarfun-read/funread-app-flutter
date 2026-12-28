@@ -58,7 +58,8 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
 }
 
 class LibraryRules extends StatefulWidget {
-  const LibraryRules({super.key, required this.library, required this.colors});
+  const LibraryRules({super.key, required this.library, required this.colors, this.initialTab = 0});
+  final int initialTab;
   final Library library;
   final Map colors;
 
@@ -70,7 +71,7 @@ class _LibraryRulesState extends State<LibraryRules> {
   static const _tabs = ['替换规则', 'TXT 目录', '词典', '辅助按键', '在线朗读'];
   static const _tables = ['replace_rules', 'txtTocRules', 'dictRules', 'keyboardAssists'];
   Library get db => widget.library;
-  int _tab = 0;
+  late int _tab = widget.initialTab;
   late Future<List<Map>> _rows = _load();
 
   Future<List<Map>> _load() async => _tab == 4

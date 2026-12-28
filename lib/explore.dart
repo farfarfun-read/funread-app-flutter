@@ -9,10 +9,12 @@ Map sourceRef(Map item) => {'key': item['key'], 'revision': item['revision']};
 
 class ExploreList extends StatefulWidget {
   const ExploreList({
-    super.key, required this.items, required this.onMenu, required this.empty,
+    super.key, required this.items, required this.onMenu, required this.empty, required this.load, required this.open,
     required this.eInk, required this.text, required this.secondary, required this.accent,
   });
   final List<Map> items;
+  final Future<List<Map>?> Function(Map item) load;
+  final Future<void> Function(Map item, String title, String url) open;
   final void Function(BuildContext, Map) onMenu;
   final String empty;
   final bool eInk;
@@ -85,9 +87,11 @@ class ExploreListState extends State<ExploreList> {
     _align();
     List<Map>? rows;
     try {
-      rows = await exploreChannel.invokeListMethod<Map>('kinds', sourceRef(item));
+      rows = await widget.load(item);
     } on PlatformException catch (e) {
       rows = [{'title': 'ERROR:${e.code}', 'url': e.message}];
+    } catch (error) {
+      rows = [{'title': 'ERROR:', 'url': '$error'}];
     }
     if (!mounted || request != _request || _expanded != key) return;
     setState(() => _kinds = rows ?? []);
@@ -112,9 +116,9 @@ class ExploreListState extends State<ExploreList> {
     try {
       final item = widget.items.where((e) => e['key'] == _expanded).firstOrNull;
       if (item == null) return;
-      await exploreChannel.invokeMethod<void>('open', {...sourceRef(item), 'title': title, 'url': url});
-    } on PlatformException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? e.code)));
+      await widget.open(item, title, url);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 

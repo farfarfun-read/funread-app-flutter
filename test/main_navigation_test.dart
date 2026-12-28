@@ -23,12 +23,13 @@ void main() {
     }
 
     await show(['书架', '发现', '订阅', '我的']);
-    await tester.tap(find.text('我的'));
+    await tester.tap(find.bySemanticsLabel('我的'));
     await tester.pumpAndSettle();
     for (final optional in [['订阅'], <String>[], ['发现'], ['发现', '订阅']]) {
       await show(['书架', ...optional, '我的']);
       expect(controller.page, optional.length + 1);
-      expect(tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex, optional.length + 1);
+      expect(tester.getSize(find.bySemanticsLabel('我的')).height, 50);
+      expect(find.text('我的'), findsNothing);
       expect(find.text('我的内容'), findsOneWidget);
     }
   });
@@ -63,15 +64,15 @@ void main() {
     );
     await tester.pump();
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    await tester.tap(find.text('书架'));
-    await tester.tap(find.text('订阅'));
+    await tester.tap(find.bySemanticsLabel('书架'));
+    await tester.tap(find.bySemanticsLabel('订阅'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byType(TextField), '读报');
     await tester.dragFrom(const Offset(700, 100), const Offset(-600, 0));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('我的内容'), findsOneWidget);
-    await tester.tap(find.text('订阅'));
+    await tester.tap(find.bySemanticsLabel('订阅'));
     await tester.pump();
     expect(find.text('读报'), findsOneWidget);
     await tester.binding.handlePopRoute();

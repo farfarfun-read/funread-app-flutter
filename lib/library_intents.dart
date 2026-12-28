@@ -384,7 +384,7 @@ extension _Incoming on _LibraryHomeState {
       for (final entry in result.$2.entries) {
         if (mounted && _options[entry.key] != entry.value) await _save(entry.key, entry.value);
       }
-      _report(rss ? '已保存 $count 个订阅源' : '已保存 $count 个书源，可在发现 → 管理中查看');
+      _report(rss ? '已保存 $count 个订阅源' : '已保存 $count 个书源，可在我的 → 书源管理中查看');
       return;
     }
     if (kind == 'theme') {

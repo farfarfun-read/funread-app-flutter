@@ -8,6 +8,7 @@ class MainNavigation extends StatefulWidget {
     required this.controller,
     required this.home,
     required this.accent,
+    this.background,
     required this.inFolder,
     required this.up,
     required this.loading,
@@ -16,6 +17,7 @@ class MainNavigation extends StatefulWidget {
   final List<BottomNavigationBarItem> tabs;
   final PageController controller;
   final Color accent;
+  final Color? background;
   final VoidCallback home, up;
   final bool inFolder, loading;
 
@@ -61,15 +63,25 @@ class _MainNavigationState extends State<MainNavigation> {
           if (widget.loading) const SafeArea(child: LinearProgressIndicator()),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        currentIndex: selected,
-        selectedItemColor: widget.accent,
-        onTap: (i) {
-          if (i == 0 && selected == 0) widget.home();
-          widget.controller.jumpToPage(i);
-        },
-        items: widget.tabs,
+      bottomNavigationBar: Material(
+        color: widget.background,
+        child: SafeArea(top: false, child: SizedBox(height: 50, child: Row(children: [
+          for (final (index, tab) in widget.tabs.indexed)
+            Expanded(child: Semantics(
+              selected: index == selected, button: true, label: tab.label,
+              child: InkResponse(
+                onTap: () {
+                  if (index == 0 && selected == 0) widget.home();
+                  widget.controller.jumpToPage(index);
+                },
+                child: Center(child: IconTheme(
+                  data: IconThemeData(size: 24,
+                    color: index == selected ? widget.accent : Theme.of(context).colorScheme.onSurface.withValues(alpha: .54)),
+                  child: index == selected ? tab.activeIcon : tab.icon,
+                )),
+              ),
+            )),
+        ]))),
       ),
     ),
   );

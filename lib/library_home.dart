@@ -780,7 +780,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ...theme,
       'search': 0,
       'labels': {
-        'empty': '书架暂无书籍，可从右上角菜单导入本地书籍',
+        'empty': _label('bookshelf_empty', '书架还空着，先去搜索书籍或从发现里添加吧！'),
         'title': _label('bookshelf', '书架'),
         'search': _label('search', '搜索'),
         'more': _label('more_options', '更多选项'),
@@ -1087,24 +1087,144 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ),
     );
 
-  Widget _profile() => Scaffold(
-    appBar: AppBar(
-      title: Text(_label('my', '我的')),
-      actions: [
-        IconButton(
-          onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'),
-          icon: const Icon(Icons.help_outline),
+  Future<void> _rules(int tab) => Navigator.push<void>(context, MaterialPageRoute(
+    builder: (_) => ReaderTheme(config: _colors,
+        child: LibraryRules(library: db, colors: _colors, initialTab: tab)),
+  ));
+
+  Widget _profile() {
+    final accent = Color(_colors['accent']!);
+    Widget icon(String name) => ImageIcon(AssetImage('assets/navigation/$name.png'), color: accent);
+    Widget section(String title) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 21, 16, 6),
+      child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: accent)),
+    );
+    return Scaffold(
+      backgroundColor: Color(_colors['background']!),
+      appBar: AppBar(
+        title: Text(_label('my', '我的')),
+        actions: [
+          IconButton(tooltip: _label('camera_scan', '扫一扫'), onPressed: _scan, icon: const Icon(Icons.qr_code_scanner)),
+          IconButton(onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'), icon: const Icon(Icons.help_outline)),
+        ],
+      ),
+      body: ListTileTheme(
+        data: ListTileThemeData(
+          minLeadingWidth: 24,
+          subtitleTextStyle: TextStyle(fontSize: 13, color: Color(_colors['secondary']!)),
         ),
-      ],
-    ),
-    body: ListView(
-      key: const PageStorageKey('profile'),
-      children: [
+        child: ListView(key: const PageStorageKey('profile'), children: [
         ListTile(
-          leading: const Icon(Icons.qr_code_scanner),
-          title: Text(_label('camera_scan', '扫一扫')),
-          onTap: _scan,
+          leading: icon('cfg_source'),
+          title: Text(_label('book_source_manage', '书源管理')),
+          subtitle: Text(_label('book_source_manage_desc', '新建、导入、编辑或管理书源')),
+          onTap: () => Navigator.push<void>(context, MaterialPageRoute(
+            builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
+              importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
+            )),
+          )),
         ),
+        for (final (tab, asset, key, summary) in [
+          (1, 'toc', 'txt_toc_rule', 'config_txt_toc_rule'),
+          (0, 'cfg_replace', 'replace_purify', 'replace_purify_desc'),
+          (2, 'translate', 'dict_rule', 'config_dict_rule'),
+        ])
+          ListTile(
+            leading: icon(asset),
+            title: Text(_label(key, ['替换净化', 'TXT 目录规则', '字典规则'][tab])),
+            subtitle: Text(_label(summary, '规则管理')),
+            onTap: () => _rules(tab),
+          ),
+        ListTile(
+          leading: icon('brightness'),
+          title: Text(_label('theme_mode', '主题模式')),
+          subtitle: Text(_label('theme_mode_desc', '选择主题模式')),
+          trailing: DropdownButton<String>(
+            value: displayMode(_options),
+            items: [
+              for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
+                DropdownMenuItem(value: '$i', child: Text(_label(key, ['跟随系统', '日间', '夜间', '电子墨水屏'][i]))),
+            ],
+            onChanged: (mode) {
+              if (mode == null) return;
+              _options['night'] = mode == '2';
+              _save('themeMode', mode);
+            },
+          ),
+        ),
+        ListTile(
+          leading: icon('cfg_web'),
+          title: Text(_label('web_service', '局域网 Web 服务')),
+          subtitle: Text(_web == null ? _label('web_service_desc', '用浏览器写源或看书') : '服务运行中，点击管理'),
+          onTap: _webPanel,
+        ),
+        section(_label('setting', '设置')),
+        ListTile(
+          leading: icon('cfg_backup'),
+          title: Text(_label('backup_restore', '备份与恢复')),
+          subtitle: Text(_label('web_dav_set_import_old', 'WebDAV 设置及备份恢复')),
+          onTap: _backup,
+        ),
+        ListTile(leading: icon('cfg_theme'), title: Text(_label('theme_setting', '应用主题')),
+            subtitle: Text(_label('theme_setting_s', '与界面或颜色相关的一些设置')), onTap: () => _theme()),
+        ExpansionTile(
+          key: const PageStorageKey('other-settings'),
+          leading: icon('cfg_other'),
+          title: Text(_label('other_setting', '其它设置')),
+          subtitle: Text(_label('other_setting_s', '与功能相关的一些设置')),
+          children: _settings(),
+        ),
+        section(_label('other', '其它')),
+        ListTile(
+          leading: icon('bookmark'),
+          title: Text(_label('bookmark', '书签')),
+          subtitle: Text(_label('all_bookmark', '全部书签')),
+          onTap: () => _records(bookmarks: true),
+        ),
+        ListTile(
+          leading: icon('history'),
+          title: Text(_label('read_record', '阅读记录')),
+          subtitle: Text(_label('read_record_summary', '阅读时间记录')),
+          onTap: () => _records(),
+        ),
+        ListTile(leading: icon('cfg_about'), title: Text("${_label('about', '关于')} FunRead"), onTap: _about),
+        ListTile(leading: const Icon(Icons.subscriptions_outlined),
+            title: Text(_label('rule_subscription', '规则订阅')), onTap: _subscriptions),
+        ListTile(leading: const Icon(Icons.rule), title: const Text('规则管理'), onTap: () => _rules(0)),
+        ListTile(
+          leading: const Icon(Icons.file_open_outlined),
+          title: const Text('导入规则、来源、主题或排版'),
+          onTap: () async {
+            try {
+              final file = await openFile(
+                acceptedTypeGroups: [
+                  const XTypeGroup(label: '配置', extensions: ['json', 'txt', 'zip']),
+                ],
+              );
+              if (file == null) return;
+              if (file.name.toLowerCase().endsWith('.zip')) {
+                if (await file.length() > 32 << 20) throw const FormatException('排版压缩包过大');
+                await _importLayout(await file.readAsBytes());
+                return;
+              }
+              if (await file.length() > 8 << 20) throw const FormatException('配置过大');
+              await _importJson(await file.readAsString());
+            } catch (error) {
+              _report(error);
+            }
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: Text(_label('privacy_policy', '隐私政策')),
+          onTap: () => _showText('隐私政策', 'privacyPolicy.md'),
+        ),
+        ]),
+      ),
+    );
+  }
+
+  List<Widget> _settings() => [
         ListTile(
           title: Text(_label('font_scale', '字体大小')),
           trailing: DropdownButton<int>(
@@ -1153,88 +1273,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 ),
           ],
         ),
-        ListTile(leading: const Icon(Icons.palette_outlined), title: Text(_label('theme_setting', '应用主题')), onTap: () => _theme()),
-        ListTile(
-          leading: const Icon(Icons.file_open_outlined),
-          title: const Text('导入规则、来源、主题或排版'),
-          onTap: () async {
-            try {
-              final file = await openFile(
-                acceptedTypeGroups: [
-                  const XTypeGroup(label: '配置', extensions: ['json', 'txt', 'zip']),
-                ],
-              );
-              if (file == null) return;
-              if (file.name.toLowerCase().endsWith('.zip')) {
-                if (await file.length() > 32 << 20) throw const FormatException('排版压缩包过大');
-                await _importLayout(await file.readAsBytes());
-                return;
-              }
-              if (await file.length() > 8 << 20) throw const FormatException('配置过大');
-              await _importJson(await file.readAsString());
-            } catch (error) {
-              _report(error);
-            }
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.bookmarks_outlined),
-          title: Text(_label('all_bookmark', '全部书签')),
-          onTap: () => _records(bookmarks: true),
-        ),
-        ListTile(
-          leading: const Icon(Icons.subscriptions_outlined),
-          title: Text(_label('rule_subscription', '规则订阅')),
-          onTap: _subscriptions,
-        ),
-        ListTile(
-          leading: const Icon(Icons.rule),
-          title: const Text('规则管理'),
-          onTap: () => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ReaderTheme(
-                config: _colors,
-                child: LibraryRules(library: db, colors: _colors),
-              ),
-            ),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.wifi),
-          title: const Text('局域网 Web 服务'),
-          subtitle: _web == null ? null : const Text('服务运行中，点击管理'),
-          onTap: _webPanel,
-        ),
-        ListTile(
-          leading: const Icon(Icons.cloud_sync_outlined),
-          title: Text(_label('backup_restore', '备份与恢复')),
-          onTap: _backup,
-        ),
-        ListTile(
-          leading: const Icon(Icons.history),
-          title: Text(_label('read_record', '阅读记录')),
-          onTap: () => _records(),
-        ),
         SwitchListTile(
           title: Text(_label('enable_record', '记录阅读时长')),
           value: _options['record'] != false,
           onChanged: (v) => _save('record', v),
-        ),
-        ListTile(
-          title: Text(_label('theme_mode', '主题模式')),
-          trailing: DropdownButton<String>(
-            value: displayMode(_options),
-            items: [
-              for (final (i, key) in ['flow_sys', 'day', 'night_theme', 'eink_theme'].indexed)
-                DropdownMenuItem(value: '$i', child: Text(_label(key, ['跟随系统', '日间', '夜间', '电子墨水屏'][i]))),
-            ],
-            onChanged: (mode) {
-              if (mode == null) return;
-              _options['night'] = mode == '2';
-              _save('themeMode', mode);
-            },
-          ),
         ),
         ListTile(
           title: Text(_label('language', '语言')),
@@ -1380,15 +1422,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (mounted) await _reload();
             },
           ),
-        ListTile(leading: const Icon(Icons.info_outline), title: Text("${_label('about', '关于')} FunRead"), onTap: _about),
-        ListTile(
-          leading: const Icon(Icons.privacy_tip_outlined),
-          title: Text(_label('privacy_policy', '隐私政策')),
-          onTap: () => _showText('隐私政策', 'privacyPolicy.md'),
-        ),
-      ],
-    ),
-  );
+      ];
 
   Map<String, int> get _colors {
     if (displayMode(_options) == '3') {
@@ -1458,10 +1492,22 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final visible = _visiblePages;
     final discovery = visible.contains('explore');
     final rss = visible.contains('rss');
+    BottomNavigationBarItem tab(String icon, String label, {bool badge = false}) {
+      Widget image(String state) {
+        final glyph = ImageIcon(AssetImage('assets/navigation/${icon}_$state.png'));
+        return badge ? Badge(child: glyph) : glyph;
+      }
+      return BottomNavigationBarItem(icon: image('e'), activeIcon: image('s'), label: label);
+    }
     return ReaderTheme(
       config: theme,
       child: MainNavigation(
         controller: _pages,
+        background: Color(switch (theme['background']) {
+          0xfff6f7fb => 0xffeceff8,
+          0xff161b29 => 0xff1c2233,
+          _ => theme['background']!,
+        }),
         loading: _importing,
         accent: Color(theme['accent']!),
         inFolder: _folders && !_root,
@@ -1471,26 +1517,18 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         },
         pages: [
           _shelf(theme),
-          if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, read: _read),
+          if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read),
           if (rss) LibrarySources(
-            importJson: _importJson, key: const ValueKey(true), library: db, read: _read,
-            rssHome: (colors: _colors, rules: _subscriptions, importLink: _handle),
+            importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
+            rssHome: (rules: _subscriptions, importLink: _handle),
           ),
           _profile(),
         ],
         tabs: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.library_books_outlined),
-            label: _label('bookshelf', '书架'),
-          ),
-          if (discovery)
-            BottomNavigationBarItem(icon: const Icon(Icons.explore_outlined), label: _label('discovery', '发现')),
-          if (rss)
-            BottomNavigationBarItem(icon: const Icon(Icons.rss_feed), label: _label('rss', '订阅')),
-          BottomNavigationBarItem(
-            icon: Badge(isLabelVisible: _web != null, child: const Icon(Icons.person_outline)),
-            label: _label('my', '我的'),
-          ),
+          tab('books', _label('bookshelf', '书架')),
+          if (discovery) tab('explore', _label('discovery', '发现')),
+          if (rss) tab('rss_feed', _label('rss', '订阅')),
+          tab('person', _label('my', '我的'), badge: _web != null),
         ],
       ),
     );

@@ -282,6 +282,9 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
         ),
         body: widget.explore ? ExploreList(
           key: _explore, items: _items, onMenu: _menu,
+          load: (item) => exploreChannel.invokeListMethod<Map>('kinds', sourceRef(item)),
+          open: (item, title, url) => exploreChannel.invokeMethod<void>('open',
+              {...sourceRef(item), 'title': title, 'url': url}),
           empty: _loaded && _query.text.isEmpty ? label('empty') : '',
           eInk: _config!['eInk'] == true, text: color('text'),
           secondary: color('secondary'), accent: color('accent'),
