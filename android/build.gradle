@@ -25,6 +25,15 @@ if (arm64Only) {
     }
 }
 
+// The tile plugin pins API 33, below Flutter's AndroidX release requirements.
+project(':quick_settings_with_flutter_plugins') { tile ->
+    tile.plugins.withId('com.android.library') {
+        tile.androidComponents.finalizeDsl { dsl ->
+            dsl.compileSdk = rootProject.ext.compile_sdk_version
+        }
+    }
+}
+
 // camera_android 0.10.13 clears captureSession on the main thread while onClosed
 // reads it on the camera thread. Snapshot the reference in the build directory.
 project(':camera_android') { camera ->
