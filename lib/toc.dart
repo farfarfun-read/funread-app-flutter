@@ -7,6 +7,7 @@ class TocScreen extends StatefulWidget {
   const TocScreen({
     super.key,
     required this.entries,
+    this.colors,
     this.showWords = true,
     this.onWords,
     required this.index,
@@ -14,6 +15,7 @@ class TocScreen extends StatefulWidget {
     required this.write,
     required this.export,
   });
+  final Map? colors;
   final bool showWords;
   final ValueChanged<bool>? onWords;
   final List<Map> entries;
@@ -85,6 +87,10 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = Color(widget.colors?['accent'] ?? theme.colorScheme.primary.toARGB32());
+    final background = Color(widget.colors?['background'] ?? theme.scaffoldBackgroundColor.toARGB32());
+    final bottom = Color(widget.colors?['bottom'] ?? background.toARGB32());
     final hits = widget.entries.indexed.where((e) => e.$2['title'].toString().contains(query)).toList();
     final rows = reverse ? hits.reversed.toList() : hits;
     final current = rows.indexWhere((e) => e.$1 == widget.index);
@@ -94,6 +100,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
         if (!popped) reset();
       },
       child: Scaffold(
+        backgroundColor: bottom,
         appBar: AppBar(
           leading: BackButton(onPressed: searching ? reset : () => Navigator.pop(context)),
           titleSpacing: 0,
@@ -108,7 +115,11 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 )
               : TabBar(
                   controller: tabs,
-                  labelPadding: EdgeInsets.zero,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.center,
+                  indicatorSize: TabBarIndicatorSize.label,
+                  indicatorColor: accent,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 12),
                   tabs: [
                     Tab(text: context.label('chapter_list', '目录')),
                     Tab(text: context.label('bookmark', '书签')),
@@ -144,14 +155,13 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
             Column(
               children: [
                 Expanded(
-                  child: ListView.builder(
+                  child: Material(color: background, child: ListView.builder(
                     controller: scroll,
                     itemExtent: extent,
                     itemCount: rows.length,
                     itemBuilder: (_, i) {
                       final (index, row) = rows[i];
                       final selected = index == widget.index;
-                      final theme = Theme.of(context);
                       return InkWell(
                         onTap: () => Navigator.pop(context, (index, 0)),
                         child: DecoratedBox(
@@ -160,7 +170,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                             Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 14, color: selected ? theme.colorScheme.primary : null)),
+                                    style: TextStyle(fontSize: 14, color: selected ? accent : null)),
                                 if (words && row['isVolume'] != 1 && (row['wordCount'] ?? '') != '')
                                   Text('${row['wordCount']}', maxLines: 1, style: theme.textTheme.bodySmall),
                               ],
@@ -170,10 +180,9 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                         ),
                       );
                     },
-                  ),
+                  )),
                 ),
-                Material(elevation: 5, color: Theme.of(context).brightness == Brightness.dark
-                    ? Theme.of(context).scaffoldBackgroundColor : const Color(0xffebeef7), child: Padding(
+                Material(elevation: 5, color: bottom, child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(children: [
                     Expanded(child: InkWell(
@@ -190,7 +199,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                       IconButton(
                         constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                         padding: EdgeInsets.zero, tooltip: context.label(key, name),
-                        icon: Icon(icon), onPressed: () => action(name),
+                        icon: Icon(icon, size: 36), onPressed: () => action(name),
                       ),
                   ]),
                 )),

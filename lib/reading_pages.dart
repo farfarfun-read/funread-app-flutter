@@ -74,6 +74,7 @@ class ReadingPages extends StatefulWidget {
     required this.mark,
     this.highlight,
     this.columns,
+    this.leading = const {},
     this.illustration,
     this.heading,
     this.gap = 0,
@@ -85,6 +86,7 @@ class ReadingPages extends StatefulWidget {
   final TextRange? highlight;
   final List<int> starts;
   final List<int>? columns;
+  final Map<int, double> leading;
   final Widget? heading;
   final Widget? Function(int)? illustration;
   final bool selectText;
@@ -128,9 +130,9 @@ class _ReadingPagesState extends State<ReadingPages> {
 
   List<int> get _offsets => widget.columns ?? widget.starts;
 
-  List<String> _spread(int page) {
-    if (widget.columns == null) return [_body(page)];
-    return [_body(page * 2), page * 2 + 1 < _offsets.length ? _body(page * 2 + 1) : ''];
+  List<TextSpan> _spread(int page) {
+    if (widget.columns == null) return [_span(page)];
+    return [_span(page * 2), page * 2 + 1 < _offsets.length ? _span(page * 2 + 1) : const TextSpan()];
   }
 
   String _body(int index) {
@@ -144,7 +146,9 @@ class _ReadingPagesState extends State<ReadingPages> {
   TextSpan _span(int index) {
     final hit = widget.highlight;
     final offset = _offsets[index];
-    return readingSpan(_body(index), widget.style, widget.spacing, hit: hit == null ? null :
+    final extra = widget.leading[offset];
+    final style = extra == null ? widget.style : widget.style.copyWith(height: (widget.style.height ?? 1) + extra);
+    return readingSpan(_body(index), style, widget.spacing, hit: hit == null ? null :
         TextRange(start: (hit.start - offset).clamp(0, widget.text.length),
             end: (hit.end - offset).clamp(0, widget.text.length)));
   }
@@ -237,8 +241,6 @@ class _ReadingPagesState extends State<ReadingPages> {
               widget.align,
               forward,
               t,
-              widget.style,
-              widget.spacing,
               widget.paper,
               MediaQuery.textScalerOf(context),
               Directionality.of(context),
@@ -342,14 +344,12 @@ class _SpreadSelectionState extends State<_SpreadSelection> {
 }
 
 class _Turn extends CustomPainter {
-  _Turn(this.before, this.after, this.gap, this.align, this.forward, this.fraction, this.style, this.spacing, this.paper, this.scale, this.direction);
-  final List<String> before, after;
+  _Turn(this.before, this.after, this.gap, this.align, this.forward, this.fraction, this.paper, this.scale, this.direction);
+  final List<TextSpan> before, after;
   final double gap;
   final TextAlign align;
   final bool forward;
   final double fraction;
-  final int spacing;
-  final TextStyle style;
   final Color paper;
   final TextScaler scale;
   final TextDirection direction;
@@ -357,11 +357,11 @@ class _Turn extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    void draw(List<String> columns) {
+    void draw(List<TextSpan> columns) {
       final width = columns.length == 1 ? size.width : (size.width - gap) / 2;
       for (final (index, value) in columns.indexed) {
         final painter = TextPainter(
-          text: readingSpan(value, style, spacing),
+          text: value,
           textScaler: scale,
           textDirection: direction,
           textAlign: align,

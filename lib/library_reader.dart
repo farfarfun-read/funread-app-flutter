@@ -102,7 +102,7 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
 
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
-  double header = 0, int spacing = 0,
+  double header = 0, int spacing = 0, Map<int, double>? leading, int base = 0,
 }) {
   if (text.isEmpty || size.isEmpty) return [0];
   final painter = TextPainter(
@@ -128,6 +128,21 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
       final start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
       if (start > offsets.last && start < text.length) offsets.add(start);
     }
+    // TextPage.upLinesPosition distributes the remaining space only on near-full pages.
+    if (leading != null && style.fontSize != null && style.height != null && starts.length == offsets.length) {
+      final em = scaler.scale(style.fontSize!);
+      for (final (page, first) in starts.indexed) {
+        var last = (page + 1 < starts.length ? starts[page + 1] : lines.length) - 1;
+        if (last == lines.length - 1 && text.endsWith('\n')) last--;
+        if (last <= first || em <= 0) continue;
+        final top = first == 0 ? -header : lines[first].baseline - lines[first].ascent;
+        final free = size.height - (lines[last].baseline + lines[last].descent - top);
+        if (free > 0 && free < em * (style.height! + 1)) {
+          final extra = (free / (last - first + 1)).floor();
+          if (extra > 0) leading[base + offsets[page]] = extra / em;
+        }
+      }
+    }
     return offsets;
   } finally {
     painter.dispose();
@@ -137,16 +152,16 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
   Map<int, List<int>> images, double height, {
-  double heading = 0, int spacing = 0,
+  double heading = 0, int spacing = 0, Map<int, double>? leading,
 }) {
-  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading, spacing: spacing);
+  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading, spacing: spacing, leading: leading);
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
   final pages = <int>[];
   for (var i = 0; i + 1 < breaks.length; i++) {
     final start = breaks[i];
     final part = text.substring(start, breaks[i + 1]);
     final header = (images.containsKey(start) ? height : 0.0) + (start == 0 ? heading : 0.0);
-    final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing);
+    final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing, leading: leading, base: start);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
@@ -183,6 +198,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool _loading = false, _menu = false, _lastPage = false;
   (Size, TextStyle, TextScaler, TextDirection, double?)? _layout;
   List<int>? _columns;
+  Map<int, double> _leading = {};
   List<int> _starts = [0];
   int _page = 0;
   int? _started;
@@ -1591,8 +1607,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           );
         }
       }
+      _leading = {};
       final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight,
-          heading: headingHeight, spacing: spacing);
+          heading: headingHeight, spacing: spacing, leading: _style['bottomJustify'] == false ? null : _leading);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -1642,6 +1659,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,
+              leading: _leading,
               heading: _heading,
               illustration: _illustrations.isEmpty ? null : (at) {
                 final files = _illustrations[at];

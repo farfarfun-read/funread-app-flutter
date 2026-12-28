@@ -301,6 +301,17 @@ void main() {
     expect(find.text('丙'), findsOneWidget);
   });
 
+  testWidgets('底部对齐只补齐接近满页的行间距，分页与原文位置不变', (_) async {
+    const style = TextStyle(fontSize: 20, height: 1);
+    final leading = <int, double>{};
+    final pages = pageOffsets('甲\n乙\n丙\n丁', const Size(200, 72), style, TextScaler.noScaling,
+        TextDirection.ltr, leading: leading);
+    expect(pages, [0, 6]);
+    expect(leading.keys, [0]);
+    expect(leading[0], greaterThan(0));
+    expect(readingSettings({'bottomJustify': false})['bottomJustify'], isFalse);
+  });
+
   testWidgets('paragraph spacing increases page count without changing highlight offsets', (_) async {
     const text = '甲😀\r\n乙\n丙\n丁';
     const style = TextStyle(fontSize: 16, height: 1.25);

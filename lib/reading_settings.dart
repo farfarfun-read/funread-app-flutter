@@ -171,7 +171,7 @@ Map readingSettings(Map data) {
     for (final key in [
       'brightnessAuto', 'showBrightnessView', 'brightnessVwPos', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
-      'showHeaderLine', 'showFooterLine', 'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
+      'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
@@ -675,6 +675,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               ('tocUiUseReplace', '目录标题使用净化规则', false),
               ('selectText', '长按选择文字', true),
               ('justify', '两端对齐', true),
+              ('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),
               ('underline', '正文下划线', false),
               ('volume', '音量键翻页', true),
               if (_draft['volume'] != false) ('volumeKeyPageOnPlay', '朗读时音量键翻页', true),

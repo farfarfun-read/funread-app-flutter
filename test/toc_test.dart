@@ -12,6 +12,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: TocScreen(
+          colors: const {'accent': 0xff2468ac, 'background': 0xfff5f6fa, 'bottom': 0xffebedf7},
           onWords: (value) => words = value,
           entries: [
             for (var i = 1; i <= 3; i++) {'title': 'Part $i', 'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0},
@@ -37,6 +38,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('100字'), findsNWidgets(2));
+    expect(tester.widget<TabBar>(find.byType(TabBar)).indicatorColor, const Color(0xff2468ac));
+    expect(tester.widget<Text>(find.text('Part 2')).style!.color, const Color(0xff2468ac));
     expect(find.byIcon(Icons.check), findsOneWidget);
     expect(find.byTooltip('顶部'), findsOneWidget);
     expect(find.byTooltip('底部'), findsOneWidget);

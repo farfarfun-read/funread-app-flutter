@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bookmarks.dart';
+import 'reader_theme.dart';
 import 'toc.dart';
 
 // Keep the reader semantics tree stable until the modal barrier is gone.
@@ -29,11 +30,13 @@ Future<(int, int)?> chooseChapter(
   bool showWords = true,
   ValueChanged<bool>? onWords,
 }) async {
+  final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
   final route = MaterialPageRoute<(int, int)>(
     builder: (page) => InheritedTheme.captureAll(
       context,
       TocScreen(
         entries: chapters,
+        colors: colors,
         showWords: showWords,
         onWords: onWords,
         index: index,

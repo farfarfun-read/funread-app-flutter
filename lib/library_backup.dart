@@ -113,6 +113,7 @@ const _androidReading = {
   'hideNavigationBar': 'hideNavigationBar',
   'doubleHorizontalPage': 'doubleHorizontalPage',
   'justify': 'textFullJustify',
+  'bottomJustify': 'textBottomJustify',
   'prevKeyCodes': 'prevKeyCodes',
   'nextKeyCodes': 'nextKeyCodes',
   'volume': 'volumeKeyPage',

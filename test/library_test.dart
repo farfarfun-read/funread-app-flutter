@@ -319,10 +319,19 @@ void main() {
     final folder = await root();
     final db = await open(folder);
     final service = LibraryWeb(db, folder);
-    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = socket.port;
-    await socket.close();
-    await service.start('127.0.0.1', port);
+    // The WebSocket listener needs the adjacent port, which the OS may already have assigned.
+    late int port;
+    for (var attempt = 0; ; attempt++) {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      port = socket.port;
+      await socket.close();
+      try {
+        await service.start('127.0.0.1', port);
+        break;
+      } on FormatException catch (error) {
+        if (attempt >= 3 || !error.message.contains('Address already in use')) rethrow;
+      }
+    }
     addTearDown(service.stop);
     final client = HttpClient();
     addTearDown(() => client.close(force: true));
