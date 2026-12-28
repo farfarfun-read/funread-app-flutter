@@ -808,11 +808,11 @@ def compare_reader():
             locate("18字")
             locate("16字")
             screen(version + "-toc")
+            locate("^" + labels["more_options"] + "$", tap=True)
+            for key in ("txt_toc_rule", "reverse_toc", "use_replace", "load_word_count", "log"):
+                locate("^" + labels[key] + "$")
+            screen(version + "-toc-menu")
             if version == "flutter":
-                back()
-                time.sleep(1)
-                if labels["txt_toc_rule"] not in shell("uiautomator", "dump", "/dev/tty"):
-                    shell("input", "tap", width // 2, height // 2)
                 locate(labels["txt_toc_rule"], tap=True)
                 locate(r"^目录(?:\n|$)", tap=True)
                 locate("^确认$")

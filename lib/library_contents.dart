@@ -29,8 +29,12 @@ Future<(int, int)?> chooseChapter(
   int index, {
   bool showWords = true,
   ValueChanged<bool>? onWords,
+  bool useReplace = false,
+  ValueChanged<bool>? onReplace,
+  Future<void> Function()? onRule,
 }) async {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
+  var editRule = false;
   final route = MaterialPageRoute<(int, int)>(
     builder: (page) => InheritedTheme.captureAll(
       context,
@@ -39,6 +43,12 @@ Future<(int, int)?> chooseChapter(
         colors: colors,
         showWords: showWords,
         onWords: onWords,
+        useReplace: useReplace,
+        onReplace: onReplace,
+        onRule: onRule == null ? null : () {
+          editRule = true;
+          Navigator.pop(page);
+        },
         index: index,
         load: () => db.marks(book),
         write: bookmarkWriter(db),
@@ -48,5 +58,6 @@ Future<(int, int)?> chooseChapter(
   );
   final choice = await Navigator.push(context, route);
   await route.completed;
+  if (editRule && context.mounted) await onRule!();
   return choice;
 }

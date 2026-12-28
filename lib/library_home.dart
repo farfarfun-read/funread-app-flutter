@@ -684,11 +684,14 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           if (!mounted) return;
           await _updateDirectory(book);
         }
-        final chapters = await db.directory(url);
+        final chapters = await db.readingDirectory(book);
         if (!mounted) return;
         if (chapters.isEmpty) throw const FormatException('目录为空');
         final jump = await chooseChapter(context, db, book, chapters, book['durChapterIndex'],
-            showWords: _options['tocCountWords'] ?? true);
+            showWords: _options['readingStyle']?['tocCountWords'] ?? true,
+            onWords: (value) => _save('readingStyle', {...?_options['readingStyle'] as Map?, 'tocCountWords': value}),
+            useReplace: _options['readingStyle']?['tocUiUseReplace'] == true,
+            onReplace: (value) => _save('readingStyle', {...?_options['readingStyle'] as Map?, 'tocUiUseReplace': value}));
         if (mounted && jump != null) await _read(url, chapter: jump.$1, position: jump.$2);
       case 'read':
         await _read(url);

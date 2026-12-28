@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'app_labels.dart';
 
 import 'bookmarks.dart';
+import 'diagnostics.dart';
+import 'logs.dart' show DiagnosticLog;
 
 class TocScreen extends StatefulWidget {
   const TocScreen({
@@ -10,6 +12,9 @@ class TocScreen extends StatefulWidget {
     this.colors,
     this.showWords = true,
     this.onWords,
+    this.useReplace = false,
+    this.onReplace,
+    this.onRule,
     required this.index,
     required this.load,
     required this.write,
@@ -17,7 +22,9 @@ class TocScreen extends StatefulWidget {
   });
   final Map? colors;
   final bool showWords;
-  final ValueChanged<bool>? onWords;
+  final ValueChanged<bool>? onWords, onReplace;
+  final bool useReplace;
+  final VoidCallback? onRule;
   final List<Map> entries;
   final int index;
   final Future<List> Function() load;
@@ -30,7 +37,14 @@ class TocScreen extends StatefulWidget {
 class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMixin {
   late final tabs = TabController(length: 2, vsync: this);
   late final hasCounts = widget.entries.any((row) => (row['wordCount'] ?? '') != '');
-  double get extent => words && hasCounts ? 65 : 48;
+  late bool replace = widget.useReplace;
+  String title(Map row) => replace ? row['title'] : row['rawTitle'] ?? row['title'];
+
+  double get extent {
+    final scale = MediaQuery.textScalerOf(context);
+    return 24 + (words && hasCounts ? scale.scale(14) * 1.5 + scale.scale(12) * 5 / 3
+        : (scale.scale(14) * 1.5).clamp(24.0, double.infinity));
+  }
   late final scroll = ScrollController(initialScrollOffset: widget.index * extent);
   String query = '';
   bool searching = false, marks = false, reverse = false;
@@ -67,6 +81,15 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
         }
+      case 'rule':
+        widget.onRule!();
+      case 'log':
+        await Navigator.push<void>(context, MaterialPageRoute(
+          builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+        ));
+      case 'replace':
+        setState(() => replace = !replace);
+        widget.onReplace!(replace);
       case '倒序':
         setState(() => reverse = !reverse);
         jump(0);
@@ -91,7 +114,8 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
     final accent = Color(widget.colors?['accent'] ?? theme.colorScheme.primary.toARGB32());
     final background = Color(widget.colors?['background'] ?? theme.scaffoldBackgroundColor.toARGB32());
     final bottom = Color(widget.colors?['bottom'] ?? background.toARGB32());
-    final hits = widget.entries.indexed.where((e) => e.$2['title'].toString().contains(query)).toList();
+    final needle = query.toLowerCase();
+    final hits = widget.entries.indexed.where((e) => needle.isEmpty || title(e.$2).toLowerCase().contains(needle)).toList();
     final rows = reverse ? hits.reversed.toList() : hits;
     final current = rows.indexWhere((e) => e.$1 == widget.index);
     return PopScope(
@@ -133,18 +157,22 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 onPressed: () => setState(() => searching = true),
               ),
             PopupMenuButton<String>(
-              tooltip: context.label('more_options', '更多'),
+              tooltip: context.label('more_options', '更多选项'),
               onSelected: action,
+              constraints: const BoxConstraints(minWidth: 196),
               itemBuilder: (_) => [
-                for (final value in marks ? ['导出 JSON', '导出 Markdown'] : ['顶部', '底部', '倒序', '字数'])
-                  if (value == '倒序' || value == '字数')
-                    CheckedPopupMenuItem(
-                      value: value,
-                      checked: value == '字数' ? words : reverse,
-                      child: Text(value),
-                    )
-                  else
-                    PopupMenuItem(value: value, child: Text(value)),
+                if (marks) ...[
+                  PopupMenuItem(value: '导出 JSON', child: Text(context.label('export', '导出'))),
+                  PopupMenuItem(value: '导出 Markdown', child: Text(context.label('export_md', '导出(MD)'))),
+                ] else ...[
+                  if (widget.onRule != null)
+                    PopupMenuItem(value: 'rule', child: Text(context.label('txt_toc_rule', 'TXT 目录规则'))),
+                  PopupMenuItem(value: '倒序', child: Text(context.label('reverse_toc', '反转目录'))),
+                  if (widget.onReplace != null)
+                    CheckedPopupMenuItem(value: 'replace', checked: replace, child: Text(context.label('use_replace', '使用替换'))),
+                  CheckedPopupMenuItem(value: '字数', checked: words, child: Text(context.label('load_word_count', '加载字数'))),
+                ],
+                PopupMenuItem(value: 'log', child: Text(context.label('log', '日志'))),
               ],
             ),
           ],
@@ -169,13 +197,13 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
                             Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                                Text(title(row), maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: TextStyle(fontSize: 14, color: selected ? accent : null)),
                                 if (words && row['isVolume'] != 1 && (row['wordCount'] ?? '') != '')
                                   Text('${row['wordCount']}', maxLines: 1, style: theme.textTheme.bodySmall),
                               ],
                             )),
-                            if (selected) const Icon(Icons.check, size: 16),
+                            SizedBox.square(dimension: 24, child: selected ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color) : null),
                           ])),
                         ),
                       );
@@ -188,7 +216,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                     Expanded(child: InkWell(
                       onTap: current < 0 ? null : () => jump(current),
                       child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(current < 0 ? '' : "${rows[current].$2['title']}(${current + 1}/${rows.length})",
+                        child: Text(current < 0 ? '' : "${title(rows[current].$2)}(${current + 1}/${rows.length})",
                           style: const TextStyle(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     )),

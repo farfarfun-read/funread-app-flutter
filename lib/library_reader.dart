@@ -1186,11 +1186,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _contents() async {
     try {
-      final entries = _style['tocUiUseReplace'] == true ? _chapters : [
-        for (final row in _chapters) {...row, 'title': row['rawTitle'] ?? row['title']},
-      ];
       final jump = await chooseChapter(
-        context, db, _book, entries, _index,
+        context, db, _book, _chapters, _index,
+        onRule: _txtTools ? _reindex : null,
+        useReplace: _style['tocUiUseReplace'] == true,
+        onReplace: (value) {
+          _style = {..._style, 'tocUiUseReplace': value};
+          widget.onStyle(_style);
+        },
         showWords: _style['tocCountWords'] ?? true,
         onWords: (value) {
           _style = {..._style, 'tocCountWords': value};

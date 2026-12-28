@@ -8,14 +8,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    bool? markdown, words;
+    bool? markdown, words, replace;
     await tester.pumpWidget(
       MaterialApp(
         home: TocScreen(
           colors: const {'accent': 0xff2468ac, 'background': 0xfff5f6fa, 'bottom': 0xffebedf7},
+          onReplace: (value) => replace = value,
           onWords: (value) => words = value,
           entries: [
-            for (var i = 1; i <= 3; i++) {'title': 'Part $i', 'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0},
+            for (var i = 1; i <= 3; i++) {'title': '净化 $i', 'rawTitle': 'Part $i', 'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0},
           ],
           index: 1,
           load: () async => [
@@ -43,17 +44,25 @@ void main() {
     expect(find.byIcon(Icons.check), findsOneWidget);
     expect(find.byTooltip('顶部'), findsOneWidget);
     expect(find.byTooltip('底部'), findsOneWidget);
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byTooltip('更多选项'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('字数'));
+    for (final active in [true, false]) {
+      await tester.tap(find.text('使用替换'));
+      await tester.pumpAndSettle();
+      expect(replace, active);
+      expect(find.text(active ? '净化 2(2/3)' : 'Part 2(2/3)'), findsOneWidget);
+      await tester.tap(find.byTooltip('更多选项'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('加载字数'));
     await tester.pumpAndSettle();
     expect(words, isFalse);
     expect(find.text('100字'), findsNothing);
     expect(find.text('Part 2(2/3)'), findsOneWidget);
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byTooltip('更多选项'));
     await tester.pumpAndSettle();
-    expect(find.text('导出 Markdown'), findsNothing);
-    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, '倒序'));
+    expect(find.text('导出(MD)'), findsNothing);
+    await tester.tap(find.text('反转目录'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Part 3')).dy, lessThan(tester.getTopLeft(find.text('Part 1')).dy));
     for (final marks in [false, true]) {
@@ -71,10 +80,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(marks ? 'Test note' : 'Part 1'), findsOneWidget);
     }
-    await tester.tap(find.byTooltip('更多'));
+    await tester.tap(find.byTooltip('更多选项'));
     await tester.pumpAndSettle();
-    expect(find.text('倒序'), findsNothing);
-    await tester.tap(find.text('导出 Markdown'));
+    expect(find.text('反转目录'), findsNothing);
+    await tester.tap(find.text('导出(MD)'));
     await tester.pumpAndSettle();
     expect(markdown, isTrue);
   });
