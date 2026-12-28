@@ -25,14 +25,18 @@ Future<(int, int)?> chooseChapter(
   Library db,
   Map book,
   List<Map> chapters,
-  int index,
-) async {
+  int index, {
+  bool showWords = true,
+  ValueChanged<bool>? onWords,
+}) async {
   return readerSheet<(int, int)>(
     context,
     FractionallySizedBox(
       heightFactor: .85,
       child: TocScreen(
         entries: chapters,
+        showWords: showWords,
+        onWords: onWords,
         index: index,
         load: () => db.marks(book),
         write: bookmarkWriter(db),

@@ -7,11 +7,15 @@ class TocScreen extends StatefulWidget {
   const TocScreen({
     super.key,
     required this.entries,
+    this.showWords = true,
+    this.onWords,
     required this.index,
     required this.load,
     required this.write,
     required this.export,
   });
+  final bool showWords;
+  final ValueChanged<bool>? onWords;
   final List<Map> entries;
   final int index;
   final Future<List> Function() load;
@@ -25,7 +29,8 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   late final tabs = TabController(length: 2, vsync: this);
   late final scroll = ScrollController(initialScrollOffset: widget.index * 56.0);
   String query = '';
-  bool searching = false, marks = false, reverse = false, words = false;
+  bool searching = false, marks = false, reverse = false;
+  late bool words = widget.showWords;
   @override
   void initState() {
     super.initState();
@@ -63,6 +68,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
         jump(0);
       case '字数':
         setState(() => words = !words);
+        widget.onWords?.call(words);
       case '顶部':
         jump(0);
       case '底部':
@@ -145,7 +151,9 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                       return ListTile(
                         title: Text(row['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
                         selected: index == widget.index,
-                        trailing: words && row['wordCount'] != null ? Text('${row['wordCount']}') : null,
+                        trailing: words && row['isVolume'] != 1 && (row['wordCount'] ?? '') != ''
+                            ? Text('${row['wordCount']}')
+                            : null,
                         onTap: () => Navigator.pop(context, (index, 0)),
                       );
                     },

@@ -2,6 +2,9 @@
 
 ## 2026-12-28 独立客户端
 
+- [c6feddc3 三架构预演](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52197782374)通过，含 ARM64 原地升级和模拟器回放。传书选择继续运行后，回到桌面仍可用连接码访问，关闭后服务通知消失。该轮通过 Intent 打开传书管理页，未测试系统磁贴点击。传书与下载共用前台服务，仍受系统进程和 dataSync 超时限制。
+- 阅读器支持刷新、反转和单章换源预览，日常及电子墨水屏分别记忆动画，单书可覆盖全局动画。全局语音使用原版 appTtsEngine，单书用 readConfig.ttsEngine，恢复后使用在线朗读需重新授权。[旧版 ZIP 解析](https://github.com/farfarfun-read/funread-app-api/actions/runs/52199684027)通过。书源并发上限为 4，保留导入的原值。阅读菜单、PDF 和目录接入语言资源，部分控件仍使用中文。
+- 隔离脚本增加字节、编码、JSON 取值与受限响应信息。connect 和 ajaxAll 通过已有同站 HTTPS GET 通道，不向脚本暴露 Cookie 或任意网络访问。
 - [59f87b36 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52196265985/job/161407354715)通过分析和 280 项测试。双页跨栏选字、预读数量与付费跳过、原版手势、EPUB 图文分页及传输通知队列均有测试。插图按正文位置分栏，无法匹配编辑或净化后的正文时仍可在图集查看。[插图位置 API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52194822898) 已通过。
 - ce6a898d 的[三架构预演和原地升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193571553)与[调试包整轮验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193546145)均通过。后续 [7ab50405](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52193895289) 也通过，涵盖自动翻页、选字开关、长拖翻页与短拖取消。
 
@@ -10,7 +13,7 @@
 - [三架构预演与原地升级](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52188588956) 已通过。校验原版 v1.3.1 ARM64 APK 后，用模拟器临时密钥签署两版测试副本，在原版新建 RoomUpgrade 分组，覆盖安装和强制停止后重启均能看到分组。验证范围为该分组和同一模拟器上的基础流程，未使用正式签名。
 - [0b703125 核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52191424967/job/161391816278) 通过分析与 273 项 Flutter 测试，覆盖离线中断后按章节地址恢复范围、日夜模式、原版语言、旧版加密账号、新版背景往返及 WebDAV 冲突。WebDAV 使用临时 HTTPS 服务器和模拟凭据，覆盖首次上传、下载、拒绝通配和弱 ETag、412 保护与重试。旧版账号由独立入口读取，勾选后写入安全存储，不会替换进度同步账号。
 - 新版 ZIP 备份使用中的自选背景和字体。原版 ZIP 的外部路径不用于读取文件，反向导出自选图片时保留底色。阅读页支持双页、两端对齐、下划线及内置背景。语言切换覆盖已接入资源文件的控件，部分文案仍固定为中文。
-- 书源表单支持本地生成 Cookie、同源网页登录或经用户确认的一次同源 HTTPS POST。禁止重定向和自动提交密码，未验证真实站点的多步登录。进程重启后可在离线管理中继续下载缺失章节，不会在后台自动联网。
+- 书源表单支持本地生成 Cookie、同源网页登录或最多三次逐次确认的同源 HTTPS POST。禁止重定向和自动提交密码，未验证真实站点的多步登录。进程重启后可在离线管理中继续下载缺失章节，不会在后台自动联网。
 - [94ff11c3 完整验证](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52185335164) 通过 Flutter 分析和 259 项测试、ARM64 构建、API 35 设备回放与浏览器检查。PDF 两页用红蓝像素、页码、书签和重新打开核对。模拟器从合成的原版 ZIP 合并本地书，选取 TXT 原文件并从第二章恢复阅读。原版 ZIP 只保存本地书的元数据，恢复时不会访问其中的路径。
 - [API 08905e6](https://github.com/farfarfun-read/funread-app-api/actions/runs/52185993226) 通过 274 项 Rust 测试。[9b2585c0 的核心检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52186252015/job/161375167340) 通过 262 项测试，覆盖旧版阅读样式、共享排版、日夜主题与反向 ZIP 往返。旧版导出只包含当前阅读配色与排版、内置样式和支持的主题。新版 ZIP 可保存本地文件与正文编辑。账号、外部字体和背景图片未随 ZIP 迁移。
 - 文字、漫画和音频下载可在同一应用进程内跨页面继续，重开离线管理可停止。传书服务默认随页面关闭，本次配对可选择继续运行。服务开关说明被回放误认为按钮，已改用完整按钮文本匹配，保留旧连接码拒绝检查。

@@ -134,7 +134,7 @@ Map readingSettings(Map data) {
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
-      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace',
+      'brightnessAuto', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
       'justify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])

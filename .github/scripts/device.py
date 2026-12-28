@@ -241,6 +241,23 @@ def transfer_notification(active):
     raise AssertionError(f"Expected foreground transfer service active={active}")
 
 
+def transfer_tile():
+    tab("my")
+    locate("局域网 Web 服务", tap=True, scroll=True)
+    locate("添加传书快捷入口", tap=True)
+    locate("^Add tile$", tap=True)
+    tile = f"{APP}/io.apparence.quick_settings.QuickSettingsService"
+    assert tile in shell("settings", "get", "secure", "sysui_qs_tiles")
+    back()
+    locate("局域网 Web 服务", scroll=True)
+    shell("cmd", "statusbar", "click-tile", tile)
+    locate("添加传书快捷入口")
+    locate("^开启服务$")
+    transfer_notification(False)
+    back()
+    back()
+
+
 def paired_session(check):
     shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
     locate("局域网 Web 服务", tap=True, scroll=True)
@@ -603,7 +620,7 @@ def offline_audio():
     assert adb("shell", "-T", "run-as", APP, "tee", db, data=data) == data
     launch()
     locate("OfflineAudio", tap=True, scroll=True)
-    def pause_background():
+    def pause_background(*, sleep=False):
         # The active slider emits accessibility events faster than uiautomator can wait for idle.
         for _ in range(30):
             sessions = shell("dumpsys", "media_session")
@@ -612,10 +629,19 @@ def offline_audio():
             time.sleep(1)
         else:
             raise AssertionError("No playing media session: " + sessions[:3000])
-        shell("input", "keyevent", "HOME")
-        time.sleep(1)
-        shell("cmd", "media_session", "dispatch", "pause")
-        time.sleep(1)
+        shell("input", "keyevent", "KEYCODE_SLEEP" if sleep else "HOME")
+        try:
+            time.sleep(2)
+            if sleep:
+                assert "mWakefulness=Asleep" in shell("dumpsys", "power")
+            sessions = shell("dumpsys", "media_session")
+            assert APP in sessions and re.search(r"state=PlaybackState .*?state=(?:PLAYING|3\b)", sessions)
+            shell("cmd", "media_session", "dispatch", "pause")
+            time.sleep(1)
+        finally:
+            if sleep:
+                shell("input", "keyevent", "KEYCODE_WAKEUP")
+                shell("wm", "dismiss-keyguard")
         launch()
         locate("OfflineTrack")
         locate("02:00")
@@ -631,7 +657,7 @@ def offline_audio():
     shell("am", "force-stop", APP)
     launch()
     locate("OfflineAudio", tap=True, scroll=True)
-    resumed = pause_background()
+    resumed = pause_background(sleep=True)
     assert resumed >= paused, (paused, resumed)
     screen("offline-audio-resumed")
     locate("更多选项", tap=True)
@@ -804,6 +830,7 @@ def run():
                         ("escape.zip", None), ("links.zip", None), ("crc.zip", None)):
         check(name, archive_import, name, title)
     check("shared-archive", shared_archive)
+    check("transfer-tile", transfer_tile)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)

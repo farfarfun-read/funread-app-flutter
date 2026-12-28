@@ -66,6 +66,7 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'tocCountWords': 'tocCountWords',
   'tocUiUseReplace': 'tocUiUseReplace',
   'ttsEngine': 'appTtsEngine',
   'pageTouchSlop': 'pageTouchSlop',

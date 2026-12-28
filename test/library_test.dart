@@ -395,13 +395,14 @@ void main() {
   test('reader screen overrides round trip without accepting invalid modes', () {
     final options = androidPreferences(androidConfig({
       'readingStyle': {
-        'tocUiUseReplace': true, 'ttsEngine': '123', 'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
+        'tocCountWords': false, 'tocUiUseReplace': true, 'ttsEngine': '123', 'pageTouchSlop': 39, 'preDownloadNum': 0, 'seconds': 1, 'selectText': false, 'keepLight': '300', 'screenOrientation': '4', 'brightnessAuto': false, 'brightness': 50,
         'nightBrightness': 22, 'hideStatusBar': true, 'hideNavigationBar': false,
       },
     }));
     final style = options['readingStyle'];
     expect(style['screenOrientation'], '4');
     expect(style['keepLight'], '300');
+    expect(style['tocCountWords'], false);
     expect(style['tocUiUseReplace'], true);
     expect(style['ttsEngine'], '123');
     expect(androidPreferences('<map><string name="appTtsEngine">42</string></map>')['readingStyle']['ttsEngine'], '42');

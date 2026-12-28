@@ -8,12 +8,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    bool? markdown;
+    bool? markdown, words;
     await tester.pumpWidget(
       MaterialApp(
         home: TocScreen(
+          onWords: (value) => words = value,
           entries: [
-            for (var i = 1; i <= 3; i++) {'title': 'Part $i', 'index': i - 1},
+            for (var i = 1; i <= 3; i++) {'title': 'Part $i', 'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0},
           ],
           index: 1,
           load: () async => [
@@ -35,6 +36,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('100字'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('字数'));
+    await tester.pumpAndSettle();
+    expect(words, isFalse);
+    expect(find.text('100字'), findsNothing);
     expect(find.text('Part 2(2/3)'), findsOneWidget);
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
