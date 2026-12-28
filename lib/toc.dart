@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_labels.dart';
 
 import 'bookmarks.dart';
 
@@ -100,20 +101,20 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
               : TabBar(
                   controller: tabs,
                   labelPadding: EdgeInsets.zero,
-                  tabs: const [
-                    Tab(text: '目录'),
-                    Tab(text: '书签'),
+                  tabs: [
+                    Tab(text: context.label('chapter_list', '目录')),
+                    Tab(text: context.label('bookmark', '书签')),
                   ],
                 ),
           actions: [
             if (!searching)
               IconButton(
-                tooltip: '搜索',
+                tooltip: context.label('search', '搜索'),
                 icon: const Icon(Icons.search),
                 onPressed: () => setState(() => searching = true),
               ),
             PopupMenuButton<String>(
-              tooltip: '更多',
+              tooltip: context.label('more_options', '更多'),
               onSelected: action,
               itemBuilder: (_) => [
                 for (final value in marks ? ['导出 JSON', '导出 Markdown'] : ['顶部', '底部', '倒序', '字数'])

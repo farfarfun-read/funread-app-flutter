@@ -65,7 +65,7 @@ int releaseApk(List assets, Abi platform) {
 
 class LibraryHome extends StatefulWidget {
   const LibraryHome({super.key, required this.onLanguage});
-  final ValueChanged<Locale?> onLanguage;
+  final void Function(Locale?, Map<String, dynamic>) onLanguage;
 
   @override
   State<LibraryHome> createState() => _LibraryHomeState();
@@ -189,7 +189,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final labels = jsonDecode(await rootBundle.loadString('assets/strings/$locale.json'));
     if (!mounted || selected != appLanguages[_options['language']]) return;
     _labels = labels;
-    widget.onLanguage(selected);
+    widget.onLanguage(selected, _labels);
   }
 
   Future<void> _open() async {

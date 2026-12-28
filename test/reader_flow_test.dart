@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/library_audio.dart';
 import 'package:funread_app_flutter/library_manga.dart';
 import 'package:funread_app_flutter/library_offline.dart';
@@ -251,6 +252,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(_pages(tester).text, db.bodies[1]);
     expect(db.saved.last, (1, 3));
+  });
+
+  testWidgets('localized reader menu and grid keep the same action indexes', (tester) async {
+    await tester.pumpWidget(AppLabels(
+      labels: const {'chapter_list': 'Chapters', 'bookmark_add': 'Add bookmark'},
+      child: _reader(_Books()),
+    ));
+    await tester.pumpAndSettle();
+    final actions = localizedTaps(tester.element(find.byType(ReadingPages)));
+    expect(actions[6], 'Add bookmark');
+    expect(actions[11], 'Chapters');
+    expect(actions[15], isEmpty);
+    await _tap(tester, find.byType(ReadingPages));
+    expect(find.byTooltip('Chapters'), findsOneWidget);
+    expect(find.byTooltip('Add bookmark'), findsOneWidget);
   });
 
   testWidgets('per-book Android animation overrides global mode', (tester) async {

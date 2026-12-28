@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'app_labels.dart';
 import 'library_home.dart';
 import 'library_backup.dart';
 
@@ -15,6 +16,7 @@ class FunRead extends StatefulWidget {
 
 class _FunReadState extends State<FunRead> {
   Locale? _locale;
+  Map<String, dynamic> _labels = {};
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -22,6 +24,10 @@ class _FunReadState extends State<FunRead> {
     debugShowCheckedModeBanner: false,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: appLanguages.values,
-    home: LibraryHome(onLanguage: (locale) => setState(() => _locale = locale)),
+    builder: (_, child) => AppLabels(labels: _labels, child: child!),
+    home: LibraryHome(onLanguage: (locale, labels) => setState(() {
+      _locale = locale;
+      _labels = labels;
+    })),
   );
 }

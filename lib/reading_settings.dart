@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'app_labels.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -32,6 +33,17 @@ const tapLabels = [
   '搜索正文',
   '同步阅读进度',
 ];
+List<String> localizedTaps(BuildContext context) {
+  const keys = [
+    'non_action', 'menu', 'next_page', 'prev_page', 'next_chapter', 'previous_chapter', 'bookmark_add',
+    'auto_next_page', 'read_config', '', '', 'chapter_list', 'click_regional_config', 'speak_engine',
+    'read_aloud', '', 'read_aloud_prev_paragraph', 'read_aloud_next_paragraph', 'edit_content',
+    'menu_replace_rule', 'search', 'sync_book_progress_t',
+  ];
+  assert(keys.length == tapLabels.length);
+  return [for (final (i, key) in keys.indexed) context.label(key, tapLabels[i])];
+}
+
 const paperImages = [
   '羊皮纸1.jpg', '羊皮纸2.jpg', '羊皮纸3.jpg', '羊皮纸4.jpg', '新羊皮纸.jpg',
   '护眼漫绿.jpg', '边彩画布.jpg', '山水画.jpg', '山水墨影.jpg', '午后沙滩.jpg',
@@ -270,7 +282,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         child: AlertDialog(
           title: Text('按下用于$title的按键'),
           content: const Text('可使用键盘或翻页器，返回键取消。'),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消')))],
         ),
       ),
     );
@@ -318,8 +330,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('保存')),
+              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('action_save', '保存'))),
             ],
           ),
         );
@@ -360,7 +372,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       } else if (key == 'font' && value == 3) {
         final file = await openFile(
           acceptedTypeGroups: [
-            const XTypeGroup(label: '字体', extensions: ['ttf', 'otf', 'ttc']),
+            XTypeGroup(label: context.label('text_font', '字体'), extensions: const ['ttf', 'otf', 'ttc']),
           ],
         );
         if (file == null) return;
@@ -404,7 +416,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       heightFactor: .86,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('阅读设置'),
+          title: Text(context.label('read_config', '阅读设置')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, _draft),
@@ -428,15 +440,15 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 'divider': Theme.of(context).dividerColor.toARGB32(),
                 'checkFill': palette.surface.toARGB32(),
                 'checkEdge': color,
-                'labels': const {
+                'labels': {
                   'weight': '字重',
                   'weightText': '常/粗/细',
-                  'font': '字体',
-                  'indent': '缩进',
-                  'converter': '简繁转换',
-                  'padding': '边距',
-                  'tips': '页眉页脚',
-                  'animation': '翻页动画',
+                  'font': context.label('text_font', '字体'),
+                  'indent': context.label('text_indent', '缩进'),
+                  'converter': context.label('jf_convert', '简繁转换'),
+                  'padding': context.label('padding', '边距'),
+                  'tips': context.label('header_footer', '页眉页脚'),
+                  'animation': context.label('page_anim', '翻页动画'),
                   'styles': '阅读主题 · 长按编辑',
                   'share': '日夜共用',
                   'add': '新建主题',
@@ -451,9 +463,9 @@ class _ReadingPanelState extends State<ReadingPanel> {
                 },
               },
               sliders: [
-                slider('size', '字号', 20, 12, 48),
-                slider('lines', '行距', 16, 10, 25, unit: 10),
-                slider('letters', '字距', 0, -5, 40, unit: 10),
+                slider('size', context.label('text_size', '字号'), 20, 12, 48),
+                slider('lines', context.label('line_size', '行距'), 16, 10, 25, unit: 10),
+                slider('letters', context.label('text_letter_spacing', '字距'), 0, -5, 40, unit: 10),
                 slider('padding', '左右', 20, 0, 48),
                 slider('vertical', '上下', 38, 32, 72),
                 slider('seconds', '翻页秒数', 10, 1, 300),

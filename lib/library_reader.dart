@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
+import 'app_labels.dart';
 import 'package:flutter/services.dart';
 
 import 'package:just_audio/just_audio.dart';
@@ -477,7 +478,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final selected = await showDialog<int>(
         context: context,
         builder: (dialog) => SimpleDialog(
-          title: const Text('朗读引擎'),
+          title: Text(context.label('speak_engine', '朗读引擎')),
           children: [
             SimpleDialogOption(onPressed: () => Navigator.pop(dialog, -1), child: const Text('系统语音')),
             for (final (index, engine) in engines.indexed)
@@ -500,7 +501,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           builder: (dialog) => AlertDialog(
             content: Text('在线朗读会将本书朗读的文字发送至「${engine['name']}」配置的语音服务。确认信任此规则和服务？'),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
               TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
             ],
           ),
@@ -736,8 +737,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 title: const Text('章节跳转确认'),
                 content: Text('确定跳转到「${_chapters[target]['title']}」？'),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-                  TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+                  TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+                  TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
                 ],
               ),
             );
@@ -1096,7 +1097,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         builder: (_) => Scaffold(
           body: SafeArea(
             child: TapGridScreen(
-              actions: tapLabels,
+              actions: localizedTaps(context),
               cells: _taps,
               save: (values) {
                 _taps = values;
@@ -1181,8 +1182,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             explicitChildNodes: true,
             label: _chapter['title'],
             value: '${_page + 1} / ${_starts.length}',
-            increasedValue: _page + 1 < _starts.length ? '${_page + 2} / ${_starts.length}' : '下一章',
-            decreasedValue: _page > 0 ? '$_page / ${_starts.length}' : '上一章',
+            increasedValue: _page + 1 < _starts.length ? '${_page + 2} / ${_starts.length}' : context.label('next_chapter', '下一章'),
+            decreasedValue: _page > 0 ? '$_page / ${_starts.length}' : context.label('previous_chapter', '上一章'),
             onIncrease: _page + 1 < _starts.length || _index + 1 < _chapters.length ? () => _turn(1) : null,
             onDecrease: _page > 0 || _index > 0 ? () => _turn(-1) : null,
             child: ReadingPages(
@@ -1249,7 +1250,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     if (_loading || _error != null || _text == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('阅读')),
+        appBar: AppBar(title: Text(context.label('reading', '阅读'))),
         body: Center(
           child: _error == null
               ? const CircularProgressIndicator()
@@ -1274,7 +1275,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         },
                         child: const Text('登录书源'),
                       ),
-                    if (_chapters.isNotEmpty) TextButton(onPressed: _contents, child: const Text('目录')),
+                    if (_chapters.isNotEmpty) TextButton(onPressed: _contents, child: Text(context.label('chapter_list', '目录'))),
                   ],
                 ),
         ),
@@ -1382,12 +1383,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         leading: BackButton(onPressed: () => Navigator.pop(context)),
                         actions: [
                           IconButton(
-                            tooltip: _speaking ? '停止朗读' : '朗读',
+                            tooltip: _speaking ? '停止朗读' : context.label('read_aloud', '朗读'),
                             onPressed: _speak,
                             icon: Icon(_speaking ? Icons.stop : Icons.record_voice_over),
                           ),
                           IconButton(
-                            tooltip: '朗读引擎',
+                            tooltip: context.label('speak_engine', '朗读引擎'),
                             onPressed: _chooseEngine,
                             icon: const Icon(Icons.settings_voice_outlined),
                           ),
@@ -1402,12 +1403,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               ],
                             ),
                           IconButton(
-                            tooltip: '朗读语速',
+                            tooltip: context.label('read_aloud_speed', '朗读语速'),
                             icon: const Icon(Icons.speed),
                             onPressed: _speechRate,
                           ),
                           IconButton(
-                            tooltip: '添加书签',
+                            tooltip: context.label('bookmark_add', '添加书签'),
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
                           ),
@@ -1436,26 +1437,26 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               onSelected: _chapterAction,
                               itemBuilder: (_) => [
                                 if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1) ...[
-                                  const PopupMenuItem(value: 21, child: Text('反转本章正文')),
-                                  if (_source != null) const PopupMenuItem(value: 22, child: Text('刷新本章')),
-                                  const PopupMenuItem(value: 23, child: Text('单章换源')),
+                                  PopupMenuItem(value: 21, child: Text(context.label('reverse_content', '反转本章正文'))),
+                                  if (_source != null) PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新本章'))),
+                                  PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
                                 ],
                                 const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
                                 for (final action in [17, 18, 20])
-                                  PopupMenuItem(value: action, child: Text(tapLabels[action + 1])),
+                                  PopupMenuItem(value: action, child: Text(localizedTaps(context)[action + 1])),
                               ],
                             ),
-                            IconButton(tooltip: '点击区域', onPressed: _grid, icon: const Icon(Icons.grid_3x3)),
-                            IconButton(tooltip: '阅读设置', onPressed: _settings, icon: const Icon(Icons.tune)),
+                            IconButton(tooltip: context.label('click_regional_config', '点击区域'), onPressed: _grid, icon: const Icon(Icons.grid_3x3)),
+                            IconButton(tooltip: context.label('read_config', '阅读设置'), onPressed: _settings, icon: const Icon(Icons.tune)),
                             IconButton(
-                              tooltip: _auto == null ? '自动翻页' : '停止自动翻页',
+                              tooltip: _auto == null ? context.label('auto_next_page', '自动翻页') : '停止自动翻页',
                               onPressed: _automatic,
                               icon: Icon(_auto == null ? Icons.timer_outlined : Icons.timer_off),
                             ),
                             IconButton(tooltip: '搜索正文与离线管理', onPressed: _search, icon: const Icon(Icons.search)),
-                            IconButton(tooltip: '目录', onPressed: _contents, icon: const Icon(Icons.list)),
+                            IconButton(tooltip: context.label('chapter_list', '目录'), onPressed: _contents, icon: const Icon(Icons.list)),
                             IconButton(
-                              tooltip: '上一章',
+                              tooltip: context.label('previous_chapter', '上一章'),
                               onPressed: () => _load(_index - 1),
                               icon: const Icon(Icons.skip_previous),
                             ),
@@ -1471,7 +1472,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               icon: const Icon(Icons.text_increase),
                             ),
                             IconButton(
-                              tooltip: '下一章',
+                              tooltip: context.label('next_chapter', '下一章'),
                               onPressed: () => _load(_index + 1),
                               icon: const Icon(Icons.skip_next),
                             ),

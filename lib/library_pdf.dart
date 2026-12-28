@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'app_labels.dart';
 import 'package:pdfx/pdfx.dart';
 
 import 'api.dart';
@@ -84,8 +85,8 @@ class _LibraryPdfState extends State<LibraryPdf> {
     appBar: AppBar(
       title: Text(widget.book['name']),
       actions: [
-        IconButton(onPressed: () => _action(true), icon: const Icon(Icons.bookmark_add_outlined), tooltip: '添加书签'),
-        IconButton(onPressed: () => _action(false), icon: const Icon(Icons.list), tooltip: '目录'),
+        IconButton(onPressed: () => _action(true), icon: const Icon(Icons.bookmark_add_outlined), tooltip: context.label('bookmark_add', '添加书签')),
+        IconButton(onPressed: () => _action(false), icon: const Icon(Icons.list), tooltip: context.label('chapter_list', '目录')),
       ],
     ),
     body: SafeArea(

@@ -390,10 +390,10 @@ def pdf_reader():
 
     locate(r"\bpages\b", tap=True)
     rendered(1, b"\xff\x00\x00\xff")
-    locate("目录", tap=True)
+    locate(labels["chapter_list"], tap=True)
     locate("第 2 页", tap=True)
     rendered(2, b"\x00\x00\xff\xff")
-    locate("添加书签", tap=True)
+    locate(labels["bookmark_add"], tap=True)
     back()
     locate(r"\bpages\b", tap=True)
     rendered(2, b"\x00\x00\xff\xff")
@@ -495,8 +495,7 @@ def legacy_restore():
     shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
     time.sleep(.5)
     shell("input", "text", "ciPass")
-    if "mInputShown=true" in shell("dumpsys", "input_method"):
-        back()
+    shell("input", "keyevent", "KEYCODE_ENTER")
     locate("^读取账号$", tap=True)
     locate("example.invalid", tap=True)
     assert "ciSecret" not in (OUT / "last.xml").read_text()

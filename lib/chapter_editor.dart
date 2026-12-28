@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'app_labels.dart';
 import 'package:flutter/services.dart';
 
 class ChapterEditorPanel extends StatefulWidget {
@@ -63,8 +64,8 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         title: const Text('编辑章节标题'),
         content: TextFormField(initialValue: name, autofocus: true, onChanged: (value) => name = value),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, name.trim()), child: const Text('确定')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, name.trim()), child: Text(context.label('dialog_confirm', '确定'))),
         ],
       ),
     );
@@ -79,7 +80,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         builder: (dialog) => AlertDialog(
           content: const Text('删除本章正文修改并恢复原文？'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
             TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('恢复')),
           ],
         ),
@@ -104,9 +105,9 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
       appBar: AppBar(
         title: InkWell(onTap: _loading ? null : _rename, child: Text(_title)),
         actions: [
-          IconButton(tooltip: '保存', onPressed: _loading ? null : () => _save(), icon: const Icon(Icons.save)),
+          IconButton(tooltip: context.label('action_save', '保存'), onPressed: _loading ? null : () => _save(), icon: const Icon(Icons.save)),
           PopupMenuButton<String>(
-            tooltip: '更多',
+            tooltip: context.label('more_options', '更多'),
             enabled: !_loading,
             onSelected: (key) async {
               if (key == 'reset') {
