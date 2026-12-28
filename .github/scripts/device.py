@@ -25,6 +25,9 @@ OUT = Path("build/device")
 OUT.mkdir(exist_ok=True, parents=True)
 labels = json.loads(Path("assets/strings/zh.json").read_text())
 FIXTURES = Path("build/fixtures")
+# Digits commit immediately under the zh-CN Pinyin IME, unlike unconfirmed Latin candidates.
+FLUTTER_GROUP = "731592"
+ORIGINAL_GROUP = "846203"
 
 
 def adb(*args, data=None, timeout=20):
@@ -536,18 +539,16 @@ def shelf_menu():
     # Android omits the floating label on a focused, empty Flutter text field.
     assert any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
                for n in ElementTree.parse(OUT / "last.xml").iter("node"))
-    shell("input", "tap", *editable_field())
-    time.sleep(.5)
-    shell("input", "text", "MyShelf")
-    locate("MyShelf")
+    shell("input", "text", FLUTTER_GROUP)
+    locate(FLUTTER_GROUP)
     locate("确定", tap=True)
     # Empty groups are hidden from the tab bar. Add the UMD before selecting the tab.
     locate("UMD", hold=True)
     locate(labels["book_info"])
     locate("^" + re.escape(labels["group"]) + "$", tap=True, scroll=True)
-    locate("MyShelf", tap=True)
+    locate(FLUTTER_GROUP, tap=True)
     locate("确定", tap=True)
-    locate("MyShelf", tap=True)
+    locate(FLUTTER_GROUP, tap=True)
     locate("UMD")
     screen("shelf-group")
 
@@ -869,7 +870,7 @@ def reverse_restore():
     exported = FIXTURES / "reverse.zip"
     exported.write_bytes(adb("exec-out", "run-as", APP, "cat", source))
     with ZipFile(exported) as archive:
-        assert any(row["groupName"] == "MyShelf" for row in json.loads(archive.read("bookGroup.json")))
+        assert any(row["groupName"] == FLUTTER_GROUP for row in json.loads(archive.read("bookGroup.json")))
         assert "servers.json" not in archive.namelist()
     back()
     path = "/sdcard/Download/reverse.zip"
@@ -888,7 +889,7 @@ def reverse_restore():
     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
     locate(labels["more_options"], tap=True)
     locate(labels["group_manage"], tap=True, scroll=True)
-    locate("MyShelf", scroll=True)
+    locate(FLUTTER_GROUP, scroll=True)
     screen("original-restored-flutter-group")
     shell("rm", path)
 
@@ -899,9 +900,9 @@ def coexist():
     locate(labels["group_manage"], tap=True, scroll=True)
     locate(labels["add_group"], tap=True)
     locate(labels["group_name"], tap=True)
-    shell("input", "text", "OriginalShelf")
+    shell("input", "text", ORIGINAL_GROUP)
     locate("^(确定|确认)$", tap=True)
-    locate("OriginalShelf", scroll=True)
+    locate(ORIGINAL_GROUP, scroll=True)
     shell("am", "force-stop", package)
     adb("install", APK, timeout=120)
     launch()
@@ -916,7 +917,7 @@ def coexist():
     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
     locate(labels["more_options"], tap=True)
     locate(labels["group_manage"], tap=True, scroll=True)
-    locate("OriginalShelf", scroll=True)
+    locate(ORIGINAL_GROUP, scroll=True)
     screen("original-after-flutter-install")
     shell("am", "force-stop", package)
 
@@ -1138,7 +1139,7 @@ def run():
         check("shelf-menu", shelf_menu)
         check("reader-restart", reopen_reader)
         if "shelf-menu" not in failures:
-            check("group-restart", lambda: (locate("MyShelf"), locate("^全部", tap=True)))
+            check("group-restart", lambda: (locate(FLUTTER_GROUP), locate("^全部", tap=True)))
     for name, title in (("ci.zip", "zipbook"), ("ci.7z", "sevenbook"), ("ci.rar", "rarbook"),
                         ("escape.zip", None), ("links.zip", None), ("crc.zip", None)):
         check(name, archive_import, name, title)
