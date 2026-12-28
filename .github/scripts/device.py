@@ -918,6 +918,22 @@ def coexist():
     shell("am", "force-stop", package)
 
 
+def search_field():
+    # UIAutomator omits Flutter's empty input hint. Inspect the actual editable control.
+    field, = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
+              if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
+    x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
+    assert right > x and bottom > y
+    return (x + right) // 2, (y + bottom) // 2
+
+
+def discovery():
+    tab("discovery")
+    locate(labels["explore_empty"])
+    search_field()
+    screen("flutter-discovery")
+
+
 def subscriptions():
     tab("rss")
     locate(labels["rule_subscription"])
@@ -932,9 +948,7 @@ def source_center():
     tab("my")
     locate(labels["book_source_manage"])
     screen("flutter-my")
-    tab("discovery")
-    locate(labels["explore_empty"])
-    screen("flutter-discovery")
+    discovery()
     subscriptions()
     locate("FunRead 源中心", tap=True)
     locate("精选书源")
@@ -962,13 +976,17 @@ def source_center():
     launch()
     tab("my")
     locate(labels["book_source_manage"], tap=True)
-    locate(labels["search_book_source"])
     locate("已启用|已停用")
     locate(f"^0/{total}$")
     screen("center-managed")
     locate(labels["revert_selection"], tap=True)
     locate(f"^{total}/{total}$")
     locate(labels["revert_selection"], tap=True)
+    locate(f"^0/{total}$")
+    shell("input", "tap", *search_field())
+    shell("input", "text", "noSuchSource314159")
+    locate("暂无书源")
+    locate(labels["clear"], tap=True)
     locate(f"^0/{total}$")
     original()
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
@@ -1088,7 +1106,7 @@ def run():
             launch()
 
     check("navigation", navigation, "flutter")
-    check("discover", lambda: (tab("discovery"), locate(labels["screen_find"]), locate(labels["explore_empty"]), screen("flutter-discovery")))
+    check("discover", discovery)
     check("subscriptions", subscriptions)
     check("profile", lambda: (tab("my"), locate(labels["book_source_manage"]), screen("flutter-my")))
     check("covers", covers)
