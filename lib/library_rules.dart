@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
@@ -335,14 +336,23 @@ class _LibraryRulesState extends State<LibraryRules> {
     final rows = _selected.toList();
     if (rows.isEmpty) return;
     try {
-      if (action == 'export' || action == 'copy') {
+      if (action == 'export' || action == 'share' || action == 'copy') {
+        final tab = _tab;
         final bytes = _tab == 0 ? utf8.encode(prettyRule(await db.exportReplacements(rows))) : exportRules(rows, _tab == 1);
         if (action == 'copy') {
           await Clipboard.setData(ClipboardData(text: utf8.decode(bytes)));
           if (mounted) _message('已复制');
         } else {
-          final name = ['exportReplaceRule.json', 'exportTxtTocRule.json', 'exportDictRule.json'][_tab];
-          await shareJson(name, bytes, '导出所选');
+          final name = ['exportReplaceRule.json', 'exportTxtTocRule.json', 'exportDictRule.json'][tab];
+          if (!mounted || tab != _tab) return;
+          if (action == 'share') {
+            await shareJson(name, bytes, '分享所选');
+          } else {
+            final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
+              data: bytes, fileName: name, mimeTypesFilter: const ['application/json'],
+            ));
+            if (mounted && saved != null) _message('导出成功  $saved');
+          }
         }
         return;
       }
@@ -386,6 +396,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       if (_tab == 0) 'top': context.label('selection_to_top', '置顶所选'),
       if (_tab == 0) 'bottom': context.label('selection_to_bottom', '置底所选'),
       'export': context.label('export_selection', '导出所选'),
+      'share': '分享所选',
       'copy': all ? '复制全部' : '复制所选',
     };
     return SelectionBar(
@@ -430,19 +441,19 @@ class _LibraryRulesState extends State<LibraryRules> {
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: _tab == 2 ? 8 : 16, vertical: _tab == 1 ? 16 : 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(height: 36, child: Row(children: [
+          ConstrainedBox(constraints: const BoxConstraints(minHeight: 36), child: Row(children: [
             Expanded(child: MergeSemantics(child: InkWell(
               onTap: toggle,
               child: Row(children: [
-                SizedBox(width: 32, child: _pattern == null
+                SizedBox(width: 32, height: 36, child: _pattern == null
                     ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
                     : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
-                Expanded(child: Text(group.isEmpty ? row['name'] : "${row['name']} ($group)", maxLines: 1,
-                    overflow: _pattern == null ? TextOverflow.ellipsis : TextOverflow.clip,
+                Expanded(child: Text(group.isEmpty ? row['name'] : "${row['name']} ($group)", maxLines: _tab == 2 ? null : 1,
+                    overflow: _tab != 2 && _pattern == null ? TextOverflow.ellipsis : TextOverflow.clip,
                     style: const TextStyle(fontSize: 14, letterSpacing: 0))),
               ]),
             ))),
-            SizedBox(width: 48, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
+            SizedBox(width: 48, height: 36, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
               onChanged: (_) => _act('switch', row, i))),
             IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
                 icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
@@ -456,7 +467,7 @@ class _LibraryRulesState extends State<LibraryRules> {
               SizedBox.square(dimension: 36, child: _menu(row, i)),
           ])),
           if (_tab == 1)
-            Text(row['example'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+            Text(row['example'] ?? '',
                 style: TextStyle(fontSize: 12, height: 1.5, color: Color(widget.colors['secondary']))),
         ]),
       ),

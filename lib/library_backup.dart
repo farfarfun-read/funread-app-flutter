@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:xml/xml.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
@@ -1291,6 +1292,7 @@ class _BackupScreenState extends State<BackupScreen> {
           _status = await _restore(dav);
         case '本地导出原版 ZIP':
         case '本地分享 ZIP':
+        case '本地另存 ZIP':
         case '本地备份':
         case '本地和 WebDAV 同时备份':
         case '远程备份':
@@ -1327,6 +1329,11 @@ class _BackupScreenState extends State<BackupScreen> {
                 if (!keep) rethrow;
                 _status = '$_status，WebDAV 上传失败';
               }
+            } else if (action == '本地另存 ZIP') {
+              final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
+                sourceFilePath: path, fileName: 'backup.zip', mimeTypesFilter: const ['application/zip'],
+              ));
+              _status = saved == null ? '' : '已保存备份  $saved';
             } else if (!keep) {
               await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: 'FunRead 备份'));
               _status = '已生成备份';
@@ -1503,7 +1510,7 @@ class _BackupScreenState extends State<BackupScreen> {
               final choice = await showDialog<String>(
                 context: context,
                 builder: (dialog) => SimpleDialog(title: Text(label('backup', '备份')), children: [
-                  for (final action in [if (_configured) '本地和 WebDAV 同时备份', '本地备份', if (_configured) '远程备份', '本地分享 ZIP'])
+                  for (final action in [if (_configured) '本地和 WebDAV 同时备份', '本地备份', if (_configured) '远程备份', '本地另存 ZIP', '本地分享 ZIP'])
                     SimpleDialogOption(onPressed: () => Navigator.pop(dialog, action), child: Text(action)),
                 ]),
               );

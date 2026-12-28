@@ -1355,6 +1355,25 @@ def run():
         back()
         back()
 
+    def save_document(name, message):
+        locate(re.escape(name))
+        locate("^保存$", tap=True)
+        locate(message)
+        return adb("shell", "-T", "cat", "/sdcard/Download/" + name)
+
+    def export_rules():
+        tab("my")
+        locate(labels["txt_toc_rule"], tap=True, scroll=True)
+        locate(r"全选（0/", tap=True)
+        count = int(locate(r"取消全选（(\d+)/").group(1))
+        locate("^批量操作$", tap=True)
+        locate(labels["export_selection"], tap=True)
+        rules = json.loads(save_document("exportTxtTocRule.json", "导出成功"))
+        assert len(rules) == count > 0
+        assert all({"id", "name", "rule", "serialNumber", "enable"} <= row.keys() for row in rules)
+        back()
+        back()
+
     def local_backup():
         tab("my")
         locate(labels["backup_restore"], tap=True, scroll=True)
@@ -1367,6 +1386,11 @@ def run():
         locate("合并备份")
         locate("^确定$", tap=True)
         locate("恢复完成")
+        locate(r"^备份(?:\n|$)", tap=True, scroll=True)
+        locate("^本地另存 ZIP$", tap=True)
+        locate("^确定$", tap=True)
+        with ZipFile(BytesIO(save_document("backup.zip", "已保存备份"))) as archive:
+            assert archive.namelist() and archive.testzip() is None
         back()
         back()
 
@@ -1462,6 +1486,7 @@ def run():
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
     check("local-backup", local_backup)
+    check("export-rules", export_rules)
     check("export-encoding", export_encoding)
     check("about", lambda: profile(labels["about"] + " FunRead", r"^趣读\nv0\.0\.3\nGPL-3\.0\n"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
