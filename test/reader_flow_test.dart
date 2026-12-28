@@ -146,6 +146,26 @@ Future<void> _menu(WidgetTester tester, String action) async {
 ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
 
 void main() {
+  testWidgets('新账号默认同步并检查备份，取消保存不会写入账号', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      colors: const {'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa},
+      library: _Books(), directory: Directory('unused'), settings: const {}, onSettings: (_) async {},
+    )));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+    for (final field in [('WebDav 服务器地址', 'https://example.org/'), ('WebDav 账号', 'reader'), ('WebDav 密码', 'secret')]) {
+      await _tap(tester, find.text(field.$1));
+      await tester.enterText(find.byType(TextFormField), field.$2);
+      await _tap(tester, find.text('确定'));
+    }
+    await tester.scrollUntilVisible(find.text('保存账号'), 220, scrollable: find.byType(Scrollable).first);
+    await _tap(tester, find.text('保存账号'));
+    expect(find.textContaining('启动时检查新备份'), findsOneWidget);
+    await _tap(tester, find.text('取消'));
+    expect(await const FlutterSecureStorage().read(key: 'funread.webdav'), isNull);
+  });
+
   testWidgets('WebDav 取消编辑保留密码，确认换地址后清除密码', (tester) async {
     FlutterSecureStorage.setMockInitialValues({
       'funread.webdav': '["https://old.example/", "reader", "secret", false]',
@@ -156,6 +176,7 @@ void main() {
       library: _Books(), directory: Directory('unused'), settings: const {}, onSettings: (_) async {},
     )));
     await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     expect(find.text('secret'), findsNothing);
     expect(find.text('******'), findsOneWidget);
     for (final action in ['取消', '确定']) {

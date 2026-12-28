@@ -141,6 +141,10 @@ void main() {
       switch (uri.path) {
         case final path when path.startsWith('/bookProgress/') && request.method == 'PUT':
           response.statusCode = request.headers.value('if-none-match') == '*' ? 201 : 412;
+        case '/funread/' when request.method == 'PROPFIND':
+          response.statusCode = 207;
+          response.write('<multistatus xmlns="DAV:"><response><href>/funread/backup.zip</href>'
+              '<getlastmodified>Thu, 01 Jan 1970 00:03:00 GMT</getlastmodified></response></multistatus>');
         case '/bookProgress/':
           response.statusCode = 405;
         case '/search':
@@ -243,6 +247,14 @@ void main() {
       await syncSavedBook(db, url, opening: true, resumed: true);
       expect(requests.single.method, 'GET');
       expect(requests.single.uri.path, '/funread$name');
+      requests.clear();
+      expect(await checkSavedBackups(0), isNull);
+      expect(requests, isEmpty);
+      FlutterSecureStorage.setMockInitialValues({
+        'funread.webdav': jsonEncode([...account, false, 'funread', '手机', false, true]),
+      });
+      expect(await checkSavedBackups(0), ('backup.zip', 180000));
+      expect(requests.single.method, 'PROPFIND');
     }, _RealHttp());
   });
 

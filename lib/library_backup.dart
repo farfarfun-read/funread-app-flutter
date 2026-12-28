@@ -503,6 +503,20 @@ Future<void> syncSavedBook(Library db, String url, {
   }
 }
 
+Future<(String, int)?> checkSavedBackups(int last) async {
+  final raw = await _storage.read(key: _key);
+  if (raw == null) return null;
+  final account = jsonDecode(raw);
+  if (account is! List || account.length < 8 || account[7] != true) return null;
+  final dav = Dav.saved(account);
+  try {
+    final (xml, _) = await dav._send('PROPFIND', '').timeout(const Duration(seconds: 10));
+    return dav.newerBackup(xml!, last);
+  } finally {
+    dav.close();
+  }
+}
+
 Future<Dav> savedExportDav() async {
   final raw = await _storage.read(key: _key);
   if (raw == null) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
@@ -660,14 +674,34 @@ class Dav {
     return backupNames(xml!);
   }
 
-  List<String> backupNames(String xml) {
+  Iterable<Map> _archives(String xml) {
     final pattern = RegExp(r'^(?:FunRead-[0-9]+(?:-.+)?|backup(?:\d{4}-\d{2}-\d{2}(?:-.+)?)?)\.zip$');
-    final files = [
+    return [
       for (final row in children(xml, const []))
-        if (row['directory'] == false && pattern.hasMatch(row['name'])) row['name'] as String,
+        if (row['directory'] == false && pattern.hasMatch(row['name'])) row,
     ];
+  }
+
+  List<String> backupNames(String xml) {
+    final files = [for (final row in _archives(xml)) row['name'] as String];
     files.sort((a, b) => b.compareTo(a));
     return files;
+  }
+
+  (String, int)? newerBackup(String xml, int last) {
+    (String, int)? newest;
+    for (final row in _archives(xml)) {
+      final int modified;
+      try {
+        modified = HttpDate.parse(row['modified']).millisecondsSinceEpoch;
+      } on HttpException {
+        continue;
+      }
+      if (modified - last > Duration.millisecondsPerMinute && (newest == null || modified > newest.$2)) {
+        newest = (row['name'] as String, modified);
+      }
+    }
+    return newest;
   }
 
   Future<void> uploadBook(XFile file) async {
@@ -807,6 +841,7 @@ class _BackupScreenState extends State<BackupScreen> {
   bool _automatic = true;
   late bool _latest = widget.settings['onlyLatestBackup'] != false;
   bool _enhanced = false;
+  bool _checkBackups = true;
   String _address = '', _user = '', _password = '', _folder = 'funread', _device = '';
   bool get _configured => _address.isNotEmpty && _user.isNotEmpty && _password.isNotEmpty;
   Dav? _dav;
@@ -841,6 +876,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _folder = settings.length > 4 ? settings[4] : '';
       if (settings.length > 5) _device = settings[5];
       _enhanced = settings.length > 6 && settings[6] == true;
+      _checkBackups = settings.length > 7 && settings[7] == true;
     } catch (e) {
       _status = '读取账号失败，请检查安全存储';
     } finally {
@@ -865,7 +901,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本、字体和图片，恢复设置会替换对应资源，请仅恢复可信文件。'
                 : legacy
                 ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件、正文修改和账号。原版恢复时可能覆盖同名记录。文件未加密，请妥善保管。'
-                : '${destination}包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
+                : '$destination包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -1033,7 +1069,7 @@ class _BackupScreenState extends State<BackupScreen> {
           }
         }
       }
-      if (mounted) await widget.onSettings(options);
+      if (mounted) await widget.onSettings({...options, 'lastBackup': DateTime.now().millisecondsSinceEpoch});
       if (pending != null) {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
             '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和外部背景图片。';
@@ -1204,11 +1240,15 @@ class _BackupScreenState extends State<BackupScreen> {
           await _browse(dav!);
           _status = '';
         case '保存账号':
-          if (_automatic && await showDialog<bool>(
+          if ((_automatic || _checkBackups) && await showDialog<bool>(
             context: context,
             builder: (dialog) => AlertDialog(
-              title: const Text('保存账号并同步阅读进度？'),
-              content: Text('进入或退出阅读页时，将与 ${dav!.root} 同步阅读进度。可关闭「同步阅读进度」后再保存。'),
+              title: const Text('保存 WebDAV 账号？'),
+              content: Text([
+                '服务器 ${dav!.root}',
+                if (_automatic) '进入或退出阅读页时同步阅读进度。',
+                if (_checkBackups) '启动时检查新备份，恢复前会再次询问。',
+              ].join('\n')),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('取消')),
                 TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
@@ -1221,7 +1261,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_folder.isNotEmpty) await dav!._send('MKCOL', '');
           await dav!.backups();
           await _storage.write(key: _key, value: jsonEncode([
-            _address, _user, _password, _automatic, _folder, _device, _enhanced,
+            _address, _user, _password, _automatic, _folder, _device, _enhanced, _checkBackups,
           ]));
           _status = '已连接并安全保存账号';
         case '忘记账号':
@@ -1230,6 +1270,7 @@ class _BackupScreenState extends State<BackupScreen> {
           _user = _password = '';
           _enhanced = false;
           _automatic = false;
+          _checkBackups = false;
           _status = '账号已清除';
         case '同步阅读进度':
           await dav!.sync(widget.library, (done, total) {
@@ -1286,6 +1327,9 @@ class _BackupScreenState extends State<BackupScreen> {
             } else if (!keep) {
               await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: 'FunRead 备份'));
               _status = '已生成备份';
+            }
+            if (mounted && (keep || dav != null)) {
+              await widget.onSettings({'lastBackup': DateTime.now().millisecondsSinceEpoch});
             }
           } finally {
             await file.parent.delete(recursive: true);
@@ -1470,6 +1514,9 @@ class _BackupScreenState extends State<BackupScreen> {
                 label('only_latest_backup_s', '本地备份仅保留最新备份文件'), () => _keepLatest(!_latest),
                 trailing: Switch(value: _latest, activeThumbColor: Color(widget.colors['accent']!),
                     onChanged: _busy ? null : _keepLatest)),
+            _toggle(label('auto_check_new_backup_t', '自动检查新备份'),
+                label('auto_check_new_backup_s', '启动时检查 WebDAV 上是否有更新的备份'),
+                _checkBackups, (value) => _checkBackups = value),
             for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
             ],

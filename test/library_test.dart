@@ -1148,6 +1148,14 @@ void main() {
       <response><href>/reader/sub/backup.zip</href></response>
       <response><href>/other/backup.zip</href></response>
     </multistatus>'''), ['backup2026-01-02-手机.zip', 'backup.zip', 'FunRead-456-手机.zip', 'FunRead-123.zip']);
+    const listing = '''<multistatus xmlns="DAV:">
+      <response><href>/reader/backup.zip</href><getlastmodified>Thu, 01 Jan 1970 00:02:00 GMT</getlastmodified></response>
+      <response><href>/reader/FunRead-789.zip</href><getlastmodified>Thu, 01 Jan 1970 00:01:30 GMT</getlastmodified></response>
+      <response><href>/reader/FunRead-999.zip</href><getlastmodified>invalid</getlastmodified></response>
+      <response><href>/reader/book.zip</href><getlastmodified>Thu, 01 Jan 1970 00:03:00 GMT</getlastmodified></response>
+    </multistatus>''';
+    expect(dav.newerBackup(listing, 59999), ('backup.zip', 120000));
+    expect(dav.newerBackup(listing, 60000), isNull);
     expect(androidSettings({}), isEmpty);
   });
 

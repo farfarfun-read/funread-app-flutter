@@ -351,6 +351,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         if (mounted) await editBackupPassword(context, _colors, firstOpen: true);
       }
       if (mounted && _error == null && await _listen()) return;
+      if (mounted && _error == null) unawaited(_checkBackups());
       if (mounted && _error == null && _options['autoRefresh'] == true) {
         unawaited(_refreshShelf().catchError(_report));
       }
@@ -1087,6 +1088,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         builder: (_) => ReaderTheme(config: _colors, child: page),
       ),
     );
+  }
+
+  Future<void> _checkBackups() async {
+    try {
+      final newer = await checkSavedBackups(_options['lastBackup'] as int? ?? 0);
+      if (!mounted || newer == null || _web != null || _reading || _importing ||
+          ModalRoute.of(context)?.isCurrent != true) return;
+      final open = await _confirm('WebDAV 有更新的备份「${newer.$1}」，前往备份与恢复查看？');
+      if (!mounted) return;
+      await _save('lastBackup', newer.$2);
+      if (mounted && open) await _backup();
+    } catch (error, stack) {
+      diagnostics.record('检查新备份', error, stack);
+    }
   }
 
   Future<void> _backup({bool remote = false}) async {
