@@ -247,14 +247,24 @@ def transfer_notification(active):
     raise AssertionError(f"Expected foreground transfer service active={active}")
 
 
+def tcp_listeners(report):
+    # Android toybox includes TIME_WAIT even with -l. Match the local endpoint and state.
+    return {fields[3] for line in report.splitlines()
+            if len(fields := line.split()) >= 6 and fields[0] in ("tcp", "tcp6") and fields[5] == "LISTEN"}
+
+
 def transfer_timeout():
+    assert tcp_listeners("tcp 0 0 a:1 b:2 TIME_WAIT\ntcp 0 0 a:10 b:1 LISTEN") == {"a:10"}
     shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
     tab("my")
     locate("局域网 Web 服务", tap=True, scroll=True)
     locate("开启服务", tap=True)
     address, token = locate(r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})", scroll=True).groups()
     assert web(address, "getBookshelf", token)[0] == 200
-    assert address in shell("toybox", "netstat", "-lnt")
+    host, port = address.split(":")
+    ports = (int(port), int(port) + 1)
+    endpoints = {f"{host}:{number}" for number in ports}
+    assert endpoints <= tcp_listeners(shell("toybox", "netstat", "-lnt"))
     key = "data_sync_fgs_timeout_duration"
     previous = shell("device_config", "get", "activity_manager", key)
     try:
@@ -268,16 +278,16 @@ def transfer_timeout():
         time.sleep(9)
         transfer_notification(False)
         for _ in range(15):
-            if address not in shell("toybox", "netstat", "-lnt"):
+            listening = tcp_listeners(shell("toybox", "netstat", "-lnt"))
+            if endpoints.isdisjoint(listening):
                 break
             time.sleep(1)
         else:
-            print(shell("toybox", "netstat", "-lnt"), flush=True)
-            print(shell("dumpsys", "activity", "processes", APP), flush=True)
-            print(shell("logcat", "-d", "-b", "events", "-s", "am_freeze", "am_unfreeze"), flush=True)
-            launch()
-            locate("局域网 Web 服务")
-            raise AssertionError("LAN port still listening after dataSync timeout")
+            raise AssertionError(f"Still listening after dataSync timeout: {endpoints & listening}")
+        for number in ports:
+            probe = subprocess.run(["adb", "shell", "toybox", "nc", "-w", "2", host, str(number)],
+                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+            assert probe.returncode != 0 and b"refused" in (probe.stdout + probe.stderr).lower(), probe
         launch()
         locate("后台传输超时", scroll=True)
         locate("^开启服务$", scroll=True)
@@ -923,7 +933,6 @@ def run():
         back()
         back()
 
-    transfer_timeout()
     check("discover", lambda: (tab("discovery"), locate("搜索网络书籍")))
     check("subscriptions", lambda: (tab("rss"), locate("筛选")))
     check("covers", covers)
@@ -953,6 +962,7 @@ def run():
     check("shared-json", shared_document, True)
     check("shared-archive", shared_document)
     check("transfer-tile", transfer_tile)
+    check("transfer-timeout", transfer_timeout)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)
