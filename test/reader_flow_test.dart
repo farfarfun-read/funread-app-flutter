@@ -530,7 +530,7 @@ void main() {
     await tester.longPress(find.byTooltip('朗读'));
     await tester.pumpAndSettle();
     await _tap(tester, find.text('按页分段朗读'));
-    await _tap(tester, find.byType(Slider));
+    await _tap(tester, find.descendant(of: find.byType(BottomSheet), matching: find.byType(Slider)));
     await _tap(tester, find.text('应用'));
     expect(styles.single['readAloudByPage'], true);
     expect(styles.single['ttsTimer'], 90);

@@ -792,6 +792,8 @@ def compare_reader():
             locate("^目录", tap=True)
             locate("渡口")
             locate("归来")
+            locate("前言")
+            locate("709字")
             locate("18字")
             locate("16字")
             screen(version + "-toc")

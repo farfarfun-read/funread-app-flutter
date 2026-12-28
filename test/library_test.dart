@@ -87,6 +87,21 @@ void main() {
     expect((await File(path).readAsBytes()).take(2), [80, 75]);
   });
 
+  test('按原版目录规则选择前言并保留所有正文与章节字数', () async {
+    final folder = await root();
+    final db = await open(folder);
+    await db.seedToc();
+    final path = '${folder.path}/books/tmp/read.txt';
+    await File(path).create(recursive: true);
+    final first = '第一章 山中来信\n${'清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n' * 20}';
+    await File(path).writeAsString('${first}第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n');
+    final url = await db.importLocal(path, '书籍.txt');
+    final chapters = await db.directory(url);
+    expect(chapters.map((row) => row['title']), ['前言', '第二章 渡口', '第三章 归来']);
+    expect(chapters.map((row) => row['wordCount']), ['709字', '18字', '16字']);
+    expect(await db.localChapter(chapters.first), first);
+  });
+
   test('Android TXT defaults retain IDs, examples and enabled state after a batch edit', () async {
     final folder = await root();
     final db = await open(folder);
