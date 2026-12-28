@@ -1012,7 +1012,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           if (body == null || !mounted || generation != _request) return;
         }
         final draft = body;
-        final changed = await Navigator.push<bool>(context, MaterialPageRoute(
+        final editor = MaterialPageRoute<bool>(
           builder: (_) => ChapterEditorPanel(
             title: row['rawTitle'] ?? row['title'],
             body: draft,
@@ -1020,7 +1020,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             edited: previous != null,
             save: (title, text) => db.editChapter(row, previous, title, text),
           ),
-        ));
+        );
+        final changed = await Navigator.push(context, editor);
+        await editor.completed;
         if (changed != true) return;
       } else if (action == 18) {
         final config = jsonDecode(_book['readConfig'] ?? 'null');
