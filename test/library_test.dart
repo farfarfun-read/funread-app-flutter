@@ -481,6 +481,22 @@ void main() {
     expect(importKind(['bookSourceUrl']), 'bookSource');
   });
 
+  test('按所选顺序导出替换规则，置顶与置底复核旧记录', () async {
+    final db = await open(await root());
+    await db.importRules('replaceRule', [
+      for (var id = 1; id <= 3; id++) {'id': id, 'name': '规则$id', 'pattern': '文本$id'},
+    ]);
+    final rows = (await db.replacements()).cast<Map>();
+    final selected = [rows.last, rows.first];
+    expect(await db.exportReplacements(selected), selected);
+    await db.moveReplacements(selected, true, batch: true);
+    final moved = (await db.replacements()).cast<Map>();
+    expect(moved.first['id'], selected.first['id']);
+    await db.moveReplacements([moved.first, moved[1]], false, batch: true);
+    expect((await db.replacements()).last['id'], moved[1]['id']);
+    await expectLater(db.exportReplacements([{...rows.first, 'name': '已过期'}]), throwsFormatException);
+  });
+
   test('import is atomic and online speech receives only its phrase and speed', () async {
     final db = await open(await root());
     await expectLater(

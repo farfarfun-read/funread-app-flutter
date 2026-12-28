@@ -1008,6 +1008,16 @@ def profile_screens(version):
                 screen(version + "-" + child)
                 back()
                 locate(labels["theme_mode"])
+        if key in ("txt_toc_rule", "dict_rule", "replace_purify"):
+            locate("^" + labels["more_options"] + "$", tap=True)
+            locate(labels["import_by_qr_code"])
+            locate("^" + labels["help"] + "$")
+            screen(version + "-" + key + "-menu")
+            locate("^" + labels["help"] + "$", tap=True)
+            locate("^" + labels["close"] + "$")
+            time.sleep(.5)
+            screen(version + "-" + key + "-help")
+            back()
         if key in ("txt_toc_rule", "dict_rule") and version == "flutter":
             locate(labels["more_options"], tap=True)
             locate(labels["import_default_rule"], tap=True)

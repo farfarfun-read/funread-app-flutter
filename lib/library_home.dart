@@ -551,7 +551,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 child: ReaderTheme(
                   config: _colors,
                   child: LibraryRules(library: db, colors: _colors, initialTab: 1,
-                      selectedRule: rule, importRules: _importRules),
+                      selectedRule: rule, importRules: _importRules, help: _ruleHelp),
                 ),
               ),
             ),
@@ -1249,6 +1249,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ),
     );
 
+  Future<void> _ruleHelp(int tab) {
+    final name = ['replaceRuleHelp', 'txtTocRuleHelp', 'dictRuleHelp'][tab];
+    return _showText(_label('help', '帮助'), 'web/help/md/$name.md');
+  }
+
   Future<void> _importRules(String action, int tab) async {
     final kind = ['replaceRule', 'txtRule', 'dictRule'][tab];
     String? text;
@@ -1289,7 +1294,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Future<void> _rules([int? tab]) => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors,
-        child: LibraryRules(library: db, colors: _colors, initialTab: tab, importRules: _importRules)),
+        child: LibraryRules(library: db, colors: _colors, initialTab: tab, importRules: _importRules, help: _ruleHelp)),
   ));
 
   Future<void> _files() async {

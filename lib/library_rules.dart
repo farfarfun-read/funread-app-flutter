@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'reader_theme.dart';
+import 'share_json.dart';
 import 'selection_bar.dart';
 import 'keyboard_assists.dart';
 import 'rule_edit.dart';
@@ -61,10 +62,11 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
 }
 
 class LibraryRules extends StatefulWidget {
-  const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, this.initialTab, this.selectedRule});
+  const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, required this.help, this.initialTab, this.selectedRule});
   final int? initialTab;
   final String? selectedRule;
   final Future<void> Function(String, int) importRules;
+  final Future<void> Function(int) help;
   final Library library;
   final Map colors;
 
@@ -235,6 +237,8 @@ class _LibraryRulesState extends State<LibraryRules> {
     final tab = _tab;
     try {
       switch (method) {
+        case 'help':
+          return await widget.help(tab);
         case 'file' || 'url' || 'scan' || 'defaults':
           await widget.importRules(method, tab);
         case 'groups':
@@ -263,7 +267,7 @@ class _LibraryRulesState extends State<LibraryRules> {
           );
           _message('已复制');
         case 'top' || 'bottom':
-          await db.moveReplacement(row!, method == 'top');
+          await db.moveReplacements([row!], method == 'top');
         case 'delete' || 'switch':
           if (method == 'delete' &&
               await showDialog<bool>(
@@ -301,10 +305,22 @@ class _LibraryRulesState extends State<LibraryRules> {
     }
   }
 
-  Future<void> _batch(bool? enabled) async {
+  Future<void> _batch(String action) async {
     final rows = _selected.toList();
     if (rows.isEmpty) return;
     try {
+      if (action == 'export' || action == 'copy') {
+        final bytes = _tab == 0 ? utf8.encode(prettyRule(await db.exportReplacements(rows))) : exportRules(rows, _tab == 1);
+        if (action == 'copy') {
+          await Clipboard.setData(ClipboardData(text: utf8.decode(bytes)));
+          if (mounted) _message('已复制');
+        } else {
+          final name = ['exportReplaceRule.json', 'exportTxtTocRule.json', 'exportDictRule.json'][_tab];
+          await shareJson(name, bytes, '导出所选');
+        }
+        return;
+      }
+      final enabled = action == 'delete' ? null : action == 'enable';
       if (enabled == null) {
         final ok = await showDialog<bool>(
           context: context,
@@ -318,7 +334,9 @@ class _LibraryRulesState extends State<LibraryRules> {
         );
         if (ok != true || !mounted) return;
       }
-      if (_tab == 0) {
+      if (action == 'top' || action == 'bottom') {
+        await db.moveReplacements(rows, action == 'top', batch: true);
+      } else if (_tab == 0) {
         await db.changeReplacements(rows, enabled);
       } else {
         await db.changeRules(_tab == 1, rows, enabled);
@@ -336,6 +354,14 @@ class _LibraryRulesState extends State<LibraryRules> {
 
   Widget _selection(List<Map> rows) {
     final all = rows.isNotEmpty && _selected.length == rows.length;
+    final menu = {
+      'enable': context.label('enable_selection', '启用所选'),
+      'disable': context.label('disable_selection', '禁用所选'),
+      if (_tab == 0) 'top': context.label('selection_to_top', '置顶所选'),
+      if (_tab == 0) 'bottom': context.label('selection_to_bottom', '置底所选'),
+      'export': context.label('export_selection', '导出所选'),
+      'copy': all ? '复制全部' : '复制所选',
+    };
     return SelectionBar(
       config: {
         ...widget.colors, 'bottom': widget.colors['bottom'] ?? widget.colors['background'], 'bottomText': widget.colors['text'],
@@ -347,10 +373,10 @@ class _LibraryRulesState extends State<LibraryRules> {
         'count': selectionCount(context, _selected.length, rows.length),
       },
       mainLabel: context.label('delete', '删除'),
-      menu: const {0: '启用', 1: '禁用'},
+      menu: menu.values.toList().asMap(),
       send: (action) {
         if (action == 'main') {
-          _batch(null);
+          _batch('delete');
           return;
         }
         setState(() {
@@ -358,7 +384,9 @@ class _LibraryRulesState extends State<LibraryRules> {
           _selected..clear()..addAll(next);
         });
       },
-      onMenu: (action, _) => _batch(action == 0),
+      onMenu: (action, tab) {
+        if (tab == _tab) _batch(menu.keys.elementAt(action));
+      },
     );
   }
 
@@ -445,14 +473,19 @@ class _LibraryRulesState extends State<LibraryRules> {
         else
           PopupMenuButton<String>(
             tooltip: context.label('more_options', '更多选项'),
+            menuPadding: EdgeInsets.zero, offset: const Offset(0, 4),
             onSelected: _act,
             itemBuilder: (_) => [
-              if (_tab == 0) PopupMenuItem(value: 'edit', child: Text(context.label('add_replace_rule', '新建替换'))),
-              PopupMenuItem(value: 'file', child: Text(context.label('import_local', '本地导入'))),
-              PopupMenuItem(value: 'url', child: Text(context.label('import_on_line', '网络导入'))),
-              PopupMenuItem(value: 'scan', child: Text(context.label('import_by_qr_code', '二维码导入'))),
-              if (_tab != 0) PopupMenuItem(value: 'defaults', child: Text(context.label('import_default_rule', '导入默认规则'))),
-              const PopupMenuItem(value: 'copy', child: Text('复制全部')),
+              for (final entry in {
+                if (_tab == 0) 'edit': context.label('add_replace_rule', '新建替换'),
+                'file': context.label('import_local', '本地导入'),
+                'url': context.label('import_on_line', '网络导入'),
+                'scan': context.label('import_by_qr_code', '二维码导入'),
+                if (_tab != 0) 'defaults': context.label('import_default_rule', '导入默认规则'),
+                'help': context.label('help', '帮助'),
+              }.entries)
+                readerMenuOption(Color(widget.colors['text']), entry.key, entry.value,
+                    asset: switch (entry.key) {'edit' => 'add', 'help' => 'help', _ => 'import'}),
             ],
           ),
       ],

@@ -359,11 +359,9 @@ class Library {
   Future<void> saveReplacement(Map? original, Map draft) => _call('saveReplacement', [original, draft]);
   Future<void> changeReplacements(List<Map> rows, bool? enabled) =>
       _call(enabled == null ? 'deleteReplacements' : 'enableReplacements', [rows, enabled]);
-  Future<void> moveReplacement(Map rule, bool top) => _call('moveReplacements', [
-    [rule],
-    top,
-    0,
-  ]);
+  Future<void> moveReplacements(List<Map> rows, bool top, {bool batch = false}) =>
+      _call('moveReplacements', [rows, top, batch ? 2 : 0]);
+  Future<List> exportReplacements(List<Map> rows) async => await _call('exportReplacements', [rows]);
 
   Future<int> reindexText(Map chapter, String value, {bool charset = false}) async =>
       await _call(charset ? 'changeCharset' : 'reindexText', [chapter['bookUrl'], chapter['url'], value]);

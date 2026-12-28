@@ -225,3 +225,19 @@ Future<int?> readerActionMenu(BuildContext anchor, Iterable<Map> items) {
     ],
   );
 }
+
+PopupMenuItem<String> readerMenuOption(Color color, String value, String label, {String? asset, bool? checked, bool radio = false}) {
+  return PopupMenuItem(value: value,
+    padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
+    child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
+      if (asset != null) ...[
+        ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color),
+        const SizedBox(width: 8),
+      ],
+      Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      if (checked != null)
+        Icon(radio ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
+            : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: color, size: 22),
+    ])),
+  );
+}

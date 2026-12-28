@@ -14,6 +14,7 @@ import 'library_audio.dart' show Narration;
 import 'api.dart';
 import 'app_labels.dart';
 import 'reader_theme.dart';
+import 'share_json.dart';
 import 'rss_grid.dart';
 import 'selection_bar.dart';
 import 'explore.dart' show ExploreList;
@@ -413,10 +414,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (action == '分享') {
         final name = rss ? 'exportRssSource.json' : 'bookSource.json';
         final bytes = utf8.encode(jsonEncode(rows.map(webSource).toList()));
-        await SharePlus.instance.share(ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'application/json')],
-          fileNameOverrides: [name], title: '分享选中源',
-        ));
+        await shareJson(name, bytes, '分享选中源');
         return;
       }
       if (action == '复制') {
@@ -774,22 +772,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Widget build(BuildContext context) {
     super.build(context);
     if (!widget.manage) return _sourcesPage(widget.colors);
-    PopupMenuItem<String> option(String value, String label, {String? asset, bool? checked, bool radio = false}) {
-      final color = Color(widget.colors['text']);
-      return PopupMenuItem(value: value,
-        padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
-        child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
-          if (asset != null) ...[
-            ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color),
-            const SizedBox(width: 8),
-          ],
-          Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (checked != null)
-            Icon(radio ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
-                : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: color, size: 22),
-        ])),
-      );
-    }
+    final menuColor = Color(widget.colors['text']);
     return FutureBuilder<Map>(
       future: _results,
       builder: (context, snapshot) {
@@ -819,14 +802,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   _reload();
                 },
                 itemBuilder: (_) => [
-                  option('reverse', context.label('sort_desc', '反序'), checked: _reverse),
+                  readerMenuOption(menuColor, 'reverse', context.label('sort_desc', '反序'), checked: _reverse),
                   for (final (key, label, name) in [
                     ('manual', 'sort_manual', '手动排序'), ('weight', 'sort_auto', '智能排序'),
                     ('name', 'sort_by_name', '名称排序'), ('url', 'sort_by_url', '地址排序'),
                     ('updated', 'sort_by_lastUpdateTime', '更新时间排序'),
                     ('response', 'sort_by_respondTime', '响应时间排序'), ('enabled', 'is_enabled', '是否启用'),
                   ])
-                    option(key, context.label(label, name), checked: key == _sort, radio: true),
+                    readerMenuOption(menuColor, key, context.label(label, name), checked: key == _sort, radio: true),
                 ],
               ),
               _groups(snapshot.data?['groups'] ?? const []),
@@ -843,9 +826,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     '二维码导入': context.label('import_by_qr_code', '二维码导入'),
                     if (rss) '默认规则': context.label('import_default_rule', '导入默认规则'),
                   }.entries)
-                    option(entry.key, entry.value, asset: entry.key == '新建' ? 'add' : 'import'),
-                  if (!rss) option('按域名分组', context.label('group_sources_by_domain', '按域名分组显示'), checked: _byHost),
-                  if (widget.help != null) option('帮助', context.label('help', '帮助'), asset: 'help'),
+                    readerMenuOption(menuColor, entry.key, entry.value, asset: entry.key == '新建' ? 'add' : 'import'),
+                  if (!rss) readerMenuOption(menuColor, '按域名分组', context.label('group_sources_by_domain', '按域名分组显示'), checked: _byHost),
+                  if (widget.help != null) readerMenuOption(menuColor, '帮助', context.label('help', '帮助'), asset: 'help'),
                   if (rss) for (final label in ['粘贴导入', '添加订阅', '收藏夹', '浏览记录'])
                     PopupMenuItem(value: label, child: Text(label)),
                 ],
