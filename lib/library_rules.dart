@@ -339,8 +339,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       },
       selection: {
         'enabled': _selected.isNotEmpty, 'canInvert': rows.isNotEmpty, 'all': all, 'revision': _tab,
-        'count': "${context.label('select_all', '全选')}
-(${_selected.length}/${rows.length})",
+        'count': "${context.label('select_all', '全选')}\n(${_selected.length}/${rows.length})",
       },
       mainLabel: context.label('delete', '删除'),
       menu: const {0: '启用', 1: '禁用'},
