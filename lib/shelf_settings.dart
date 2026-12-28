@@ -95,12 +95,12 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
               Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500)),
               Row(children: [
                 Expanded(child: Text(labels['group'], style: text)),
-                DropdownButton<int>(value: _values[0], onChanged: (v) => _set(0, v),
+                DropdownButton<int>(underline: const SizedBox.shrink(), value: _values[0], onChanged: (v) => _set(0, v),
                   items: [for (var i = 0; i < c['groups'].length; i++)
                     DropdownMenuItem(value: i, child: Text(c['groups'][i], style: text))]),
               ]),
               for (var i = 0; i < 4; i++)
-                SwitchListTile(contentPadding: EdgeInsets.zero, activeThumbColor: accent,
+                SwitchListTile(minTileHeight: compact ? 34 : null, contentPadding: EdgeInsets.zero, activeThumbColor: accent,
                   visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, dense: compact,
                   title: Text(c['switches'][i], style: text), value: _values[i + 3] == 1,

@@ -509,7 +509,8 @@ def offline_book():
     locate("^EPUB 分卷$", tap=True)
     locate("生成并分享", tap=True)
     for _ in range(30):
-        if "ChooserActivity" in shell("dumpsys", "activity", "activities"):
+        if any("mCurrentFocus=" in line and "ChooserActivity" in line
+               for line in shell("dumpsys", "window", "displays").splitlines()):
             break
         time.sleep(1)
     else:
@@ -523,6 +524,11 @@ def offline_book():
                 assert archive.testzip() is None
                 assert [n for n in archive.namelist() if n.endswith(".xhtml")] == [f"OEBPS/chapter-{index}.xhtml"]
     back()
+    # A fully expanded Android share sheet can collapse before it closes.
+    time.sleep(1)
+    if any("mCurrentFocus=" in line and "ChooserActivity" in line
+           for line in shell("dumpsys", "window", "displays").splitlines()):
+        back()
     locate("导出 EPUB")
     back()
 
@@ -953,6 +959,11 @@ def profile_screens(version):
                                      ("more_options", "import_by_qr_code")):
                 locate("^" + labels[button] + "$", tap=True)
                 locate(labels[expected])
+                if button == "sort":
+                    locate(labels["sort_manual"])
+                    locate(labels["sort_desc"])
+                if button == "more_options":
+                    locate(labels["import_on_line"])
                 screen(version + "-source-" + button)
                 back()
         if key == "theme_setting":

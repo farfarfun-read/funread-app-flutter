@@ -241,7 +241,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final json = await inputTextDialog(context, '导入$_kind', data?.text ?? '', multiline: true);
           if (json != null && json.isNotEmpty) await _importInput(json);
         case '网络导入':
-          final url = await inputTextDialog(context, '输入$_kind地址', '');
+          final url = await inputTextDialog(context, '输入$_kind地址或粘贴 JSON', '', multiline: true);
           if (url == null || url.isEmpty) return;
           await _importInput(url);
         case '添加订阅':
@@ -612,6 +612,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   }
 
   Widget _groups(List groups) => PopupMenuButton<(String, String?)>(
+    constraints: widget.manage ? const BoxConstraints.tightFor(width: 196) : null,
+    menuPadding: widget.manage ? EdgeInsets.zero : null,
+    offset: widget.manage ? const Offset(40, 4) : Offset.zero,
     tooltip: context.label('group', '分组'), icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
     onSelected: (choice) {
       if (choice.$1 == 'manage') {
@@ -696,6 +699,22 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Widget build(BuildContext context) {
     super.build(context);
     if (!widget.manage) return _sourcesPage(widget.colors);
+    PopupMenuItem<String> option(String value, String label, {String? asset, bool? checked, bool radio = false}) {
+      final color = Color(widget.colors['text']);
+      return PopupMenuItem(value: value,
+        padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
+        child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
+          if (asset != null) ...[
+            ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color),
+            const SizedBox(width: 8),
+          ],
+          Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          if (checked != null)
+            Icon(radio ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
+                : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: color, size: 22),
+        ])),
+      );
+    }
     return FutureBuilder<Map>(
       future: _results,
       builder: (context, snapshot) {
@@ -711,6 +730,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             ),
             actions: [
               if (!rss) PopupMenuButton<String>(
+                constraints: const BoxConstraints.tightFor(width: 196),
+                menuPadding: EdgeInsets.zero, offset: const Offset(88, 4),
                 icon: const ImageIcon(AssetImage('assets/navigation/sort.png')), tooltip: context.label('sort', '排序'),
                 onSelected: (key) {
                   if (key == 'reverse') {
@@ -722,19 +743,21 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   _reload();
                 },
                 itemBuilder: (_) => [
-                  CheckedPopupMenuItem(value: 'reverse', checked: _reverse, child: Text(context.label('sort_desc', '反序'))),
+                  option('reverse', context.label('sort_desc', '反序'), checked: _reverse),
                   for (final (key, label, name) in [
                     ('manual', 'sort_manual', '手动排序'), ('weight', 'sort_auto', '智能排序'),
                     ('name', 'sort_by_name', '名称排序'), ('url', 'sort_by_url', '地址排序'),
                     ('updated', 'sort_by_lastUpdateTime', '更新时间排序'),
                     ('response', 'sort_by_respondTime', '响应时间排序'), ('enabled', 'is_enabled', '是否启用'),
                   ])
-                    CheckedPopupMenuItem(value: key, checked: key == _sort, child: Text(context.label(label, name))),
+                    option(key, context.label(label, name), checked: key == _sort, radio: true),
                 ],
               ),
               _groups(snapshot.data?['groups'] ?? const []),
               PopupMenuButton<String>(
                 tooltip: context.label('more_options', '更多选项'),
+                constraints: const BoxConstraints.tightFor(width: 196),
+                menuPadding: EdgeInsets.zero, offset: const Offset(0, 4),
                 onSelected: _menu,
                 itemBuilder: (_) => [
                   for (final entry in {
@@ -744,11 +767,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     '二维码导入': context.label('import_by_qr_code', '二维码导入'),
                     if (rss) '默认规则': context.label('import_default_rule', '导入默认规则'),
                   }.entries)
-                    PopupMenuItem(value: entry.key, child: Text(entry.value)),
-                  if (!rss) CheckedPopupMenuItem(value: '按域名分组', checked: _byHost,
-                      child: Text(context.label('group_sources_by_domain', '按域名分组显示'))),
-                  if (widget.help != null) PopupMenuItem(value: '帮助', child: Text(context.label('help', '帮助'))),
-                  for (final label in ['粘贴导入', if (rss) ...['添加订阅', '收藏夹', '浏览记录']])
+                    option(entry.key, entry.value, asset: entry.key == '新建' ? 'add' : 'import'),
+                  if (!rss) option('按域名分组', context.label('group_sources_by_domain', '按域名分组显示'), checked: _byHost),
+                  if (widget.help != null) option('帮助', context.label('help', '帮助'), asset: 'help'),
+                  if (rss) for (final label in ['粘贴导入', '添加订阅', '收藏夹', '浏览记录'])
                     PopupMenuItem(value: label, child: Text(label)),
                 ],
               ),

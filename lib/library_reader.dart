@@ -1095,7 +1095,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _contents() async {
-    if (_menu) setState(() => _menu = false);
     try {
       final entries = _style['tocUiUseReplace'] == true ? _chapters : [
         for (final row in _chapters) {...row, 'title': row['rawTitle'] ?? row['title']},
@@ -1108,7 +1107,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           widget.onStyle(_style);
         },
       );
-      if (mounted && jump != null) await _load(jump.$1, position: jump.$2);
+      if (!mounted) return;
+      if (jump != null) {
+        await _load(jump.$1, position: jump.$2);
+      } else if (_menu) {
+        setState(() => _menu = false);
+      }
     } catch (error) {
       _message('$error');
     }
