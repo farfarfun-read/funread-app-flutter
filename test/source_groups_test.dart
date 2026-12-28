@@ -18,6 +18,22 @@ void main() {
     expect(selected['c']!['name'], '旧名');
   });
 
+  test('中文排序同状态按名称升序，域名分组按更新时间倒序并保留 IP', () {
+    final rows = [
+      {'bookSourceUrl': 'https://a.test.com.cn', 'bookSourceName': '中', 'enabled': 1, 'lastUpdateTime': 1},
+      {'bookSourceUrl': 'https://b.test.com.cn', 'bookSourceName': '阿', 'enabled': 1, 'lastUpdateTime': 2},
+      {'bookSourceUrl': 'https://192.0.2.1', 'bookSourceName': '风', 'enabled': 0},
+      {'bookSourceUrl': 'file://local', 'bookSourceName': '云', 'enabled': 0},
+    ];
+    final domains = <String, String>{};
+    List<Map> pick(String sort, {bool reverse = false, bool host = false}) =>
+        managedSources(rows, rss: false, sort: sort, reverse: reverse, query: '', byHost: host, domains: domains);
+    expect(pick('name').map((row) => row['bookSourceName']), ['阿', '风', '云', '中']);
+    expect(pick('enabled', reverse: true), [rows[2], rows[3], rows[1], rows[0]]);
+    expect(pick('manual', host: true), [rows[2], rows[1], rows[0], rows[3]]);
+    expect(domains.values, ['test.com.cn', 'test.com.cn', '192.0.2.1', '#']);
+  });
+
   test('书源管理按状态和分组筛选，反序不修改原顺序', () {
     final rows = [
       {'bookSourceUrl': 'https://b.org', 'bookSourceGroup': '北,南', 'enabled': 1,

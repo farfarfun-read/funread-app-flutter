@@ -49,6 +49,9 @@ Future<List<List<int>>> searchGroups(String key, bool precision, List<List<Strin
 List<String> pageTips(int chapter, int chapters, int page, int pages) =>
     _process<List>(40, jsonEncode([chapter, chapters, page, pages])).cast<String>();
 
+List sourceManagementOrder(int mode, bool ascending, List values, List labels) =>
+    _process<List>(43, jsonEncode([mode, ascending, values, labels]));
+
 Map sourcePolicy(Map input) => _process<Map>(39, jsonEncode(input));
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));

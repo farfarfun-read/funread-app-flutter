@@ -187,6 +187,29 @@ class Library {
   Future<void> reorderSources(bool rss, List<Map> rows, int from, int to, {required bool reverse}) async {
     if (from == to) return;
     final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+    // Equal priorities in a filtered list must not displace hidden rows.
+    final segment = rows.getRange(from < to ? from : to, (from > to ? from : to) + 1);
+    if (segment.map((row) => row['customOrder']).toSet().length != segment.length) {
+      final all = await allSources(rss);
+      final visible = {for (final row in rows) row[key]: row};
+      final slots = [for (final (i, row) in all.indexed) if (visible.containsKey(row[key])) i];
+      if (reverse) slots.setAll(0, slots.reversed.toList());
+      if (slots.length != rows.length || slots.indexed.any((pair) =>
+          all[pair.$2][key] != rows[pair.$1][key] || all[pair.$2]['customOrder'] != rows[pair.$1]['customOrder'])) {
+        throw const FormatException('来源排序已变更，请重新排序');
+      }
+      final moved = rows.toList();
+      moved.insert(to, moved.removeAt(from));
+      for (final (i, slot) in slots.indexed) {
+        all[slot] = moved[i];
+      }
+      await _call(rss ? 'orderRss' : 'orderBooks', [
+        [for (final row in all) _sourceSnapshot(rss, row)],
+        [for (var i = 0; i < all.length; i++) i],
+        false,
+      ]);
+      return;
+    }
     final move = ruleMove({
       'revision': 0, 'direction': reverse ? -1 : 1, 'books': false, 'picker': false, 'filtered': false,
     }, [

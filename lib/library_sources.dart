@@ -65,14 +65,14 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
       ),
     );
 
-// shortcut: group by host until the reader provides Android's public suffix lookup.
 String sourceHost(Map row) {
-  final host = Uri.tryParse(row['bookSourceUrl'] ?? '')?.host;
-  return host == null || host.isEmpty ? '#' : host;
+  final uri = Uri.tryParse(row['bookSourceUrl'] ?? '');
+  if (uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) return '#';
+  return uri.host;
 }
 
 List<Map> managedSources(List<Map> entries, {required bool rss, required String sort,
-    required bool reverse, required String query, String? filter, bool byHost = false}) {
+    required bool reverse, required String query, String? filter, bool byHost = false, Map<String, String>? domains}) {
   final name = rss ? 'sourceName' : 'bookSourceName';
   final url = rss ? 'sourceUrl' : 'bookSourceUrl';
   final group = rss ? 'sourceGroup' : 'bookSourceGroup';
@@ -88,27 +88,26 @@ List<Map> managedSources(List<Map> entries, {required bool rss, required String 
         ? sourceGroups({'bookSourceGroup': row[group]}).contains(query.substring(6))
         : query.isEmpty || [row[name], row[url], row[group]].join(' ').toLowerCase().contains(needle),
   }).toList();
-  if (sort != 'manual' || byHost) {
-    rows.sort((a, b) {
-      int numeric(String key) => ((a[key] ?? 0) as num).compareTo(b[key] ?? 0);
-      if (byHost) {
-        final left = sourceHost(a), right = sourceHost(b);
-        if (left == right) return -numeric('lastUpdateTime');
-        if (left == '#') return 1;
-        if (right == '#') return -1;
-        return left.compareTo(right);
-      }
-      return switch (sort) {
-        'weight' => numeric('weight'),
-        'updated' => -numeric('lastUpdateTime'),
-        'response' => numeric('respondTime'),
-        'enabled' when a['enabled'] != b['enabled'] => -numeric('enabled'),
-        'url' => (a[url] as String).compareTo(b[url]),
-        _ => (a[name] as String).compareTo(b[name]),
-      };
-    });
+  if (!byHost && sort == 'manual') return reverse ? rows.reversed.toList() : rows;
+  const modes = ['manual', 'name', 'url', 'weight', 'updated', 'enabled', 'response'];
+  final mode = byHost ? 7 : modes.indexOf(sort);
+  final field = switch (mode) {
+    4 || 7 => 'lastUpdateTime',
+    5 => 'enabled',
+    6 => 'respondTime',
+    _ => 'weight',
+  };
+  final result = sourceManagementOrder(mode, !reverse, [for (final row in rows) row[field] ?? 0], [
+    if (byHost) for (final row in rows) sourceHost(row)
+    else if (mode == 1 || mode == 2 || mode == 5)
+      for (final row in rows) row[mode == 2 ? url : name] ?? '',
+  ]);
+  if (byHost && domains != null) {
+    for (final (i, row) in rows.indexed) {
+      domains[row[url]] = result[1][i];
+    }
   }
-  return reverse && !byHost ? rows.reversed.toList() : rows;
+  return [for (final i in result[0]) rows[i]];
 }
 
 void selectSourceInterval(List items, Map<String, Map> selected) {
@@ -178,13 +177,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<Map> _fetch() async {
     if (!widget.manage) return db.sources(rss ? 'rss' : 'explore', _filter);
     final rows = await db.allSources(rss);
+    final domains = <String, String>{};
     final visible = managedSources(rows, rss: rss, sort: _sort, reverse: _reverse, query: _filter,
-        filter: _statusFilter, byHost: _byHost);
+        filter: _statusFilter, byHost: _byHost, domains: domains);
     return {
       'groups': rows.expand((row) => sourceGroups({'bookSourceGroup': row[_group]})).toSet().toList(),
       'items': [
         for (final row in visible)
-          {...row, 'original': row, 'key': row[_id], 'name': row[_name]},
+          {...row, 'original': row, 'key': row[_id], 'name': row[_name], 'domain': domains[row[_id]]},
       ],
     };
   }
@@ -863,14 +863,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     try {
                       await db.reorderSources(rss, [for (final row in items) row['original']], from, to, reverse: _reverse);
                     } catch (error) {
-                      if (mounted) _message(context, error);
+                      if (context.mounted) _message(context, error);
                     }
                   },
                   itemBuilder: (context, i) {
                     final row = items[i];
                     final enabled = row['enabled'] == 1;
                     final explore = row['enabledExplore'] == 1;
-                    final host = _byHost ? sourceHost(row) : null;
+                    final String? host = row['domain'];
                     final String group = row[_group] ?? '';
                     final name = group.trim().isEmpty ? row['name'] : "${row['name']} ($group)";
                     void toggle() => setState(() {
@@ -881,7 +881,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if (host != null && (i == 0 || sourceHost(items[i - 1]) != host))
+                          if (host != null && (i == 0 || items[i - 1]['domain'] != host))
                             Text(host, style: TextStyle(color: Color(widget.colors['accent']))),
                           SizedBox(height: 36, child: Row(children: [
                             SizedBox(width: 32, child: Checkbox(value: _selected.containsKey(row['key']),
