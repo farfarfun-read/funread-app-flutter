@@ -286,6 +286,14 @@ void main() {
         (input) => sourceUrlRule("@js:java.ajax('/script')", input, '', 1),
       );
       expect(value, '脚本回包');
+      final connected = await evaluateSource(
+        source,
+        (input) => sourceUrlRule(
+          "@js:java.ajaxAll(['/script','/script']).map(r=>r.code()+'-'+r.body()+'-'+r.headers().get('Set-Cookie')).join('|')",
+          input, '', 1,
+        ),
+      );
+      expect(connected, '200-脚本回包-null|200-脚本回包-null');
       expect(requests.last.cookie, isNull);
       await sourceDocument('/script', source: {...source, 'lastUpdateTime': 2});
       expect(requests.last.cookie, isNull);

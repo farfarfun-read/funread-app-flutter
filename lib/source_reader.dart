@@ -52,10 +52,11 @@ Uri scriptUri(String address, Map source) {
 // Replay a pure rule with bounded responses. The VM has no socket or credential access.
 Future<T> evaluateSource<T>(Map source, T Function(Map source) evaluate) async {
   final replies = <String, String>{};
+  final metadata = <String, List>{};
   var remaining = 4 << 20;
   final deadline = DateTime.now().add(const Duration(seconds: 45));
   while (true) {
-    final input = {...source, #replies: replies};
+    final input = {...source, #replies: replies, #replyMeta: metadata};
     try {
       return await Isolate.run(() => evaluate(input));
     } on ScriptRequest catch (request) {
@@ -68,6 +69,7 @@ Future<T> evaluateSource<T>(Map source, T Function(Map source) evaluate) async {
       remaining -= response.length;
       if (remaining < 0) throw const FormatException('脚本响应过大');
       replies[request.address] = response;
+      metadata[request.address] = [reply.base.toString(), reply.status, reply.message, reply.contentType];
     }
   }
 }
@@ -107,6 +109,7 @@ class _Rules {
               if (source[field] != null) field: source[field],
           },
           'ruleValues': values,
+          'replyMeta': source[#replyMeta],
           'result': value,
           'src': src,
           'page': page,
