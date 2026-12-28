@@ -257,7 +257,9 @@ def paired_session(check):
     back()
     locate("服务运行中", scroll=True)
     assert web(address, "getBookshelf", token)[0] == 200
-    locate("局域网 Web 服务", tap=True, scroll=True)
+    shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "--es", "route", "/lan-transfer",
+          "-n", f"{APP}/com.farfarfun.funread.DEFAULT")
+    locate("添加传书快捷入口")
     assert locate(code, scroll=True).groups() == (address, token)
     assert web(address, "getBookshelf")[0] == 403
     assert web(address, "saveReadConfig", payload=b"{}")[0] == 403

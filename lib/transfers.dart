@@ -29,8 +29,10 @@ class Transfers {
   }
 }
 
-final transfers = Transfers((text) async {
-  if (!Platform.isAndroid) return;
+Future<void> setTransfer(Object owner, String? label) =>
+    Platform.isAndroid ? _transfers.set(owner, label) : Future.value();
+
+final _transfers = Transfers((text) async {
   final running = await FlutterForegroundTask.isRunningService;
   ServiceRequestResult result;
   if (text == null) {

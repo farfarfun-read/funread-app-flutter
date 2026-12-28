@@ -33,14 +33,25 @@ String sharedExtension(List<int> bytes) {
 }
 
 extension _Incoming on _LibraryHomeState {
+  bool _transferIntent(Intent? event) =>
+      event?.action == 'android.intent.action.MAIN' && event?.extra?['route'] == webPanelRoute;
+
   Future<bool> _listen() async {
     if (!Platform.isAndroid) return false;
     try {
       _intents = ReceiveIntent.receivedIntentStream.listen((event) {
+        if (_transferIntent(event)) {
+          _webPanel();
+          return;
+        }
         final text = sharedValue(event);
         if (text != null) _handle(text, document: _isDocument(event));
       }, onError: _report);
       final initial = await ReceiveIntent.getInitialIntent();
+      if (_transferIntent(initial)) {
+        await _webPanel();
+        return true;
+      }
       final value = sharedValue(initial);
       if (mounted && value != null) {
         await _handle(value, document: _isDocument(initial));

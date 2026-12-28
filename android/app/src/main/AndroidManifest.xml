@@ -29,6 +29,10 @@
         tools:ignore="AllowBackup,GoogleAppIndexingWarning,UnusedAttribute">
         <meta-data android:name="flutterEmbedding" android:value="2" />
         <receiver android:name="com.pravera.flutter_foreground_task.service.RebootReceiver" tools:node="remove" />
+        <service android:name="io.apparence.quick_settings.QuickSettingsService"
+            android:icon="@drawable/ic_launcher_funread_mono" android:label="趣读传书"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            tools:replace="android:icon,android:label" />
         <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="dataSync" android:stopWithTask="true" android:exported="false" />
         <service android:name="com.ryanheise.audioservice.AudioService"

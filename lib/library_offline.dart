@@ -143,7 +143,7 @@ class _Download extends ChangeNotifier {
   void stop() {
     if (!live) return;
     active.remove(key);
-    unawaited(transfers.set(this, null).catchError((Object error) => debugPrint('停止下载通知失败  $error')));
+    unawaited(setTransfer(this, null).catchError((Object error) => debugPrint('停止下载通知失败  $error')));
     abort?.call();
     notifyListeners();
   }
@@ -154,7 +154,7 @@ class _Download extends ChangeNotifier {
     Map? source;
     try {
       try {
-        await transfers.set(this, '离线下载');
+        await setTransfer(this, '离线下载');
       } catch (_) {
         // Foreground-only downloads still work when notifications are denied.
         foregroundOnly = true;

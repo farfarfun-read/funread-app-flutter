@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:quick_settings_with_flutter_plugins/quick_settings.dart';
 
 import 'api.dart';
 import 'library_offline.dart';
@@ -59,7 +61,7 @@ class LibraryWeb {
     try {
       await webService(token, 'stop');
     } finally {
-      await transfers.set(this, null);
+      await setTransfer(this, null);
     }
   }
 
@@ -321,6 +323,14 @@ class _PairCode extends CustomPainter {
   bool shouldRepaint(_PairCode oldDelegate) => oldDelegate.address != address;
 }
 
+const webPanelRoute = '/lan-transfer';
+
+@pragma('vm:entry-point')
+Tile _openTransfer(Tile tile) {
+  FlutterForegroundTask.launchApp(webPanelRoute);
+  return tile;
+}
+
 class WebPanel extends StatefulWidget {
   const WebPanel({
     super.key,
@@ -350,6 +360,22 @@ class _WebPanelState extends State<WebPanel> {
     super.dispose();
   }
 
+  Future<void> _tile() async {
+    try {
+      QuickSettings.setup(onTileClicked: _openTransfer);
+      final result = await QuickSettings.addTileToQuickSettings(
+        label: '趣读传书',
+        drawableName: 'ic_launcher_funread_mono',
+      ).timeout(const Duration(seconds: 3), onTimeout: () => null);
+      if (result?.success == false) throw const FormatException('无法添加传书快捷入口');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('如未弹出添加窗口，请在系统快捷设置中编辑并添加趣读传书')));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
   Future<void> _background(bool value) async {
     final service = _service!;
     setState(() {
@@ -357,7 +383,7 @@ class _WebPanelState extends State<WebPanel> {
       _error = null;
     });
     try {
-      await transfers.set(service, value ? '局域网 Web 服务' : null);
+      await setTransfer(service, value ? '局域网 Web 服务' : null);
       if (!mounted) return;
       _keep = value;
       widget.onKeep(value ? service : null);
@@ -408,7 +434,13 @@ class _WebPanelState extends State<WebPanel> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
-      appBar: AppBar(title: const Text('局域网 Web 服务')),
+      appBar: AppBar(
+        title: const Text('局域网 Web 服务'),
+        actions: [
+          if (Platform.isAndroid)
+            IconButton(tooltip: '添加传书快捷入口', onPressed: _tile, icon: const Icon(Icons.dashboard_customize)),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

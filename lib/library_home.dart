@@ -140,6 +140,31 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  bool _showingWeb = false;
+
+  Future<void> _webPanel() async {
+    if (!mounted || _showingWeb || _importing || _library == null || ModalRoute.isCurrentOf(context) != true) return;
+    _showingWeb = true;
+    try {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReaderTheme(
+            config: _colors,
+            child: WebPanel(
+              db: db,
+              directory: _directory,
+              running: _web,
+              onKeep: (service) => setState(() => _web = service),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _showingWeb = false;
+    }
+  }
+
   Future<void> _save(String key, Object value) {
     setState(() => _options[key] = value);
     final text = jsonEncode(_options);
@@ -1071,20 +1096,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           leading: const Icon(Icons.wifi),
           title: const Text('局域网 Web 服务'),
           subtitle: _web == null ? null : const Text('服务运行中，点击管理'),
-          onTap: () => Navigator.push<void>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ReaderTheme(
-                config: _colors,
-                child: WebPanel(
-                  db: db,
-                  directory: _directory,
-                  running: _web,
-                  onKeep: (service) => setState(() => _web = service),
-                ),
-              ),
-            ),
-          ),
+          onTap: _webPanel,
         ),
         ListTile(
           leading: const Icon(Icons.cloud_sync_outlined),
