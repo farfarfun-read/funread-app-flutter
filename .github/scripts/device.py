@@ -1,4 +1,5 @@
 """Exercise the installed Flutter app and Rust server and the Release upgrade from v1.3.1."""
+from hashlib import sha256
 from http.client import HTTPResponse
 import json
 from pathlib import Path
@@ -518,6 +519,30 @@ def shared_link(action):
     locate(labels["bookshelf"])
 
 
+def reviewed_sources():
+    rows = [{"bookSourceName": name, "bookSourceUrl": f"https://{name}.example.invalid", "enabled": False}
+            for name in ("FirstSite", "SecondSite")]
+    link = "funread://source/bookSource?" + urlencode({"src": json.dumps(rows)})
+    for attempt in range(2):
+        shell("am", "start", "-a", "android.intent.action.VIEW", "-p", APP, "-d", link)
+        locate("导入书源")
+        if not attempt:
+            locate("已选 2/2")
+            locate("SecondSite", tap=True)
+            locate("已选 1/2")
+            screen("review-sources")
+            locate("仅新增", tap=True)
+            locate(labels["bookshelf"])
+            time.sleep(1)
+        else:
+            locate("已选 1/2")
+            locate("FirstSite", tap=True)
+            locate("将覆盖 1 项")
+            screen("review-overwrite")
+            locate("取消", tap=True)
+        locate(labels["bookshelf"])
+
+
 def pick_document(name, expected):
     filename = "^" + re.escape(name) + "$"
     try:
@@ -636,7 +661,11 @@ def offline_audio():
     key = "00000000-0000-4000-8000-000000000001"
     directory = root + "media/" + key
     shell("run-as", APP, "mkdir", "-p", directory)
-    adb("shell", "-T", "run-as", APP, "tee", directory + "/0", data=(FIXTURES / "ci.wav").read_bytes())
+    def write_fixture(target, data):
+        adb("shell", "-T", "run-as", APP, "sh", "-c", f"'cat > {target}'", data=data)
+        assert shell("run-as", APP, "toybox", "sha256sum", target).split()[0] == sha256(data).hexdigest()
+
+    write_fixture(directory + "/0", (FIXTURES / "ci.wav").read_bytes())
     path = FIXTURES / "funread.db"
     files = shell("run-as", APP, "ls", root).splitlines()
     for suffix in ("", "-wal"):
@@ -658,7 +687,7 @@ def offline_audio():
         conn.close()
     shell("run-as", APP, "rm", "-f", db + "-shm", db + "-wal")
     data = path.read_bytes()
-    assert adb("shell", "-T", "run-as", APP, "tee", db, data=data) == data
+    write_fixture(db, data)
     launch()
     locate("OfflineAudio", tap=True, scroll=True)
     def pause_background(*, sleep=False):
@@ -865,6 +894,7 @@ def run():
     check("about", lambda: profile(labels["about"] + " FunRead", "基线 v1.3.1"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)
+    check("review-sources", reviewed_sources)
     check("pair-upload", lambda: (tab("my"), paired_session(web_check)))
     if "pair-upload" not in failures:
         back()

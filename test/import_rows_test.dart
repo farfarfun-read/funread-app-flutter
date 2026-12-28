@@ -3,6 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('individual rules can be previewed and excluded without saving source options', (tester) async {
+    (List<List<Map?>>, Map<String, bool>)? result;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () async {
+        result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(context, MaterialPageRoute(
+          builder: (_) => const ImportRowsPanel(kind: 'replaceRule', options: {}, previous: {},
+            rows: [{'name': '甲', 'pattern': 'a'}, {'name': '乙', 'pattern': 'b'}]),
+        ));
+      }, child: const Text('开始'),
+    )))));
+    await tester.tap(find.text('开始'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('更多'), findsNothing);
+    await tester.tap(find.byTooltip('查看').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('pattern'), findsOneWidget);
+    Navigator.pop(tester.element(find.byType(AlertDialog)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('乙'));
+    await tester.pump();
+    await tester.tap(find.text('仅新增'));
+    await tester.pumpAndSettle();
+    expect(result!.$1.single.last!['name'], '甲');
+  });
+
   for (final rss in [false, true]) {
     testWidgets('review additions and explicitly overwrite with retained fields rss=$rss', (tester) async {
       final name = rss ? 'sourceName' : 'bookSourceName';
@@ -15,7 +40,7 @@ void main() {
         onPressed: () async {
           result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(context, MaterialPageRoute(
             builder: (_) => ImportRowsPanel(
-              rss: rss, previous: {'a': base},
+              kind: rss ? 'rssSource' : 'bookSource', previous: {'a': base},
               options: const {'importKeepGroup': true, 'importKeepEnable': true},
               rows: [{key: 'a', name: '外部名称', 'enabled': true}, {key: 'b', name: '新来源'}],
             ),

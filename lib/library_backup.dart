@@ -117,6 +117,17 @@ int? themeColor(dynamic value) {
 const _palette = {'primary': 'colorPrimary', 'accent': 'colorAccent', 'background': 'colorBackground'};
 const androidAnimations = [5, 2, 3, 4, 0];
 
+List<Map> mergeThemes(Map<String, Map> existing, List<Map> selected) {
+  final valid = _themes(selected);
+  final names = {for (final row in valid) row['themeName']};
+  if (names.length != selected.length || names.any((name) => name.trim().isEmpty)) {
+    throw const FormatException('主题名称重复、为空或配色无效');
+  }
+  final merged = {...existing, for (final row in valid) row['themeName']: row};
+  if (merged.length > 100) throw const FormatException('最多保留 100 个自选主题');
+  return merged.values.toList();
+}
+
 List<Map> _themes(List rows) => [
   for (final row in rows.take(100).whereType<Map>())
     if (row['themeName'] is String &&

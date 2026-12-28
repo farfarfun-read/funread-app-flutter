@@ -296,8 +296,10 @@ extension _Incoming on _LibraryHomeState {
     if (kinds.length != 1 || kinds.single.isEmpty) throw const FormatException('配置类型无效或混合了不同类型');
     final kind = kinds.single;
     if (expected != null && expected != kind) throw const FormatException('下载内容与所选订阅类型不一致');
-    if (kind == 'bookSource' || kind == 'rssSource') {
-      final rss = kind == 'rssSource';
+    final rss = kind == 'rssSource';
+    final source = kind == 'bookSource' || rss;
+    final previous = <String, Map>{};
+    if (source) {
       final key = rss ? 'sourceUrl' : 'bookSourceUrl';
       final name = rss ? 'sourceName' : 'bookSourceName';
       final group = rss ? 'sourceGroup' : 'bookSourceGroup';
@@ -305,17 +307,24 @@ extension _Incoming on _LibraryHomeState {
           r[group] != null && r[group] is! String)) {
         throw const FormatException('来源格式无效');
       }
-      final previous = await db.allSources(rss);
-      if (!mounted) return;
-      final result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
-        context,
-        MaterialPageRoute(builder: (_) => ReaderTheme(
-          config: _colors,
-          child: ImportRowsPanel(rss: rss, rows: rows, options: _options,
-              previous: {for (final row in previous) row[key]: row}),
-        )),
-      );
-      if (result == null || !mounted) return;
+      for (final row in await db.allSources(rss)) {
+        previous[row[key]] = row;
+      }
+    } else if (kind == 'theme') {
+      for (final row in _options['themeConfig'] ?? const []) {
+        previous[row['themeName']] = row;
+      }
+    }
+    if (!mounted) return;
+    final result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
+      context,
+      MaterialPageRoute(builder: (_) => ReaderTheme(
+        config: _colors,
+        child: ImportRowsPanel(kind: kind, rows: rows, options: _options, previous: previous),
+      )),
+    );
+    if (result == null || !mounted) return;
+    if (source) {
       final count = await db.reviewSources(rss, result.$1);
       if (!mounted) return;
       for (final entry in result.$2.entries) {
@@ -324,15 +333,13 @@ extension _Incoming on _LibraryHomeState {
       _report('已保存 $count 个来源');
       return;
     }
-    if (!await _confirm(
-          '将导入 ${rows.length} 项 $kind，请确认来源可信。\n\n${rows.take(5).map((r) => r['themeName'] ?? r['name'] ?? '').join('\n')}',
-        ) || !mounted) {
-      return;
-    }
+    final selected = [for (final pair in result.$1) pair.last!];
     if (kind == 'theme') {
-      await _theme(rows);
+      final themes = mergeThemes(previous, selected);
+      await _save('themeConfig', themes);
+      if (mounted) await _theme([for (final row in selected) themes.singleWhere((t) => t['themeName'] == row['themeName'])]);
     } else {
-      final count = await db.importRules(kind, rows);
+      final count = await db.importRules(kind, selected);
       _report('已导入 $count 条规则');
     }
   }

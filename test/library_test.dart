@@ -272,6 +272,18 @@ void main() {
     }
   });
 
+  test('theme import updates only selected names and rejects invalid batches', () {
+    const theme = {'themeName': '海', 'primaryColor': '#333333', 'accentColor': '#555555',
+      'backgroundColor': '#eeeeee', 'private': 'ignored'};
+    final day = {...theme, 'themeName': '日'};
+    final merged = mergeThemes({'日': day, '海': {...theme, 'accentColor': '#444444'}}, [theme]);
+    expect(merged.first, day);
+    expect(merged.last['accentColor'], '#555555');
+    expect(merged.last.containsKey('private'), isFalse);
+    expect(() => mergeThemes({}, [theme, theme]), throwsFormatException);
+    expect(() => mergeThemes({}, [theme, {'themeName': '夜'}]), throwsFormatException);
+  });
+
   test('typed Android shares route separately and imported layouts preserve existing reader data', () {
     expect(importRoute(Uri.parse('funread://source/addToBookshelf')), 'addToBookshelf');
     expect(importRoute(Uri.parse('funread://source/readConfig')), 'readConfig');
