@@ -12,10 +12,12 @@ void main() {
     for (final scale in [1.0, 1.3]) {
       await tester.pumpWidget(MaterialApp(home: Material(child: MediaQuery(
         data: MediaQueryData(textScaler: TextScaler.linear(scale)),
-        child: Align(alignment: Alignment.topLeft, child: SizedBox(width: 320, child: preferenceRow(
-          const {'text': 0xff222222, 'background': 0xfff6f7fb},
-          '书源管理', '新建、导入、编辑或管理书源', () => taps++, leading: const Icon(Icons.book),
-        ))),
+        child: Align(alignment: Alignment.topLeft, child: SizedBox(width: 320, child: ListView(children: [
+          preferenceRow(
+            const {'text': 0xff222222, 'background': 0xfff6f7fb},
+            '书源管理', '新建、导入、编辑或管理书源', () => taps++, leading: const Icon(Icons.book),
+          ),
+        ]))),
       ))));
       final title = tester.getRect(find.text('书源管理'));
       expect(title.left, 56);
