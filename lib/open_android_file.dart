@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
 import 'package:jni/jni.dart';
 import 'package:jni_flutter/jni_flutter.dart';
 import 'package:mime/mime.dart';

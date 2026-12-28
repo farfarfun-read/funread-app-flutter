@@ -13,6 +13,7 @@ import 'app_labels.dart';
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'file_manager.dart';
+import 'local_backups.dart';
 import 'servers.dart';
 import 'library_offline.dart';
 import 'manga_settings.dart';
@@ -803,7 +804,8 @@ class _BackupScreenState extends State<BackupScreen> {
   );
   static const _serversKey = 'funread.webdav.servers';
   Map<String, dynamic> _servers = {};
-  bool _automatic = false;
+  bool _automatic = true;
+  late bool _latest = widget.settings['onlyLatestBackup'] != false;
   bool _enhanced = false;
   String _address = '', _user = '', _password = '', _folder = 'funread', _device = '';
   bool get _configured => _address.isNotEmpty && _user.isNotEmpty && _password.isNotEmpty;
@@ -852,17 +854,18 @@ class _BackupScreenState extends State<BackupScreen> {
     super.dispose();
   }
 
-  Future<bool> _confirm(bool restore, {bool legacy = false}) async =>
+  Future<bool> _confirm(bool restore, {bool legacy = false, String destination = ''}) async =>
       (await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text(restore ? '合并备份？' : '创建备份？'),
           content: Text(
             restore
                 ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本、字体和图片，恢复设置会替换对应资源，请仅恢复可信文件。'
                 : legacy
                 ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件、正文修改和账号。原版恢复时可能覆盖同名记录。文件未加密，请妥善保管。'
-                : '包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
+                : '${destination}包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -951,11 +954,10 @@ class _BackupScreenState extends State<BackupScreen> {
     return '已保存 ${selected.length} 个远程书库，未更改同步账号';
   }
 
-  Future<String> _restore(Dav? dav, {bool accounts = false}) async {
-    XFile? local;
+  Future<String> _restore(Dav? dav, {bool accounts = false, XFile? local}) async {
     String? remote;
     if (dav == null) {
-      local = await openFile(
+      local ??= await openFile(
         acceptedTypeGroups: [
           const XTypeGroup(label: 'FunRead', extensions: ['zip']),
         ],
@@ -1166,6 +1168,27 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
+  Future<String> _localCopies() async {
+    final directory = await backupDirectory();
+    final copies = await directory.list(followLinks: false)
+        .where((entry) => entry is File && RegExp(r'^(backup|FunRead-\d+)\.zip$').hasMatch(entry.uri.pathSegments.last))
+        .toList();
+    copies.sort((a, b) => b.path.compareTo(a.path));
+    if (!mounted || copies.isEmpty) return '还没有本地备份';
+    final selected = await showModalBottomSheet<FileSystemEntity>(
+      context: context,
+      showDragHandle: true,
+      builder: (dialog) => SafeArea(child: ListView.builder(
+        itemCount: copies.length,
+        itemBuilder: (_, i) => ListTile(title: Text(copies[i].uri.pathSegments.last),
+            onTap: () => Navigator.pop(dialog, copies[i])),
+      )),
+    );
+    if (selected == null || !mounted) return '';
+    if (await selected.resolveSymbolicLinks() != selected.path) throw const FileSystemException('备份路径已变化');
+    return _restore(null, local: XFile(selected.path));
+  }
+
   Future<void> _run(String action) async {
     if (_busy) return;
     setState(() {
@@ -1173,13 +1196,28 @@ class _BackupScreenState extends State<BackupScreen> {
       _status = action;
     });
     try {
-      final remote = !action.startsWith('本地') && action != '忘记账号';
+      final combined = action == '本地和 WebDAV 同时备份';
+      final remote = !combined && !action.startsWith('本地') && action != '忘记账号';
       final dav = _dav = remote ? Dav(_address, _user, _password, folder: _folder) : null;
       switch (action) {
         case '远程书库':
           await _browse(dav!);
           _status = '';
         case '保存账号':
+          if (_automatic && await showDialog<bool>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: const Text('保存账号并同步阅读进度？'),
+              content: Text('进入或退出阅读页时，将与 ${dav!.root} 同步阅读进度。可关闭「同步阅读进度」后再保存。'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('取消')),
+                TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+              ],
+            ),
+          ) != true) {
+            _status = '';
+            return;
+          }
           if (_folder.isNotEmpty) await dav!._send('MKCOL', '');
           await dav!.backups();
           await _storage.write(key: _key, value: jsonEncode([
@@ -1202,14 +1240,24 @@ class _BackupScreenState extends State<BackupScreen> {
           _status = await _chooseAccounts(await widget.library.servers());
         case '本地导入原版账号':
           _status = await _restore(null, accounts: true);
+        case '本地副本':
+          _status = await _localCopies();
         case '本地恢复':
         case '远程恢复':
           _status = await _restore(dav);
         case '本地导出原版 ZIP':
+        case '本地分享 ZIP':
         case '本地备份':
+        case '本地和 WebDAV 同时备份':
         case '远程备份':
           final legacy = action == '本地导出原版 ZIP';
-          if (!await _confirm(false, legacy: legacy) || !mounted) {
+          final keep = action == '本地备份' || combined;
+          final destination = [
+            if (keep) '保存到应用专属目录 files/FunReadBackups，卸载应用时会被删除。${_latest ? '将替换该目录的 backup.zip。' : ''}',
+            if (combined) '同时上传到当前填写的 WebDAV 地址 $_address，子文件夹 $_folder。'
+            else if (dav != null) '上传至 ${dav.root}。',
+          ].join();
+          if (!await _confirm(false, legacy: legacy, destination: destination) || !mounted) {
             _status = '';
             return;
           }
@@ -1222,12 +1270,22 @@ class _BackupScreenState extends State<BackupScreen> {
           final file = File(path);
           try {
             if (!mounted) return;
-            if (dav == null) {
+            if (keep) {
+              final copy = await saveLocalBackup(await backupDirectory(), file, latest: _latest);
+              _status = '已保存本地备份 ${copy.uri.pathSegments.last}';
+            }
+            if (dav != null || combined) {
+              try {
+                final target = dav ?? (_dav = Dav(_address, _user, _password, folder: _folder));
+                await target.upload(file, device: _device);
+                _status = keep ? '$_status，已上传 WebDAV' : '上传完成';
+              } catch (_) {
+                if (!keep) rethrow;
+                _status = '$_status，WebDAV 上传失败';
+              }
+            } else if (!keep) {
               await SharePlus.instance.share(ShareParams(files: [XFile(path)], title: 'FunRead 备份'));
               _status = '已生成备份';
-            } else {
-              await dav.upload(file, device: _device);
-              _status = '上传完成';
             }
           } finally {
             await file.parent.delete(recursive: true);
@@ -1311,6 +1369,15 @@ class _BackupScreenState extends State<BackupScreen> {
         () => _edit(title, value, save, secret: secret));
   }
 
+  Future<void> _keepLatest(bool value) async {
+    try {
+      await widget.onSettings({'onlyLatestBackup': value});
+      if (mounted) setState(() => _latest = value);
+    } catch (_) {
+      if (mounted) setState(() => _status = '保存备份设置失败');
+    }
+  }
+
   Widget _toggle(String title, String summary, bool value, ValueChanged<bool>? save) {
     void change(bool next) => setState(() {
       save!(next);
@@ -1384,11 +1451,12 @@ class _BackupScreenState extends State<BackupScreen> {
                 label('sync_book_progress_plus_s', '返回文字阅读页或网络恢复时检查云端进度，同步新进度会询问'),
                 _enhanced, _automatic ? (value) => _enhanced = value : null),
             _category(label('backup_restore', '备份与恢复')),
-            _row(label('backup', '备份'), '选择本地备份或远程备份', () async {
+            _row(label('backup_path', '备份路径'), 'files/FunReadBackups · 点击恢复本地副本', () => _run('本地副本')),
+            _row(label('backup', '备份'), label('backup_summary', '本地和 WebDav 一起备份'), () async {
               final choice = await showDialog<String>(
                 context: context,
                 builder: (dialog) => SimpleDialog(title: Text(label('backup', '备份')), children: [
-                  for (final action in ['本地备份', '远程备份'])
+                  for (final action in [if (_configured) '本地和 WebDAV 同时备份', '本地备份', if (_configured) '远程备份', '本地分享 ZIP'])
                     SimpleDialogOption(onPressed: () => Navigator.pop(dialog, action), child: Text(action)),
                 ]),
               );
@@ -1398,6 +1466,10 @@ class _BackupScreenState extends State<BackupScreen> {
                 () => _run(_configured ? '远程恢复' : '本地恢复'), hold: () => _run('本地恢复')),
             _row(label('restore_ignore', '恢复忽略列表'),
                 label('restore_ignore_summary', '恢复时忽略一些内容不恢复，方便不同手机配置不同'), _exclusions),
+            _row(label('only_latest_backup_t', '仅保留最新备份'),
+                label('only_latest_backup_s', '本地备份仅保留最新备份文件'), () => _keepLatest(!_latest),
+                trailing: Switch(value: _latest, activeThumbColor: Color(widget.colors['accent']!),
+                    onChanged: _busy ? null : _keepLatest)),
             for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
             ],

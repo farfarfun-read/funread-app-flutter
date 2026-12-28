@@ -1330,6 +1330,21 @@ def run():
         back()
         back()
 
+    def local_backup():
+        tab("my")
+        locate(labels["backup_restore"], tap=True, scroll=True)
+        locate(r"^备份(?:\n|$)", tap=True, scroll=True)
+        locate("^本地备份$", tap=True)
+        locate("^确定$", tap=True)
+        locate("已保存本地备份 backup.zip")
+        locate("^备份路径", tap=True, scroll=True)
+        locate(r"^backup\.zip$", tap=True)
+        locate("合并备份")
+        locate("^确定$", tap=True)
+        locate("恢复完成")
+        back()
+        back()
+
     def view_file():
         tab("my")
         locate(labels["file_manage"], tap=True, scroll=True)
@@ -1421,6 +1436,7 @@ def run():
     check("rules", rules)
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
     check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
+    check("local-backup", local_backup)
     check("export-encoding", export_encoding)
     check("about", lambda: profile(labels["about"] + " FunRead", r"^趣读\nv0\.0\.3\nGPL-3\.0\n"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
