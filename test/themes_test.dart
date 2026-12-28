@@ -31,6 +31,17 @@ void main() {
     expect(taps, 2);
   });
 
+  testWidgets('WebDav 英文目录与设备名不套用中文说明行高', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Material(child: ListView(children: [
+      for (final label in ['funread', 'sdk_gphone64_x86_64', '输入你的服务器地址'])
+        preferenceRow(const {'text': 0xff222222, 'background': 0xfff6f7fb}, '子文件夹', label, null),
+    ]))));
+    final chinese = tester.getSize(find.text('输入你的服务器地址')).height;
+    for (final label in ['funread', 'sdk_gphone64_x86_64']) {
+      expect(tester.getSize(find.text(label)).height, lessThan(chinese));
+    }
+  });
+
   testWidgets('apply and share the selected theme, confirm deletion and refresh after import', (tester) async {
     const channel = MethodChannel('funread/themes');
     final messenger = tester.binding.defaultBinaryMessenger;
