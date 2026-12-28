@@ -246,6 +246,36 @@ def transfer_notification(active):
     raise AssertionError(f"Expected foreground transfer service active={active}")
 
 
+def transfer_timeout():
+    tab("my")
+    locate("局域网 Web 服务", tap=True, scroll=True)
+    locate("开启服务", tap=True)
+    address, token = locate(r"http://([\d.]+:\d+)/\s*连接码\s*([0-9a-f]{16})", scroll=True).groups()
+    assert web(address, "getBookshelf", token)[0] == 200
+    assert address in shell("toybox", "netstat", "-lnt")
+    key = "data_sync_fgs_timeout_duration"
+    previous = shell("device_config", "get", "activity_manager", key)
+    try:
+        shell("device_config", "put", "activity_manager", key, "8000")
+        locate("离开此页后继续运行", tap=True, scroll=True)
+        transfer_notification(True)
+        shell("input", "keyevent", "HOME")
+        time.sleep(10)
+        transfer_notification(False)
+        assert address not in shell("toybox", "netstat", "-lnt")
+        launch()
+        locate("后台传输超时", scroll=True)
+        locate("^开启服务$", scroll=True)
+        screen("data-sync-timeout")
+    finally:
+        if previous == "null":
+            shell("device_config", "delete", "activity_manager", key)
+        else:
+            shell("device_config", "put", "activity_manager", key, previous)
+    back()
+    back()
+
+
 def transfer_tile():
     tab("my")
     locate("局域网 Web 服务", tap=True, scroll=True)
@@ -845,6 +875,7 @@ def run():
         check(name, archive_import, name, title)
     check("shared-archive", shared_archive)
     check("transfer-tile", transfer_tile)
+    check("transfer-timeout", transfer_timeout)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
         check("offline-audio", offline_audio)

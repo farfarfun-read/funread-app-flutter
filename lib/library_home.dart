@@ -164,7 +164,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               running: _web,
               port: _options['webPort'] ?? 1122,
               savePort: (port) => _save('webPort', port),
-              onKeep: (service) => setState(() => _web = service),
+              onKeep: (service) {
+                if (mounted) setState(() => _web = service);
+              },
             ),
           ),
         ),

@@ -156,7 +156,11 @@ class _Download extends ChangeNotifier {
     Map? source;
     try {
       try {
-        await setTransfer(this, '离线下载');
+        await setTransfer(this, '离线下载', onTimeout: () {
+          if (!live) return;
+          failed[at.clamp(first, last)] = '后台传输已超时，请重新开始下载';
+          stop();
+        });
       } catch (_) {
         // Foreground-only downloads still work when notifications are denied.
         foregroundOnly = true;

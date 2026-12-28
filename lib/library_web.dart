@@ -47,6 +47,14 @@ class LibraryWeb {
 
   late String address;
   bool _running = false;
+  VoidCallback? expired;
+
+  void timeout() {
+    if (!_running) return;
+    unawaited(stop().catchError((Object error) => debugPrint('关闭传书服务失败 $error')));
+    expired?.call();
+  }
+
   Future<void> start(String address, int port) async {
     final cache = await Directory('${directory.path}/uploads').create(recursive: true);
     await webService(token, 'start', [address, port, cache.path]);
@@ -358,9 +366,32 @@ class _WebPanelState extends State<WebPanel> {
   String? _error;
   bool _busy = false;
   late String _port = widget.port.toString();
+
+  @override
+  void initState() {
+    super.initState();
+    _service?.expired = _expired;
+  }
+
+  void _expired() {
+    if (mounted) {
+      widget.onKeep(null);
+      setState(() {
+        _keep = false;
+        _service = null;
+        _error = '后台传输超时，服务已关闭';
+      });
+    }
+  }
+
   @override
   void dispose() {
-    if (!_keep) _service?.stop();
+    if (_keep) {
+      final clear = widget.onKeep;
+      _service?.expired = () => clear(null);
+    } else {
+      _service?.stop();
+    }
     super.dispose();
   }
 
@@ -387,7 +418,7 @@ class _WebPanelState extends State<WebPanel> {
       _error = null;
     });
     try {
-      await setTransfer(service, value ? '局域网 Web 服务' : null);
+      await setTransfer(service, value ? '局域网 Web 服务' : null, onTimeout: service.timeout);
       if (!mounted) return;
       _keep = value;
       widget.onKeep(value ? service : null);
@@ -425,6 +456,7 @@ class _WebPanelState extends State<WebPanel> {
           await service.stop();
           return;
         }
+        service.expired = _expired;
         _service = service;
         widget.savePort(port);
       }
