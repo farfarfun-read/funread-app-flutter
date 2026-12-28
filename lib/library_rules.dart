@@ -61,8 +61,9 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
 }
 
 class LibraryRules extends StatefulWidget {
-  const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, this.initialTab});
+  const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, this.initialTab, this.selectedRule});
   final int? initialTab;
+  final String? selectedRule;
   final Future<void> Function(String, int) importRules;
   final Library library;
   final Map colors;
@@ -78,6 +79,7 @@ class _LibraryRulesState extends State<LibraryRules> {
   late int _tab = widget.initialTab ?? 0;
   final _filter = TextEditingController();
   final _selected = <Map>{};
+  late String? _pattern = widget.selectedRule;
 
   @override
   void dispose() {
@@ -362,7 +364,11 @@ class _LibraryRulesState extends State<LibraryRules> {
 
   Widget _rule(Map row, int i) {
     void toggle() => setState(() {
-      if (!_selected.add(row)) _selected.remove(row);
+      if (_pattern != null) {
+        _pattern = row['rule'];
+      } else if (!_selected.add(row)) {
+        _selected.remove(row);
+      }
     });
     return InkWell(
       onTap: toggle,
@@ -370,7 +376,9 @@ class _LibraryRulesState extends State<LibraryRules> {
         padding: EdgeInsets.all(_tab == 2 ? 8 : 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(height: 36, child: Row(children: [
-            SizedBox(width: 32, child: Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())),
+            SizedBox(width: 32, child: _pattern == null
+                ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
+                : Radio<String>(value: row['rule'])),
             Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 14, letterSpacing: 0))),
             SizedBox(width: 48, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
@@ -378,7 +386,7 @@ class _LibraryRulesState extends State<LibraryRules> {
             IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
                 icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
                 onPressed: () => _act('edit', row, i)),
-            if (_tab == 2)
+            if (_tab == 2 || _pattern != null)
               IconButton(tooltip: context.label('delete', '删除'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
                   icon: const ImageIcon(AssetImage('assets/navigation/outline_delete.png')),
                   onPressed: () => _act('delete', row, i))
@@ -411,6 +419,8 @@ class _LibraryRulesState extends State<LibraryRules> {
     return Scaffold(
     backgroundColor: Color(widget.colors['background']),
     appBar: AppBar(
+      automaticallyImplyLeading: _pattern == null,
+      primary: _pattern == null,
       titleSpacing: separate && _tab == 0 ? 0 : null,
       title: !separate ? const Text('规则管理') : _tab == 0 ? ReaderSearchField(
         config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
@@ -476,13 +486,24 @@ class _LibraryRulesState extends State<LibraryRules> {
                   final key = _filter.text.trim().toLowerCase();
                   final items = key.isEmpty ? rows : rows.where((row) =>
                       [row['name'], row['pattern'], row['group']].join(' ').toLowerCase().contains(key)).toList();
+                  final list = ListView.separated(
+                    itemCount: items.length,
+                    itemBuilder: (_, index) => _rule(items[index], index),
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                  );
+                  if (_pattern == null) return Column(children: [Expanded(child: list), _selection(items)]);
+                  final valid = items.any((item) => item['rule'] == _pattern);
                   return Column(children: [
-                    Expanded(child: ListView.separated(
-                      itemCount: items.length,
-                      itemBuilder: (_, index) => _rule(items[index], index),
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                    Expanded(child: RadioGroup<String>(
+                      groupValue: _pattern, onChanged: (value) => setState(() => _pattern = value ?? ''),
+                      child: list,
                     )),
-                    _selection(items),
+                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                      TextButton(onPressed: valid ? () => Navigator.pop(context, _pattern) : null,
+                          child: const Text('确定')),
+                      const SizedBox(width: 16),
+                    ]),
                   ]);
                 }
                 if (rows.isEmpty) return Center(child: Text('暂无${_tabs[_tab]}，点击右上角添加'));

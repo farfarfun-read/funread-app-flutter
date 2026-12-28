@@ -61,6 +61,7 @@ class LibraryReader extends StatefulWidget {
     required this.dark,
     this.onDark,
     this.onRules,
+    this.onTocRule,
     this.onGridHelp,
     this.onMenuHelp,
     required this.onFontSize,
@@ -76,6 +77,7 @@ class LibraryReader extends StatefulWidget {
   final ValueChanged<bool>? onDark;
   final VoidCallback? onGridHelp, onMenuHelp;
   final Future<void> Function()? onRules;
+  final Future<String?> Function(String rule)? onTocRule;
   final ValueChanged<Map> onStyle;
   final ValueChanged<double> onFontSize;
 
@@ -1450,6 +1452,30 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
+  Future<void> _chooseTocRule() async {
+    final request = _request;
+    _auto?.cancel();
+    _auto = null;
+    _endSpeech();
+    final pattern = await widget.onTocRule!(_book['tocUrl'] ?? '');
+    if (!mounted || request != _request || pattern == null) return;
+    setState(() {
+      _menu = false;
+      _loading = true;
+    });
+    try {
+      await _writes;
+      if (!mounted || request != _request) return;
+      await db.reindexText(_chapter, pattern);
+      if (mounted) await _open(resume: true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _loading = false);
+        _message('$error');
+      }
+    }
+  }
+
   void _resize(double delta) {
     setState(() => _font = (_font + delta).clamp(12, 48).toDouble());
     widget.onFontSize(_font);
@@ -1461,7 +1487,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   double get _lineRatio {
     final painter = TextPainter(
-      text: TextSpan(text: '中', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
+      text: TextSpan(text: 'M', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
       textDirection: TextDirection.ltr,
     )..layout();
     final ratio = painter.height / _font;
@@ -1806,6 +1832,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 for (final n in [0, 5, 10, 15, 20, 30, 60, 90, 120, 180])
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
+                            ),
+                          if (widget.onTocRule != null && _book['origin'] == 'loc_book' && widget.url.endsWith('.txt'))
+                            IconButton(
+                              tooltip: context.label('txt_toc_rule', 'TXT 目录规则'),
+                              icon: const ImageIcon(AssetImage('assets/navigation/exchange.png')),
+                              onPressed: _chooseTocRule,
                             ),
                           IconButton(
                             tooltip: context.label('bookmark_add', '添加书签'),

@@ -539,6 +539,17 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           dark: _period == 'night',
           onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
           onRules: () => _rules(0),
+          onTocRule: (rule) => showDialog<String>(
+            context: context,
+            builder: (dialog) => Dialog(
+              insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
+              child: FractionallySizedBox(widthFactor: .9, heightFactor: .8, child: ReaderTheme(
+                config: _colors,
+                child: LibraryRules(library: db, colors: _colors, initialTab: 1,
+                    selectedRule: rule, importRules: _importRules),
+              )),
+            ),
+          ),
           onGridHelp: _options['readHelp'] == true ? null : () => _save('readHelp', true),
           onMenuHelp: () async {
             if (_options['readMenuHelp'] == true) return;

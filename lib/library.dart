@@ -365,6 +365,9 @@ class Library {
     0,
   ]);
 
+  Future<int> reindexText(Map chapter, String pattern) async =>
+      await _call('reindexText', [chapter['bookUrl'], chapter['url'], pattern]);
+
   Future<int> seedToc() async => await _call('seedToc');
 
   Future<void> saveRule(bool toc, Map? base, Map row) => toc
