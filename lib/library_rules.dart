@@ -61,8 +61,9 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
 }
 
 class LibraryRules extends StatefulWidget {
-  const LibraryRules({super.key, required this.library, required this.colors, this.initialTab});
+  const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, this.initialTab});
   final int? initialTab;
+  final Future<void> Function(String, int) importRules;
   final Library library;
   final Map colors;
 
@@ -232,6 +233,8 @@ class _LibraryRulesState extends State<LibraryRules> {
     final tab = _tab;
     try {
       switch (method) {
+        case 'file' || 'url' || 'scan' || 'defaults':
+          await widget.importRules(method, tab);
         case 'groups':
           await Navigator.push<void>(context, MaterialPageRoute(
             builder: (_) => SourceGroupsPanel(db: db, table: 'replace_rules'),
@@ -333,8 +336,8 @@ class _LibraryRulesState extends State<LibraryRules> {
     final all = rows.isNotEmpty && _selected.length == rows.length;
     return SelectionBar(
       config: {
-        ...widget.colors, 'bottom': widget.colors['background'], 'bottomText': widget.colors['text'],
-        'disabled': Theme.of(context).disabledColor.toARGB32(), 'elevation': 4,
+        ...widget.colors, 'bottom': widget.colors['bottom'] ?? widget.colors['background'], 'bottomText': widget.colors['text'],
+        'disabled': Theme.of(context).disabledColor.toARGB32(), 'elevation': 0,
         'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
       },
       selection: {
@@ -364,30 +367,33 @@ class _LibraryRulesState extends State<LibraryRules> {
     return InkWell(
       onTap: toggle,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: _tab == 1 ? 12 : 4),
+        padding: EdgeInsets.all(_tab == 2 ? 8 : 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+          SizedBox(height: 36, child: Row(children: [
             SizedBox(width: 32, child: Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())),
             Expanded(child: Text(row['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
             Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
-              activeTrackColor: Color(widget.colors['accent']), onChanged: (_) => _act('switch', row, i)),
-            IconButton(tooltip: context.label('edit', '编辑'), icon: const Icon(Icons.edit_note),
+              activeThumbColor: Color(widget.colors['accent']), onChanged: (_) => _act('switch', row, i)),
+            IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
+                icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
                 onPressed: () => _act('edit', row, i)),
             if (_tab == 2)
-              IconButton(tooltip: context.label('delete', '删除'), icon: const Icon(Icons.delete_outline),
+              IconButton(tooltip: context.label('delete', '删除'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
+                  icon: const ImageIcon(AssetImage('assets/navigation/outline_delete.png')),
                   onPressed: () => _act('delete', row, i))
             else
-              _menu(row, i),
-          ]),
+              SizedBox.square(dimension: 36, child: _menu(row, i)),
+          ])),
           if (_tab != 2)
             Text(row[_tab == 1 ? 'example' : 'pattern'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: Color(widget.colors['secondary']))),
+                style: TextStyle(fontSize: 12, height: 1.4, color: Color(widget.colors['secondary']))),
         ]),
       ),
     );
   }
 
   Widget _menu(Map row, int i) => PopupMenuButton<String>(
+    padding: EdgeInsets.zero,
     onSelected: (method) => _act(method, row, i),
     itemBuilder: (_) => [
       for (final entry in {
@@ -411,14 +417,30 @@ class _LibraryRulesState extends State<LibraryRules> {
         controller: _filter, onChanged: (_) => setState(_selected.clear),
       ) : Text(_tab == 1 ? context.label('txt_toc_rule', 'TXT 目录规则') : context.label('dict_rule', '字典规则')),
       actions: [
-        if (_tab == 0) IconButton(tooltip: '分组管理', icon: const Icon(Icons.folder_outlined),
+        if (_tab == 0) IconButton(tooltip: '分组管理', icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
             onPressed: () => _act('groups')),
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
-        IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy')),
-        IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
+        if (!separate || _tab != 0)
+          IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
+        if (!separate)
+          IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy'))
+        else
+          PopupMenuButton<String>(
+            tooltip: context.label('more_options', '更多选项'),
+            onSelected: _act,
+            itemBuilder: (_) => [
+              if (_tab == 0) PopupMenuItem(value: 'edit', child: Text(context.label('add_replace_rule', '新建替换'))),
+              PopupMenuItem(value: 'file', child: Text(context.label('import_local', '本地导入'))),
+              PopupMenuItem(value: 'url', child: Text(context.label('import_on_line', '网络导入'))),
+              PopupMenuItem(value: 'scan', child: Text(context.label('import_by_qr_code', '二维码导入'))),
+              if (_tab != 0) PopupMenuItem(value: 'defaults', child: Text(context.label('import_default_rule', '导入默认规则'))),
+              const PopupMenuItem(value: 'copy', child: Text('复制全部')),
+            ],
+          ),
       ],
     ),
     body: SafeArea(
+      bottom: !separate,
       child: Column(
         children: [
           if (!separate) SingleChildScrollView(

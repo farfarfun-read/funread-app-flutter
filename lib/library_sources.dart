@@ -283,18 +283,18 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         child: const Text('停止校验'),
       ));
     }
-    final all = items.every((r) => _selected.containsKey(r['key']));
+    final all = items.isNotEmpty && items.every((r) => _selected.containsKey(r['key']));
     final menu = ['校验', '分组', '启用', '禁用', if (!rss) ...['开启发现', '关闭发现'], '置顶', '置底', '复制'];
     final selected = _selected.values.toList();
     return SelectionBar(
       config: {
-        ...widget.colors, 'bottom': widget.colors['background'], 'bottomText': widget.colors['text'],
-        'disabled': Theme.of(context).disabledColor.toARGB32(), 'elevation': 4,
+        ...widget.colors, 'bottom': widget.colors['bottom'] ?? widget.colors['background'], 'bottomText': widget.colors['text'],
+        'disabled': Theme.of(context).disabledColor.toARGB32(), 'elevation': 0,
         'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
       },
       selection: {
-        'enabled': selected.isNotEmpty, 'canInvert': true, 'all': all, 'revision': _generation,
-        'count': '${selected.length}/${items.length}',
+        'enabled': selected.isNotEmpty, 'canInvert': items.isNotEmpty, 'all': all, 'revision': _generation,
+        "count": "${context.label('select_all', '全选')}\n(${selected.length}/${items.length})",
       },
       mainLabel: context.label('delete', '删除'),
       menu: menu.asMap(),
@@ -643,7 +643,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             ),
             actions: [
               PopupMenuButton<String>(
-                icon: const Icon(Icons.sort), tooltip: context.label('sort', '排序'),
+                icon: const ImageIcon(AssetImage('assets/navigation/sort.png')), tooltip: context.label('sort', '排序'),
                 onSelected: (key) {
                   _sort = key;
                   _reload();
@@ -672,10 +672,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               ),
             ],
           ),
-          bottomNavigationBar: items.isEmpty ? null : _tools(items),
+          bottomNavigationBar: snapshot.hasData ? _tools(items) : null,
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
               : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
-              : items.isEmpty ? Center(child: Text('暂无$_kind，请从右上角菜单导入'))
+              : items.isEmpty && _filter.isNotEmpty ? Center(child: Text('暂无$_kind'))
               : ListView.builder(
                   itemCount: items.length,
                   itemBuilder: (context, i) {
@@ -696,10 +696,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                                 onChanged: (_) => toggle())),
                             Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
                             Semantics(label: enabled ? '已启用' : '已停用', child: Switch(
-                              value: enabled, activeTrackColor: Color(widget.colors['accent']),
+                              value: enabled, activeThumbColor: Color(widget.colors['accent']),
                               onChanged: (value) => _batch(value ? '启用' : '禁用', [row['original']]),
                             )),
-                            IconButton(tooltip: context.label('edit', '编辑'), icon: const Icon(Icons.edit),
+                            IconButton(tooltip: context.label('edit', '编辑'), icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
                                 onPressed: () => _edit(row, direct: true)),
                             IconButton(tooltip: context.label('more_menu', '更多菜单'), icon: const Icon(Icons.more_vert),
                                 onPressed: () => _edit(row)),

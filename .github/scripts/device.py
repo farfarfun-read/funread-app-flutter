@@ -844,7 +844,7 @@ def profile_screens(version):
         elif key == "dict_rule":
             locate("海词中文")
         elif key == "book_source_manage" and version == "flutter":
-            locate("暂无书源")
+            locate(r"全选\s*\(0/0\)")
         elif key == "about":
             locate("项目信息")
             locate("项目主页")
@@ -856,6 +856,19 @@ def profile_screens(version):
         else:
             time.sleep(1)
         screen(version + "-" + key)
+        if key == "theme_setting":
+            for child, expected in (("welcome_style", "custom_welcome"), ("cover_config", "use_default_cover")):
+                locate(labels[child], tap=True, scroll=True)
+                locate(labels[expected])
+                screen(version + "-" + child)
+                back()
+                locate(labels["theme_mode"])
+        if key in ("txt_toc_rule", "dict_rule") and version == "flutter":
+            locate(labels["more_options"], tap=True)
+            locate(labels["import_default_rule"], tap=True)
+            locate("已选 0/26" if key == "txt_toc_rule" else "已选 0/3")
+            screen("preview-" + key)
+            back()
         back()
         locate("^" + labels["bookshelf"] + "$")
 
@@ -1018,17 +1031,17 @@ def source_center():
     tab("my")
     locate(labels["book_source_manage"], tap=True)
     locate("已启用|已停用")
-    locate(f"^0/{total}$")
+    locate(rf"全选\s*\(0/{total}\)")
     screen("center-managed")
     locate(labels["revert_selection"], tap=True)
-    locate(f"^{total}/{total}$")
+    locate(rf"全选\s*\({total}/{total}\)")
     locate(labels["revert_selection"], tap=True)
-    locate(f"^0/{total}$")
+    locate(rf"全选\s*\(0/{total}\)")
     shell("input", "tap", *editable_field())
     shell("input", "text", "noSuchSource314159")
     locate("暂无书源")
     locate(labels["clear"], tap=True)
-    locate(f"^0/{total}$")
+    locate(rf"全选\s*\(0/{total}\)")
     original()
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
 

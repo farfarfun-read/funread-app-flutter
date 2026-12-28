@@ -57,6 +57,12 @@ part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
 const _cover = 'assets/image_cover_default.jpg';
+// The independent reader uses CSS selectors instead of Android's Jsoup Java bridge.
+const _defaultDictionaries = [
+  {'name': '海词中文', 'urlRule': 'https://hanyu.dict.cn/{{key}}', 'showRule': '#cy@text'},
+  {'name': '海词英文', 'urlRule': 'https://apii.dict.cn/mini.php?q={{key}}', 'showRule': 'body@text'},
+  {'name': '百度汉语', 'urlRule': 'https://dict.baidu.com/s?wd={{key}}', 'showRule': '#poem-list-items@text'},
+];
 
 int releaseApk(List assets, Abi platform) {
   final abi = switch (platform) {
@@ -304,12 +310,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (_options['defaultDict'] != true) {
         final existing = await db.rules('dictRules');
         if (existing.isEmpty) {
-          for (final (name, url, selector) in const [
-            ('海词中文', 'https://hanyu.dict.cn/{{key}}', '#cy@text'),
-            ('海词英文', 'https://apii.dict.cn/mini.php?q={{key}}', 'body@text'),
-            ('百度汉语', 'https://dict.baidu.com/s?wd={{key}}', '#poem-list-items@text'),
-          ]) {
-            await db.saveRule(false, null, {'name': name, 'urlRule': url, 'showRule': selector});
+          for (final rule in _defaultDictionaries) {
+            await db.saveRule(false, null, rule);
           }
         }
         if (!mounted) return;
@@ -1123,9 +1125,47 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ),
     );
 
+  Future<void> _importRules(String action, int tab) async {
+    final kind = ['replaceRule', 'txtRule', 'dictRule'][tab];
+    String? text;
+    switch (action) {
+      case 'defaults':
+        text = tab == 1 ? await rootBundle.loadString('$_assets/defaultData/txtTocRule.json')
+            : jsonEncode(_defaultDictionaries);
+      case 'file':
+        final file = await openFile(acceptedTypeGroups: [
+          const XTypeGroup(label: '规则', extensions: ['json', 'txt']),
+        ]);
+        if (file == null) return;
+        if (await file.length() > 8 << 20) throw const FormatException('规则文件超过 8 MB');
+        text = await file.readAsString();
+      case 'scan':
+        text = await scanText(context, _colors);
+      case 'url':
+        text = await inputTextDialog(context, '网络导入', '');
+      default:
+        throw const FormatException('未知的导入方式');
+    }
+    if (!mounted || text == null || text.trim().isEmpty) return;
+    var body = text.trim();
+    if (body.startsWith('funread://')) {
+      final uri = Uri.parse(body);
+      final route = importRoute(uri);
+      if (route != kind && route != 'detect') throw const FormatException('导入类型与当前规则不符');
+      body = importTarget(uri);
+    }
+    if (!body.startsWith('[') && !body.startsWith('{')) {
+      final url = sourceUri(body).toString();
+      if (!await _confirm('从以下地址下载规则？请确认来源可信。\n\n$url')) return;
+      final (_, data) = await sourceDocument(url);
+      body = data;
+    }
+    if (mounted) await _importJson(body, expected: kind);
+  }
+
   Future<void> _rules([int? tab]) => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors,
-        child: LibraryRules(library: db, colors: _colors, initialTab: tab)),
+        child: LibraryRules(library: db, colors: _colors, initialTab: tab, importRules: _importRules)),
   ));
 
   Future<void> _files() async {

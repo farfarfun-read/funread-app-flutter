@@ -68,4 +68,5 @@ flutter:
     - android/app/src/main/assets/defaultData/rssSources.json
     - android/app/src/main/assets/defaultData/readConfig.json
     - android/app/src/main/assets/defaultData/themeConfig.json
+    - android/app/src/main/assets/defaultData/txtTocRule.json
     - assets/file/
