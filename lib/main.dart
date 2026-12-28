@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_labels.dart';
+import 'diagnostics.dart';
 import 'library_home.dart';
 import 'library_backup.dart';
 
-void main() => runApp(const FunRead());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  diagnostics.install();
+  runApp(const FunRead());
+}
 
 class FunRead extends StatefulWidget {
   const FunRead({super.key});

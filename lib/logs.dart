@@ -3,7 +3,53 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'document.dart';
+import 'app_labels.dart';
+import 'diagnostics.dart';
 import 'reader_theme.dart';
+
+class DiagnosticLog extends StatefulWidget {
+  const DiagnosticLog({super.key, required this.crash, required this.log});
+  final bool crash;
+  final Diagnostics log;
+
+  @override
+  State<DiagnosticLog> createState() => _DiagnosticLogState();
+}
+
+class _DiagnosticLogState extends State<DiagnosticLog> {
+  @override
+  Widget build(BuildContext context) {
+    final crash = widget.crash;
+    final rows = List<String>.of(crash ? widget.log.crashes : widget.log.events);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(crash ? context.label('crash_log', '崩溃日志') : context.label('log', '日志')),
+        actions: [
+          TextButton(
+            onPressed: rows.isEmpty ? null : () {
+              try {
+                setState(() => widget.log.clear(crash));
+              } catch (error) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+              }
+            },
+            child: Text(context.label('clear', '清除')),
+          ),
+        ],
+      ),
+      body: rows.isEmpty ? Center(child: Text(context.label('empty', '空'))) : ListView.builder(
+        itemCount: rows.length,
+        itemBuilder: (_, index) => ListTile(
+          title: Text(rows[index].split('\n').first),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => AlertDialog(scrollable: true, content: SelectableText(rows[index])),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 const _channel = MethodChannel('funread/logs');
 

@@ -17,6 +17,8 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'about.dart';
 import 'document.dart';
+import 'diagnostics.dart';
+import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
 import 'records.dart';
@@ -180,6 +182,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   }
 
   void _report(Object error) {
+    if (error is! String) diagnostics.record('书库', error, StackTrace.current);
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
   }
 
@@ -198,6 +201,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     try {
       final support = await getApplicationSupportDirectory();
       if (!mounted) return;
+      diagnostics.attach(support);
       _settings = File('${support.path}/preferences.json');
       if (await _settings.exists()) {
         _options = jsonDecode(await _settings.readAsString());
@@ -222,6 +226,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         }
       }
       if (!mounted) return;
+      diagnostics.debug = _options['recordLog'] == true;
       await _language();
       if (!mounted) return;
       final image = File('${support.path}/welcome-$_period');
@@ -808,10 +813,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               'share': '分享',
               'scoring': '项目主页',
             },
-            'rows': const [
+            'rows': [
               {'key': 'help', 'title': '使用帮助'},
               {'key': 'privacy', 'title': '隐私政策'},
               {'key': 'licenses', 'title': '开源许可'},
+              {'key': 'log', 'title': _label('log', '日志')},
+              {'key': 'crash_log', 'title': _label('crash_log', '崩溃日志')},
               {'key': 'issues', 'title': '问题反馈'},
               {'key': 'project', 'title': '项目主页', 'description': project},
             ],
@@ -827,6 +834,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 showLicensePage(context: route, applicationName: 'FunRead');
               case 'share':
                 await SharePlus.instance.share(ShareParams(text: project));
+              case 'log' || 'crash_log':
+                await Navigator.push<void>(route, MaterialPageRoute(
+                  builder: (_) => DiagnosticLog(crash: key == 'crash_log', log: diagnostics),
+                ));
               case 'issues':
                 await link('$project/issues');
               case 'update_log':
@@ -968,6 +979,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               if (!mounted || values.isEmpty) return;
               if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
               _options.addAll(values);
+              diagnostics.debug = _options['recordLog'] == true;
               db.threadCount = _options['threadCount'] ?? 4;
               if (values.containsKey('language')) await _language();
               if (!mounted) return;
@@ -1165,6 +1177,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               _save('threadCount', value);
             },
           ),
+        ),
+        SwitchListTile(
+          title: Text(_label('record_debug_log', '记录调试日志')),
+          subtitle: const Text('在本次运行中记录书源搜索错误类型和代码位置'),
+          value: _options['recordLog'] == true,
+          onChanged: (value) {
+            diagnostics.debug = value;
+            _save('recordLog', value);
+          },
         ),
         SwitchListTile(
           title: const Text('启动时继续上次阅读'),

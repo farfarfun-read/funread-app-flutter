@@ -48,6 +48,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
 }
 
 const _androidHome = {
+  'recordLog': 'recordLog',
   'webPort': 'webPort',
   'threadCount': 'threadCount',
   'defaultToRead': 'defaultToRead',
@@ -282,6 +283,7 @@ Map<String, dynamic> portableSettings(Map values) => {
     'unread',
     'time',
     'record',
+    'recordLog',
     'defaultToRead',
     'showDiscovery',
     'showRss',

@@ -1105,7 +1105,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           ),
         );
         if (!mounted || generation != _request || choice == null) return;
-        if (choice == rows.length) return _settings();
+        if (choice == rows.length) return await _settings();
         final colors = Theme.of(context).colorScheme;
         final changed = await editReplacement(context, db, rows[choice], {
           'primary': colors.primary.toARGB32(), 'accent': colors.primary.toARGB32(),

@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 import 'library_audio.dart' show Narration;
 
 import 'api.dart';
+import 'diagnostics.dart';
 import 'document.dart';
 import 'qr_actions.dart';
 import 'reader_form.dart';
@@ -813,7 +814,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
                 if (_seen.add(row['bookUrl'])) _items.add((source, row));
               }
             });
-          } catch (error) {
+          } catch (error, stack) {
+            if (diagnostics.debug) diagnostics.record('书源搜索', error, stack);
             if (mounted && request == _request) _errors.add("${source['bookSourceName']}  $error");
           }
         }
