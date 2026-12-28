@@ -22,6 +22,7 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
+import 'library_sources.dart' show OnlineSearch;
 import 'source_reader.dart';
 import 'source_login.dart';
 import 'library_offline.dart';
@@ -962,17 +963,31 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final generation = _request;
     final row = _chapter;
     try {
-      if (action == 17) {
+      if (action == 22) {
+        if (await db.chapterEdit(row) != null) throw const FormatException('请先在章节编辑中重置本章修改');
+        if (!mounted || generation != _request) return;
+        await chapterText(db, _book, _source, _chapters, _index, refresh: true);
+      } else if (action == 17 || action == 21 || action == 23) {
         final previous = await db.chapterEdit(row);
-        final body = previous ?? (_book['origin'] == 'loc_book'
+        var body = previous ?? (_book['origin'] == 'loc_book'
             ? await db.localChapter(row)
             : await db.cachedText(row));
         if (body == null) throw const FormatException('未找到章节正文');
         if (!mounted || generation != _request) return;
+        if (action == 21) body = String.fromCharCodes(body.runes.toList().reversed);
+        if (action == 23) {
+          body = await Navigator.push<String>(context, MaterialPageRoute(
+            builder: (_) => OnlineSearch(
+              library: db, read: (_) async {}, term: _book['name'], previous: _book, chapter: row,
+            ),
+          ));
+          if (body == null || !mounted || generation != _request) return;
+        }
+        final draft = body;
         final changed = await Navigator.push<bool>(context, MaterialPageRoute(
           builder: (_) => ChapterEditorPanel(
             title: row['rawTitle'] ?? row['title'],
-            body: body,
+            body: draft,
             offset: _position,
             edited: previous != null,
             save: (title, text) => db.editChapter(row, previous, title, text),
@@ -1380,6 +1395,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               tooltip: '章节操作',
                               onSelected: _chapterAction,
                               itemBuilder: (_) => [
+                                if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1) ...[
+                                  const PopupMenuItem(value: 21, child: Text('反转本章正文')),
+                                  if (_source != null) const PopupMenuItem(value: 22, child: Text('刷新本章')),
+                                  const PopupMenuItem(value: 23, child: Text('单章换源')),
+                                ],
                                 for (final action in [17, 18, 20])
                                   PopupMenuItem(value: action, child: Text(tapLabels[action + 1])),
                               ],

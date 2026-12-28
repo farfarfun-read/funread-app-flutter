@@ -83,6 +83,15 @@ class _Books extends Fake implements Library {
 }
 
 class _OnlineBooks extends _Books {
+  String? edit;
+  @override
+  Future<String?> chapterEdit(Map row) async => edit;
+  @override
+  Future<void> editChapter(Map row, String? previous, String title, String? body) async {
+    expect(previous, edit);
+    edit = body;
+  }
+
   final reads = <int>[];
   List? range;
   @override
@@ -102,7 +111,7 @@ class _OnlineBooks extends _Books {
   Future<String?> cachedText(Map chapter) async {
     reads.add(chapter['index']);
     await pending!.future;
-    return '正文';
+    return edit ?? '正😀文';
   }
 }
 
@@ -242,6 +251,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(_pages(tester).text, db.bodies[1]);
     expect(db.saved.last, (1, 3));
+  });
+
+  testWidgets('reversing a network chapter previews code points and waits for save', (tester) async {
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete());
+    db.bookInfo['origin'] = 'remote';
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await _menu(tester, '章节操作');
+    await _tap(tester, find.text('反转本章正文'));
+    expect(db.edit, isNull);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '文😀正');
+    await _tap(tester, find.byTooltip('保存'));
+    expect(db.edit, '文😀正');
+    expect(_pages(tester).text, '文😀正');
   });
 
   testWidgets('interrupted downloads restore the chapter range without starting a request', (tester) async {
