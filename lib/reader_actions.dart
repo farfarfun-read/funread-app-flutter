@@ -84,10 +84,12 @@ class _ReaderActionCardState extends State<ReaderActionCard> {
       onTap: () => widget.choose(i),
       onLongPress: widget.hold,
       child: Padding(padding: const EdgeInsets.all(5), child: Text(items[i], textAlign: TextAlign.center,
-        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 14))),
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: color, fontSize: 14, height: 1.5, letterSpacing: 0))),
     ));
     final toggle = IconButton(
       constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: const Size.square(24)),
       tooltip: more ? MaterialLocalizations.of(context).backButtonTooltip : widget.more,
       icon: Icon(more ? Icons.arrow_back : Icons.more_vert, color: color),
       onPressed: () => setState(() => _more = !_more),
