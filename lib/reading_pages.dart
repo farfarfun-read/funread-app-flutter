@@ -479,20 +479,22 @@ Widget _toolbar(
   final raw = reader.text.substring(start, offset + range.end).replaceAll('\ufffc', ' ');
   final extra = items.where((item) =>
       item.type == ContextMenuButtonType.custom && item.label != null && item.onPressed != null).toList();
-  final scheme = Theme.of(context).colorScheme;
+  final dark = Theme.of(region?.context ?? context).brightness == Brightness.dark;
   final expanded = reader.expandTextMenu;
   final ratio = MediaQuery.devicePixelRatioOf(context);
   final box = region?.context.findRenderObject() as RenderBox?;
   final points = region?.selectionEndpoints;
   final first = box?.localToGlobal(points!.first.point);
   final top = first == null ? anchors.primaryAnchor : first.translate(0, -region!.startGlyphHeight);
-  final bottom = first ?? top;
-  final end = box?.localToGlobal(points!.last.point) ?? anchors.secondaryAnchor ?? bottom;
+  // TextActionMenu anchors below the 24dp selection handles, not the glyphs.
+  final bottom = first?.translate(0, 24) ?? top;
+  final end = box?.localToGlobal(points!.last.point).translate(0, 24) ?? anchors.secondaryAnchor ?? bottom;
   final position = selectionAnchor(expanded, (top.dy * ratio).toInt(), (bottom.dy * ratio).toInt(), (end.dy * ratio).toInt());
   const actions = ReaderSelection.values;
   return ReaderActionCard(
     anchor: [top, bottom, end][position], above: position == 0, expanded: expanded,
-    text: scheme.onSurface, background: scheme.surface, more: context.label('more_menu', '更多菜单'),
+    text: dark ? Colors.white : Colors.black87, background: dark ? const Color(0xff1c2233) : Colors.white,
+    more: context.label('more_menu', '更多菜单'),
     items: [for (final action in actions) context.label(action.key, action.label), for (final item in extra) item.label!],
     hold: reader.onSelectionHold,
     choose: (index) {

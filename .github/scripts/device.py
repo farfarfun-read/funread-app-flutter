@@ -1335,15 +1335,34 @@ def compare_reader():
             # Both editions show the first line of the second paragraph at this height.
             x, y = width * 3 // 8, height * 26 // 100
             shell("input", "swipe", x, y, x, y, 1200)
-            for label in [labels["replace"], "复制", labels["bookmark"], labels["read_aloud"], labels["dict"]]:
-                locate("^" + label + "$")
-            screen(version + "-reader-selection")
-            locate("^" + labels["more_menu"] + "$", tap=True)
-            for key in ("search_content", "browser", "share"):
-                locate("^" + labels[key] + "$")
-            screen(version + "-reader-selection-more")
-            locate("^" + (labels["more_menu"] if version == "original" else "返回") + "$", tap=True)
-            locate("^复制$", tap=True)
+            if version == "original":
+                # TextActionMenu is a non-focusable PopupWindow outside the dumped accessibility tree.
+                locate("^" + labels["select_end"] + "$")
+                handle = next(n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                              if n.get("content-desc") == labels["select_end"])
+                left, _, _, bottom = map(int, re.findall(r"\d+", handle.get("bounds")))
+                screen(version + "-reader-selection")
+                # At mdpi the five 14sp labels occupy 190dp, plus the 24dp menu button and 10dp padding.
+                shell("input", "tap", min(width, left + 224) - 17, bottom + 20)
+                time.sleep(.7)
+                screen(version + "-reader-selection-more")
+                # The popup uses the same requested x when its first row shrinks to just the back icon.
+                shell("input", "tap", left + 17, bottom + 17)
+                time.sleep(.6)
+                shell("input", "tap", min(width - 224, left) + 62, bottom + 20)
+                time.sleep(.6)
+                locate("前言")
+                assert labels["select_end"] not in (OUT / "last.xml").read_text()
+            else:
+                for label in [labels["replace"], "复制", labels["bookmark"], labels["read_aloud"], labels["dict"]]:
+                    locate("^" + label + "$")
+                screen(version + "-reader-selection")
+                locate("^" + labels["more_menu"] + "$", tap=True)
+                for key in ("search_content", "browser", "share"):
+                    locate("^" + labels[key] + "$")
+                screen(version + "-reader-selection-more")
+                locate("^返回$", tap=True)
+                locate("^复制$", tap=True)
             shell("input", "tap", width // 2, height // 2)
             locate("^目录")
             print("Verified text selection menu, expanded actions and copy", version, flush=True)
