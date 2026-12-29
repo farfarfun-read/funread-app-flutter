@@ -996,6 +996,7 @@ def compare_books():
                     locate("^备用书库", hold=True)
                     locate("^" + label + "$", tap=True)
                     check_order(first, second)
+                    locate(r"当前进度 2 / 2")
                     if label == "置顶":
                         screen(version + "-book-switch-top")
                 locate("^赞$", tap=True)
@@ -1097,6 +1098,8 @@ def compare_books():
                 else:
                     # v1.3.1's 36dp collapse bar below the toolbar has no accessibility text.
                     shell("input", "tap", width // 2, 114)
+                locate("^内网书库", hold=True)
+                locate("^置顶$", tap=True)
                 locate("^内网书库", tap=True)
                 locate("^第二章 渡口$")
                 assert requests.count("/toc") == before, "Single-chapter picker discarded its loaded directory"

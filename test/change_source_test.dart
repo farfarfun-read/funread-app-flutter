@@ -9,6 +9,7 @@ import 'package:funread_app_flutter/library_backup.dart' show portableSettings;
 class _Books extends Fake implements Library {
   final requests = <String>[];
   final sourceActions = <String>[];
+  final orders = <String, int>{};
   Completer<Map>? pending;
   int revision = 1;
 
@@ -16,7 +17,7 @@ class _Books extends Fake implements Library {
   Future<List<Map>> allSources(bool rss) async => [
     for (final i in [0, 1, 2]) {
       'bookSourceName': '书源$i', 'bookSourceUrl': 'origin$i',
-      'bookSourceGroup': i == 0 ? '小说' : '散文', 'customOrder': i,
+      'bookSourceGroup': i == 0 ? '小说' : '散文', 'customOrder': orders['origin$i'] ?? i,
       'lastUpdateTime': revision, 'searchUrl': '搜索',
       'enabled': i == 2 || sourceActions.contains('删除origin$i') || sourceActions.contains('禁用origin$i') ? 0 : 1,
     },
@@ -47,7 +48,10 @@ class _Books extends Fake implements Library {
 
   @override
   Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) async {
-    sourceActions.add("$action${rows.single['bookSourceUrl']}");
+    final String origin = rows.single['bookSourceUrl'];
+    sourceActions.add('$action$origin');
+    if (action == '置顶') orders[origin] = -1;
+    if (action == '置底') orders[origin] = 3;
   }
 }
 
@@ -72,7 +76,9 @@ void main() {
       await tester.pumpAndSettle();
     }
     await action('置顶');
+    expect(tester.getTopLeft(find.text('书源1')).dy, lessThan(tester.getTopLeft(find.text('书源0')).dy));
     await action('置底');
+    expect(tester.getTopLeft(find.text('书源1')).dy, greaterThan(tester.getTopLeft(find.text('书源0')).dy));
     await action('编辑源');
     expect(db.requests, isEmpty);
     saved = true;
@@ -84,6 +90,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('书源0'), findsNothing);
     expect(db.sourceActions, ['置顶origin1', '置底origin1', '禁用origin0']);
+  });
+
+  testWidgets('单章编辑返回后重搜全部候选', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+      chapter: const {'title': '序章', 'index': 0},
+    )));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('书源1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑源'));
+    await tester.pumpAndSettle();
+    expect(db.requests, ['origin0', 'origin1']);
   });
 
   for (final (type, single) in [(8, false), (64, false), (8, true)]) {
@@ -148,6 +170,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(db.requests, action == '加载字数' ? ['origin1'] : ['origin0', 'origin1']);
       expect(find.textContaining('字数：300'), findsOneWidget);
+      await tester.longPress(find.text('书源1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('置底'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(action == '加载字数' ? '当前进度 1 / 1' : '当前进度 2 / 2'), findsOneWidget);
     }
   });
 

@@ -24,9 +24,11 @@ class CoverText extends CustomPainter {
         painter.layout();
       }
       layout('M', fill);
+      // Android advances by the typeface metrics even when individual glyphs need fallback fonts.
+      var advance = painter.height;
       var x = size.width * (title ? .2 : .8);
       var y = title ? size.height * .2 :
-        (size.height * .95 - letters.length * painter.height).clamp(size.height * .3, size.height).toDouble();
+        (size.height * .95 - letters.length * advance).clamp(size.height * .3, size.height).toDouble();
       for (var i = 0; i < letters.length; i++) {
         final letter = String.fromCharCode(letters[i]);
         for (final paint in [outline, fill]) {
@@ -34,14 +36,15 @@ class CoverText extends CustomPainter {
           final baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
           painter.paint(canvas, Offset(x - painter.width / 2, y - baseline));
         }
-        y += painter.height;
+        y += advance;
         if (!title && y > size.height * .95) break;
         if (title && y > size.height * .8) {
           x += font;
           if (x > size.width + font) break;
           font = size.width / 10;
           layout('M', fill);
-          y = (size.height - (letters.length - i - 1) * painter.height) / 2;
+          advance = painter.height;
+          y = (size.height - (letters.length - i - 1) * advance) / 2;
         }
       }
       painter.dispose();
