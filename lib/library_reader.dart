@@ -22,6 +22,7 @@ import 'effective_rules.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_backup.dart';
 import 'photo.dart';
+import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'reading_pages.dart';
 import 'reading_settings.dart';
@@ -1263,6 +1264,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (result == null || !mounted) return;
     try {
       final request = _request;
+      final action = result.remove('readerAction');
       final next = readingSettings(result);
       final changed = next['preDownloadNum'] != _style['preDownloadNum'];
       final display = await ReadingText.create(_original, next, hidden: _display.hidden);
@@ -1286,6 +1288,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (changed) _prefetch();
       widget.onStyle(next);
       widget.onFontSize(_font);
+      if (action is int) _tap(action);
     } catch (e) {
       _message('$e');
     }
@@ -1435,6 +1438,27 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   bool get _replace => _config['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && _url.endsWith('.epub'));
 
+  Future<int?> _select(String title, List<String> items) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = _colors ?? {
+      'text': scheme.onSurface.toARGB32(), 'accent': scheme.primary.toARGB32(),
+      'background': scheme.surface.toARGB32(),
+    };
+    return showDialog<int>(
+      context: context, barrierColor: const Color(0x99000000),
+      builder: (dialog) => Dialog(
+        insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        child: SizedBox(width: 560, height: 62 + 48.0 * items.length,
+          child: ReaderChoiceList(
+            config: {...colors, 'title': title, 'items': items, 'selected': -2},
+            select: (index) => Navigator.pop(dialog, index),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _chapterAction(int action) async {
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
@@ -1487,24 +1511,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       } else if (action == 25) {
         await db.bookReflow(_book, !_reflow);
       } else if (action == 24) {
-        final choice = await showDialog<int>(
-          context: context,
-          builder: (dialog) => SimpleDialog(
-            title: const Text('本书翻页动画'),
-            children: [
-              for (final (index, label) in ['跟随阅读设置', '覆盖', '滑动', '拟真', '滚动', '无动画'].indexed)
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(dialog, index - 1),
-                  child: Row(children: [
-                    Expanded(child: Text(label)),
-                    if (index - 1 == (_bookAnimation ?? -1)) const Icon(Icons.check),
-                  ]),
-                ),
-            ],
-          ),
-        );
+        final choice = await _select(context.label('page_anim', '翻页动画'), [
+          context.label('btn_default_s', '默认'), context.label('page_anim_cover', '覆盖'),
+          context.label('page_anim_slide', '滑动'), context.label('page_anim_simulation', '仿真'),
+          context.label('page_anim_scroll', '滚动'), context.label('page_anim_none', '无动画'),
+        ]);
         if (!mounted || generation != _request || choice == null) return;
-        await db.bookAnimation(_book, choice < 0 ? null : choice);
+        await db.bookAnimation(_book, choice == 0 ? null : choice - 1);
       } else if (action == 22) {
         if (await db.chapterEdit(row) != null) throw const FormatException('请先在章节编辑中重置本章修改');
         if (!mounted || generation != _request) return;
@@ -1776,7 +1789,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _heading = null;
       var headingHeight = 0.0;
       final String title = _chapter['title'];
-      if (!_imagesOnly && title.isNotEmpty && _original != title &&
+      final inlineTitle = _titleOffset != 0 && _display.hidden == 0 &&
+          (_original.startsWith('$title\n') || _original.startsWith('$title\r'));
+      if (!_imagesOnly && title.isNotEmpty && _original != title && !inlineTitle &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
@@ -2113,12 +2128,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 case 27: _chapterOptions(simulation: true);
                                 case 28: _updateToc();
                                 case 29: _mark();
-                                case 30: _chooseEngine();
-                                case 31: _speechRate();
-                                case 32: _grid();
                                 case 33: _pictures();
-                                case 34: _resize(-1);
-                                case 35: _resize(1);
                                 case 37: Navigator.push<void>(context, MaterialPageRoute(
                                   builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
                                 ));
@@ -2146,12 +2156,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 option(37, 'log', '日志'),
                                 if (widget.onHelp != null) option(38, 'help', '帮助'),
                                 if (_images.isNotEmpty) option(33, '', '本章插图'),
-                                option(30, 'speak_engine', '朗读引擎'),
-                                option(31, 'read_aloud_speed', '朗读语速'),
-                                option(32, 'click_regional_config', '点击区域'),
-                                option(34, '', '缩小'),
-                                option(35, '', '放大'),
-                                option(20, 'sync_book_progress_t', '同步阅读进度'),
                               ];
                             },
                           ),

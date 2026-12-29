@@ -146,7 +146,9 @@ void main() {
     await tester.enterText(find.byType(TextField), '第一章');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await _waitFor(tester, find.text('找到 1 处'));
-    await tester.tap(find.text('第一章').last);
+    final result = find.widgetWithText(ListTile, '第一章');
+    await _waitFor(tester, find.byWidgetPredicate((w) => w is ListTile && w.onTap != null && w.subtitle != null));
+    await tester.tap(result);
     await _waitFor(tester, find.byTooltip('关闭搜索'));
     await tester.pumpAndSettle();
     final hit = tester.widget<ReadingPages>(pages);

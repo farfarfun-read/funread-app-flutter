@@ -1056,6 +1056,13 @@ def compare_reader():
             locate("^章节操作$" if version == "flutter" else "^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["bookmark_add"] + "$")
             screen(version + "-reader-actions")
+            locate("^" + re.escape(labels["book_page_anim"]) + "$", tap=True)
+            for key in ("page_anim", "btn_default_s", "page_anim_cover", "page_anim_slide",
+                        "page_anim_simulation", "page_anim_scroll", "page_anim_none"):
+                locate("^" + labels[key] + "$")
+            screen(version + "-reader-animation")
+            back()
+            locate("^章节操作$" if version == "flutter" else "^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["simulated_reading"] + "$", tap=True)
             for key in ("switch_on", "start_from", "start_chapter", "daily_chapters"):
                 locate("^" + labels[key] + "$")

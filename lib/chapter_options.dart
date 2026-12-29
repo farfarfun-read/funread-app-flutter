@@ -87,15 +87,20 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     );
     Widget fields() {
       final first = row(context.label('start_chapter', '起始章节'), number(true));
-      final daily = row(context.label('daily_chapters', '日更章数'), number(false));
-      if (MediaQuery.sizeOf(context).width < 328 || MediaQuery.textScalerOf(context).scale(16) > 18) {
+      final daily = row(context.label('daily_chapters', '日更章数'), number(false), width: 69);
+      final media = MediaQuery.of(context);
+      final fontSize = media.textScaler.scale(16);
+      if (media.size.width - media.padding.horizontal < 72 + 47 + 42 + 8 * fontSize + 8) {
         return Column(children: [first, daily]);
       }
-      return Row(children: [Expanded(child: first), const SizedBox(width: 8), Expanded(child: daily)]);
+      return Row(children: [
+        Expanded(child: first),
+        SizedBox(width: 42 + 5 + 4 * fontSize, child: daily),
+      ]);
     }
     return PopScope<bool>(canPop: !_busy, child: ReaderTheme(config: c, child: AlertDialog(
       scrollable: true,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(vertical: 24),
       backgroundColor: Color(c['background']),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
@@ -107,9 +112,15 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
           child: Column(children: [
             row(context.label('switch_on', '开关'), Switch(value: _enabled, activeThumbColor: accent,
               onChanged: (value) => setState(() => _enabled = value)), height: 60, width: 90),
-            row(context.label('start_from', '开始日期'), Flexible(flex: 2, child: TextButton(onPressed: _pickDate,
-              child: Text(_date.toIso8601String().split('T').first,
-                  style: text.copyWith(fontWeight: FontWeight.normal)))), height: 65),
+            ConstrainedBox(constraints: const BoxConstraints(minHeight: 65), child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center, children: [
+              SizedBox(width: 100, child: Text(context.label('start_from', '开始日期'), style: text)),
+              InkWell(onTap: _pickDate, child: Container(
+                width: 148, padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(c['secondary'] ?? 0x80000000)))),
+                child: Text(_date.toIso8601String().split('T').first, style: text),
+              )),
+            ])),
             fields(),
           ]),
         ) else Padding(padding: const EdgeInsets.all(16), child: Wrap(

@@ -614,6 +614,13 @@ class _ReadingPanelState extends State<ReadingPanel> {
             if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
               slider('bgAlpha', '背景不透明度', 100, 0, 100),
             ] else ...[
+            for (final (id, key, label) in [
+              (11, 'click_regional_config', '点击区域设置'),
+              (12, 'speak_engine', '朗读引擎'),
+              (20, 'sync_book_progress_t', '同步阅读进度'),
+            ])
+              ListTile(title: Text(context.label(key, label)),
+                onTap: () => Navigator.pop(context, {..._draft, 'readerAction': id})),
             ExpansionTile(
               title: const Text('屏幕与亮度'),
               children: [

@@ -23,10 +23,11 @@ void main() {
       final fields = find.byType(TextFormField);
       final title = find.text(simulation ? '模拟追读' : '离线缓存');
       expect(title, findsOneWidget);
-      expect(tester.getTopLeft(title).dx, 32);
+      expect(tester.getTopLeft(title).dx, 24);
       if (simulation) {
         expect(tester.getSize(fields.first).width, 47);
         expect(tester.getSize(fields.last).width, 42);
+        expect(tester.getCenter(fields.first).dy, tester.getCenter(fields.last).dy);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.text('2024-02-29'));
