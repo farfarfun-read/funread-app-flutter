@@ -756,7 +756,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       case '清理缓存':
         if (await _confirm('清理《${book['name']}》的离线缓存？')) {
           await db.clearText(url);
-          if ((book['type'] as int) & 96 != 0) await cleanMedia(db);
+          await cleanMedia(db);
           _report('已清理缓存');
         }
       case '删除提醒':

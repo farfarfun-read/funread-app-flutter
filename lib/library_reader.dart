@@ -227,6 +227,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
   List<String> _images = const [];
+  late Future<Uint8List> Function(int) _loadImage;
   bool _imagesOnly = false;
   List<int> _anchors = const [];
   String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? 'DEFAULT';
@@ -549,16 +550,24 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
     try {
       final row = _chapters[index], book = _book;
-      final page = _epub ? await db.chapterPage(row) : null;
-      final String source = page == null
-          ? await chapterSource(db, book, _source, _chapters, index)
-          : page.first;
+      final epub = _epub, source = _source, url = _url;
+      final page = epub ? await db.chapterPage(row) : await chapterSource(db, book, source, _chapters, index);
       if (!mounted || request != _request) return;
-      final filtered = await db.filteredChapter(book, row, source);
+      final images = page.images;
+      final files = epub || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
+      Future<Uint8List> image(int i) async {
+        if (epub) return db.epubImage(url, images[i]);
+        if (files != null && files.chapter == row['url'] && !files.audio && files.count == images.length) {
+          final file = files.file(i);
+          if (await file.exists()) return file.readAsBytes();
+        }
+        if (source == null) throw const FormatException('未找到当前书源');
+        return sourceImage(images[i], source);
+      }
+      final filtered = await db.filteredChapter(book, row, page.text);
       final body = filtered.text;
       if (!mounted || request != _request) return;
-      final images = page == null ? <String>[] : List<String>.from(page[1]);
-      final anchors = page != null && body == page.first ? List<int>.from(page[2]) : <int>[];
+      final anchors = body == page.text ? page.anchors : <int>[];
       final imagesOnly = body.trim().isEmpty && anchors.isNotEmpty;
       final String raw = imagesOnly ? '' : body.isEmpty ? _chapter['title'] : body;
       if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
@@ -571,6 +580,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (!mounted || request != _request) return;
       setState(() {
         _images = images;
+        _loadImage = image;
         _imagesOnly = imagesOnly;
         _anchors = anchors;
         _imageSizes.clear();
@@ -601,8 +611,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _pictures([int initial = 0]) {
-    final files = _images, url = _url;
-    showPhotos(context, count: files.length, initial: initial, load: (index) => db.epubImage(url, files[index]));
+    showPhotos(context, count: _images.length, initial: initial, load: _loadImage);
   }
 
   Widget _illustration(int index) {
@@ -612,7 +621,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       onTap: () => _pictures(index),
       child: PhotoPanel(
         key: ValueKey((url, name, index)),
-        load: () => db.epubImage(url, name),
+        load: () => _loadImage(index),
         label: '本章插图 ${index + 1} / ${_images.length}',
         fill: _imageStyle != 'DEFAULT',
         onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
@@ -1729,8 +1738,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           reset: () async {
             final raw = _book['origin'] == 'loc_book'
                 ? await db.originalChapter(row)
-                : await chapterSource(db, _book, _source, _chapters, _index,
-                    refresh: ChapterRefresh.current, live: () => mounted && generation == _request);
+                : (await chapterSource(db, _book, _source, _chapters, _index,
+                    refresh: ChapterRefresh.current, live: () => mounted && generation == _request)).text;
             if (raw.trim().isEmpty) throw const FormatException('未找到章节正文');
             final restored = await ReadingText.create(raw, format);
             if (!mounted || generation != _request) throw const FormatException('章节已变更');

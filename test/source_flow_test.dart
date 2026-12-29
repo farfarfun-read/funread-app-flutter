@@ -65,6 +65,9 @@ void main() {
     '/images': '<main><img src="/a"></main><a href="i/2"></a><a href="i/3"></a>',
     '/i/2': '<main><img src="b"></main><a href="/two"></a>',
     '/i/3': '<main><img src="c"></main>',
+    '/art': '<main>广告山😀<img data-src="/图.png" src="/loader">河<img src="file:///bad" alt="舟"></main>'
+        '<a href="i/more">下页</a>',
+    '/i/more': '<main>雪<img src="winter.png"><img src="winter.png">夜</main>',
     '/cycle1': '<p>一</p><a class="next" href="cycle2"></a>',
     '/cycle2': '<p>二</p><a class="next" href="cycle1"></a>',
     '/feed':
@@ -155,6 +158,9 @@ void main() {
         case '/cross':
           response.statusCode = 307;
           response.headers.set('location', 'https://127.0.0.1:1/private');
+        case '/图.png' || '/%E5%9B%BE.png' || '/i/winter.png':
+          response.headers.contentType = ContentType('image', 'png');
+          response.add([1, 2, 3]);
         default:
           final body = routes[uri.path];
           if (body == null) {
@@ -451,6 +457,43 @@ void main() {
       expect(requests.last.cookie, isNull);
     }),
   );
+
+  test('网络书插图按分页网址和 UTF-16 位置缓存，编辑独立，离线后不需书源', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [{
+      ..._source,
+      'ruleContent': {'content': 'main@html', 'nextContentUrl': 'a@href', 'replaceRegex': '##广告##'},
+    }]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final book = await onlineDetails(source, (await onlineResults(source, source['searchUrl'], key: '雪')).single);
+    final entries = await onlineDirectory(source, book);
+    entries[1]['url'] = '$_origin/art';
+    await db.onlineBook(book, entries, source['lastUpdateTime']);
+    final url = book['bookUrl'];
+    final saved = (await db.book(url))!, rows = await db.directory(url);
+    final page = await chapterSource(db, saved, source, rows, 1);
+    expect(page.text, '山😀河舟\n雪夜');
+    expect(page.images, [Uri.parse('$_origin/图.png').toString(), '$_origin/i/winter.png', '$_origin/i/winter.png']);
+    expect(page.anchors, [3, 7, 7]);
+    expect(await db.pictureChapters(url), {1});
+    expect(await db.cachedText(rows[1]), page.text);
+    await cacheMediaChapter(db, source, rows[1], book: saved, audio: false, page: page,
+        live: () => true, cancel: (_) {});
+    final files = (await savedMedia(db, url, index: 1))[1]!;
+    expect(files.count, 3);
+    expect(await files.file(2).readAsBytes(), [1, 2, 3]);
+    requests.clear();
+    expect((await chapterSource(db, saved, null, rows, 1)).images, page.images);
+    expect(await chapterText(db, saved, null, rows, 1), page.text);
+    await db.editChapter(rows[1], null, rows[1]['title'], '改写');
+    expect((await chapterSource(db, saved, null, rows, 1)).images, isEmpty);
+    await db.editChapter(rows[1], '改写', rows[1]['title'], null);
+    expect((await chapterSource(db, saved, null, rows, 1)).anchors, page.anchors);
+    expect(requests, isEmpty);
+    await db.clearText(url);
+    await cleanMedia(db);
+    expect(await files.file(2).exists(), isFalse);
+  }));
 
   test(
     'indexed media pages keep order and cyclic chapter links are bounded',

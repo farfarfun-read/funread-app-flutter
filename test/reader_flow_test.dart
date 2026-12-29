@@ -132,6 +132,8 @@ class _OnlineBooks extends _Books {
   @override
   Future<Map> runtimeSource(Map row, {bool session = true}) async => row;
   @override
+  Future<ChapterContent?> cachedChapter(Map chapter) async => ChapterContent((await cachedText(chapter))!);
+  @override
   Future<String?> cachedText(Map chapter) async {
     reads.add(chapter['index']);
     await pending!.future;

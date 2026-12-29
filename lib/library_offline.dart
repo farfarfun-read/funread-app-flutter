@@ -71,12 +71,12 @@ Future<String> chapterText(
   List<Map> chapters,
   int index,
 ) async {
-  final text = await chapterSource(db, book, source, chapters, index);
+  final text = (await chapterSource(db, book, source, chapters, index)).text;
   final row = chapters[index];
   return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'])).single;
 }
 
-Future<String> chapterSource(
+Future<ChapterContent> chapterSource(
   Library db,
   Map book,
   Map? source,
@@ -86,19 +86,19 @@ Future<String> chapterSource(
   bool Function()? live,
 }) async {
   final row = chapters[index];
-  if (book['origin'] == 'loc_book') return db.localChapter(row);
-  if (row['isVolume'] == 1) return '';
+  if (book['origin'] == 'loc_book') return ChapterContent(await db.localChapter(row));
+  if (row['isVolume'] == 1) return const ChapterContent('');
   if (refresh == null) {
-    final cached = await db.cachedText(row);
+    final cached = await db.cachedChapter(row);
     if (cached != null) return cached;
   }
   if (source == null) throw const FormatException('未找到当前书源');
   final range = refresh == ChapterRefresh.after || refresh == ChapterRefresh.all;
   if (range && _Download.active.containsKey((db, book['bookUrl']))) throw const FormatException('本书正在下载');
   final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
-  if (live != null && !live()) return '';
-  final body = await onlineChapter(source, row, next, book: book);
-  if (live != null && !live()) return '';
+  if (live != null && !live()) return const ChapterContent('');
+  final body = await onlineChapterPage(source, row, next, book: book);
+  if (live != null && !live()) return const ChapterContent('');
   if (range && _Download.active.containsKey((db, book['bookUrl']))) throw const FormatException('本书正在下载');
   await db.cacheText(source, row, body, refresh: refresh);
   return body;
@@ -184,6 +184,13 @@ class _Download extends ChangeNotifier {
       }
       if (!live) return;
       await db.saveDownloadRange(key.$2, chapters[first]['url'], chapters[last]['url']);
+      if (!media && !refresh) {
+        final pictures = await db.pictureChapters(key.$2);
+        if (pictures.isNotEmpty) {
+          pictures.removeAll((await savedMedia(db, key.$2)).keys);
+          cached.removeAll(pictures);
+        }
+      }
       for (var i = first; live && i <= last; i++) {
         final row = chapters[i];
         if (row['isVolume'] == 1 || (!refresh && cached.contains(row['index']))) continue;
@@ -202,8 +209,12 @@ class _Download extends ChangeNotifier {
               cancel: (f) => abort = f,
             );
           } else {
-            await chapterSource(db, book, source, chapters, i,
+            final page = await chapterSource(db, book, source, chapters, i,
                 refresh: refresh ? ChapterRefresh.current : null, live: () => live);
+            if (page.images.isNotEmpty && live) {
+              await cacheMediaChapter(db, source, row, book: book, audio: false, page: page,
+                  live: () => live, cancel: (f) => abort = f);
+            }
           }
           if (!live) return;
           cached.add(row['index']);
@@ -216,7 +227,7 @@ class _Download extends ChangeNotifier {
         at = i + 1;
         notifyListeners();
       }
-      if (media && live) await cleanMedia(db);
+      if (live) await cleanMedia(db);
       completed = live;
     } catch (error) {
       if (live) failed[last] = '$error';
@@ -464,7 +475,7 @@ class _OfflineBookState extends State<OfflineBook> {
         if (yes != true || !mounted) return;
         await db.clearText(url);
         _resume = false;
-        if (media) await cleanMedia(db);
+        await cleanMedia(db);
         if (!mounted || generation != _request) return;
         _cached = media ? <int>{} : await db.cachedPages(url);
         return;
@@ -720,9 +731,10 @@ class MediaFiles {
   File file(int i) => File('$directory/$i');
 }
 
-Future<Map<int, MediaFiles>> savedMedia(Library db, String url) async {
+Future<Map<int, MediaFiles>> savedMedia(Library db, String url, {int? index}) async {
   final result = <int, MediaFiles>{};
   for (final entry in await db.mediaList(url)) {
+    if (index != null && entry[0] != index) continue;
     final List info = jsonDecode(entry[2]);
     final String id = info[0];
     if (!_folderName.hasMatch(id) || info[1] < 1 || info[1] > 4000) continue;
@@ -751,12 +763,14 @@ Future<void> cacheMediaChapter(
   Map chapter, {
   required Map book,
   required bool audio,
+  ChapterContent? page,
   String? nextChapter,
   required bool Function() live,
   required void Function(void Function()) cancel,
 }) async {
-  final links = await onlineMedia(source, chapter, audio: audio, nextChapter: nextChapter, book: book);
-  final targets = audio ? [links.first] : [for (final int i in mangaChapter(links, false, false, 0)[3]) links[i]];
+  final links = page?.images ?? await onlineMedia(source, chapter, audio: audio, nextChapter: nextChapter, book: book);
+  final targets = page != null ? links
+      : audio ? [links.first] : [for (final int i in mangaChapter(links, false, false, 0)[3]) links[i]];
   if (targets.isEmpty || targets.length > 4000) throw const FormatException('媒体数量超出范围');
   final id = _uuid();
   final stage = Directory('${db.directoryPath}/media/$id');
@@ -769,7 +783,7 @@ Future<void> cacheMediaChapter(
       await downloadMedia(target, source, File('${stage.path}/$i'), audio, cancel);
     }
     if (!live()) return;
-    await db.cacheMedia(source, chapter, jsonEncode([id, targets.length, audio]));
+    await db.cacheMedia(source, chapter, jsonEncode([id, targets.length, audio]), page: page);
     published = true;
   } finally {
     _staging.remove(id);

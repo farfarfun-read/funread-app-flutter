@@ -792,6 +792,7 @@ def copy_device_database():
 
 def compare_books():
     mirror_text = "渡船送来了一封回信。"
+    mirror_picture = ""
     pages = {
         "/search?q=314": ('<div class="novel"><a href="/book">山中来信314</a><b>林舟</b>'
                           '<p>一封寄往山里的信。</p><i>第二章 渡口</i></div>'),
@@ -809,6 +810,12 @@ def compare_books():
             path = target.removeprefix("/mirror") if mirror else target
             if path == "/search?q=山中来信314":
                 path = "/search?q=314"
+            elif path == "/letter.png":
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.end_headers()
+                self.wfile.write((FIXTURES / "cover.png").read_bytes())
+                return
             elif mirror and path == "/search?q=314":
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -819,7 +826,7 @@ def compare_books():
             if body and mirror:
                 body = body.replace('href="/', 'href="/mirror/')
                 if path == "/1":
-                    body = f"<article>{mirror_text}</article>"
+                    body = f"<article>{mirror_text}{mirror_picture}</article>"
             if not body:
                 self.send_error(404)
                 return
@@ -842,7 +849,7 @@ def compare_books():
                 "ruleBookInfo": {"name": "h1@text", "author": "b@text", "intro": "p@text",
                                  "tocUrl": "a@href", "lastChapter": "i@text"},
                 "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
-                "ruleContent": {"content": "article@text"},
+                "ruleContent": {"content": "article@html"},
             }
             mirror = dict(source, bookSourceUrl=base + "/mirror", bookSourceName="备用书库",
                           searchUrl=base + "/mirror/search?q={{key}}", customOrder=1)
@@ -973,9 +980,17 @@ def compare_books():
                 screen(version + "-reader-refresh")
                 if version == "flutter":
                     mirror_text = "雨停后，渡船又捎来一封信。"
+                    mirror_picture = '<img src="letter.png">'
                     locate("^" + labels["menu_refresh_after"] + "$", tap=True)
                     locate("雨停后")
                     screen("flutter-reader-refreshed")
+                    shell("input", "tap", width // 2, height // 2)
+                    locate("^章节操作$", tap=True)
+                    locate("^" + labels["image_style"] + "$", tap=True, scroll=True)
+                    locate("^TEXT$", tap=True)
+                    locate("雨停后")
+                    locate("本章插图 1 / 1")
+                    screen("flutter-reader-network-image")
                     shell("input", "tap", width // 2, height // 2)
                 else:
                     back()
@@ -1034,6 +1049,11 @@ def compare_books():
                         cached = conn.execute("SELECT value FROM caches WHERE key LIKE 'text:%' AND key LIKE ?",
                                               ("%:" + base + "/mirror/1",)).fetchall()
                         assert cached == [(mirror_text,)], cached
+                        pictures = conn.execute("SELECT value FROM caches WHERE key LIKE 'img:text:%' AND key LIKE ?",
+                                                ("%:" + base + "/mirror/1",)).fetchall()
+                        assert len(pictures) == 1 and json.loads(pictures[0][0]) == [
+                            [base + "/mirror/letter.png"], [len(mirror_text)]], pictures
+                        mirror_picture = ""
                         print("Verified a single chapter replacement without changing the book source", flush=True)
                     finally:
                         conn.close()

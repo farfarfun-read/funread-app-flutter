@@ -710,12 +710,13 @@ String articleBody(Map? article) {
 
 List<String> articleSpeech(String body) => utterances(_text(html.parse(body).body!));
 
-String _text(Element node) {
+String _text(Element node, {String Function(Element)? image}) {
   final buffer = StringBuffer();
   void visit(Node child) {
     if (child is Text) buffer.write(child.data);
     if (child is! Element || ['script', 'style', 'noscript'].contains(child.localName)) return;
     if (child.localName == 'br') buffer.writeln();
+    if (child.localName == 'img' && image != null) buffer.write(image(child));
     for (final inner in child.nodes) {
       visit(inner);
     }
@@ -1048,34 +1049,61 @@ Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio, 
   return links;
 }
 
-Future<String> onlineChapter(Map source, Map chapter, String? nextChapter, {Map? book}) async {
+Future<String> onlineChapter(Map source, Map chapter, String? nextChapter, {Map? book}) async =>
+    (await onlineChapterPage(source, chapter, nextChapter, book: book)).text;
+
+Future<ChapterContent> onlineChapterPage(Map source, Map chapter, String? nextChapter, {Map? book}) async {
   final rules = _map(source['ruleContent']);
-  final pages = await _readPages<String>(
+  final pages = await _readPages<(String, List<String>)>(
     source,
     chapter['url'],
     rules['nextContentUrl'],
     (_, root, context) {
       final value = _value(root, rules['content'], context);
-      final plain = value.contains(RegExp(r'<(?:p|br|div)\b', caseSensitive: false))
-          ? _text(html.parse(value).body!)
+      final images = <String>[];
+      final plain = value.contains(RegExp(r'<(?:p|br|div|img)\b', caseSensitive: false))
+          ? _text(html.parse(value).body!, image: (tag) {
+              final path = tag.attributes['data-src'] ?? tag.attributes['src'] ?? '';
+              try {
+                final url = sourceUri(path, context.base).toString();
+                if (url.length <= 8192 && images.length < 2048) {
+                  images.add(url);
+                  return '\ufffc';
+                }
+              } on FormatException {
+                // A broken illustration must not discard the rest of the chapter.
+              }
+              return tag.attributes['alt'] ?? '';
+            })
           : value;
       if (plain.isEmpty) throw const FormatException('未找到正文');
-      return [plain];
+      return [(plain, images)];
     },
     book: book,
     chapter: chapter,
     nextChapter: nextChapter,
   );
   if (pages.isEmpty) throw const FormatException('未找到正文');
-  final text = pages.join('\n');
+  final text = pages.map((part) => part.$1).join('\n');
   final String replace = rules['replaceRegex'] ?? '';
-  if (replace.isEmpty) return text;
-  return evaluateSource(source, (input) {
+  final filtered = replace.isEmpty ? text : await evaluateSource(source, (input) {
     final context = _Rules(input, sourceUri(chapter['url']), book: book, chapter: chapter, nextChapter: nextChapter);
-    final filtered = _value(text, replace, context);
-    if (filtered.trim().isEmpty) throw const FormatException('未找到正文');
-    return filtered;
+    return _value(text, replace, context);
   });
+  if (filtered.trim().isEmpty) throw const FormatException('未找到正文');
+  final images = [for (final part in pages) ...part.$2];
+  if (images.isEmpty) return ChapterContent(filtered);
+  if (images.length > 2048) throw const FormatException('章节插图过多');
+  final anchors = <int>[];
+  final plain = filtered.replaceAllMapped('\ufffc', (match) {
+    anchors.add(match.start - anchors.length);
+    return '';
+  });
+  if (anchors.length != images.length) {
+    if (plain.trim().isEmpty) throw const FormatException('未找到正文');
+    return ChapterContent(plain);
+  }
+  return ChapterContent(plain, images, anchors);
 }
 
 Future<String> articleText(Map source, Map article) async {

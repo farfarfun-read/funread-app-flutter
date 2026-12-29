@@ -36,6 +36,14 @@ Future<String> exportFilename(String name, String rawAuthor, String script, {int
 
 enum ChapterRefresh { current, after, all }
 
+class ChapterContent {
+  const ChapterContent(this.text, [this.images = const [], this.anchors = const []]);
+  ChapterContent.fromList(List row) : this(row[0], List<String>.from(row[1]), List<int>.from(row[2]));
+  final String text;
+  final List<String> images;
+  final List<int> anchors;
+}
+
 class Library {
   Library._(this._handle, this.directoryPath);
   final String directoryPath;
@@ -477,6 +485,7 @@ class Library {
   Future<void> saveDownloadRange(String url, String first, String last) =>
       _call('saveDownloadRange', [url, first, last]);
   Future<Set<int>> cachedPages(String url) async => Set<int>.from(await _call('cachedPages', [url]));
+  Future<Set<int>> pictureChapters(String url) async => Set<int>.from(await _call('pictureChapters', [url]));
   Future<String?> chapterEdit(Map row) async =>
       await _call('chapterEdit', [row['bookUrl'], row['index'], row['url']]);
 
@@ -517,27 +526,28 @@ class Library {
 
   Future<String?> cachedText(Map chapter) async =>
       await _call('cachedText', [chapter['bookUrl'], chapter['index'], chapter['url']]);
+  Future<ChapterContent?> cachedChapter(Map chapter) async {
+    final row = await _call('cachedChapter', [chapter['bookUrl'], chapter['index'], chapter['url']]);
+    return row == null ? null : ChapterContent.fromList(row);
+  }
   Future<List> mediaList(String url) async => await _call('cachedMedia', [url]);
   Future<List> liveMedia() async => await _call('liveMedia');
-  Future<void> cacheMedia(Map source, Map chapter, String info) => _call('cacheMedia', [
-    chapter['bookUrl'],
-    chapter['index'],
-    chapter['url'],
-    source['bookSourceUrl'],
-    source['lastUpdateTime'],
-    info,
-  ]);
-  Future<void> cacheText(Map source, Map chapter, String text, {ChapterRefresh? refresh}) => _call(switch (refresh) {
-    ChapterRefresh.after => 'refreshAfter',
-    ChapterRefresh.all => 'refreshAll',
-    _ => 'cacheText',
-  }, [
+  Future<void> cacheMedia(Map source, Map chapter, String info, {ChapterContent? page}) =>
+      _cache('cacheMedia', source, chapter, info, page);
+  Future<void> cacheText(Map source, Map chapter, ChapterContent page, {ChapterRefresh? refresh}) =>
+      _cache(switch (refresh) {
+        ChapterRefresh.after => 'refreshAfter',
+        ChapterRefresh.all => 'refreshAll',
+        _ => 'cacheText',
+      }, source, chapter, page.text, page);
+  Future<void> _cache(String action, Map source, Map chapter, String text, ChapterContent? page) => _call(action, [
     chapter['bookUrl'],
     chapter['index'],
     chapter['url'],
     source['bookSourceUrl'],
     source['lastUpdateTime'],
     text,
+    if (page != null && page.images.isNotEmpty) [page.images, page.anchors],
   ]);
   Future<void> clearText(String url) => _call('clearText', [url]);
   Future<List<List<int>>> epubPlan(String scope, int count, int size) async {
@@ -565,8 +575,8 @@ class Library {
         await exportFilename(book['name'], book['author'],
             volume == null ? bookExportFileName : episodeExportFileName, volume: volume),
       ]);
-  Future<List> chapterPage(Map entry) async =>
-      await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]);
+  Future<ChapterContent> chapterPage(Map entry) async =>
+      ChapterContent.fromList(await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]));
   Future<Uint8List> epubImage(String url, String name) async =>
       base64Decode(await _call('epubImage', [url, name]));
   Future<String> localChapter(Map entry) async =>
