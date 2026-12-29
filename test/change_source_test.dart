@@ -179,6 +179,7 @@ void main() {
       await tester.tap(find.byTooltip('刷新'));
       await tester.pump();
       expect(db.requests.last, 'origin1');
+      expect(find.text('书源1'), findsNothing);
       await tester.tap(find.byTooltip('停止'));
       db.pending!.complete({});
       await tester.pumpAndSettle();

@@ -44,6 +44,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   late final _options = {...widget.settings};
   final _sources = <String, Map>{};
   final _items = <String, Map>{};
+  final _refreshing = <String>{};
   final _directories = <(String, String), SourcePick>{};
   int _selection = 0, _matched = 0, _cachedChapters = 0;
   List<Map> _rows = [];
@@ -173,7 +174,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         () => _scores(row['origin']).values.cast<int>().fold(0, (a, b) => a + b));
     int index(Map row) => int.tryParse(RegExp(r'^\[(\d+)\]').firstMatch(row['chapterWordCountText'] ?? '')?[1] ?? '') ?? 0;
     final rows = _items.values.where((row) =>
-        _inGroup(_sources[row['origin']]!) && _matches(row) &&
+        !_refreshing.contains(row['bookUrl']) && _inGroup(_sources[row['origin']]!) && _matches(row) &&
         (_query.isEmpty || [row['originName'], row['latestChapterTitle'] ?? '']
             .any((value) => value.toLowerCase().contains(_query)))).toList();
     rows.sort((a, b) {
@@ -258,13 +259,18 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final origins = _sources.keys.where((origin) =>
         (only == null || only == origin) && _inGroup(_sources[origin]!) &&
         (refreshList ? previous.containsKey(origin) : const SearchScope().accepts(_sources[origin]!))).toList();
-    setState(() {
-      _loading = true;
-      _error = null;
-      _done = 0;
-      _total = origins.length;
-      _last = '';
-    });
+    _refreshing.clear();
+    for (final row in _rows) {
+      if ((only == null || only == row['origin']) && (!missingWords || row['chapterWordCountText'] == null)) {
+        _refreshing.add(row['bookUrl']);
+      }
+    }
+    _loading = true;
+    _error = null;
+    _done = 0;
+    _total = origins.length;
+    _last = '';
+    _update();
     var cursor = 0;
     Future<void> worker() async {
       while (_active(id) && cursor < origins.length) {
@@ -293,9 +299,12 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             _items[row['bookUrl']] = row;
           }
         } catch (error) {
-          if (_active(id)) _error = "${raw['bookSourceName']}  $error";
+          if (!_active(id)) return;
+          _error = "${raw['bookSourceName']}  $error";
+          if (!refreshList) _items.removeWhere((_, row) => row['origin'] == origin);
         } finally {
           if (_active(id)) {
+            _refreshing.removeWhere((url) => _items[url] == null || _items[url]?['origin'] == origin);
             _last = raw['bookSourceName'];
             _done++;
             _update();
@@ -308,10 +317,12 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } catch (error) {
       if (_active(id)) _error = '$error';
     } finally {
-      if (_active(id)) setState(() => _loading = false);
+      if (_active(id)) _finish();
     }
     if (!mounted || id != _generation || refreshList || _group.isEmpty || _query.isNotEmpty ||
-        _rows.isNotEmpty || _choosing || _pick != null || only != null) return;
+        _rows.isNotEmpty || _choosing || _pick != null || only != null) {
+      return;
+    }
     final all = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
       widget.colors, '搜索结果为空', Text('$_group分组搜索结果为空,是否切换到全部分组'), [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_single ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
@@ -323,7 +334,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   void _stop() {
     _generation++;
-    setState(() => _loading = false);
+    _finish();
+  }
+
+  void _finish() {
+    _loading = false;
+    _refreshing.clear();
+    _update();
   }
 
   Future<void> _option(String key, [String? group]) async {
