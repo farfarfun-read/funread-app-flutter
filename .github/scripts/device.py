@@ -1398,10 +1398,19 @@ def run():
     def save_document(name, message):
         locate(re.escape(name))
         locate("^保存$", tap=True)
-        locate(message)
+        try:
+            locate(message, timeout=10 if name.endswith(".json") else 30)
+            print("Observed save notification", message, flush=True)
+        except AssertionError:
+            if not name.endswith(".json"):
+                raise
+            # UIAutomator may miss the transient SnackBar. Verify the returned selection and full export below.
+            print("Missed save notification", message, flush=True)
+            locate(r"取消全选（")
         return adb("shell", "-T", "cat", "/sdcard/Download/" + name)
 
     def export_rules():
+        assert not shell("find", "/sdcard/Download", "-name", "exportTxtTocRule.json"), "Existing rule export"
         tab("my")
         locate(labels["txt_toc_rule"], tap=True, scroll=True)
         locate(r"全选（0/", tap=True)
@@ -1410,7 +1419,9 @@ def run():
         locate(labels["export_selection"], tap=True)
         rules = json.loads(save_document("exportTxtTocRule.json", "导出成功"))
         assert len(rules) == count > 0
-        assert all({"id", "name", "rule", "serialNumber", "enable"} <= row.keys() for row in rules)
+        defaults = json.loads(Path("android/app/src/main/assets/defaultData/txtTocRule.json").read_text())
+        assert sorted(rules, key=lambda row: row["id"]) == sorted(defaults, key=lambda row: row["id"])
+        print("Verified exported TXT rules", len(rules), flush=True)
         back()
         back()
 
