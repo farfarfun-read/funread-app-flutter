@@ -542,6 +542,11 @@ def offline_book():
         back()
     locate("导出 EPUB")
     back()
+    locate(labels["book_info"])
+    locate("删除书籍")
+    back()
+    locate(labels["bookshelf"])
+    locate("UMD")
 
 
 def shelf_menu():
