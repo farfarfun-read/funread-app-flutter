@@ -21,6 +21,7 @@ dependencies:
   uri_content: ^4.0.1
   file_selector: ^1.1.0
   flutter_file_dialog: ^3.3.8
+  image_picker: ^1.2.4
   xml: ^7.1.0
   html: ^0.15.8
   webview_flutter: ^4.14.1
