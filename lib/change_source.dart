@@ -200,7 +200,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } else {
       scores[origin] = values;
     }
-    await _saveOption('scores', scores);
+    if (await _saveOption('scores', scores)) _update();
   }
 
   Future<bool> _saveOption(String key, Object value) async {
@@ -487,7 +487,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     );
     if (!mounted || action == null) return;
     try {
-      final removedCurrent = action == '删除' && !_single && row['bookUrl'] == widget.book['bookUrl'];
+      final removedCurrent = action == '删除' && row['bookUrl'] == widget.book['bookUrl'];
       if (action == '删除') {
         final ok = await showDialog<bool>(context: context, barrierColor: const Color(0x99000000), builder: (dialog) => readerAlert(
           widget.colors, context.label('draw', '提醒'),
@@ -583,7 +583,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           continue;
         }
         if (!active() || selection == null) return;
-        if (!_single) {
+        if (!_single || row == null) {
           if (!mounted) return;
           Navigator.pop(context, selection);
           return;

@@ -86,13 +86,14 @@ void main() {
     expect(db.sourceActions, ['置顶origin1', '置底origin1', '禁用origin0']);
   });
 
-  for (final type in [8, 64]) {
-    testWidgets('删除当前源后只尝试同类型的候选，失败后仍可手选（类型 $type）', (tester) async {
+  for (final (type, single) in [(8, false), (64, false), (8, true)]) {
+    testWidgets('删除当前源后只尝试同类型的候选，失败后仍可手选（类型 $type，单章 $single）', (tester) async {
       final db = _Books();
       await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
         library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
         colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
         book: {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': type},
+        chapter: single ? const {'title': '序章', 'index': 0} : null,
       )));
       await tester.pumpAndSettle();
       await tester.longPress(find.text('书源0'));
@@ -147,6 +148,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(db.requests, action == '加载字数' ? ['origin1'] : ['origin0', 'origin1']);
       expect(find.textContaining('字数：300'), findsOneWidget);
+    }
+  });
+
+  testWidgets('赞、取消和踩立即更新候选顺序', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+      library: _Books(), settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+    )));
+    await tester.pumpAndSettle();
+    for (final (book, score, first) in [('book1', 1, 1), ('book1', 1, 0), ('book0', -1, 1), ('book0', -1, 0)]) {
+      await tester.tap(find.byKey(ValueKey<(dynamic, int)>((book, score))));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('书源$first')).dy, lessThan(tester.getTopLeft(find.text('书源${1 - first}')).dy));
     }
   });
 
