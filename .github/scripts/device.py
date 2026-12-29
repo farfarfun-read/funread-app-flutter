@@ -50,7 +50,7 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=False, timeout=30):
+def locate(value, *, resource=None, tap=False, trailing=False, hold=False, scroll=False, slide=False, timeout=30):
     until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
     previous = None
@@ -79,6 +79,8 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
             locate("^等待$", tap=True, timeout=6)
             continue
         for node in tree.iter("node"):
+            if resource and node.get("resource-id") != resource:
+                continue
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
             found = pattern.search(label.strip())
             if found:
@@ -1424,7 +1426,11 @@ def compare_reader():
             screen(version + "-reader-import-address")
             locate("^取消$", tap=True)
             locate(labels["bg_alpha"])
-            locate("^" + labels["export_str"] + "$", tap=True)
+            # dialog_read_bg_text.xml also labels the export button as "导入".
+            if version == "original":
+                locate("^" + labels["import_str"] + "$", resource=package + ":id/iv_export", tap=True)
+            else:
+                locate("^" + labels["export_str"] + "$", tap=True)
             for key in ("sys_folder_picker", "app_folder_picker", "manual_input"):
                 locate("^" + labels[key] + "$")
             screen(version + "-reader-export-picker")
