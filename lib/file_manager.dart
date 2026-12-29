@@ -527,7 +527,7 @@ class _FileManagerState extends State<FileManagerScreen> {
                 if (widget.picker)
                   Padding(
                     padding: const EdgeInsets.all(3),
-                    child: Material(
+                    child: Semantics(container: true, button: true, child: Material(
                       color: Color(config['accent']),
                       child: InkWell(
                         onTap: () => _action('confirm', _selected),
@@ -546,7 +546,7 @@ class _FileManagerState extends State<FileManagerScreen> {
                           ),
                         ),
                       ),
-                    ),
+                    )),
                   ),
               ],
             ),
