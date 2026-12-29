@@ -130,6 +130,35 @@ void main() {
     expect(db.requests, ['origin0', 'origin1']);
   });
 
+  for (final action in ['禁用源', '删除源']) {
+    testWidgets('$action 只移除目标来源，保留其他来源和刷新进度', (tester) async {
+      final db = _Books();
+      await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('刷新列表'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('当前进度 2 / 2'), findsOneWidget);
+      await tester.longPress(find.text('书源1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      if (action == '删除源') {
+        await tester.tap(find.text('是'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.textContaining('结果 1, 当前进度 2 / 2'), findsOneWidget);
+      expect(find.text('书源0'), findsOneWidget);
+      expect(find.text('书源1'), findsNothing);
+      expect(db.requests, ['origin0', 'origin1']);
+    });
+  }
+
   for (final (type, single) in [(8, false), (64, false), (8, true)]) {
     testWidgets('删除当前源后只尝试同类型的候选，失败后仍可手选（类型 $type，单章 $single）', (tester) async {
       final db = _Books();

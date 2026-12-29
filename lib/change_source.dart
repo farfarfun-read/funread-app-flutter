@@ -153,6 +153,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       if (!_active(id)) return;
       _sources.clear();
       _directories.clear();
+      _refreshing.clear();
       _cachedChapters = 0;
       for (final source in sources.where((row) => row['enabled'] == 1)) {
         if (!_single || (source['bookSourceType'] ?? 0) == 0) _sources[source['bookSourceUrl']] = source;
@@ -268,6 +269,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   };
 
   void _remember(Map source, Map book, List<Map> chapters) {
+    if (!_sources.containsKey(book['origin'])) return;
     final key = (book['origin'] as String, book['bookUrl'] as String);
     _cachedChapters -= _directories.remove(key)?.chapters.length ?? 0;
     if (_cachedChapters + chapters.length > 30000) return;
@@ -335,10 +337,12 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     Future<void> worker() async {
       while (_active(id) && cursor < origins.length) {
         final origin = origins[cursor++];
-        final raw = _sources[origin]!;
+        final raw = _sources[origin];
+        if (raw == null) continue;
         try {
           final source = await db.runtimeSource(raw);
           if (!_active(id)) return;
+          if (!_sources.containsKey(origin)) continue;
           final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
           final rows = <Map>[];
           for (final row in results.where((r) => r['name'] == _name)) {
@@ -354,12 +358,14 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           }
           await db.cacheCandidates(raw, _name, rows);
           if (!_active(id)) return;
+          if (!_sources.containsKey(origin)) continue;
           _items.removeWhere((_, row) => row['origin'] == origin);
           for (final row in rows) {
             _items[row['bookUrl']] = row;
           }
         } catch (error) {
           if (!_active(id)) return;
+          if (!_sources.containsKey(origin)) continue;
           _error = "${raw['bookSourceName']}  ${_reason(error)}";
           if (!refreshList) _items.removeWhere((_, row) => row['origin'] == origin);
         } finally {
@@ -507,22 +513,32 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         _update();
         return;
       }
-      _stop();
+      final String origin = row['origin'];
       if (action == '编辑') {
-        await widget.edit(row['origin']);
+        await widget.edit(origin);
         if (!mounted) return;
         if (!_single) {
-          final edited = await db.source(false, row['origin']);
+          final edited = await db.source(false, origin);
           if (edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
         }
-      } else {
-        await db.changeSources(false, [raw], action);
-        if (action == '删除' && mounted && _scores(row['origin']).isNotEmpty) {
-          final scores = {..._options['scores'] as Map}..remove(row['origin']);
-          await _saveOption('scores', scores);
-        }
+        if (mounted) await _load(refresh: origin, searchIfEmpty: false);
+        return;
       }
-      if (mounted) await _load(refresh: action == '编辑' ? row['origin'] : null, searchIfEmpty: false);
+      await db.changeSources(false, [raw], action);
+      if (!mounted) return;
+      _sources.remove(origin);
+      _items.removeWhere((_, book) => book['origin'] == origin);
+      _directories.removeWhere((key, _) => key.$1 == origin);
+      _cachedChapters = _directories.values.fold(0, (total, pick) => total + pick.chapters.length);
+      _groups = orderedSourceGroups(_sources.values);
+      _update();
+      if (_group.isNotEmpty && !_groups.contains(_group)) {
+        if (await _saveOption('group', '')) _update();
+      }
+      if (action == '删除' && mounted && _scores(origin).isNotEmpty) {
+        final scores = {..._options['scores'] as Map}..remove(origin);
+        await _saveOption('scores', scores);
+      }
       if (removedCurrent && mounted && ModalRoute.isCurrentOf(context) == true) {
         await _select(null, deletedType: sourceBookType(raw));
       }

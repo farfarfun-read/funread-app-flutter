@@ -1113,10 +1113,29 @@ def compare_books():
                     shell("input", "tap", width // 2, 114)
                 locate("^内网书库", hold=True)
                 locate("^置顶$", tap=True)
+                locate("^备用书库", hold=True)
+                locate("^禁用源$", tap=True)
+                # The disabled current source remains named in the bottom bar only.
+                for _ in range(6):
+                    locate("^内网书库")
+                    if (OUT / "last.xml").read_text().count("第二章 渡口") == 1:
+                        break
+                else:
+                    raise AssertionError("Disabling a source did not remove its result")
+                screen(version + "-single-chapter-disabled")
                 locate("^内网书库", tap=True)
                 locate("^第二章 渡口$")
                 assert requests.count("/toc") == before, "Single-chapter picker discarded its loaded directory"
                 if version == "flutter":
+                    back()
+                    locate("^" + labels["more_options"] + "$", tap=True)
+                    locate("^" + labels["book_source_manage"] + "$", tap=True)
+                    locate("已停用", tap=True)
+                    locate("备用书库")
+                    assert "已停用" not in (OUT / "last.xml").read_text()
+                    back()
+                    check_order("内网书库", "备用书库")
+                    locate("^内网书库", tap=True)
                     body = pages.pop("/2")
                     locate("^第二章 渡口$", tap=True)
                     locate("书源请求失败（HTTP 404）")
