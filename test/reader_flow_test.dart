@@ -750,8 +750,15 @@ void main() {
     await _tap(tester, find.byTooltip('编辑'));
     await tester.enterText(find.byType(TextFormField), '清晨');
     await _tap(tester, find.text('确定'));
+    expect(find.text('清晨'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    // The preset enables indentation, which is rendered on a worker isolate.
+    for (var i = 0; i < 100 && styles.isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(styles, hasLength(1));
     final style = styles.single;
     expect(style['underline'], isTrue);
     expect(readingPaper(style, false)['name'], '清晨');

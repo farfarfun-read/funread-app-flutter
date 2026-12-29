@@ -639,7 +639,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           if (name == null || !mounted) return;
           _change(() {
             _styles[_day] = {..._styles[_day], 'name': name};
-            if (_night != _day) _styles[_night] = {..._styles[_night], 'name': '${name}夜'};
+            if (_night != _day) _styles[_night] = {..._styles[_night], 'name': '$name夜'};
           });
         case 'restore':
           final List defaults = jsonDecode(await rootBundle.loadString('android/app/src/main/assets/defaultData/readConfig.json'));
