@@ -34,7 +34,7 @@ class _Books extends Fake implements Library {
   final bodies = ['😀雪正落', '山中有雪，海上有雪', '明月'];
   final saved = <(int, int)>[];
   final bookmarks = <Map<String, dynamic>>[];
-  bool fail = false;
+  bool failRead = false;
   Completer<void>? pending;
 
   @override
@@ -60,7 +60,7 @@ class _Books extends Fake implements Library {
       (text: text, effective: <int>[], titleOffset: null);
   @override
   Future<String> localChapter(Map entry) async {
-    if (fail) throw const FormatException('章节暂不可用');
+    if (failRead) throw const FormatException('章节暂不可用');
     if (pending != null) await pending!.future;
     return bodies[entry['index']];
   }
@@ -139,7 +139,7 @@ class _OnlineBooks extends _Books {
   @override
   Future<String?> cachedText(Map chapter) async {
     reads.add(chapter['index']);
-    if (fail) throw const FormatException('这个书源无法读取正文');
+    if (failRead) throw const FormatException('这个书源无法读取正文');
     await pending!.future;
     return edit ?? '正😀文';
   }
@@ -513,12 +513,12 @@ void main() {
   });
 
   testWidgets('正文失败仍可换源，普通点击切换整书，长按才选择单章', (tester) async {
-    final db = _OnlineBooks()..pending = (Completer<void>()..complete())..fail = true;
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete())..failRead = true;
     db.bookInfo['origin'] = 'remote';
     final switches = <String>[];
     await tester.pumpWidget(_reader(db, onBookSource: (book) async {
       switches.add(book['bookUrl']);
-      db.fail = false;
+      db.failRead = false;
       db.bookInfo['bookUrl'] = '替代${switches.length}';
       return db.bookInfo['bookUrl'];
     }, onChapterSource: (_, _) async => '单章'));
@@ -668,14 +668,14 @@ void main() {
   });
 
   testWidgets('reader retries the failed chapter and applies size and animation changes', (tester) async {
-    final db = _Books()..fail = true;
+    final db = _Books()..failRead = true;
     final styles = <Map>[];
     final sizes = <double>[];
     await tester.pumpWidget(_reader(db, style: styles.add, size: sizes.add));
     await tester.pumpAndSettle();
     expect(find.textContaining('章节暂不可用'), findsOneWidget);
     expect(db.saved, isEmpty);
-    db.fail = false;
+    db.failRead = false;
     await _tap(tester, find.text('重试'));
     expect(_pages(tester).text, db.bodies.first);
     await _menu(tester, '界面');

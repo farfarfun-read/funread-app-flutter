@@ -266,8 +266,10 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     }
     if (preview) {
       try {
-        if (mounted) await widget.read(url, chapter: jump?.$1, position: jump?.$2,
+        if (mounted) {
+          await widget.read(url, chapter: jump?.$1, position: jump?.$2,
             keepPreview: temporary ? save : null, changed: (next) => url = next);
+        }
       } finally {
         await current();
         if (temporary && !kept) await db.finishPreview(book, false);

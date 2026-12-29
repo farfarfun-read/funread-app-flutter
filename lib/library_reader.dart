@@ -1636,7 +1636,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final row = _chapter;
     if (action == 23 || action == 36) setState(() => _menu = false);
     try {
-      if (action == 36) return _switchBook();
+      if (action == 36) return await _switchBook();
       if (action == 26) {
         final rules = {for (final rule in await db.replacements()) rule['id']: rule};
         if (!mounted || generation != _request) return;
