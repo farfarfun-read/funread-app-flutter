@@ -683,7 +683,9 @@ def legacy_restore():
     locate("^保存到其他远程书库$", tap=True)
     locate("已保存 1 个远程书库")
     back()
-    locate(labels["backup_restore"], tap=True, scroll=True)
+    # Only the profile row has a subtitle. Don't tap the outgoing page's toolbar.
+    locate("^" + labels["backup_restore"] + r"\n", tap=True, scroll=True)
+    locate("^WebDav 密码", scroll=True)
     locate("CIWebDAV", scroll=True)
     screen("legacy-account")
     locate("^删除$", tap=True, scroll=True)
@@ -708,7 +710,7 @@ def archive_import(name, title):
     shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     locate(labels["more_options"], tap=True)
     locate("^" + labels["book_local"] + "$", tap=True)
-    expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+FormatException"
+    expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+压缩包导入失败，\S+"
     pick_document(name, expected)
     screen(name)
     if title:
@@ -719,6 +721,7 @@ def archive_import(name, title):
         back()
     else:
         # A rejected ZIP must not lead to a confirmation dialog.
+        assert "导入压缩包内的" not in (OUT / "last.xml").read_text()
         locate(labels["bookshelf"])
     shell("rm", path)
 

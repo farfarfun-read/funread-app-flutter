@@ -574,7 +574,10 @@ def replay(browser, version, checkout):
             page.goto("about:blank")
             responses["/getChapterList"].pop()
             responses["/getBookContent"] = "\n".join(f"长章{i}😀𠮷" for i in range(22))
-            page.goto(base + "/flutter/#/chapter")
+            # On a cold navigation the document keeps its shelf title until the first chapter arrives.
+            with page.expect_response(lambda r: "/getBookContent?" in r.url and "index=0" in r.url) as opened:
+                page.goto(base + "/flutter/#/chapter")
+            assert opened.value.ok
             expect(page).to_have_title("离线山海 | 第一章")
             # Both chapters have the same body. Wait for each copy to be laid out,
             # since the next page turn is clamped to the current scroll extent.

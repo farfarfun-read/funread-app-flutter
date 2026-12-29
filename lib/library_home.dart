@@ -212,9 +212,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         .catchError(_report);
   }
 
-  void _report(Object error) {
+  void _report(Object error, {Duration duration = const Duration(seconds: 4)}) {
     if (error is! String) diagnostics.record('书库', error, StackTrace.current);
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'), duration: duration));
   }
 
   Future<void> _language() async {
@@ -444,14 +444,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       );
       for (final file in files) {
         if (!mounted) return;
+        final archive = archiveExtensions.contains(file.name.split('.').last.toLowerCase());
         try {
-          if (archiveExtensions.contains(file.name.split('.').last.toLowerCase())) {
+          if (archive) {
             await _importArchive(file.saveTo);
           } else {
             await importPrivateBook(db, _directory, file.name, file.saveTo);
           }
         } catch (error) {
-          _report('${file.name}  $error');
+          if (archive && error is FormatException) {
+            _report('${file.name}  压缩包导入失败，${error.message}', duration: const Duration(seconds: 10));
+          } else {
+            _report('${file.name}  $error');
+          }
         }
       }
     } catch (error) {
