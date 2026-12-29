@@ -52,7 +52,7 @@ void main() {
     expect(find.text('点击查看详情'), findsNothing);
     await event('shelf', ['book']);
     await event('shelf', [], request: second);
-    expect(find.byIcon(Icons.bookmark), findsOneWidget);
+    expect(find.byIcon(Icons.circle), findsOneWidget);
     expect(find.text('null'), findsNothing);
     await tester.tap(find.text('雪国'));
     expect(calls.last.arguments, 'book');

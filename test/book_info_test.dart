@@ -3,6 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/book_info.dart';
 
 void main() {
+  test('详情与搜索按原版顺序显示字数、分类，空标签不占位置', () {
+    expect(bookKinds({'wordCount': '12万字', 'kind': '小说,,校园\n青春'}), ['12万字', '小说', '校园', '青春']);
+    expect(bookKinds({}), isEmpty);
+  });
   for (final landscape in [false, true]) {
     testWidgets('book info, shelf and chapter actions in landscape=$landscape', (tester) async {
       tester.view.devicePixelRatio = 1;

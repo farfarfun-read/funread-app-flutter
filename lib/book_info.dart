@@ -7,10 +7,28 @@ import 'reader_theme.dart';
 import 'app_labels.dart';
 
 List<String> bookKinds(Map book) => [
-  for (final tag in (book['kind'] ?? '').toString().split(RegExp('[,，|]')))
-    if (tag.trim().isNotEmpty) tag.trim(),
   if ((book['wordCount'] ?? '').toString().trim().isNotEmpty) book['wordCount'].toString(),
+  for (final tag in (book['kind'] ?? '').toString().split(RegExp('[,\n]')))
+    if (tag.trim().isNotEmpty) tag.trim(),
 ];
+
+class BookLabels extends StatelessWidget {
+  const BookLabels(this.kinds, this.accent, {super.key});
+  final List kinds;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(spacing: 6, children: [
+      for (final kind in kinds) Container(
+        decoration: BoxDecoration(color: accent.withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Text(kind, maxLines: 1, style: TextStyle(fontSize: 12, height: 1.16, color: accent)),
+      ),
+    ]),
+  );
+}
 
 class BookInfoScreen extends StatelessWidget {
   const BookInfoScreen({
@@ -141,7 +159,7 @@ class BookInfoScreen extends StatelessWidget {
         ]),
       ),
       Material(color: background, child: Padding(
-        padding: EdgeInsets.fromLTRB(landscape ? 10 : 24, 10, landscape ? 16 : 24, 7),
+        padding: EdgeInsets.fromLTRB(landscape ? 10 : 24, 10, landscape ? 16 : 24, 6),
         child: Column(children: [
           InkWell(
             onTap: () => onAction('name'),
@@ -150,17 +168,7 @@ class BookInfoScreen extends StatelessWidget {
               style: TextStyle(color: color('text'), fontSize: 20, fontWeight: FontWeight.bold))),
           ),
           const SizedBox(height: 8),
-          if (kinds.isNotEmpty) SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(spacing: 6, children: [
-              for (final kind in kinds) Container(
-                decoration: BoxDecoration(
-                  color: color('accent').withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                child: Text(kind, style: TextStyle(fontSize: 12, color: color('accent'))),
-              ),
-            ]),
-          ),
+          if (kinds.isNotEmpty) BookLabels(kinds, color('accent')),
           if (!landscape) const SizedBox(height: 6),
           if (landscape) _row(context, 'author', 'by'),
         ]),
@@ -181,6 +189,7 @@ class BookInfoScreen extends StatelessWidget {
       _ => context.label('toc_s', '目录：%s'),
     };
     String value = book[key] ?? '';
+    if (icon == 'author') value = value.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
     if (key == 'group' && value.isEmpty) {
       value = book['local'] == true ? context.label('local_no_group', '本地未分组') : context.label('no_group', '未分组');
     }
@@ -196,8 +205,9 @@ class BookInfoScreen extends StatelessWidget {
           Expanded(child: icon == 'author' && book['author'] != '' || icon == 'origin' && book['local'] != true
               ? InkWell(onTap: () => onAction(icon), child: text) : text),
           if (action != null) ...[
-            const SizedBox(width: 14),
-            Flexible(child: _button(action, switch (action) {
+            const SizedBox(width: 8),
+            ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
+              child: _button(action, switch (action) {
               'source' => context.label('change_origin', '换源'),
               'group' => context.label('change_group', '设置分组'),
               _ => context.label('view_toc', '查看目录'),

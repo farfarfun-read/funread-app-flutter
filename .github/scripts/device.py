@@ -812,10 +812,7 @@ def compare_books():
                 locate("搜索历史")
                 shell("input", "tap", *editable_field())
                 shell("input", "text", "314")
-                if version == "flutter":
-                    locate("^搜索$", tap=True)
-                else:
-                    shell("input", "keyevent", "KEYCODE_ENTER")
+                locate("^搜索$" if version == "flutter" else "^提交查询$", tap=True)
                 locate("山中来信314")
                 locate("林舟")
                 screen(version + "-book-results")
@@ -1253,7 +1250,8 @@ def coexist():
 def editable_field():
     # UIAutomator omits Flutter's empty input hint. Inspect the actual editable control.
     field, = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
-              if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
+              if (node.get("class") == "android.widget.EditText" or node.get("resource-id", "").endswith(":id/search_src_text"))
+              and node.get("enabled") == "true"]
     x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
     assert right > x and bottom > y
     return (x + right) // 2, (y + bottom) // 2

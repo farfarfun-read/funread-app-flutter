@@ -297,6 +297,38 @@ void main() {
     expect(requests.last.body, 'q=%D1%A9+A');
   }));
 
+  test('未入架试读可读正文，退出丢弃后可重试，保留后不可被旧退出动作删除', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final result = (await onlineResults(source, source['searchUrl'], key: '雪月')).single;
+    final data = await onlineDetails(source, {...result, 'kind': '小说', 'wordCount': '三万字'});
+    final rows = await onlineDirectory(source, data);
+    final String url = data['bookUrl'];
+    await db.previewOnline(data, rows, source['lastUpdateTime']);
+    final trial = (await db.book(url))!;
+    expect(trial['type'] & 1024, 1024);
+    expect(await db.books(), isEmpty);
+    expect(await db.search('雪月'), isEmpty);
+    expect(await db.searchKeys(), isEmpty);
+    expect(await db.lastRead(), isNull);
+    final toc = await db.directory(url);
+    expect(await chapterText(db, trial, source, toc, 1), '甲起\n甲终');
+    await db.finishPreview(trial, false);
+    expect(await db.book(url), isNull);
+    expect(await db.directory(url), isEmpty);
+    await db.previewOnline(data, rows, source['lastUpdateTime']);
+    final again = (await db.book(url))!;
+    await db.finishPreview(again, true);
+    await expectLater(db.finishPreview(again, false), throwsFormatException);
+    final saved = (await db.books()).single;
+    expect(saved['type'], 8);
+    expect(saved['kind'], '小说');
+    expect(saved['wordCount'], '三万字');
+    expect(await db.searchKeys(), containsAll([url, '雪月', '雪月-1']));
+    expect((await db.search('雪月')).single['bookUrl'], url);
+  }));
+
   test(
     'search, discovery, redirects, reverse TOC, chapter cache and replacement rules work together',
     () => connect(() async {

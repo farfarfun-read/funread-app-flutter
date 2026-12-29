@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'book_info.dart' show BookLabels;
 import 'reader_theme.dart';
 import 'reader_cover.dart';
 
@@ -424,30 +425,46 @@ class SearchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Color color(String key) => Color(config[key]);
-    final style = TextStyle(color: color('secondary'), fontSize: 13);
+    final accent = color('accent');
+    final summary = TextStyle(color: Color(config['summary'] ?? config['secondary']), fontSize: 12, height: 1.33);
+    final latest = (book['latest'] ?? '').toString();
+    final kinds = book['kinds'] as List;
+    final lines = 4 - (latest.isEmpty ? 0 : 1) - (kinds.isEmpty ? 0 : 1);
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 80, height: 112, child: Stack(fit: StackFit.expand, children: [
-            cover,
-            if (book['inShelf'] == true)
-              Align(alignment: AlignmentDirectional.topEnd, child: Icon(Icons.bookmark, color: color('accent'))),
-          ])),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
+          SizedBox(width: 80, height: 110, child: cover),
+          const SizedBox(width: 8),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
+              SizedBox.square(dimension: 8, child: book['inShelf'] == true
+                  ? const Icon(Icons.circle, size: 8, color: Color(0xff43a047), semanticLabel: '已在书架') : null),
+              const SizedBox(width: 8),
               Expanded(child: Text(book['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color('text'), fontSize: 16))),
-              if (book['count'] != null) Text('${book['count']}', style: TextStyle(color: color('accent'))),
+                style: TextStyle(color: color('text'), fontSize: 16, fontWeight: FontWeight.bold, height: 1.25))),
+              if (book['count'] != null) Container(
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                margin: const EdgeInsets.only(left: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
+                child: Text('${book['count']}', textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
+              ),
             ]),
-            Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-            if (book['kinds'].isNotEmpty)
-              Text(book['kinds'].join('  '), maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-            if (book['latest'] != null)
-              Text(book['latest'], style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(book['intro'], style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 4),
+            Padding(padding: EdgeInsets.only(right: book['count'] == null ? 0 : 28),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color('secondary'), fontSize: 13, height: 1.3)),
+                if (kinds.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: BookLabels(kinds, accent)),
+                if (latest.isNotEmpty) Text(latest, style: summary, maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(book['intro'], style: summary, maxLines: lines, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
           ])),
         ]),
       ),

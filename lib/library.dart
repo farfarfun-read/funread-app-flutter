@@ -141,6 +141,10 @@ class Library {
   Future<Map> restore(String path, {List<String> exclude = const []}) async => await _call('restore', [path, exclude]);
   Future<List<Map>> books() => _read('books');
   Future<List<Map>> groups({bool all = false}) => _read(all ? 'manageGroups' : 'groups');
+  Future<Set<String>> searchKeys() async {
+    final List rows = await _call('searchKeys');
+    return {for (final row in rows.skip(1)) row[0] as String};
+  }
   Future<List<Map>> search(String text) => _read('find', [text, text]);
   Future<bool> hasDirectory(String url) async => await _call('hasDirectory', [url]);
   Future<List<Map>> directory(String url, [String query = '']) =>

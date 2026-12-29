@@ -13,6 +13,7 @@ import 'library_audio.dart' show Narration;
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'book_info.dart' show bookKinds;
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'rss_grid.dart';
@@ -955,6 +956,13 @@ class OnlineSearch extends StatefulWidget {
 
 class _OnlineSearchState extends State<OnlineSearch> {
   List<List<int>> _groups = [];
+  Set<String> _shelf = const {};
+
+  Future<void> _refreshKeys() async {
+    if (widget.openBook == null) return;
+    final keys = await widget.library.searchKeys();
+    if (mounted) setState(() => _shelf = keys);
+  }
   bool get _grouped => widget.source == null && widget.previous == null && !widget.chooseCover;
   final _items = <(Map, Map)>[];
   final _errors = <String>[];
@@ -1043,6 +1051,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
           ? (await widget.library.allSources(false)).where(_scope.accepts).toList()
           : [widget.source!];
       if (sources.isEmpty) throw const FormatException('请先导入并启用带搜索规则的书源');
+      if (!more) await _refreshKeys();
+      if (!mounted || request != _request) return;
       if (_scope.url != null) scopeName = sources.first['bookSourceName'];
       var cursor = 0;
       Future<void> worker() async {
@@ -1168,6 +1178,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
       setState(() => _choosing = true);
       try {
         await open([for (final i in group) _items[i]]);
+        if (mounted) await _refreshKeys();
       } catch (error) {
         if (mounted) _message(context, error);
       } finally {
@@ -1444,16 +1455,24 @@ class _OnlineSearchState extends State<OnlineSearch> {
                 final group = _groups[i];
                 final (_, row) = _items[group.first];
                 if (widget.colors != null) {
-                  return SearchResultTile(
+                  final String author = row['author'] ?? '';
+                  final String latest = row['latestChapterTitle'] ?? '';
+                  final String intro = (row['intro'] ?? '').trim();
+                  final key = author.isEmpty ? row['name'] : "${row['name']}-$author";
+                  return Semantics(label: row['originName'], child: SearchResultTile(
                     config: widget.colors!, cover: widget.cover!(row),
                     book: {
-                      'name': row['name'], 'by': "${row['author'] ?? ''}  ${row['originName']}",
-                      'kinds': (row['kind'] ?? '').toString().split(RegExp('[,，|]')).where((s) => s.isNotEmpty).toList(),
-                      'latest': row['latestChapterTitle'], 'intro': row['intro'] ?? '',
+                      'name': row['name'],
+                      'by': context.label('author_show', '作者：%s').replaceFirst('%s', author),
+                      'kinds': bookKinds(row),
+                      'latest': latest.isEmpty ? '' : context.label('lasted_show', '最新：%s').replaceFirst('%s', latest),
+                      'intro': intro.isEmpty ? context.label('intro_show_null', '简介：暂无简介')
+                          : context.label('intro_show', '简介：%s').replaceFirst('%s', intro),
                       'count': group.length,
+                      'inShelf': _shelf.contains(key) || _shelf.contains(row['bookUrl']),
                     },
                     onTap: () => _openResult(group),
-                  );
+                  ));
                 }
                 return ListTile(
                   title: Text(row['name']),
