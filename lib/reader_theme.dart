@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -307,6 +309,7 @@ Future<T?> readerToolbarMenu<T>({
         return Align(alignment: Alignment.topRight, child: Padding(
           padding: EdgeInsets.only(top: top, right: right),
           child: Semantics(
+            role: SemanticsRole.menu,
             scopesRoute: true, namesRoute: true, explicitChildNodes: true,
             label: MaterialLocalizations.of(dialog).popupMenuLabel,
             child: Material(
@@ -343,7 +346,9 @@ Widget readerMenuButton<T>({
   },
 ));
 
-PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {String? asset, bool? checked, bool radio = false}) {
+PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {
+  String? asset, bool? checked, bool radio = false, Color? checkColor,
+}) {
   return PopupMenuItem(value: value,
     textStyle: TextStyle(fontSize: 16, letterSpacing: 0, color: color),
     padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
@@ -355,7 +360,7 @@ PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {String
       Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
       if (checked != null)
         Icon(radio ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
-            : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: color, size: 22),
+            : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: checkColor ?? color, size: 22),
     ])),
   );
 }

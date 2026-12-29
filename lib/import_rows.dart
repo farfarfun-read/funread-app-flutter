@@ -279,8 +279,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 PopupMenuItem(value: 'update', child: Text(context.label('select_update_source', '选中更新源'))),
               ],
               for (final entry in importOptions.entries)
-                readerMenuOption(Theme.of(context).hintColor, entry.key,
-                    context.label(entry.value.$1, entry.value.$2), checked: keep[entry.key]),
+                readerMenuOption(Theme.of(context).popupMenuTheme.textStyle?.color ?? Theme.of(context).colorScheme.onSurface,
+                    entry.key, context.label(entry.value.$1, entry.value.$2),
+                    checked: keep[entry.key], checkColor: Theme.of(context).hintColor),
             ],
           ),
         ]),
