@@ -417,32 +417,17 @@ const _storage = FlutterSecureStorage();
 const _key = 'funread.webdav';
 const _localPasswordKey = 'funread.localPassword';
 
-Widget openingDialog(Map colors, String title, Widget content, List<Widget> actions) =>
-    ReaderTheme(config: colors, child: AlertDialog(
-      scrollable: true,
-      backgroundColor: Color(colors['background']),
-      insetPadding: const EdgeInsets.symmetric(vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      title: Text(title),
-      titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
-      contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
-      contentPadding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
-      content: SizedBox(width: 480, child: content),
-      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
-      actions: actions,
-    ));
-
 Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpen = false}) async {
   var password = '';
   final save = await showDialog<bool>(
     context: context,
     barrierColor: const Color(0x99000000),
-    builder: (dialog) => openingDialog(
+    builder: (dialog) => readerAlert(
       colors, context.label('set_local_password', '设置本地密码'),
       Column(children: [
         const Text('用于读取原版备份中加密的远程书库账号。密码仅保存在本机安全存储。不会加密导出的 ZIP。'),
         TextField(obscureText: true, autocorrect: false, enableSuggestions: false,
-            decoration: const InputDecoration(hintText: '本地密码', isDense: true),
+            decoration: const InputDecoration(hintText: '本地密码', isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 4)),
             onChanged: (value) => password = value),
       ]),
       [
@@ -455,7 +440,7 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
             Navigator.pop(dialog);
           }
         }, child: const Text('确定')),
-      ],
+      ], opening: true,
     ),
   );
   if (save == null) return;

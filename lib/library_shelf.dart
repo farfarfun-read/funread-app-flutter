@@ -385,6 +385,7 @@ extension _ShelfActions on _LibraryHomeState {
         }
         return Dialog(
           insetPadding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
           shape: const RoundedRectangleBorder(),
           child: SizedBox(width: (size.width * .9).floorToDouble() - 32, height: (size.height * .9).floorToDouble() - 32,
             child: ReaderTheme(config: _colors, child: Scaffold(

@@ -293,10 +293,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           context: context,
           barrierDismissible: false,
           barrierColor: const Color(0x99000000),
-          builder: (dialog) => openingDialog(_colors, title, Text(content.trimRight()), [
+          builder: (dialog) => readerAlert(_colors, title, Text(content.trimRight()), [
             TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(refuse)),
             TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(accept)),
-          ]),
+          ], opening: true),
         );
         if (!mounted) return;
         if (accepted != true) {
@@ -575,7 +575,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       );
       final reading = Navigator.push<void>(context, route);
       if (keepPreview != null && _options['showAddToShelfAlert'] != false) {
-        attachPreviewPrompt(route, book['name'], keepPreview);
+        attachPreviewPrompt(route, book['name'], keepPreview, _colors);
       }
       await reading;
       await route.completed;
@@ -696,7 +696,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         final copy = local ? await privateBookFile(_directory, url) : null;
         if (!mounted) return null;
         final removeFile = _options['bookInfoDeleteAlert'] == false ? false
-            : await confirmRemoveBook(context, privateCopy: copy != null);
+            : await confirmRemoveBook(context, _colors, privateCopy: copy != null);
         if (removeFile == null) return null;
         await db.removeBook(book);
         if (removeFile && copy != null && await db.book(url) == null &&
@@ -1204,8 +1204,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final current = _options['lightIcon'] == true;
     final light = await showDialog<bool>(
       context: context,
+      barrierColor: const Color(0x99000000),
       builder: (dialog) => ReaderTheme(config: _colors, child: Dialog(
-        insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(dialog).width * .1),
+        constraints: const BoxConstraints(),
+        insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(dialog).width * .1 + 16),
         backgroundColor: Color(_colors['background']!),
         shape: const RoundedRectangleBorder(),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1213,10 +1215,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           Flexible(child: SingleChildScrollView(child: Column(children: [
             for (final value in [false, true])
               ListTile(
-                minTileHeight: 64,
+                minTileHeight: 64, minLeadingWidth: 32, horizontalTitleGap: 10,
                 leading: _launcherPreview(value, 32),
-                title: Text(value ? '趣读白（浅色）' : '趣读蓝（默认）', style: const TextStyle(fontSize: 18)),
-                selected: current == value,
+                title: Text(value ? '趣读白（浅色）' : '趣读蓝（默认）', maxLines: 1,
+                    overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, color: Color(_colors['text']!))),
                 trailing: Icon(current == value ? Icons.radio_button_checked : Icons.radio_button_off,
                     color: Color(_colors[current == value ? 'accent' : 'secondary']!)),
                 onTap: () => Navigator.pop(dialog, value),
@@ -1463,49 +1465,28 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   List<Widget> _themeRows() => [
         if (Platform.isAndroid)
-          ListTile(
-            minTileHeight: 84,
-            title: Text(_label('change_icon', '切换图标')),
-            subtitle: Text(_label('change_icon_summary', '切换桌面图标')),
-            trailing: _launcherPreview(_options['lightIcon'] == true, 48),
-            onTap: _launcherIcon,
-          ),
-        ListTile(
-          title: Text(_label('welcome_style', '启动界面样式')),
-          subtitle: Text(_label('welcome_style_summary', '设置启动图片和文字')),
-          onTap: () => _settingsPage('welcome_style'),
-        ),
+          preferenceRow(_colors, _label('change_icon', '切换图标'), _label('change_icon_summary', '切换桌面图标'),
+            _launcherIcon, trailing: Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+              child: _launcherPreview(_options['lightIcon'] == true, 48))),
+        preferenceRow(_colors, _label('welcome_style', '启动界面样式'), _label('welcome_style_summary', '设置启动图片和文字'),
+            () => _settingsPage('welcome_style')),
         for (final (key, label, summary) in [
           ('transparentStatusBar', 'immersion_status_bar', 'status_bar_immersion'),
           ('immNavigationBar', 'imm_navigation_bar', 'imm_navigation_bar_s'),
         ])
-          SwitchListTile(
-            title: Text(_label(label, key)),
-            subtitle: Text(_label(summary, '')),
-            value: _options[key] != false,
-            onChanged: (value) => _save(key, value),
-          ),
-        ListTile(
-          title: Text(_label('bar_elevation', '导航栏阴影')),
-          subtitle: Text(_label('bar_elevation_s', '当前阴影大小：%s').replaceAll('%s', '${_options['barElevation'] ?? 4}')),
-          onTap: () => _numberSetting(false),
-        ),
-        ListTile(
-          title: Text(_label('font_scale', '字体大小')),
-          subtitle: Text(_label('font_scale_summary', '当前字体大小：%.1f').replaceAll('%.1f',
-              (((_options['fontScale'] ?? 0) == 0 ? 10 : _options['fontScale']) / 10).toStringAsFixed(1))),
-          onTap: () => _numberSetting(true),
-        ),
-        ListTile(
-          title: Text(_label('cover_config', '封面设置')),
-          subtitle: Text(_label('cover_config_summary', '通用封面规则及默认封面样式')),
-          onTap: () => _settingsPage('cover_config'),
-        ),
-        ListTile(
-          title: Text(_label('theme_list', '主题列表')),
-          subtitle: Text(_label('theme_list_summary', '使用、保存、导入或分享主题')),
-          onTap: () => _theme(),
-        ),
+          preferenceRow(_colors, _label(label, key), _label(summary, ''), () => _save(key, _options[key] == false),
+            trailing: Switch(value: _options[key] != false, onChanged: (value) => _save(key, value))),
+        preferenceRow(_colors, _label('bar_elevation', '导航栏阴影'),
+            _label('bar_elevation_s', '当前阴影大小：%s').replaceAll('%s', '${_options['barElevation'] ?? 4}'),
+            () => _numberSetting(false)),
+        preferenceRow(_colors, _label('font_scale', '字体大小'),
+            _label('font_scale_summary', '当前字体大小：%.1f').replaceAll('%.1f',
+              (((_options['fontScale'] ?? 0) == 0 ? 10 : _options['fontScale']) / 10).toStringAsFixed(1)),
+            () => _numberSetting(true)),
+        preferenceRow(_colors, _label('cover_config', '封面设置'), _label('cover_config_summary', '通用封面规则及默认封面样式'),
+            () => _settingsPage('cover_config')),
+        preferenceRow(_colors, _label('theme_list', '主题列表'), _label('theme_list_summary', '使用、保存、导入或分享主题'),
+            () => _theme()),
         ..._paletteRows(false),
         ..._paletteRows(true),
       ];

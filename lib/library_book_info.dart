@@ -10,18 +10,17 @@ import 'book_info.dart';
 import 'library_contents.dart';
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
+import 'reader_theme.dart';
 import 'source_reader.dart';
 
-Future<bool?> confirmRemoveBook(BuildContext context, {required bool privateCopy}) {
+Future<bool?> confirmRemoveBook(BuildContext context, Map colors, {required bool privateCopy}) {
   var removeFile = false;
   return showDialog<bool>(
     context: context,
-    builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-      title: Text(context.label('draw', '提醒')),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    barrierColor: const Color(0x99000000),
+    builder: (dialog) => StatefulBuilder(builder: (_, update) => readerAlert(
+      colors, context.label('draw', '提醒'),
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(context.label('sure_del', '是否确认删除？')),
         if (privateCopy) CheckboxListTile(
           contentPadding: EdgeInsets.zero,
@@ -32,7 +31,7 @@ Future<bool?> confirmRemoveBook(BuildContext context, {required bool privateCopy
           onChanged: (value) => update(() => removeFile = value == true),
         ),
       ]),
-      actions: [
+      [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
         TextButton(onPressed: () => Navigator.pop(dialog, removeFile), child: Text(context.label('yes', '是'))),
       ],
@@ -41,39 +40,42 @@ Future<bool?> confirmRemoveBook(BuildContext context, {required bool privateCopy
 }
 
 // Consume the reader's back action, including toolbar back, after its own menus have closed.
-void attachPreviewPrompt(ModalRoute<void> route, String name, Future<void> Function() save) {
+void attachPreviewPrompt(ModalRoute<void> route, String name, Future<void> Function() save, Map colors) {
   route.addLocalHistoryEntry(LocalHistoryEntry(onRemove: () {
     scheduleMicrotask(() async {
       final context = route.subtreeContext;
       if (!route.isCurrent || context == null) return;
+      var saving = false;
+      String? error;
       final keep = await showDialog<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-          title: Text(context.label('add_to_bookshelf', '放入书架')),
-          content: SizedBox(width: 480, child: Text(context.label('check_add_bookshelf',
-              '是否将《%s》放入书架？').replaceFirst('%s', name))),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
-            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
-          ],
-        ),
+        barrierColor: const Color(0x99000000),
+        builder: (dialog) => StatefulBuilder(builder: (_, update) => PopScope(
+          canPop: !saving,
+          child: readerAlert(
+            colors, context.label('add_to_bookshelf', '放入书架'),
+            Text(error ?? context.label('check_add_bookshelf', '是否将《%s》放入书架？').replaceFirst('%s', name)),
+            [
+              TextButton(onPressed: saving ? null : () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
+              TextButton(onPressed: saving ? null : () async {
+                if (saving) return;
+                update(() => saving = true);
+                try {
+                  await save();
+                  if (dialog.mounted) Navigator.pop(dialog, true);
+                } catch (e) {
+                  if (dialog.mounted) update(() { saving = false; error = '入架失败，请重试。\n$e'; });
+                }
+              }, child: Text(context.label('dialog_confirm', '确定'))),
+            ],
+          ),
+        )),
       );
       if (!route.isCurrent || !context.mounted) return;
       if (keep == false) {
         Navigator.pop(context);
-      } else if (keep == true) {
-        try {
-          await save();
-        } catch (error) {
-          if (!route.isCurrent || !context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-          attachPreviewPrompt(route, name, save);
-        }
-      } else {
-        attachPreviewPrompt(route, name, save);
+      } else if (keep == null) {
+        attachPreviewPrompt(route, name, save, colors);
       }
     });
   }));

@@ -61,21 +61,22 @@ Future<String?> networkImportDialog(BuildContext context, String kind) async {
   var changed = false;
   final input = TextEditingController();
   final menu = MenuController();
+  final navigator = Navigator.of(context);
   final route = DialogRoute<String>(
     context: context, barrierColor: const Color(0x99000000),
-    themes: InheritedTheme.capture(from: context, to: Navigator.of(context).context),
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
     builder: (dialog) => StatefulBuilder(builder: (_, update) {
       final urls = history.where((item) => item.toLowerCase().contains(input.text.trim().toLowerCase()));
       void submit() => Navigator.pop(dialog, input.text.trim());
       return AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: Theme.of(dialog).colorScheme.surface,
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
         contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
         actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
         buttonPadding: EdgeInsets.zero,
-        title: Text(context.label('import_on_line', '网络导入')),
+        title: Text(dialog.label('import_on_line', '网络导入')),
         content: SizedBox(width: 480, child: LayoutBuilder(builder: (_, bounds) {
           void suggest() {
             if (urls.isEmpty) {
@@ -106,13 +107,13 @@ Future<String?> networkImportDialog(BuildContext context, String kind) async {
           );
         })),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
-          TextButton(onPressed: submit, child: Text(context.label('dialog_confirm', '确定'))),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('cancel', '取消'))),
+          TextButton(onPressed: submit, child: Text(dialog.label('dialog_confirm', '确定'))),
         ],
       );
     }),
   );
-  final value = await Navigator.push(context, route);
+  final value = await navigator.push(route);
   await route.completed;
   input.dispose();
   final uri = value == null ? null : Uri.tryParse(value);

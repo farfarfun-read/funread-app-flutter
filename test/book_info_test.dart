@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/book_info.dart';
@@ -16,16 +18,17 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  const colors = {
+    'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
+    'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
+  };
   testWidgets('已入架书籍修改分组和阅读后保留详情，删除后退出', (tester) async {
     final books = _Books();
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
       body: TextButton(onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
         builder: (_) => LibraryBookInfo(
           library: books, saved: books.row, matches: const [],
-          colors: const {
-            'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
-            'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
-          },
+          colors: colors,
           cover: (_, {background = false}) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
           read: (_, {chapter, position, keepPreview}) async {}, pickGroups: (_) async => null,
           savedAction: (book, action) async {
@@ -55,7 +58,7 @@ void main() {
       body: TextButton(onPressed: () {
         final route = MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('正文')));
         Navigator.push<void>(context, route);
-        attachPreviewPrompt(route, '山中来信', () async { saves++; });
+        attachPreviewPrompt(route, '山中来信', () async { saves++; }, colors);
       }, child: const Text('试读')),
     ))));
     Future<void> back() async {
@@ -83,11 +86,44 @@ void main() {
     }
   });
 
+  testWidgets('入架写入期间拦住返回和重复提交，失败后允许重试', (tester) async {
+    final pending = Completer<void>();
+    var attempts = 0;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () {
+        final route = MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('正文')));
+        Navigator.push<void>(context, route);
+        attachPreviewPrompt(route, '山中来信', () async {
+          if (++attempts == 1) await pending.future;
+        }, colors);
+      }, child: const Text('试读')),
+    ))));
+    await tester.tap(find.text('试读'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    await tester.pump();
+    await tester.tap(find.text('确定'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    expect(find.text('放入书架'), findsOneWidget);
+    pending.completeError(const FormatException('书籍已变更'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('入架失败'), findsOneWidget);
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text('放入书架'), findsNothing);
+    expect(find.text('正文'), findsOneWidget);
+  });
+
   testWidgets('移除书籍默认保留文件，明确勾选后才删除应用内副本', (tester) async {
     bool? removeFile;
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
       body: TextButton(onPressed: () async {
-        removeFile = await confirmRemoveBook(context, privateCopy: true);
+        removeFile = await confirmRemoveBook(context, colors, privateCopy: true);
       }, child: const Text('移除')),
     ))));
     for (final result in [null, false, true]) {

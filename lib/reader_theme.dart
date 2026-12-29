@@ -75,6 +75,23 @@ class ReaderTheme extends StatelessWidget {
   }
 }
 
+Widget readerAlert(Map colors, String title, Widget content, List<Widget> actions, {bool opening = false}) =>
+    ReaderTheme(config: colors, child: AlertDialog(
+      scrollable: true,
+      backgroundColor: Color(colors['background']),
+      insetPadding: EdgeInsets.symmetric(horizontal: opening ? 0 : 8, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+      title: Text(title),
+      titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
+      contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
+      contentPadding: EdgeInsets.fromLTRB(24, 10, 24, opening ? 24 : 32),
+      content: SizedBox(width: 480, child: content),
+      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
+      buttonPadding: EdgeInsets.zero,
+      actions: actions,
+    ));
+
 // view_preference.xml uses a fixed gap between the title and its wrapping summary.
 Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap, {
   Widget? leading, Widget? trailing, VoidCallback? hold, bool busy = false, Color? titleColor,
