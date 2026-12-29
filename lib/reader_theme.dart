@@ -85,7 +85,7 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
       title: Text(title),
       titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
       contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
-      contentPadding: EdgeInsets.fromLTRB(24, 10, 24, opening ? 24 : 32),
+      contentPadding: EdgeInsets.fromLTRB(24, 10, 24, opening ? 24 : 26),
       content: SizedBox(width: 480, child: content),
       actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
       buttonPadding: EdgeInsets.zero,

@@ -1282,7 +1282,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       case 'scan':
         text = await scanText(context, _colors);
       case 'url':
-        text = await networkImportDialog(context, kind);
+        text = await networkImportDialog(context, kind, _colors);
       default:
         throw const FormatException('未知的导入方式');
     }

@@ -139,8 +139,7 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
         final top = first == 0 ? -header : lines[first].baseline - lines[first].ascent;
         final free = size.height - (lines[last].baseline + lines[last].descent - top);
         if (free > 0 && free < em * (style.height! + 1)) {
-          final extra = free.round() ~/ (last - first + 1);
-          if (extra > 0) leading[base + offsets[page]] = extra / em;
+          leading[base + offsets[page]] = free / (last - first) / em;
         }
       }
     }

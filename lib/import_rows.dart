@@ -252,7 +252,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       appBar: AppBar(
         primary: false,
         automaticallyImplyLeading: false,
-        title: Text(title),
+        titleSpacing: 0,
+        title: Padding(padding: const EdgeInsetsDirectional.only(start: 16),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1))),
         actions: [
           if (source || replacement)
             TextButton(onPressed: _group, child: ConstrainedBox(

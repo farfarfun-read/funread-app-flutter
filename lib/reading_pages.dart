@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'reader_curl.dart';
 
+// Android leaves the first baseline in place when spreading the spare height across line gaps.
+const _pageHeight = TextHeightBehavior(applyHeightToFirstAscent: false);
+
 // SkParagraph can collapse leading spaces after a justified line break. Reserve
 // one CJK advance per space in the painter only, keeping the selectable text intact.
 class _Indent extends TextSpan {
@@ -178,12 +181,13 @@ class _ReadingPagesState extends State<ReadingPages> {
         child: SizedBox(
           width: double.infinity,
           child: paired && widget.selectText
-              ? Text.rich(_span(index), style: widget.style, textAlign: widget.align)
+              ? Text.rich(_span(index), style: widget.style, textAlign: widget.align, textHeightBehavior: _pageHeight)
               : SelectableText.rich(
                   _span(index),
                   enableInteractiveSelection: widget.selectText,
                   style: widget.style,
                   textAlign: widget.align,
+                  textHeightBehavior: _pageHeight,
                   onTap: _tap,
                   contextMenuBuilder: (_, editable) => _toolbar(
                     widget, _offsets[index], editable.textEditingValue.selection,
@@ -365,6 +369,7 @@ class _Turn extends CustomPainter {
           textScaler: scale,
           textDirection: direction,
           textAlign: align,
+          textHeightBehavior: _pageHeight,
         )..layout(minWidth: width, maxWidth: width);
         painter.paint(canvas, Offset(index * (width + gap), 0));
         painter.dispose();

@@ -46,9 +46,7 @@ void _message(BuildContext context, Object error) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
 }
 
-Future<String?> networkImportDialog(BuildContext context, String kind) async {
-  final navigator = Navigator.of(context);
-  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+Future<String?> networkImportDialog(BuildContext context, String kind, Map colors) async {
   // Import URLs can include private query parameters. Keep them out of settings and exports.
   const storage = FlutterSecureStorage();
   final key = 'import.urls.$kind';
@@ -59,22 +57,21 @@ Future<String?> networkImportDialog(BuildContext context, String kind) async {
   } catch (_) {
     if (context.mounted) _message(context, '无法读取导入记录，仍可输入地址');
   }
-  if (!context.mounted || !navigator.mounted) return null;
+  if (!context.mounted) return null;
   var changed = false;
   final input = TextEditingController();
   final menu = MenuController();
   final route = DialogRoute<String>(
     context: context, barrierColor: const Color(0x99000000),
-    themes: themes,
     builder: (dialog) => StatefulBuilder(builder: (_, update) {
       final urls = history.where((item) => item.toLowerCase().contains(input.text.trim().toLowerCase()));
       void submit() => Navigator.pop(dialog, input.text.trim());
-      return AlertDialog(
+      return ReaderTheme(config: colors, child: AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        backgroundColor: Theme.of(dialog).colorScheme.surface,
+        backgroundColor: Color(colors['background']),
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
         actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
         buttonPadding: EdgeInsets.zero,
         title: Text(dialog.label('import_on_line', '网络导入')),
@@ -102,7 +99,11 @@ Future<String?> networkImportDialog(BuildContext context, String kind) async {
             ],
             child: TextField(
               controller: input, keyboardType: TextInputType.url, enableSuggestions: false, autocorrect: false,
-              decoration: const InputDecoration(hintText: 'url', isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 10)),
+              style: TextStyle(fontSize: 18, color: Color(colors['text'])),
+              decoration: InputDecoration(
+                hintText: 'url', isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(colors['accent']))),
+              ),
               onTap: suggest, onChanged: (_) { update(() {}); suggest(); }, onSubmitted: (_) => submit(),
             ),
           );
@@ -111,10 +112,10 @@ Future<String?> networkImportDialog(BuildContext context, String kind) async {
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('cancel', '取消'))),
           TextButton(onPressed: submit, child: Text(dialog.label('dialog_confirm', '确定'))),
         ],
-      );
+      ));
     }),
   );
-  final value = await navigator.push(route);
+  final value = await Navigator.push(context, route);
   await route.completed;
   input.dispose();
   final uri = value == null ? null : Uri.tryParse(value);
@@ -397,7 +398,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final json = await inputTextDialog(context, '导入$_kind', data?.text ?? '', multiline: true);
           if (json != null && json.isNotEmpty) await _importInput(json);
         case '网络导入':
-          final url = await networkImportDialog(context, rss ? 'rssSource' : 'bookSource');
+          final url = await networkImportDialog(context, rss ? 'rssSource' : 'bookSource', widget.colors);
           if (url == null || url.isEmpty) return;
           await _importInput(url);
         case '添加订阅':

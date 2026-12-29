@@ -11,12 +11,13 @@ import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, m
 void main() {
   testWidgets('网络导入保留内网 HTTP 地址，分类隔离历史，删除后不再建议', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
+    const colors = {'background': 0xfff6f7fb, 'primary': 0xff2438cf, 'accent': 0xff015cff, 'text': 0xff222222};
     const url = 'http://10.0.2.2:7654/book-source.json';
     String? value;
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: Column(
       children: [
         for (final kind in ['bookSource', 'rssSource'])
-          TextButton(onPressed: () async => value = await networkImportDialog(context, kind), child: Text(kind)),
+          TextButton(onPressed: () async => value = await networkImportDialog(context, kind, colors), child: Text(kind)),
       ],
     )))));
     Future<void> tap(Finder target) async {
@@ -25,6 +26,8 @@ void main() {
     }
     await tap(find.text('bookSource'));
     expect(find.text('url'), findsOneWidget);
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).backgroundColor, const Color(0xfff6f7fb));
+    expect(Theme.of(tester.element(find.byType(TextField))).primaryColor, const Color(0xff2438cf));
     await tester.enterText(find.byType(TextField), ' $url ');
     await tap(find.text('确定'));
     expect(value, url);

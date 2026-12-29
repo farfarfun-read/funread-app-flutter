@@ -308,7 +308,11 @@ void main() {
         TextDirection.ltr, leading: leading);
     expect(pages, [0, 6]);
     expect(leading.keys, [0]);
-    expect(leading[0], greaterThan(0));
+    expect(leading[0], closeTo(12 / 2 / 20, .001));
+    final fractional = <int, double>{};
+    expect(pageOffsets('甲\n乙\n丙\n丁', const Size(200, 73), style, TextScaler.noScaling,
+        TextDirection.ltr, leading: fractional), pages);
+    expect(fractional[0], closeTo(13 / 2 / 20, .001));
     expect(readingSettings({'bottomJustify': false})['bottomJustify'], isFalse);
   });
 
