@@ -68,6 +68,7 @@ class LibraryReader extends StatefulWidget {
     required this.style,
     required this.onStyle,
     required this.dark,
+    this.ink = false,
     this.onDark,
     this.onRules,
     this.onInfo,
@@ -88,7 +89,7 @@ class LibraryReader extends StatefulWidget {
   final bool recordTime;
   final double fontSize;
   final Map style;
-  final bool dark;
+  final bool dark, ink;
   final ValueChanged<bool>? onDark;
   final VoidCallback? onGridHelp, onMenuHelp;
   final Future<void> Function()? onRules;
@@ -1343,7 +1344,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final result = await readerSheet<Map>(
       context,
       SliderTheme(data: _sliderTheme, child: ReadingPanel(
-        style: previous, dark: _dark, size: previousSize, appearance: appearance,
+        style: previous, dark: _dark, ink: widget.ink, size: previousSize, appearance: appearance,
         animation: _bookAnimation, preview: preview, root: db.directoryPath,
         colors: {
           'primary': scheme.primary.toARGB32(), 'text': scheme.onSurface.toARGB32(),

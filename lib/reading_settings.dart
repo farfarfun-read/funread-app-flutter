@@ -403,14 +403,14 @@ Future<String?> readingFont(String root, int choice, {XFile? selected}) async {
 
 class ReadingPanel extends StatefulWidget {
   const ReadingPanel({super.key, required this.style, required this.dark, required this.size, required this.appearance,
-    required this.colors, required this.root, required this.preview, this.animation});
+    required this.colors, required this.root, required this.preview, this.animation, this.ink = false});
   final Map colors;
   final String root;
   final ValueChanged<Map> preview;
   final int? animation;
   final bool appearance;
   final Map style;
-  final bool dark;
+  final bool dark, ink;
   final double size;
   @override
   State<ReadingPanel> createState() => _ReadingPanelState();
@@ -434,7 +434,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
   }
 
   void _selectLayout({(int, int)? pair, bool? share}) {
-    final current = pageLayout(_draft);
+    // Only the active layout swaps its animation for an e-ink display.
+    final current = pageLayout(readerAnimations(_draft, widget.ink));
     final int day = _paperIndex(_draft, false);
     if (_draft['shareLayout'] == true) {
       _draft['sharedLayout'] = current;
@@ -446,14 +447,20 @@ class _ReadingPanelState extends State<ReadingPanel> {
       _draft['night'] = pair.$2;
       _draft.remove('share');
     }
-    if (share != null) _draft['shareLayout'] = share;
-    final Map? next = _draft['shareLayout'] == true ? _draft['sharedLayout'] : _styles[_draft['day'] ?? 0]['layout'];
-    if (next != null) {
-      _draft.removeWhere((key, _) => _layoutFields.contains(key));
-      _draft.addAll(next);
-      _draft['size'] ??= current['size'];
+    if (share != null) {
+      _draft['shareLayout'] = share;
+      if (share && _draft['sharedLayout'] == null) {
+        final pairs = paperPairs(_styles);
+        _draft['sharedLayout'] = pairs.length > 5 ? _styles[pairs[5].$1]['layout'] ?? current : current;
+      }
     }
     _draft['styles'] = _styles;
+    final Map? next = _draft['shareLayout'] == true ? _draft['sharedLayout'] : _styles[_day]['layout'];
+    if (next != null) {
+      _draft.removeWhere((key, _) => _layoutFields.contains(key));
+      _draft.addAll(readerAnimations(next, widget.ink));
+      _draft['size'] ??= current['size'];
+    }
   }
 
   void _close() {
@@ -576,12 +583,12 @@ class _ReadingPanelState extends State<ReadingPanel> {
         _customImage(image.key == 0 ? day : _night, image.value);
       }
       _draft.removeWhere((key, _) => _layoutFields.contains(key) || key == 'selectedFont');
-      _draft.addAll(pageLayout(preset));
+      _draft.addAll(readerAnimations(pageLayout(preset), widget.ink));
       if (font != null) {
         _draft['selectedFont'] = XFile.fromData(base64Decode(font));
         _draft['font'] = 3;
       }
-      if (_draft['shareLayout'] == true) _draft['sharedLayout'] = pageLayout(_draft);
+      if (_draft['shareLayout'] == true) _draft['sharedLayout'] = pageLayout(readerAnimations(_draft, widget.ink));
     });
   }
 
@@ -607,7 +614,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
 
   Future<void> _exportPreset() async {
     final Map config = androidBackupSettings({
-      'fontSize': _draft['size'], 'readingStyle': {..._draft, 'shareLayout': false},
+      'fontSize': _draft['size'], 'readingStyle': {...readerAnimations(_draft, widget.ink), 'shareLayout': false},
     }, [{}])['readConfig'].first;
     if (config['name'].trim().isEmpty) config['name'] = 'readConfig';
     final assets = <String, Uint8List>{};
@@ -914,7 +921,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               _draft[key] ?? [4, 2, 4][i], i == 0 ? 10 : 100, (n) => save(key, n));
         }
         return Dialog(
-          backgroundColor: Color(widget.colors['background']),
+          backgroundColor: Color(widget.colors['dialog'] ?? widget.colors['background']),
           shape: const RoundedRectangleBorder(),
           insetPadding: EdgeInsets.symmetric(horizontal: tips ? 16 : 16 + MediaQuery.sizeOf(context).width * .05, vertical: 16),
           child: SingleChildScrollView(padding: EdgeInsets.all(tips ? 16 : 10), child: tips

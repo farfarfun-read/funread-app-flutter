@@ -621,6 +621,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onFontSize: (size) => _save('fontSize', size),
             style: readerAnimations(_options['readingStyle'] ?? const {}, ink),
             onStyle: (settings) => _save('readingStyle', readerAnimations(settings, ink)),
+            ink: ink,
             dark: _period == 'night',
             onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
             onRules: () => _rules(0),

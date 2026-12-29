@@ -157,7 +157,7 @@ class _OnlineBooks extends _Books {
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
     Future<String?> Function(Map)? onBookSource,
-    Map<String, int> layout = const {}, ChapterSourceChange? onChapterSource}) => MaterialApp(
+    Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
@@ -165,6 +165,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     fontSize: 20,
     style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
     dark: false,
+    ink: ink,
     onStyle: style ?? (_) {},
     onFontSize: size ?? (_) {},
     onBookSource: onBookSource,
@@ -720,6 +721,7 @@ void main() {
 
   testWidgets('reader retries the failed chapter and applies size and animation changes', (tester) async {
     final db = _Books()..failRead = true;
+    db.bookInfo['readConfig'] = '{"pageAnim":0}';
     final styles = <Map>[];
     final sizes = <double>[];
     await tester.pumpWidget(_reader(db, style: styles.add, size: sizes.add));
@@ -729,6 +731,7 @@ void main() {
     db.failRead = false;
     await _tap(tester, find.text('重试'));
     expect(_pages(tester).text, db.bodies.first);
+    expect(_pages(tester).mode, 5);
     await _menu(tester, '界面');
     expect(find.text('应用'), findsNothing);
     expect(find.text('共用布局'), findsOneWidget);
@@ -748,8 +751,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(sizes.single, 21);
     expect(styles.single['animation'], 2);
+    expect(db.bookInfo['readConfig'], isNull);
     expect(_pages(tester).mode, 2);
     expect(_pages(tester).style.fontSize, 21);
+  });
+
+  List<Map> papers() => [
+    for (var i = 0; i < 6; i++) ...[
+      {...defaultPapers.first, 'name': '配色$i', 'layout': {'size': 20 + i, 'animation': 5, 'inkAnimation': 2}},
+      {...defaultPapers.last, 'name': '配色$i夜', if (i == 3) 'image': 'custom'},
+    ],
+  ];
+
+  testWidgets('墨水屏分别记住主题和共用布局，关闭共用后恢复原字号和动画', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add, ink: true, layout: {
+      'styles': papers(), 'day': 0, 'night': 1, 'animation': 3, 'inkAnimation': 5,
+    }));
+    await tester.pumpAndSettle();
+    await _menu(tester, '界面');
+    await _tap(tester, find.byType(Checkbox));
+    expect(_pages(tester).style.fontSize, 25);
+    expect(_pages(tester).mode, 2);
+    await _tap(tester, find.text('配色1'));
+    expect(_pages(tester).style.fontSize, 25);
+    await _tap(tester, find.byType(Checkbox));
+    expect(_pages(tester).style.fontSize, 21);
+    await _tap(tester, find.text('配色0'));
+    expect(_pages(tester).style.fontSize, 20);
+    expect(_pages(tester).mode, 3);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final style = styles.single;
+    expect(style['sharedLayout']['animation'], 5);
+    expect(style['sharedLayout']['inkAnimation'], 2);
+    expect(style['styles'][0]['layout']['animation'], 5);
+    expect(style['styles'][0]['layout']['inkAnimation'], 3);
+  });
+
+  testWidgets('删除首个阅读主题后保留日夜配色和后续背景图片编号', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add, layout: {'styles': papers(), 'day': 0, 'night': 1}));
+    await tester.pumpAndSettle();
+    await _menu(tester, '界面');
+    await tester.longPress(find.text('配色0'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('删除'));
+    final style = styles.single;
+    expect(paperPairs(style['styles']), hasLength(5));
+    expect(readingPaper(style, false)['name'], '配色1');
+    expect(readingPaper(style, true)['name'], '配色1夜');
+    expect(style['styles'][5]['slot'], 7);
+    expect(_pages(tester).style.fontSize, 21);
+  });
+
+  testWidgets('新增主题和删除只操作当前日夜配对', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add, layout: {'styles': papers(), 'day': 0, 'night': 1}));
+    await tester.pumpAndSettle();
+    await _menu(tester, '界面');
+    await _tap(tester, find.bySemanticsLabel('新建主题'));
+    expect(find.text('文字'), findsOneWidget);
+    await _tap(tester, find.byTooltip('删除'));
+    expect(paperPairs(styles.single['styles']), hasLength(6));
+    expect(readingPaper(styles.single, false)['name'], '配色5');
+    expect(readingPaper(styles.single, true)['name'], '配色5夜');
+  });
+
+  testWidgets('在信息弹窗调整位置时，时间只在一个位置显示', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add));
+    await tester.pumpAndSettle();
+    await _menu(tester, '界面');
+    await _tap(tester, find.bySemanticsLabel('信息'));
+    await _tap(tester, find.text('中').first);
+    await _tap(tester, find.text('时间').last);
+    expect(find.text('时间'), findsOneWidget);
+    for (var i = 0; i < 2; i++) {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    expect(styles.single['tipHeaderLeft'], 0);
+    expect(styles.single['tipHeaderMiddle'], 2);
   });
 
   testWidgets('长按编辑背景，预设保留日夜配对，返回立即保存样式', (tester) async {
