@@ -1,128 +1,92 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_labels.dart';
 import 'reader_theme.dart';
 
 class ChapterOptionsPanel extends StatefulWidget {
-  const ChapterOptionsPanel({super.key});
+  const ChapterOptionsPanel({
+    super.key, required this.colors, required this.first, required this.value,
+    required this.save, this.enabled, this.date,
+  });
+
+  final Map colors;
+  final int first, value;
+  final bool? enabled;
+  final DateTime? date;
+  final Future<void> Function(int? first, int? value, bool enabled, DateTime date) save;
 
   @override
   State<ChapterOptionsPanel> createState() => _ChapterOptionsState();
 }
 
 class _ChapterOptionsState extends State<ChapterOptionsPanel> {
-  static const _channel = MethodChannel('funread/chapterOptions');
-  final _fields = <String, String>{};
-  Map? _config;
-  late bool _enabled;
-  late String _date;
+  late bool _enabled = widget.enabled ?? false;
+  late DateTime _date = widget.date ?? DateTime.now();
+  late int? _first = widget.first;
+  late int? _value = widget.value;
   bool _busy = false;
   String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (mounted && call.method == 'dismissPicker') {
-        await Navigator.of(context).maybePop();
-      }
-    });
-    _load();
+  Future<void> _pickDate() async {
+    final result = await showDatePicker(
+      context: context, initialDate: _date,
+      firstDate: _date.year < 1900 ? _date : DateTime(1900),
+      lastDate: _date.year > 2100 ? _date : DateTime(2100, 12, 31),
+    );
+    if (mounted && result != null) setState(() => _date = result);
   }
 
-  @override
-  void dispose() {
-    _channel.setMethodCallHandler(null);
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final c = (await _channel.invokeMapMethod('config'))!;
-      if (!mounted) return;
-      setState(() {
-        _config = c;
-        _enabled = c['enabled'];
-        _date = c['date'];
-        for (final key in ['start', 'value']) {
-          _fields[key] = c[key].toString().characters.take(5).toString();
-        }
-        _error = null;
-      });
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
-    }
-  }
-
-  Future<void> _act(String action) async {
+  Future<void> _save() async {
     if (_busy) return;
-    _busy = true;
+    setState(() => _busy = true);
     try {
-      if (action == 'date') {
-        await _channel.invokeMethod<void>('openDate');
-        if (!mounted) return;
-        try {
-          final initial = DateTime.parse(_date);
-          final date = await showDatePicker(
-            context: context, initialDate: initial,
-            firstDate: initial.year < 1900 ? initial : DateTime(1900),
-            lastDate: initial.year > 2100 ? initial : DateTime(2100, 12, 31),
-          );
-          if (mounted && date != null) {
-            setState(() => _date = date.toIso8601String().split('T').first);
-          }
-        } finally {
-          if (mounted) await _channel.invokeMethod<void>('closeDate');
-          _busy = false;
-        }
-      } else {
-        await _channel.invokeMethod<void>(action, action == 'save'
-          ? {..._fields, 'enabled': _enabled, 'date': _date} : null);
-      }
-    } on Exception catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _busy = false;
-        });
-      }
+      await widget.save(_first, _value, _enabled, _date);
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() {
+        _busy = false;
+        _error = '$error';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = _config;
-    if (c == null) {
-      if (_error == null) return const SizedBox.shrink();
-      return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    }
-    final labels = c['labels'];
-    final bool simulation = c['simulation'];
+    final c = widget.colors;
+    final simulation = widget.enabled != null;
     final accent = Color(c['accent']);
     final text = TextStyle(color: Color(c['text']), fontSize: 16, letterSpacing: 0);
-    Widget number(String key, String hint) => SizedBox(width: simulation ? 52 : 60,
+    Widget number(bool first) => SizedBox(width: simulation ? (first ? 47 : 42) : 60,
       child: TextFormField(
-        initialValue: _fields[key], keyboardType: TextInputType.number,
+        initialValue: (first ? widget.first : widget.value).toString(),
+        keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
-        decoration: InputDecoration(hintText: hint, isDense: true, border: const OutlineInputBorder(),
+        decoration: InputDecoration(
+          hintText: first ? context.label('start', '开始') : simulation ? '3' : context.label('end', '结束'),
+          isDense: true, border: const OutlineInputBorder(),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero,
             borderSide: BorderSide(color: Color(c['border'] ?? 0x63acacac))),
           contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4)),
         style: text.copyWith(fontSize: 14), cursorColor: accent,
-        onChanged: (s) => _fields[key] = s,
+        onChanged: (s) {
+          if (first) {
+            _first = int.tryParse(s);
+          } else {
+            _value = int.tryParse(s);
+          }
+        },
       ));
-    Widget row(String key, Widget child, {double height = 63}) => ConstrainedBox(
+    Widget row(String label, Widget child, {double height = 63, double width = 100}) => ConstrainedBox(
       constraints: BoxConstraints(minHeight: height),
       child: Row(children: [
-        Flexible(child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: key == 'enabled' ? 90 : 100),
-          child: Text(labels[key], style: text))),
-        if (key == 'date') Flexible(flex: 2, child: child) else child,
+        Flexible(child: ConstrainedBox(constraints: BoxConstraints(minWidth: width), child: Text(label, style: text))),
+        child,
       ]),
     );
     Widget fields() {
-      final first = row('first', number('start', labels['start']));
-      final daily = row('daily', number('value', '3'));
+      final first = row(context.label('start_chapter', '起始章节'), number(true));
+      final daily = row(context.label('daily_chapters', '日更章数'), number(false));
       return LayoutBuilder(builder: (_, bounds) {
         if (bounds.maxWidth < 240 || MediaQuery.textScalerOf(context).scale(16) > 18) {
           return Column(children: [first, daily]);
@@ -130,41 +94,40 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
         return Row(children: [Expanded(child: first), const SizedBox(width: 8), Expanded(child: daily)]);
       });
     }
-    return ReaderTheme(config: c, child: Stack(children: [
-      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _act('cancel'))),
-      Padding(padding: MediaQuery.viewInsetsOf(context), child: Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Material(color: Color(c['background']), borderRadius: BorderRadius.circular(12),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Flexible(child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Padding(padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
-                child: Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500))),
-              if (simulation) Padding(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 36),
-                child: Column(children: [
-                  row('enabled', Switch(value: _enabled, activeThumbColor: accent,
-                    onChanged: (value) => setState(() => _enabled = value)), height: 60),
-                  row('date', TextButton(onPressed: () => _act('date'),
-                    child: Text(_date, style: text.copyWith(fontWeight: FontWeight.normal))), height: 65),
-                  fields(),
-                ]),
-              ) else Padding(padding: const EdgeInsets.all(16), child: Wrap(
-                alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 5, runSpacing: 8, children: [
-                  Text(labels['chapter'], style: text), number('start', labels['start']),
-                  Text(labels['to'], style: text), number('value', labels['end']),
-                ],
-              )),
-              if (_error != null) Text(_error!),
-            ]))),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Wrap(alignment: WrapAlignment.end, children: [
-                for (final key in ['cancel', 'ok']) TextButton(
-                  onPressed: () => _act(key == 'ok' ? 'save' : key),
-                  child: Text(labels[key].toString().toUpperCase(), style: TextStyle(color: accent))),
-              ])),
+    return PopScope<bool>(canPop: !_busy, child: ReaderTheme(config: c, child: AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+      backgroundColor: Color(c['background']),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+      title: Text(simulation ? context.label('simulated_reading', '模拟追读') : context.label('offline_cache', '离线缓存'),
+          style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500)),
+      contentPadding: EdgeInsets.zero,
+      content: SizedBox(width: 560, child: AbsorbPointer(absorbing: _busy, child: Column(children: [
+        if (simulation) Padding(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 36),
+          child: Column(children: [
+            row(context.label('switch_on', '开关'), Switch(value: _enabled, activeThumbColor: accent,
+              onChanged: (value) => setState(() => _enabled = value)), height: 60, width: 90),
+            row(context.label('start_from', '开始日期'), Flexible(flex: 2, child: TextButton(onPressed: _pickDate,
+              child: Text(_date.toIso8601String().split('T').first,
+                  style: text.copyWith(fontWeight: FontWeight.normal)))), height: 65),
+            fields(),
           ]),
-        ),
-      ))),
-    ]));
+        ) else Padding(padding: const EdgeInsets.all(16), child: Wrap(
+          alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 5, runSpacing: 8, children: [
+            Text(context.label('chapter', '章'), style: text), number(true),
+            Text(context.label('to', '至'), style: text), number(false),
+          ],
+        )),
+        if (_error != null) Text(_error!),
+      ]))),
+      actionsPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      buttonPadding: EdgeInsets.zero,
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(context.label('dialog_cancel', '取消'))),
+        TextButton(onPressed: _busy ? null : _save, child: Text(context.label('dialog_confirm', '确定'))),
+      ],
+    )));
   }
 }

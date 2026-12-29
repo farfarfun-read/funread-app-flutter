@@ -1,38 +1,32 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/chapter_options.dart';
 
 void main() {
   for (final simulation in [false, true]) {
-    testWidgets('chapter form preserves empty fields and date, simulation=$simulation', (tester) async {
-      const channel = MethodChannel('funread/chapterOptions');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'config') {
-          return {
-            'simulation': simulation, 'enabled': false, 'date': '2024-02-29',
-            'start': 1, 'value': 20, 'text': 0xff000000,
-            'background': 0xffffffff, 'primary': 0xff334455, 'accent': 0xff334455,
-            'labels': {for (final key in ['title', 'start', 'end', 'chapter', 'to', 'cancel',
-              'ok', 'enabled', 'first', 'daily', 'date']) key: key},
-          };
-        }
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(const MaterialApp(home: Center(child: SizedBox(
-        width: 320, height: 580, child: ChapterOptionsPanel()))));
+    testWidgets('章节表单保留空输入、日期及失败草稿，模拟追读 $simulation', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 580));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final calls = <(int?, int?, bool, DateTime)>[];
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+        TextButton(onPressed: () => showDialog<bool>(context: context, builder: (_) => ChapterOptionsPanel(
+          colors: const {'text': 0xff000000, 'background': 0xffffffff, 'primary': 0xff334455, 'accent': 0xff334455},
+          enabled: simulation ? false : null, date: DateTime(2024, 2, 29), first: 1, value: 20,
+          save: (first, last, enabled, date) async {
+            calls.add((first, last, enabled, date));
+            if (calls.length == 1) throw const FormatException('请重试');
+          },
+        )), child: const Text('打开')),
+      ))));
+      await tester.tap(find.text('打开'));
       await tester.pumpAndSettle();
-      if (!simulation) {
-        expect(tester.getSize(find.byType(TextFormField).first).width, 60);
-        expect(tester.getTopLeft(find.text('title')).dx - tester.getTopLeft(find.byType(ChapterOptionsPanel)).dx, 24);
-      }
+      final fields = find.byType(TextFormField);
+      final title = find.text(simulation ? '模拟追读' : '离线缓存');
+      expect(title, findsOneWidget);
+      expect(tester.getTopLeft(title).dx, 32);
       if (simulation) {
-        expect(tester.getCenter(find.byType(TextFormField).first).dy,
-          tester.getCenter(find.byType(TextFormField).last).dy);
+        expect(tester.getSize(fields.first).width, 47);
+        expect(tester.getSize(fields.last).width, 42);
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.text('2024-02-29'));
@@ -40,16 +34,21 @@ void main() {
         expect(find.byType(DatePickerDialog), findsOneWidget);
         Navigator.of(tester.element(find.byType(DatePickerDialog))).pop();
         await tester.pumpAndSettle();
-        expect(calls.map((c) => c.method), ['openDate', 'closeDate']);
+      } else {
+        expect(tester.getSize(fields.first).width, 60);
+        expect(find.byType(Switch), findsNothing);
       }
-      await tester.enterText(find.byType(TextFormField).first, '12a3456');
-      await tester.enterText(find.byType(TextFormField).last, '');
-      await tester.tap(find.text('OK'));
+      await tester.enterText(fields.first, '12a3456');
+      await tester.enterText(fields.last, '');
+      await tester.tap(find.text('确定'));
       await tester.pumpAndSettle();
-      expect(calls.last.method, 'save');
-      expect(calls.last.arguments, {
-        'start': '12345', 'value': '', 'enabled': simulation, 'date': '2024-02-29',
-      });
+      expect(calls.single, (12345, null, simulation, DateTime(2024, 2, 29)));
+      expect(find.textContaining('请重试'), findsOneWidget);
+      expect(find.text('12345'), findsOneWidget);
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+      expect(calls.last, calls.first);
+      expect(title, findsNothing);
     });
   }
 }

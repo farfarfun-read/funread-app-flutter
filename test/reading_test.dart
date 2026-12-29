@@ -119,6 +119,42 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('模拟追读按天解锁，未解锁任何章节时仍能关闭并恢复进度', (tester) async {
+    final db = await _library(tester);
+    final url = (await tester.runAsync(() => importPrivateBook(db, Directory(db.directoryPath),
+        '《山海》作者：甲.txt', (path) async {
+          await File(path).writeAsString('第一章\n春风\n第二章\n冬雪\n第三章\n重逢');
+        })))!;
+    final now = DateTime.now();
+    await tester.runAsync(() async {
+      final chapters = await db.directory(url);
+      expect(chapters, hasLength(3));
+      final book = (await db.book(url))!;
+      await db.progress(book, chapters.last, 4, now.millisecondsSinceEpoch);
+      await db.bookSimulation(book, 0, 1, true, now);
+      final today = await db.reader('text', url);
+      expect((today['visible'], today['index']), (1, 0));
+      await db.bookSimulation(today['book'], 0, 1, true, now.add(const Duration(days: 4)));
+      expect((await db.reader('text', url))['visible'], 0);
+    });
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: url, recordTime: false, fontSize: 20, style: const {},
+      dark: false, onFontSize: (_) {}, onStyle: (_) {},
+    )));
+    await _waitFor(tester, find.text('模拟追读'));
+    await tester.tap(find.text('模拟追读'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    expect(tester.widget<ReadingPages>(pages).text, contains('重逢'));
+    await _waitForProgress(tester, db, url, (2, 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('反转目录后书签跳到同一段正文，重开书库仍保留顺序和位置', (tester) async {
     final db = await _library(tester);
     final folder = Directory(db.directoryPath);

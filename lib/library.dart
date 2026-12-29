@@ -487,6 +487,12 @@ class Library {
   Future<void> bookAnimation(Map book, int? mode) =>
       _call('bookAnimation', [book['bookUrl'], book['origin'], book['readConfig'], mode]);
 
+  Future<void> bookSimulation(Map book, int? first, int? daily, bool enabled, DateTime date) =>
+      _call('bookSimulation', {
+        'book': _identity(book), 'config': book['readConfig'], 'enabled': enabled,
+        'date': [date.year, date.month, date.day], 'start': first, 'daily': daily,
+      });
+
   Future<void> bookReflow(Map book, bool enabled) =>
       _call('bookReflow', [book['bookUrl'], book['origin'], book['readConfig'], enabled]);
 

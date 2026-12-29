@@ -401,21 +401,26 @@ void main() {
   testWidgets('单章换源直接显示选中正文，再次换源时可保留本地修改', (tester) async {
     final db = _OnlineBooks()..pending = (Completer<void>()..complete());
     db.bookInfo['origin'] = 'remote';
+    Future<void> switchChapter() async {
+      await _tap(tester, find.byType(ReadingPages));
+      expect(find.byTooltip('刷新'), findsOneWidget);
+      expect(find.byTooltip('离线缓存'), findsOneWidget);
+      await tester.longPress(find.byTooltip('换源'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('单章换源'));
+    }
     var result = '渡口';
     await tester.pumpWidget(_reader(db, onChapterSource: (_, _) async => result));
     await tester.pumpAndSettle();
-    await _menu(tester, '章节操作');
-    await _tap(tester, find.text('单章换源'));
+    await switchChapter();
     expect(db.edit, '渡口');
     expect(_pages(tester).text, '渡口');
     result = '归来';
-    await _menu(tester, '章节操作');
-    await _tap(tester, find.text('单章换源'));
+    await switchChapter();
     await _tap(tester, find.text('否'));
     expect(db.edit, '渡口');
     expect(_pages(tester).text, '渡口');
-    await _tap(tester, find.byTooltip('章节操作'));
-    await _tap(tester, find.text('单章换源'));
+    await switchChapter();
     await _tap(tester, find.text('是'));
     expect(db.edit, '归来');
     expect(_pages(tester).text, '归来');
@@ -524,6 +529,8 @@ void main() {
     await _tap(tester, find.text('重试'));
     expect(_pages(tester).text, db.bodies.first);
     await _menu(tester, '章节操作');
+    await tester.ensureVisible(find.text('放大'));
+    await tester.pumpAndSettle();
     await _tap(tester, find.text('放大'));
     expect(sizes.single, 21);
     await _tap(tester, find.byTooltip('界面'));

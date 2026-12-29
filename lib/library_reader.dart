@@ -15,6 +15,9 @@ import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'chapter_editor.dart';
+import 'chapter_options.dart';
+import 'diagnostics.dart';
+import 'logs.dart' show DiagnosticLog;
 import 'effective_rules.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_backup.dart';
@@ -63,6 +66,8 @@ class LibraryReader extends StatefulWidget {
     this.onRules,
     this.onBookSource,
     this.onChapterSource,
+    this.onUpdateDirectory,
+    this.onHelp,
     this.onTocRule,
     this.onGridHelp,
     this.onMenuHelp,
@@ -81,6 +86,8 @@ class LibraryReader extends StatefulWidget {
   final Future<void> Function()? onRules;
   final Future<String?> Function(Map)? onBookSource;
   final Future<String?> Function(Map, Map)? onChapterSource;
+  final Future<void> Function(Map)? onUpdateDirectory;
+  final VoidCallback? onHelp;
   final Future<String?> Function(String rule)? onTocRule;
   final ValueChanged<Map> onStyle;
   final ValueChanged<double> onFontSize;
@@ -191,6 +198,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map get _paper => readingPaper(_style, _dark);
   late Map _book;
   Map? _source;
+  Map _config = const {};
   int? _bookAnimation;
   bool _reflow = false;
   bool _splitLong = true;
@@ -414,8 +422,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _reflow = false;
       _splitLong = true;
       _bookSpeech = null;
+      _config = const {};
       try {
         final config = jsonDecode(_book['readConfig'] ?? 'null');
+        if (config is Map) _config = config;
         _reflow = config is Map && config['reSegment'] == true;
         _splitLong = config is! Map || config['splitLongChapter'] != false;
         if (config is Map) _bookSpeech = speechChoice(config['ttsEngine']);
@@ -425,6 +435,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         // Invalid legacy options should not block opening the book.
       }
       _chapters = entries.take(state['visible']).toList();
+      if (_chapters.isEmpty && _config['readSimulating'] == true) {
+        throw const FormatException('模拟追读暂未解锁章节');
+      }
       if (_chapters.isEmpty) throw const FormatException('没有可阅读的章节');
       final int requested = jump?.$1 ?? (resume ? null : widget.chapter) ?? state['index'];
       final index = _chapters.indexWhere((row) => row['index'] == requested);
@@ -1319,11 +1332,104 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (resume) _speak();
   }
 
+  Future<void> _chapterOptions({required bool simulation}) async {
+    if (_auto != null) _automatic();
+    if (_narration != null) setState(_endSpeech);
+    await _writes;
+    if (!mounted) return;
+    final theme = Theme.of(context);
+    final colors = _colors;
+    final enabled = _config['readSimulating'] == true;
+    final date = _config['startDate'];
+    final start = enabled && date is Map && date['year'] is int && date['month'] is int && date['day'] is int
+        ? DateTime(date['year'], date['month'], date['day']) : DateTime.now();
+    final book = _book;
+    final count = _chapters.length;
+    final result = await showDialog<bool>(
+      context: context, barrierColor: const Color(0x99000000),
+      builder: (_) => ChapterOptionsPanel(
+        colors: colors ?? {
+          'primary': theme.primaryColor.toARGB32(), 'accent': theme.colorScheme.primary.toARGB32(),
+          'text': theme.colorScheme.onSurface.toARGB32(), 'background': theme.colorScheme.surface.toARGB32(),
+        },
+        first: simulation ? (enabled ? _config['startChapter'] ?? 0 : _index) : _index + 1,
+        value: simulation ? _config['dailyChapters'] ?? 3 : count,
+        enabled: simulation ? enabled : null,
+        date: start,
+        save: (first, value, active, day) async {
+          if (simulation) {
+            await db.bookSimulation(book, first, value, active, day);
+          } else {
+            await downloadChapters(db, book, _chapters, first ?? 1, value ?? count, _message);
+          }
+        },
+      ),
+    );
+    if (mounted && result == true && simulation) await _open(resume: true);
+  }
+
+  Future<void> _updateToc() async {
+    if (_book['origin'] == 'loc_book') {
+      if ((_book['tocUrl'] ?? '').isEmpty) {
+        await _reindex();
+      } else {
+        await _reindex(rule: _book['tocUrl']);
+      }
+      return;
+    }
+    if (_auto != null) _automatic();
+    if (_narration != null) setState(_endSpeech);
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _menu = false;
+    });
+    try {
+      await _writes;
+      if (!mounted || request != _request) return;
+      await widget.onUpdateDirectory!(_book);
+      if (mounted && request == _request) await _open(resume: true);
+    } catch (error) {
+      if (mounted && request == _request) {
+        setState(() => _loading = false);
+        _message('更新目录失败  $error');
+      }
+    }
+  }
+
+  Widget _changeSourceButton() => Builder(builder: (button) => Tooltip(
+    message: context.label('change_origin', '换源'),
+    triggerMode: TooltipTriggerMode.manual,
+    child: InkWell(
+      onTap: () => _chapterAction(widget.onBookSource == null ? 23 : 36),
+      onLongPress: () async {
+        final box = button.findRenderObject() as RenderBox;
+        final overlay = Overlay.of(button).context.findRenderObject() as RenderBox;
+        final corner = box.localToGlobal(Offset(0, box.size.height), ancestor: overlay);
+        final action = await showMenu<int>(
+          context: button, menuPadding: EdgeInsets.zero,
+          position: RelativeRect.fromRect(corner & Size(box.size.width, 0), Offset.zero & overlay.size),
+          items: [
+            if (widget.onChapterSource != null && _chapter['isVolume'] != 1)
+              PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
+            if (widget.onBookSource != null)
+              PopupMenuItem(value: 36, child: Text(context.label('book_change_source', '整书换源'))),
+          ],
+        );
+        if (mounted && action != null) await _chapterAction(action);
+      },
+      child: const SizedBox(width: 48, child: Center(child: ImageIcon(AssetImage('assets/navigation/exchange.png')))),
+    ),
+  ));
+
+  bool get _replace => _config['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && _url.endsWith('.epub'));
+
   Future<void> _chapterAction(int action) async {
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
     final generation = _request;
     final row = _chapter;
+    if (action == 23 || action == 36) setState(() => _menu = false);
     try {
       if (action == 36) {
         _save();
@@ -1433,8 +1539,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         );
         if (changed != true) return;
       } else if (action == 18) {
-        final config = jsonDecode(_book['readConfig'] ?? 'null');
-        final bool enabled = config?['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && _url.endsWith('.epub'));
+        final enabled = _replace;
         await db.bookReplace(_book, !enabled);
         _message(enabled ? '已关闭本书净化' : '已开启本书净化');
       } else {
@@ -1562,13 +1667,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Future<void> _reindex({bool charset = false, bool? split}) async {
+  Future<void> _reindex({bool charset = false, bool? split, String? rule}) async {
     final request = _request;
     _auto?.cancel();
     _auto = null;
     _endSpeech();
-    String? value;
-    if (split == null) {
+    String? value = rule;
+    if (split == null && value == null) {
       value = await (charset ? _charsetDialog() : widget.onTocRule!(_book['tocUrl'] ?? ''));
       if (!mounted || request != _request || value == null || value.isEmpty) return;
     }
@@ -1802,6 +1907,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(_error!),
+                    if (_chapters.isEmpty && _config['readSimulating'] == true)
+                      TextButton(onPressed: () => _chapterOptions(simulation: true),
+                          child: Text(context.label('simulated_reading', '模拟追读'))),
                     TextButton(
                       onPressed: _chapters.isEmpty
                           ? _open
@@ -1958,6 +2066,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               icon: const ImageIcon(AssetImage('assets/navigation/translate.png')),
                               onPressed: () => _reindex(charset: true),
                             ),
+                          ] else if (_book['origin'] != 'loc_book') ...[
+                            if (widget.onBookSource != null || widget.onChapterSource != null && _chapter['isVolume'] != 1)
+                              _changeSourceButton(),
+                            IconButton(
+                              tooltip: context.label('refresh', '刷新'),
+                              icon: const ImageIcon(AssetImage('assets/navigation/refresh_black_24dp.png')),
+                              onPressed: () => _source == null ? _load(_index, position: _position) : _chapterAction(22),
+                            ),
+                            IconButton(
+                              tooltip: context.label('offline_cache', '离线缓存'),
+                              icon: const ImageIcon(AssetImage('assets/navigation/download_line.png')),
+                              onPressed: () => _chapterOptions(simulation: false),
+                            ),
                           ] else IconButton(
                             tooltip: context.label('bookmark_add', '添加书签'),
                             icon: const Icon(Icons.bookmark_add_outlined),
@@ -1965,8 +2086,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           ),
                           PopupMenuButton<int>(
                             tooltip: '章节操作',
+                            constraints: const BoxConstraints.tightFor(width: 196),
+                            menuPadding: EdgeInsets.zero,
+                            position: PopupMenuPosition.under,
                             onSelected: (action) {
                               switch (action) {
+                                case 27: _chapterOptions(simulation: true);
+                                case 28: _updateToc();
                                 case 29: _mark();
                                 case 30: _chooseEngine();
                                 case 31: _speechRate();
@@ -1974,32 +2100,40 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 case 33: _pictures();
                                 case 34: _resize(-1);
                                 case 35: _resize(1);
+                                case 37: Navigator.push<void>(context, MaterialPageRoute(
+                                  builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+                                ));
+                                case 38: widget.onHelp?.call();
                                 default: _chapterAction(action);
                               }
                             },
-                            itemBuilder: (_) => [
-                              if (_txtTools) PopupMenuItem(value: 29, child: Text(context.label('bookmark_add', '添加书签'))),
-                              PopupMenuItem(value: 30, child: Text(context.label('speak_engine', '朗读引擎'))),
-                              PopupMenuItem(value: 31, child: Text(context.label('read_aloud_speed', '朗读语速'))),
-                              PopupMenuItem(value: 32, child: Text(context.label('click_regional_config', '点击区域'))),
-                              if (_images.isNotEmpty) const PopupMenuItem(value: 33, child: Text('本章插图')),
-                              const PopupMenuItem(value: 34, child: Text('缩小')),
-                              const PopupMenuItem(value: 35, child: Text('放大')),
-                              if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1) ...[
-                                PopupMenuItem(value: 21, child: Text(context.label('reverse_content', '反转本章正文'))),
-                                if (_source != null) PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新本章'))),
-                                if (widget.onChapterSource != null) PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
-                              ],
-                              if (_book['origin'] != 'loc_book' && widget.onBookSource != null)
-                                PopupMenuItem(value: 36, child: Text(context.label('book_change_source', '整书换源'))),
-                              CheckedPopupMenuItem(
-                                value: 25, checked: _reflow, child: Text(context.label('re_segment', '重新分段')),
-                              ),
-                              PopupMenuItem(value: 26, child: Text(context.label('effective_replaces', '起效的替换'))),
-                              const PopupMenuItem(value: 24, child: Text('本书翻页动画')),
-                              for (final action in [17, 18, 20])
-                                PopupMenuItem(value: action, child: Text(localizedTaps(context)[action + 1])),
-                            ],
+                            itemBuilder: (_) {
+                              final color = Color(_colors?['text'] ?? Theme.of(context).colorScheme.onSurface.toARGB32());
+                              PopupMenuItem<int> option(int id, String key, String label, {bool? checked}) =>
+                                  readerMenuOption(color, id, context.label(key, label), checked: checked);
+                              return [
+                                option(29, 'bookmark_add', '添加书签'),
+                                option(17, 'edit_content', '编辑内容'),
+                                option(24, 'book_page_anim', '翻页动画（本书）'),
+                                if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1)
+                                  option(21, 'reverse_content', '反转本章正文'),
+                                option(27, 'simulated_reading', '模拟追读'),
+                                option(18, 'replace_rule_title', '替换净化', checked: _replace),
+                                option(25, 're_segment', '重新分段', checked: _reflow),
+                                if (_txtTools || _book['origin'] != 'loc_book' && widget.onUpdateDirectory != null)
+                                  option(28, 'update_toc', '更新目录'),
+                                option(26, 'effective_replaces', '起效的替换'),
+                                option(37, 'log', '日志'),
+                                if (widget.onHelp != null) option(38, 'help', '帮助'),
+                                if (_images.isNotEmpty) option(33, '', '本章插图'),
+                                option(30, 'speak_engine', '朗读引擎'),
+                                option(31, 'read_aloud_speed', '朗读语速'),
+                                option(32, 'click_regional_config', '点击区域'),
+                                option(34, '', '缩小'),
+                                option(35, '', '放大'),
+                                option(20, 'sync_book_progress_t', '同步阅读进度'),
+                              ];
+                            },
                           ),
                         ],
                       ),

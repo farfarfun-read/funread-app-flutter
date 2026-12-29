@@ -224,6 +224,21 @@ class _Download extends ChangeNotifier {
   }
 }
 
+Future<void> downloadChapters(Library db, Map book, List<Map> chapters, int first, int last,
+    ValueChanged<String> report) async {
+  if (first < 1 || last < first || last > chapters.length) throw const FormatException('请选择有效的章节范围');
+  final cached = await db.cachedPages(book['bookUrl']);
+  final task = _Download(db, book, chapters, cached, first - 1, last - 1);
+  if (_Download.active.containsKey(task.key)) throw const FormatException('本书正在下载');
+  unawaited(task.run(false).then((_) {
+    if (task.failed.isNotEmpty) {
+      report('下载失败 ${task.failed.length} 章，${task.failed.values.first}');
+    } else if (task.completed) {
+      report('离线缓存完成');
+    }
+  }));
+}
+
 void stopDownloads(Library db) {
   for (final task in _Download.active.values.where((task) => task.db == db).toList()) {
     task.stop();

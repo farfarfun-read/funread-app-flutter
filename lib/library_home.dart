@@ -564,6 +564,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
           onRules: () => _rules(0),
           onChapterSource: _chapterSource,
+          onUpdateDirectory: _updateDirectory,
+          onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
           onBookSource: preview ? null : (current) async {
             final next = await _changeSource(current, reading: true);
             if (next != null) {

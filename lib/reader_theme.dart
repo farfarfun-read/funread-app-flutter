@@ -282,8 +282,9 @@ Future<int?> readerActionMenu(BuildContext anchor, Iterable<Map> items) {
   );
 }
 
-PopupMenuItem<String> readerMenuOption(Color color, String value, String label, {String? asset, bool? checked, bool radio = false}) {
+PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {String? asset, bool? checked, bool radio = false}) {
   return PopupMenuItem(value: value,
+    textStyle: TextStyle(fontSize: 16, color: color),
     padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
     child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
       if (asset != null) ...[
