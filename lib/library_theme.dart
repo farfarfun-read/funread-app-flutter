@@ -23,9 +23,9 @@ Map<String, dynamic> namedTheme(String name, bool dark, Map<String, int> colors)
 };
 
 extension _Appearance on _LibraryHomeState {
-  Future<void> _paletteColor(bool dark, String key, String title) async {
+  Future<void> _paletteColor(bool dark, String key) async {
     final colors = appPalette(_options, dark);
-    final result = await pickReaderColor(context, _colors, title, colors[key]!);
+    final result = await pickReaderColor(context, _colors, colors[key]!);
     if (!mounted || result == null) return;
     if (key == 'background' && colorLight(result) == dark) {
       _report(dark ? '夜间背景不能太亮' : '白天背景不能太暗');
@@ -62,7 +62,7 @@ extension _Appearance on _LibraryHomeState {
         ('bottom', 'navbar_color', '${mode}_navbar_color'),
       ])
         preferenceRow(_colors, _label(title, title), _label(summary, summary),
-          () => _paletteColor(dark, key, _label(summary, summary)),
+          () => _paletteColor(dark, key),
           trailing: CircleAvatar(radius: 16, backgroundColor: Color(colors[key]!)),
         ),
       preferenceRow(_colors, _label('background_image', '背景图片'),

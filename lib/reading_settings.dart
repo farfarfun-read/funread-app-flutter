@@ -54,9 +54,9 @@ List<String> localizedTaps(BuildContext context) {
 }
 
 const paperImages = [
-  '羊皮纸1.jpg', '羊皮纸2.jpg', '羊皮纸3.jpg', '羊皮纸4.jpg', '新羊皮纸.jpg',
-  '护眼漫绿.jpg', '边彩画布.jpg', '山水画.jpg', '山水墨影.jpg', '午后沙滩.jpg',
-  '清新时光.jpg', '明媚倾城.jpg', '宁静夜色.jpg', '深宫魅影.jpg',
+  '午后沙滩.jpg', '宁静夜色.jpg', '山水墨影.jpg', '山水画.jpg', '护眼漫绿.jpg',
+  '新羊皮纸.jpg', '明媚倾城.jpg', '深宫魅影.jpg', '清新时光.jpg', '羊皮纸1.jpg',
+  '羊皮纸2.jpg', '羊皮纸3.jpg', '羊皮纸4.jpg', '边彩画布.jpg',
 ];
 
 const maxPaperSlots = 200;
@@ -674,8 +674,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           final background = key == 'bgColor';
           final field = background ? 'background' : 'color';
           final initial = background && paper['image'] != null ? 0xff015a86 : paper[field];
-          final color = await pickReaderColor(context, widget.colors, background
-              ? context.label('bg_color', '背景颜色') : context.label('text_color', '文字颜色'), initial, custom: true);
+          final color = await pickReaderColor(context, widget.colors, initial, custom: true);
           if (color == null || !mounted) return;
           _change(() {
             final updated = {...paper, field: color};
@@ -901,7 +900,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               return;
             }
             final int color = _draft[key] ?? 0;
-            final result = await pickReaderColor(dialog, widget.colors, labels[field]!,
+            final result = await pickReaderColor(dialog, widget.colors,
                 color == 0 || color == -1 ? readingPaper(_draft, widget.dark)['color'] : color, custom: true);
             if (dialog.mounted && result != null) save(key, result.toSigned(32));
           } else {

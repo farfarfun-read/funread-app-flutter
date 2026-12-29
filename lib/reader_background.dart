@@ -144,7 +144,7 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
       }
       return MergeSemantics(child: InkWell(onTap: () => change(!config[key]), child: Row(children: [
         Expanded(child: Text(labels[key])),
-        SizedBox(width: 38, height: 32, child: Switch(value: config[key],
+        SizedBox(width: 38, height: 34, child: Switch(value: config[key],
           activeThumbColor: accent, onChanged: change)),
       ])));
     }
@@ -174,7 +174,7 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
             trackHeight: 2, trackShape: const RectangularSliderTrackShape(),
             tickMarkShape: SliderTickMarkShape.noTickMark,
-          ), child: SizedBox(height: 36, child: Slider(max: 100, divisions: 100, activeColor: accent,
+          ), child: SizedBox(height: 40, child: Slider(max: 100, divisions: 100, activeColor: accent,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               value: (config['alpha'] as int).toDouble(),
               semanticFormatterCallback: (v) => '${labels['alpha']} ${v.round()}',

@@ -17,7 +17,7 @@ Future<int?> readerChoice(BuildContext context, String title, List items, {Map? 
             'text': colors?['text'] ?? scheme.onSurface.toARGB32(),
             'secondary': colors?['secondary'] ?? scheme.onSurfaceVariant.toARGB32(),
             'accent': colors?['accent'] ?? scheme.primary.toARGB32(),
-            'background': colors?['background'] ?? scheme.surface.toARGB32(),
+            'background': colors?['dialog'] ?? colors?['background'] ?? scheme.surface.toARGB32(),
             'labels': {'cancel': context.label('dialog_cancel', '取消')},
             'title': title, 'items': items, 'selected': selected,
           },

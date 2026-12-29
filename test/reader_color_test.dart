@@ -31,12 +31,14 @@ void main() {
     await tester.tap(find.byTooltip('#F44336'));
     await tester.pumpAndSettle();
     expect(calls, isEmpty);
-    final shade = find.descendant(of: find.byType(GridView).last, matching: find.byType(Tooltip)).first;
+    final shade = find.byTooltip('#FEECEB');
     await tester.tap(shade);
     await tester.pumpAndSettle();
     await tester.tap(find.text('自定义'));
     await tester.pumpAndSettle();
-    expect(find.byType(Slider), findsNWidgets(3));
+    for (final axis in ['饱和度', '亮度', '色相']) {
+      expect(find.bySemanticsLabel(axis), findsOneWidget);
+    }
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'FEECEB');
     await tester.enterText(find.byType(TextField), '#ff0000');
     await tester.pump();
@@ -53,6 +55,29 @@ void main() {
     await tester.tap(find.text('选择'));
     expect(calls.single.method, 'select');
     expect(calls.single.arguments, 0x123abc);
+  });
+
+  testWidgets('窄屏色盘可拖动色相，在预置与自定义之间保留草稿，确认返回颜色', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+    final result = pickReaderColor(tester.element(find.byType(Scaffold)),
+      const {'background': 0xffeceff8, 'primary': 0xff2435c8}, 0xffff0000, custom: true);
+    await tester.pumpAndSettle();
+    expect(find.text('选择颜色'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('色相'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '00FFFF');
+    await tester.tap(find.text('预置颜色'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('#F44336'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义颜色'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'F44336');
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(await result, 0xfff44336);
   });
 
   testWidgets('reader color dismissal never commits the draft', (tester) async {

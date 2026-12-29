@@ -1348,7 +1348,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         colors: {
           'primary': scheme.primary.toARGB32(), 'text': scheme.onSurface.toARGB32(),
           'secondary': scheme.onSurfaceVariant.toARGB32(),
-          ...?_colors, 'background': _menuColor.toARGB32(), 'accent': _accent.toARGB32(),
+          ...?_colors, 'dialog': _colors?['background'] ?? scheme.surface.toARGB32(),
+          'background': _menuColor.toARGB32(), 'accent': _accent.toARGB32(),
         },
       )),
       panelColor: _menuColor,
