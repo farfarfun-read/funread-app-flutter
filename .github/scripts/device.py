@@ -629,10 +629,10 @@ def pick_document(name, expected):
         locate("^(显示根目录|显示根文件夹|打开导航抽屉|显示导航抽屉|显示导航栏|打开导航栏)$", tap=True, timeout=6)
         locate("^下载(内容)?$", tap=True)
         locate(filename, tap=True, scroll=True, timeout=12)
-    result = locate(expected + "|^(打开|选择)$", timeout=10)
+    result = locate(expected + "|^(打开|选择)$")
     if result.group(1):
         locate("^(打开|选择)$", tap=True)
-        locate(expected, timeout=10)
+        locate(expected)
 
 
 def legacy_restore():
@@ -1565,5 +1565,5 @@ if __name__ == "__main__":
     finally:
         screen("last")
         (OUT / "logcat.txt").write_bytes(adb("logcat", "-d", "-s", "flutter", "DartVM", "AndroidRuntime",
-                                               "ActivityTaskManager", "ForegroundService", "libc", "DEBUG", "ndk_translation"))
+                                               "ActivityManager:W", "ActivityTaskManager", "ForegroundService", "libc", "DEBUG", "ndk_translation"))
         (OUT / "crash.txt").write_bytes(adb("logcat", "-d", "-b", "crash"))

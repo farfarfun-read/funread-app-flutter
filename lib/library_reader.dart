@@ -1462,7 +1462,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       context,
       PageRouteBuilder<void>(
         opaque: false,
-        barrierColor: Colors.black54,
+        barrierColor: const Color(0x99000000),
         pageBuilder: (_, _, _) => Scaffold(
           backgroundColor: Colors.transparent,
           body: SafeArea(
