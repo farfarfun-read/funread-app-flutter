@@ -1,6 +1,7 @@
 """Exercise the installed Flutter app and Rust server alongside v1.3.1."""
 from hashlib import sha256
 from http.client import HTTPResponse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ import sys
 import shlex
 from io import BytesIO
 import subprocess
-from threading import Timer
+from threading import Thread, Timer
 import time
 import traceback
 from zipfile import ZipFile
@@ -1176,6 +1177,40 @@ def subscriptions():
     screen("flutter-rss")
 
 
+def private_http_subscription():
+    class Feed(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/feed" or self.headers.get("Cookie") or self.headers.get("Authorization"):
+                self.send_error(400)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write('<li><a href="/book">内网书单</a></li>'.encode())
+
+    # The Android emulator routes 10.0.2.2 to the runner's loopback interface.
+    with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            source = {"sourceUrl": f"http://10.0.2.2:{server.server_port}/feed", "sourceName": "内网订阅",
+                      "enabled": True, "ruleArticles": "li", "ruleTitle": "a@text", "ruleLink": "a@href"}
+            launch()
+            locate(labels["bookshelf"])
+            link = "funread://source/rssSource?" + urlencode({"src": json.dumps([source])})
+            shell("am", "start", "-a", "android.intent.action.VIEW", "-p", APP, "-d", link)
+            locate("导入订阅源")
+            locate("内网订阅")
+            locate("^确认$", tap=True)
+            locate(labels["bookshelf"])
+            tab("rss")
+            locate("内网订阅", tap=True, scroll=True)
+            locate("内网书单")
+            screen("private-http-feed")
+            print("Verified private HTTP subscription on 10.0.2.2", flush=True)
+        finally:
+            server.shutdown()
+
+
 def live_book_search():
     # Use only one published rule on a fresh installation, before importing any other sources.
     url = "https://farfarfun-read.github.io/funread-cache/dist/book/verified/part-001.json"
@@ -1460,6 +1495,7 @@ def run():
         if "--search-check" in sys.argv:
             live_book_search()
             search_after_import()
+            private_http_subscription()
         else:
             source_center()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
