@@ -263,13 +263,15 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
 }
 
 Future<bool> editVariable(BuildContext context, Map colors, String title, String value,
-    String comment, Future<void> Function(String) save) async {
+    String? sourceComment, String usage, Future<void> Function(String) save) async {
+  final comment = sourceComment == null || sourceComment.trim().isEmpty ? usage : '$sourceComment\n$usage';
+  final dark = readerBrightness(Color(colors['background'])) == Brightness.dark;
   final result = await showDialog<bool>(
     context: context,
     barrierColor: const Color(0x99000000),
     builder: (dialog) => ReaderForm.variable(
       config: {
-        ...colors, 'card': colors['background'], 'title': title, 'variable': value, 'comment': comment,
+        ...colors, 'card': dark ? 0xff1c2233 : 0xffffffff, 'title': title, 'variable': value, 'comment': comment,
         'labels': {'save': context.label('save', '保存'), 'comment': context.label('variable_comment', '变量说明')},
       },
       submit: (action, data) async {
@@ -286,7 +288,7 @@ Future<bool> editSourceVariable(BuildContext context, Map colors, Library db, Ma
   final previous = await db.sourceVariable(key);
   if (!context.mounted) return false;
   return editVariable(context, colors, context.label('set_source_variable', '设置源变量'), previous,
-      source['variableComment'] ?? '源变量可在js中通过source.getVariable()获取。请勿填写密码或 Cookie。',
+      source['variableComment'], '源变量可在js中通过source.getVariable()获取',
       (value) => db.saveVariable(key, previous, value));
 }
 

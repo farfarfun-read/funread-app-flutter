@@ -47,6 +47,7 @@ class BookInfoScreen extends StatelessWidget {
   AppBar _toolbar(BuildContext context) {
     final edit = book['shelf'] == true;
     final share = !edit || MediaQuery.sizeOf(context).width >= 360;
+    final height = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical;
     return AppBar(
       backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Colors.white,
       systemOverlayStyle: SystemUiOverlayStyle.light,
@@ -63,10 +64,18 @@ class BookInfoScreen extends StatelessWidget {
         ),
         if (!share || actions.isNotEmpty) PopupMenuButton<String>(
           tooltip: context.label('more_options', '更多'),
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 4),
+          menuPadding: EdgeInsets.zero,
+          color: color('background'),
+          shape: const RoundedRectangleBorder(),
+          constraints: BoxConstraints(minWidth: 196, maxWidth: 196,
+            maxHeight: (height - kToolbarHeight - 12).clamp(kMinInteractiveDimension, double.infinity)),
           onSelected: onAction,
           itemBuilder: (_) => [
             for (final key in [if (!share) '分享', ...actions])
-              readerMenuOption(color('text'), key, key, checked: book[key] is bool ? book[key] : null),
+              readerMenuOption(color('text'), key, key, asset: key == '分享' ? 'share' : null,
+                  checked: book[key] is bool ? book[key] : null),
           ],
         ),
       ],

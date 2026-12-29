@@ -26,6 +26,7 @@ class _ReaderFormState extends State<ReaderForm> {
   }
 
   bool _busy = false;
+  bool _editing = false;
   String? _error;
   @override
   void initState() {
@@ -109,7 +110,7 @@ class _ReaderFormState extends State<ReaderForm> {
                           if (widget.variable)
                             IconButton(
                               tooltip: labels['save'],
-                              icon: const Icon(Icons.save_outlined),
+                              icon: const ImageIcon(AssetImage('assets/navigation/save.png')),
                               onPressed: () => _action('save'),
                             ),
                         ],
@@ -125,14 +126,19 @@ class _ReaderFormState extends State<ReaderForm> {
                               caption('variable'),
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                                child: TextFormField(
-                                  controller: _fields['variable'],
-                                  maxLines: null,
-                                  cursorColor: accent,
-                                  style: TextStyle(fontSize: 18, color: Color(config['text'])),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.only(top: 12, bottom: 4),
+                                child: Focus(
+                                  onFocusChange: (focused) => setState(() => _editing = focused),
+                                  child: TextFormField(
+                                    controller: _fields['variable'],
+                                    maxLines: null,
+                                    cursorColor: accent,
+                                    style: TextStyle(fontSize: 18, color: Color(config['text'])),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      helperText: _editing ? '请勿填写密码或 Cookie。' : null,
+                                      helperMaxLines: 2,
+                                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                                    ),
                                   ),
                                 ),
                               ),

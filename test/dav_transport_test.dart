@@ -38,18 +38,17 @@ void main() {
     String? remote;
     var tag = '"first"', conflict = false;
     final writes = <String?>[];
-    var uploaded = false;
+    final uploaded = <String, String>{};
     server.listen((request) async {
       final response = request.response;
       final body = await utf8.decoder.bind(request).join();
       expect(request.headers.value('authorization'), 'Basic ${base64Encode(utf8.encode('ci:secret'))}');
       if (request.uri.path.startsWith('/dav/books/')) {
         if (request.method == 'PUT') {
-          expect(request.uri.pathSegments.last, '水 月.txt');
+          final name = request.uri.pathSegments.last;
           expect(request.headers.value('if-none-match'), '*');
-          expect(body, '水月');
-          response.statusCode = uploaded ? 412 : 201;
-          uploaded = true;
+          response.statusCode = uploaded.containsKey(name) ? 412 : 201;
+          uploaded.putIfAbsent(name, () => body);
         } else {
           expect(request.method, 'MKCOL');
           response.statusCode = 405;
@@ -85,9 +84,27 @@ void main() {
     addTearDown(dav.close);
     final export = await File('${dir.path}/水 月.txt').writeAsString('水月');
     await dav.uploadBook(XFile(export.path));
-    expect(uploaded, true);
+    expect(uploaded, {'水 月.txt': '水月'});
     await expectLater(dav.uploadBook(XFile(export.path)), throwsFormatException);
     await expectLater(dav.uploadBook(XFile(cert)), throwsFormatException);
+    for (final name in ['../水月.txt', '水月%2f一.txt', '水月.epub', '水月']) {
+      await expectLater(dav.uploadBook(XFile(file.path), name: name), throwsFormatException);
+    }
+    expect(await dav.uploadLocalBook(db, book, (_, _) async => false), isFalse);
+    expect(uploaded.length, 1);
+    Future<bool> confirm(String name, Uri folder) async {
+      expect(name, '水月.txt');
+      expect(folder, dav.root.resolve('books/'));
+      return true;
+    }
+    await expectLater(dav.uploadLocalBook(db, {...book, 'name': '另一册'}, confirm), throwsFormatException);
+    expect(await dav.uploadLocalBook(db, book, confirm), isTrue);
+    expect(uploaded['水月.txt'], await file.readAsString());
+    await expectLater(dav.uploadLocalBook(db, book, confirm), throwsFormatException);
+    final pdf = await File('${dir.path}/book.pdf').writeAsString('PDF');
+    await dav.uploadBook(XFile(pdf.path), name: '水月.PDF');
+    expect(uploaded['水月.PDF'], 'PDF');
+    expect(uploaded.length, 3);
     Future<void> sync() => dav.sync(db, (_, _) {});
     await sync();
     expect(writes, ['*']);

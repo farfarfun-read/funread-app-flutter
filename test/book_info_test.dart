@@ -8,7 +8,9 @@ import 'package:funread_app_flutter/library_book_info.dart';
 
 class _Books extends Fake implements Library {
   @override
-  Future<Map> source(bool rss, String key) async => {'bookSourceUrl': key, 'loginUrl': 'https://book.test/login'};
+  Future<Map> source(bool rss, String key) async => {
+    'bookSourceUrl': key, 'loginUrl': 'https://book.test/login', 'variableComment': '自定义说明',
+  };
   @override
   Future<void> saveBookVariable(Map book, String value) async {
     row = {...book, 'variable': '{"custom":"$value"}'};
@@ -55,7 +57,11 @@ void main() {
     expect(find.text('拆分超长章节'), findsNothing);
     await tester.tap(find.text('设置书籍变量'));
     await tester.pumpAndSettle();
+    expect(find.text('自定义说明\n书籍变量可在js中通过book.getVariable("custom")获取'), findsOneWidget);
+    expect(find.text('请勿填写密码或 Cookie。'), findsNothing);
     await tester.enterText(find.byType(TextFormField), '章节');
+    await tester.pumpAndSettle();
+    expect(find.text('请勿填写密码或 Cookie。'), findsOneWidget);
     await tester.tap(find.byTooltip('保存'));
     await tester.pumpAndSettle();
     expect(books.row!['variable'], '{"custom":"章节"}');
@@ -205,6 +211,7 @@ void main() {
       await tester.tap(find.byTooltip('编辑'));
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(PopupMenuItem<String>)).width, 196);
       await tester.tap(find.text('关闭更新'));
       await tester.pumpAndSettle();
       expect(calls, ['shelf', 'photo', 'name', 'author', 'origin', 'source', 'group', 'toc',

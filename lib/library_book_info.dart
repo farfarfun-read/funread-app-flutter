@@ -171,7 +171,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final values = raw == null || raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw) as Map<String, dynamic>;
     final changed = await editVariable(
       context, widget.colors, context.label('set_book_variable', '设置书籍变量'), values['custom'] ?? '',
-      source['variableComment'] ?? '书籍变量可在js中通过book.getVariable("custom")获取。请勿填写密码或 Cookie。',
+      source['variableComment'], '书籍变量可在js中通过book.getVariable("custom")获取',
       (value) async {
         if (_saved != null) return db.saveBookVariable(book, value);
         if (value.isEmpty) {
@@ -408,6 +408,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         colors: widget.colors, ink: widget.ink, cover: (_) => widget.cover(book),
         backgroundCover: (_) => widget.cover(book, background: true),
         actions: [
+          if (_saved != null && local) '上传 WebDav',
           if (!local) '刷新',
           if ((source?['loginUrl'] ?? '').trim().isNotEmpty) '登录',
           if (_saved != null) '置顶',

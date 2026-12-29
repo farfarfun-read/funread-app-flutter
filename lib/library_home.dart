@@ -669,6 +669,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         await _read(url, changed: (next) => changed = next);
       case '置顶':
         await db.moveTop(url);
+      case '上传 WebDav':
+        final dav = await savedExportDav();
+        try {
+          final sent = await dav.uploadLocalBook(db, book, (name, folder) async =>
+              mounted && await _confirm('将本地原文件「$name」上传到 $folder？同名文件不会覆盖。'));
+          if (mounted && sent) _report('上传成功');
+        } finally {
+          dav.close();
+        }
       case 'group':
         await _assign([book]);
       case '编辑书籍':

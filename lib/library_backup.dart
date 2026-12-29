@@ -695,11 +695,34 @@ class Dav {
     return newest;
   }
 
-  Future<void> uploadBook(XFile file) async {
-    final target = path(['books', file.name]);
-    if (!file.name.endsWith('.txt') && !file.name.endsWith('.epub')) {
-      throw const FormatException('仅支持 TXT 和 EPUB');
+  Future<bool> uploadLocalBook(Library db, Map book, Future<bool> Function(String, Uri) confirm) async {
+    final String url = book['bookUrl'];
+    final String name = book['originName'] ?? '';
+    path([name]);
+    if (book['origin'] != 'loc_book' || !name.contains('.') ||
+        !url.endsWith('/book.${name.split('.').last.toLowerCase()}') ||
+        await privateBookFile(Directory(db.directoryPath), url) == null) {
+      throw const FormatException('请重新关联本地书籍原文件');
     }
+    if (!await confirm(name, root.resolve('books/'))) return false;
+    final current = await db.book(url);
+    final file = await privateBookFile(Directory(db.directoryPath), url);
+    if (file == null || current == null ||
+        ['origin', 'originName', 'name', 'author'].any((key) => book[key] != current[key])) {
+      throw const FormatException('本地书籍已变更，请重新打开');
+    }
+    await uploadBook(XFile(file.path), name: name);
+    return true;
+  }
+
+  Future<void> uploadBook(XFile file, {String? name}) async {
+    final filename = name ?? file.name;
+    final target = path(['books', filename]);
+    final ext = filename.split('.').last.toLowerCase();
+    if (!filename.contains('.') || !bookExtensions.contains(ext) || !file.name.toLowerCase().endsWith('.$ext')) {
+      throw const FormatException('文件名或电子书类型无效');
+    }
+    if (await file.length() > 8 << 30) throw const FormatException('电子书过大');
     await _send('MKCOL', 'books/');
     await _send('PUT', target, selected: file, create: true);
   }
