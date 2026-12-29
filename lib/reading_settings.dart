@@ -767,11 +767,13 @@ class _ReadingPanelState extends State<ReadingPanel> {
           });
       }
     } catch (error) {
-      if (mounted) _message(switch (key) {
-        'import' => '导入失败，请检查排版包及文件来源',
-        'export' => '导出失败，请检查目录权限和同名文件',
-        _ => error,
-      });
+      if (mounted) {
+        _message(switch (key) {
+          'import' => '导入失败，请检查排版包及文件来源',
+          'export' => '导出失败，请检查目录权限和同名文件',
+          _ => error,
+        });
+      }
     }
   }
 
