@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'api.dart' show importKind;
 import 'app_labels.dart';
+import 'selection_bar.dart' show selectionCount;
 import 'source_fields.dart' show CodeEditorPanel;
 
 const importOptions = {
@@ -95,7 +97,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   });
 
   Map draft(Map row) {
-    if (!source) return row;
+    if (!source) return edits[row] ?? row;
     final base = old(row);
     final result = {
       ...(edits[row] ?? row),
@@ -121,14 +123,18 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
+        title: Text(context.label('diy_edit_source_group', '输入自定义源分组名称')),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SwitchListTile(contentPadding: EdgeInsets.zero, value: add,
+            title: Text(context.label('add_group', '添加分组')),
+            subtitle: Text(context.label('custom_group_summary', '关闭替换分组/开启添加分组')),
+            onChanged: (v) => update(() => add = v)),
           TextFormField(initialValue: value, decoration: const InputDecoration(labelText: '分组名称'),
             onChanged: (v) => value = v.trim()),
-          CheckboxListTile(value: add, title: const Text('追加到原分组'), onChanged: (v) => update(() => add = v!)),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('ok', '确认'))),
         ],
       )),
     );
@@ -142,8 +148,11 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         code: const JsonEncoder.withIndent('  ').convert(edits[row] ?? row),
         save: (text) async {
           final value = jsonDecode(text);
-          if (value is! Map || value[detail] != row[detail]) {
-            throw const FormatException('预览时不可更改来源地址');
+          if (value is! Map || importIdentity(widget.kind, value) != importIdentity(widget.kind, row)) {
+            throw const FormatException('预览时不可更改来源地址或规则标识');
+          }
+          if (!source && importKind(value.keys.cast<String>().toList()) != widget.kind) {
+            throw const FormatException('不可更改导入类型');
           }
           if (value[name] is! String || value[name].trim().isEmpty ||
               value[group] != null && value[group] is! String) {
@@ -155,7 +164,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     ));
   }
 
-  Widget _sourceRow(Map row) {
+  Widget _row(Map row) {
     final checked = selected.contains(row);
     final state = old(row) == null ? '新增' : newer(row) ? '更新' : '已有';
     final style = TextStyle(color: Theme.of(context).textTheme.bodySmall?.color, fontSize: 14);
@@ -166,7 +175,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           onTap: () => toggle([row]),
           child: Row(children: [
             SizedBox(width: 32, child: Checkbox(value: checked, onChanged: (_) => toggle([row]))),
-            Flexible(child: Text(draft(row)[name], maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text((draft(row)[name] ?? row[detail] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis)),
             Padding(padding: const EdgeInsets.all(8), child: Text(state, style: style)),
           ]),
         ))),
@@ -181,21 +190,26 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   @override
   Widget build(BuildContext context) {
     final count = selected.where((row) => old(row) != null).length;
-    final title = const {
-      'bookSource': '书源', 'rssSource': '订阅源', 'replaceRule': '替换规则', 'txtRule': 'TXT 目录规则',
-      'dictRule': '词典', 'httpTts': '在线朗读', 'theme': '主题',
-    }[widget.kind];
-    final all = selected.length == widget.rows.length;
-    final select = all ? context.label('un_select_all', '取消全选') : context.label('select_all', '全选');
+    final title = switch (widget.kind) {
+      'bookSource' => context.label('import_book_source', '导入书源'),
+      'rssSource' => context.label('import_rss_source', '导入订阅源'),
+      'replaceRule' => context.label('import_replace_rule', '导入替换规则'),
+      'txtRule' => context.label('import_txt_toc_rule', '导入 TXT 目录规则'),
+      'dictRule' => context.label('import_dict_rule', '导入字典规则'),
+      'httpTts' => context.label('import_tts', '导入 TTS'),
+      'theme' => context.label('import_theme', '导入主题'),
+      _ => throw const FormatException('未知配置类型'),
+    };
     final panel = Scaffold(
-      primary: !source,
+      primary: false,
       appBar: AppBar(
-        primary: !source,
-        automaticallyImplyLeading: !source,
-        title: Text(source ? context.label(rss ? 'import_rss_source' : 'import_book_source', '导入$title') : '导入$title'),
+        primary: false,
+        automaticallyImplyLeading: false,
+        title: Text(title),
         actions: [
         if (source) ...[
-          IconButton(icon: const Icon(Icons.folder_outlined), tooltip: context.label('group', '分组'), onPressed: _group),
+          TextButton(onPressed: _group, child: Text(context.label('diy_source_group', '自定义源分组'),
+              style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor))),
           PopupMenuButton<String>(
             tooltip: context.label('more_options', '更多'),
             onSelected: (key) {
@@ -216,46 +230,25 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         ],
       ]),
       body: SafeArea(child: Column(children: [
-        if (source)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
-            '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}'
-            '${target.isEmpty ? '' : '\n${append ? '追加' : '替换'}分组：$target'}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ))
-        else Padding(padding: const EdgeInsets.all(12), child: Text(
-          '${widget.kind == 'theme' ? '' : '规则可能包含脚本，'}请确认来源可信。已选 ${selected.length}/${widget.rows.length}，将覆盖 $count 项。'
-          '${target.isEmpty ? '' : '\n${append ? '追加' : '替换'}分组：$target'}')),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
+          '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}'
+          '${target.isEmpty ? '' : '\n${append ? '追加' : '替换'}分组：$target'}',
+          style: Theme.of(context).textTheme.bodySmall,
+        )),
         Expanded(child: ListView.builder(
           itemCount: widget.rows.length,
-          itemBuilder: (_, i) {
-            final row = widget.rows[i];
-            if (source) return _sourceRow(row);
-            return CheckboxListTile(
-              value: selected.contains(row),
-              onChanged: (_) => toggle([row]),
-              title: Text((row[name] ?? row[detail] ?? title).toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${old(row) == null ? '新增' : '更新'}  ${row[detail] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
-              secondary: IconButton(icon: const Icon(Icons.visibility_outlined), tooltip: context.label('open', '查看'),
-                onPressed: () => showDialog<void>(context: context, builder: (_) => AlertDialog(
-                  scrollable: true, content: SelectableText(const JsonEncoder.withIndent('  ').convert(draft(row))),
-                ))),
-            );
-          },
+          itemBuilder: (_, i) => _row(widget.rows[i]),
         )),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: source ? 12 : 0),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: SizedBox(width: double.infinity, child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             children: [
               TextButton(onPressed: () => toggle(widget.rows),
-                child: Text(source ? '$select（${selected.length}/${widget.rows.length}）' : select)),
+                child: Text(selectionCount(context, selected.length, widget.rows.length))),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'))),
-                if (source)
-                  TextButton(onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(context.label('ok', '确认')))
-                else
-                  FilledButton(style: FilledButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
-                    onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(count == 0 ? '仅新增' : '允许覆盖')),
+                TextButton(onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(context.label('ok', '确认'))),
               ]),
             ],
           )),
@@ -269,7 +262,6 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         const Center(child: CircularProgressIndicator(semanticsLabel: '正在保存来源')),
       ],
     ]));
-    if (!source) return content;
     return Dialog(
       shape: const RoundedRectangleBorder(),
       clipBehavior: Clip.antiAlias,

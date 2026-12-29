@@ -964,16 +964,21 @@ class _OnlineSearchState extends State<OnlineSearch> {
     try {
       final sources = await widget.library.allSources(false);
       if (!mounted) return;
-      final scope = await showModalBottomSheet<SearchScope>(
+      final size = MediaQuery.sizeOf(context);
+      final scope = await showDialog<SearchScope>(
         context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        builder: (route) => FractionallySizedBox(
-          heightFactor: .8,
-          child: SearchScopePanel(
-            scope: _scope,
-            sources: sources.where(const SearchScope().accepts).toList(),
-            finish: (value) => Navigator.pop(route, value),
+        barrierColor: const Color(0x99000000),
+        builder: (route) => Dialog(
+          insetPadding: EdgeInsets.zero,
+          shape: const RoundedRectangleBorder(),
+          child: SizedBox(
+            width: size.width * .9,
+            height: size.height * .8,
+            child: SearchScopePanel(
+              scope: _scope,
+              sources: sources.where(const SearchScope().accepts).toList(),
+              finish: (value) => Navigator.pop(route, value),
+            ),
           ),
         ),
       );
@@ -1016,6 +1021,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
         _page++;
       }
     });
+    var scopeName = _scope.groups.join('、');
     try {
       if (widget.source == null && _term.isEmpty) return;
       if (!more && _term.isNotEmpty) await widget.library.saveQuery(_term);
@@ -1024,6 +1030,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
           ? (await widget.library.allSources(false)).where(_scope.accepts).toList()
           : [widget.source!];
       if (sources.isEmpty) throw const FormatException('请先导入并启用带搜索规则的书源');
+      if (_scope.url != null) scopeName = sources.first['bookSourceName'];
       var cursor = 0;
       Future<void> worker() async {
         while (mounted && request == _request && cursor < sources.length) {
@@ -1074,6 +1081,27 @@ class _OnlineSearchState extends State<OnlineSearch> {
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
+    if (!mounted || request != _request || more || !_grouped || _groups.isNotEmpty || _errors.isNotEmpty ||
+        (_scope.url == null && _scope.groups.isEmpty)) return;
+    final precise = widget.library.precisionSearch && widget.setPrecision != null;
+    final retry = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('搜索结果为空'),
+        content: Text('${scopeName}分组搜索结果为空，是否${precise ? '关闭精准搜索' : '切换到全部分组'}？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
+        ],
+      ),
+    );
+    if (retry != true || !mounted || request != _request) return;
+    if (precise) {
+      await widget.setPrecision!(false);
+    } else {
+      _scope = const SearchScope();
+    }
+    if (mounted && request == _request) await _search(_term);
   }
 
   bool _choosing = false;
@@ -1211,11 +1239,11 @@ class _OnlineSearchState extends State<OnlineSearch> {
     final clear = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(context.label('draw', '提示')),
+        title: Text(context.label('draw', '提醒')),
         content: Text(context.label('sure_clear_search_history', '是否确认清除所有搜索历史记录')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
         ],
       ),
     );

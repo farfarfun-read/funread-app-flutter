@@ -61,7 +61,7 @@ void main() {
     expect(find.text('旧词'), findsOneWidget);
     await tester.tap(find.text('清除'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确定'));
+    await tester.tap(find.text('是'));
     await tester.pumpAndSettle();
     expect(find.text('旧词'), findsNothing);
     final field = find.byType(TextField);

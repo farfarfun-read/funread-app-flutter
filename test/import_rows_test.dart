@@ -10,7 +10,7 @@ void main() {
       kind: 'txtRule', options: {}, previous: {'42': {'id': '42', 'name': '旧'}},
       rows: [{'id': 42, 'name': '新', 'rule': 'A'}, {'name': '新增', 'rule': 'B'}],
     )));
-    expect(find.textContaining('已选 1/2'), findsOneWidget);
+    expect(find.text('全选（1/2）'), findsOneWidget);
     await tester.tap(find.text('新'));
     await tester.pump();
     expect(find.textContaining('将覆盖 1 项'), findsOneWidget);
@@ -29,14 +29,14 @@ void main() {
     await tester.tap(find.text('开始'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('更多'), findsNothing);
-    await tester.tap(find.byTooltip('查看').first);
+    await tester.tap(find.text('打开').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('pattern'), findsOneWidget);
-    Navigator.pop(tester.element(find.byType(AlertDialog)));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, contains('pattern'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.text('乙'));
     await tester.pump();
-    await tester.tap(find.text('仅新增'));
+    await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(result!.$1.single.last!['name'], '甲');
   });
@@ -133,9 +133,9 @@ void main() {
         await tap(find.byTooltip('更多'));
         await tap(find.text(action));
       }
-      await tap(find.byTooltip('分组'));
+      await tap(find.text('自定义源分组'));
       await tester.enterText(find.byType(TextFormField), '丙');
-      await tap(find.text('确定'));
+      await tap(find.text('确认').last);
       await tap(find.text('确认'));
       expect(result!.$1.first, [base, {...base, group: '甲,乙,丙', 'lastUpdateTime': 2}]);
       expect(result!.$1.last, [null, {key: 'b', name: '新来源', group: '丙'}]);

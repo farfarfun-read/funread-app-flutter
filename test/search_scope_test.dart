@@ -28,7 +28,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.text('全部')).dx, 22);
+    expect(tester.getTopLeft(find.text('全部书源')).dx, 22);
     expect(find.byIcon(Icons.search), findsNothing);
     await tester.tap(find.text('Rain'));
     await tester.tap(find.text('雪'));
@@ -43,16 +43,16 @@ void main() {
       await tester.pump();
       expect(find.text('Duplicate'), term == 'one' ? findsOneWidget : findsNothing);
     }
-    await tester.tap(find.text('确定'));
+    await tester.tap(find.text('确认'));
     expect(calls.last!.url, 'https://two');
     expect(sources.where(calls.last!.accepts), [sources.last]);
     await tester.tap(find.text('分组'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确定'));
+    await tester.tap(find.text('确认'));
     expect(calls.last!.groups, ['Rain', '雪']);
     expect(sources.where(calls.last!.accepts), sources);
     expect(calls.last!.accepts({...sources.first, 'enabled': 0}), isFalse);
-    await tester.tap(find.text('全部'));
+    await tester.tap(find.text('全部书源'));
     expect(calls.last!.url, isNull);
     expect(calls.last!.groups, isEmpty);
     await tester.tap(find.text('取消'));

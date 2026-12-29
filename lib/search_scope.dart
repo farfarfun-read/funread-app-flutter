@@ -73,9 +73,9 @@ class _ScopeState extends State<SearchScopePanel> {
       'source': '书源',
       'filter': '筛选',
       'title': '搜索范围',
-      'ok': '确定',
+      'ok': '确认',
       'cancel': '取消',
-      'all': '全部',
+      'all': '全部书源',
     }[key]!;
     Widget mode(bool single) {
       final active = single == _single;

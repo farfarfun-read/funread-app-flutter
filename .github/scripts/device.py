@@ -1041,7 +1041,7 @@ def profile_screens(version):
         if key in ("txt_toc_rule", "dict_rule") and version == "flutter":
             locate(labels["more_options"], tap=True)
             locate(labels["import_default_rule"], tap=True)
-            locate("已选 0/26" if key == "txt_toc_rule" else "已选 0/3")
+            locate("全选（0/26）" if key == "txt_toc_rule" else "全选（0/3）")
             screen("preview-" + key)
             back()
         back()
@@ -1225,7 +1225,8 @@ def search_after_import():
     time.sleep(1)
     shell("input", "text", "731592")
     locate(name, tap=True)
-    locate("^确定$", tap=True)
+    screen("search-scope")
+    locate("^确认$", tap=True)
     locate(r"^搜索历史(?:\n|$)")
     shell("input", "tap", *editable_field())
     shell("input", "text", "1")
