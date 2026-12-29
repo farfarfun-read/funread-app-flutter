@@ -85,7 +85,8 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
                 # Flutter can expose offscreen buttons at zero height before a scroll settles.
                 x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
                 # Flutter exposes the whole preference row, v1.3.1 exposes its short title TextView.
-                full_row = trailing or (hold and node.get("package") == APP)
+                full_row = trailing or (node.get("package") == APP and
+                                        (hold or (tap and labels["backup_restore"] in label)))
                 if scroll and bottom - y < (48 if full_row else 12):
                     continue
                 if tap or hold:
