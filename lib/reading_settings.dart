@@ -579,11 +579,14 @@ class _ReadingPanelState extends State<ReadingPanel> {
     var value = name ?? '';
     return showDialog<String>(
       context: context, barrierColor: const Color(0x99000000),
-      builder: (dialog) => readerAlert(widget.colors, title, TextFormField(
-        initialValue: value, autofocus: true,
+      builder: (dialog) => readerAlert({
+        ...widget.colors, 'background': widget.colors['dialog'] ?? widget.colors['background'],
+      }, title, TextFormField(
+        initialValue: value,
         inputFormatters: name == null ? null : [LengthLimitingTextInputFormatter(64)],
         keyboardType: name == null ? TextInputType.url : TextInputType.text,
-        decoration: InputDecoration(hintText: name == null ? null : 'name'),
+        decoration: InputDecoration(hintText: name == null ? null : 'name', isDense: true,
+          enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(widget.colors['accent'])))),
         onChanged: (text) => value = text,
       ), [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),

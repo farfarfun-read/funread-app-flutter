@@ -855,6 +855,7 @@ void main() {
       expect(y('自带文件选择器'), lessThan(y('网络导入')));
       await _tap(tester, find.text('网络导入'));
       expect(find.text('输入地址'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
       await tester.enterText(find.byType(TextFormField), 'invalid');
       await _tap(tester, find.text(cancel ? '取消' : '确定'));
       expect(find.text('导入失败，请检查排版包及文件来源'), cancel ? findsNothing : findsOneWidget);

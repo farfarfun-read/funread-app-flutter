@@ -1359,11 +1359,24 @@ def compare_reader():
             screen(version + "-reader-touch-slop")
             locate("^取消$", tap=True)
             locate("^" + labels["custom_page_key"], tap=True, scroll=True)
-            locate(labels["prev_page_key"])
-            locate(labels["next_page_key"])
             locate("自动录入键值")
             screen(version + "-reader-page-keys")
+            # Android's hierarchy dump omits the hint on empty edit fields.
+            fields = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                      if n.get("class") == "android.widget.EditText"]
+            assert len(fields) == 2, fields
+            x, y, right, bottom = map(int, re.findall(r"\d+", fields[1].get("bounds")))
+            shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+            time.sleep(.6)
+            shell("input", "keyevent", "PAGE_DOWN")
+            locate(r"\b93\b")
+            if "mInputShown=true" in shell("dumpsys", "input_method"):
+                back()
+            screen(version + "-reader-page-key-recorded")
             locate("^重置$", tap=True)
+            locate("^确认$")
+            assert all("93" not in n.get("text", "") for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                       if n.get("class") == "android.widget.EditText")
             locate("^确认$", tap=True)
             locate(labels["custom_page_key"])
             back()
