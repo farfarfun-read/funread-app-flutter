@@ -498,12 +498,23 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         ));
         if (!mounted || ok != true) return;
       }
+      if (action == '置顶' || action == '置底') {
+        await db.changeSources(false, [raw], action);
+        final origin = row['origin'];
+        final moved = await db.source(false, origin);
+        if (!mounted || !identical(_sources[origin], raw)) return;
+        _sources[origin] = {...raw, 'customOrder': moved['customOrder']};
+        _update();
+        return;
+      }
       _stop();
       if (action == '编辑') {
         await widget.edit(row['origin']);
         if (!mounted) return;
-        final edited = await db.source(false, row['origin']);
-        if (edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
+        if (!_single) {
+          final edited = await db.source(false, row['origin']);
+          if (edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
+        }
       } else {
         await db.changeSources(false, [raw], action);
         if (action == '删除' && mounted && _scores(row['origin']).isNotEmpty) {
@@ -665,8 +676,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   double _height(Map row) {
     final lines = 2 + (_words && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
         + (_words && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
-    final line = (MediaQuery.textScalerOf(context).scale(14) * 1.44).roundToDouble();
-    return (lines > 2 ? 30 : 20) + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
+    final line = (MediaQuery.textScalerOf(context).scale(14) * 20 / 14).roundToDouble();
+    return (lines > 2 ? 26 : 20) + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
   }
 
   void _scroll(String where) {
@@ -812,10 +823,14 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget _item(BuildContext context, Map row) {
     final score = _score(row);
     final current = row['bookUrl'] == widget.book['bookUrl'];
-    final secondary = Color(widget.colors['secondary'] ?? widget.colors['summary']);
+    final secondary = switch (widget.colors['secondary']) {
+      0xff737373 => const Color(0xa6000000),
+      0xffbdbdbd => const Color(0xb3ffffff),
+      _ => Color(widget.colors['secondary'] ?? widget.colors['summary']),
+    };
     Widget line(String text, {bool primary = false, int lines = 1}) => Text(text,
       maxLines: lines, softWrap: false, overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 1.44));
+      style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 20 / 14, letterSpacing: 0));
     Widget rate(int value, String label, int light, int active) => Expanded(child: Semantics(
       key: ValueKey((row['bookUrl'], value)), container: true, button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
@@ -833,19 +848,22 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               if (score >= 0) rate(1, context.label('like_source', '赞'), 0xffffcdd2, 0xffff5252),
               if (score <= 0) rate(-1, context.label('not_like_source', '踩'), 0xffbbdefb, 0xff448aff),
             ]))),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SizedBox(height: 11),
               Row(children: [
                 Expanded(child: line(row['originName'], primary: true)),
                 ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: line(bookAuthor(row['author'] ?? ''))),
               ]),
+              const SizedBox(height: 2),
               line(latest.isEmpty ? '无最新章节' : latest),
+              if (_words) const SizedBox(height: 2),
               if (_words && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
               if (_words && (row['respondTime'] ?? -1) >= 0) line("响应时间：${row['respondTime']} ms"),
             ])),
           SizedBox(width: 40, child: current ? Center(child: Icon(Icons.check, size: 24, color: _text)) : null),
         ])),
-        const ReaderDivider(),
+        ReaderDivider(color: widget.colors['divider'] == 0xffe3e3e3 ? const Color(0x8fe0e0e0) : null),
       ]),
     );
   }
