@@ -103,7 +103,7 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
 
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
-  double header = 0, int spacing = 0, Map<int, double>? leading, int base = 0,
+  double header = 0, double spacing = 0, Map<int, double>? leading, int base = 0,
 }) {
   if (text.isEmpty || size.isEmpty) return [0];
   final painter = TextPainter(
@@ -153,7 +153,7 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
   Map<int, List<int>> images, double height, {
-  double heading = 0, int spacing = 0, Map<int, double>? leading,
+  double heading = 0, double spacing = 0, Map<int, double>? leading,
 }) {
   if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading, spacing: spacing, leading: leading);
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
@@ -198,7 +198,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   double _imageHeight = 0;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
-  (Size, TextStyle, TextScaler, TextDirection, double?)? _layout;
+  (Size, TextStyle, TextScaler, TextDirection, double?, double)? _layout;
   List<int>? _columns;
   Map<int, double> _leading = {};
   List<int> _starts = [0];
@@ -854,7 +854,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ? const <int>[]
             : _layout != null
             ? _starts
-            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4), layout.$5 != null);
+            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6),
+                layout.$5 != null);
         for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
           setState(() {
@@ -1574,7 +1575,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final insets = readerInsets(_style, outer.biggest, _customTips);
     final constraints = outer.deflate(insets);
     final ratio = _lineRatio;
-    final spacing = ((_style['paragraphSpacing'] as int? ?? 0) * ratio).round();
+    // TextChapterLayout keeps fractional font metrics until the line is positioned.
+    final spacing = (_style['paragraphSpacing'] as int? ?? 0) * ratio;
     final scaler = MediaQuery.textScalerOf(context);
     final pixels = scaler.scale(_font) * MediaQuery.devicePixelRatioOf(context);
     final lines = _style['lines'] as int?;
@@ -1592,7 +1594,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
     final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
     final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
-    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap);
+    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing);
     if (_layout != layout) {
       final initial = _layout == null;
       _illustrations = {};
@@ -1612,11 +1614,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           !_original.startsWith('$title\r') &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
+        final titleSize = _font + (_style['titleSize'] as int? ?? 4);
         final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
-            (_font + (_style['titleSize'] as int? ?? 4)) * spacing / 10;
+            scaler.scale(titleSize) * spacing / 10;
         final span = TextSpan(text: title, style: style.copyWith(
           fontWeight: FontWeight.bold,
-          fontSize: _font + (_style['titleSize'] as int? ?? 4),
+          fontSize: titleSize,
           decoration: TextDecoration.none,
         ));
         final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')

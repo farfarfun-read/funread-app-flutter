@@ -312,6 +312,15 @@ void main() {
     expect(readingSettings({'bottomJustify': false})['bottomJustify'], isFalse);
   });
 
+  test('段距保留实际字体高度的小数，缩进和选区仍使用原文位置', () {
+    const body = '甲😀\n　　乙';
+    const style = TextStyle(fontSize: 22, height: 1.5);
+    final span = readingSpan(body, style, 8 * (26 / 22), hit: const TextRange(start: 1, end: 3));
+    expect(span.toPlainText(), body);
+    final indent = span.children!.singleWhere((part) => part.toPlainText() == '　　');
+    expect((indent.style!.height! - style.height!) * style.fontSize!, closeTo(20.8, .001));
+  });
+
   testWidgets('paragraph spacing increases page count without changing highlight offsets', (_) async {
     const text = '甲😀\r\n乙\n丙\n丁';
     const style = TextStyle(fontSize: 16, height: 1.25);
@@ -323,7 +332,7 @@ void main() {
     expect(readingSpan('甲\n　　乙', style, 0).toPlainText(), '甲\n　　乙');
     expect(paragraphs.children!.last.toPlainText(), '丙');
     expect(paragraphs.toPlainText(), '甲\n　　乙\n\n😀丙');
-    List<int> pages(int spacing) => pageOffsets(text, const Size(200, 90), style,
+    List<int> pages(double spacing) => pageOffsets(text, const Size(200, 90), style,
         TextScaler.noScaling, TextDirection.ltr, spacing: spacing);
     expect(pages(0), [0]);
     expect(pages(15).length, greaterThan(1));

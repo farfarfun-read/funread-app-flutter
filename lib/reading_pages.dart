@@ -21,7 +21,7 @@ class _Indent extends TextSpan {
 }
 
 // Keep paragraph spacing in the line metrics without inserting characters into selections.
-TextSpan readingSpan(String text, TextStyle style, int spacing, {TextRange? hit}) {
+TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? hit}) {
   TextSpan part(int start, int end, [TextStyle? extra]) {
     final value = text.substring(start, end);
     if (hit == null || hit.start >= end || hit.end <= start) return TextSpan(text: value, style: extra);
@@ -90,9 +90,9 @@ class ReadingPages extends StatefulWidget {
   final Widget? heading;
   final Widget? Function(int)? illustration;
   final bool selectText;
-  final double gap;
+  final double gap, spacing;
   final TextAlign align;
-  final int page, mode, spacing;
+  final int page, mode;
   final TextStyle style;
   final Color paper;
   final ValueChanged<int> onPage;
