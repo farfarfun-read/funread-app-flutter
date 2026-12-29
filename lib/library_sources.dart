@@ -1082,13 +1082,15 @@ class _OnlineSearchState extends State<OnlineSearch> {
       if (mounted && request == _request) setState(() => _loading = false);
     }
     if (!mounted || request != _request || more || !_grouped || _groups.isNotEmpty || _errors.isNotEmpty ||
-        (_scope.url == null && _scope.groups.isEmpty)) return;
+        (_scope.url == null && _scope.groups.isEmpty)) {
+      return;
+    }
     final precise = widget.library.precisionSearch && widget.setPrecision != null;
     final retry = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('搜索结果为空'),
-        content: Text('${scopeName}分组搜索结果为空，是否${precise ? '关闭精准搜索' : '切换到全部分组'}？'),
+        content: Text('$scopeName分组搜索结果为空，是否${precise ? '关闭精准搜索' : '切换到全部分组'}？'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
