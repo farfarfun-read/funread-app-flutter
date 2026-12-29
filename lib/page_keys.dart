@@ -1,56 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('funread/pageKeys');
+const _reservedKeys = {3, 4, 26, 67, 111};
+
+Set<int> pageKeyCodes(Object? value) {
+  if (value is! String || value.length > 1024) return {};
+  return {
+    for (final code in value.split(',').map(int.tryParse).whereType<int>())
+      if (kAndroidToLogicalKey.containsKey(code) && !_reservedKeys.contains(code)) code,
+  };
+}
 
 class PageKeysPanel extends StatefulWidget {
-  const PageKeysPanel({super.key});
+  const PageKeysPanel({super.key, required this.config, required this.onSave});
+  final Map config;
+  final ValueChanged<Map> onSave;
 
   @override
   State<PageKeysPanel> createState() => _PageKeysPanelState();
 }
 
 class _PageKeysPanelState extends State<PageKeysPanel> {
-  final _content = GlobalKey();
-  final _prev = TextEditingController();
-  final _next = TextEditingController();
-  TextEditingController? _editing;
-  Map? _config;
-  bool _failed = false;
-  int _height = 0;
+  late final _prev = TextEditingController(text: widget.config['prev']);
+  late final _next = TextEditingController(text: widget.config['next']);
 
-  @override
-  void initState() {
-    super.initState();
-    _channel.setMethodCallHandler((call) async {
-      final field = _editing;
-      if (call.method != 'key' || field == null) return;
-      final old = field.text;
-      final separator = old.isEmpty || old.endsWith(',') ? '' : ',';
-      final value = '$old$separator${call.arguments}';
+  KeyEventResult _record(TextEditingController field, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final code = kAndroidToLogicalKey.entries.where((pair) => pair.value == event.logicalKey).firstOrNull?.key;
+    if (code == null || _reservedKeys.contains(code)) return KeyEventResult.ignored;
+    final old = field.text;
+    final value = old.isEmpty || old.endsWith(',') ? '$old$code' : '$old,$code';
+    if (value.length <= 1024) {
       field.value = TextEditingValue(text: value, selection: TextSelection.collapsed(offset: value.length));
-    });
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final config = (await _channel.invokeMapMethod('config'))!;
-      if (!mounted) return;
-      _prev.text = config['prev'];
-      _next.text = config['next'];
-      setState(() {
-        _config = config;
-        _failed = false;
-      });
-    } on PlatformException {
-      if (mounted) setState(() => _failed = true);
     }
+    return KeyEventResult.handled;
   }
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
     _prev.dispose();
     _next.dispose();
     super.dispose();
@@ -58,30 +45,18 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return Material(child: Center(child: IconButton(onPressed: _load, icon: const Icon(Icons.refresh))));
-    final config = _config;
-    if (config == null) return const SizedBox.shrink();
+    final config = widget.config;
     final labels = config['labels'];
     final fg = Color(config['text']);
     final accent = Color(config['accent']);
     final secondary = Color(config['secondary']);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final height = _content.currentContext?.size?.height.ceil();
-      if (height != null && height != _height) {
-        _height = height;
-        _channel.invokeMethod('height', height);
-      }
-    });
     Widget field(String key, TextEditingController controller) => Focus(
-      onFocusChange: (focused) {
-        if (!mounted || (!focused && _editing != controller)) return;
-        _editing = focused ? controller : null;
-        _channel.invokeMethod('editing', focused);
-      },
+      onKeyEvent: (_, event) => _record(controller, event),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: TextField(
           controller: controller,
+          inputFormatters: [LengthLimitingTextInputFormatter(1024)],
           style: TextStyle(color: fg, fontSize: 18, letterSpacing: 0),
           cursorColor: accent,
           decoration: InputDecoration(
@@ -108,10 +83,9 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
     return Material(
       color: Color(config['background']),
       child: SingleChildScrollView(child: Padding(
-        key: _content,
         padding: const EdgeInsets.all(21),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(labels['title'], style: TextStyle(color: Color(config['titleColor']),
+          Text(labels['title'], style: TextStyle(color: secondary,
             fontSize: 18, letterSpacing: 0, fontWeight: FontWeight.bold)),
           const SizedBox(height: 5),
           field('prev', _prev),
@@ -126,7 +100,10 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
               _next.clear();
             }),
             const SizedBox(width: 3),
-            button('ok', () => _channel.invokeMethod('save', {'prev': _prev.text, 'next': _next.text})),
+            button('ok', () => widget.onSave({
+              'prevKeyCodes': pageKeyCodes(_prev.text).join(','),
+              'nextKeyCodes': pageKeyCodes(_next.text).join(','),
+            })),
           ]),
         ]),
       )),

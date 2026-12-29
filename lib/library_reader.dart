@@ -24,6 +24,7 @@ import 'effective_rules.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
+import 'page_keys.dart';
 import 'photo.dart';
 import 'reader_choice.dart';
 import 'reader_theme.dart';
@@ -2262,7 +2263,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final barHeight = kToolbarHeight + (addition?.preferredSize.height ?? 0);
     final repeat = _style['keyPageOnLongPress'] == true;
     return CallbackShortcuts(
-      bindings: {
+      bindings: _menu ? const {} : {
         for (final (key, delta) in [
           if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] == true)) ...[
             (LogicalKeyboardKey.audioVolumeUp, -1),

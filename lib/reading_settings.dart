@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,8 @@ import 'api.dart';
 import 'file_manager.dart';
 import 'font_files.dart';
 import 'fonts.dart';
+import 'number_picker.dart';
+import 'page_keys.dart';
 import 'library_backup.dart' show androidBackupSettings, readingPreset;
 import 'source_reader.dart' show sourceImage, sourceUri;
 import 'reader_background.dart';
@@ -70,16 +73,6 @@ const defaultPapers = [
   {'name': '白色', 'background': 0xffffffff, 'color': 0xff212121},
   {'name': '夜间', 'background': 0xff171a21, 'color': 0xffbec5d0},
 ];
-
-const _reservedKeys = {3, 4, 26, 67, 111};
-
-Set<int> pageKeyCodes(Object? value) {
-  if (value is! String || value.length > 1024) return {};
-  return {
-    for (final code in value.split(',').map(int.tryParse).whereType<int>())
-      if (kAndroidToLogicalKey.containsKey(code) && !_reservedKeys.contains(code)) code,
-  };
-}
 
 const readerDirections = <String, List<DeviceOrientation>>{
   '0': [],
@@ -539,33 +532,39 @@ class _ReadingPanelState extends State<ReadingPanel> {
   void _close() {
     Navigator.pop(context, _draft);
   }
-  Future<void> _bindKey(String field, String title) async {
-    final code = await showDialog<int>(
-      context: context,
-      builder: (dialog) => Focus(
-        autofocus: true,
-        onKeyEvent: (_, event) {
-          if (event is! KeyDownEvent) return KeyEventResult.ignored;
-          final entry = kAndroidToLogicalKey.entries.where((pair) => pair.value == event.logicalKey).firstOrNull;
-          if (entry == null || _reservedKeys.contains(entry.key)) return KeyEventResult.ignored;
-          Navigator.pop(dialog, entry.key);
-          return KeyEventResult.handled;
-        },
-        child: AlertDialog(
-          title: Text('按下用于$title的按键'),
-          content: const Text('可使用键盘或翻页器，返回键取消。'),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消')))],
-        ),
+
+  Future<void> _pageKeys() async {
+    final keys = await showDialog<Map>(
+      context: context, barrierColor: const Color(0x99000000),
+      builder: (dialog) => Dialog(
+        shape: const RoundedRectangleBorder(),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        constraints: BoxConstraints.tightFor(width: MediaQuery.sizeOf(dialog).width * .9 - 32),
+        child: PageKeysPanel(config: {
+          ...widget.colors, 'background': widget.colors['dialog'] ?? widget.colors['background'],
+          'button': widget.dark ? 0x634d4d4d : 0x63acacac,
+          'prev': _draft['prevKeyCodes'] ?? '', 'next': _draft['nextKeyCodes'] ?? '',
+          'labels': {
+            'title': context.label('custom_page_key', '自定义翻页按键'),
+            'prev': context.label('prev_page_key', '上一页按键'),
+            'next': context.label('next_page_key', '下一页按键'),
+            'help': context.label('page_key_set_help', '将焦点放到输入框按下物理按键会自动录入键值，多个按键会自动用英文逗号隔开。'),
+            'reset': context.label('reset', '重置'), 'ok': context.label('ok', '确认'),
+          },
+        }, onSave: (values) => Navigator.pop(dialog, values)),
       ),
     );
-    if (!mounted || code == null) return;
-    setState(() {
-      for (final key in ['prevKeyCodes', 'nextKeyCodes']) {
-        final codes = pageKeyCodes(_draft[key])..remove(code);
-        if (key == field) codes.add(code);
-        _draft[key] = codes.join(',');
-      }
+    if (mounted && keys != null) _change(() => _draft.addAll(keys));
+  }
+
+  Future<void> _pageThreshold() async {
+    final value = await showNumberPicker(context, widget.colors, {
+      'title': context.label('page_touch_slop_dialog_title', '滑动翻页阈值（0 = 系统默认值）'),
+      'min': 0, 'max': 9999, 'value': _draft['pageTouchSlop'] ?? 0, 'ink': widget.ink,
+      'background': widget.colors['dialog'] ?? widget.colors['background'],
+      'labels': {'cancel': context.label('cancel', '取消'), 'ok': context.label('ok', '确认')},
     });
+    if (mounted && value is int) await _action('pageTouchSlop', value);
   }
 
   int get _day => _paperIndex(_draft, false);
@@ -1071,9 +1070,12 @@ class _ReadingPanelState extends State<ReadingPanel> {
       _switch('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),
       _switch('mouseWheelPage', context.label('mouse_wheel_page', '鼠标滚轮翻页'), true),
       _switch('volume', context.label('volume_key_page', '音量键翻页'), true),
-      if (_draft['volume'] != false)
-        _switch('volumeKeyPageOnPlay', context.label('volume_key_page_on_play', '朗读时音量键翻页'), false),
+      _switch('volumeKeyPageOnPlay', context.label('volume_key_page_on_play', '朗读时音量键翻页'), false),
       _switch('keyPageOnLongPress', context.label('key_page_on_long_press', '长按按键连续翻页'), false),
+      preferenceRow(widget.colors, context.label('page_touch_slop_title', '滑动翻页阈值'),
+        context.label('page_touch_slop_summary', '滑动多长距离才会触发滑动翻页（系统默认值 %s px）')
+            .replaceFirst('%s', ((MediaQuery.gestureSettingsOf(context).touchSlop ?? kTouchSlop) *
+                MediaQuery.devicePixelRatioOf(context)).round().toString()), _pageThreshold),
       _switch('autoChangeSource', context.label('auto_change_source', '自动换源'), true),
       _switch('selectText', context.label('selectText', '长按选择文字'), true),
       _switch('showBrightnessView', context.label('show_brightness_view', '显示亮度调节控件'), true),
@@ -1084,6 +1086,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       ])
         preferenceRow(widget.colors, context.label(key, label), '',
             () => Navigator.pop(context, {..._draft, 'readerAction': id})),
+      preferenceRow(widget.colors, context.label('custom_page_key', '自定义翻页按键'), '', _pageKeys),
       _switch('tocUiUseReplace', '目录标题使用净化规则', false),
       _switch('underline', '正文下划线', false),
       _switch('brightnessAuto', '亮度跟随系统', true),
@@ -1092,39 +1095,16 @@ class _ReadingPanelState extends State<ReadingPanel> {
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
         child: readingSlider(_controls, '翻页秒数', (_draft['seconds'] ?? 10) - 1, 299,
             (n) => _action('seconds', n + 1), offset: 1)),
-      for (final (key, title, helper, initial) in [
-        ('preDownloadNum', '网络书籍预读章数', '0 关闭，向前回读最多缓存 5 章', 10),
-        ('pageTouchSlop', '翻页触摸阈值（像素）', '0 使用系统默认值', 0),
-      ])
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextFormField(
-            initialValue: '${_draft[key] ?? initial}',
-            decoration: InputDecoration(labelText: title, helperText: helper),
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-            onChanged: (value) => _draft[key] = int.tryParse(value) ?? 0,
-          ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TextFormField(
+          initialValue: "${_draft['preDownloadNum'] ?? 10}",
+          decoration: const InputDecoration(labelText: '网络书籍预读章数', helperText: '0 关闭，向前回读最多缓存 5 章'),
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+          onChanged: (value) => _draft['preDownloadNum'] = int.tryParse(value) ?? 0,
         ),
-      for (final (field, title) in [('prevKeyCodes', '上一页'), ('nextKeyCodes', '下一页')])
-        ListTile(
-          title: Text('$title按键'),
-          trailing: IconButton(
-            tooltip: '添加$title按键',
-            icon: const Icon(Icons.add),
-            onPressed: () => _bindKey(field, title),
-          ),
-          subtitle: Wrap(
-            spacing: 6,
-            children: [
-              for (final code in pageKeyCodes(_draft[field]))
-                InputChip(
-                  label: Text('${kAndroidToLogicalKey[code]!.keyLabel} ($code)'),
-                  onDeleted: () => _action(field, (pageKeyCodes(_draft[field])..remove(code)).join(',')),
-                ),
-            ],
-          ),
-        ),
+      ),
     ],
   ));
 

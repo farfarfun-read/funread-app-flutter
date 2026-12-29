@@ -901,7 +901,7 @@ void main() {
     expect(readingPaper(style, true)['background'], 0xff000000);
   });
 
-  testWidgets('a captured Android page key navigates and persists its original code', (tester) async {
+  testWidgets('滑动阈值和按键需要确认，重新打开保留按键，实体键可翻页', (tester) async {
     final db = _Books();
     final styles = <Map>[];
     await tester.pumpWidget(_reader(db, style: styles.add));
@@ -911,16 +911,31 @@ void main() {
     expect(find.text('应用'), findsNothing);
     await _tap(tester, find.text('屏幕超时'));
     await _tap(tester, find.text('5分钟'));
-    final add = find.byTooltip('添加下一页按键');
-    await tester.scrollUntilVisible(add, 200, scrollable: find.descendant(of: find.byType(ReadingPanel), matching: find.byType(Scrollable)).first);
-    await Scrollable.ensureVisible(tester.element(add), alignment: .5);
-    await tester.pumpAndSettle();
-    expect(add.hitTestable(), findsOneWidget);
-    await _tap(tester, add);
+    Future<void> open(String name) async {
+      final row = find.text(name);
+      await tester.scrollUntilVisible(row, 150,
+          scrollable: find.descendant(of: find.byType(ReadingPanel), matching: find.byType(Scrollable)).first);
+      await Scrollable.ensureVisible(tester.element(row), alignment: .5);
+      await tester.pumpAndSettle();
+      await _tap(tester, row);
+    }
+    await open('滑动翻页阈值');
+    expect(find.text('滑动翻页阈值（0 = 系统默认值）'), findsOneWidget);
+    await _tap(tester, find.text('1'));
+    await _tap(tester, find.text('确认'));
+    await open('自定义翻页按键');
+    await _tap(tester, find.widgetWithText(TextField, '下一页按键'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('确认'));
+    await open('自定义翻页按键');
+    expect(find.text('30'), findsOneWidget);
+    await _tap(tester, find.text('重置'));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(styles.single['pageTouchSlop'], 1);
     expect(styles.single['keepLight'], '300');
     expect(styles.single['nextKeyCodes'], '30');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
