@@ -139,6 +139,8 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
       );
       if (!mounted || confirmed != true) return;
     }
+    final messages = ScaffoldMessenger.of(_field.currentContext!);
+    messages.clearSnackBars();
     setState(() => _loading = true);
     try {
       if (reset) {
@@ -158,7 +160,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      messages.showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -173,7 +175,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         _save();
       }
     },
-    child: Scaffold(
+    child: ScaffoldMessenger(child: Scaffold(
       backgroundColor: Theme.of(context).popupMenuTheme.color,
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -229,6 +231,6 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
           if (_loading) const Center(child: CircularProgressIndicator()),
         ]),
       ),
-    ),
+    )),
   );
 }
