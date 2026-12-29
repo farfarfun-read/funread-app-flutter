@@ -1328,6 +1328,23 @@ def compare_reader():
             back()
             locate("^目录")
             screen(version + "-reader-menu")
+            shell("input", "tap", width // 2, height // 2)
+            time.sleep(.6)
+            # Both editions show the first line of the second paragraph at this height.
+            x, y = width * 3 // 8, height * 26 // 100
+            shell("input", "swipe", x, y, x, y, 1200)
+            for label in [labels["replace"], "复制", labels["bookmark"], labels["read_aloud"], labels["dict"]]:
+                locate("^" + label + "$")
+            screen(version + "-reader-selection")
+            locate("^" + labels["more_menu"] + "$", tap=True)
+            for key in ("search_content", "browser", "share"):
+                locate("^" + labels[key] + "$")
+            screen(version + "-reader-selection-more")
+            locate("^" + (labels["more_menu"] if version == "original" else "返回") + "$", tap=True)
+            locate("^复制$", tap=True)
+            shell("input", "tap", width // 2, height // 2)
+            locate("^目录")
+            print("Verified text selection menu, expanded actions and copy", version, flush=True)
             locate("^" + labels["interface_setting"], tap=True)
             for key in ("text_size", "text_letter_spacing", "line_size", "paragraph_size",
                         "page_anim_cover", "page_anim_slide", "page_anim_simulation",

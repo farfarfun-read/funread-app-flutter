@@ -14,6 +14,13 @@ Future<void> openAndroidPage(Uri page) {
   return _view(page);
 }
 
+Future<void> searchAndroidText(String text) {
+  final uri = Uri.tryParse(text);
+  if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) return openAndroidPage(uri);
+  if (text.trim().isEmpty) throw const FormatException('没有选择文字');
+  return _view(text);
+}
+
 Future<void> _view(Object target) async {
   try {
     using((arena) {
@@ -24,7 +31,7 @@ Future<void> _view(Object target) async {
       final app = type('android/content/Context');
       final intents = type('android/content/Intent');
       final intent = intents.constructorId('(Ljava/lang/String;)V')(
-          intents, [string('android.intent.action.VIEW')])..releasedBy(arena);
+          intents, [string(target is String ? 'android.intent.action.WEB_SEARCH' : 'android.intent.action.VIEW')])..releasedBy(arena);
       if (target is File) {
         final package = app.instanceMethodId('getPackageName', '()Ljava/lang/String;')(
             context, JString.type, []).toDartString(releaseOriginal: true);
@@ -36,6 +43,9 @@ Future<void> _view(Object target) async {
             provider, JObject.type, [context, string('$package.files'), path])..releasedBy(arena);
         intents.instanceMethodId('setDataAndType', '(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;')(
             intent, JObject.type, [uri, string(lookupMimeType(target.path) ?? '*/*')]).release();
+      } else if (target is String) {
+        intents.instanceMethodId('putExtra', '(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;')(
+            intent, JObject.type, [string('query'), string(target)]).release();
       } else {
         final uris = type('android/net/Uri');
         final uri = uris.staticMethodId('parse', '(Ljava/lang/String;)Landroid/net/Uri;')(
@@ -51,6 +61,7 @@ Future<void> _view(Object target) async {
   } on JThrowable catch (error) {
     final missing = error.message.contains('ActivityNotFoundException');
     error.release();
+    if (target is String) throw FormatException(missing ? '没有可用的搜索应用' : '无法搜索所选文字');
     if (target is Uri) throw FormatException(missing ? '没有可用的外部浏览器' : '无法打开此网页');
     throw FileSystemException(missing ? '没有可打开此文件的应用' : '无法打开此文件');
   }

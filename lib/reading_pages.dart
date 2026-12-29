@@ -2,6 +2,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'api.dart' show selectionAnchor;
+import 'app_labels.dart';
+import 'reader_actions.dart';
 import 'reader_curl.dart';
 
 // Android leaves the first baseline in place when spreading the spare height across line gaps.
@@ -144,6 +147,20 @@ List<PositionedLine> readingLines(
   }
 }
 
+enum ReaderSelection {
+  replace('replace', '替换'),
+  copy('copy', '复制'),
+  bookmark('bookmark', '书签'),
+  aloud('read_aloud', '朗读'),
+  dictionary('dict', '字典'),
+  search('search_content', '全文搜索'),
+  browser('browser', '浏览器'),
+  share('share', '分享');
+
+  const ReaderSelection(this.key, this.label);
+  final String key, label;
+}
+
 class ReadingPages extends StatefulWidget {
   const ReadingPages({
     super.key,
@@ -155,8 +172,9 @@ class ReadingPages extends StatefulWidget {
     required this.paper,
     required this.onPage,
     required this.onTap,
-    required this.lookup,
-    required this.mark,
+    required this.onSelection,
+    this.onSelectionHold,
+    this.expandTextMenu = false,
     this.highlight,
     this.columns,
     this.leading = const {},
@@ -191,8 +209,9 @@ class ReadingPages extends StatefulWidget {
   final Color paper;
   final ValueChanged<int> onPage;
   final ValueChanged<Offset> onTap;
-  final ValueChanged<String> lookup;
-  final void Function(int, String) mark;
+  final void Function(ReaderSelection, int, String) onSelection;
+  final VoidCallback? onSelectionHold;
+  final bool expandTextMenu;
 
   @override
   State<ReadingPages> createState() => _ReadingPagesState();
@@ -314,8 +333,8 @@ class _ReadingPagesState extends State<ReadingPages> {
                   textAlign: widget.align,
                   textHeightBehavior: _pageHeight,
                   onTap: _tap,
-                  contextMenuBuilder: (_, editable) => _toolbar(
-                    widget, _offsets[index], editable.textEditingValue.selection,
+                  contextMenuBuilder: (dialog, editable) => _toolbar(
+                    dialog, widget, _offsets[index], editable.textEditingValue.selection,
                     editable.contextMenuAnchors, editable.contextMenuButtonItems, editable.hideToolbar,
                   ),
                 ),
@@ -449,28 +468,41 @@ class _ReadingPagesState extends State<ReadingPages> {
 }
 
 Widget _toolbar(
-  ReadingPages reader, int offset, TextRange? range, TextSelectionToolbarAnchors anchors,
-  List<ContextMenuButtonItem> items, VoidCallback hide,
+  BuildContext context, ReadingPages reader, int offset, TextRange? range, TextSelectionToolbarAnchors anchors,
+  List<ContextMenuButtonItem> items, VoidCallback clear, {SelectableRegionState? region},
 ) {
-  final start = offset + (range?.start ?? 0);
-  final raw = range != null && range.isValid
-      ? reader.text.substring(start, offset + range.end).replaceAll('\ufffc', ' ') : '';
-  final word = raw.trim();
-  return AdaptiveTextSelectionToolbar.buttonItems(
-    anchors: anchors,
-    buttonItems: [
-      ...items,
-      if (word.isNotEmpty && word.length <= 128)
-        ContextMenuButtonItem(label: '查词', onPressed: () {
-          hide();
-          reader.lookup(word);
-        }),
-      if (word.isNotEmpty)
-        ContextMenuButtonItem(label: '添加书签', onPressed: () {
-          hide();
-          reader.mark(start + raw.indexOf(word), word);
-        }),
-    ],
+  if (range == null || !range.isValid || range.isCollapsed || offset + range.end > reader.text.length) {
+    return const SizedBox.shrink();
+  }
+  final start = offset + range.start;
+  final raw = reader.text.substring(start, offset + range.end).replaceAll('\ufffc', ' ');
+  final extra = items.where((item) =>
+      item.type == ContextMenuButtonType.custom && item.label != null && item.onPressed != null).toList();
+  final scheme = Theme.of(context).colorScheme;
+  final expanded = reader.expandTextMenu;
+  final ratio = MediaQuery.devicePixelRatioOf(context);
+  final box = region?.context.findRenderObject() as RenderBox?;
+  final points = region?.selectionEndpoints;
+  final first = box?.localToGlobal(points!.first.point);
+  final top = first == null ? anchors.primaryAnchor : first.translate(0, -region!.startGlyphHeight);
+  final bottom = first ?? top;
+  final end = box?.localToGlobal(points!.last.point) ?? anchors.secondaryAnchor ?? bottom;
+  final position = selectionAnchor(expanded, (top.dy * ratio).toInt(), (bottom.dy * ratio).toInt(), (end.dy * ratio).toInt());
+  const actions = ReaderSelection.values;
+  return ReaderActionCard(
+    anchor: [top, bottom, end][position], above: position == 0, expanded: expanded,
+    text: scheme.onSurface, background: scheme.surface, more: context.label('more_menu', '更多菜单'),
+    items: [for (final action in actions) context.label(action.key, action.label), for (final item in extra) item.label!],
+    hold: reader.onSelectionHold,
+    choose: (index) {
+      if (index < actions.length) {
+        clear();
+        reader.onSelection(actions[index], start, raw);
+      } else {
+        extra[index - actions.length].onPressed!();
+        clear();
+      }
+    },
   );
 }
 
@@ -496,12 +528,15 @@ class _SpreadSelectionState extends State<_SpreadSelection> {
 
   @override
   Widget build(BuildContext context) => SelectionArea(
-    contextMenuBuilder: (_, region) {
+    contextMenuBuilder: (dialog, region) {
       final range = _selection.selection.range;
       return _toolbar(
-        widget.reader, widget.offset,
+        dialog, widget.reader, widget.offset,
         range == null ? null : TextSelection(baseOffset: range.startOffset, extentOffset: range.endOffset),
-        region.contextMenuAnchors, region.contextMenuButtonItems, region.hideToolbar,
+        region.contextMenuAnchors, region.contextMenuButtonItems, () {
+          region.hideToolbar();
+          region.clearSelection();
+        }, region: region,
       );
     },
     child: SelectionListener(selectionNotifier: _selection, child: widget.gestures(widget.child, _selection)),

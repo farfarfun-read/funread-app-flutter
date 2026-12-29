@@ -79,10 +79,13 @@ void main() {
   test('原版自动换源和阅读菜单开关可在备份间往返', () {
     for (final enabled in [true, false]) {
       for (final key in ['autoChangeSource', 'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
-        'noAnimScrollPage', 'previewImageByClick', 'optimizeRender']) {
+        'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu']) {
         final saved = androidSettings({key: enabled});
         expect(androidPreferences(androidConfig(saved))['readingStyle'][key], enabled);
       }
+      final mode = enabled ? 1 : 0;
+      final saved = androidSettings({'contentSelectSpeakMod': mode});
+      expect(androidPreferences(androidConfig(saved))['readingStyle']['contentSelectSpeakMod'], mode);
     }
   });
 

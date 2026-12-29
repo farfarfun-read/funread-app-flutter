@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_manga.dart';
@@ -359,7 +358,7 @@ void main() {
       home: Scaffold(body: ReadingPages(
         text: text, starts: starts, page: 2, mode: 0, style: style, paper: Colors.white,
         illustration: (index) => figures.containsKey(index) ? const SizedBox(height: 35, child: Icon(Icons.image)) : null,
-        mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+        onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
       )),
     ));
     expect(tester.getTopLeft(find.byType(SelectableText)).dy, 35);
@@ -378,7 +377,7 @@ void main() {
         text: '山路雪后', starts: const [0, 2], page: 0, mode: 0, style: const TextStyle(fontSize: 20),
         paper: Colors.white, align: TextAlign.justify, columnWidth: 100,
         illustration: (index) => hasImage && index == 1 ? const SizedBox.square(dimension: 40) : null,
-        mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+        onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
       ))));
       final line = tester.widget<Text>(find.text('山路')).textSpan!;
       expect(line.style!.letterSpacing ?? 0, hasImage ? 0 : 60);
@@ -399,7 +398,7 @@ void main() {
       highlight: const TextRange(start: 5, end: 6),
       style: const TextStyle(fontSize: 20), paper: Colors.white,
       inlineAt: (index) => Icon(Icons.image, key: ValueKey(index)),
-      mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+      onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
     ))));
     for (final index in [3, 4, 6]) {
       expect(tester.getSize(find.byKey(ValueKey(index))), const Size.square(20));
@@ -458,7 +457,10 @@ void main() {
         body: ReadingPages(
           text: '甲😀乙丙', starts: starts, columns: columns, gap: 24, page: index,
           mode: 3, style: const TextStyle(fontSize: 20), paper: Colors.white,
-          mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+          onSelection: (action, at, word) {
+            expect(action, ReaderSelection.bookmark);
+            marks.add((at, word));
+          }, onPage: (_) {}, onTap: (_) {},
         ),
       ),
     );
@@ -471,8 +473,8 @@ void main() {
     await tester.pumpAndSettle();
     final range = tester.widget<SelectionListener>(find.byType(SelectionListener)).selectionNotifier.selection.range;
     expect((range?.startOffset, range?.endOffset), (0, 4));
-    final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
-    toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
+    await tester.tap(find.text('书签'));
+    await tester.pumpAndSettle();
     expect(marks, [(0, '甲😀乙')]);
     await tester.pumpWidget(page(1));
     await tester.pump(const Duration(milliseconds: 160));
@@ -497,8 +499,7 @@ void main() {
             mode: mode,
             style: const TextStyle(fontSize: 20, color: Colors.black),
             paper: Colors.white,
-            lookup: (_) {},
-            mark: (_, _) {},
+            onSelection: (_, _, _) {},
             onTap: taps.add,
             onPage: pages.add,
           ),
@@ -533,7 +534,7 @@ void main() {
       body: SizedBox(width: 320, height: 360, child: ReadingPages(
         text: '甲乙丙', starts: const [0, 1, 2], page: page, mode: 4, noAnimScrollPage: skip, optimizeRender: true,
         style: const TextStyle(fontSize: 20, height: 1.5), paper: Colors.white,
-        onTap: (_) {}, onPage: (_) {}, lookup: (_) {}, mark: (_, _) {},
+        onTap: (_) {}, onPage: (_) {}, onSelection: (_, _, _) {},
       )),
     )));
     double pixels() => tester.widget<PageView>(find.byType(PageView)).controller!.offset;
@@ -591,7 +592,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
       text: '甲乙\n丙丁\n下一页', starts: const [0, 6], page: 0, mode: 0, columnWidth: 800,
       style: const TextStyle(fontSize: 20, height: 1.2), paper: Colors.white,
-      mark: (_, _) {}, lookup: (_) {}, onPage: turns.add, onTap: taps.add,
+      onSelection: (_, _, _) {}, onPage: turns.add, onTap: taps.add,
     ))));
     await tester.tapAt(const Offset(12, 10));
     await tester.pumpAndSettle();
@@ -607,29 +608,42 @@ void main() {
     const text = '甲😀\n　　乙';
     final marks = <(int, String)>[];
     String? copied;
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
       text: text, starts: const [0], page: 0, mode: 0, columnWidth: 200,
       style: const TextStyle(fontSize: 20, height: 1.2), spacing: 5, paper: Colors.white,
-      mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) => fail('长按时触发了菜单'),
+      onSelection: (action, at, word) {
+        if (action == ReaderSelection.copy) {
+          copied = word;
+        } else {
+          expect(action, ReaderSelection.bookmark);
+          marks.add((at, word));
+        }
+      }, onPage: (_) {}, onTap: (_) => fail('长按时触发了菜单'),
     ))));
     await tester.longPressAt(tester.getTopLeft(find.text('甲😀\n')) + const Offset(6, 10));
     await tester.pumpAndSettle();
     final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
-    final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
-    toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
+    for (final label in ['替换', '复制', '书签', '朗读', '字典']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('全文搜索'), findsNothing);
+    await tester.tap(find.byTooltip('更多菜单'));
+    await tester.pumpAndSettle();
+    for (final label in ['全文搜索', '浏览器', '分享']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('书签'));
+    await tester.pumpAndSettle();
     expect(marks, [(0, text)]);
+    await tester.longPressAt(tester.getTopLeft(find.text('甲😀\n')) + const Offset(6, 10));
+    await tester.pumpAndSettle();
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
-    final copy = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
-    copy.buttonItems!.singleWhere((item) => item.type == ContextMenuButtonType.copy).onPressed!();
+    await tester.tap(find.text('复制'));
     await tester.pumpAndSettle();
     expect(copied, text);
   });

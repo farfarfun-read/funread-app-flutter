@@ -317,6 +317,43 @@ void main() {
     },
   );
 
+  testWidgets('选字后直接全文搜索，替换仅限本书并按普通文字预填，长按菜单切换朗读范围', (tester) async {
+    final db = _Books(), updates = <Map>[];
+    String? copied;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(_reader(db, style: updates.add, layout: const {'expandTextMenu': true}));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).expandTextMenu, isTrue);
+    _pages(tester).onSelection(ReaderSelection.copy, 0, '😀雪');
+    await tester.pumpAndSettle();
+    expect(copied, '😀雪');
+    _pages(tester).onSelection(ReaderSelection.search, 2, '雪');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '雪');
+    expect(find.text('找到 3 处'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    _pages(tester).onSelection(ReaderSelection.replace, 0, '　😀雪.\n　正落');
+    await tester.pumpAndSettle();
+    expect(find.text('编辑替换规则'), findsOneWidget);
+    final fields = tester.widgetList<TextField>(find.byType(TextField)).map((field) => field.controller!.text);
+    expect(fields.elementAt(2), '😀雪.\n正落');
+    expect(fields.elementAt(4), '山海');
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    for (final mode in [1, 0]) {
+      _pages(tester).onSelectionHold!();
+      await tester.pumpAndSettle();
+      expect(updates.last['contentSelectSpeakMod'], mode);
+    }
+  });
+
   testWidgets('full text search highlights the selected hit and restores its original UTF-16 offset', (
     tester,
   ) async {
@@ -714,7 +751,7 @@ void main() {
     final db = _Books();
     await tester.pumpWidget(_reader(db));
     await tester.pumpAndSettle();
-    _pages(tester).mark(2, '雪');
+    _pages(tester).onSelection(ReaderSelection.bookmark, 2, '雪');
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, '冬日');
     await _tap(tester, find.text('确认'));
@@ -731,7 +768,7 @@ void main() {
     await _menu(tester, '目录');
     await _tap(tester, find.text('第三章'));
     expect(db.saved.last, (2, 0));
-    _pages(tester).lookup('明月');
+    _pages(tester).onSelection(ReaderSelection.dictionary, 0, '明月');
     await tester.pumpAndSettle();
     expect(find.text('请在规则管理中启用词典'), findsOneWidget);
   });

@@ -16,12 +16,13 @@ class ReplaceEditPanel extends StatefulWidget {
     required this.help,
     this.base,
     this.pattern = '',
+    this.scope = '',
     this.regex = true,
   });
   final Map config;
   final Future<List<Map>> keys;
   final Map? base;
-  final String pattern;
+  final String pattern, scope;
   final bool regex;
   final Future<void> Function(Map?, Map) onSave;
   final ValueChanged<bool> help;
@@ -47,7 +48,9 @@ class _ReplaceEditState extends State<ReplaceEditPanel> {
       _focus[key] = FocusNode();
     }
     _id = widget.base?['id'] ?? DateTime.now().millisecondsSinceEpoch;
-    _fill(widget.base ?? {'pattern': widget.pattern, 'name': widget.pattern, 'isRegex': widget.regex});
+    _fill(widget.base ?? {
+      'pattern': widget.pattern, 'name': widget.pattern, 'isRegex': widget.regex, 'scope': widget.scope,
+    });
   }
 
   void _message(String message) {

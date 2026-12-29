@@ -14,11 +14,14 @@ import 'source_fields.dart';
 import 'source_groups.dart';
 import 'replace_edit.dart';
 
-Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map colors) async {
+Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map colors, {String? pattern, String scope = ''}) async {
   var changed = false;
   final editor = MaterialPageRoute<void>(
     builder: (route) => ReplaceEditPanel(
       base: row,
+      pattern: pattern ?? '',
+      regex: pattern == null,
+      scope: scope,
       keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
       config: {
         ...colors,

@@ -6,6 +6,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:mime/mime.dart';
 import 'package:screen_brightness/screen_brightness.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
@@ -26,6 +27,7 @@ import 'file_manager.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
+import 'open_android_file.dart';
 import 'page_keys.dart';
 import 'photo.dart';
 import 'reader_actions.dart';
@@ -634,11 +636,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _pictureAction(int index, Offset point, PhotoState photo) async {
     final request = _request;
-    final scheme = Theme.of(context).colorScheme;
-    final colors = _colors ?? {
-      'background': scheme.surface.toARGB32(), 'primary': scheme.primary.toARGB32(),
-      'accent': _accent.toARGB32(), 'text': scheme.onSurface.toARGB32(),
-    };
+    final colors = _dialogColors;
     final items = [
       context.label('show', '显示'), context.label('refresh', '刷新'), context.label('action_save', '保存'),
       context.label('menu', '菜单'), context.label('select_folder', '选择文件夹'),
@@ -1066,6 +1064,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Map? get _colors => context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
+  Map get _dialogColors {
+    final scheme = Theme.of(context).colorScheme;
+    return _colors ?? {
+      'background': scheme.surface.toARGB32(), 'primary': scheme.primary.toARGB32(),
+      'accent': _accent.toARGB32(), 'text': scheme.onSurface.toARGB32(),
+    };
+  }
+
   Color get _accent => Color(_colors?['accent'] ?? Theme.of(context).primaryColor.toARGB32());
 
   SliderThemeData get _sliderTheme => SliderTheme.of(context).copyWith(
@@ -1300,14 +1306,72 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Future<void> _search() async {
+  void _toggleSelectionSpeech() {
+    final continuous = _style['contentSelectSpeakMod'] != 1;
+    _style = {..._style, 'contentSelectSpeakMod': continuous ? 1 : 0};
+    widget.onStyle(_style);
+    _message(continuous ? '切换为从选择的地方开始一直朗读' : '切换为朗读选择内容');
+  }
+
+  Future<void> _selection(ReaderSelection action, int start, String raw) async {
+    final word = raw.trim();
+    if (word.isEmpty || _loading) return;
+    final request = _request;
+    final from = start + raw.indexOf(word);
+    try {
+      switch (action) {
+        case ReaderSelection.replace:
+          final pattern = const LineSplitter().convert(word).map((line) => line.trim()).join('\n');
+          final scope = [_book['name'], if (_source != null) _book['origin']].join(';');
+          final changed = await editReplacement(context, db, null, _dialogColors, pattern: pattern, scope: scope);
+          if (changed && mounted && request == _request) await _load(_index, position: _position);
+        case ReaderSelection.copy:
+          await Clipboard.setData(ClipboardData(text: raw));
+        case ReaderSelection.bookmark:
+          await _mark(from, word);
+        case ReaderSelection.aloud:
+          if (_narration != null || _speaking) setState(_endSpeech);
+          if (_style['contentSelectSpeakMod'] == 1) {
+            _position = _display.original(from);
+            await _speak();
+          } else {
+            _auto?.cancel();
+            _auto = null;
+            final id = ++_speech;
+            final tts = _tts ??= FlutterTts();
+            setState(() => _speaking = true);
+            try {
+              await tts.awaitSpeakCompletion(true);
+              for (final part in utterances(word)) {
+                if (!mounted || request != _request || id != _speech) return;
+                if (await tts.speak(part) != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+              }
+            } finally {
+              if (mounted && id == _speech) setState(_endSpeech);
+            }
+          }
+        case ReaderSelection.dictionary:
+          await _dictionary(word);
+        case ReaderSelection.search:
+          await _search(word);
+        case ReaderSelection.browser:
+          await searchAndroidText(word);
+        case ReaderSelection.share:
+          await SharePlus.instance.share(ShareParams(text: raw));
+      }
+    } catch (error) {
+      if (mounted && request == _request) _message('处理所选文字失败  $error');
+    }
+  }
+
+  Future<void> _search([String query = '']) async {
     if (_narration != null) setState(_endSpeech);
     if (_auto != null) _automatic();
     BookMatches? matches;
     final result = await Navigator.push<(int, int)>(
       context,
       MaterialPageRoute(
-        builder: (_) => OfflineBook(library: db, book: _book, onMatches: (selection) => matches = selection),
+        builder: (_) => OfflineBook(library: db, book: _book, query: query, onMatches: (selection) => matches = selection),
       ),
     );
     if (result == null || !mounted) return;
@@ -1802,11 +1866,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         );
         if (!mounted || generation != _request || choice == null) return;
         if (choice == rows.length) return await _settings();
-        final colors = Theme.of(context).colorScheme;
-        final changed = await editReplacement(context, db, rows[choice], {
-          'primary': colors.primary.toARGB32(), 'accent': colors.primary.toARGB32(),
-          'text': colors.onSurface.toARGB32(), 'background': colors.surface.toARGB32(),
-        });
+        final changed = await editReplacement(context, db, rows[choice], _dialogColors);
         if (!changed) return;
       } else if (action == 39) {
         final offset = _titleOffset;
@@ -2269,8 +2329,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               mode: animation,
               style: style,
               paper: Color(_paper['background']),
-              lookup: _dictionary,
-              mark: _mark,
+              onSelection: _selection,
+              onSelectionHold: _toggleSelectionSpeech,
+              expandTextMenu: _style['expandTextMenu'] == true,
               onTap: (point) => _tap(
                 tapAction(point.dx, point.dy, constraints.maxWidth, constraints.maxHeight, _taps, _speaking),
               ),

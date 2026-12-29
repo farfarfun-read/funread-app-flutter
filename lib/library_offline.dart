@@ -304,8 +304,9 @@ Future<Dav?> _confirmUpload(BuildContext context, int count, String format) asyn
 }
 
 class OfflineBook extends StatefulWidget {
-  const OfflineBook({super.key, required this.library, required this.book, this.onMatches});
+  const OfflineBook({super.key, required this.library, required this.book, this.onMatches, this.query = ''});
   final ValueChanged<BookMatches>? onMatches;
+  final String query;
   final Library library;
   final Map book;
   @override
@@ -328,7 +329,7 @@ class _OfflineBookState extends State<OfflineBook> {
   final _scroll = ScrollController();
   String _query = '';
   Map<int, String> _failed = {};
-  final _search = TextEditingController();
+  late final _search = TextEditingController(text: widget.query);
 
   @override
   void initState() {
@@ -400,6 +401,7 @@ class _OfflineBookState extends State<OfflineBook> {
           }
         }
       });
+      if (!media && widget.query.isNotEmpty) await _run('搜索');
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }

@@ -151,6 +151,8 @@ const _androidReading = {
   'noAnimScrollPage': 'noAnimScrollPage',
   'previewImageByClick': 'previewImageByClick',
   'optimizeRender': 'optimizeRender',
+  'expandTextMenu': 'expandTextMenu',
+  'contentSelectSpeakMod': 'contentSelectSpeakMod',
   'mouseWheelPage': 'mouseWheelPage',
   'progressBarBehavior': 'progressBarBehavior',
   'converter': 'chineseConverterType',

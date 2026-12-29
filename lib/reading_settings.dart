@@ -185,6 +185,7 @@ Map readingSettings(Map data) {
       'animation': (0, 5),
       'inkAnimation': (0, 5),
       'pageTouchSlop': (0, 9999),
+      'contentSelectSpeakMod': (0, 1),
       'preDownloadNum': (0, 9999),
       'seconds': (1, 300),
       'ttsSpeechRate': (0, 45),
@@ -218,7 +219,7 @@ Map readingSettings(Map data) {
       'readBodyToLh', 'paddingDisplayCutouts', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
       'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
-      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender',
+      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
       'ttsFollowSys', 'readAloudByPage',
     ])
@@ -1097,6 +1098,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           () => Navigator.pop(context, {..._draft, 'readerAction': 11})),
       _switch('disableReturnKey', context.label('disable_return_key', '禁用返回键'), false),
       preferenceRow(widget.colors, context.label('custom_page_key', '自定义翻页按键'), '', _pageKeys),
+      _switch('expandTextMenu', context.label('expand_text_menu', '展开文本选择菜单'), false),
       _switch('showReadTitleAddition', context.label('show_read_title_addition', '展示顶部工具栏附加区域'), true),
       _switch('readBarStyleFollowPage', context.label('read_bar_style_follow_page', '工具栏样式跟随页面'), false),
       for (final (id, key, label) in [
