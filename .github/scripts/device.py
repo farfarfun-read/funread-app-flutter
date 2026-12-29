@@ -826,6 +826,7 @@ def compare_books():
             body = pages.get(path)
             if body and mirror:
                 body = body.replace('href="/', 'href="/mirror/')
+                body = body.replace("<b>林舟</b>", "<b>作者：林舟</b>")
                 if path == "/1":
                     body = f"<article>{mirror_text}{mirror_picture}</article>"
             if not body:
@@ -900,11 +901,39 @@ def compare_books():
                     assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
                 time.sleep(2)
                 screen(version + "-book-reading")
+                if version == "flutter":
+                    width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+                    shell("input", "tap", width // 2, height // 2)
+                    locate("^" + labels["help"] + "$")
+                    back()
+                    locate("^换源$", tap=True)
+                    locate("^内网书库")
+                    locate("^刷新$", tap=True)
+                    locate("^备用书库", tap=True)
+                    locate("渡船送来")
+                    screen("flutter-preview-switch")
                 back()
                 locate("是否将《山中来信314》放入书架")
                 screen(version + "-book-keep")
                 locate("^否$", tap=True)
-                locate("^放入书架$", tap=True)
+                if version == "flutter":
+                    locate("来源：备用书库")
+                    locate("^放入书架$")
+                    locate("^阅读$", tap=True)
+                    locate("渡船送来")
+                    shell("input", "tap", width // 2, height // 2)
+                    locate("^换源$", tap=True)
+                    locate("^内网书库", tap=True)
+                    locate("山里的邮差")
+                    back()
+                    locate("是否将《山中来信314》放入书架")
+                    locate("^确定$", tap=True)
+                    locate("山里的邮差")
+                    back()
+                    locate("来源：内网书库")
+                    print("Verified whole-book switching while previewing, discard and save", flush=True)
+                else:
+                    locate("^放入书架$", tap=True)
                 locate("^删除书籍$")
                 screen(version + "-book-saved")
                 for kind, title in (("source-variable", "设置源变量"), ("book-variable", "设置书籍变量")):
@@ -948,9 +977,6 @@ def compare_books():
                 # One clear operation avoids racing three asynchronous v1.3.1 database queries.
                 locate("^清除查询$", tap=True)
                 locate("^备用书库", tap=True)
-                if version == "flutter":
-                    locate("清除旧缓存和本地章节修改")
-                    locate("^确定$", tap=True)
                 locate("来源：备用书库")
                 locate("目录：第一章", scroll=True)
                 locate("^删除书籍$")
@@ -963,8 +989,9 @@ def compare_books():
                     time.sleep(2)
                 width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
                 shell("input", "tap", width // 2, height // 2)
-                locate("^" + labels["help"] + "$")
-                back()
+                if version == "original":
+                    locate("^" + labels["help"] + "$")
+                    back()
                 locate("^备用书库$", tap=True)
                 locate("^" + labels["edit_book_source"] + "$")
                 locate("^" + labels["disable_book_source"] + "$")

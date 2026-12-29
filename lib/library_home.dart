@@ -532,10 +532,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         await _updateDirectory(book);
       }
       if (!mounted) return;
-      final int type = book['type'];
+      final media = ValueNotifier((book['type'] as int) & 96);
       void switched(String next) {
         url = next;
         changed?.call(next);
+      }
+
+      Future<bool> updateReader(Map latest) async {
+        final type = (latest['type'] as int) & 96;
+        if (media.value == type) return false;
+        chapter = position = null;
+        media.value = type;
+        await WidgetsBinding.instance.endOfFrame;
+        return true;
       }
 
       final ReaderDetails? details = preview ? null : () async {
@@ -551,78 +560,83 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           return next;
         });
         final latest = await db.book(url);
-        if (latest == null || ((latest['type'] as int) & 96) != (type & 96)) return null;
+        if (latest == null || await updateReader(latest)) return null;
         return (url: url, jump: jump);
       };
-      final Widget page;
-      if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
-        page = LibraryPdf(db: db, book: book, chapter: chapter);
-      } else if (type & 32 != 0) {
-        page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors);
-      } else if (type & 64 != 0) {
-        page = LibraryManga(
-          library: db,
-          url: url,
-          onInfo: details,
-          chapter: chapter,
-          position: position,
-          flags: _options['mangaFlags'] ?? 0,
-          settings: _options,
-          save: _save,
-          onFlags: (value) => _save('mangaFlags', value),
-        );
-      } else {
-        final ink = displayMode(_options) == '3';
-        page = LibraryReader(
-          library: db,
-          url: url,
-          onInfo: details,
-          chapter: chapter,
-          position: position,
-          recordTime: _options['record'] != false,
-          fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
-          onFontSize: (size) => _save('fontSize', size),
-          style: readerAnimations(_options['readingStyle'] ?? const {}, ink),
-          onStyle: (settings) => _save('readingStyle', readerAnimations(settings, ink)),
-          dark: _period == 'night',
-          onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
-          onRules: () => _rules(0),
-          onChapterSource: _chapterSource,
-          onUpdateDirectory: _updateDirectory,
-          onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
-          onBookSource: preview ? null : (current) async {
-            final next = await _changeSource(current, reading: true);
-            if (next != null) switched(next);
-            return next;
-          },
-          onTocRule: (rule) => showDialog<String>(
-            context: context,
-            builder: (_) => FractionallySizedBox(
-              widthFactor: .9, heightFactor: .8,
-              child: Dialog(
-                insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: ReaderTheme(
-                  config: _colors,
-                  child: LibraryRules(library: db, colors: _colors, initialTab: 1,
-                      selectedRule: rule, importRules: _importRules, help: _ruleHelp),
+      Widget reader(int type) {
+        final Widget page;
+        if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
+          page = LibraryPdf(db: db, book: book, chapter: chapter);
+        } else if (type & 32 != 0) {
+          page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors);
+        } else if (type & 64 != 0) {
+          page = LibraryManga(
+            library: db,
+            url: url,
+            onInfo: details,
+            chapter: chapter,
+            position: position,
+            flags: _options['mangaFlags'] ?? 0,
+            settings: _options,
+            save: _save,
+            onFlags: (value) => _save('mangaFlags', value),
+          );
+        } else {
+          final ink = displayMode(_options) == '3';
+          page = LibraryReader(
+            library: db,
+            url: url,
+            onInfo: details,
+            chapter: chapter,
+            position: position,
+            recordTime: _options['record'] != false,
+            fontSize: (_options['fontSize'] as num?)?.toDouble() ?? 20,
+            onFontSize: (size) => _save('fontSize', size),
+            style: readerAnimations(_options['readingStyle'] ?? const {}, ink),
+            onStyle: (settings) => _save('readingStyle', readerAnimations(settings, ink)),
+            dark: _period == 'night',
+            onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
+            onRules: () => _rules(0),
+            onChapterSource: _chapterSource,
+            onUpdateDirectory: _updateDirectory,
+            onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
+            onBookSource: (current) async {
+              final next = await _changeSource(current, reading: true);
+              if (next == null) return null;
+              switched(next);
+              final latest = await db.book(next);
+              return latest == null || await updateReader(latest) ? null : next;
+            },
+            onTocRule: (rule) => showDialog<String>(
+              context: context,
+              builder: (_) => FractionallySizedBox(
+                widthFactor: .9, heightFactor: .8,
+                child: Dialog(
+                  insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: ReaderTheme(
+                    config: _colors,
+                    child: LibraryRules(library: db, colors: _colors, initialTab: 1,
+                        selectedRule: rule, importRules: _importRules, help: _ruleHelp),
+                  ),
                 ),
               ),
             ),
-          ),
-          onGridHelp: _options['readHelp'] == true ? null : () => _save('readHelp', true),
-          onMenuHelp: () async {
-            if (_options['readMenuHelp'] == true) return;
-            await _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md');
-            if (mounted) await _save('readMenuHelp', true);
-          },
-        );
+            onGridHelp: _options['readHelp'] == true ? null : () => _save('readHelp', true),
+            onMenuHelp: () async {
+              if (_options['readMenuHelp'] == true) return;
+              await _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md');
+              if (mounted) await _save('readMenuHelp', true);
+            },
+          );
+        }
+        return page;
       }
       final route = MaterialPageRoute<void>(
         builder: (_) => ListenableBuilder(
           listenable: _settingsRevision,
           builder: (_, child) => ReaderTheme(config: _colors, child: child!),
-          child: page,
+          child: ValueListenableBuilder<int>(valueListenable: media, builder: (_, type, _) => reader(type)),
         ),
       );
       final reading = Navigator.push<void>(context, route);
@@ -631,6 +645,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       await reading;
       await route.completed;
+      media.dispose();
       if (mounted && !preview && await db.book(url) != null) await _syncBook(url, opening: false);
     } catch (error) {
       _report(error);

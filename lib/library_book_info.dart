@@ -101,7 +101,8 @@ class LibraryBookInfo extends StatefulWidget {
   final Map colors;
   final Widget Function(Map, {bool background}) cover;
   final Future<void> Function(String) search, editOrigin;
-  final Future<void> Function(String, {int? chapter, int? position, Future<void> Function()? keepPreview}) read;
+  final Future<void> Function(String, {int? chapter, int? position, Future<void> Function()? keepPreview,
+      ValueChanged<String>? changed}) read;
   final Future<String?> Function(Map, String) savedAction;
   final Future<(List<Map>, int, bool)?> Function(int) pickGroups;
   final Future<SourcePick?> Function(Map) pickSource;
@@ -237,7 +238,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       ], 0, persistOrder: false);
       if (!mounted || jump == null) return;
     }
-    final url = data['bookUrl'] as String;
+    var url = data['bookUrl'] as String;
     final preview = action != 'shelf';
     final existing = await db.book(url);
     if (!mounted) return;
@@ -250,21 +251,36 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     } else if (existing['origin'] != data['origin'] || existing['name'] != data['name'] || existing['author'] != data['author']) {
       throw const FormatException('书籍已变更，请重新打开');
     }
-    final book = existing ?? await db.book(url);
-    if (book == null) throw const FormatException('书籍已删除');
+    Map book = existing ?? await db.book(url) ?? (throw const FormatException('书籍已删除'));
     final temporary = (book['type'] as int) & 1024 != 0;
     var kept = false;
+    Future<void> current() async {
+      if (book['bookUrl'] != url) {
+        book = await db.book(url) ?? (throw const FormatException('试读书籍已变更'));
+      }
+    }
     Future<void> save() async {
+      await current();
       await db.finishPreview(book, true);
       kept = true;
     }
     if (preview) {
       try {
-        if (mounted) await widget.read(url, chapter: jump?.$1, position: jump?.$2, keepPreview: temporary ? save : null);
+        if (mounted) await widget.read(url, chapter: jump?.$1, position: jump?.$2,
+            keepPreview: temporary ? save : null, changed: (next) => url = next);
       } finally {
+        await current();
         if (temporary && !kept) await db.finishPreview(book, false);
       }
-      if (temporary && !kept) return;
+      if (temporary && !kept) {
+        if (mounted && data['bookUrl'] != url) {
+          final source = await db.runtimeSource(await db.source(false, book['origin']));
+          if (!mounted) return;
+          _match = (source, book);
+          await _load();
+        }
+        return;
+      }
     } else if (temporary) {
       await save();
     }

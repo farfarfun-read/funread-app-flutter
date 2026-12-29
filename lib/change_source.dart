@@ -11,6 +11,13 @@ import 'source_reader.dart';
 
 typedef SourcePick = ({Map source, Map book, List<Map> chapters, int? index});
 
+int sourceBookType(Map source) => switch (source['bookSourceType']) {
+  1 => 32,
+  2 => 64,
+  3 => 128,
+  _ => 8,
+};
+
 class ChangeSourceResults extends StatefulWidget {
   const ChangeSourceResults({
     super.key, required this.library, required this.book, required this.colors,
@@ -184,12 +191,11 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     if (moved) _scroll('top');
   }
 
-  int _chapterIndex(List<Map> entries) {
+  Future<int> _chapterIndex(List<Map> entries) async {
     if (!widget.reading && !_single) return entries.length - 1;
     final title = widget.chapter?['rawTitle'] ?? widget.chapter?['title'] ?? widget.book['durChapterTitle'];
     final int initial = widget.chapter?['index'] ?? widget.book['durChapterIndex'] ?? 0;
-    final same = entries.indexWhere((entry) => entry['title'] == title);
-    return same >= 0 ? same : initial.clamp(0, entries.length - 1);
+    return db.sourceChapter(initial, _single ? 0 : widget.book['totalChapterNum'] ?? 0, title ?? '', entries);
   }
 
   Map _withVariable(Map row) => {
@@ -199,12 +205,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   };
 
   Future<Map> _enrich(int id, Map source, Map row) async {
-    final book = await onlineDetails(source, _withVariable(row));
+    final book = await _bookInfo(source, row);
     if (!_active(id) || (!_words && _options['loadToc'] != true)) return book;
     final chapters = await onlineDirectory(source, book);
     book['latestChapterTitle'] = chapters.last['title'];
     if (!_active(id) || !_words || (source['bookSourceType'] ?? 0) != 0) return book;
-    final i = _chapterIndex(chapters);
+    final i = await _chapterIndex(chapters);
+    if (!_active(id)) return book;
     final String title = chapters[i]['title'].trim();
     final heading = '[${i + 1}] ${title.length > 20 ? '${title.substring(0, 20)}…' : title}';
     final watch = Stopwatch()..start();
@@ -407,6 +414,12 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
   }
 
+  Future<Map> _bookInfo(Map source, Map row) async {
+    final book = _withVariable(row);
+    if ((book['tocUrl'] ?? '').isNotEmpty) return book;
+    return onlineDetails(source, book);
+  }
+
   Future<void> _select(Map row) async {
     if (_choosing) return;
     _stop();
@@ -414,12 +427,25 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     try {
       final source = await db.runtimeSource(_sources[row['origin']]!);
       if (!mounted) return;
-      final book = await onlineDetails(source, _withVariable(row));
+      final int current = widget.book['type'] ?? sourceBookType(_sources[widget.book['origin']] ?? const {});
+      if (!_single && (current & 488) != sourceBookType(source)) {
+        final change = await showDialog<bool>(
+          context: context, barrierColor: const Color(0x99000000),
+          builder: (dialog) => readerAlert(widget.colors, context.label('book_type_different', '书籍类型不一样'),
+            Text(context.label('soure_change_source', '是否确认换源')), [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
+            ]),
+        );
+        if (!mounted || change != true) return;
+      }
+      final book = await _bookInfo(source, row);
       if (!mounted) return;
       if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
       final entries = await onlineDirectory(source, book);
       if (!mounted) return;
-      final index = _single ? _chapterIndex(entries) : null;
+      final index = _single ? await _chapterIndex(entries) : null;
+      if (!mounted) return;
       final SourcePick selection = (source: source, book: book, chapters: entries, index: index);
       if (!_single) {
         Navigator.pop(context, selection);

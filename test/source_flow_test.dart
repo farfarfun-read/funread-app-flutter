@@ -339,6 +339,37 @@ void main() {
     expect((await db.search('雪月')).single['bookUrl'], url);
   }));
 
+  test('试读换源跟随相同章节，旧的退出请求不能误删新版本', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.source(false, _origin);
+    final int version = source['lastUpdateTime'];
+    Map row(String title) => {'url': '$_origin/$title', 'title': title, 'volume': false, 'vip': false, 'pay': false};
+    final book = {'bookUrl': '$_origin/a', 'tocUrl': '$_origin/toc', 'origin': _origin, 'name': '来信', 'author': '林舟'};
+    final entries = [row('第一章 山路'), row('第二章 渡口')];
+    final alternate = [row('序言'), row('第一章 山路'), row('第２章 渡口【修订】')];
+    expect(await db.sourceChapter(1, 0, '第二章 渡口', alternate), 2);
+    for (final keep in [false, true]) {
+      await db.previewOnline(book, entries, version);
+      final old = (await db.book(book['bookUrl']!))!;
+      final chapter = (await db.directory(book['bookUrl']!)).last;
+      await db.progress(old, chapter, 13, DateTime.now().millisecondsSinceEpoch);
+      await db.bookmark(chapter, 4, '渡口', '重读');
+      final replacement = {...book, 'bookUrl': '$_origin/b', 'author': '作者：林舟'};
+      await db.switchOnline(old, replacement, alternate, version);
+      expect(await db.book(book['bookUrl']!), isNull);
+      expect(await db.books(), isEmpty);
+      await expectLater(db.finishPreview(old, false), throwsFormatException);
+      final switched = (await db.book(replacement['bookUrl']!))!;
+      expect(switched['durChapterIndex'], 2);
+      expect(switched['durChapterPos'], 13);
+      expect((await db.marks(switched)).last['chapterIndex'], 2);
+      expect(await db.hasChapterEdits(switched['bookUrl']), isFalse);
+      await db.finishPreview(switched, keep);
+      expect((await db.book(switched['bookUrl'])) != null, keep);
+    }
+  }));
+
   test('内网书籍变量在详情、目录和正文独立于源变量，写入校验旧值', () => connect(() async {
     final db = await _library();
     await db.importSources(false, false, [_source]);

@@ -168,6 +168,9 @@ class Library {
       query.isEmpty ? _read(recent ? 'recent' : 'history') : _read('searchHistory', [query]);
   Future<List<Map>> allSources(bool rss) => rss ? rssSources() : _read('bookSources');
   Future<List<Map>> candidates(String name) => _read('candidates', [name]);
+  Future<int> sourceChapter(int index, int total, String title, List<Map> chapters) async =>
+      await _call('sourceChapter', [index, total, title, [for (final chapter in chapters) chapter['title']]]);
+  Future<bool> hasChapterEdits(String url) async => await _call('hasChapterEdits', [url]);
   Future<void> cacheCandidates(Map source, String name, List<Map> rows) => _call('cacheCandidates', [
     source['bookSourceUrl'], source['lastUpdateTime'], name, DateTime.now().millisecondsSinceEpoch, rows,
   ]);
@@ -350,11 +353,13 @@ class Library {
   ]);
   Future<Set<String>> refreshUrls() async => {for (final row in await _read('refreshUrls')) row['bookUrl']};
   Future<void> refreshFailed(Map book) => _call('refreshFailed', [..._identity(book), book['lastCheckTime']]);
-  Future<void> switchOnline(Map previous, Map book, List<Map> entries, int version) => _call('switchOnline', [
+  Future<void> switchOnline(Map previous, Map book, List<Map> entries, int version, {
+    bool discardEdits = false, bool changeType = false,
+  }) => _call('switchOnline', [
     book,
     entries,
     version,
-    [..._identity(previous), previous['lastCheckTime']],
+    [..._identity(previous), previous['lastCheckTime'], discardEdits, changeType],
     DateTime.now().millisecondsSinceEpoch,
   ]);
   Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous, bool auto = false}) => _call(

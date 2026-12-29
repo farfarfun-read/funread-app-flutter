@@ -216,7 +216,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool _confirmedSeek = false;
   String? _fontFamily;
   Map get _paper => readingPaper(_style, _dark);
-  late Map _book;
+  Map _book = const {};
   Map? _source;
   Map _config = const {};
   int? _bookAnimation;
@@ -1606,6 +1606,29 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
+  Future<void> _switchBook() async {
+    if (_sourceBusy || widget.onBookSource == null) return;
+    _sourceBusy = true;
+    _prefetchId++;
+    final request = _request;
+    try {
+      await _writes;
+      if (!mounted || request != _request) return;
+      final current = _text != null && _error == null;
+      if (current) await db.progress(_book, _chapter, _position, _now);
+      if (!mounted || request != _request) return;
+      final url = await widget.onBookSource!(current ? {..._book, 'durChapterIndex': _chapter['index'],
+          'durChapterTitle': _chapter['rawTitle'] ?? _chapter['title']} : _book);
+      if (url == null || !mounted || request != _request) return;
+      _url = url;
+      await _open(resume: true);
+    } catch (error) {
+      _message('$error');
+    } finally {
+      _sourceBusy = false;
+    }
+  }
+
   Future<void> _chapterAction(int action) async {
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
@@ -1613,15 +1636,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final row = _chapter;
     if (action == 23 || action == 36) setState(() => _menu = false);
     try {
-      if (action == 36) {
-        _save();
-        await _writes;
-        if (!mounted || generation != _request) return;
-        final url = await widget.onBookSource!({..._book, 'durChapterIndex': row['index'],
-            'durChapterTitle': row['rawTitle'] ?? row['title']});
-        if (!mounted || generation != _request || url == null) return;
-        _url = url;
-      } else if (action == 26) {
+      if (action == 36) return _switchBook();
+      if (action == 26) {
         final rules = {for (final rule in await db.replacements()) rule['id']: rule};
         if (!mounted || generation != _request) return;
         final rows = [for (final id in _effective) if (rules.containsKey(id)) rules[id] as Map];
@@ -2149,6 +2165,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           : () => _load(_index, position: _position, last: _lastPage, matches: _matches),
                       child: const Text('重试'),
                     ),
+                    if (widget.onBookSource != null && _book.isNotEmpty && _book['origin'] != 'loc_book')
+                      TextButton(onPressed: _switchBook, child: Text(context.label('change_origin', '换源'))),
                     if (_source case final Map source)
                       TextButton(
                         onPressed: () async {

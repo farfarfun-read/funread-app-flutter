@@ -283,23 +283,25 @@ extension _ShelfActions on _LibraryHomeState {
     final selection = await _pickSource(previous, reading: reading);
     if (!mounted || selection == null) return null;
     final book = selection.book;
-    if (previous['name'] != book['name'] || previous['author'] != book['author']) {
-      throw const FormatException('请选择同名同作者的其他版本');
-    }
-    if (await db.book(book['bookUrl']) != null) throw const FormatException('目标书籍已在书架中');
+    final edited = await db.hasChapterEdits(previous['bookUrl']);
+    final variables = previous['origin'] != book['origin'] &&
+        !const [null, '', '{}'].contains(previous['variable']);
     if (!mounted) return null;
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierColor: const Color(0x99000000),
-      builder: (dialog) => readerAlert(_colors, _label('draw', '提醒'),
-        Text("是否切换至「${book['originName']}」？\n将保留进度和书签，清除旧缓存和本地章节修改。"
-            "${previous['origin'] == book['origin'] ? '' : '换到不同书源还会清除原书籍变量。'}"), [
+    if (edited || variables) {
+      final lost = [if (edited) '本地章节修改', if (variables) '原书籍变量'].join('和');
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierColor: const Color(0x99000000),
+        builder: (dialog) => readerAlert(_colors, _label('draw', '提醒'),
+          Text("换源会清除$lost，是否切换至「${book['originName']}」？"), [
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_cancel', '取消'))),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(_label('dialog_confirm', '确定'))),
         ]),
-    );
-    if (ok != true || !mounted) return null;
-    await db.switchOnline(previous, book, selection.chapters, selection.source['lastUpdateTime']);
+      );
+      if (ok != true || !mounted) return null;
+    }
+    await db.switchOnline(previous, book, selection.chapters, selection.source['lastUpdateTime'],
+        discardEdits: edited, changeType: (previous['type'] as int) & 488 != sourceBookType(selection.source));
     return book['bookUrl'];
   }
 

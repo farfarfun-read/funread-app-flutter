@@ -139,12 +139,14 @@ class _OnlineBooks extends _Books {
   @override
   Future<String?> cachedText(Map chapter) async {
     reads.add(chapter['index']);
+    if (fail) throw const FormatException('这个书源无法读取正文');
     await pending!.future;
     return edit ?? '正😀文';
   }
 }
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
+    Future<String?> Function(Map)? onBookSource,
     Map<String, int> layout = const {}, Future<String?> Function(Map, Map)? onChapterSource}) => MaterialApp(
   home: LibraryReader(
     library: db,
@@ -155,6 +157,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     dark: false,
     onStyle: style ?? (_) {},
     onFontSize: size ?? (_) {},
+    onBookSource: onBookSource,
     onChapterSource: onChapterSource,
   ),
 );
@@ -507,6 +510,32 @@ void main() {
     await _tap(tester, find.byTooltip('保存'));
     expect(db.edit, '文😀正');
     expect(_pages(tester).text, '文😀正');
+  });
+
+  testWidgets('正文失败仍可换源，普通点击切换整书，长按才选择单章', (tester) async {
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete())..fail = true;
+    db.bookInfo['origin'] = 'remote';
+    final switches = <String>[];
+    await tester.pumpWidget(_reader(db, onBookSource: (book) async {
+      switches.add(book['bookUrl']);
+      db.fail = false;
+      db.bookInfo['bookUrl'] = '替代${switches.length}';
+      return db.bookInfo['bookUrl'];
+    }, onChapterSource: (_, _) async => '单章'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('这个书源无法读取正文'), findsOneWidget);
+    await _tap(tester, find.text('换源'));
+    expect(_pages(tester).text, '正😀文');
+    await _menu(tester, '换源');
+    expect(switches, ['sample.txt', '替代1']);
+    expect(db.edit, isNull);
+    await _tap(tester, find.byType(ReadingPages));
+    await tester.longPress(find.byTooltip('换源'));
+    await tester.pumpAndSettle();
+    expect(find.text('整书换源'), findsOneWidget);
+    await _tap(tester, find.text('单章换源'));
+    expect(_pages(tester).text, '单章');
+    expect(switches, hasLength(2));
   });
 
   testWidgets('单章换源直接显示选中正文，再次换源时可保留本地修改', (tester) async {
