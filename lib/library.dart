@@ -15,8 +15,10 @@ String? exportEncoding(Object? value) {
   return exportCharsets.contains(name) ? name : null;
 }
 
+String bookAuthor(String value) => value.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '').trim();
+
 Future<String> exportFilename(String name, String rawAuthor, String script, {int? volume}) async {
-  final author = rawAuthor.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
+  final author = bookAuthor(rawAuthor);
   final fallback = '$name 作者：$author${volume == null ? "" : " [$volume]"}';
   if (script.trim().isEmpty || script.length > 4096) return fallback;
   return Isolate.run(() {

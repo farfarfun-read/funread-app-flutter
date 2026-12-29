@@ -313,8 +313,9 @@ void main() {
     final old = '$_origin/old';
     await db.importSources(false, false, [_source, {..._source, 'bookSourceUrl': old}]);
     final source = await db.source(false, old);
-    final book = {'bookUrl': old, 'origin': old, 'name': '雪月', 'author': '1', 'tocUrl': '$_origin/novel/toc'};
+    final book = {'bookUrl': old, 'origin': old, 'name': '雪月', 'author': '作者：1', 'tocUrl': '$_origin/novel/toc'};
     await db.onlineBook(book, [
+      {'url': '$_origin/old/intro', 'title': '序', 'volume': false, 'vip': false, 'pay': false},
       {'url': '$_origin/old/one', 'title': '甲', 'volume': false, 'vip': false, 'pay': false},
     ], source['lastUpdateTime']);
     final saved = (await db.book(old))!;
@@ -332,6 +333,7 @@ void main() {
     } finally {
       routes['/one'] = first;
     }
+    await db.progress(saved, (await db.directory(old)).last, 0, DateTime.now().millisecondsSinceEpoch);
     final state = await openReader(db, 'text', old, recover: (current) async {
       final match = (await automaticSource(db, current, () => true))!;
       await db.switchOnline(current, match.book, match.chapters, match.source['lastUpdateTime']);

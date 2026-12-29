@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter, TileMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart' show bookAuthor;
 import 'reader_theme.dart';
 import 'app_labels.dart';
 
@@ -192,7 +193,7 @@ class BookInfoScreen extends StatelessWidget {
       _ => context.label('toc_s', '目录：%s'),
     };
     String value = book[key] ?? '';
-    if (icon == 'author') value = value.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
+    if (icon == 'author') value = bookAuthor(value);
     if (key == 'group' && value.isEmpty) {
       value = book['local'] == true ? context.label('local_no_group', '本地未分组') : context.label('no_group', '未分组');
     }

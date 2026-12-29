@@ -28,8 +28,9 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
       const SearchScope().accepts(s)).toList();
   final result = Completer<SourcePick?>();
   bool running() => !result.isCompleted && active();
+  final author = bookAuthor(previous['author'] ?? '');
   bool matches(Map row) => row['bookUrl'] != previous['bookUrl'] && row['name'] == previous['name'] &&
-      (row['author'] ?? '') == (previous['author'] ?? '');
+      (row['author'] ?? '') == author;
   var cursor = 0;
   Future<void> worker() async {
     while (running() && cursor < rows.length) {
@@ -44,11 +45,14 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
         if (!matches(book) || !running()) continue;
         final chapters = await onlineDirectory(source, book);
         if (!running()) return;
-        final index = await db.sourceChapter(previous['durChapterIndex'] ?? 0, previous['totalChapterNum'] ?? 0,
+        var index = await db.sourceChapter(previous['durChapterIndex'] ?? 0, previous['totalChapterNum'] ?? 0,
             previous['durChapterTitle'] ?? '', chapters);
         if (!running()) return;
+        while (index < chapters.length && chapters[index]['volume'] == true) {
+          index++;
+        }
+        if (index == chapters.length) continue;
         final chapter = chapters[index];
-        if (chapter['volume'] == true) continue;
         final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
         if (kind == 64) {
           await onlineMedia(source, chapter, audio: false, nextChapter: next, book: book);
@@ -107,8 +111,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   bool _filtering = false, _loading = true, _choosing = false;
   Library get db => widget.library;
   String get _name => widget.book['name'];
-  String get _author => (widget.book['author'] as String? ?? '')
-      .replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
+  String get _author => bookAuthor(widget.book['author'] ?? '');
   String get _group => _options['group'] ?? '';
   bool get _words => _options['loadWords'] == true;
   bool get _single => widget.chapter != null;
@@ -133,7 +136,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   bool _active(int id) => mounted && id == _generation;
   bool _inGroup(Map source) => _group.isEmpty || sourceGroups(source).contains(_group);
   bool _matches(Map row) => row['name'] == _name &&
-      (_options['checkAuthor'] != true || (row['author'] ?? '').contains(_author));
+      (_options['checkAuthor'] != true || bookAuthor(row['author'] ?? '').contains(_author));
 
   Future<void> _load({String? refresh, bool searchIfEmpty = true}) async {
     final id = ++_generation;
@@ -792,7 +795,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             children: [
               Row(children: [
                 Expanded(child: line(row['originName'], primary: true)),
-                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: line(row['author'] ?? '')),
+                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: line(bookAuthor(row['author'] ?? ''))),
               ]),
               line(latest.isEmpty ? '无最新章节' : latest),
               if (_words && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
