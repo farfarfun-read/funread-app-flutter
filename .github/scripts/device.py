@@ -829,7 +829,9 @@ def compare_books():
         try:
             base = f"http://10.0.2.2:{server.server_port}"
             source = {
+                # v1.3.1's changeSourceByGroup excludes SQL NULL even when filtering all groups.
                 "bookSourceName": "内网书库", "bookSourceUrl": base, "bookSourceType": 0, "enabled": True,
+                "bookSourceGroup": "中文小说",
                 "searchUrl": base + "/search?q={{key}}",
                 "ruleSearch": {"bookList": "div.novel", "name": "a@text", "author": "b@text",
                                "bookUrl": "a@href", "intro": "p@text", "lastChapter": "i@text"},
