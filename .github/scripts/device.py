@@ -625,7 +625,7 @@ def reviewed_sources():
             locate("FirstSite", tap=True)
             locate("将覆盖 1 项")
             screen("review-overwrite")
-            locate(labels["cancel"], tap=True)
+            locate("^" + labels["cancel"] + "$", tap=True)
         locate(labels["bookshelf"])
 
 
@@ -747,7 +747,7 @@ def shared_document(config=False, source=None):
                 locate("^确认$", tap=True)
             else:
                 screen("shared-json")
-                locate(labels["cancel"], tap=True)
+                locate("^" + labels["cancel"] + "$", tap=True)
             locate(labels["bookshelf"])
             return
         locate("导入压缩包内的 1 本书")

@@ -52,6 +52,8 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
     showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        insetPadding: networkImport ? const EdgeInsets.symmetric(horizontal: 8, vertical: 24) : null,
+        shape: networkImport ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)) : null,
         title: Text(title),
         content: SizedBox(
           width: 480,
@@ -66,7 +68,7 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, value.trim()), child: Text(networkImport ? context.label('ok', '确认') : '确定')),
+          TextButton(onPressed: () => Navigator.pop(context, value.trim()), child: Text(context.label('dialog_confirm', '确定'))),
         ],
       ),
     );

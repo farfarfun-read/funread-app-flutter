@@ -40,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
     await tester.enterText(find.byType(TextFormField), '测试');
-    await tester.tap(find.text('确认').last);
+    await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
     expect(find.text('【测试】'), findsOneWidget);
     await tester.tap(find.text('确认'));
@@ -144,7 +144,7 @@ void main() {
       await tap(find.text('自定义源分组'));
       await tap(find.text('添加分组'));
       await tester.enterText(find.byType(TextFormField), '丙');
-      await tap(find.text('确认').last);
+      await tap(find.text('确定'));
       await tap(find.text('确认'));
       expect(result!.$1.first, [base, {...base, group: '甲,乙,丙', 'lastUpdateTime': 2}]);
       expect(result!.$1.last, [null, {key: 'b', name: '新来源', group: '丙'}]);

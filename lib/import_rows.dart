@@ -126,11 +126,19 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+        actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
+        buttonPadding: EdgeInsets.zero,
         title: Text(context.label('diy_edit_source_group', '输入自定义源分组名称')),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SizedBox(width: 432, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           SwitchListTile(contentPadding: EdgeInsets.zero, value: add,
-            title: Text(context.label('add_group', '添加分组')),
-            subtitle: Text(context.label('custom_group_summary', '关闭替换分组/开启添加分组')),
+            visualDensity: VisualDensity.compact,
+            title: Text(context.label('add_group', '添加分组'), style: Theme.of(context).textTheme.bodyMedium),
+            subtitle: Text(context.label('custom_group_summary', '关闭替换分组/开启添加分组'),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).hintColor)),
             onChanged: (v) => update(() => add = v)),
           Autocomplete<String>(
             initialValue: TextEditingValue(text: target),
@@ -143,10 +151,10 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               onChanged: (v) => value = v.trim(), onFieldSubmitted: (_) => submit(),
             ),
           ),
-        ])),
+        ]))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('ok', '确认'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
         ],
       )),
     );
@@ -265,7 +273,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               TextButton(onPressed: () => toggle(widget.rows),
                 child: Text(selectionCount(context, selected.length, widget.rows.length))),
               Row(mainAxisSize: MainAxisSize.min, children: [
-                TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'))),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'),
+                    style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color))),
                 TextButton(onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(context.label('ok', '确认'))),
               ]),
             ],

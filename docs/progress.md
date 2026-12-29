@@ -1,6 +1,13 @@
 # 迁移记录
 
-## v.0.0.3 之后的开发分支
+## 2026-12-29 书源、订阅和阅读器
+
+- [Flutter 静态分析和 337 项测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52435662632/job/162205975982)覆盖中文输入后点击搜索、无来源提示、键盘提交、导入失败重试、分组替换与追加、本机 HTTP 订阅和 HTTPS 书源。[API 的 296 项测试](https://github.com/farfarfun-read/funread-app-api/actions/runs/52427236573)覆盖指定字符集编码等行为。
+- [搜索回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52435097357)用飞卢移动站搜索「青春」并打开详情，另选受控书源从书架点击搜索。未逐站核验精选包。应用不再按解析出的 IP 拦截 HTTP 或 HTTPS，脚本限同站 GET，登录仍需 HTTPS。未验证实际 VPN。
+- 导入窗口依据原版 dialog_recycler_view.xml 和 item_source_import.xml 布局。书源、订阅源和替换规则可自定义分组。留空不更改分组，填写后默认替换，打开「添加分组」才会追加。预览保留来源可信提示与覆盖数量。
+- [阅读器对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52435162390)使用原版和 Flutter 打开同一本中文 TXT。调整点击区域遮罩、标题与段落间距、帮助页边距，核对正文、目录和切换规则后的分章。仍有视觉差异。
+
+## v.0.0.3 之后的早期开发记录
 
 以下四组回放使用 `30b55aef`。该提交通过 331 项 Flutter 测试。[显示对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52363850918)另覆盖夜间、1.3 倍字体和 412dp 宽屏。
 
