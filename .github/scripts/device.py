@@ -653,6 +653,15 @@ def pick_document(name, expected):
         locate(expected)
 
 
+def open_backup():
+    # Only retry the profile entry if the first tap stopped an ongoing fling.
+    entry = r"^备份与恢复\nWebDAV"
+    locate(entry, tap=True, scroll=True)
+    if locate(r"^WebDav 服务器地址|^(备份与恢复)\nWebDAV").group(1):
+        locate(entry, tap=True, scroll=True)
+        locate("^WebDav 服务器地址")
+
+
 def legacy_restore():
     # Keep the Downloads provider's newly exported backup.zip intact.
     for name in ("backup.zip", "legacy.txt"):
@@ -660,10 +669,7 @@ def legacy_restore():
         adb("push", FIXTURES / name, path)
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     tab("my")
-    locate(labels["backup_restore"], tap=True, scroll=True)
-    # A tap while the previous fling is still settling can stop the list without opening the row.
-    if locate(r"^WebDav 密码|^(备份与恢复)\nWebDAV").group(1):
-        locate(r"^备份与恢复\nWebDAV", tap=True, scroll=True)
+    open_backup()
     locate("^WebDav 密码", tap=True)
     locate("^取消$", tap=True)
     locate("输入你的 WebDav 授权密码")
@@ -687,8 +693,7 @@ def legacy_restore():
     locate("^保存到其他远程书库$", tap=True)
     locate("已保存 1 个远程书库")
     back()
-    # Only the profile row has a subtitle. Don't tap the outgoing page's toolbar.
-    locate("^" + labels["backup_restore"] + r"\n", tap=True, scroll=True)
+    open_backup()
     locate("^WebDav 密码", scroll=True)
     locate("CIWebDAV", scroll=True)
     screen("legacy-account")
@@ -1222,6 +1227,42 @@ def compare_reader():
             back()
             locate("^目录")
             screen(version + "-reader-menu")
+            locate("^" + labels["interface_setting"], tap=True)
+            for key in ("text_size", "text_letter_spacing", "line_size", "paragraph_size",
+                        "page_anim_cover", "page_anim_slide", "page_anim_simulation",
+                        "page_anim_scroll", "page_anim_none", "share_layout"):
+                locate(labels[key])
+            screen(version + "-reader-style")
+            locate("^" + labels["text_indent"], tap=True)
+            locate(labels["indent_0"])
+            locate(labels["indent_4"])
+            screen(version + "-reader-indent")
+            back()
+            locate(labels["share_layout"])
+            locate("^" + labels["information"] + "$", tap=True)
+            locate(labels["body_title"])
+            locate(labels["title_center"])
+            screen(version + "-reader-tips")
+            back()
+            locate("^" + labels["padding"] + "$", tap=True)
+            locate(labels["header"])
+            locate(labels["main_body"])
+            screen(version + "-reader-padding")
+            back()
+            shell("input", "tap", width // 2, height // 2)
+            locate("^" + labels["setting"] + "$", tap=True)
+            for key in ("screen_direction", "keep_light", "pt_hide_status_bar", "pt_hide_navigation_bar", "read_body_to_lh"):
+                locate(labels[key])
+            screen(version + "-reader-settings")
+            locate(labels["keep_light"], tap=True)
+            locate("^1分钟$")
+            locate("^常亮$")
+            screen(version + "-reader-timeout")
+            back()
+            locate(labels["keep_light"])
+            back()
+            shell("input", "tap", width // 2, height // 2)
+            print("Verified reading style, indentation, settings and timeout", version, flush=True)
             locate(labels["set_charset"], tap=True)
             locate("UTF-8", timeout=15)
             screen(version + "-reader-charset")
@@ -1532,7 +1573,10 @@ def profile_screens(version):
                 "backup_restore", "theme_setting", "other_setting", "all_bookmark",
                 "read_record", "file_manage", "about"):
         print("Capturing", version, labels[key], flush=True)
-        locate(re.escape(labels[key]) if key == "all_bookmark" else "^" + re.escape(labels[key]), tap=True, scroll=True)
+        if version == "flutter" and key == "backup_restore":
+            open_backup()
+        else:
+            locate(re.escape(labels[key]) if key == "all_bookmark" else "^" + re.escape(labels[key]), tap=True, scroll=True)
         if version == "original" and key in ("book_source_manage", "backup_restore"):
             locate("^" + labels["help"] + "$")
             back()
@@ -1648,7 +1692,7 @@ def reverse_restore():
     shell("am", "force-stop", APP)
     launch()
     tab("my")
-    locate(labels["backup_restore"], tap=True, scroll=True)
+    open_backup()
     locate("^本地导出原版 ZIP$", tap=True, scroll=True)
     locate("^确定$", tap=True)
     # Read the real export while Android's share sheet holds it open.
@@ -2139,7 +2183,10 @@ def run():
             # Bookmarks precede the LAN setting. The profile remembers its previous offset.
             width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
             shell("input", "swipe", width // 2, height // 4, width // 2, height * 3 // 4, 180)
-        locate(title, tap=True, scroll=True)
+        if title == labels["backup_restore"]:
+            open_backup()
+        else:
+            locate(title, tap=True, scroll=True)
         locate(expected)
         screen(title)
         back()
@@ -2177,7 +2224,7 @@ def run():
 
     def local_backup():
         tab("my")
-        locate(labels["backup_restore"], tap=True, scroll=True)
+        open_backup()
         locate(r"^备份(?:\n|$)", tap=True, scroll=True)
         locate("^本地备份$", tap=True)
         locate("^确定$", tap=True)
@@ -2287,7 +2334,7 @@ def run():
     check("records", profile, labels["read_record"], "总阅读时间")
     check("rules", rules)
     check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
-    check("backups", lambda: profile(labels["backup_restore"], "WebDAV"))
+    check("backups", lambda: profile(labels["backup_restore"], "^WebDav 密码"))
     check("local-backup", local_backup)
     check("export-rules", export_rules)
     check("export-encoding", export_encoding)

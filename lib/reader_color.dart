@@ -11,6 +11,16 @@ const _palette = [
   0xff9800, 0x795548, 0x607d8b, 0x9e9e9e,
 ];
 
+Future<int?> pickReaderColor(BuildContext context, Map colors, String title, int color, {bool custom = false}) =>
+    showDialog<int>(
+      context: context,
+      builder: (_) => ReaderColor(config: {
+        ...colors, 'color': color, 'custom': custom,
+        'labels': {'title': title, 'custom': '自定义', 'presets': '预设', 'ok': '确定',
+          'brightness': '亮度', 'hue': '色相', 'saturation': '饱和度'},
+      }),
+    );
+
 class ReaderColor extends StatefulWidget {
   const ReaderColor({super.key, this.config});
   final Map? config;

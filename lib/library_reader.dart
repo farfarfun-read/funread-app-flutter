@@ -1323,17 +1323,48 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _settings({bool appearance = true}) async {
-    if (_narration != null) setState(_endSpeech);
+    final previous = _style;
+    final previousSize = _font;
+    final request = _request;
+    final scheme = Theme.of(context).colorScheme;
+    setState(() {
+      if (_narration != null) _endSpeech();
+      _menu = false;
+    });
+    void preview(Map values) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _style = {...values};
+        _font = (values['size'] as num).toDouble();
+        _layout = null;
+      });
+    }
     final result = await readerSheet<Map>(
       context,
-      ReadingPanel(style: _style, dark: _dark, size: _font, appearance: appearance),
+      SliderTheme(data: _sliderTheme, child: ReadingPanel(
+        style: previous, dark: _dark, size: previousSize, appearance: appearance,
+        animation: _bookAnimation, preview: preview, root: db.directoryPath,
+        colors: {
+          'text': scheme.onSurface.toARGB32(), 'secondary': scheme.onSurfaceVariant.toARGB32(),
+          ...?_colors, 'background': _menuColor.toARGB32(), 'accent': _accent.toARGB32(),
+        },
+      )),
+      panelColor: _menuColor,
     );
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    void restore() => setState(() {
+      _style = previous;
+      _font = previousSize;
+      _layout = null;
+    });
+    if (result == null || request != _request) {
+      restore();
+      return;
+    }
     try {
-      final request = _request;
       final action = result.remove('readerAction');
       final next = readingSettings(result);
-      final changed = next['preDownloadNum'] != _style['preDownloadNum'];
+      final changed = next['preDownloadNum'] != previous['preDownloadNum'];
       final display = await _render(_original, next, _display.hidden, _anchors);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
@@ -1342,6 +1373,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       final font = await readingFont(db.directoryPath, next['font'] ?? 0, selected: result['selectedFont']);
       if (!mounted || request != _request) return;
+      if (_bookAnimation != null && result['resetAnimation'] == true) {
+        await db.bookAnimation(_book, null);
+        final book = await db.book(_url);
+        if (!mounted || request != _request) return;
+        _bookAnimation = null;
+        if (book != null) _book = book;
+      }
       setState(() {
         _style = next;
         _fontFamily = font;
@@ -1357,6 +1395,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       widget.onFontSize(_font);
       if (action is int) _tap(action);
     } catch (e) {
+      if (mounted) restore();
       _message('$e');
     }
   }
@@ -1590,26 +1629,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool get _replace => _config['useReplaceRule'] ?? !_epub;
   int get _tags => _config['delTag'] is int ? _config['delTag'] : 0;
 
-  Future<int?> _select(String title, List<String> items) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = _colors ?? {
-      'text': scheme.onSurface.toARGB32(), 'accent': scheme.primary.toARGB32(),
-      'background': scheme.surface.toARGB32(),
-    };
-    return showDialog<int>(
-      context: context, barrierColor: const Color(0x99000000),
-      builder: (dialog) => Dialog(
-        insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        child: SizedBox(width: 560, height: 62 + 48.0 * items.length,
-          child: ReaderChoiceList(
-            config: {...colors, 'title': title, 'items': items, 'selected': -2},
-            select: (index) => Navigator.pop(dialog, index),
-          ),
-        ),
-      ),
-    );
-  }
+  Future<int?> _select(String title, List<String> items) =>
+      readerChoice(context, title, items, colors: _colors);
 
   Future<void> _switchBook() async {
     if (_sourceBusy || widget.onBookSource == null) return;
@@ -1687,9 +1708,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         await db.bookImageStyle(_book, styles[choice]);
       } else if (action == 24) {
         final choice = await _select(context.label('page_anim', '翻页动画'), [
-          context.label('btn_default_s', '默认'), context.label('page_anim_cover', '覆盖'),
-          context.label('page_anim_slide', '滑动'), context.label('page_anim_simulation', '仿真'),
-          context.label('page_anim_scroll', '滚动'), context.label('page_anim_none', '无动画'),
+          context.label('btn_default_s', '默认'), ...animationNames(context),
         ]);
         if (!mounted || generation != _request || choice == null) return;
         await db.bookAnimation(_book, choice == 0 ? null : choice - 1);
@@ -1952,7 +1971,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _resize(double delta) {
-    setState(() => _font = (_font + delta).clamp(12, 48).toDouble());
+    setState(() => _font = (_font + delta).clamp(5, 50).toDouble());
     widget.onFontSize(_font);
   }
 
@@ -1987,8 +2006,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       fontFamily: _fontFamily,
       fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
       // Android multiplies the font metrics height, Flutter multiplies the em size.
-      height: lines == null ? 1.6 : lines / 10 * ratio,
-      letterSpacing: (_style['letters'] ?? 0) / 10,
+      height: lines == null ? 1.6 : lines.clamp(1, 25) / 10 * ratio,
+      letterSpacing: letterSpacingEm(_style, _font) * scaler.scale(_font),
     );
     final direction = Directionality.of(context);
     final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
@@ -2200,6 +2219,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       );
     }
     _bars(_active && !_menu);
+    final keepCutouts = _menu || _style['readBodyToLh'] == false || _style['paddingDisplayCutouts'] == true;
     final addition = !_menu ? null : chapterBar(context, db, _book, _chapter, _source,
       external: _style['readUrlInBrowser'] == true,
       onBrowser: (value) {
@@ -2213,7 +2233,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return CallbackShortcuts(
       bindings: {
         for (final (key, delta) in [
-          if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] != false)) ...[
+          if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] == true)) ...[
             (LogicalKeyboardKey.audioVolumeUp, -1),
             (LogicalKeyboardKey.audioVolumeDown, 1),
           ],
@@ -2244,7 +2264,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 decoration: BoxDecoration(border: _menu && MediaQuery.paddingOf(context).top > 0
                     ? Border(top: BorderSide(color: Theme.of(context).primaryColor, width: MediaQuery.paddingOf(context).top))
                     : null),
-                child: SafeArea(child: Stack(
+                child: SafeArea(left: keepCutouts, right: keepCutouts,
+                  top: keepCutouts || _style['hideStatusBar'] != true,
+                  bottom: keepCutouts || _style['hideNavigationBar'] != true, child: Stack(
                 children: [
                   if (_menu) Positioned.fill(child: ColoredBox(color: Color(_paper['background']))),
                   if (_paper['image'] != null)

@@ -116,6 +116,8 @@ const _androidReading = {
   'nightBrightness': 'nightBrightness',
   'hideStatusBar': 'hideStatusBar',
   'hideNavigationBar': 'hideNavigationBar',
+  'readBodyToLh': 'readBodyToLh',
+  'paddingDisplayCutouts': 'paddingDisplayCutouts',
   'doubleHorizontalPage': 'doubleHorizontalPage',
   'justify': 'textFullJustify',
   'bottomJustify': 'textBottomJustify',
@@ -144,7 +146,6 @@ const themeFields = {
 const _palette = {
   'primary': 'colorPrimary', 'accent': 'colorAccent', 'background': 'colorBackground', 'bottom': 'colorBottomBackground',
 };
-const androidAnimations = [5, 2, 3, 4, 0];
 
 List<Map> mergeThemes(Map<String, Map> existing, List<Map> selected) {
   final valid = _themes(selected);
@@ -196,7 +197,7 @@ Map importedLayout(Map current, Map config, Map assets) {
   }
   return readingSettings({
     ...current, ...readingSettings(layout), 'styles': papers,
-    'share': false, 'day': indices.first, 'night': indices.last, if (assets.containsKey('textFont')) 'font': 3,
+    'share': false, 'shareLayout': false, 'day': indices.first, 'night': indices.last, if (assets.containsKey('textFont')) 'font': 3,
   });
 }
 
@@ -208,9 +209,6 @@ Map _androidLayout(Map values) {
   if (selected is! Map) return {};
   final shared = values['shareReadConfig'];
   final layout = values['shareLayout'] == true && shared is Map ? shared : selected;
-  final size = layout['textSize'];
-  final animation = layout['pageAnim'] ?? 0;
-  final ink = layout['pageAnimEInk'] ?? 4;
   final styles = <Map>[];
   for (final row in [selected, ...configs.where((row) => row != selected)].whereType<Map>()) {
     for (final suffix in ['', 'Night']) {
@@ -223,25 +221,44 @@ Map _androidLayout(Map values) {
         'name': '${name is String && name.length <= 10 ? name : '纸张'}${suffix.isEmpty ? '' : '夜'}',
         'color': color,
         'background': background,
+        if (suffix.isEmpty) 'layout': _androidGeometry(row),
         if (image) 'image': row['bgStr$suffix'],
       });
     }
   }
   return {
-    'size': size,
+    ..._androidGeometry(layout),
+    'shareLayout': values['shareLayout'] == true,
+    if (shared is Map) 'sharedLayout': _androidGeometry(shared),
+    if (styles.isNotEmpty) ...{'styles': styles, 'day': 0, 'night': paperPairs(styles).first.$2},
+  };
+}
+
+Map _androidGeometry(Map layout) {
+  final size = layout['textSize'] ?? 20;
+  final animation = layout['pageAnim'] ?? 0;
+  final ink = layout['pageAnimEInk'] ?? 4;
+  return {
+    'size': size, 'paragraphSpacing': 2,
+    'titleSize': 0, 'titleTopSpacing': 0, 'titleBottomSpacing': 0,
+    'paddingLeft': 16, 'paddingRight': 16,
     for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
-        'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', ...tipSlots.keys, ...paddingKeys])
+        'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', 'tipColor', 'tipDividerColor',
+        ...tipSlots.keys, ...paddingKeys])
       if (layout.containsKey(key)) key: layout[key],
     'bgAlpha': layout['bgAlpha'],
     'weight': layout['textBold'],
     'underline': layout['underline'],
-    'lines': layout['lineSpacingExtra'],
-    if (layout['paragraphIndent'] case final String indent when indent.trim().isEmpty) 'indent': indent.length,
-    if (layout['letterSpacing'] case final num spacing when spacing.abs() <= 1 && size is int && size >= 12 && size <= 48)
-      'letters': (spacing * size * 10).round(),
+    'lines': layout['lineSpacingExtra'] ?? 12,
+    if (layout['paragraphIndent'] case final String indent when indent.trim().isEmpty)
+      'indent': indent.length
+    else 'indent': 2,
+    if (layout['letterSpacing'] case final num spacing when spacing.abs() <= 1) ...{
+      'letterSpacing': spacing,
+      if (size is int && size >= 5 && size <= 50) 'letters': (spacing * size * 10).round(),
+    } else 'letterSpacing': .1,
     if (ink is int && ink >= 0 && ink < androidAnimations.length) 'inkAnimation': androidAnimations[ink],
     if (animation is int && animation >= 0 && animation < androidAnimations.length) 'animation': androidAnimations[animation],
-    if (styles.isNotEmpty) ...{'styles': styles, 'day': 0, 'night': styles.length > 1 ? 1 : 0},
   };
 }
 
@@ -250,35 +267,47 @@ Map androidBackupSettings(Map settings, List defaults) {
   final Map style = values['readingStyle'] ?? const {};
   final day = readingPaper(style, false), night = readingPaper(style, true);
   String hex(int color) => '#${color.toRadixString(16).padLeft(8, '0')}';
-  final size = (values['fontSize'] ?? 20).round();
-  final config = {
-    ...defaults.first as Map,
-    'name': day['name'],
-    'bgAlpha': style['bgAlpha'] ?? 100,
-    'bgType': paperImages.contains(day['image']) ? 1 : 0,
-    'bgTypeNight': paperImages.contains(night['image']) ? 1 : 0,
-    'bgStr': paperImages.contains(day['image']) ? day['image'] : hex(day['background']),
-    'bgStrNight': paperImages.contains(night['image']) ? night['image'] : hex(night['background']),
-    'textColor': hex(day['color']),
-    'textColorNight': hex(night['color']),
-    'textSize': size,
-    for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
-        'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', ...tipSlots.keys])
-      if (style.containsKey(key)) key: style[key],
-    'textBold': style['weight'] ?? 0,
-    'underline': style['underline'] == true,
-    'letterSpacing': (style['letters'] ?? 0) / (10 * size),
-    'lineSpacingExtra': style['lines'] ?? 16,
-    'paragraphIndent': '　' * (style['indent'] ?? 0),
-    for (final part in paddingParts.keys)
-      for (final side in paddingSides.keys) '$part$side': readingInset(style, part, side),
-    'pageAnimEInk': style['inkAnimation'] == 1 ? 4 : androidAnimations.indexOf(style['inkAnimation'] ?? 0),
-    'pageAnim': style['animation'] == 1 ? 4 : androidAnimations.indexOf(style['animation'] ?? 0),
-  };
+  Map config(Map day, Map night, Map layout) {
+    final size = (layout['size'] ?? 20).round();
+    return {
+      ...defaults.first as Map,
+      'name': day['name'],
+      'bgAlpha': layout['bgAlpha'] ?? 100,
+      'bgType': paperImages.contains(day['image']) ? 1 : 0,
+      'bgTypeNight': paperImages.contains(night['image']) ? 1 : 0,
+      'bgStr': paperImages.contains(day['image']) ? day['image'] : hex(day['background']),
+      'bgStrNight': paperImages.contains(night['image']) ? night['image'] : hex(night['background']),
+      'textColor': hex(day['color']),
+      'textColorNight': hex(night['color']),
+      'textSize': size,
+      for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
+          'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', 'tipColor', 'tipDividerColor', ...tipSlots.keys])
+        if (layout.containsKey(key)) key: layout[key],
+      'textBold': layout['weight'] ?? 0,
+      'underline': layout['underline'] == true,
+      'letterSpacing': letterSpacingEm(layout, size),
+      'lineSpacingExtra': layout['lines'] ?? 16,
+      'paragraphIndent': '　' * (layout['indent'] ?? 0),
+      for (final part in paddingParts.keys)
+        for (final side in paddingSides.keys) '$part$side': readingInset(layout, part, side),
+      'pageAnimEInk': layout['inkAnimation'] == 1 ? 4 : androidAnimations.indexOf(layout['inkAnimation'] ?? 0),
+      'pageAnim': layout['animation'] == 1 ? 4 : androidAnimations.indexOf(layout['animation'] ?? 0),
+    };
+  }
+  final active = {...style, 'size': (values['fontSize'] ?? 20).round()};
+  final shared = style['shareLayout'] == true;
+  final selected = config(day, night, shared ? day['layout'] ?? active : active);
+  final List papers = style['styles'] ?? const [];
+  final configs = [
+    selected,
+    for (final (i, j) in paperPairs(papers))
+      if (papers[i] != day && papers[j] != night)
+        config(papers[i], papers[j], papers[i]['layout'] ?? active),
+  ];
   return {
     'xml': androidConfig(values, layout: true),
-    'readConfig': [config, ...defaults.skip(1)],
-    'shareReadConfig': config,
+    'readConfig': [...configs, ...defaults.skip(configs.length)],
+    'shareReadConfig': config(day, night, shared ? active : style['sharedLayout'] ?? active),
     if (values['themeConfig'] case final List themes when themes.isNotEmpty) 'themeConfig': themes,
   };
 }
@@ -317,7 +346,7 @@ String androidConfig(Map settings, {bool layout = false}) {
   final values = portableSettings(settings);
   final Map style = values['readingStyle'] ?? const {};
   final fields = <String, dynamic>{
-    if (layout) ...{'readStyleSelect': 0, 'shareLayout': false},
+    if (layout) ...{'readStyleSelect': 0, 'shareLayout': style['shareLayout'] == true},
     if (values.containsKey('night') || values.containsKey('themeMode')) 'themeMode': displayMode(values),
     if (values.containsKey('language'))
       'language': const ['zh', 'en', 'tw'].contains(values['language']) ? values['language'] : 'auto',
@@ -412,7 +441,7 @@ Map<String, dynamic> portableSettings(Map values) => {
   if (values['mangaSpeed'] case final int speed when speed >= 1 && speed <= 120) 'mangaSpeed': speed,
   if (values['mangaThreshold'] case final int level when level >= 0 && level <= 255) 'mangaThreshold': level,
   if (values['readingStyle'] case final Map style) 'readingStyle': readingSettings(style),
-  if (values['fontSize'] case final num value when value >= 12 && value <= 48) 'fontSize': value.toDouble(),
+  if (values['fontSize'] case final num value when value >= 5 && value <= 50) 'fontSize': value.toDouble(),
 };
 
 const _storage = FlutterSecureStorage();

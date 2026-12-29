@@ -2,6 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'number_picker.dart';
+import 'app_labels.dart';
+
+Future<int?> readerChoice(BuildContext context, String title, List items, {Map? colors, int selected = -2}) {
+  final scheme = Theme.of(context).colorScheme;
+  return showDialog<int>(
+    context: context, barrierColor: const Color(0x99000000),
+    builder: (dialog) => Dialog(
+      insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : 62) + (selected == -2 ? 0 : 48) + 48.0 * items.length,
+        child: ReaderChoiceList(
+          config: {
+            'text': colors?['text'] ?? scheme.onSurface.toARGB32(),
+            'secondary': colors?['secondary'] ?? scheme.onSurfaceVariant.toARGB32(),
+            'accent': colors?['accent'] ?? scheme.primary.toARGB32(),
+            'background': colors?['background'] ?? scheme.surface.toARGB32(),
+            'labels': {'cancel': context.label('dialog_cancel', '取消')},
+            'title': title, 'items': items, 'selected': selected,
+          },
+          select: (index) => Navigator.pop(dialog, index),
+        ),
+      ),
+    ),
+  );
+}
 
 class ReaderChoicePanel extends StatefulWidget {
   const ReaderChoicePanel({super.key});

@@ -39,6 +39,26 @@ void main() {
     expect(readingPaper(style, true)['background'], 0xff17191e);
     expect([style['indent'], style['lines'], style['paddingLeft']], [2, 12, 22]);
     expect([style['tipFooterLeft'], style['tipFooterRight']], [7, 6]);
+    expect(paperPairs(style['styles']), [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11)]);
+    expect(style['styles'][2]['layout']['size'], 20);
+  });
+
+  test('Android 排版保留两端字号、随字号变化的字距、负行距与刘海设置', () {
+    for (final size in [5, 50]) {
+      final saved = androidBackupSettings({
+        'fontSize': size,
+        'readingStyle': {'lines': 7, 'letterSpacing': -.08, 'tipDividerColor': 0,
+            'tipColor': -10131350, 'readBodyToLh': false, 'paddingDisplayCutouts': true},
+      }, [{}]);
+      final config = saved['readConfig'].first;
+      expect(config['lineSpacingExtra'], 7);
+      expect(config['textSize'], size);
+      expect(config['letterSpacing'], -.08);
+      expect(config['tipColor'], -10131350);
+      final style = androidPreferences(saved['xml'])['readingStyle'];
+      expect(style['paddingDisplayCutouts'], true);
+      expect(style['readBodyToLh'], false);
+    }
   });
 
   test('原版自动换源开关可在备份间往返', () {
@@ -777,6 +797,7 @@ void main() {
     expect(restored['exportCharset'], 'GB18030');
     expect(restored['bookExportFileName'], 'name + " - " + author');
     final style = restored['readingStyle'];
+    expect(style['shareLayout'], true);
     expect(style['titleMode'], 1);
     expect(style['titleSize'], 6);
     expect(style['paragraphSpacing'], 3);

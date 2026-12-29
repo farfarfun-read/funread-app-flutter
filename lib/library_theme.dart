@@ -25,14 +25,7 @@ Map<String, dynamic> namedTheme(String name, bool dark, Map<String, int> colors)
 extension _Appearance on _LibraryHomeState {
   Future<void> _paletteColor(bool dark, String key, String title) async {
     final colors = appPalette(_options, dark);
-    final result = await showDialog<int>(
-      context: context,
-      builder: (_) => ReaderColor(config: {
-        ..._colors, 'color': colors[key], 'custom': false,
-        'labels': {'title': title, 'custom': '自定义', 'presets': '预设', 'ok': '确定',
-          'brightness': '亮度', 'hue': '色相', 'saturation': '饱和度'},
-      }),
-    );
+    final result = await pickReaderColor(context, _colors, title, colors[key]!);
     if (!mounted || result == null) return;
     if (key == 'background' && colorLight(result) == dark) {
       _report(dark ? '夜间背景不能太亮' : '白天背景不能太暗');

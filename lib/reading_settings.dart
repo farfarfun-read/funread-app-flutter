@@ -9,6 +9,10 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'read_style.dart';
+import 'reader_choice.dart';
+import 'reader_color.dart';
+import 'reader_layout.dart';
+import 'reader_theme.dart';
 
 const tapLabels = [
   '无操作',
@@ -75,7 +79,16 @@ const readerDirections = <String, List<DeviceOrientation>>{
   '3': DeviceOrientation.values,
   '4': [DeviceOrientation.portraitDown],
 };
-const screenTimeouts = {'0': '跟随系统', '60': '1 分钟', '300': '5 分钟', '600': '10 分钟', '-1': '始终常亮'};
+const screenTimeouts = {'0': '默认', '60': '1分钟', '300': '5分钟', '600': '10分钟', '-1': '常亮'};
+const androidAnimations = [5, 2, 3, 4, 0];
+List<String> animationNames(BuildContext context) => [
+  context.label('page_anim_cover', '覆盖'), context.label('page_anim_slide', '滑动'),
+  context.label('page_anim_simulation', '仿真'), context.label('page_anim_scroll', '滚动'),
+  context.label('page_anim_none', '无动画'),
+];
+
+double letterSpacingEm(Map style, num size) =>
+    (style['letterSpacing'] as num?)?.toDouble() ?? (style['letters'] ?? 0) / (10 * size);
 
 // The panel edits the active animation. Swap back before saving the shared preferences.
 Map readerAnimations(Map style, bool ink) => ink ? {
@@ -118,7 +131,30 @@ const tipSlots = {
   'tipFooterLeft': 1, 'tipFooterMiddle': 0, 'tipFooterRight': 6,
 };
 const tipLabels = ['无', '标题', '时间', '电量', '页数', '进度(%)', '页数及进度', '书名',
-  '时间及电量', '时间及电量%', '电量%', '章节数'];
+  '时间及电量', '时间及电量%', '电量%', '进度(xx/yyy)'];
+
+final _layoutFields = {
+  'bgAlpha', 'size', 'weight', 'font', 'indent', 'lines', 'paragraphSpacing', 'letters', 'letterSpacing',
+  'padding', 'vertical', 'tips', 'headerMode', 'footerMode', 'titleMode', 'titleSize', 'titleTopSpacing',
+  'titleBottomSpacing', 'animation', 'inkAnimation', 'showHeaderLine', 'showFooterLine', 'underline',
+  'tipColor', 'tipDividerColor', ...paddingKeys, ...tipSlots.keys,
+};
+
+Map pageLayout(Map values) => {
+  ...readingSettings({for (final key in _layoutFields) key: values[key]}),
+  if (values['size'] case final int size when size >= 5 && size <= 50) 'size': size,
+};
+
+// Earlier Flutter builds stored Android's day and night colors in consecutive slots.
+List<(int, int)> paperPairs(List styles) {
+  final pairs = <(int, int)>[];
+  for (var i = 0; i < styles.length; i++) {
+    final day = i;
+    if (i + 1 < styles.length && styles[i + 1]['name'] == "${styles[i]['name']}夜") i++;
+    pairs.add((day, i));
+  }
+  return pairs;
+}
 
 Map readingSettings(Map data) {
   final taps = data['taps'];
@@ -132,7 +168,7 @@ Map readingSettings(Map data) {
       'converter': (0, 2),
       'font': (0, 3),
       'indent': (0, 4),
-      'lines': (10, 25),
+      'lines': (0, 25),
       'paragraphSpacing': (0, 20),
       'letters': (-5, 40),
       'padding': (0, 48),
@@ -155,6 +191,9 @@ Map readingSettings(Map data) {
       'night': (0, 15),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    if (data['letterSpacing'] case final num spacing when spacing.abs() <= 1) 'letterSpacing': spacing,
+    for (final key in ['tipColor', 'tipDividerColor'])
+      if (data[key] case final int color when color >= -0x80000000 && color <= 0xffffffff) key: color.toSigned(32),
     for (final key in paddingKeys)
       if (data[key] case final int n when n >= 0 && n <= (key == 'paddingTop' ? 200 : 100)) key: n,
     for (final key in tipSlots.keys)
@@ -169,13 +208,16 @@ Map readingSettings(Map data) {
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
-      'brightnessAuto', 'showBrightnessView', 'brightnessVwPos', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace', 'tocCountWords',
+      'brightnessAuto', 'showBrightnessView', 'brightnessVwPos', 'hideStatusBar', 'hideNavigationBar',
+      'readBodyToLh', 'paddingDisplayCutouts', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
-      'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
+      'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
+      'ttsFollowSys', 'readAloudByPage',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
       'taps': List<int>.from(taps),
+    if (data['sharedLayout'] case final Map layout) 'sharedLayout': pageLayout(layout),
     if (styles is List &&
         styles.length <= 16 &&
         styles.isNotEmpty &&
@@ -193,6 +235,7 @@ Map readingSettings(Map data) {
             'name': s['name'],
             'color': s['color'] | 0xff000000,
             'background': s['background'] | 0xff000000,
+            if (s['layout'] case final Map layout) 'layout': pageLayout(layout),
             if (s['image'] == 'custom' || paperImages.contains(s['image'])) 'image': s['image'],
           },
       ],
@@ -326,7 +369,12 @@ Future<String?> readingFont(String root, int choice, {XFile? selected}) async {
 }
 
 class ReadingPanel extends StatefulWidget {
-  const ReadingPanel({super.key, required this.style, required this.dark, required this.size, required this.appearance});
+  const ReadingPanel({super.key, required this.style, required this.dark, required this.size, required this.appearance,
+    required this.colors, required this.root, required this.preview, this.animation});
+  final Map colors;
+  final String root;
+  final ValueChanged<Map> preview;
+  final int? animation;
   final bool appearance;
   final Map style;
   final bool dark;
@@ -338,7 +386,46 @@ class ReadingPanel extends StatefulWidget {
 class _ReadingPanelState extends State<ReadingPanel> {
   late final Map _draft = {...widget.style, 'size': widget.size.toInt()};
   late final List<Map> _styles = List<Map>.of(_draft['styles'] ?? defaultPapers);
-  String get _key => widget.dark && _draft['share'] != true ? 'night' : 'day';
+  String? _section;
+  int? _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _animation = widget.animation;
+  }
+
+  void _change(VoidCallback update) {
+    setState(update);
+    widget.preview(_draft);
+  }
+
+  void _selectLayout({(int, int)? pair, bool? share}) {
+    final current = pageLayout(_draft);
+    final int day = _paperIndex(_draft, false);
+    if (_draft['shareLayout'] == true) {
+      _draft['sharedLayout'] = current;
+    } else {
+      _styles[day] = {..._styles[day], 'layout': current};
+    }
+    if (pair != null) {
+      _draft['day'] = pair.$1;
+      _draft['night'] = pair.$2;
+      _draft.remove('share');
+    }
+    if (share != null) _draft['shareLayout'] = share;
+    final Map? next = _draft['shareLayout'] == true ? _draft['sharedLayout'] : _styles[_draft['day'] ?? 0]['layout'];
+    if (next != null) {
+      _draft.removeWhere((key, _) => _layoutFields.contains(key));
+      _draft.addAll(next);
+      _draft['size'] ??= current['size'];
+    }
+    _draft['styles'] = _styles;
+  }
+
+  void _close() {
+    Navigator.pop(context, _draft);
+  }
   Future<void> _bindKey(String field, String title) async {
     final code = await showDialog<int>(
       context: context,
@@ -370,14 +457,27 @@ class _ReadingPanelState extends State<ReadingPanel> {
 
   Future<void> _action(String key, Object? value) async {
     try {
+      if (key == 'padding' || key == 'tips') {
+        await _layoutDialog(key == 'tips');
+        return;
+      }
+      if (key == 'share') {
+        _change(() => _selectLayout(share: value as bool));
+        return;
+      }
+      if (key == 'select') {
+        _change(() => _selectLayout(pair: paperPairs(_styles)[value as int]));
+        return;
+      }
       if (key == 'add' || key == 'edit') {
-        if (key == 'add' && _styles.length >= 16) throw const FormatException('最多保留 16 个主题');
-        final index = key == 'add' ? _styles.length : value as int;
-        final base = index == _styles.length ? readingPaper(_draft, widget.dark) : _styles[index];
+        if (key == 'add' && _styles.length > 14) throw const FormatException('阅读主题已满');
+        final pair = key == 'add' ? (_styles.length, _styles.length + 1) : paperPairs(_styles)[value as int];
+        final index = widget.dark ? pair.$2 : pair.$1;
+        final base = key == 'add' ? readingPaper(_draft, widget.dark) : _styles[index];
         final colors = [
           for (final k in ['background', 'color']) (base[k] as int).toRadixString(16).substring(2),
         ];
-        String name = key == 'add' ? '自定义' : base['name'];
+        String name = key == 'add' ? '自定义' : _styles[pair.$1]['name'];
         final ok = await showDialog<bool>(
           context: context,
           builder: (dialog) => AlertDialog(
@@ -388,7 +488,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
               children: [
                 TextFormField(
                   initialValue: name,
-                  maxLength: 12,
+                  maxLength: pair.$1 == pair.$2 ? 12 : 11,
                   onChanged: (v) => name = v,
                   decoration: const InputDecoration(labelText: '名称'),
                 ),
@@ -414,19 +514,26 @@ class _ReadingPanelState extends State<ReadingPanel> {
           throw const FormatException('请填写名称和两种不同的六位颜色值');
         }
         final paper = {
+          if (base['layout'] != null) 'layout': base['layout'],
           'name': name.trim(),
           if (base['image'] != null && (key != 'add' || base['image'] != 'custom')) 'image': base['image'],
           'background': int.parse(colors[0], radix: 16) | 0xff000000,
           'color': int.parse(colors[1], radix: 16) | 0xff000000,
         };
-        if (index == _styles.length) {
-          _styles.add(paper);
-        } else {
-          _styles[index] = paper;
+        if (key == 'add') {
+          for (final dark in [false, true]) {
+            final old = {...readingPaper(_draft, dark)}..remove('image');
+            _styles.add(old);
+          }
         }
-        _draft['styles'] = _styles;
-        key = 'select';
-        value = index;
+        _styles[index] = paper;
+        _styles[pair.$1] = {..._styles[pair.$1], 'name': name.trim()};
+        if (pair.$1 != pair.$2) _styles[pair.$2] = {..._styles[pair.$2], 'name': '${name.trim()}夜'};
+        _change(() {
+          _selectLayout(pair: pair);
+          _section = 'image';
+        });
+        return;
       } else if (key == 'image') {
         final index = _paperIndex(_draft, widget.dark);
         if (value == 'custom') {
@@ -436,7 +543,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           if (file == null || !mounted) return;
           _draft['paper-$index'] = file;
         }
-        setState(() {
+        _change(() {
           _styles[index] = {..._styles[index], 'image': value};
           _draft['styles'] = _styles;
         });
@@ -451,293 +558,314 @@ class _ReadingPanelState extends State<ReadingPanel> {
         _draft['selectedFont'] = file;
       }
       if (!mounted) return;
-      setState(() {
-        if (key == 'share' && value == true) _draft['day'] = _paperIndex(_draft, widget.dark);
-        if (key == 'padding') {
-          _draft.remove('paddingLeft');
-          _draft.remove('paddingRight');
+      _change(() {
+        if (key == 'animation') {
+          _draft['resetAnimation'] = true;
+          _animation = null;
+          value = androidAnimations[value as int];
         }
-        if (key == 'tips') {
-          _draft.removeWhere((k, _) => paddingKeys.contains(k) && !k.startsWith('padding'));
-          _draft.removeWhere((k, _) => tipSlots.containsKey(k) ||
-              const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].contains(k));
-        }
-        _draft[key == 'select' ? _key : key] = value;
+        if (key == 'letterSpacing') _draft.remove('letters');
+        _draft[key] = value;
       });
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = Theme.of(context).colorScheme;
-    final color = palette.onSurface.toARGB32();
-    final accent = palette.primary.toARGB32();
-    Widget slider(String key, String label, int initial, int min, int max, {int unit = 1}) {
-      final int value = _draft[key] ?? initial;
-      return Row(
-        children: [
-          Text(label),
-          Expanded(
-            child: Slider(
-              value: value.toDouble(),
-              min: min.toDouble(),
-              max: max.toDouble(),
-              divisions: max - min,
-              onChanged: (v) => setState(() => _draft[key] = v.round()),
-            ),
-          ),
-          Text(unit == 1 ? '$value' : (value / unit).toStringAsFixed(1)),
-        ],
-      );
-    }
+  Map get _controls => {
+    ...widget.colors,
+    'labels': {'minus': context.label('reduce', '减'), 'plus': context.label('plus', '加')},
+  };
 
-    return FractionallySizedBox(
-      heightFactor: .86,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(widget.appearance ? context.label('interface_setting', '界面') : context.label('read_config', '阅读设置')),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, _draft),
-              child: const Text('应用', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-        body: ListView(
-          children: [
-            if (widget.appearance) ...[
-            ReadStyleControls(
-              config: {
-                'weight': _draft['weight'] ?? 0,
-                'converter': _draft['converter'] ?? 0,
-                'styles': _styles,
-                'animation': _draft['animation'] ?? 0,
-                'animations': ['无动画', '淡入', '滑动', '拟真', '滚动', '覆盖'],
-                'share': _draft['share'] == true,
-                'selected': _paperIndex(_draft, widget.dark),
-                'text': color,
-                'accent': accent,
-                'divider': Theme.of(context).dividerColor.toARGB32(),
-                'checkFill': palette.surface.toARGB32(),
-                'checkEdge': color,
-                'labels': {
-                  'weight': '字重',
-                  'weightText': '常/粗/细',
-                  'font': context.label('text_font', '字体'),
-                  'indent': context.label('text_indent', '缩进'),
-                  'converter': context.label('jf_convert', '简繁转换'),
-                  'padding': context.label('padding', '边距'),
-                  'tips': context.label('header_footer', '页眉页脚'),
-                  'animation': context.label('page_anim', '翻页动画'),
-                  'styles': '阅读主题 · 长按编辑',
-                  'share': '日夜共用',
-                  'add': '新建主题',
-                },
-                'options': const {
-                  'weight': ['常规', '加粗', '细体'],
-                  'font': ['系统默认', '衬线', '等宽', '导入字体'],
-                  'indent': ['不缩进', '一字', '两字', '三字', '四字'],
-                  'converter': ['原文', '简体', '繁体'],
-                  'padding': ['紧凑', '标准', '宽松'],
-                  'tips': ['章节名和页码', '仅页码', '隐藏'],
-                },
-              },
-              sliders: [
-                slider('size', context.label('text_size', '字号'), 20, 12, 48),
-                slider('lines', context.label('line_size', '行距'), 16, 10, 25, unit: 10),
-                slider('paragraphSpacing', context.label('paragraph_size', '段距'), 0, 0, 20, unit: 10),
-                slider('letters', context.label('text_letter_spacing', '字距'), 0, -5, 40, unit: 10),
-                slider('seconds', '翻页秒数', 10, 1, 300),
-              ],
-              preview: (_) async => null,
-              onAction: (key, value) => _action(key, key == 'padding' ? [8, 20, 36][value as int] : value),
-            ),
-            ExpansionTile(
-              title: Text(context.label('padding', '边距')),
-              childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                for (final part in paddingParts.entries)
-                  for (final side in paddingSides.entries)
-                    slider('${part.key}${side.key}', '${part.value} · ${side.value}',
-                        readingInset(_draft, part.key, side.key), 0,
-                        part.key == 'padding' && side.key == 'Top' ? 200 : 100),
-              ],
-            ),
-            ExpansionTile(
-              title: Text(context.label('header_footer', '页眉页脚')),
-              children: [
-                for (final (part, title, modes) in [
-                  ('Header', '页眉', ['显示状态栏时隐藏', '显示', '隐藏']),
-                  ('Footer', '页脚', ['显示', '隐藏']),
-                ]) ...[
-                  ListTile(title: Text(title), trailing: DropdownButton<int>(
-                    value: _draft['${part.toLowerCase()}Mode'] ?? 0,
-                    items: [for (final (i, label) in modes.indexed) DropdownMenuItem(value: i, child: Text(label))],
-                    onChanged: (value) => _action('${part.toLowerCase()}Mode', value),
-                  )),
-                  for (final (side, label) in [('Left', '左'), ('Middle', '中'), ('Right', '右')])
-                    ListTile(title: Text(label), trailing: DropdownButton<int>(
-                      value: _draft['tip$part$side'] ?? tipSlots['tip$part$side'],
-                      items: [for (final (i, name) in tipLabels.indexed) DropdownMenuItem(value: i, child: Text(name))],
-                      onChanged: (value) => _action('tip$part$side', value),
-                    )),
-                  SwitchListTile(title: Text('$title分隔线'),
-                    value: _draft['show${part}Line'] ?? (part == 'Footer'),
-                    onChanged: (value) => _action('show${part}Line', value)),
-                ],
-              ],
-            ),
-            ExpansionTile(
-              title: Text(context.label('title', '标题')),
-              childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                DropdownButton<int>(
-                  value: _draft['titleMode'] ?? 0,
-                  items: [
-                    for (final (index, label) in [
-                      context.label('title_left', '居左'), context.label('title_center', '居中'), context.label('title_hide', '隐藏'),
-                    ].indexed)
-                      DropdownMenuItem(value: index, child: Text(label)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) _action('titleMode', value);
-                  },
-                ),
-                slider('titleSize', context.label('title_font_size', '标题字号'), 4, 0, 10),
-                slider('titleTopSpacing', context.label('title_margin_top', '标题上距'), 2, 0, 100),
-                slider('titleBottomSpacing', context.label('title_margin_bottom', '标题下距'), 4, 0, 100),
-              ],
-            ),
-            ListTile(
-              title: const Text('阅读背景'),
-              trailing: DropdownButton<String>(
-                value: readingPaper(_draft, widget.dark)['image'] ?? '',
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('纯色')),
-                  const DropdownMenuItem(value: 'custom', child: Text('选择本地图片')),
-                  for (final name in paperImages)
-                    DropdownMenuItem(value: name, child: Row(
-                      children: [
-                        Image.asset('assets/bg/$name', width: 32, height: 32, cacheWidth: 80, fit: BoxFit.cover),
-                        const SizedBox(width: 8),
-                        Text(name.split('.').first),
-                      ],
-                    )),
-                ],
-                onChanged: (value) => _action('image', value),
-              ),
-            ),
-            if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
-              slider('bgAlpha', '背景不透明度', 100, 0, 100),
-            ] else ...[
-            for (final (id, key, label) in [
-              (11, 'click_regional_config', '点击区域设置'),
-              (12, 'speak_engine', '朗读引擎'),
-              (20, 'sync_book_progress_t', '同步阅读进度'),
-            ])
-              ListTile(title: Text(context.label(key, label)),
-                onTap: () => Navigator.pop(context, {..._draft, 'readerAction': id})),
-            ExpansionTile(
-              title: const Text('屏幕与亮度'),
-              children: [
-                for (final (key, label, choices) in [
-                  ('screenOrientation', '屏幕方向', const {'0': '跟随系统', '1': '竖屏', '2': '横屏', '3': '自动旋转', '4': '反向竖屏'}),
-                  ('keepLight', '保持亮屏', screenTimeouts),
-                ])
-                  ListTile(
-                    title: Text(label),
-                    trailing: DropdownButton<String>(
-                      value: _draft[key] ?? '0',
-                      items: [
-                        for (final entry in choices.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-                      ],
-                      onChanged: (value) => _action(key, value),
-                    ),
-                  ),
-                for (final (key, label, fallback) in [
-                  ('showBrightnessView', '显示亮度调节控件', true),
-                  ('brightnessAuto', '亮度跟随系统', true),
-                  ('hideStatusBar', '隐藏状态栏', false),
-                  ('hideNavigationBar', '隐藏导航栏', false),
-                ])
-                  SwitchListTile(title: Text(label), value: _draft[key] ?? fallback, onChanged: (v) => _action(key, v)),
-                if (_draft['brightnessAuto'] == false)
-                  slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 0, 255),
-              ],
-            ),
-            ListTile(
-              title: const Text('双页显示'),
-              trailing: DropdownButton<String>(
-                value: _draft['doubleHorizontalPage'] ?? '0',
-                items: [
-                  for (final (index, title) in ['关闭', '始终', '横屏', '横屏或平板'].indexed)
-                    DropdownMenuItem(value: '$index', child: Text(title)),
-                ],
-                onChanged: (value) => _action('doubleHorizontalPage', value),
-              ),
-            ),
-            for (final (key, title, helper, initial) in [
-              ('preDownloadNum', '网络书籍预读章数', '0 关闭，向前回读最多缓存 5 章', 10),
-              ('pageTouchSlop', '翻页触摸阈值（像素）', '0 使用系统默认值', 0),
-            ])
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: TextFormField(
-                  initialValue: '${_draft[key] ?? initial}',
-                  decoration: InputDecoration(labelText: title, helperText: helper),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                  onChanged: (value) => _draft[key] = int.tryParse(value) ?? 0,
-                ),
-              ),
-            SwitchListTile(
-              title: const Text('进度条按章节跳转'),
-              subtitle: const Text('关闭时按当前章节的页码跳转'),
-              value: _draft['progressBarBehavior'] == 'chapter',
-              onChanged: (v) => _action('progressBarBehavior', v ? 'chapter' : 'page'),
-            ),
-            for (final (key, title, fallback) in [
-              ('tocUiUseReplace', '目录标题使用净化规则', false),
-              ('autoChangeSource', context.label('auto_change_source', '自动换源'), true),
-              ('selectText', '长按选择文字', true),
-              ('justify', '两端对齐', true),
-              ('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),
-              ('underline', '正文下划线', false),
-              ('volume', '音量键翻页', true),
-              if (_draft['volume'] != false) ('volumeKeyPageOnPlay', '朗读时音量键翻页', true),
-              ('keyPageOnLongPress', '长按按键连续翻页', false),
-              ('mouseWheelPage', '鼠标滚轮翻页', true),
-            ])
-              SwitchListTile(
-                title: Text(title),
-                value: _draft[key] ?? fallback,
-                onChanged: (v) => _action(key, v),
-              ),
-            for (final (field, title) in [('prevKeyCodes', '上一页'), ('nextKeyCodes', '下一页')])
-              ListTile(
-                title: Text('$title按键'),
-                trailing: IconButton(
-                  tooltip: '添加$title按键',
-                  icon: const Icon(Icons.add),
-                  onPressed: () => _bindKey(field, title),
-                ),
-                subtitle: Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final code in pageKeyCodes(_draft[field]))
-                      InputChip(
-                        label: Text('${kAndroidToLogicalKey[code]!.keyLabel} ($code)'),
-                        onDeleted: () => _action(field, (pageKeyCodes(_draft[field])..remove(code)).join(',')),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+  Widget _slider(String key, String title, int fallback, int max) => readingSlider(
+    _controls, title, (_draft[key] ?? fallback).clamp(0, max), max, (value) => _action(key, value),
+  );
+
+  Widget _appearance() {
+    final pairs = paperPairs(_styles);
+    final selected = _paperIndex(_draft, widget.dark);
+    int visible((int, int) pair) => widget.dark ? pair.$2 : pair.$1;
+    final int size = _draft['size'];
+    final tracking = (letterSpacingEm(_draft, size) * 100).round();
+    final config = {
+      ...widget.colors,
+      'weight': _draft['weight'] ?? 0,
+      'converter': _draft['converter'] ?? 0,
+      'styles': [
+        for (final pair in pairs)
+          {..._styles[visible(pair)], 'name': _styles[pair.$1]['name']},
+      ],
+      'animation': _animation ?? androidAnimations.indexOf(_draft['animation'] ?? 0),
+      'animations': animationNames(context),
+      'share': _draft['shareLayout'] == true,
+      'selected': pairs.indexWhere((pair) => pair.$1 == selected || pair.$2 == selected),
+      'divider': Theme.of(context).dividerColor.toARGB32(),
+      'checkFill': widget.colors['background'],
+      'checkEdge': widget.colors['secondary'],
+      'labels': {
+        'weight': context.label('text_font_weight_converter', '文章字重切换'),
+        'weightText': context.label('font_weight_text', '中/粗/细'),
+        'font': context.label('text_font', '字体'),
+        'indent': context.label('text_indent', '缩进'),
+        'converter': context.label('chinese_converter', '中文简繁体转换'),
+        'padding': context.label('padding', '边距'),
+        'tips': context.label('information', '信息'),
+        'animation': context.label('page_anim', '翻页动画'),
+        'styles': context.label('text_bg_style', '文字颜色和背景（长按自定义）'),
+        'share': context.label('share_layout', '共用布局'),
+        'add': '新建主题',
+      },
+      'options': {
+        'weight': ['正常', '粗体', '细体'],
+        'font': ['系统默认', '衬线', '等宽', '导入字体'],
+        'indent': [for (final (i, name) in ['无缩进', '一字符缩进', '二字符缩进', '三字符缩进', '四字符缩进'].indexed)
+          context.label('indent_$i', name)],
+        'converter': ['关闭', '繁体转简体', '简体转繁体'],
+      },
+    };
+    return SingleChildScrollView(child: ReadStyleControls(
+      config: config,
+      sliders: [
+        for (final (i, item) in [
+          ('size', context.label('text_size', '字号'), size - 5, 45),
+          ('letterSpacing', context.label('text_letter_spacing', '字距'), tracking + 50, 100),
+          ('lines', context.label('line_size', '行距'), _draft['lines'] as int? ?? 16, 20),
+          ('paragraphSpacing', context.label('paragraph_size', '段距'), _draft['paragraphSpacing'] as int? ?? 0, 20),
+        ].indexed)
+          readingSlider(_controls, item.$2, item.$3.clamp(0, item.$4), item.$4,
+              (n) => _action(item.$1, switch (i) {0 => n + 5, 1 => (n - 50) / 100, _ => n}), styleIndex: i),
+      ],
+      preview: (i) async {
+        final index = visible(pairs[i]);
+        final image = _styles[index]['image'];
+        if (image == null) return null;
+        if (image == 'custom') return File('${widget.root}/paper-$index').readAsBytes();
+        return Uint8List.sublistView(await rootBundle.load('assets/bg/$image'));
+      },
+      onAction: _action,
+    ));
   }
+
+  Future<void> _layoutDialog(bool tips) async {
+    if (!tips) setState(() => _section = 'padding');
+    final labels = {
+      'title': context.label('body_title', '正文标题'), 'start': context.label('title_left', '靠左'),
+      'center': context.label('title_center', '居中'), 'hide': context.label('title_hide', '隐藏'),
+      'header': context.label('header', '页眉'), 'footer': context.label('footer', '页脚'),
+      'body': context.label('main_body', '正文'), 'line': context.label('showLine', '显示分隔线'),
+      'visibility': context.label('show_hide', '显示/隐藏'),
+      'left': context.label('left', '左'), 'middle': context.label('middle', '中'), 'right': context.label('right', '右'),
+      'both': context.label('header_footer', '页眉&页脚'), 'color': context.label('text_color', '文字颜色'),
+      'dividerColor': context.label('tip_divider_color', '分隔线颜色'),
+    };
+    final options = {
+      'header': [context.label('hide_when_status_bar_show', '显示状态栏时隐藏'), '显示', '隐藏'],
+      'footer': ['显示', '隐藏'],
+      'slots': [for (final i in tipOrder) tipLabels[i]],
+      'color': ['跟随内容', '自定义'],
+      'dividerColor': ['默认', '跟随内容', '自定义'],
+    };
+    await showDialog<void>(
+      context: context, barrierColor: tips ? const Color(0x99000000) : Colors.transparent,
+      builder: (dialog) => StatefulBuilder(builder: (context, update) {
+        final config = {
+          ...widget.colors, 'labels': labels, 'options': options, 'mode': _draft['titleMode'] ?? 0,
+          'header': _draft['showHeaderLine'] ?? false, 'footer': _draft['showFooterLine'] ?? true,
+          'choices': {
+            'header': _draft['headerMode'] ?? 0, 'footer': _draft['footerMode'] ?? 0,
+            'slots': [for (final e in tipSlots.entries) _draft[e.key] ?? e.value],
+            'color': _draft['tipColor'] ?? 0, 'dividerColor': _draft['tipDividerColor'] ?? -1,
+          },
+        };
+        void save(String key, Object value) {
+          update(() => _draft[key] = value);
+          widget.preview(_draft);
+        }
+        Future<void> choose(String field, int? slot) async {
+          final selected = await readerChoice(dialog, '', options[field]!, colors: widget.colors);
+          if (!dialog.mounted || selected == null) return;
+          if (slot != null) {
+            final value = tipOrder[selected];
+            if (value != 0) {
+              for (final entry in tipSlots.entries) {
+                if ((_draft[entry.key] ?? entry.value) == value) _draft[entry.key] = 0;
+              }
+            }
+            save(tipSlots.keys.elementAt(slot), value);
+          } else if (field == 'color' || field == 'dividerColor') {
+            final key = field == 'color' ? 'tipColor' : 'tipDividerColor';
+            final mode = field == 'color' ? selected : selected - 1;
+            if (mode <= 0) {
+              save(key, mode);
+              return;
+            }
+            final int color = _draft[key] ?? 0;
+            final result = await pickReaderColor(dialog, widget.colors, labels[field]!,
+                color == 0 || color == -1 ? readingPaper(_draft, widget.dark)['color'] : color, custom: true);
+            if (dialog.mounted && result != null) save(key, result.toSigned(32));
+          } else {
+            save('${field}Mode', selected);
+          }
+        }
+        Widget titleEdge(int i) {
+          final key = ['titleSize', 'titleTopSpacing', 'titleBottomSpacing'][i];
+          final title = ['title_font_size', 'title_margin_top', 'title_margin_bottom'][i];
+          return readingSlider(_controls, context.label(title, ['字号', '上边距', '下边距'][i]),
+              _draft[key] ?? [4, 2, 4][i], i == 0 ? 10 : 100, (n) => save(key, n));
+        }
+        return Dialog(
+          backgroundColor: Color(widget.colors['background']),
+          shape: const RoundedRectangleBorder(),
+          insetPadding: EdgeInsets.symmetric(horizontal: tips ? 16 : 16 + MediaQuery.sizeOf(context).width * .05, vertical: 16),
+          child: SingleChildScrollView(padding: EdgeInsets.all(tips ? 16 : 10), child: tips
+              ? readingTipControls(config, titleEdge, (n) => save('titleMode', n), choose)
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final (key, part, line) in [
+                    ('header', 'headerPadding', 'showHeaderLine'),
+                    ('body', 'padding', ''),
+                    ('footer', 'footerPadding', 'showFooterLine'),
+                  ]) ...[
+                    readingPaddingHeading(config, key, (value) => save(line, value)),
+                    for (final side in ['Top', 'Bottom', 'Left', 'Right'])
+                      readingSlider(_controls, context.label('padding_${side.toLowerCase()}', '${paddingSides[side]}边距'),
+                          readingInset(_draft, part, side), part == 'padding' && side == 'Top' ? 200 : 100,
+                          (n) => save('$part$side', n)),
+                  ],
+                ])),
+        );
+      }),
+    );
+    if (!tips && mounted) _close();
+  }
+
+  Widget _choice(String key, String title, Map<String, String> choices) {
+    final String value = _draft[key] ?? choices.keys.first;
+    return preferenceRow(widget.colors, title, choices[value] ?? '', () async {
+      final keys = choices.keys.toList();
+      final i = await readerChoice(context, title, choices.values.toList(),
+          colors: widget.colors, selected: keys.indexOf(value));
+      if (mounted && i != null) await _action(key, keys[i]);
+    });
+  }
+
+  Widget _switch(String key, String title, bool initial) => preferenceSwitch(
+    widget.colors, title, '', _draft[key] ?? initial, (v) => _action(key, v),
+  );
+
+  Widget _preferences() => SizedBox(height: 360, child: ListView(
+    padding: EdgeInsets.zero,
+    children: [
+      _choice('screenOrientation', context.label('screen_direction', '屏幕方向'), {
+        '0': context.label('screen_unspecified', '跟随系统'),
+        '1': context.label('screen_portrait', '竖向'),
+        '2': context.label('screen_landscape', '横向'),
+        '3': context.label('screen_sensor', '跟随传感器'),
+        '4': context.label('screen_portrait_reversed', '反向竖屏'),
+      }),
+      _choice('keepLight', context.label('keep_light', '屏幕超时'), screenTimeouts),
+      _switch('hideStatusBar', context.label('pt_hide_status_bar', '隐藏状态栏'), false),
+      _switch('hideNavigationBar', context.label('pt_hide_navigation_bar', '隐藏导航栏'), false),
+      _switch('readBodyToLh', context.label('read_body_to_lh', '扩展到刘海'), true),
+      _switch('paddingDisplayCutouts', context.label('padding_display_cutouts', '填充刘海区域'), false),
+      _choice('doubleHorizontalPage', context.label('double_page_horizontal', '平板/横屏双页'),
+          const {'0': '全局单页', '1': '全局双页', '2': '横屏双页', '3': '平板/横屏双页'}),
+      _choice('progressBarBehavior', context.label('progress_bar_behavior', '进度条行为'), {
+        'page': context.label('adjust_chapter_page', '调整章节页码'),
+        'chapter': context.label('adjust_chapter_index', '调整章节序号'),
+      }),
+      _switch('justify', context.label('text_full_justify', '两端对齐'), true),
+      _switch('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),
+      _switch('mouseWheelPage', context.label('mouse_wheel_page', '鼠标滚轮翻页'), true),
+      _switch('volume', context.label('volume_key_page', '音量键翻页'), true),
+      if (_draft['volume'] != false)
+        _switch('volumeKeyPageOnPlay', context.label('volume_key_page_on_play', '朗读时音量键翻页'), false),
+      _switch('keyPageOnLongPress', context.label('key_page_on_long_press', '长按按键连续翻页'), false),
+      _switch('autoChangeSource', context.label('auto_change_source', '自动换源'), true),
+      _switch('selectText', context.label('selectText', '长按选择文字'), true),
+      _switch('showBrightnessView', context.label('show_brightness_view', '显示亮度调节控件'), true),
+      for (final (id, key, label) in [
+        (11, 'click_regional_config', '点击区域设置'),
+        (12, 'speak_engine', '朗读引擎'),
+        (20, 'sync_book_progress_t', '同步阅读进度'),
+      ])
+        preferenceRow(widget.colors, context.label(key, label), '',
+            () => Navigator.pop(context, {..._draft, 'readerAction': id})),
+      _switch('tocUiUseReplace', '目录标题使用净化规则', false),
+      _switch('underline', '正文下划线', false),
+      _switch('brightnessAuto', '亮度跟随系统', true),
+      if (_draft['brightnessAuto'] == false)
+        _slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 255),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: readingSlider(_controls, '翻页秒数', (_draft['seconds'] ?? 10) - 1, 299,
+            (n) => _action('seconds', n + 1), offset: 1)),
+      for (final (key, title, helper, initial) in [
+        ('preDownloadNum', '网络书籍预读章数', '0 关闭，向前回读最多缓存 5 章', 10),
+        ('pageTouchSlop', '翻页触摸阈值（像素）', '0 使用系统默认值', 0),
+      ])
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextFormField(
+            initialValue: '${_draft[key] ?? initial}',
+            decoration: InputDecoration(labelText: title, helperText: helper),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            onChanged: (value) => _draft[key] = int.tryParse(value) ?? 0,
+          ),
+        ),
+      for (final (field, title) in [('prevKeyCodes', '上一页'), ('nextKeyCodes', '下一页')])
+        ListTile(
+          title: Text('$title按键'),
+          trailing: IconButton(
+            tooltip: '添加$title按键',
+            icon: const Icon(Icons.add),
+            onPressed: () => _bindKey(field, title),
+          ),
+          subtitle: Wrap(
+            spacing: 6,
+            children: [
+              for (final code in pageKeyCodes(_draft[field]))
+                InputChip(
+                  label: Text('${kAndroidToLogicalKey[code]!.keyLabel} ($code)'),
+                  onDeleted: () => _action(field, (pageKeyCodes(_draft[field])..remove(code)).join(',')),
+                ),
+            ],
+          ),
+        ),
+    ],
+  ));
+
+  @override
+  Widget build(BuildContext context) => PopScope<Map>(
+    canPop: false,
+    onPopInvokedWithResult: (done, _) {
+      if (!done) _close();
+    },
+    child: SafeArea(top: false, child: switch (_section) {
+      'image' => SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(
+          title: const Text('阅读背景'),
+          trailing: DropdownButton<String>(
+            value: readingPaper(_draft, widget.dark)['image'] ?? '',
+            items: [
+              const DropdownMenuItem(value: '', child: Text('纯色')),
+              const DropdownMenuItem(value: 'custom', child: Text('选择本地图片')),
+              for (final name in paperImages)
+                DropdownMenuItem(value: name, child: Row(
+                  children: [
+                    Image.asset('assets/bg/$name', width: 32, height: 32, cacheWidth: 80, fit: BoxFit.cover),
+                    const SizedBox(width: 8),
+                    Text(name.split('.').first),
+                  ],
+                )),
+            ],
+            onChanged: (value) => _action('image', value),
+          ),
+        ),
+        if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
+          _slider('bgAlpha', '背景不透明度', 100, 100),
+      ])),
+      'padding' => const SizedBox.shrink(),
+      _ => widget.appearance ? _appearance() : _preferences(),
+    }),
+  );
 }
