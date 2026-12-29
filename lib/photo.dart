@@ -140,7 +140,10 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
 
   Future<void> refresh(Future<Uint8List> Function() load) async {
     final image = await _load(load);
-    if (mounted) setState(() => _image = Future.value(image));
+    if (!mounted) return;
+    setState(() {
+      _image = Future.value(image);
+    });
   }
 
   Future<({MemoryImage image, String label})> _load(Future<Uint8List> Function() load) async {
