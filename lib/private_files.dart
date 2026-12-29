@@ -12,6 +12,13 @@ class PrivateFiles {
 
   static String _name(FileSystemEntity entry) => entry.path.split(Platform.pathSeparator).last;
 
+  Future<Directory> currentDirectory(int revision) async {
+    if (revision != _revision) throw StateError('目录已变化，请重新打开');
+    final dir = Directory([root.path, ..._path].join(Platform.pathSeparator));
+    await _check(dir);
+    return dir;
+  }
+
   Future<void> _check(FileSystemEntity entry) async {
     final base = await root.resolveSymbolicLinks();
     final target = await entry.resolveSymbolicLinks();
@@ -47,6 +54,18 @@ class PrivateFiles {
     }
     final dir = Directory([root.path, ...next].join(Platform.pathSeparator));
     await _check(dir);
+    if (action == 'create') {
+      final name = (args['name'] as String).trim();
+      if (name.isEmpty || name == '.' || name == '..' || name.contains(RegExp(r'[/\\\x00]'))) {
+        throw const FormatException('无效的文件夹名');
+      }
+      final target = Directory('${dir.path}/$name');
+      if (await FileSystemEntity.type(target.path, followLinks: false) != FileSystemEntityType.notFound) {
+        throw const FileSystemException('已有同名文件或目录');
+      }
+      await target.create();
+      await _check(target);
+    }
     final entries = await dir.list(followLinks: false).where((e) => e is File || e is Directory).toList();
     entries.sort((a, b) {
       if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;

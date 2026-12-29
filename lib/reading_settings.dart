@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 
 import 'api.dart';
+import 'font_files.dart';
+import 'fonts.dart';
 import 'library_backup.dart' show androidBackupSettings, readingPreset;
 import 'source_reader.dart' show sourceImage, sourceUri;
 import 'reader_background.dart';
@@ -139,7 +141,7 @@ const tipLabels = ['无', '标题', '时间', '电量', '页数', '进度(%)', '
   '时间及电量', '时间及电量%', '电量%', '进度(xx/yyy)'];
 
 final _layoutFields = {
-  'bgAlpha', 'size', 'weight', 'font', 'indent', 'lines', 'paragraphSpacing', 'letters', 'letterSpacing',
+  'bgAlpha', 'size', 'weight', 'font', 'fontName', 'indent', 'lines', 'paragraphSpacing', 'letters', 'letterSpacing',
   'padding', 'vertical', 'tips', 'headerMode', 'footerMode', 'titleMode', 'titleSize', 'titleTopSpacing',
   'titleBottomSpacing', 'animation', 'inkAnimation', 'showHeaderLine', 'showFooterLine', 'underline',
   'tipColor', 'tipDividerColor', ...paddingKeys, ...tipSlots.keys,
@@ -196,6 +198,8 @@ Map readingSettings(Map data) {
       'night': (0, maxPaperSlots - 1),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
+    if (data['fontName'] case final String name when data['font'] == 3 && name.length <= 255 && isFontName(name))
+      'fontName': name,
     if (data['letterSpacing'] case final num spacing when spacing.abs() <= 1) 'letterSpacing': spacing,
     for (final key in ['tipColor', 'tipDividerColor'])
       if (data[key] case final int color when color >= -0x80000000 && color <= 0xffffffff) key: color.toSigned(32),
@@ -385,14 +389,9 @@ Future<String?> readingFont(String root, int choice, {XFile? selected}) async {
     if (!await previous.exists()) return null;
     selected = XFile(previous.path);
   }
-  if (selected != null && await selected.length() > 32 << 20) throw const FormatException('字体文件不能超过 32 MB');
+  if (selected != null && await selected.length() > maxFontBytes) throw const FormatException('字体文件不能超过 32 MB');
   final data = selected == null ? await file.readAsBytes() : await selected.readAsBytes();
-  if (data.length < 12 ||
-      ![0x00010000, 0x4f54544f, 0x74746366].contains(ByteData.sublistView(data).getUint32(0))) {
-    throw const FormatException('无效的字体文件');
-  }
-  final name = 'FunRead${DateTime.now().microsecondsSinceEpoch}';
-  await (FontLoader(name)..addFont(Future.value(ByteData.sublistView(data)))).load();
+  final name = await loadReaderFont(data);
   if (selected != null) {
     final temp = await File('${file.path}.tmp').writeAsBytes(data, flush: true);
     await temp.rename(file.path);
@@ -755,14 +754,26 @@ class _ReadingPanelState extends State<ReadingPanel> {
         });
         return;
       }
-      if (key == 'font' && value == 3) {
-        final file = await openFile(
-          acceptedTypeGroups: [
-            XTypeGroup(label: context.label('text_font', '字体'), extensions: const ['ttf', 'otf', 'ttc']),
-          ],
-        );
-        if (file == null) return;
-        _draft['selectedFont'] = file;
+      if (key == 'font') {
+        final result = value == 3
+            ? await openFile(acceptedTypeGroups: [
+                XTypeGroup(label: context.label('text_font', '字体'), extensions: const ['ttf', 'otf', 'ttc']),
+              ])
+            : await showDialog<Object>(
+                context: context, barrierColor: const Color(0x99000000),
+                builder: (_) => Dialog(insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
+                  child: ReaderFonts(colors: widget.colors, root: widget.root, current: _draft['fontName'])),
+              );
+        if (!mounted || result == null) return;
+        if (result is XFile) {
+          _draft['selectedFont'] = result;
+          _draft['fontName'] = result.name;
+          value = 3;
+        } else {
+          _draft.remove('fontName');
+          _draft.remove('selectedFont');
+          value = result as int;
+        }
       }
       if (!mounted) return;
       _change(() {
@@ -824,7 +835,6 @@ class _ReadingPanelState extends State<ReadingPanel> {
       },
       'options': {
         'weight': ['正常', '粗体', '细体'],
-        'font': ['系统默认', '衬线', '等宽', '导入字体'],
         'indent': [for (final (i, name) in ['无缩进', '一字符缩进', '二字符缩进', '三字符缩进', '四字符缩进'].indexed)
           context.label('indent_$i', name)],
         'converter': ['关闭', '繁体转简体', '简体转繁体'],
