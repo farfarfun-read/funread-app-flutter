@@ -971,6 +971,9 @@ def compare_books():
                     locate("小船在渡口停靠")
                     screen("flutter-single-chapter-editor")
                     back()
+                    # The unchanged editor returns to the reading menu, which hides the text semantics.
+                    locate("^章节操作$")
+                    back()
                     locate("小船在渡口停靠")
                     conn = sqlite3.connect(copy_device_database())
                     try:
