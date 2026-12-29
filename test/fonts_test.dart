@@ -1,11 +1,36 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/fonts.dart';
+import 'package:funread_app_flutter/font_files.dart';
+import 'package:funread_app_flutter/reading_settings.dart';
 
 void main() {
+  test('字体目录只列出字体，合并应用文件时优先用户目录，拒绝路径替换', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final local = await Directory('${dir.path}/font').create();
+    final font = await File('${dir.path}/乙.TTF').writeAsBytes([1]);
+    await File('${local.path}/乙.TTF').create();
+    await File('${local.path}/甲.otf').create();
+    await File('${dir.path}/说明.txt').create();
+    await Link('${dir.path}/链接.ttf').create(font.path);
+    final files = await fontFiles(dir.uri, local);
+    expect(files.keys, ['甲.otf', '乙.TTF']);
+    expect(files['乙.TTF'], font.uri);
+    final chosen = await fontFile('乙.TTF', font.uri);
+    expect(chosen.name, '乙.TTF');
+    expect(() => checkFont(Uint8List.fromList([1])), throwsFormatException);
+    await expectLater(fontFile('链接.ttf', Uri.file('${dir.path}/链接.ttf')), throwsA(isA<FileSystemException>()));
+    await expectLater(fontFile('a.ttf', Uri.parse('https://example.org/a.ttf')), throwsFormatException);
+    expect(readingSettings({'font': 3, 'fontName': '乙.TTF'})['fontName'], '乙.TTF');
+    expect(readingSettings({'font': 3, 'fontName': '../乙.TTF'}), isNot(contains('fontName')));
+    expect(readingSettings({'font': 0, 'fontName': '乙.TTF'}), isNot(contains('fontName')));
+  });
+
   testWidgets('font rows use the latest directory and preserve system family indices', (tester) async {
     const channel = MethodChannel('funread/fonts');
     final messenger = tester.binding.defaultBinaryMessenger;

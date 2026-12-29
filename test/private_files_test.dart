@@ -27,5 +27,13 @@ void main() {
     await expectLater(files.action('delete', args), throwsStateError);
     final top = await files.action('path', {'revision': 3, 'index': 0});
     expect(top!['path'], isEmpty);
+    await expectLater(files.currentDirectory(3), throwsStateError);
+    for (final name in ['.', '../abc', 'outside', 'files', '', 'a/b']) {
+      await expectLater(files.action('create', {'revision': 4, 'name': name}), throwsException);
+    }
+    final updated = await files.action('create', {'revision': 4, 'name': '字体'});
+    final index = (updated!['items'] as List).indexWhere((row) => row['name'] == '字体');
+    await files.action('open', {'revision': 5, 'index': index});
+    expect((await files.currentDirectory(6)).path, '${root.path}/字体');
   });
 }

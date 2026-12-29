@@ -1,7 +1,72 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
+import 'app_labels.dart';
+import 'private_files.dart';
 import 'reader_theme.dart';
+
+Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items, {String? hint}) =>
+    showDialog<Object>(
+      context: context, barrierColor: const Color(0x99000000),
+      builder: (dialog) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape: const RoundedRectangleBorder(),
+        child: SizedBox(width: 560, height: hint == null ? 62 + 48.0 * items.length : 164,
+          child: FileActionsPanel(
+            config: {
+              ...colors, 'title': title, 'items': items, 'manual': hint != null,
+              'card': colors['dialog'] ?? colors['background'],
+              'labels': {'hint': hint, 'cancel': context.label('dialog_cancel', '取消'), 'ok': context.label('dialog_confirm', '确定')},
+            },
+            onResult: (choice) => Navigator.pop(dialog, choice),
+          )),
+      ),
+    );
+
+Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<String>? extensions}) async {
+  final storage = await getExternalStorageDirectory();
+  if (storage == null) throw const FileSystemException('应用专属目录不可用');
+  final root = Directory(await storage.resolveSymbolicLinks());
+  if (!context.mounted) return null;
+  final files = PrivateFiles(root, (_) async {}, (_) async => false);
+  final title = extensions == null ? context.label('select_folder', '选择文件夹') : context.label('select_file', '选择文件');
+  List<Map> entries = [];
+  return showDialog<FileSystemEntity>(
+    context: context, barrierColor: const Color(0x99000000),
+    builder: (dialog) => Dialog(
+      insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
+      child: FileManagerScreen(picker: true, config: {
+        ...colors, 'card': colors['dialog'] ?? colors['background'], 'title': title, 'disabled': 0xff949494,
+        'labels': {'create': '新建文件夹', 'cancel': context.label('dialog_cancel', '取消'), 'ok': context.label('dialog_confirm', '确定')},
+      }, action: (action, args) async {
+        if (action == 'confirm') {
+          final dir = await files.currentDirectory(args['revision']);
+          FileSystemEntity selected = dir;
+          if (extensions != null) {
+            final int? i = args['index'];
+            if (i == null) throw const FormatException('请选择文件');
+            final file = File('${dir.path}/${entries[i]['name']}');
+            if (await file.resolveSymbolicLinks() != file.path) throw const FileSystemException('文件已变化');
+            selected = file;
+          }
+          if (dialog.mounted) Navigator.pop(dialog, selected);
+          return null;
+        }
+        final data = await files.action(action, args);
+        if (data == null) return null;
+        entries = List<Map>.from(data['items']);
+        for (final entry in entries) {
+          if (entry['icon'] == 'file') {
+            entry['enabled'] = extensions != null && extensions.contains(entry['name'].split('.').last.toLowerCase());
+          }
+        }
+        return data;
+      }),
+    ),
+  );
+}
 
 class FileActionsPanel extends StatefulWidget {
   const FileActionsPanel({super.key, required this.config, required this.onResult});

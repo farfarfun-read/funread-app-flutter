@@ -1185,13 +1185,46 @@ def compare_books():
             server.shutdown()
 
 
+def compare_fonts(version):
+    locate("^" + labels["text_font"] + "$", tap=True)
+    for key in ("sys_folder_picker", "app_folder_picker", "manual_input"):
+        locate("^" + labels[key] + "$")
+    locate("^SD/Fonts$")
+    screen(version + "-font-folder")
+    locate("^" + labels["sys_folder_picker"] + "$", tap=True)
+    locate("^Documents$", tap=True, scroll=True)
+    locate("使用[此该]文件夹", tap=True)
+    locate("^允许$", tap=True)
+    locate(r"^SampleFont\.ttf$")
+    screen(version + "-fonts")
+    locate("^" + labels["default_font"] + "$", tap=True)
+    for family in ("默认", "衬线", "等宽"):
+        locate("^系统" + family + "字体$")
+    screen(version + "-font-default")
+    back()
+    locate(r"^SampleFont\.ttf$", tap=True)
+    locate(labels["share_layout"])
+    locate("^" + labels["text_font"] + "$", tap=True)
+    locate(r"^SampleFont\.ttf$")
+    screen(version + "-font-checked")
+    locate("^" + labels["default_font"] + "$", tap=True)
+    locate("^系统默认字体$", tap=True)
+    locate(labels["share_layout"])
+    print("Verified folder permission, font choices and reset", version, flush=True)
+
+
 def compare_reader():
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
     data = ("第一章 山中来信\n" + "清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n" * 20
             + "第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n").encode()
     uri = shared_uri("txt", "text/plain")
+    font = "/sdcard/Documents/SampleFont.ttf"
     try:
+        system_font = next(name for name in shell("ls", "/system/fonts").splitlines()
+                           if name.startswith("Roboto") and name.endswith(".ttf"))
+        shell("mkdir", "-p", "/sdcard/Documents")
+        shell("cp", shlex.quote("/system/fonts/" + system_font), font)
         adb("shell", "-T", "content", "write", "--uri", uri, data=data)
         assert adb("exec-out", "content", "read", "--uri", uri) == data
         for version, app in (("flutter", APP), ("original", package)):
@@ -1236,6 +1269,7 @@ def compare_reader():
                         "page_anim_scroll", "page_anim_none", "share_layout"):
                 locate(labels[key])
             screen(version + "-reader-style")
+            compare_fonts(version)
             locate("^" + labels["text_indent"], tap=True)
             locate(labels["indent_0"])
             locate(labels["indent_4"])
@@ -1401,6 +1435,7 @@ def compare_reader():
                     conn.close()
             shell("am", "force-stop", app)
     finally:
+        shell("rm", "-f", font)
         shell("content", "delete", "--uri", uri)
 
 

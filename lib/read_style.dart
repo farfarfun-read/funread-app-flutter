@@ -80,13 +80,16 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
       'converter' => ((config['converter'] as int) - 1) * 2,
       _ => -1,
     };
+    final directFont = key == 'font' && config['options'][key] == null;
     return Semantics(
       button: true,
       label: labels[key],
       excludeSemantics: true,
       onTap: () => _open(key),
+      onLongPress: directFont ? () => widget.onAction(key, 3) : null,
       child: InkWell(
         onTap: () => _open(key),
+        onLongPress: directFont ? () => widget.onAction(key, 3) : null,
         child: Container(
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
