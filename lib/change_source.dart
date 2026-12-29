@@ -571,7 +571,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       setState(() => _choosing = true);
       for (final candidate in row == null ? _rows : [row]) {
         if (row == null && ((current & 488) != sourceBookType(_sources[candidate['origin']]!) ||
-            candidate['bookUrl'] == widget.book['bookUrl'])) continue;
+            candidate['bookUrl'] == widget.book['bookUrl'])) {
+          continue;
+        }
         final SourcePick? selection;
         try {
           selection = await _directory(candidate, active);
