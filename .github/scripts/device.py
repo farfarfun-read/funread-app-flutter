@@ -14,6 +14,7 @@ import time
 import traceback
 from zipfile import ZipFile
 from urllib.parse import urlencode
+from urllib.request import urlopen
 from xml.etree import ElementTree
 
 APK, = Path("build/device-apk").glob("*.apk")
@@ -1175,6 +1176,32 @@ def subscriptions():
     screen("flutter-rss")
 
 
+def live_book_search():
+    # Use only one published rule on a fresh installation, before importing any other sources.
+    url = "https://farfarfun-read.github.io/funread-cache/dist/book/verified/part-001.json"
+    with urlopen(url, timeout=30) as response:
+        sources = json.load(response)
+    source, = [s for s in sources if s["bookSourceUrl"] == "https://wap.faloo.com"]
+    assert source["enabled"] and "gb18030" in source["searchUrl"].lower()
+    shared_document(True, source)
+    keyword = "青春"
+    shell("am", "start", "-a", "android.intent.action.SEND", "-p", APP, "-t", "text/plain",
+          "--es", "android.intent.extra.TEXT", keyword)
+    locate("使用已启用的书源搜索「青春」")
+    locate("^确定$", tap=True)
+    locate(source["bookSourceName"], timeout=45)
+    screen("live-search-results")
+    # The keyword in the search box alone is not a result.
+    nodes = list(ElementTree.parse(OUT / "last.xml").iter("node"))
+    assert any(keyword in n.get("content-desc", "") or keyword in n.get("text", "")
+               for n in nodes if n.get("class") != "android.widget.EditText")
+    locate(source["bookSourceName"], tap=True)
+    locate("加入书架并阅读", timeout=45)
+    screen("live-search-details")
+    print("Verified live Chinese book search", source["bookSourceName"], keyword, flush=True)
+    shell("am", "force-stop", APP)
+
+
 def search_after_import():
     # Exercise the real search UI and HTTPS parser without sending queries to 265 third-party sites.
     launch()
@@ -1410,6 +1437,7 @@ def run():
         return
     if "--search-check" in sys.argv or "--source-center" in sys.argv:
         if "--search-check" in sys.argv:
+            live_book_search()
             search_after_import()
         else:
             source_center()
