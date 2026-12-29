@@ -760,6 +760,103 @@ def shared_document(config=False, source=None):
         shell("content", "delete", "--uri", uri)
 
 
+def compare_books():
+    pages = {
+        "/search?q=314": ('<div class="novel"><a href="/book">山中来信314</a><b>林舟</b>'
+                          '<p>一封寄往山里的信。</p><i>第二章 渡口</i></div>'),
+        "/book": ('<h1>山中来信314</h1><b>林舟</b><p>一封寄往山里的信。</p><i>第二章 渡口</i>'
+                  '<a href="/toc">目录</a>'),
+        "/toc": '<li><a href="/1">第一章 山中来信</a></li><li><a href="/2">第二章 渡口</a></li>',
+        "/1": '<article>清晨，山里的邮差送来一封信。</article>',
+        "/2": '<article>小船在渡口停靠。</article>',
+    }
+
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = pages.get(self.path)
+            if not body:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            base = f"http://10.0.2.2:{server.server_port}"
+            source = {
+                "bookSourceName": "内网书库", "bookSourceUrl": base, "bookSourceType": 0, "enabled": True,
+                "searchUrl": base + "/search?q={{key}}",
+                "ruleSearch": {"bookList": "div.novel", "name": "a@text", "author": "b@text",
+                               "bookUrl": "a@href", "intro": "p@text", "lastChapter": "i@text"},
+                "ruleBookInfo": {"name": "h1@text", "author": "b@text", "intro": "p@text",
+                                 "tocUrl": "a@href", "lastChapter": "i@text"},
+                "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
+                "ruleContent": {"content": "article@text"},
+            }
+            link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
+            for version, package in (("flutter", APP), ("original", "com.farfarfun.funread")):
+                if version == "original":
+                    adb("install", "build/baseline.apk", timeout=120)
+                    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+                    first_run(version)
+                locate("^搜索$")
+                shell("am", "start", "-a", "android.intent.action.VIEW", "-p", package, "-d", link)
+                locate("内网书库")
+                locate("取消全选（1/1）")
+                screen(version + "-book-import")
+                locate("^确认$", tap=True)
+                locate("^搜索$", tap=True)
+                locate("搜索历史")
+                shell("input", "tap", *editable_field())
+                shell("input", "text", "314")
+                if version == "flutter":
+                    locate("^搜索$", tap=True)
+                else:
+                    shell("input", "keyevent", "KEYCODE_ENTER")
+                locate("山中来信314")
+                locate("林舟")
+                screen(version + "-book-results")
+                locate("山中来信314", tap=True)
+                locate("书籍信息")
+                locate("^放入书架$")
+                locate("^阅读$")
+                locate("作者：林舟")
+                locate("来源：内网书库")
+                locate("目录：第一章", scroll=True)
+                screen(version + "-book-details")
+                locate("^设置分组$", tap=True, scroll=True)
+                locate("分组选择")
+                screen(version + "-book-groups")
+                locate("^取消$", tap=True)
+                locate("^查看目录$", tap=True, scroll=True)
+                locate("第二章 渡口")
+                screen(version + "-book-toc")
+                back()
+                locate("^阅读$", tap=True)
+                locate(labels["click_regional_config"])
+                back()
+                if version == "flutter":
+                    locate("山里的邮差")
+                else:
+                    assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
+                time.sleep(2)
+                screen(version + "-book-reading")
+                back()
+                locate("是否将《山中来信314》放入书架")
+                screen(version + "-book-keep")
+                locate("^否$", tap=True)
+                locate("^放入书架$", tap=True)
+                locate("^删除书籍$")
+                screen(version + "-book-saved")
+                print("Verified book details, preview, discard and explicit save", version, flush=True)
+                shell("am", "force-stop", package)
+        finally:
+            server.shutdown()
+
+
 def compare_reader():
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
@@ -1494,6 +1591,10 @@ def run():
     screen("shelf")
     if "--display-compare" in sys.argv:
         compare_display()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
+    if "--book-compare" in sys.argv:
+        compare_books()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--reader-compare" in sys.argv:
