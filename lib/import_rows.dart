@@ -166,7 +166,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           onTap: () => toggle([row]),
           child: Row(children: [
             SizedBox(width: 32, child: Checkbox(value: checked, onChanged: (_) => toggle([row]))),
-            Expanded(child: Text(draft(row)[name], maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(draft(row)[name], maxLines: 1, overflow: TextOverflow.ellipsis)),
             Padding(padding: const EdgeInsets.all(8), child: Text(state, style: style)),
           ]),
         ))),
@@ -185,8 +185,12 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       'bookSource': '书源', 'rssSource': '订阅源', 'replaceRule': '替换规则', 'txtRule': 'TXT 目录规则',
       'dictRule': '词典', 'httpTts': '在线朗读', 'theme': '主题',
     }[widget.kind];
+    final all = selected.length == widget.rows.length;
+    final select = all ? context.label('un_select_all', '取消全选') : context.label('select_all', '全选');
     final panel = Scaffold(
+      primary: !source,
       appBar: AppBar(
+        primary: !source,
         automaticallyImplyLeading: !source,
         title: Text(source ? context.label(rss ? 'import_rss_source' : 'import_book_source', '导入$title') : '导入$title'),
         actions: [
@@ -212,7 +216,13 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         ],
       ]),
       body: SafeArea(child: Column(children: [
-        Padding(padding: const EdgeInsets.all(12), child: Text(
+        if (source)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
+            '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}'
+            '${target.isEmpty ? '' : '\n${append ? '追加' : '替换'}分组：$target'}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ))
+        else Padding(padding: const EdgeInsets.all(12), child: Text(
           '${widget.kind == 'theme' ? '' : '规则可能包含脚本，'}请确认来源可信。已选 ${selected.length}/${widget.rows.length}，将覆盖 $count 项。'
           '${target.isEmpty ? '' : '\n${append ? '追加' : '替换'}分组：$target'}')),
         Expanded(child: ListView.builder(
@@ -232,21 +242,41 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             );
           },
         )),
-        OverflowBar(children: [
-          TextButton(onPressed: () => toggle(widget.rows), child: Text(selected.length == widget.rows.length
-              ? context.label('un_select_all', '取消全选') : context.label('select_all', '全选'))),
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'))),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
-            onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(count == 0 ? '仅新增' : '允许覆盖')),
-        ]),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: source ? 12 : 0),
+          child: SizedBox(width: double.infinity, child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              TextButton(onPressed: () => toggle(widget.rows),
+                child: Text(source ? '$select（${selected.length}/${widget.rows.length}）' : select)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'))),
+                if (source)
+                  TextButton(onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(context.label('ok', '确认')))
+                else
+                  FilledButton(style: FilledButton.styleFrom(backgroundColor: Theme.of(context).primaryColor),
+                    onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(count == 0 ? '仅新增' : '允许覆盖')),
+              ]),
+            ],
+          )),
+        ),
       ])),
     );
-    return PopScope(canPop: !_saving, child: Stack(children: [
+    final content = PopScope(canPop: !_saving, child: Stack(children: [
       panel,
       if (_saving) ...[
         const ModalBarrier(dismissible: false, color: Colors.black38),
         const Center(child: CircularProgressIndicator(semanticsLabel: '正在保存来源')),
       ],
     ]));
+    if (!source) return content;
+    return Dialog(
+      shape: const RoundedRectangleBorder(),
+      clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      child: SizedBox(width: double.infinity, height: 136 + 56.0 * widget.rows.length +
+          (target.isEmpty ? 0 : 24) + (MediaQuery.textScalerOf(context).scale(14) > 14 ? 64 : 0),
+          child: content),
+    );
   }
 }

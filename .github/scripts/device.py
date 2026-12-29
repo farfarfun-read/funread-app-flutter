@@ -612,15 +612,15 @@ def reviewed_sources():
         shell("am", "start", "-a", "android.intent.action.VIEW", "-p", APP, "-d", link)
         locate("导入书源")
         if not attempt:
-            locate("已选 2/2")
+            locate("取消全选（2/2）")
             locate("SecondSite", tap=True)
-            locate("已选 1/2")
+            locate("全选（1/2）")
             screen("review-sources")
-            locate("仅新增", tap=True)
+            locate("^确认$", tap=True)
             locate(labels["bookshelf"])
             time.sleep(1)
         else:
-            locate("已选 1/2")
+            locate("全选（1/2）")
             locate("FirstSite", tap=True)
             locate("将覆盖 1 项")
             screen("review-overwrite")
@@ -743,7 +743,7 @@ def shared_document(config=False, source=None):
             locate("导入书源")
             locate(source["bookSourceName"] if source else "JsonSite")
             if source:
-                locate("仅新增", tap=True)
+                locate("^确认$", tap=True)
             else:
                 screen("shared-json")
                 locate(labels["cancel"], tap=True)
@@ -950,7 +950,7 @@ def navigation(version):
         screen(version + "-shelf-layout")
         back()
         locate("^搜索$", tap=True)
-        locate("^搜索历史$")
+        locate(r"^搜索历史(?:\n|$)")
         screen(version + "-search")
         locate(labels["more_options"], tap=True)
         locate("精准搜索")
@@ -1197,6 +1197,7 @@ def live_book_search():
                for n in nodes if n.get("class") != "android.widget.EditText")
     locate(source["bookSourceName"], tap=True)
     locate("加入书架并阅读", timeout=45)
+    assert "##展开收起" not in (OUT / "last.xml").read_text()
     screen("live-search-details")
     print("Verified live Chinese book search", source["bookSourceName"], keyword, flush=True)
     shell("am", "force-stop", APP)
@@ -1216,7 +1217,7 @@ def search_after_import():
         "ruleBookInfo": {"intro": "h1@text"},
     })
     locate("^搜索$", tap=True)
-    locate("^搜索历史$")
+    locate(r"^搜索历史(?:\n|$)")
     locate(labels["more_options"], tap=True)
     locate("多分组/书源", tap=True)
     locate("^书源$", tap=True)
@@ -1225,7 +1226,7 @@ def search_after_import():
     shell("input", "text", "731592")
     locate(name, tap=True)
     locate("^确定$", tap=True)
-    locate("^搜索历史$")
+    locate(r"^搜索历史(?:\n|$)")
     shell("input", "tap", *editable_field())
     shell("input", "text", "1")
     locate("^搜索$", tap=True)
@@ -1258,10 +1259,10 @@ def source_center():
     locate(r"book/verified/part-\d+\.json")
     locate("^确定$", tap=True)
     locate("导入书源", timeout=60)
-    selected, total = locate(r"已选 (\d+)/(\d+)").groups()
+    selected, total = locate(r"取消全选（(\d+)/(\d+)）").groups()
     assert int(total) > 0 and selected == total
     screen("center-review")
-    locate("仅新增", tap=True)
+    locate("^确认$", tap=True)
     # ImportRowsPanel now returns to the WebView only after commit. The SnackBar is transient.
     locate("^FunRead 导入$", timeout=30)
 

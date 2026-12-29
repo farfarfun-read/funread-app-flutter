@@ -1090,6 +1090,11 @@ void main() {
     );
     expect(rows.first, {'name': '乙', 'url': 'https://example.org/2'});
     expect(rows.last['url'], 'https://example.org/index/1');
+    final books = sourceRows('<div><b>校园</b><p>青春##故事</p><i>展开收起</i></div>',
+        Uri.parse('https://example.org'), {
+          'bookList': 'div', 'intro': '标签：{{@@b@text}}{{@@p@all}}{{@@i@text}}##展开收起',
+        }, 'bookList', {'intro': 'intro'});
+    expect(books.single['intro'], '标签：校园青春##故事');
     expect(sourceField({'v': '修订 第12章'}, r'$.v##修订 ##'), '第12章');
   });
 

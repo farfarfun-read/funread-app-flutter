@@ -742,7 +742,9 @@ String _value(dynamic row, String? expression, _Rules context) {
   }
   if (expression.contains('{{') || _get.hasMatch(expression)) {
     // Substitute saved text only after identifying code, so values never become scripts.
-    return expression.replaceAllMapped(RegExp(r'@get:\{([^}]+)\}|\{\{(.*?)\}\}', dotAll: true, caseSensitive: false), (m) {
+    final start = expression.indexOf('##', expression.lastIndexOf('}}') + 1);
+    final template = start < 0 ? expression : expression.substring(0, start);
+    final expanded = template.replaceAllMapped(RegExp(r'@get:\{([^}]+)\}|\{\{(.*?)\}\}', dotAll: true, caseSensitive: false), (m) {
       if (m[1] != null) return context.get(m[1]!);
       final text = m[2]!.trim();
       if (text.startsWith('@') || text.startsWith(r'$.')) return _plainField(row, text);
@@ -753,6 +755,7 @@ String _value(dynamic row, String? expression, _Rules context) {
           : row;
       return context.run(text, raw)?.toString() ?? '';
     });
+    return start < 0 ? expanded : _replaceField(expanded, expression.substring(start).split('##'));
   }
   return _plainField(row, expression);
 }
@@ -787,17 +790,21 @@ String _plainField(dynamic row, String? expression) {
         _ => item.attributes[field] ?? '',
       });
     }
-    var value = values.join('\n').trim();
-    if (sections.length > 1 && sections[1].isNotEmpty) {
-      final replacement = sections.length > 2 ? sections[2] : '';
-      value = value.replaceAllMapped(
-        RegExp(sections[1]),
-        (match) => replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (id) => match.group(int.parse(id[1]!)) ?? ''),
-      );
-    }
+    final value = _replaceField(values.join('\n').trim(), sections);
     return value.trim().isEmpty ? [] : value.trim().split('\n');
   });
   return results.join('\n');
+}
+
+String _replaceField(String value, List<String> sections) {
+  if (sections.length > 1 && sections[1].isNotEmpty) {
+    final replacement = sections.length > 2 ? sections[2] : '';
+    value = value.replaceAllMapped(
+      RegExp(sections[1]),
+      (match) => replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (id) => match.group(int.parse(id[1]!)) ?? ''),
+    );
+  }
+  return value;
 }
 
 dynamic _document(String body) {
@@ -846,6 +853,7 @@ List<Map> _sourceRows(
 
 String _field(dynamic row, String? rule, Uri base, String key, [_Rules? scope]) {
   final value = _value(row, rule, scope ?? _Rules(const {}, base));
+  if (key == 'intro' && value.contains('<')) return _text(html.parse(value).body!);
   if (value.isEmpty || !{'bookUrl', 'coverUrl', 'tocUrl', 'url', 'link', 'image'}.contains(key)) return value;
   return sourceUri(value, base).toString();
 }

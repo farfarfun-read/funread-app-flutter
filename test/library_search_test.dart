@@ -28,6 +28,27 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('输入中文书名后点搜索按钮就提交，等待书源时显示进度，无可用书源明确提示', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: OnlineSearch(
+      library: db, read: (_) async {}, colors: const {
+        'primary': 0xff1255aa, 'background': 0xffffffff, 'text': 0xff222222, 'secondary': 0xff555555,
+      },
+    )));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ' 青春 ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pump();
+    expect(db.saved, ['青春']);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('搜索历史'), findsNothing);
+    db.pendingSources.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请先导入并启用带搜索规则的书源'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
   testWidgets('输入只查书架和历史，提交后再查书源，编辑后忽略旧请求', (tester) async {
     final db = _Books();
     String? opened;

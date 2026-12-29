@@ -363,14 +363,20 @@ extension _Incoming on _LibraryHomeState {
     }
     if (!mounted) return;
     late int saved;
-    final result = await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
-      context,
-      MaterialPageRoute(builder: (_) => ReaderTheme(
-        config: _colors,
-        child: ImportRowsPanel(kind: kind, rows: rows, options: _options, previous: previous,
-            saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null),
-      )),
-    );
+    final panel = ReaderTheme(config: _colors, child: ImportRowsPanel(
+      kind: kind, rows: rows, options: _options, previous: previous,
+      saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null,
+    ));
+    final result = source
+        ? await showDialog<(List<List<Map?>>, Map<String, bool>)>(
+            context: context,
+            barrierDismissible: false,
+            barrierColor: const Color(0x99000000),
+            builder: (_) => panel,
+          )
+        : await Navigator.push<(List<List<Map?>>, Map<String, bool>)>(
+            context, MaterialPageRoute(builder: (_) => panel),
+          );
     if (result == null || !mounted) return;
     if (source) {
       for (final entry in result.$2.entries) {

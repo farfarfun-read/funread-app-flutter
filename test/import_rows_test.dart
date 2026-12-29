@@ -47,6 +47,8 @@ void main() {
       kind: 'bookSource', previous: {'a': base}, options: {},
       rows: [base, {'bookSourceUrl': 'b', 'bookSourceName': '新来源'}],
     )));
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(tester.getSize(find.byType(Scaffold)).height, lessThan(400));
     expect(find.text('已有'), findsOneWidget);
     expect(find.text('新增'), findsOneWidget);
     await tester.tap(find.text('打开').last);
@@ -55,8 +57,8 @@ void main() {
     await tester.tap(find.byTooltip('保存'));
     await tester.pumpAndSettle();
     expect(find.text('修改后'), findsOneWidget);
-    expect(find.textContaining('已选 1/2'), findsOneWidget);
-    expect(find.text('仅新增'), findsOneWidget);
+    expect(find.text('全选（1/2）'), findsOneWidget);
+    expect(find.text('确认'), findsOneWidget);
   });
 
   testWidgets('写入书源期间不能退出或重复提交，失败保留选择，重试成功后关闭', (tester) async {
@@ -77,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('乙'));
     await tester.pump();
-    final submit = tester.widget<FilledButton>(find.byType(FilledButton)).onPressed!;
+    final submit = tester.widget<TextButton>(find.widgetWithText(TextButton, '确认')).onPressed!;
     submit();
     submit();
     await tester.pump();
@@ -88,10 +90,10 @@ void main() {
     pending.completeError(const FormatException('来源已变更'));
     await tester.pumpAndSettle();
     expect(find.text('来源已变更'), findsOneWidget);
-    expect(find.textContaining('已选 1/2'), findsOneWidget);
+    expect(find.text('全选（1/2）'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('仅新增'));
+    await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(find.text('开始'), findsOneWidget);
     expect(calls, 2);
@@ -123,10 +125,10 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tap(find.text('开始'));
-      expect(find.text('仅新增'), findsOneWidget);
-      await tap(find.text('全选'));
-      await tap(find.text('取消全选'));
-      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+      expect(find.text('确认'), findsOneWidget);
+      await tap(find.text('全选（1/2）'));
+      await tap(find.text('取消全选（2/2）'));
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '确认')).onPressed, isNull);
       for (final action in ['选择更新', '选择新增', '保留原名称']) {
         await tap(find.byTooltip('更多'));
         await tap(find.text(action));
@@ -134,7 +136,7 @@ void main() {
       await tap(find.byTooltip('分组'));
       await tester.enterText(find.byType(TextFormField), '丙');
       await tap(find.text('确定'));
-      await tap(find.text('允许覆盖'));
+      await tap(find.text('确认'));
       expect(result!.$1.first, [base, {...base, group: '甲,乙,丙', 'lastUpdateTime': 2}]);
       expect(result!.$1.last, [null, {key: 'b', name: '新来源', group: '丙'}]);
       expect(result!.$2.values.every((v) => v), isTrue);
