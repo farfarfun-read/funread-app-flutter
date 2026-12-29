@@ -1245,6 +1245,30 @@ def compare_fonts(version):
     print("Verified folder permission, font choices and reset", version, flush=True)
 
 
+def import_private_preset():
+    original = json.loads(Path("android/app/src/main/assets/defaultData/readConfig.json").read_text())[0]
+    path = FIXTURES / "layout.ZIP"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("readConfig.json", json.dumps({**original, "name": "清晨渡口"}))
+    target = f"/sdcard/Android/data/{APP}/files/{path.name}"
+    try:
+        adb("push", path, target)
+        locate("^" + labels["import_str"] + "$", tap=True)
+        locate("^" + labels["app_file_picker"] + "$", tap=True)
+        locate(r"^layout\.ZIP$", tap=True)
+        screen("flutter-reader-import-local")
+        locate("^确定$", tap=True)
+        locate("^清晨渡口$")
+        screen("flutter-reader-imported")
+        locate("^" + labels["restore"] + "$", tap=True)
+        locate("^" + original["name"] + "$", tap=True)
+        locate(labels["bg_alpha"])
+        locate("^" + original["name"] + "$")
+    finally:
+        shell("rm", "-f", target)
+    print("Verified private ZIP selection, layout import and reset", flush=True)
+
+
 def compare_reader():
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
@@ -1373,6 +1397,8 @@ def compare_reader():
             locate("^预置颜色$")
             back()
             locate(labels["bg_alpha"])
+            if version == "flutter":
+                import_private_preset()
             back()
             shell("input", "tap", width // 2, height // 2)
             locate(labels["set_charset"], tap=True)
