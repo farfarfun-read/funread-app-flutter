@@ -24,8 +24,10 @@ class _Indent extends TextSpan {
 }
 
 // Keep paragraph spacing in the line metrics without inserting characters into selections.
-TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? hit, TextStyle? indentStyle}) {
-  TextSpan part(int start, int end, [TextStyle? extra]) {
+TextSpan readingSpan(String text, TextStyle style, double spacing, {
+  TextRange? hit, TextStyle? indentStyle, Widget? Function(int)? inlineAt, int offset = 0,
+}) {
+  TextSpan plain(int start, int end, [TextStyle? extra]) {
     final value = text.substring(start, end);
     if (hit == null || hit.start >= end || hit.end <= start) return TextSpan(text: value, style: extra);
     final left = hit.start.clamp(start, end), right = hit.end.clamp(start, end);
@@ -35,6 +37,24 @@ TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? h
           style: const TextStyle(color: Colors.black, backgroundColor: Color(0xffffdc72))),
       TextSpan(text: text.substring(right, end)),
     ]);
+  }
+
+  TextSpan part(int start, int end, [TextStyle? extra]) {
+    if (inlineAt == null) return plain(start, end, extra);
+    final children = <InlineSpan>[];
+    var from = start;
+    for (final match in '\ufffc'.allMatches(text, start)) {
+      if (match.start >= end) break;
+      final figure = inlineAt(offset + match.start);
+      if (figure == null) continue;
+      if (match.start > from) children.add(plain(from, match.start));
+      children.add(WidgetSpan(alignment: PlaceholderAlignment.middle,
+          child: SizedBox.square(dimension: style.fontSize ?? 14, child: figure)));
+      from = match.end;
+    }
+    if (from == start) return plain(start, end, extra);
+    if (from < end) children.add(plain(from, end));
+    return TextSpan(style: extra, children: children);
   }
 
   if (!text.startsWith('　') && (!text.contains('\n') || (spacing == 0 && !text.contains('\n　')))) {
@@ -68,11 +88,12 @@ typedef PositionedLine = ({Offset origin, TextSpan span});
 List<PositionedLine> readingLines(
   String text, TextStyle style, TextDirection direction, TextScaler scaler, double width, {
   required double fontHeight, required double spacing, required double extra, required bool heading,
-  required bool justify, required bool continues, TextRange? hit,
+  required bool justify, required bool continues, TextRange? hit, Widget? Function(int)? inlineAt, int offset = 0,
 }) {
   if (text.isEmpty || width <= 0) return const [];
   final painter = TextPainter(
-    text: readingSpan(text, style, 0), textDirection: direction, textScaler: scaler,
+    text: readingSpan(inlineAt == null ? text : text.replaceAll('\ufffc', '口'), style, 0),
+    textDirection: direction, textScaler: scaler,
   )..layout(maxWidth: width);
   try {
     final lines = painter.computeLineMetrics();
@@ -110,7 +131,8 @@ List<PositionedLine> readingLines(
       final selection = hit == null || hit.end <= start || hit.start >= end ? null : TextRange(
         start: (hit.start - start).clamp(0, raw.length), end: (hit.end - start).clamp(0, raw.length),
       );
-      result.add((origin: Offset(x, y), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base)));
+      result.add((origin: Offset(x, y), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base,
+          inlineAt: inlineAt, offset: offset + start)));
       y += em * ((style.height ?? 1) + extra + (hard ? spacing / 10 : 0));
     }
     return result;
@@ -136,6 +158,7 @@ class ReadingPages extends StatefulWidget {
     this.columns,
     this.leading = const {},
     this.illustration,
+    this.inlineAt,
     this.heading,
     this.gap = 0,
     this.columnWidth,
@@ -150,7 +173,7 @@ class ReadingPages extends StatefulWidget {
   final List<int>? columns;
   final Map<int, double> leading;
   final Widget? heading;
-  final Widget? Function(int)? illustration;
+  final Widget? Function(int)? illustration, inlineAt;
   final bool selectText;
   final double gap, spacing;
   final double? columnWidth;
@@ -220,7 +243,7 @@ class _ReadingPagesState extends State<ReadingPages> {
     return readingLines(_body(index), widget.style, Directionality.of(context), MediaQuery.textScalerOf(context), width,
         fontHeight: widget.fontHeight, spacing: widget.spacing, extra: widget.leading[offset] ?? 0,
         heading: index == 0 && widget.heading != null, justify: widget.align == TextAlign.justify,
-        continues: index + 1 < _offsets.length, hit: selected);
+        continues: index + 1 < _offsets.length, hit: selected, inlineAt: widget.inlineAt, offset: offset);
   }
 
   Widget _page(int index) {
@@ -240,7 +263,12 @@ class _ReadingPagesState extends State<ReadingPages> {
   }
 
   Widget _column(int index, {bool paired = false}) {
-    final image = widget.illustration?.call(_offsets[index]);
+    final image = widget.illustration?.call(index);
+    final heading = index == 0 ? widget.heading : null;
+    if (_body(index).isEmpty) {
+      if (image != null && heading == null) return Center(child: image);
+      if (heading != null && image == null) return Center(child: heading);
+    }
     final lines = _lines(index);
     final fixed = widget.columnWidth != null;
     Widget text = fixed ? ClipRect(
@@ -276,7 +304,6 @@ class _ReadingPagesState extends State<ReadingPages> {
     if (fixed && !paired && widget.selectText) {
       text = _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[index], gestures: _gestures, child: text);
     }
-    final heading = index == 0 ? widget.heading : null;
     if (image == null && heading == null) return text;
     return Column(children: [
       if (heading != null) SelectionContainer.disabled(child: heading),
@@ -346,7 +373,7 @@ class _ReadingPagesState extends State<ReadingPages> {
       child: _page(page),
       builder: (context, t, child) {
         if (t >= 1) return child!;
-        if (widget.mode == 3 && widget.illustration == null &&
+        if (widget.mode == 3 && widget.illustration == null && widget.inlineAt == null &&
             (widget.heading == null || (from != 0 && page != 0))) {
           return CustomPaint(
             painter: _Turn(
@@ -404,7 +431,8 @@ Widget _toolbar(
   List<ContextMenuButtonItem> items, VoidCallback hide,
 ) {
   final start = offset + (range?.start ?? 0);
-  final raw = range != null && range.isValid ? reader.text.substring(start, offset + range.end) : '';
+  final raw = range != null && range.isValid
+      ? reader.text.substring(start, offset + range.end).replaceAll('\ufffc', ' ') : '';
   final word = raw.trim();
   return AdaptiveTextSelectionToolbar.buttonItems(
     anchors: anchors,

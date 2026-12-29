@@ -347,20 +347,84 @@ void main() {
     const text = '甲😀乙丙丁戊己庚辛壬癸';
     const size = Size(60, 60);
     const style = TextStyle(fontSize: 20, height: 1);
+    final figures = <int, (int, double)>{};
     final starts = illustratedPages(text, size, style, TextScaler.noScaling, TextDirection.ltr, {
-      3: [0, 1],
-    }, 35);
-    expect(starts.take(2), [0, 3]);
-    expect(starts[2], lessThanOrEqualTo(6));
+      3: [0, 1], text.length: [2],
+    }, (_) => 35, figures: figures);
+    expect(starts.take(3), [0, 3, 3]);
+    expect(starts[3], lessThanOrEqualTo(6));
+    expect(starts.last, text.length);
+    expect(figures, {1: (0, 35.0), 2: (1, 35.0), starts.length - 1: (2, 35.0)});
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: ReadingPages(
-        text: text, starts: starts, page: 1, mode: 0, style: style, paper: Colors.white,
-        illustration: (offset) => offset == 3 ? const SizedBox(height: 35, child: Icon(Icons.image)) : null,
+        text: text, starts: starts, page: 2, mode: 0, style: style, paper: Colors.white,
+        illustration: (index) => figures.containsKey(index) ? const SizedBox(height: 35, child: Icon(Icons.image)) : null,
         mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
       )),
     ));
     expect(tester.getTopLeft(find.byType(SelectableText)).dy, 35);
-    expect(tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!.toPlainText(), text.substring(3, starts[2]));
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!.toPlainText(), text.substring(3, starts[3]));
+    figures.clear();
+    final single = illustratedPages('甲😀乙', size, style, TextScaler.noScaling, TextDirection.ltr, {
+      0: [0], 3: [1, 2], 4: [3],
+    }, (_) => 80, figures: figures, single: true, heading: 24);
+    expect(single, [0, 0, 0, 3, 3, 3, 4]);
+    expect(figures, {1: (0, 60.0), 3: (1, 60.0), 4: (2, 60.0), 6: (3, 60.0)});
+  });
+
+  testWidgets('行内图片占一个字，连续插图前后的搜索、书签位置保留原文 UTF-16 偏移', (tester) async {
+    const raw = '甲😀乙';
+    final rendered = (await ReadingText.create(raw, {})).withImages([3, 3, 4]);
+    expect(rendered.text, '甲😀\ufffc\ufffc乙\ufffc');
+    for (var i = 0; i <= raw.length; i++) {
+      expect(rendered.original(rendered.rendered(i)), i);
+    }
+    expect(rendered.original(4), 3);
+    expect(rendered.rendered(3), 5);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
+      text: rendered.text, starts: const [0], page: 0, mode: 0, columnWidth: 600,
+      highlight: const TextRange(start: 5, end: 6),
+      style: const TextStyle(fontSize: 20), paper: Colors.white,
+      inlineAt: (index) => Icon(Icons.image, key: ValueKey(index)),
+      mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+    ))));
+    for (final index in [3, 4, 6]) {
+      expect(tester.getSize(find.byKey(ValueKey(index))), const Size.square(20));
+    }
+  });
+
+  testWidgets('本书翻页动画与图片样式按原版联动，选单图时切换为覆盖', (tester) async {
+    final db = await _library(tester);
+    final url = (await tester.runAsync(() => importPrivateBook(db, Directory(db.directoryPath),
+        '《山海》作者：甲.txt', (path) async {
+          await File(path).writeAsString('第一章\n春风\n第二章\n冬雪');
+        })))!;
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: url, recordTime: false, fontSize: 20, style: const {},
+      dark: false, onFontSize: (_) {}, onStyle: (_) {},
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    Future<void> choose(String option, String value, int mode) async {
+      await tester.pumpAndSettle();
+      await tester.tap(pages);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('章节操作'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(option));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(value));
+      await _waitFor(tester, find.byWidgetPredicate((w) => w is ReadingPages && w.mode == mode));
+    }
+    await choose('翻页动画（本书）', '仿真', 3);
+    await choose('图片样式', 'SINGLE', 5);
+    final book = (await tester.runAsync(() => db.book(url)))!;
+    expect(jsonDecode(book['readConfig'])['imageStyle'], 'SINGLE');
+    expect(jsonDecode(book['readConfig'])['pageAnim'], 0);
+    expect(tester.widget<ReadingPages>(pages).starts.take(2), [0, 0]);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('two-column spreads retain UTF-16 offsets, odd final columns and original mode rules', (tester) async {

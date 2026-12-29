@@ -164,21 +164,35 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
-  Map<int, List<int>> images, double height, {
+  Map<int, List<int>> images, double Function(int) height, {
+  required Map<int, (int, double)> figures, bool single = false,
   double heading = 0, double spacing = 0, Map<int, double>? leading, double? glyphHeight,
 }) {
-  if (images.isEmpty) {
-    return pageOffsets(text, size, style, scaler, direction, header: heading,
-        heading: heading > 0, spacing: spacing, leading: leading, glyphHeight: glyphHeight);
-  }
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
-  final pages = <int>[];
-  for (var i = 0; i + 1 < breaks.length; i++) {
+  final pages = <int>[if (single && heading > 0) 0];
+  // Adjacent illustrations can have the same text offset, but each has its own column.
+  for (var i = 0; i < breaks.length; i++) {
     final start = breaks[i];
-    final part = text.substring(start, breaks[i + 1]);
-    final header = (images.containsKey(start) ? height : 0.0) + (start == 0 ? heading : 0.0);
+    final part = i + 1 < breaks.length ? text.substring(start, breaks[i + 1]) : '';
+    var header = pages.isEmpty ? heading : 0.0;
+    final files = images[start] ?? const <int>[];
+    for (final index in files) {
+      final h = height(index).clamp(0.0, size.height);
+      if (header > 0 && h + header > size.height) {
+        pages.add(start);
+        header = 0;
+      }
+      figures[pages.length] = (index, h);
+      header += h;
+      if (single || index != files.last || part.isEmpty ||
+          header + (glyphHeight ?? scaler.scale(style.fontSize ?? 14)) > size.height) {
+        pages.add(start);
+        header = 0;
+      }
+    }
+    if (part.isEmpty) continue;
     final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing,
-        leading: leading, base: start, heading: start == 0 && heading > 0, glyphHeight: glyphHeight);
+        leading: leading, base: start, heading: pages.isEmpty && heading > 0, glyphHeight: glyphHeight);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
@@ -211,9 +225,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   List<String> _images = const [];
   bool _imagesOnly = false;
   List<int> _anchors = const [];
-  Map<int, List<int>> _illustrations = const {};
+  String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? 'DEFAULT';
+  final _imageSizes = <int, Size>{};
+  final _figures = <int, (int, double)>{};
+  final _inline = <int, int>{};
   Widget? _heading;
-  double _imageHeight = 0;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
   (Size, TextStyle, TextScaler, TextDirection, double?, double, double)? _layout;
@@ -535,19 +551,24 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final filtered = await db.filteredChapter(book, row, source);
       final body = filtered.text;
       if (!mounted || request != _request) return;
-      final String raw = body.isEmpty ? _chapter['title'] : body;
+      final images = page == null ? <String>[] : List<String>.from(page[1]);
+      final anchors = page != null && body == page.first ? List<int>.from(page[2]) : <int>[];
+      final imagesOnly = body.trim().isEmpty && anchors.isNotEmpty;
+      final String raw = imagesOnly ? '' : body.isEmpty ? _chapter['title'] : body;
       if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
         _matches = null;
         _message('正文已变更，请重新搜索');
       }
       final offset = filtered.titleOffset ?? 0;
       // A search hit in the hidden title still needs a visible highlight.
-      final display = await ReadingText.create(raw, _style, hidden: _matches != null && position < offset ? 0 : offset);
+      final display = await _render(raw, _style, _matches != null && position < offset ? 0 : offset, anchors);
       if (!mounted || request != _request) return;
       setState(() {
-        _images = page == null ? const [] : List<String>.from(page[1]);
-        _imagesOnly = body.trim().isEmpty && _images.isNotEmpty;
-        _anchors = page != null && body == page.first ? List<int>.from(page[2]) : const [];
+        _images = images;
+        _imagesOnly = imagesOnly;
+        _anchors = anchors;
+        _imageSizes.clear();
+        _figures.clear();
         _effective = filtered.effective;
         _titleOffset = filtered.titleOffset;
         _original = raw;
@@ -568,9 +589,35 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Future<ReadingText> _render(String raw, Map style, int hidden, List<int> anchors) async {
+    final display = await ReadingText.create(raw, style, hidden: hidden);
+    return _imageStyle == 'TEXT' ? display.withImages(anchors) : display;
+  }
+
   void _pictures([int initial = 0]) {
     final files = _images, url = _url;
     showPhotos(context, count: files.length, initial: initial, load: (index) => db.epubImage(url, files[index]));
+  }
+
+  Widget _illustration(int index) {
+    final name = _images[index], url = _url;
+    final request = _request;
+    return InkWell(
+      onTap: () => _pictures(index),
+      child: PhotoPanel(
+        key: ValueKey((url, name, index)),
+        load: () => db.epubImage(url, name),
+        label: '本章插图 ${index + 1} / ${_images.length}',
+        fill: _imageStyle != 'DEFAULT',
+        onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
+          if (!mounted || _request != request || _imageSizes[index] == size) return;
+          setState(() {
+            _imageSizes[index] = size;
+            _layout = null;
+          });
+        },
+      ),
+    );
   }
 
   void _endSpeech() {
@@ -875,7 +922,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         voice.chapter(_book, _chapter);
         if (!_followSystem) await tts?.setSpeechRate(_rate / 20);
         if (!mounted || request != _speech || _text == null) return;
-        final body = _text!;
+        final body = _display.images.isEmpty ? _text! : _text!.replaceAll('\ufffc', ' ');
         layout = _layout ?? layout;
         // Screen-off playback can enter a new chapter before Flutter draws another frame.
         final pages = _style['readAloudByPage'] != true || layout == null
@@ -1114,7 +1161,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     } else {
       setState(() {
         _page = next;
-        _position = _display.original(_starts[next]);
+        _position = _imagesOnly ? next : _display.original(_starts[next]);
         _menu = false;
       });
       _save();
@@ -1126,8 +1173,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _mark([int? selection, String? quote]) async {
     final chapter = _chapter;
-    final position = _display.original(selection ?? _starts[_page]);
-    final text = quote ?? _pageText.trim();
+    final position = _imagesOnly ? _page : _display.original(selection ?? _starts[_page]);
+    final text = quote ?? _pageText.replaceAll('\ufffc', ' ').trim();
     await showDialog<void>(
       context: context,
       builder: (_) => BookmarkEditorPanel(
@@ -1267,7 +1314,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final action = result.remove('readerAction');
       final next = readingSettings(result);
       final changed = next['preDownloadNum'] != _style['preDownloadNum'];
-      final display = await ReadingText.create(_original, next, hidden: _display.hidden);
+      final display = await _render(_original, next, _display.hidden, _anchors);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
         final file = result['paper-$i'];
@@ -1510,6 +1557,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         return;
       } else if (action == 25) {
         await db.bookReflow(_book, !_reflow);
+      } else if (action == 40) {
+        const styles = ['DEFAULT', 'FULL', 'TEXT', 'SINGLE'];
+        final choice = await _select(context.label('image_style', '图片样式'), styles);
+        if (!mounted || generation != _request || choice == null) return;
+        await db.bookImageStyle(_book, styles[choice]);
       } else if (action == 24) {
         final choice = await _select(context.label('page_anim', '翻页动画'), [
           context.label('btn_default_s', '默认'), context.label('page_anim_cover', '覆盖'),
@@ -1776,22 +1828,34 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing, glyphHeight);
     if (_layout != layout) {
       final initial = _layout == null;
-      _illustrations = {};
-      _imageHeight = layout.$1.height * (_imagesOnly ? .8 : .4);
-      for (final (index, at) in _anchors.indexed) {
-        var pos = _display.rendered(at).clamp(0, _text!.length);
-        if (pos == _text!.length && pos > 0) {
-          pos = _text!.lastIndexOf('\n') + 1;
-          if (pos == _text!.length) pos = 0;
+      final active = _figures[_page * (_columns == null ? 1 : 2)]?.$1;
+      final separate = _imageStyle == 'SINGLE';
+      final images = <int, List<int>>{};
+      _inline.clear();
+      _figures.clear();
+      if (_display.images.isNotEmpty) {
+        for (final (index, change) in _display.images.indexed) {
+          _inline[change.last - 1] = index;
         }
-        (_illustrations[pos] ??= []).add(index);
+      } else {
+        for (final (index, at) in _anchors.indexed) {
+          final pos = _display.rendered(at).clamp(0, _text!.length);
+          (images[pos] ??= []).add(index);
+        }
+      }
+      double imageHeight(int index) {
+        final pixels = _imageSizes[index];
+        if (separate || pixels == null || pixels.isEmpty) return layout.$1.height;
+        final natural = pixels.width / MediaQuery.devicePixelRatioOf(context);
+        final w = _imageStyle == 'DEFAULT' && natural < width ? natural : width;
+        return w * pixels.height / pixels.width;
       }
       _heading = null;
       var headingHeight = 0.0;
       final String title = _chapter['title'];
       final inlineTitle = _titleOffset != 0 && _display.hidden == 0 &&
           (_original.startsWith('$title\n') || _original.startsWith('$title\r'));
-      if (!_imagesOnly && title.isNotEmpty && _original != title && !inlineTitle &&
+      if ((!_imagesOnly || separate) && title.isNotEmpty && _original != title && !inlineTitle &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
@@ -1804,8 +1868,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ));
         final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')
           ..layout(maxWidth: width);
-        final available = constraints.maxHeight - (_illustrations.containsKey(0) ? _imageHeight : 0) -
-            scaler.scale(_font) * style.height!;
+        final available = constraints.maxHeight - (separate ? 0 : scaler.scale(_font) * style.height!);
         final single = painter.computeLineMetrics().length == 1;
         final titleHeight = single ? scaler.scale(titleSize) * style.height! : painter.height;
         headingHeight = (titleHeight + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
@@ -1820,22 +1883,36 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 text: single ? TextSpan(text: title, style: span.style!.copyWith(
                     height: 1, leadingDistribution: TextLeadingDistribution.even)) : span,
                 textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
-                textAlign: _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
+                textAlign: separate || _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
               ),
             ),
           );
         }
       }
       _leading = {};
-      final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight,
+      final offsets = illustratedPages(_inline.isEmpty ? _text! : _text!.replaceAll('\ufffc', '口'),
+          layout.$1, style, scaler, direction, images, imageHeight, figures: _figures, single: separate,
           heading: headingHeight, spacing: spacing, glyphHeight: glyphHeight, leading: _style['bottomJustify'] == false ? null : _leading);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
-      _page = _lastPage
-          ? _starts.length - 1
-          : _starts.lastIndexWhere((start) => start <= renderedOffset).clamp(0, _starts.length - 1);
-      if (_lastPage || _position > _original.length) _position = _display.original(_starts[_page]);
+      final imageColumn = active == null ? null : _figures.entries.where((e) => e.value.$1 == active).firstOrNull?.key;
+      if (_lastPage) {
+        _page = _starts.length - 1;
+      } else if (imageColumn != null) {
+        _page = imageColumn ~/ (gap == null ? 1 : 2);
+      } else if (_imagesOnly) {
+        _page = _position.clamp(0, _starts.length - 1);
+      } else if (_position == 0 && _matches == null) {
+        _page = 0;
+      } else {
+        _page = _starts.lastIndexWhere((start) => start <= renderedOffset).clamp(0, _starts.length - 1);
+      }
+      if (_imagesOnly) {
+        _position = _page;
+      } else if (_lastPage || _position > _original.length) {
+        _position = _display.original(_starts[_page]);
+      }
       _lastPage = false;
       _layout = layout;
       if (initial) {
@@ -1868,29 +1945,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               columns: _columns,
               leading: _leading, columnWidth: width, fontHeight: ratio,
               heading: _heading,
-              illustration: _illustrations.isEmpty ? null : (at) {
-                final files = _illustrations[at];
-                if (files == null) return null;
-                return SizedBox(
-                  height: _imageHeight,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: files.length,
-                    itemExtent: width,
-                    itemBuilder: (_, i) {
-                      final index = files[i];
-                      final name = _images[index];
-                      return InkWell(
-                        onTap: () => _pictures(index),
-                        child: PhotoPanel(
-                          key: ValueKey((_url, name, index)),
-                          load: () => db.epubImage(_url, name),
-                          label: '本章插图 ${index + 1} / ${_images.length}',
-                        ),
-                      );
-                    },
-                  ),
-                );
+              inlineAt: _inline.isEmpty ? null : (at) {
+                final index = _inline[at];
+                return index == null ? null : _illustration(index);
+              },
+              illustration: _figures.isEmpty ? null : (column) {
+                final figure = _figures[column];
+                return figure == null ? null : SizedBox(width: width, height: figure.$2, child: _illustration(figure.$1));
               },
               gap: gap ?? 0,
               align: _style['justify'] == false ? TextAlign.start : TextAlign.justify,
@@ -2052,7 +2113,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         ),
                       ),
                     ),
-                  if (!_menu && _images.isNotEmpty && _illustrations.isEmpty)
+                  if (!_menu && _images.isNotEmpty && _anchors.isEmpty)
                     Align(
                       alignment: _imagesOnly ? Alignment.center : Alignment.bottomCenter,
                       child: FilledButton.tonalIcon(
@@ -2150,6 +2211,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 option(18, 'replace_rule_title', '替换净化', checked: _replace),
                                 option(39, 'same_title_removed', '移除重复标题', checked: (_titleOffset ?? 0) > 0),
                                 option(25, 're_segment', '重新分段', checked: _reflow),
+                                option(40, 'image_style', '图片样式'),
                                 if (_txtTools || _book['origin'] != 'loc_book' && widget.onUpdateDirectory != null)
                                   option(28, 'update_toc', '更新目录'),
                                 option(26, 'effective_replaces', '起效的替换'),

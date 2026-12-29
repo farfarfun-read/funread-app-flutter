@@ -1063,6 +1063,12 @@ def compare_reader():
             screen(version + "-reader-animation")
             back()
             locate("^章节操作$" if version == "flutter" else "^" + labels["more_options"] + "$", tap=True)
+            locate("^" + labels["image_style"] + "$", tap=True, scroll=True)
+            for style in ("DEFAULT", "FULL", "TEXT", "SINGLE"):
+                locate("^" + style + "$")
+            screen(version + "-reader-image-style")
+            back()
+            locate("^章节操作$" if version == "flutter" else "^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["simulated_reading"] + "$", tap=True)
             for key in ("switch_on", "start_from", "start_chapter", "daily_chapters"):
                 locate("^" + labels[key] + "$")

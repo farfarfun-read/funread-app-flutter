@@ -492,6 +492,9 @@ class Library {
   Future<void> bookAnimation(Map book, int? mode) =>
       _call('bookAnimation', [book['bookUrl'], book['origin'], book['readConfig'], mode]);
 
+  Future<void> bookImageStyle(Map book, String style) =>
+      _call('bookImageStyle', [book['bookUrl'], book['origin'], book['readConfig'], style]);
+
   Future<void> keepTitle(Map row, bool keep) =>
       _call('keepTitle', [row['bookUrl'], row['index'], row['url'], keep]);
 

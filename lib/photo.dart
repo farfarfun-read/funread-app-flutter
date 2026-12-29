@@ -85,10 +85,13 @@ Future<Uint8List> epubCover(Library db, String url) async {
 }
 
 class PhotoPanel extends StatefulWidget {
-  const PhotoPanel({super.key, required this.load, this.decode = renderSvg, this.label = '预览'});
+  const PhotoPanel({super.key, required this.load, this.decode = renderSvg, this.label = '预览',
+      this.fill = false, this.onSize});
   final Future<Uint8List> Function() load;
   final Future<Uint8List> Function(Uint8List) decode;
   final String label;
+  final bool fill;
+  final ValueChanged<Size>? onSize;
 
   @override
   State<PhotoPanel> createState() => PhotoState();
@@ -142,6 +145,7 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
       image = MemoryImage(await widget.decode(bytes));
       _pixels = await _size(image);
     }
+    if (mounted) widget.onSize?.call(_pixels);
     return (image: image, label: widget.label);
   }
 
@@ -159,7 +163,10 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  double get _fit => math.min(1.0, math.min(_view.width / _pixels.width, _view.height / _pixels.height));
+  double get _fit {
+    final scale = math.min(_view.width / _pixels.width, _view.height / _pixels.height);
+    return widget.fill ? scale : math.min(1.0, scale);
+  }
 
   Rect _bounds(Offset center, double scale, double degrees) {
     final radians = degrees * math.pi / 180;

@@ -208,9 +208,10 @@ int _paperIndex(Map style, bool dark) {
 Map readingPaper(Map style, bool dark) => (style['styles'] ?? defaultPapers)[_paperIndex(style, dark)];
 
 class ReadingText {
-  ReadingText(this.text, this.conversion, this.indents, {this.hidden = 0});
+  ReadingText(this.text, this.conversion, this.indents, {this.hidden = 0, this.images = const []});
   final String text;
   final List conversion, indents;
+  final List<List<int>> images;
   final int hidden;
   static Future<ReadingText> create(String text, Map style, {int hidden = 0}) async {
     text = text.substring(hidden);
@@ -243,8 +244,25 @@ class ReadingText {
     return start == changes.length ? pos + delta : (pos + delta).clamp(0, changes[start][1 - from] as int);
   }
 
-  int original(int pos) => hidden + _map(_map(pos, indents, 1), conversion, 1);
-  int rendered(int pos) => pos < hidden ? 0 : _map(_map(pos - hidden, conversion, 0), indents, 0);
+  // Reserve one UTF-16 unit per WidgetSpan without changing the text stored in the library.
+  ReadingText withImages(List<int> anchors) {
+    if (anchors.isEmpty) return this;
+    final changes = <List<int>>[];
+    final body = StringBuffer();
+    var start = 0;
+    for (final anchor in anchors) {
+      final at = rendered(anchor).clamp(start, text.length);
+      body.write(text.substring(start, at));
+      body.write('\ufffc');
+      changes.add([at, body.length]);
+      start = at;
+    }
+    body.write(text.substring(start));
+    return ReadingText(body.toString(), conversion, indents, hidden: hidden, images: changes);
+  }
+
+  int original(int pos) => hidden + _map(_map(_map(pos, images, 1), indents, 1), conversion, 1);
+  int rendered(int pos) => pos < hidden ? 0 : _map(_map(_map(pos - hidden, conversion, 0), indents, 0), images, 0);
 }
 
 ImageProvider readingBackground(String root, Map style, bool dark) {
