@@ -1194,8 +1194,6 @@ def private_http_subscription():
         try:
             source = {"sourceUrl": f"http://10.0.2.2:{server.server_port}/feed", "sourceName": "内网订阅",
                       "enabled": True, "ruleArticles": "li", "ruleTitle": "a@text", "ruleLink": "a@href"}
-            launch()
-            locate(labels["bookshelf"])
             link = "funread://source/rssSource?" + urlencode({"src": json.dumps([source])})
             shell("am", "start", "-a", "android.intent.action.VIEW", "-p", APP, "-d", link)
             locate("导入订阅源")
@@ -1206,13 +1204,16 @@ def private_http_subscription():
             locate("内网订阅", tap=True, scroll=True)
             locate("内网书单")
             screen("private-http-feed")
+            shell("am", "force-stop", APP)
+            launch()
+            locate(labels["bookshelf"])
             print("Verified private HTTP subscription on 10.0.2.2", flush=True)
         finally:
             server.shutdown()
 
 
 def live_book_search():
-    # Use only one published rule on a fresh installation, before importing any other sources.
+    # Only one book source is enabled. The preceding HTTP fixture is an RSS subscription.
     url = "https://farfarfun-read.github.io/funread-cache/dist/book/verified/part-001.json"
     with urlopen(url, timeout=30) as response:
         sources = json.load(response)
@@ -1493,9 +1494,9 @@ def run():
         return
     if "--search-check" in sys.argv or "--source-center" in sys.argv:
         if "--search-check" in sys.argv:
+            private_http_subscription()
             live_book_search()
             search_after_import()
-            private_http_subscription()
         else:
             source_center()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
@@ -1663,6 +1664,8 @@ def run():
     check("navigation", navigation, "flutter")
     check("discover", discovery)
     check("subscriptions", subscriptions)
+    if APP.endswith(".debug"):
+        check("private-http-feed", private_http_subscription)
     check("profile", lambda: (tab("my"), locate(labels["book_source_manage"]), screen("flutter-my")))
     check("covers", covers)
     check("bookmarks", lambda: profile(labels["all_bookmark"], "^" + labels["all_bookmark"] + "$"))
