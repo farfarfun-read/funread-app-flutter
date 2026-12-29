@@ -112,7 +112,7 @@ class FileLoading extends StatelessWidget {
 }
 
 class RotatingArcs extends StatefulWidget {
-  const RotatingArcs(this.color, {this.compact = false});
+  const RotatingArcs(this.color, {super.key, this.compact = false});
   final bool compact;
   final Color color;
 

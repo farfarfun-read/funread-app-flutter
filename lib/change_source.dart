@@ -310,7 +310,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } finally {
       if (_active(id)) setState(() => _loading = false);
     }
-    if (!_active(id) || refreshList || _group.isEmpty || _query.isNotEmpty || _rows.isNotEmpty || only != null) return;
+    if (!mounted || id != _generation || refreshList || _group.isEmpty || _query.isNotEmpty ||
+        _rows.isNotEmpty || _choosing || _pick != null || only != null) return;
     final all = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
       widget.colors, '搜索结果为空', Text('$_group分组搜索结果为空,是否切换到全部分组'), [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_single ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
@@ -409,7 +410,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     if (!mounted || action == null) return;
     try {
       if (action == '删除') {
-        final ok = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
+        final ok = await showDialog<bool>(context: context, barrierColor: const Color(0x99000000), builder: (dialog) => readerAlert(
           widget.colors, context.label('draw', '提醒'),
           Text("${context.label('sure_del', '是否确认删除？')}\n${row['originName']}"), [
             TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
