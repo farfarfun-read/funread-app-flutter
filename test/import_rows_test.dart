@@ -106,7 +106,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('自定义源分组'));
     await tester.pumpAndSettle();
-    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     await tester.enterText(find.byType(TextFormField), '测试');
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();

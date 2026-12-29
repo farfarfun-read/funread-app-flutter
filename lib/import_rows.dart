@@ -185,7 +185,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         ],
       )),
     );
-    if (mounted) setState(() {
+    if (!mounted) return;
+    setState(() {
       _groupOpen = false;
       if (ok == true) { target = value; append = add; }
     });
