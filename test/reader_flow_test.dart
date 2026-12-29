@@ -53,6 +53,13 @@ class _Books extends Fake implements Library {
   @override
   Future<List<Map>> directory(String url, [String query = '']) async => entries;
   @override
+  Future<Map?> book(String url) async => bookInfo;
+  @override
+  Future<void> bookAnimation(Map book, int? mode) async {
+    expect(mode, isNull);
+    bookInfo.remove('readConfig');
+  }
+  @override
   Future<Map> source(bool rss, String key) async => throw const FormatException('来源已删除');
   @override
   Future<List<Map>> readingDirectory(Map book) async => entries;
@@ -412,6 +419,12 @@ void main() {
     await tester.pumpWidget(_reader(db));
     await tester.pumpAndSettle();
     expect(_pages(tester).mode, 3);
+    await _menu(tester, '界面');
+    await _tap(tester, find.text('覆盖'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(db.bookInfo['readConfig'], isNull);
+    expect(_pages(tester).mode, 5);
   });
 
   testWidgets('阅读栏显示书源和脱敏地址，长按只保存明确选择，购买先确认且仅未购章节可见', (tester) async {
@@ -698,14 +711,22 @@ void main() {
     await _tap(tester, find.text('重试'));
     expect(_pages(tester).text, db.bodies.first);
     await _menu(tester, '界面');
+    expect(find.text('应用'), findsNothing);
+    expect(find.text('共用布局'), findsOneWidget);
+    expect(find.text('仿真'), findsOneWidget);
+    expect(find.text('淡入'), findsNothing);
+    expect(find.descendant(of: find.byType(ReadingPanel), matching: find.byType(Slider)), findsNWidgets(4));
     final sizeRow = find.ancestor(of: find.text('字号'), matching: find.byType(Row)).first;
     await tester.ensureVisible(sizeRow);
     await tester.pumpAndSettle();
-    tester.widget<Slider>(find.descendant(of: sizeRow, matching: find.byType(Slider))).onChanged!(21);
+    tester.widget<Slider>(find.descendant(of: sizeRow, matching: find.byType(Slider))).onChanged!(16);
     await tester.pumpAndSettle();
+    expect(_pages(tester).style.fontSize, 21);
+    expect(sizes, isEmpty);
     await tester.ensureVisible(find.text('滑动'));
     await _tap(tester, find.text('滑动'));
-    await _tap(tester, find.text('应用'));
+    await tester.tapAt(const Offset(20, 12));
+    await tester.pumpAndSettle();
     expect(sizes.single, 21);
     expect(styles.single['animation'], 2);
     expect(_pages(tester).mode, 2);
@@ -718,6 +739,10 @@ void main() {
     await tester.pumpWidget(_reader(db, style: styles.add));
     await tester.pumpAndSettle();
     await _menu(tester, '阅读设置');
+    expect(tester.getSize(find.byType(ReadingPanel)).height, 360);
+    expect(find.text('应用'), findsNothing);
+    await _tap(tester, find.text('屏幕超时'));
+    await _tap(tester, find.text('5分钟'));
     final add = find.byTooltip('添加下一页按键');
     await tester.scrollUntilVisible(add, 200, scrollable: find.descendant(of: find.byType(ReadingPanel), matching: find.byType(Scrollable)).first);
     await Scrollable.ensureVisible(tester.element(add), alignment: .5);
@@ -726,7 +751,9 @@ void main() {
     await _tap(tester, add);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('应用'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(styles.single['keepLight'], '300');
     expect(styles.single['nextKeyCodes'], '30');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pumpAndSettle();

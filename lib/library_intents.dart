@@ -304,7 +304,7 @@ extension _Incoming on _LibraryHomeState {
       await stage.delete(recursive: true);
     }
     if (!mounted) return;
-    if (size is int && size >= 12 && size <= 48) _options['fontSize'] = size.toDouble();
+    if (size is int && size >= 5 && size <= 50) _options['fontSize'] = size.toDouble();
     await _save('readingStyle', style);
     _report('已导入排版');
   }

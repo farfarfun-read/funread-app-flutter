@@ -1,6 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_choice.dart';
+
+Widget readingSlider(Map config, String title, int value, int max, ValueChanged<int> commit,
+    {int? styleIndex, ValueChanged<int>? drag, int offset = 0}) {
+  String format(int progress) => styleIndex == null ? '${progress + offset}' : switch (styleIndex) {
+    0 => '${progress + 5}',
+    1 => '${(progress - 50) / 100}',
+    2 => '${(progress - 10) / 10}',
+    _ => '${progress / 10}',
+  };
+  Widget step(String key, int by) => SizedBox.square(dimension: 44, child: IconButton(
+    tooltip: config['labels'][key],
+    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+    padding: const EdgeInsets.all(10),
+    icon: ImageIcon(config[key] == null
+        ? AssetImage('assets/navigation/${by < 0 ? "reduce" : "add"}.png')
+        : MemoryImage(config[key]), color: Color(config['text'])),
+    onPressed: () => commit((value + by).clamp(0, max)),
+  ));
+  return Row(children: [
+    SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis))),
+    step('minus', -1),
+    Expanded(child: SizedBox(height: 28, child: Slider(
+      activeColor: Color(config['accent']),
+      max: max.toDouble(), divisions: max, value: value.toDouble(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      semanticFormatterCallback: (value) => '$title ${format(value.round())}',
+      onChanged: (value) => (drag ?? commit)(value.round()),
+      onChangeEnd: drag == null ? null : (value) => commit(value.round()),
+    ))),
+    step('plus', 1),
+    SizedBox(width: 60, child: Text(format(value), textAlign: TextAlign.right)),
+  ]);
+}
+
+
 class ReadStyleControls extends StatefulWidget {
   const ReadStyleControls({
     super.key,
@@ -29,16 +65,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
   Future<void> _open(String key) async {
     final List? options = config['options'][key];
     if (options == null) return widget.onAction(key, null);
-    final selected = await showDialog<int>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(labels[key]),
-        children: [
-          for (final (i, option) in options.indexed)
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, i), child: Text(option)),
-        ],
-      ),
-    );
+    final selected = await readerChoice(context, labels[key], options, colors: config);
     if (mounted && selected != null) await widget.onAction(key, selected);
   }
 
@@ -151,7 +178,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
                         FutureBuilder<Uint8List?>(
                           future: _images.putIfAbsent(i, () => widget.preview(i)),
                           builder: (_, image) => image.hasData
-                              ? Image.memory(image.data!, fit: BoxFit.cover)
+                              ? Image.memory(image.data!, fit: BoxFit.cover, cacheWidth: 100, cacheHeight: 150)
                               : const SizedBox.shrink(),
                         ),
                         Center(

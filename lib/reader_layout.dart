@@ -80,33 +80,8 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     final config = _config!;
     final labels = config['labels'];
     final title = label ?? labels[widget.tips ? const ['size', 'top', 'bottom'][i] : const ['top', 'bottom', 'left', 'right'][i % 4]];
-    String format(int progress) => !widget.style ? '$progress' : switch (i) {
-      0 => '${progress + 5}',
-      1 => '${(progress - 50) / 100}',
-      2 => '${(progress - 10) / 10}',
-      _ => '${progress / 10}',
-    };
-    Widget step(String key, int by) => SizedBox.square(dimension: 44, child: IconButton(
-      tooltip: labels[key],
-      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      padding: const EdgeInsets.all(10),
-      icon: ImageIcon(MemoryImage(config[key]), color: Color(config['text'])),
-      onPressed: () => _commit(i, _values[i] + by),
-    ));
-    return Row(children: [
-      SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis))),
-      step('minus', -1),
-      Expanded(child: SizedBox(height: 28, child: Slider(
-        activeColor: Color(config['accent']),
-        max: _max(i).toDouble(), divisions: _max(i), value: _values[i].toDouble(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        semanticFormatterCallback: (value) => '$title ${format(value.round())}',
-        onChanged: (value) => setState(() => _values[i] = value.round()),
-        onChangeEnd: (value) => _commit(i, value.round()),
-      ))),
-      step('plus', 1),
-      SizedBox(width: 60, child: Text(format(_values[i]), textAlign: TextAlign.right)),
-    ]);
+    return readingSlider(config, title, _values[i], _max(i), (n) => _commit(i, n),
+        styleIndex: widget.style ? i : null, drag: (n) => setState(() => _values[i] = n));
   }
 
   Future<void> _styleAction(String key, Object? value) async {
@@ -124,9 +99,6 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     }
   }
 
-  // Resource menu order differs from the persisted slot numbers.
-  static const _slots = [0, 7, 1, 2, 3, 10, 4, 5, 11, 6, 8, 9];
-
   Future<void> _choose(String field, int? slot) async {
     final config = _config!;
     final options = config['options'][field] as List;
@@ -134,33 +106,12 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
     if (index == null || !mounted) return;
     try {
       final choices = await _channel.invokeMapMethod('select', {
-        'field': field, 'index': slot == null ? index : _slots[index], 'slot': ?slot,
+        'field': field, 'index': slot == null ? index : tipOrder[index], 'slot': ?slot,
       });
       if (mounted && choices != null) setState(() => config['choices'] = choices);
     } on PlatformException {
       if (mounted) setState(() => _failed = true);
     }
-  }
-
-  Widget _choice(String label, String field, [int? slot]) {
-    final choice = _config!['choices'][field];
-    final options = _config!['options'][field] as List;
-    final value = (slot == null ? choice : choice[slot]) as int;
-    final String title = switch (field) {
-      'slots' => options[_slots.indexOf(value).clamp(0, _slots.length - 1)],
-      'color' when value == 0 => options.first,
-      'dividerColor' when value == -1 || value == 0 => options[value + 1],
-      'color' || 'dividerColor' => '#${value.toUnsigned(32).toRadixString(16)}',
-      _ => value >= 0 && value < options.length ? options[value] : '',
-    };
-    return InkWell(
-      onTap: () => _choose(field, slot),
-      child: Padding(padding: const EdgeInsets.all(6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(_config!['labels'][label]),
-        const SizedBox(width: 12),
-        Flexible(child: Text(title, textAlign: TextAlign.end)),
-      ])),
-    );
   }
 
   Widget _manga(Map config) {
@@ -172,66 +123,6 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
         style: TextStyle(fontSize: 18, height: 1.4, color: Color(config['accent'])))),
       for (final (i, title) in channels.indexed) _edge(i, title),
     ]);
-  }
-
-  Widget _tips(Map config) {
-    final accent = Color(config['accent']);
-    final labels = config['labels'];
-    Widget heading(String key) => Text(labels[key], style: TextStyle(fontSize: 18, height: 1.4, color: accent));
-    void mode(int? value) {
-      if (value == null || value == config['mode']) return;
-      setState(() => config['mode'] = value);
-      _channel.invokeMethod('mode', value);
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      heading('title'),
-      RadioGroup<int>(
-        groupValue: config['mode'], onChanged: mode,
-        child: Wrap(children: [
-          for (final (index, key) in const ['start', 'center', 'hide'].indexed)
-            InkWell(onTap: () => mode(index), child: MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox.square(dimension: 32, child: Radio<int>(value: index, activeColor: accent)),
-              Padding(padding: const EdgeInsets.all(3), child: Text(labels[key])),
-            ]))),
-        ]),
-      ),
-      for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.all(3), child: _edge(i)),
-      for (final (section, key) in const ['header', 'footer'].indexed) ...[
-        heading(key),
-        _choice('visibility', key),
-        for (final (i, side) in const ['left', 'middle', 'right'].indexed)
-          _choice(side, 'slots', 3 * section + i),
-      ],
-      heading('both'),
-      _choice('color', 'color'),
-      _choice('dividerColor', 'dividerColor'),
-    ]);
-  }
-
-  Widget _heading(String key) {
-    final config = _config!;
-    final labels = config['labels'];
-    return Padding(
-      padding: EdgeInsets.only(top: key == 'header' ? 0 : 10, bottom: 10),
-      child: Row(children: [
-        Expanded(child: Text(labels[key], style: TextStyle(fontSize: 18, color: Color(config['accent'])))),
-        if (key != 'body') ...[
-          Text(labels['line'], style: TextStyle(color: Color(config['secondary']))),
-          SizedBox.square(dimension: 32, child: Checkbox(
-            shape: const CircleBorder(),
-            activeColor: Color(config['menu'] ?? config['background']),
-            checkColor: Color(config['accent']),
-            side: BorderSide(color: Color(config['stroke'] ?? config['secondary'])),
-            semanticLabel: '${labels[key]} ${labels['line']}',
-            value: config[key],
-            onChanged: (value) {
-              setState(() => config[key] = value);
-              _channel.invokeMethod(key, value);
-            },
-          )),
-        ],
-      ]),
-    );
   }
 
   @override
@@ -263,9 +154,15 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
             preview: (i) => _channel.invokeMethod<Uint8List>('preview', i),
             sliders: [for (final (i, key) in const ['size', 'letters', 'lines', 'paragraphs'].indexed)
               _edge(i, config['labels'][key])],
-          ) : widget.manga ? _manga(config) : widget.tips ? _tips(config) : Column(mainAxisSize: MainAxisSize.min, children: [
+          ) : widget.manga ? _manga(config) : widget.tips ? readingTipControls(config, _edge, (value) {
+            setState(() => config['mode'] = value);
+            _channel.invokeMethod('mode', value);
+          }, _choose) : Column(mainAxisSize: MainAxisSize.min, children: [
             for (final (section, key) in const ['header', 'body', 'footer'].indexed) ...[
-              _heading(key),
+              readingPaddingHeading(config, key, (value) {
+                setState(() => config[key] = value);
+                _channel.invokeMethod(key, value);
+              }),
               for (var edge = 0; edge < 4; edge++) _edge(4 * section + edge),
             ],
           ]),
@@ -273,4 +170,82 @@ class _ReaderLayoutPanelState extends State<ReaderLayoutPanel> {
       ),
     );
   }
+}
+
+// Resource menu order differs from the persisted slot numbers.
+const tipOrder = [0, 7, 1, 2, 3, 10, 4, 5, 11, 6, 8, 9];
+Widget readingTipControls(Map config, Widget Function(int) edge, ValueChanged<int> change,
+    void Function(String, int?) choose) {
+  Widget choiceRow(String label, String field, [int? slot]) {
+    final choice = config['choices'][field];
+    final options = config['options'][field] as List;
+    final value = (slot == null ? choice : choice[slot]) as int;
+    final String title = switch (field) {
+      'slots' => options[tipOrder.indexOf(value).clamp(0, tipOrder.length - 1)],
+      'color' when value == 0 => options.first,
+      'dividerColor' when value == -1 || value == 0 => options[value + 1],
+      'color' || 'dividerColor' => '#${value.toUnsigned(32).toRadixString(16)}',
+      _ => value >= 0 && value < options.length ? options[value] : '',
+    };
+    return InkWell(
+      onTap: () => choose(field, slot),
+      child: Padding(padding: const EdgeInsets.all(6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(config['labels'][label]),
+        const SizedBox(width: 12),
+        Flexible(child: Text(title, textAlign: TextAlign.end)),
+      ])),
+    );
+  }
+  final accent = Color(config['accent']);
+  final labels = config['labels'];
+  Widget heading(String key) => Text(labels[key], style: TextStyle(fontSize: 18, height: 1.4, color: accent));
+  void mode(int? value) {
+    if (value != null && value != config['mode']) change(value);
+  }
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    heading('title'),
+    RadioGroup<int>(
+      groupValue: config['mode'], onChanged: mode,
+      child: Wrap(children: [
+        for (final (index, key) in const ['start', 'center', 'hide'].indexed)
+          InkWell(onTap: () => mode(index), child: MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox.square(dimension: 32, child: Radio<int>(value: index, activeColor: accent)),
+            Padding(padding: const EdgeInsets.all(3), child: Text(labels[key])),
+          ]))),
+      ]),
+    ),
+    for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.all(3), child: edge(i)),
+    for (final (section, key) in const ['header', 'footer'].indexed) ...[
+      heading(key),
+      choiceRow('visibility', key),
+      for (final (i, side) in const ['left', 'middle', 'right'].indexed)
+        choiceRow(side, 'slots', 3 * section + i),
+    ],
+    heading('both'),
+    choiceRow('color', 'color'),
+    choiceRow('dividerColor', 'dividerColor'),
+  ]);
+}
+Widget readingPaddingHeading(Map config, String key, ValueChanged<bool> change) {
+  final labels = config['labels'];
+  return Padding(
+    padding: EdgeInsets.only(top: key == 'header' ? 0 : 10, bottom: 10),
+    child: Row(children: [
+      Expanded(child: Text(labels[key], style: TextStyle(fontSize: 18, color: Color(config['accent'])))),
+      if (key != 'body') ...[
+        Text(labels['line'], style: TextStyle(color: Color(config['secondary']))),
+        SizedBox.square(dimension: 32, child: Checkbox(
+          shape: const CircleBorder(),
+          activeColor: Color(config['menu'] ?? config['background']),
+          checkColor: Color(config['accent']),
+          side: BorderSide(color: Color(config['stroke'] ?? config['secondary'])),
+          semanticLabel: '${labels[key]} ${labels['line']}',
+          value: config[key],
+          onChanged: (value) {
+            if (value != null) change(value);
+          },
+        )),
+      ],
+    ]),
+  );
 }

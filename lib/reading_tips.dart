@@ -80,6 +80,7 @@ class _ReadingTipsState extends State<ReadingTips> {
   @override
   Widget build(BuildContext context) {
     final style = widget.style;
+    final text = (style['tipColor'] ?? 0) == 0 ? widget.color : Color(style['tipColor']);
     final now = DateTime.now();
     final time = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
     final level = _level;
@@ -103,12 +104,12 @@ class _ReadingTipsState extends State<ReadingTips> {
         mainAxisAlignment: align,
         children: [
           if (value.isNotEmpty) Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: widget.color, fontSize: 12))),
+              style: TextStyle(color: text, fontSize: 12))),
           if ((id == 3 || id == 8) && level != null)
             SizedBox(width: 24, height: 12, child: DecoratedBox(
-              decoration: BoxDecoration(border: Border.all(color: widget.color)),
+              decoration: BoxDecoration(border: Border.all(color: text)),
               child: Padding(padding: const EdgeInsets.all(2), child: FractionallySizedBox(
-                alignment: Alignment.centerLeft, widthFactor: level / 100, child: ColoredBox(color: widget.color),
+                alignment: Alignment.centerLeft, widthFactor: level / 100, child: ColoredBox(color: text),
               )),
             )),
         ],
@@ -118,7 +119,11 @@ class _ReadingTipsState extends State<ReadingTips> {
     Widget bar(String part) {
       final header = part == 'Header';
       final width = _separator(style, header, MediaQuery.devicePixelRatioOf(context));
-      final line = BorderSide(color: widget.color.withValues(alpha: .35), width: width);
+      final line = BorderSide(color: switch (style['tipDividerColor'] ?? -1) {
+        -1 => Theme.of(context).dividerColor,
+        0 => widget.color,
+        final value => Color(value),
+      }, width: width);
       double inset(String side) => readingInset(style, '${part.toLowerCase()}Padding', side).toDouble();
       return Positioned(
         top: header ? 0 : null, bottom: header ? null : 0, left: 0, right: 0,

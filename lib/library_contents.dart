@@ -10,11 +10,15 @@ import 'reader_theme.dart';
 import 'toc.dart';
 
 // Keep the reader semantics tree stable until the modal barrier is gone.
-Future<T?> readerSheet<T>(BuildContext context, Widget child) async {
+Future<T?> readerSheet<T>(BuildContext context, Widget child, {Color? panelColor}) async {
   Future<dynamic>? dismissed;
   final value = await showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    backgroundColor: panelColor,
+    barrierColor: panelColor == null ? null : Colors.transparent,
+    enableDrag: panelColor == null,
+    shape: panelColor == null ? null : const RoundedRectangleBorder(),
     useSafeArea: true,
     builder: (sheet) {
       dismissed = ModalRoute.of(sheet)?.completed;
