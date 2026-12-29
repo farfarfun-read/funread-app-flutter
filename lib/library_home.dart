@@ -212,7 +212,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         .catchError(_report);
   }
 
-  void _report(Object error, {Duration duration = const Duration(seconds: 4)}) {
+  void _report(Object error) => _showReport(error, const Duration(seconds: 4));
+
+  void _showReport(Object error, Duration duration) {
     if (error is! String) diagnostics.record('书库', error, StackTrace.current);
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error'), duration: duration));
   }
@@ -453,7 +455,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           }
         } catch (error) {
           if (archive && error is FormatException) {
-            _report('${file.name}  压缩包导入失败，${error.message}', duration: const Duration(seconds: 10));
+            _showReport('${file.name}  压缩包导入失败，${error.message}', const Duration(seconds: 10));
           } else {
             _report('${file.name}  $error');
           }
