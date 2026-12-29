@@ -58,7 +58,7 @@ Future<XFile> fontFile(String name, Uri uri) async {
   }
   if (uri.scheme != 'content') throw const FormatException('无效的字体地址');
   final bytes = BytesBuilder(copy: false);
-  await for (final chunk in UriContent().getContentStream(uri)) {
+  await for (final chunk in UriContent().getContentStream(uri, bufferSize: 512 << 10)) {
     if (bytes.length + chunk.length > maxFontBytes) throw const FormatException('字体文件不能超过 32 MB');
     bytes.add(chunk);
   }

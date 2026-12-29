@@ -11,9 +11,10 @@ Future<Object?> fileActions(BuildContext context, Map colors, String title, List
     showDialog<Object>(
       context: context, barrierColor: const Color(0x99000000),
       builder: (dialog) => Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        shape: const RoundedRectangleBorder(),
-        child: SizedBox(width: 560, height: hint == null ? 62 + 48.0 * items.length : 164,
+        insetPadding: const EdgeInsets.symmetric(vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(width: 560, height: hint == null ? 64 + 48.0 * items.length : 164,
           child: FileActionsPanel(
             config: {
               ...colors, 'title': title, 'items': items, 'manual': hint != null,
@@ -153,7 +154,7 @@ class _FileActionsState extends State<FileActionsPanel> {
                 child: ListView.builder(
                   itemCount: items.length,
                   itemExtent: 48,
-                  padding: const EdgeInsets.only(bottom: 7),
+                  padding: const EdgeInsets.only(bottom: 9),
                   itemBuilder: (context, i) => InkWell(
                     onTap: () => widget.onResult(i),
                     child: Container(

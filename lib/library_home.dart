@@ -48,7 +48,7 @@ import 'qr_actions.dart';
 import 'cover_text.dart';
 import 'reader_theme.dart';
 import 'reader_color.dart';
-import 'reading_settings.dart' show defaultPapers, readerAnimations, readingFont, saveArtwork, savePaper;
+import 'reading_settings.dart' show defaultPapers, readerAnimations, saveReaderFont, saveArtwork, savePaper;
 import 'rule_subscriptions.dart';
 import 'shelf.dart';
 import 'shelf_settings.dart';

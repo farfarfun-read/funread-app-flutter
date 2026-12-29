@@ -118,6 +118,7 @@ class _ReaderFontsState extends State<ReaderFonts> {
   late final _saved = File('${widget.root}/font-folder');
   List<MapEntry<String, Uri>> _fonts = [];
   final _previews = <Uri, Future<String?>>{};
+  Future<void> _pending = Future.value();
   int _revision = 0;
   String? _error;
   Map get _colors => {...widget.colors, 'background': widget.colors['dialog'] ?? widget.colors['background']};
@@ -213,6 +214,16 @@ class _ReaderFontsState extends State<ReaderFonts> {
     }
   }
 
+  Future<String?> _preview(MapEntry<String, Uri> row) {
+    final revision = _revision;
+    final preview = _pending.then<String?>((_) async {
+      if (!mounted || revision != _revision) return null;
+      return fontPreview(row.key, row.value);
+    });
+    _pending = preview.then<void>((_) {}, onError: (Object _) {});
+    return preview;
+  }
+
   @override
   Widget build(BuildContext context) => _fontList({
     ..._colors,
@@ -223,7 +234,7 @@ class _ReaderFontsState extends State<ReaderFonts> {
         final row = _fonts[i];
         return FutureBuilder<String?>(
           key: ValueKey((_revision, row.value)),
-          future: _previews.putIfAbsent(row.value, () => fontPreview(row.key, row.value)),
+          future: _previews.putIfAbsent(row.value, () => _preview(row)),
           builder: (context, value) => value.hasData ?
               Text(row.key, style: label.style!.copyWith(fontFamily: value.data)) : label,
         );

@@ -766,7 +766,7 @@ void main() {
   testWidgets('墨水屏分别记住主题和共用布局，关闭共用后恢复原字号和动画', (tester) async {
     final styles = <Map>[];
     await tester.pumpWidget(_reader(_Books(), style: styles.add, ink: true, layout: {
-      'styles': papers(), 'day': 0, 'night': 1, 'animation': 3, 'inkAnimation': 5,
+      'styles': papers(), 'day': 0, 'night': 1, 'animation': 3, 'inkAnimation': 5, 'font': 2,
     }));
     await tester.pumpAndSettle();
     await _menu(tester, '界面');
@@ -777,6 +777,7 @@ void main() {
     expect(_pages(tester).style.fontSize, 25);
     await _tap(tester, find.byType(Checkbox));
     expect(_pages(tester).style.fontSize, 21);
+    expect(_pages(tester).style.fontFamily, 'monospace');
     await _tap(tester, find.text('配色0'));
     expect(_pages(tester).style.fontSize, 20);
     expect(_pages(tester).mode, 3);

@@ -437,9 +437,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
     try {
       try {
-        _fontFamily = await readingFont(db.directoryPath, _style['font'] ?? 0);
+        _fontFamily = await readingFont(db.directoryPath, _style);
       } catch (error) {
         _style.remove('font');
+        _fontFamily = systemFamilies[systemTypeface(_style)];
         _message('字体载入失败，使用系统字体  $error');
       }
       final state = await openReader(db, 'text', _url, recover: widget.onMissingSource);
@@ -1327,17 +1328,31 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<void> _settings({bool appearance = true}) async {
     final previous = _style;
     final previousSize = _font;
+    final previousFamily = _fontFamily;
     final request = _request;
     final scheme = Theme.of(context).colorScheme;
     setState(() {
       if (_narration != null) _endSpeech();
       _menu = false;
     });
-    void preview(Map values) {
+    int previewId = 0;
+    void preview(Map values) async {
       if (!mounted || request != _request) return;
+      final id = ++previewId;
       setState(() {
         _style = {...values};
         _font = (values['size'] as num).toDouble();
+        _layout = null;
+      });
+      String? font;
+      try {
+        font = await readingFont(db.directoryPath, values);
+      } on Exception {
+        font = systemFamilies[systemTypeface(values)];
+      }
+      if (!mounted || id != previewId || request != _request || font == _fontFamily) return;
+      setState(() {
+        _fontFamily = font;
         _layout = null;
       });
     }
@@ -1355,10 +1370,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       )),
       panelColor: _menuColor,
     );
+    previewId++;
     if (!mounted) return;
     void restore() => setState(() {
       _style = previous;
       _font = previousSize;
+      _fontFamily = previousFamily;
       _layout = null;
     });
     if (result == null || request != _request) {
@@ -1377,7 +1394,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           await savePaper(db.directoryPath, slot, XFile.fromData(result['paper-$slot']));
         }
       }
-      final font = await readingFont(db.directoryPath, next['font'] ?? 0, selected: result['selectedFont']);
+      final savedFonts = <String>{};
+      for (final layout in customFontLayouts(next)) {
+        final key = fontKey(layout);
+        if (!savedFonts.add(key)) continue;
+        if (result[key] case (XFile file, String family)) {
+          await saveReaderFont(db.directoryPath, layout, file, family: family);
+        }
+      }
+      final font = await readingFont(db.directoryPath, next);
       if (!mounted || request != _request) return;
       if (_bookAnimation != null && result['resetAnimation'] == true) {
         await db.bookAnimation(_book, null);

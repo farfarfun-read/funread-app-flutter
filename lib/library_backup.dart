@@ -185,6 +185,9 @@ Map readingPreset(Map config, Map assets) {
 Map importedLayout(Map current, Map config, Map assets) {
   final layout = readingPreset(config, assets);
   final List papers = List.of(current['styles'] ?? defaultPapers);
+  if (current['day'] case final int day when current['shareLayout'] != true && day >= 0 && day < papers.length) {
+    papers[day] = {...papers[day] as Map, 'layout': pageLayout(current)};
+  }
   final List incoming = layout['styles'];
   final indices = <int>[];
   for (final (i, suffix) in ['', 'Night'].indexed) {
@@ -204,9 +207,13 @@ Map importedLayout(Map current, Map config, Map assets) {
     }
     papers[indices.last] = paper;
   }
+  final system = systemTypeface(current);
   return readingSettings({
     ...current, ...readingSettings(layout), 'styles': papers,
-    'share': false, 'shareLayout': false, 'day': indices.first, 'night': indices.last, if (assets.containsKey('textFont')) 'font': 3,
+    'share': false, 'shareLayout': false, 'day': indices.first, 'night': indices.last,
+    if (current['shareLayout'] == true) 'sharedLayout': pageLayout(current),
+    'systemFont': system, 'font': assets.containsKey('textFont') ? 3 : system,
+    'fontName': null, 'fontSlot': assets.containsKey('textFont') ? freeFontSlot(current) : null,
   });
 }
 
@@ -347,6 +354,7 @@ Map<String, dynamic> androidSettings(Map values) {
     'readingStyle': {
       ...layout,
       'volume': true,
+      if (values['system_typefaces'] case final int family when family >= 0 && family <= 2) 'font': family,
       for (final entry in _androidReading.entries)
         if (values.containsKey(entry.value)) entry.key: values[entry.value],
       'taps': defaultTaps(values),
@@ -369,6 +377,7 @@ String androidConfig(Map settings, {bool layout = false}) {
             night ? '${entry.value}Night' : entry.value: color.toSigned(32),
     for (final entry in _androidHome.entries) entry.value: values[entry.key],
     for (final entry in _androidReading.entries) entry.value: style[entry.key],
+    if (style.containsKey('font') || style.containsKey('systemFont')) 'system_typefaces': systemTypeface(style),
     if (values.containsKey('folders')) 'bookGroupStyle': values['folders'] == true ? 1 : 0,
     if (style['taps'] case final List taps) ...androidTaps(taps),
   };
@@ -1107,12 +1116,22 @@ class _BackupScreenState extends State<BackupScreen> {
       }
       if (pending == null && options['readingStyle'] is Map) {
         final style = options['readingStyle'] as Map;
-        if (style['font'] == 3) {
-          try {
-            await readingFont(widget.directory.path, 3, selected: XFile('${stage.path}/reader-font'));
-          } catch (_) {
-            style.remove('font');
-            skipped++;
+        final restored = <String, bool>{};
+        for (final layout in customFontLayouts(style)) {
+          final key = fontKey(layout);
+          if (!restored.containsKey(key)) {
+            try {
+              await saveReaderFont(widget.directory.path, layout, XFile('${stage.path}/$key'));
+              restored[key] = true;
+            } catch (_) {
+              restored[key] = false;
+              skipped++;
+            }
+          }
+          if (restored[key] != true) {
+            layout.remove('font');
+            layout.remove('fontName');
+            layout.remove('fontSlot');
           }
         }
         final List styles = style['styles'] ?? const [];

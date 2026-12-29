@@ -281,7 +281,7 @@ extension _Incoming on _LibraryHomeState {
     ];
     if (!mounted || !await _confirm('应用《${config['name']}》的排版和日夜主题？'
         '${replaced.isEmpty ? '' : '将替换同名主题：${replaced.join('、')}。'}'
-        '${assets.containsKey('textFont') ? '将替换当前自选字体，请确认文件可信。' : ''}') || !mounted) {
+        '${assets.containsKey('textFont') ? '排版包包含自选字体，请确认文件可信。' : ''}') || !mounted) {
       return;
     }
     final stage = await Directory(db.directoryPath).createTemp();
@@ -295,7 +295,7 @@ extension _Incoming on _LibraryHomeState {
         }
       }
       if (assets['textFont'] case final String data) {
-        await readingFont(db.directoryPath, 3, selected: XFile.fromData(base64Decode(data)));
+        await saveReaderFont(db.directoryPath, style, XFile.fromData(base64Decode(data)));
       }
       for (final name in papers) {
         final file = await File('${stage.path}/$name').rename('${db.directoryPath}/$name');

@@ -141,7 +141,7 @@ const tipLabels = ['无', '标题', '时间', '电量', '页数', '进度(%)', '
   '时间及电量', '时间及电量%', '电量%', '进度(xx/yyy)'];
 
 final _layoutFields = {
-  'bgAlpha', 'size', 'weight', 'font', 'fontName', 'indent', 'lines', 'paragraphSpacing', 'letters', 'letterSpacing',
+  'bgAlpha', 'size', 'weight', 'font', 'fontName', 'fontSlot', 'indent', 'lines', 'paragraphSpacing', 'letters', 'letterSpacing',
   'padding', 'vertical', 'tips', 'headerMode', 'footerMode', 'titleMode', 'titleSize', 'titleTopSpacing',
   'titleBottomSpacing', 'animation', 'inkAnimation', 'showHeaderLine', 'showFooterLine', 'underline',
   'tipColor', 'tipDividerColor', ...paddingKeys, ...tipSlots.keys,
@@ -174,6 +174,7 @@ Map readingSettings(Map data) {
       'weight': (0, 2),
       'converter': (0, 2),
       'font': (0, 3),
+      'systemFont': (0, 2),
       'indent': (0, 4),
       'lines': (0, 25),
       'paragraphSpacing': (0, 20),
@@ -200,6 +201,8 @@ Map readingSettings(Map data) {
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
     if (data['fontName'] case final String name when data['font'] == 3 && name.length <= 255 && isFontName(name))
       'fontName': name,
+    if (data['fontSlot'] case final int slot when data['font'] == 3 && slot >= 0 && slot <= maxPaperSlots + 2)
+      'fontSlot': slot,
     if (data['letterSpacing'] case final num spacing when spacing.abs() <= 1) 'letterSpacing': spacing,
     for (final key in ['tipColor', 'tipDividerColor'])
       if (data[key] case final int color when color >= -0x80000000 && color <= 0xffffffff) key: color.toSigned(32),
@@ -379,25 +382,63 @@ Future<void> saveArtwork(File target, XFile selected) async {
   }
 }
 
-String? _loadedFont, _fontRoot;
-Future<String?> readingFont(String root, int choice, {XFile? selected}) async {
-  if (choice != 3) return <String?>[null, 'serif', 'monospace'][choice];
-  if (selected == null && _fontRoot == root && _loadedFont != null) return _loadedFont;
-  final file = File('$root/reader-font');
-  if (selected == null && !await file.exists()) {
+int systemTypeface(Map style) => style['font'] == 3 ? style['systemFont'] ?? 0 : style['font'] ?? style['systemFont'] ?? 0;
+
+Iterable<Map> customFontLayouts(Map style) sync* {
+  for (final layout in [style, style['sharedLayout'], for (final paper in style['styles'] ?? const []) paper['layout']]) {
+    if (layout is Map && layout['font'] == 3) yield layout;
+  }
+}
+
+int freeFontSlot(Map style) {
+  final used = customFontLayouts(style).map((layout) => layout['fontSlot']).toSet();
+  // A day layout per paper, the active layout and the shared layout can all differ.
+  return Iterable<int>.generate(maxPaperSlots + 3).firstWhere((slot) => !used.contains(slot));
+}
+
+String fontKey(Map layout) {
+  final slot = layout['fontSlot'];
+  if (slot == null) return 'reader-font';
+  if (slot is! int || slot < 0 || slot > maxPaperSlots + 2) throw const FormatException('无效的字体编号');
+  return 'reader-font-$slot';
+}
+
+const systemFamilies = <String?>[null, 'serif', 'monospace'];
+final _loadedFonts = <String, String>{};
+
+Future<void> saveReaderFont(String root, Map layout, XFile file, {String? family}) async {
+  final key = fontKey(layout);
+  if (await file.length() > maxFontBytes) throw const FormatException('字体文件不能超过 32 MB');
+  final bytes = await file.readAsBytes();
+  checkFont(bytes);
+  final target = '$root/$key';
+  final temp = File('$target.tmp');
+  try {
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(target);
+  } finally {
+    if (await temp.exists()) await temp.delete();
+  }
+  if (family == null) {
+    _loadedFonts.remove(target);
+  } else {
+    _loadedFonts[target] = family;
+  }
+}
+
+Future<String?> readingFont(String root, Map style) async {
+  if (style['font'] != 3) return systemFamilies[systemTypeface(style)];
+  final key = fontKey(style);
+  if (style[key] case (XFile _, String family)) return family;
+  final file = File('$root/$key');
+  if (_loadedFonts[file.path] case final String family) return family;
+  if (key == 'reader-font' && !await file.exists()) {
     final previous = File('${(await getApplicationSupportDirectory()).path}/reader-font');
-    if (!await previous.exists()) return null;
-    selected = XFile(previous.path);
+    if (!await previous.exists()) return systemFamilies[systemTypeface(style)];
+    await saveReaderFont(root, style, XFile(previous.path));
   }
-  if (selected != null && await selected.length() > maxFontBytes) throw const FormatException('字体文件不能超过 32 MB');
-  final data = selected == null ? await file.readAsBytes() : await selected.readAsBytes();
-  final name = await loadReaderFont(data);
-  if (selected != null) {
-    final temp = await File('${file.path}.tmp').writeAsBytes(data, flush: true);
-    await temp.rename(file.path);
-  }
-  _fontRoot = root;
-  return _loadedFont = name;
+  if (await file.length() > maxFontBytes) throw const FormatException('字体文件不能超过 32 MB');
+  return _loadedFonts[file.path] = await loadReaderFont(await file.readAsBytes());
 }
 
 class ReadingPanel extends StatefulWidget {
@@ -432,6 +473,24 @@ class _ReadingPanelState extends State<ReadingPanel> {
     widget.preview(_draft);
   }
 
+  void _applyLayout(Map next) {
+    final system = systemTypeface(_draft);
+    _draft.removeWhere((key, _) => _layoutFields.contains(key));
+    _draft.addAll(readerAnimations(next, widget.ink));
+    _draft['systemFont'] = system;
+    if (_draft['font'] != 3) _draft['font'] = system;
+  }
+
+  void _applyFont(XFile file, String family) {
+    final slot = freeFontSlot(_draft);
+    _draft['systemFont'] = systemTypeface(_draft);
+    _draft['font'] = 3;
+    _draft['fontSlot'] = slot;
+    _draft[fontKey(_draft)] = (file, family);
+    _draft.remove('fontName');
+    if (isFontName(file.name)) _draft['fontName'] = file.name;
+  }
+
   void _selectLayout({(int, int)? pair, bool? share}) {
     // Only the active layout swaps its animation for an e-ink display.
     final current = pageLayout(readerAnimations(_draft, widget.ink));
@@ -456,8 +515,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
     _draft['styles'] = _styles;
     final Map? next = _draft['shareLayout'] == true ? _draft['sharedLayout'] : _styles[_day]['layout'];
     if (next != null) {
-      _draft.removeWhere((key, _) => _layoutFields.contains(key));
-      _draft.addAll(readerAnimations(next, widget.ink));
+      _applyLayout(next);
       _draft['size'] ??= current['size'];
     }
   }
@@ -560,13 +618,17 @@ class _ReadingPanelState extends State<ReadingPanel> {
     }
     if (!mounted) return;
     final font = assets['textFont'];
+    (XFile, String)? selected;
     if (font != null) {
       final apply = await showDialog<bool>(context: context, builder: (dialog) =>
-        readerAlert(widget.colors, context.label('draw', '提醒'), const Text('排版包将替换自选字体，请确认文件可信。'), [
+        readerAlert(widget.colors, context.label('draw', '提醒'), const Text('排版包包含自选字体，请确认文件可信。'), [
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
         ]));
       if (!mounted || apply != true) return;
+      final bytes = base64Decode(font);
+      selected = (XFile.fromData(bytes, path: '排版字体.ttf'), await loadReaderFont(bytes));
+      if (!mounted) return;
     }
     _change(() {
       final day = _day;
@@ -581,12 +643,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
       for (final image in images.entries) {
         _customImage(image.key == 0 ? day : _night, image.value);
       }
-      _draft.removeWhere((key, _) => _layoutFields.contains(key) || key == 'selectedFont');
-      _draft.addAll(readerAnimations(pageLayout(preset), widget.ink));
-      if (font != null) {
-        _draft['selectedFont'] = XFile.fromData(base64Decode(font));
-        _draft['font'] = 3;
-      }
+      _applyLayout(pageLayout(preset));
+      if (selected case (final file, final family)) _applyFont(file, family);
       if (_draft['shareLayout'] == true) _draft['sharedLayout'] = pageLayout(readerAnimations(_draft, widget.ink));
     });
   }
@@ -621,7 +679,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
       if (_styles[index]['image'] == 'custom') assets[key] = await _paperImage(index);
     }
     if (_draft['font'] == 3) {
-      final XFile font = _draft['selectedFont'] ?? XFile('${widget.root}/reader-font');
+      final key = fontKey(_draft);
+      final XFile font = _draft[key]?.$1 ?? XFile('${widget.root}/$key');
       if (await font.length() > 32 << 20) throw const FormatException('字体文件过大');
       assets['textFont'] = await font.readAsBytes();
     }
@@ -761,18 +820,23 @@ class _ReadingPanelState extends State<ReadingPanel> {
               ])
             : await showDialog<Object>(
                 context: context, barrierColor: const Color(0x99000000),
-                builder: (_) => Dialog(insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
-                  child: ReaderFonts(colors: widget.colors, root: widget.root, current: _draft['fontName'])),
+                builder: (_) => FractionallySizedBox(widthFactor: .9, heightFactor: .9, child: Dialog(
+                  insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
+                  constraints: const BoxConstraints(),
+                  child: ReaderFonts(colors: widget.colors, root: widget.root, current: _draft['fontName']))),
               );
         if (!mounted || result == null) return;
         if (result is XFile) {
-          _draft['selectedFont'] = result;
-          _draft['fontName'] = result.name;
-          value = 3;
+          if (await result.length() > maxFontBytes) throw const FormatException('字体文件不能超过 32 MB');
+          final bytes = await result.readAsBytes();
+          final family = await loadReaderFont(bytes);
+          if (mounted) _change(() => _applyFont(XFile.fromData(bytes, path: result.name), family));
+          return;
         } else {
           _draft.remove('fontName');
-          _draft.remove('selectedFont');
+          _draft.remove('fontSlot');
           value = result as int;
+          _draft['systemFont'] = value;
         }
       }
       if (!mounted) return;

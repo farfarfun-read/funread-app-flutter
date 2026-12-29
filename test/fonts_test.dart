@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,30 @@ import 'package:funread_app_flutter/font_files.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
 
 void main() {
+  test('自选字体按主题隔离，读取旧版单文件，损坏的替换不覆盖已有字体', () async {
+    final dir = await Directory.systemTemp.createTemp();
+    addTearDown(() => dir.delete(recursive: true));
+    final style = readingSettings({
+      'font': 3, 'fontSlot': 0, 'systemFont': 2,
+      'sharedLayout': {'font': 3, 'fontSlot': 1},
+      'styles': [{...defaultPapers.first, 'layout': {'font': 3}}],
+    });
+    expect(systemTypeface(style), 2);
+    expect(freeFontSlot(style), 2);
+    expect(customFontLayouts(style).map(fontKey), ['reader-font-0', 'reader-font-1', 'reader-font']);
+    expect(() => fontKey({'fontSlot': '../book'}), throwsFormatException);
+    expect(() => fontKey({'fontSlot': 203}), throwsFormatException);
+    final original = Uint8List(12)..[1] = 1;
+    await saveReaderFont(dir.path, style, XFile.fromData(original), family: '甲');
+    await saveReaderFont(dir.path, style['sharedLayout'], XFile.fromData(original), family: '乙');
+    await expectLater(saveReaderFont(dir.path, style, XFile.fromData(Uint8List(3))), throwsFormatException);
+    expect(await readingFont(dir.path, style), '甲');
+    expect(await readingFont(dir.path, style['sharedLayout']), '乙');
+    expect(await File('${dir.path}/reader-font-0').readAsBytes(), original);
+    expect(await readingFont(dir.path, {'font': 1}), 'serif');
+    expect(await readingFont(dir.path, {'systemFont': 2}), 'monospace');
+  });
+
   test('字体目录只列出字体，合并应用文件时优先用户目录，拒绝路径替换', () async {
     final dir = await Directory.systemTemp.createTemp();
     addTearDown(() => dir.delete(recursive: true));

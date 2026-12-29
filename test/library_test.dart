@@ -61,6 +61,21 @@ void main() {
     }
   });
 
+  test('原版系统字体跟随全局设置，备份不暴露自选字体路径', () {
+    for (final family in [0, 1, 2]) {
+      final original = androidSettings({'system_typefaces': family});
+      expect(original['readingStyle']['font'], family);
+      expect(androidPreferences(androidConfig(original))['readingStyle']['font'], family);
+      final xml = androidConfig({'readingStyle': {
+        'font': 3, 'systemFont': family, 'fontName': '自选.ttf', 'fontSlot': 1, 'fontFolder': 'content://private',
+      }});
+      expect(androidPreferences(xml)['readingStyle']['font'], family);
+      expect(xml, isNot(contains('自选.ttf')));
+      expect(xml, isNot(contains('content://')));
+    }
+    expect(androidSettings({'system_typefaces': 3})['readingStyle'], isNot(contains('font')));
+  });
+
   test('原版自动换源开关可在备份间往返', () {
     for (final enabled in [true, false]) {
       final saved = androidSettings({'autoChangeSource': enabled});
@@ -498,6 +513,14 @@ void main() {
     final result = importedLayout({}, data['config'], data['assets']);
     expect(base64Decode(data['assets']['bgStr']), image);
     expect(result['font'], 3);
+    expect(result['fontSlot'], 0);
+    final another = importedLayout(result, {...config, 'name': '另一套'}, data['assets']);
+    expect(another['fontSlot'], 1);
+    expect(another['styles'][result['day']]['layout']['fontSlot'], 0);
+    final without = importedLayout(another, {...config, 'name': '系统'}, {});
+    expect(without['font'], 0);
+    expect(without, isNot(contains('fontSlot')));
+    expect(customFontLayouts(without).map(fontKey), ['reader-font-0', 'reader-font-1']);
     expect(readingPaper(result, false)['darkStatusIcon'], false);
     expect(readingPaper(result, false)['image'], 'custom');
     expect(paperSlot([{'slot': 2, 'image': 'custom'}, {}, {}], 0), 2);
