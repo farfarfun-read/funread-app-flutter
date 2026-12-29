@@ -128,8 +128,28 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } else {
       scores[origin] = values;
     }
-    setState(() => _options['scores'] = scores);
-    await widget.save(_options);
+    await _saveOption('scores', scores);
+  }
+
+  Future<bool> _saveOption(String key, Object value) async {
+    final previous = _options[key];
+    setState(() => _options[key] = value);
+    try {
+      await widget.save({..._options});
+      return mounted;
+    } catch (error) {
+      if (!mounted) return false;
+      if (_options[key] == value) {
+        if (previous == null) {
+          _options.remove(key);
+        } else {
+          _options[key] = previous;
+        }
+        _update();
+      }
+      _message(error);
+      return false;
+    }
   }
 
   void _update() {
@@ -288,9 +308,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       if (mounted) await _load();
       return;
     }
-    _options[key] = group ?? (_options[key] != true);
-    await widget.save(_options);
-    if (!mounted) return;
+    if (!await _saveOption(key, group ?? (_options[key] != true))) return;
     _update();
     if (key == 'group') {
       _stop();
@@ -311,10 +329,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       'group': context.label('group', '分组') + (_group.isEmpty || _single ? '' : '($_group)'),
       'close': context.label('close', '关闭'),
     };
-    final size = MediaQuery.sizeOf(context);
+    final box = context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final corner = box.localToGlobal(Offset(box.size.width, kToolbarHeight - 4), ancestor: overlay);
     final choice = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(size.width - 64, MediaQuery.paddingOf(context).top + 72, 16, 0),
+      position: RelativeRect.fromRect(corner & Size.zero, Offset.zero & overlay.size),
+      constraints: const BoxConstraints.tightFor(width: 196),
       menuPadding: EdgeInsets.zero,
       items: groups ? [
         for (final name in ['', ..._groups])
@@ -322,7 +343,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               child: Text(name.isEmpty ? context.label('all_source', '全部书源') : name)),
       ] : [
         for (final entry in labels.entries)
-          PopupMenuItem(value: entry.key, child: Row(children: [
+          PopupMenuItem(value: entry.key, textStyle: TextStyle(color: _text, fontSize: 16), child: Row(children: [
             Expanded(child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
             if (entry.key == 'group') const Icon(Icons.arrow_right)
             else if (['checkAuthor', 'loadWords', 'loadInfo', 'loadToc'].contains(entry.key))
@@ -400,14 +421,15 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
       final entries = await onlineDirectory(source, book);
       if (!mounted) return;
-      final SourcePick selection = (source: source, book: book, chapters: entries, index: null);
+      final index = _single ? _chapterIndex(entries) : null;
+      final SourcePick selection = (source: source, book: book, chapters: entries, index: index);
       if (!_single) {
         Navigator.pop(context, selection);
       } else {
         setState(() => _pick = selection);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _toc.hasClients) {
-            _toc.jumpTo((_chapterIndex(entries) * 48.0 - 60).clamp(0.0, _toc.position.maxScrollExtent));
+            _toc.jumpTo((index! * 48.0 - 60).clamp(0.0, _toc.position.maxScrollExtent));
           }
         });
       }
@@ -450,10 +472,10 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget _toolbar() {
     final primary = Color(widget.colors['primary']);
     final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
-    final screen = context.label('screen', '筛选');
+    final search = context.label('search', '搜索');
     Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: color, fontSize: size, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
-    return Material(color: primary, elevation: (widget.colors['elevation'] ?? 0).toDouble(),
+    return Material(color: primary, elevation: 5,
       child: SizedBox(height: kToolbarHeight, child: Row(children: [
         if (_filtering) ...[
           IconButton(tooltip: context.label('close', '关闭'), icon: Icon(Icons.close, color: color), onPressed: () {
@@ -461,17 +483,18 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             _filter('');
           }),
           Expanded(child: TextField(autofocus: true, style: TextStyle(color: color),
-            decoration: InputDecoration(hintText: screen, hintStyle: TextStyle(color: color)),
+            decoration: InputDecoration(hintText: search, hintStyle: TextStyle(color: color)),
             onChanged: _filter)),
         ] else ...[
-          if (!_single) BackButton(color: color, onPressed: () => Navigator.pop(context))
+          if (!_single) SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context)))
           else const SizedBox(width: 16),
+          const SizedBox(width: 4),
           Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               title(widget.chapter?['title'] ?? _name, 20),
               if (!_single && _author.isNotEmpty) title(_author, 14),
             ])),
-          IconButton(tooltip: screen, icon: ImageIcon(const AssetImage('assets/navigation/screen.png'), color: color),
+          IconButton(tooltip: search, icon: ImageIcon(const AssetImage('assets/navigation/search.png'), color: color),
               onPressed: () => setState(() => _filtering = true)),
         ],
         IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
@@ -500,7 +523,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         backgroundColor: background,
         body: Stack(children: [
           Column(children: [
-            _toolbar(),
+            AbsorbPointer(absorbing: _pick != null, child: _toolbar()),
             SizedBox(height: 2, child: _loading ? const LinearProgressIndicator() : null),
             Expanded(child: _rows.isEmpty && !_loading
                 ? Center(child: SingleChildScrollView(child: TextButton(
@@ -536,7 +559,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
                     final blocked = entry['volume'] == true || entry['vip'] == true || entry['pay'] == true;
                     return ListTile(
                       enabled: !blocked, dense: true,
-                      selected: i == _chapterIndex(choice.chapters),
+                      selected: i == choice.index,
                       title: Text(entry['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
                       onTap: blocked ? null : () => Navigator.pop<SourcePick>(context, (
                         source: choice.source, book: choice.book, chapters: choice.chapters, index: i,

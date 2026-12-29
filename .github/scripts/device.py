@@ -918,7 +918,7 @@ def compare_books():
                 locate("加载详情页")
                 screen(version + "-book-switch-menu")
                 back()
-                locate("^筛选$", tap=True)
+                locate("^搜索$", tap=True)
                 screen(version + "-book-filter")
                 shell("input", "text", "888")
                 time.sleep(1)

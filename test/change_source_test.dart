@@ -46,6 +46,20 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('换源评分保存失败时撤回图标并提示', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChangeSourceResults(
+      library: _Books(), settings: const {}, save: (_) async => throw const FormatException('评分未保存'),
+      manage: () async {}, edit: (_) async {},
+      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<(dynamic, int)>(('book0', 1))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('评分未保存'), findsOneWidget);
+    expect(find.byKey(const ValueKey<(dynamic, int)>(('book0', -1))), findsOneWidget);
+  });
+
   for (final chapter in [false, true]) {
     testWidgets('换源使用已有结果，支持评分、筛选、分组、删除取消及停止请求（单章 $chapter）', (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 640));
@@ -86,7 +100,7 @@ void main() {
         expect(options['scores']['origin0']?['["山中来信","林舟"]'] ?? 0, score);
       }
       expect(portableSettings({'changeSource': options}).containsKey('changeSource'), isFalse);
-      await tester.tap(find.byTooltip('筛选'));
+      await tester.tap(find.byTooltip('搜索'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '秋雨');
       await tester.pumpAndSettle();
