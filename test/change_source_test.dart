@@ -10,15 +10,21 @@ class _Books extends Fake implements Library {
   final requests = <String>[];
   final sourceActions = <String>[];
   Completer<Map>? pending;
+  int revision = 1;
 
   @override
   Future<List<Map>> allSources(bool rss) async => [
     for (final i in [0, 1, 2]) {
       'bookSourceName': '书源$i', 'bookSourceUrl': 'origin$i',
       'bookSourceGroup': i == 0 ? '小说' : '散文', 'customOrder': i,
-      'searchUrl': '搜索', 'enabled': i == 2 || sourceActions.contains('删除origin$i') ? 0 : 1,
+      'lastUpdateTime': revision, 'searchUrl': '搜索',
+      'enabled': i == 2 || sourceActions.contains('删除origin$i') || sourceActions.contains('禁用origin$i') ? 0 : 1,
     },
   ];
+
+  @override
+  Future<Map> source(bool rss, String key) async =>
+      (await allSources(rss)).singleWhere((row) => row['bookSourceUrl'] == key);
 
   @override
   Future<List<Map>> candidates(String name) async => [
@@ -46,6 +52,62 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('长按候选执行置顶置底与禁用，取消编辑不搜索，保存后只重搜修改的书源', (tester) async {
+    final db = _Books();
+    var saved = false;
+    await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+      library: db, settings: const {}, save: (_) async {}, manage: () async {},
+      edit: (id) async {
+        expect(id, 'origin1');
+        if (saved) db.revision++;
+      },
+      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+    )));
+    await tester.pumpAndSettle();
+    Future<void> action(String title) async {
+      await tester.longPress(find.text('书源1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+    await action('置顶');
+    await action('置底');
+    await action('编辑源');
+    expect(db.requests, isEmpty);
+    saved = true;
+    await action('编辑源');
+    expect(db.requests, ['origin1']);
+    await tester.longPress(find.text('书源0'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('禁用源'));
+    await tester.pumpAndSettle();
+    expect(find.text('书源0'), findsNothing);
+    expect(db.sourceActions, ['置顶origin1', '置底origin1', '禁用origin0']);
+  });
+
+  for (final type in [8, 64]) {
+    testWidgets('删除当前源后只尝试同类型的候选，失败后仍可手选（类型 $type）', (tester) async {
+      final db = _Books();
+      await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': type},
+      )));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('书源0'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除源'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('是'));
+      await tester.pumpAndSettle();
+      expect(db.sourceActions, ['删除origin0']);
+      expect(db.requests, type == 8 ? ['origin1'] : isEmpty);
+      expect(find.textContaining('没有有效源'), findsOneWidget);
+      expect(find.text('书源1'), findsOneWidget);
+    });
+  }
+
   for (final single in [false, true]) {
     testWidgets('目录还在加载时返回只取消加载，迟到结果不关闭换源弹窗（单章 $single）', (tester) async {
       final db = _Books()..pending = Completer<Map>();

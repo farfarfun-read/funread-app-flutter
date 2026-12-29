@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -297,7 +298,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       book['chapterWordCountText'] = '$heading\n字数：${rendered.text.length}';
     } catch (error) {
       book['chapterWordCount'] = -1;
-      book['chapterWordCountText'] = '$heading\n获取字数失败：$error';
+      book['chapterWordCountText'] = '$heading\n获取字数失败：${_reason(error)}';
     }
     book['respondTime'] = watch.elapsedMilliseconds;
     return book;
@@ -359,7 +360,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           }
         } catch (error) {
           if (!_active(id)) return;
-          _error = "${raw['bookSourceName']}  $error";
+          _error = "${raw['bookSourceName']}  ${_reason(error)}";
           if (!refreshList) _items.removeWhere((_, row) => row['origin'] == origin);
         } finally {
           if (_active(id)) {
@@ -486,6 +487,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     );
     if (!mounted || action == null) return;
     try {
+      final removedCurrent = action == '删除' && !_single && row['bookUrl'] == widget.book['bookUrl'];
       if (action == '删除') {
         final ok = await showDialog<bool>(context: context, barrierColor: const Color(0x99000000), builder: (dialog) => readerAlert(
           widget.colors, context.label('draw', '提醒'),
@@ -499,6 +501,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       _stop();
       if (action == '编辑') {
         await widget.edit(row['origin']);
+        if (!mounted) return;
+        final edited = await db.source(false, row['origin']);
+        if (edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
       } else {
         await db.changeSources(false, [raw], action);
         if (action == '删除' && mounted && _scores(row['origin']).isNotEmpty) {
@@ -507,13 +512,25 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         }
       }
       if (mounted) await _load(refresh: action == '编辑' ? row['origin'] : null, searchIfEmpty: false);
+      if (removedCurrent && mounted && ModalRoute.isCurrentOf(context) == true) {
+        await _select(null, deletedType: sourceBookType(raw));
+      }
     } catch (error) {
       if (mounted) _message(error);
     }
   }
 
+  String _reason(Object error) => switch (error) {
+    HttpException() => '书源请求失败（${error.message}）',
+    TimeoutException() => '书源请求超时',
+    SocketException() => '无法连接书源，请检查网络',
+    HandshakeException() => '无法建立安全连接',
+    FormatException() => error.message,
+    _ => '$error',
+  };
+
   void _message(Object error) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_reason(error))));
   }
 
   Future<Map> _bookInfo(Map source, Map row) async {
@@ -522,14 +539,25 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     return onlineDetails(source, book);
   }
 
-  Future<void> _select(Map row) async {
+  Future<SourcePick?> _directory(Map row, bool Function() active) async {
+    final cached = _directories[(row['origin'], row['bookUrl'])];
+    if (cached != null) return cached;
+    final source = await db.runtimeSource(_sources[row['origin']]!);
+    if (!active()) return null;
+    final book = await _bookInfo(source, row);
+    if (!active()) return null;
+    if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
+    final entries = await onlineDirectory(source, book);
+    return (source: source, book: book, chapters: entries, content: null);
+  }
+
+  Future<void> _select(Map? row, {int? deletedType}) async {
     if (_choosing) return;
     final id = ++_selection;
-    bool active() => mounted && id == _selection;
+    bool active() => mounted && id == _selection && ModalRoute.isCurrentOf(context) == true;
     try {
-      final raw = _sources[row['origin']]!;
-      final int current = widget.book['type'] ?? sourceBookType(_sources[widget.book['origin']] ?? const {});
-      if (!_single && (current & 488) != sourceBookType(raw)) {
+      final int current = widget.book['type'] ?? deletedType ?? sourceBookType(_sources[widget.book['origin']] ?? const {});
+      if (row != null && !_single && (current & 488) != sourceBookType(_sources[row['origin']]!)) {
         final change = await showDialog<bool>(
           context: context, barrierColor: const Color(0x99000000),
           builder: (dialog) => readerAlert(widget.colors, context.label('book_type_different', '书籍类型不一样'),
@@ -541,21 +569,25 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         if (!active() || change != true) return;
       }
       setState(() => _choosing = true);
-      final cached = _directories[(row['origin'], row['bookUrl'])];
-      final source = cached?.source ?? await db.runtimeSource(raw);
-      if (!active()) return;
-      final book = cached?.book ?? await _bookInfo(source, row);
-      if (!active()) return;
-      if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
-      final entries = cached?.chapters ?? await onlineDirectory(source, book);
-      if (!active()) return;
-      final SourcePick selection = (source: source, book: book, chapters: entries, content: null);
-      if (!_single) {
-        if (!mounted) return;
-        Navigator.pop(context, selection);
-      } else {
-        if (cached == null) _remember(source, book, entries);
-        final index = await _chapterIndex(entries);
+      for (final candidate in row == null ? _rows : [row]) {
+        if (row == null && ((current & 488) != sourceBookType(_sources[candidate['origin']]!) ||
+            candidate['bookUrl'] == widget.book['bookUrl'])) continue;
+        final SourcePick? selection;
+        try {
+          selection = await _directory(candidate, active);
+        } on Exception {
+          if (row != null) rethrow;
+          if (!active()) return;
+          continue;
+        }
+        if (!active() || selection == null) return;
+        if (!_single) {
+          if (!mounted) return;
+          Navigator.pop(context, selection);
+          return;
+        }
+        _remember(selection.source, selection.book, selection.chapters);
+        final index = await _chapterIndex(selection.chapters);
         if (!active()) return;
         setState(() {
           _matched = index;
@@ -566,11 +598,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             _toc.jumpTo(((index - 5) * _chapterHeight).clamp(0.0, _toc.position.maxScrollExtent));
           }
         });
+        return;
       }
+      if (active()) _message('自动换源失败\n没有有效源');
     } catch (error) {
       if (active()) _message(error);
     } finally {
-      if (active()) setState(() => _choosing = false);
+      if (mounted && id == _selection) setState(() => _choosing = false);
     }
   }
 

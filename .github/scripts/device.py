@@ -1078,6 +1078,7 @@ def compare_books():
                 if version == "flutter":
                     body = pages.pop("/2")
                     locate("^第二章 渡口$", tap=True)
+                    locate("书源请求失败（HTTP 404）")
                     locate("^内网书库")
                     screen("flutter-single-chapter-error")
                     pages["/2"] = body
