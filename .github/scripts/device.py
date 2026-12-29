@@ -911,7 +911,9 @@ def compare_books():
                 locate("^否$", tap=True)
                 locate("^删除书籍$")
                 locate("^换源$", tap=True, scroll=True)
-                locate("^刷新$", tap=True)
+                locate("^内网书库")
+                # With cached rows v1.3.1 draws the refresh icon but keeps menu_start_stop's initial label.
+                locate("^停止$" if version == "original" else "^刷新$", tap=True)
                 locate("^备用书库")
                 locate("^刷新$")
                 screen(version + "-book-switch")
