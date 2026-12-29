@@ -1383,7 +1383,29 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (await db.chapterEdit(row) != null) throw const FormatException('请先在章节编辑中重置本章修改');
         if (!mounted || generation != _request) return;
         await chapterText(db, _book, _source, _chapters, _index, refresh: true);
-      } else if (action == 17 || action == 21 || action == 23) {
+      } else if (action == 23) {
+        final previous = await db.chapterEdit(row);
+        if (!mounted || generation != _request) return;
+        final body = await widget.onChapterSource!(_book, row);
+        if (body == null || !mounted || generation != _request) return;
+        if (previous != null && previous != body) {
+          final colors = _colors;
+          final overwrite = await showDialog<bool>(
+            context: context,
+            builder: (dialog) {
+              const message = Text('本章已有本地修改，是否用所选章节覆盖？');
+              final actions = [
+                TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
+                TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
+              ];
+              return colors == null ? AlertDialog(content: message, actions: actions)
+                  : readerAlert(colors, context.label('draw', '提醒'), message, actions);
+            },
+          );
+          if (overwrite != true || !mounted || generation != _request) return;
+        }
+        await db.editChapter(row, previous, row['rawTitle'] ?? row['title'], body);
+      } else if (action == 17 || action == 21) {
         final previous = await db.chapterEdit(row);
         var body = previous ?? (_book['origin'] == 'loc_book'
             ? await db.localChapter(row)
@@ -1391,22 +1413,24 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (body == null) throw const FormatException('未找到章节正文');
         if (!mounted || generation != _request) return;
         if (action == 21) body = String.fromCharCodes(body.runes.toList().reversed);
-        if (action == 23) {
-          body = await widget.onChapterSource!(_book, row);
-          if (body == null || !mounted || generation != _request) return;
-        }
-        final draft = body;
-        final editor = MaterialPageRoute<bool>(
-          builder: (_) => ChapterEditorPanel(
-            title: row['rawTitle'] ?? row['title'],
-            body: draft,
-            offset: _position,
-            edited: previous != null,
-            save: (title, text) => db.editChapter(row, previous, title, text),
+        final colors = _colors;
+        final editor = ChapterEditorPanel(
+          title: row['rawTitle'] ?? row['title'],
+          body: body,
+          offset: _position,
+          edited: previous != null,
+          saveOnExit: action == 17,
+          save: (title, text) => db.editChapter(row, previous, title, text),
+        );
+        final changed = await showDialog<bool>(
+          context: context,
+          barrierColor: const Color(0x99000000),
+          builder: (_) => Dialog(
+            insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: colors == null ? editor : ReaderTheme(config: colors, child: editor),
           ),
         );
-        final changed = await Navigator.push(context, editor);
-        await editor.completed;
         if (changed != true) return;
       } else if (action == 18) {
         final config = jsonDecode(_book['readConfig'] ?? 'null');

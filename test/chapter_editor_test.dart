@@ -6,6 +6,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/chapter_editor.dart';
 
 void main() {
+  testWidgets('编辑内容返回时只保存有改动的正文，预览返回不写入', (tester) async {
+    final writes = <String?>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      Row(children: [
+        for (final editing in [false, true]) TextButton(
+          onPressed: () => showDialog<bool>(context: context, builder: (_) => Dialog(child: ChapterEditorPanel(
+            title: '第一章', body: '渡口', offset: 0, edited: false, saveOnExit: editing,
+            save: (_, text) async => writes.add(text),
+          ))),
+          child: Text(editing ? '编辑' : '预览'),
+        ),
+      ]),
+    ))));
+    for (final action in ['编辑', '预览', '编辑']) {
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsNothing);
+      if (action == '预览' || writes.isEmpty) await tester.enterText(find.byType(TextField), '山海');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ChapterEditorPanel), findsNothing);
+      expect(writes, ['山海']);
+    }
+  });
+
   testWidgets('chapter editor restores the current line and keeps drafts when saving fails', (tester) async {
     final text = 'line 😀\n' * 120;
     final saved = <(String, String?)>[];

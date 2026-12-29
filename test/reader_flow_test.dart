@@ -120,7 +120,8 @@ class _OnlineBooks extends _Books {
   }
 }
 
-Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true, Map<String, int> layout = const {}}) => MaterialApp(
+Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
+    Map<String, int> layout = const {}, Future<String?> Function(Map, Map)? onChapterSource}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
@@ -130,6 +131,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     dark: false,
     onStyle: style ?? (_) {},
     onFontSize: size ?? (_) {},
+    onChapterSource: onChapterSource,
   ),
 );
 
@@ -394,6 +396,29 @@ void main() {
     await _tap(tester, find.byTooltip('保存'));
     expect(db.edit, '文😀正');
     expect(_pages(tester).text, '文😀正');
+  });
+
+  testWidgets('单章换源直接显示选中正文，再次换源时可保留本地修改', (tester) async {
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete());
+    db.bookInfo['origin'] = 'remote';
+    var result = '渡口';
+    await tester.pumpWidget(_reader(db, onChapterSource: (_, _) async => result));
+    await tester.pumpAndSettle();
+    await _menu(tester, '章节操作');
+    await _tap(tester, find.text('单章换源'));
+    expect(db.edit, '渡口');
+    expect(_pages(tester).text, '渡口');
+    result = '归来';
+    await _menu(tester, '章节操作');
+    await _tap(tester, find.text('单章换源'));
+    await _tap(tester, find.text('否'));
+    expect(db.edit, '渡口');
+    expect(_pages(tester).text, '渡口');
+    await _tap(tester, find.byTooltip('章节操作'));
+    await _tap(tester, find.text('单章换源'));
+    await _tap(tester, find.text('是'));
+    expect(db.edit, '归来');
+    expect(_pages(tester).text, '归来');
   });
 
   testWidgets('interrupted downloads restore the chapter range without starting a request', (tester) async {

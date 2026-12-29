@@ -11,12 +11,13 @@ class ChapterEditorPanel extends StatefulWidget {
     required this.body,
     required this.offset,
     required this.edited,
+    this.saveOnExit = false,
     required this.save,
   });
 
   final String title, body;
   final int offset;
-  final bool edited;
+  final bool edited, saveOnExit;
   final Future<void> Function(String title, String? body) save;
 
   @override
@@ -61,7 +62,8 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
     final title = await showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('编辑章节标题'),
+        title: Text(context.label('edit', '编辑')),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         content: TextFormField(initialValue: name, autofocus: true, onChanged: (value) => name = value),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
@@ -99,16 +101,33 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_loading,
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: !_loading && !widget.saveOnExit,
+    onPopInvokedWithResult: (popped, _) {
+      if (popped || _loading) return;
+      if (_title == widget.title && _controller.text == widget.body) {
+        Navigator.pop(context);
+      } else {
+        _save();
+      }
+    },
     child: Scaffold(
+      backgroundColor: Theme.of(context).popupMenuTheme.color,
       appBar: AppBar(
-        title: InkWell(onTap: _loading ? null : _rename, child: Text(_title)),
+        automaticallyImplyLeading: false,
+        primary: false,
+        elevation: 0,
+        title: InkWell(onTap: _loading ? null : _rename,
+            child: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis)),
         actions: [
-          IconButton(tooltip: context.label('action_save', '保存'), onPressed: _loading ? null : () => _save(), icon: const Icon(Icons.save)),
+          IconButton(tooltip: context.label('action_save', '保存'), onPressed: _loading ? null : () => _save(),
+              icon: const ImageIcon(AssetImage('assets/navigation/save.png'))),
           PopupMenuButton<String>(
             tooltip: context.label('more_options', '更多'),
             enabled: !_loading,
+            constraints: const BoxConstraints.tightFor(width: 196),
+            menuPadding: EdgeInsets.zero,
+            position: PopupMenuPosition.under,
             onSelected: (key) async {
               if (key == 'reset') {
                 await _save(reset: true);
@@ -117,8 +136,8 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
               }
             },
             itemBuilder: (_) => [
-              PopupMenuItem(value: 'reset', enabled: widget.edited, child: const Text('重置')),
-              const PopupMenuItem(value: 'copy', child: Text('复制全文')),
+              PopupMenuItem(value: 'reset', enabled: widget.edited, child: Text(context.label('reset', '重置'))),
+              PopupMenuItem(value: 'copy', child: Text(context.label('copy_all', '拷贝所有'))),
             ],
           ),
         ],
@@ -132,6 +151,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
               controller: _controller,
               scrollController: _scroll,
               readOnly: _loading,
+              autofillHints: null,
               minLines: null,
               maxLines: null,
               expands: true,
