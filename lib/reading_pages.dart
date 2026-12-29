@@ -469,8 +469,9 @@ class _ReadingPagesState extends State<ReadingPages> {
 
 Widget _toolbar(
   BuildContext context, ReadingPages reader, int offset, TextRange? range, TextSelectionToolbarAnchors anchors,
-  List<ContextMenuButtonItem> items, VoidCallback clear, {SelectableRegionState? region},
-) {
+  List<ContextMenuButtonItem> items, VoidCallback clear, {
+  SelectableRegionState? region,
+}) {
   if (range == null || !range.isValid || range.isCollapsed || offset + range.end > reader.text.length) {
     return const SizedBox.shrink();
   }
