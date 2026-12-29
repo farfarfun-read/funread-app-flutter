@@ -23,6 +23,7 @@ import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
 import 'book_info.dart';
+import 'online_book_info.dart';
 import 'import_rows.dart';
 import 'group_edit.dart';
 import 'file_manager.dart';
@@ -480,7 +481,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
   }
 
-  Future<void> _read(String original, {int? chapter, int? position}) async {
+  Future<void> _read(String original, {int? chapter, int? position, bool preview = false}) async {
     if (!mounted) return;
     if (_reading) return;
     _reading = true;
@@ -500,7 +501,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           url = await importPrivateBook(db, _directory, file.name, file.saveTo, previous: old);
         }
       }
-      if (chapter == null && position == null) await _syncBook(url, opening: true);
+      if (!preview && chapter == null && position == null) await _syncBook(url, opening: true);
       if (!mounted) return;
       final book = await db.book(url);
       if (book == null) throw const FormatException('书籍已删除');
@@ -574,7 +575,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       );
       await Navigator.push<void>(context, route);
       await route.completed;
-      if (mounted) await _syncBook(url, opening: false);
+      if (mounted && !preview) await _syncBook(url, opening: false);
     } catch (error) {
       _report(error);
     } finally {
@@ -642,10 +643,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           'latest': book['latestChapterTitle'] ?? '',
           'toc': book['durChapterTitle'] ?? '',
           'hasToc': !local || url.startsWith('${_directory.path}/books/'),
-          'kinds': [
-            for (final tag in [book['kind'], book['wordCount']])
-              if (tag is String && tag.isNotEmpty) tag,
-          ],
+          'kinds': bookKinds(book),
         },
         colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background'], 'summary': _colors['secondary']},
         cover: cover,
@@ -663,15 +661,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
     final choice = await Navigator.push(context, route);
     await route.completed;
-    if (!mounted) return;
+    if (mounted && choice != null) await _bookAction(book, choice);
+  }
+
+  Future<void> _editOrigin(String id) async {
+    final row = await db.source(false, id);
+    if (mounted) await editLibrarySource(context, db, false, row: row);
+  }
+
+  Future<void> _bookAction(Map book, String choice) async {
+    final String url = book['bookUrl'];
+    final local = book['origin'] == 'loc_book';
+    final details = shelfList([book]).single;
+    Widget cover(BuildContext _) => _artwork(book['customCoverUrl'] ?? book['coverUrl'],
+        book['name'], details['author'], book['origin'], url);
     switch (choice) {
       case 'name':
       case 'author':
+        final String text = details[choice];
+        if (text.isNotEmpty) await _search(text);
       case 'origin':
-        final String text = choice == 'origin' ? book['originName'] ?? '' : details[choice];
-        if (text.isEmpty) return;
-        await Clipboard.setData(ClipboardData(text: text));
-        _report('已复制');
+        await _editOrigin(book['origin']);
       case '分享':
         await SharePlus.instance.share(ShareParams(text: details.values.where((v) => v != '').join('\n')));
       case 'photo':
@@ -827,9 +837,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     )),
   ));
 
+  Future<void> _onlineInfo(List<(Map, Map)> matches) async {
+    final row = matches.first.$2;
+    final saved = await db.book(row['bookUrl']) ??
+        (row['name'].isEmpty ? null : await db.named(row['name'], row['author'] ?? ''));
+    if (!mounted) return;
+    if (saved != null && (saved['type'] as int) & 1024 == 0) return _info(saved['bookUrl']);
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => ReaderTheme(config: _colors, child: OnlineBookInfo(
+        library: db, matches: matches,
+        colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background'], 'summary': _colors['secondary']},
+        ink: displayMode(_options) == '3', prompt: _options['showAddToShelfAlert'] != false,
+        search: _search, read: _read, editOrigin: _editOrigin, savedAction: _bookAction, pickGroups: _pickGroups,
+        cover: (item) => _artwork(item['customCoverUrl'] ?? item['coverUrl'], item['name'], item['author'] ?? '',
+            item['origin'], item['bookUrl']),
+      )),
+    ));
+  }
+
   Future<void> _search([String term = '']) => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors, child: OnlineSearch(
-      library: db, read: _read, term: term, colors: _colors, manageSources: _manageSources,
+      library: db, read: _read, term: term, colors: _colors, openBook: _onlineInfo, manageSources: _manageSources,
       setPrecision: (value) => _save('precisionSearch', value),
       cover: (row) => _artwork(row['coverUrl'], row['name'], row['author'] ?? '', row['origin'], row['bookUrl']),
     )),
@@ -1640,6 +1668,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ),
         for (final (key, label, fallback) in [
           ('precisionSearch', _label('precision_search', '精准搜索'), false),
+          ('showAddToShelfAlert', _label('show_add_to_shelf_alert_title', '返回时提示放入书架'), true),
           ('exportUseReplace', '导出时使用本书净化规则', true),
           ('exportNoChapterName', _label('export_no_chapter_name', 'TXT 不导出章节名'), false),
         ])
@@ -1758,7 +1787,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           if (awaitingConsent)
             for (final _ in visible.skip(1)) const SizedBox.shrink()
           else ...[
-            if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read),
+            if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read, openBook: _onlineInfo),
             if (rss) LibrarySources(
               help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
               rssHome: (rules: _subscriptions, importLink: _handle),

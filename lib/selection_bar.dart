@@ -34,12 +34,15 @@ class SelectionBar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
         child: LayoutBuilder(builder: (context, constraints) {
           final available = constraints.maxWidth - (local ? 36 : 0);
-          final stacked = available < 260;
+          final scale = MediaQuery.textScalerOf(context);
+          final compact = available < 300 && RegExp(r'/[0-9]{3}').hasMatch(selection['count']);
+          final stacked = available < 260 || compact && scale.scale(14) > 15;
           final width = available - (stacked ? 20 : 72);
+          final minWidth = compact && !stacked ? 56.0 : 72.0;
           Widget action(String key, double fraction) {
             return Padding(padding: const EdgeInsets.all(5),
             child: InkWell(onTap: enabled ? () => send(key) : null, child: Container(
-              constraints: BoxConstraints(minWidth: 72, maxWidth: width * fraction < 72 ? 72 : width * fraction),
+              constraints: BoxConstraints(minWidth: minWidth, maxWidth: width * fraction < minWidth ? minWidth : width * fraction),
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
                 border: Border.all(color: enabled ? accent : disabled)),
@@ -65,7 +68,7 @@ class SelectionBar extends StatelessWidget {
               onSelected: (choice) => onMenu(choice.$1, choice.$2),
             )),
           ];
-          if (stacked) return Column(children: [count, Wrap(children: buttons)]);
+          if (stacked) return Column(mainAxisSize: MainAxisSize.min, children: [count, Wrap(children: buttons)]);
           return Row(children: [Expanded(child: count), ...buttons]);
         }),
       )));

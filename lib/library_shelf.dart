@@ -354,47 +354,90 @@ extension _ShelfActions on _LibraryHomeState {
   }
 
   Future<void> _assign(List<Map> books) async {
-    final groups = (await db.groups(all: true)).where((g) => _userGroup(g['groupId'])).toList();
-    if (!mounted) return;
-    if (groups.isEmpty) {
-      _report('请先在书架菜单中新建分组');
-      return;
-    }
-    int mask = books.length == 1 ? books.single['group'] : 0;
+    final choice = await _pickGroups(books.length == 1 ? books.single['group'] : 0, multi: books.length > 1);
+    if (choice != null) await db.assignGroups(books, choice.$1, choice.$2, choice.$3);
+  }
+
+  Future<(List<Map>, int, bool)?> _pickGroups(int mask, {bool multi = false}) async {
+    var all = await db.groups(all: true);
+    List<Map> selectable() => all.where((g) => _userGroup(g['groupId'])).toList();
+    var groups = selectable();
+    if (!mounted) return null;
+    final size = MediaQuery.sizeOf(context);
+    bool busy = false;
     final append = await showDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: Text('为 ${books.length} 本书设置分组'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final item in groups)
-                  CheckboxListTile(
-                    title: Text(item['groupName']),
-                    value: mask & (item['groupId'] as int) != 0,
-                    onChanged: (_) => update(() => mask ^= item['groupId'] as int),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-            if (books.length > 1)
-              TextButton(
-                onPressed: mask == 0 ? null : () => Navigator.pop(context, true),
-                child: const Text('追加'),
+      barrierColor: const Color(0x99000000),
+      builder: (page) => StatefulBuilder(builder: (dialog, update) {
+        Future<void> change(Future<void> Function() action) async {
+          if (busy) return;
+          update(() => busy = true);
+          try {
+            await action();
+            all = await db.groups(all: true);
+            groups = selectable();
+            mask &= groups.fold<int>(0, (value, g) => value | (g['groupId'] as int));
+          } catch (error) {
+            if (mounted) _report(error);
+          } finally {
+            if (dialog.mounted) update(() => busy = false);
+          }
+        }
+        return Dialog(
+          insetPadding: EdgeInsets.zero,
+          shape: const RoundedRectangleBorder(),
+          child: SizedBox(width: size.width * .9, height: size.height * .9,
+            child: ReaderTheme(config: _colors, child: Scaffold(
+              primary: false,
+              appBar: AppBar(
+                primary: false, automaticallyImplyLeading: false,
+                title: Text(_label('group_select', '分组选择')),
+                actions: [IconButton(tooltip: _label('add', '添加'), icon: const Icon(Icons.add),
+                    onPressed: busy ? null : () => change(_editGroup))],
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(books.length == 1 ? '确定' : '替换分组'),
-            ),
-          ],
-        ),
-      ),
+              body: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: ReorderableListView.builder(
+                  itemCount: groups.length,
+                  onReorderItem: (from, to) => change(() async {
+                    final sorted = [...groups];
+                    sorted.insert(to, sorted.removeAt(from));
+                    var i = 0;
+                    await db.orderGroups([for (final row in all) _userGroup(row['groupId']) ? sorted[i++] : row]);
+                  }),
+                  itemBuilder: (_, index) {
+                    final item = groups[index];
+                    final int id = item['groupId'];
+                    return Material(key: ValueKey(id), child: Column(children: [
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(children: [
+                        Expanded(child: CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(item['groupName'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                          value: mask & id != 0,
+                          onChanged: busy ? null : (_) => update(() => mask ^= id),
+                        )),
+                        TextButton(onPressed: busy ? null : () => change(() => _editGroup(item)),
+                          child: Text(_label('edit', '编辑'))),
+                      ])),
+                      const Divider(height: 1),
+                    ]));
+                  },
+                )),
+                Padding(padding: const EdgeInsets.only(right: 16), child: Wrap(children: [
+                  TextButton(onPressed: busy ? null : () => Navigator.pop(page),
+                    child: Text(_label('cancel', '取消'))),
+                  if (multi) TextButton(onPressed: busy || mask == 0 ? null : () => Navigator.pop(page, true),
+                    child: const Text('追加')),
+                  TextButton(onPressed: busy ? null : () => Navigator.pop(page, false),
+                    child: Text(multi ? '替换分组' : _label('ok', '确认'))),
+                ])),
+              ]),
+            )),
+          ),
+        );
+      }),
     );
-    if (append != null) await db.assignGroups(books, groups, mask, append);
+    return append == null ? null : (groups, mask, append);
   }
 
   Future<void> _refreshShelf() async {

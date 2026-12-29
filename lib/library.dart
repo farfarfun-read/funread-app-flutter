@@ -341,6 +341,12 @@ class Library {
     auto ? 'autoRefresh' : 'onlineBook',
     [book, entries, version, previous, DateTime.now().millisecondsSinceEpoch],
   );
+  Future<void> previewOnline(Map book, List<Map> entries, int version) => _call(
+    'previewOnline', [book, entries, version, null, DateTime.now().millisecondsSinceEpoch],
+  );
+  Future<void> finishPreview(Map book, bool keep) =>
+      _call('finishPreview', [..._identity(book), book['lastCheckTime'], keep]);
+
   Future<List> saveArticles(
     Map source, String sort, List<Map> rows, {bool paged = false, int? after, String? next}
   ) async => await _call('subscribe', {

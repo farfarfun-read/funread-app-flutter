@@ -128,9 +128,62 @@ void selectSourceInterval(List items, Map<String, Map> selected) {
   }
 }
 
+Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map? row, bool debugOnly = false}) async {
+  Future<void> debug(Map row) async {
+    row = await db.runtimeSource(row, session: false);
+    final isFeed = rss;
+    Map<String, String> choices = {};
+    try {
+      choices = await evaluateSource(row, (input) => sourceCategories(input, isFeed));
+    } catch (error) {
+      if (context.mounted) _message(context, error);
+    }
+    if (!context.mounted) return;
+    final theme = Theme.of(context);
+    await _push(
+      context,
+      SourceDebugScreen(
+        book: !rss,
+        keyword: debugKeyword(row),
+        choices: choices,
+        run: (term, raw) => debugSource(row, isFeed, term, raw: raw),
+        scan: () => scanText(context, {
+          'primary': theme.primaryColor.toARGB32(),
+          'background': theme.colorScheme.surface.toARGB32(),
+          'accent': theme.colorScheme.primary.toARGB32(),
+        }),
+        link: (url) => openWeb(context, db, row[rss ? 'sourceName' : 'bookSourceName'] ?? '', url),
+      ),
+    );
+  }
+
+  if (debugOnly && row != null) return debug(row);
+  final original = editableSource(row ?? const {}, rss);
+  await _push(
+    context,
+    SourceFieldsPanel(
+      maxLines: db.sourceEditMaxLine,
+      original: original,
+      rss: rss,
+      debug: debug,
+      keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
+      save: (draft) async {
+        if (row == null) {
+          if (await db.importSources(rss, false, [draft]) == 0) throw const FormatException('该地址已存在');
+        } else {
+          await db.editSource(rss, row, draft);
+        }
+      },
+    ),
+  );
+}
+
+typedef OpenOnlineBook = Future<void> Function(List<(Map, Map)> matches);
+
 class LibrarySources extends StatefulWidget {
   const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
-    required this.colors, required this.read, this.manage = false});
+    required this.colors, required this.read, this.manage = false, this.openBook});
+  final OpenOnlineBook? openBook;
   final Map colors;
   final bool manage;
   final Future<void> Function(bool)? help;
@@ -223,7 +276,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     try {
       switch (action) {
         case '新建':
-          await _editor();
+          await editLibrarySource(context, db, rss);
         case '管理':
           await _push(context, LibrarySources(importJson: widget.importJson, library: db,
               rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true));
@@ -528,60 +581,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     if (mounted && token == _generation) setState(() => _checking = false);
   }
 
-  Future<void> _debug(Map row) async {
-    row = await db.runtimeSource(row, session: false);
-    final isFeed = rss;
-    Map<String, String> choices = {};
-    try {
-      choices = await evaluateSource(row, (input) => sourceCategories(input, isFeed));
-    } catch (error) {
-      if (mounted) _message(context, error);
-    }
-    if (!mounted) return;
-    final theme = Theme.of(context);
-    await _push(
-      context,
-      SourceDebugScreen(
-        book: !rss,
-        keyword: debugKeyword(row),
-        choices: choices,
-        run: (term, raw) => debugSource(row, isFeed, term, raw: raw),
-        scan: () => scanText(context, {
-          'primary': theme.primaryColor.toARGB32(),
-          'background': theme.colorScheme.surface.toARGB32(),
-          'accent': theme.colorScheme.primary.toARGB32(),
-        }),
-        link: (url) => openWeb(context, db, row[_name] ?? _kind, url),
-      ),
-    );
-  }
-
-  Future<void> _editor([Map? row]) async {
-    final original = editableSource(row ?? const {}, rss);
-    await _push(
-      context,
-      SourceFieldsPanel(
-        maxLines: db.sourceEditMaxLine,
-        original: original,
-        rss: rss,
-        debug: _debug,
-        keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
-        save: (draft) async {
-          if (row == null) {
-            if (await db.importSources(rss, false, [draft]) == 0) throw const FormatException('该地址已存在');
-          } else {
-            await db.editSource(rss, row, draft);
-          }
-        },
-      ),
-    );
-  }
-
   Future<void> _edit(Map item, {bool direct = false}) async {
     try {
       final row = await db.source(rss, item['key']);
       if (!mounted) return;
-      if (direct) return await _editor(row);
+      if (direct) return await editLibrarySource(context, db, rss, row: row);
       final action = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
@@ -613,7 +617,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (!mounted || action == null) return;
       switch (action) {
         case '编辑':
-          await _editor(row);
+          await editLibrarySource(context, db, rss, row: row);
         case '登录':
           await showSourceLogin(context, row);
         case '清除登录':
@@ -630,7 +634,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
             ),
           );
         case '调试':
-          await _debug(row);
+          await editLibrarySource(context, db, rss, row: row, debugOnly: true);
         case '复制':
           await Clipboard.setData(ClipboardData(text: jsonEncode(webSource(row))));
         case '置顶' || '置底' || '启用' || '禁用' || '开启发现' || '关闭发现' || '分组':
@@ -761,7 +765,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     final source = await _exploreSource(row);
                     if (!mounted) return;
                     await _push(this.context, OnlineSearch(
-                      library: db, read: widget.read, source: source, path: url, title: title,
+                      library: db, read: widget.read, source: source, path: url, title: title, openBook: widget.openBook,
                     ));
                   },
                 )
@@ -921,6 +925,7 @@ class OnlineSearch extends StatefulWidget {
     required this.read,
     this.colors,
     this.manageSources,
+    this.openBook,
     this.setPrecision,
     this.cover,
     this.source,
@@ -935,6 +940,7 @@ class OnlineSearch extends StatefulWidget {
   final Future<void> Function(String) read;
   final Map? colors;
   final VoidCallback? manageSources;
+  final OpenOnlineBook? openBook;
   final Future<void> Function(bool)? setPrecision;
   final Widget Function(Map)? cover;
   final Map? source;
@@ -1155,7 +1161,24 @@ class _OnlineSearchState extends State<OnlineSearch> {
     if (mounted) Navigator.pop(context, text);
   }
 
-  Future<void> _chooseOrigin(List<int> group) async {
+  Future<void> _openResult(List<int> group) async {
+    final open = widget.openBook;
+    if (open != null) {
+      if (_choosing) return;
+      setState(() => _choosing = true);
+      try {
+        await open([for (final i in group) _items[i]]);
+      } catch (error) {
+        if (mounted) _message(context, error);
+      } finally {
+        if (mounted) setState(() => _choosing = false);
+      }
+      return;
+    }
+    if (group.length == 1) {
+      final (source, row) = _items[group.first];
+      return _details(source, row);
+    }
     final choices = [for (final i in group) _items[i]];
     final selected = await showModalBottomSheet<int>(
       context: context,
@@ -1419,7 +1442,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
                       : TextButton(onPressed: () => _search(_term, more: true), child: const Text('下一页'));
                 }
                 final group = _groups[i];
-                final (source, row) = _items[group.first];
+                final (_, row) = _items[group.first];
                 if (widget.colors != null) {
                   return SearchResultTile(
                     config: widget.colors!, cover: widget.cover!(row),
@@ -1429,14 +1452,14 @@ class _OnlineSearchState extends State<OnlineSearch> {
                       'latest': row['latestChapterTitle'], 'intro': row['intro'] ?? '',
                       'count': group.length,
                     },
-                    onTap: () => group.length == 1 ? _details(source, row) : _chooseOrigin(group),
+                    onTap: () => _openResult(group),
                   );
                 }
                 return ListTile(
                   title: Text(row['name']),
                   subtitle: Text("${row['author']}  ${row['originName']}\n${row['latestChapterTitle']}"),
                   trailing: group.length == 1 ? null : Text('${group.length} 个来源'),
-                  onTap: () => group.length == 1 ? _details(source, row) : _chooseOrigin(group),
+                  onTap: () => _openResult(group),
                 );
               },
             ),

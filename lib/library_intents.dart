@@ -187,15 +187,10 @@ extension _Incoming on _LibraryHomeState {
     if (selected == null || !mounted) return;
     final source = await db.runtimeSource(selected, session: false);
     if (!mounted) return;
-    final book = await previewOnlineBook(context, source, {
+    await _onlineInfo([(source, {
       'bookUrl': url, 'name': '', 'author': '',
       'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'],
-    }, '加入书架');
-    if (book == null || !mounted) return;
-    final entries = await onlineDirectory(source, book);
-    if (!mounted) return;
-    await db.onlineBook(book, entries, source['lastUpdateTime']);
-    _report('已加入书架');
+    })]);
   }
 
   Future<void> _handle(String text, {bool document = false}) async {

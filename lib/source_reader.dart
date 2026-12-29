@@ -872,6 +872,7 @@ Future<List<Map>> onlineResults(
       'coverUrl': 'coverUrl',
       'intro': 'intro',
       'latestChapterTitle': 'lastChapter',
+      'wordCount': 'wordCount',
       'kind': 'kind',
     }, source: source);
     return [
@@ -890,8 +891,8 @@ Future<Map> onlineDetails(Map source, Map book) async {
     final row = _select(root, rules['init'] ?? '').firstOrNull ?? root;
     final result = {...book};
     final scope = _Rules(source, base, book: book);
-    for (final key in ['name', 'author', 'intro', 'coverUrl', 'tocUrl', 'kind']) {
-      final value = _field(row, rules[key], base, key, scope);
+    for (final key in ['name', 'author', 'intro', 'coverUrl', 'tocUrl', 'kind', 'wordCount', 'latestChapterTitle']) {
+      final value = _field(row, rules[key == 'latestChapterTitle' ? 'lastChapter' : key], base, key, scope);
       if (value.isNotEmpty) result[key] = value;
     }
     if ((result['tocUrl'] ?? '').isEmpty) result['tocUrl'] = base.toString();

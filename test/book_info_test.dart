@@ -28,8 +28,8 @@ void main() {
       ));
       await tester.pumpWidget(page(false));
       expect(find.byTooltip('编辑'), findsNothing);
-      expect(find.text('目录'), findsNothing);
-      await tester.tap(find.text('加入书架'));
+      expect(find.text('查看目录'), findsNothing);
+      await tester.tap(find.text('放入书架'));
       await tester.pumpWidget(page(true));
       await tester.pumpAndSettle();
       expect(find.byType(ImageFiltered), landscape ? findsNothing : findsOneWidget);
@@ -37,8 +37,8 @@ void main() {
       expect(tester.getSize(card), landscape ? const Size(130, 182) : const Size(110, 154));
       await tester.longPress(card);
       expect(find.text('3KB'), findsOneWidget);
-      expect(find.text('第一章'), findsOneWidget);
-      for (final text in ['雪国', '作者 林', '来源', '换源', '分组', '目录', '移出书架', '阅读']) {
+      expect(find.text('目录：第一章'), findsOneWidget);
+      for (final text in ['雪国', '作者：作者 林', '来源：来源', '换源', '设置分组', '查看目录', '删除书籍', '阅读']) {
         await tester.ensureVisible(find.text(text));
         await tester.pumpAndSettle();
         await tester.tap(find.text(text));

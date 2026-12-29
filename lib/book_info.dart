@@ -6,6 +6,12 @@ import 'package:flutter/services.dart';
 import 'reader_theme.dart';
 import 'app_labels.dart';
 
+List<String> bookKinds(Map book) => [
+  for (final tag in (book['kind'] ?? '').toString().split(RegExp('[,，|]')))
+    if (tag.trim().isNotEmpty) tag.trim(),
+  if ((book['wordCount'] ?? '').toString().trim().isNotEmpty) book['wordCount'].toString(),
+];
+
 class BookInfoScreen extends StatelessWidget {
   const BookInfoScreen({
     super.key, required this.book, required this.colors, required this.cover,
@@ -58,6 +64,8 @@ class BookInfoScreen extends StatelessWidget {
       _row(context, 'latest', 'latest'),
       _row(context, 'group', 'group', 'group'),
       if (book['hasToc'] != false) _row(context, 'toc', 'toc', 'toc'),
+      if (book['error'] case final String error)
+        TextButton(onPressed: () => onAction('刷新'), child: Text('$error  ·  重试')),
       const SizedBox(height: 16),
       SelectableText(book['intro'], style: TextStyle(color: color('secondary'), fontSize: 14, height: 1.45)),
       const SizedBox(height: 20),
@@ -123,7 +131,7 @@ class BookInfoScreen extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(landscape ? 5 : 8)),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => onAction('编辑书籍'), onLongPress: () => onAction('photo'),
+              onTap: () => onAction(book['shelf'] == true ? '编辑书籍' : 'photo'), onLongPress: () => onAction('photo'),
               child: Semantics(label: context.label('img_cover', '封面'), image: true, child: SizedBox(
                 width: landscape ? 130 : 110, height: landscape ? 182 : 154,
                 child: Builder(builder: cover),
@@ -165,7 +173,18 @@ class BookInfoScreen extends StatelessWidget {
       'author': Icons.person_outline, 'origin': Icons.source_outlined, 'latest': Icons.update,
       'group': Icons.folder_outlined, 'toc': Icons.list,
     }[icon];
-    final text = Text(book[key], maxLines: 1, overflow: TextOverflow.ellipsis,
+    final format = switch (icon) {
+      'author' => context.label('author_show', '作者：%s'),
+      'origin' => context.label('origin_show', '来源：%s'),
+      'latest' => context.label('lasted_show', '最新：%s'),
+      'group' => context.label('group_s', '分组：%s'),
+      _ => context.label('toc_s', '目录：%s'),
+    };
+    String value = book[key] ?? '';
+    if (key == 'group' && value.isEmpty) {
+      value = book['local'] == true ? context.label('local_no_group', '本地未分组') : context.label('no_group', '未分组');
+    }
+    final text = Text(format.replaceFirst('%s', value), maxLines: 1, overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 13, color: color(icon == 'author' ? 'secondary' : 'summary')));
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 36),
@@ -180,8 +199,8 @@ class BookInfoScreen extends StatelessWidget {
             const SizedBox(width: 14),
             Flexible(child: _button(action, switch (action) {
               'source' => context.label('change_origin', '换源'),
-              'group' => context.label('group', '分组'),
-              _ => context.label('chapter_list', '目录'),
+              'group' => context.label('change_group', '设置分组'),
+              _ => context.label('view_toc', '查看目录'),
             }, false)),
           ],
         ]),
@@ -213,10 +232,10 @@ class BookInfoScreen extends StatelessWidget {
       ReaderDivider(color: Color(colors['divider'] ?? 0x8fe0e0e0)),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Row(children: [
         Expanded(child: _button('shelf', book['shelf']
-            ? context.label('remove_from_bookshelf', '移出书架')
-            : context.label('add_to_bookshelf', '加入书架'), true)),
+            ? context.label('remove_from_bookshelf', '删除书籍')
+            : context.label('add_to_bookshelf', '放入书架'), true)),
         const SizedBox(width: 10),
-        Expanded(child: _button('read', context.label('continue_read', '阅读'), true)),
+        Expanded(child: _button('read', context.label('reading', '阅读'), true)),
       ])),
     ],
   )));
