@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'app_labels.dart';
 import 'chapter_bar.dart';
 import 'library_contents.dart';
 import 'library_offline.dart';
@@ -24,6 +25,7 @@ class LibraryManga extends StatefulWidget {
     required this.save,
     required this.onFlags,
     this.onInfo,
+    this.onBookSource,
     this.chapter,
     this.position,
   });
@@ -34,6 +36,7 @@ class LibraryManga extends StatefulWidget {
   final void Function(String, Object) save;
   final ValueChanged<int> onFlags;
   final ReaderDetails? onInfo;
+  final Future<String?> Function(Map)? onBookSource;
   final int? chapter, position;
   @override
   State<LibraryManga> createState() => _LibraryMangaState();
@@ -48,7 +51,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   final _pending = <int>{};
   final _failed = <int>{};
   Map<int, MediaFiles> _cache = {};
-  late Map _source, _book;
+  Map _source = const {}, _book = const {};
+  bool _switching = false;
   late bool _external = widget.settings['readingStyle']?['readUrlInBrowser'] == true;
   List<Map> _chapters = [];
   int _index = 0, _page = 0, _current = 0, _jump = 0, _nextId = 1;
@@ -156,7 +160,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   Future<void> _open({bool resume = false, (int, int)? jump}) async {
     try {
-      final state = await db.reader('manga', _url);
+      final state = await openReader(db, 'manga', _url);
       _cache = await savedMedia(db, _url);
       final chapters = await db.directory(_url);
       if (!mounted) return;
@@ -306,6 +310,23 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     if (mounted && choice != null) _go(choice.$1, choice.$2);
   }
 
+  Future<void> _switchBook() async {
+    if (_switching) return;
+    _switching = true;
+    try {
+      await _writes;
+      if (!mounted) return;
+      final next = await widget.onBookSource!(_book);
+      if (!mounted || next == null) return;
+      _url = next;
+      await _open(resume: true);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      _switching = false;
+    }
+  }
+
   Future<void> _bookInfo() async {
     if (!_menu) return;
     final generation = _generation;
@@ -365,6 +386,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                       onPressed: _chapters.isEmpty ? _open : () => _go(_index, _page),
                       child: const Text('重试'),
                     ),
+                    if (widget.onBookSource != null)
+                      TextButton(onPressed: _switchBook, child: Text(context.label('change_origin', '换源'))),
                     if (_chapters.isNotEmpty) TextButton(onPressed: _contents, child: const Text('目录')),
                   ],
                 ),
@@ -472,6 +495,9 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                       child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
                     bottom: addition,
                     actions: [
+                      if (widget.onBookSource != null)
+                        IconButton(tooltip: context.label('change_origin', '换源'),
+                          icon: const ImageIcon(AssetImage('assets/navigation/exchange.png')), onPressed: _switchBook),
                       if (count > 0)
                         IconButton(
                           tooltip: '查看原图',

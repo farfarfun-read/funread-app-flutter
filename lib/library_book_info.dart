@@ -254,9 +254,11 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     Map book = existing ?? await db.book(url) ?? (throw const FormatException('书籍已删除'));
     final temporary = (book['type'] as int) & 1024 != 0;
     var kept = false;
+    var switched = false;
     Future<void> current() async {
-      if (book['bookUrl'] != url) {
+      if (switched) {
         book = await db.book(url) ?? (throw const FormatException('试读书籍已变更'));
+        switched = false;
       }
     }
     Future<void> save() async {
@@ -268,7 +270,10 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       try {
         if (mounted) {
           await widget.read(url, chapter: jump?.$1, position: jump?.$2,
-            keepPreview: temporary ? save : null, changed: (next) => url = next);
+            keepPreview: temporary ? save : null, changed: (next) {
+              url = next;
+              switched = true;
+            });
         }
       } finally {
         await current();

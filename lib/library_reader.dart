@@ -436,7 +436,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _style.remove('font');
         _message('字体载入失败，使用系统字体  $error');
       }
-      final state = await db.reader('text', _url);
+      final state = await openReader(db, 'text', _url);
       final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
       _book = state['book'];
@@ -2165,7 +2165,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           : () => _load(_index, position: _position, last: _lastPage, matches: _matches),
                       child: const Text('重试'),
                     ),
-                    if (widget.onBookSource != null && _book.isNotEmpty && _book['origin'] != 'loc_book')
+                    if (widget.onBookSource != null && _book['origin'] != 'loc_book')
                       TextButton(onPressed: _switchBook, child: Text(context.label('change_origin', '换源'))),
                     if (_source case final Map source)
                       TextButton(

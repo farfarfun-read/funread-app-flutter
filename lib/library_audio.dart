@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'api.dart';
+import 'app_labels.dart';
 import 'audio.dart';
 import 'library_offline.dart';
 import 'library_contents.dart';
@@ -261,7 +262,7 @@ class _Player extends BaseAudioHandler {
     if (generation != _generation) return;
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.speech());
-    final state = await db.reader('audio', url, active: requested);
+    final state = await openReader(db, 'audio', url, active: requested);
     final rows = await db.directory(url);
     if (generation != _generation) return;
     final queue = audioQueue(rows, state, position);
@@ -430,10 +431,10 @@ class _Player extends BaseAudioHandler {
     await _reset();
   }
 
-  Future<int> _reset() async {
+  Future<int> _reset({bool save = true}) async {
     final generation = ++_generation;
     narration?.stop();
-    _save();
+    if (save) _save();
     sleep(0);
     loading = false;
     link = null;
@@ -454,12 +455,14 @@ class LibraryAudio extends StatefulWidget {
     required this.library,
     required this.url,
     required this.colors,
+    this.onBookSource,
     this.chapter,
     this.position,
   });
   final Library library;
   final String url;
   final Map colors;
+  final Future<String?> Function(Map)? onBookSource;
   final int? chapter, position;
   @override
   State<LibraryAudio> createState() => _LibraryAudioState();
@@ -467,6 +470,8 @@ class LibraryAudio extends StatefulWidget {
 
 class _LibraryAudioState extends State<LibraryAudio> {
   _Player? _handler;
+  late String _url = widget.url;
+  bool _switching = false;
   Uint8List? _art;
   String? _error;
 
@@ -481,23 +486,25 @@ class _LibraryAudioState extends State<LibraryAudio> {
     try {
       final service = await _audio();
       if (!mounted) return;
-      await service.open(widget.library, widget.url, widget.chapter, widget.position);
+      final initial = _url == widget.url;
+      await service.open(widget.library, _url, initial ? widget.chapter : null, initial ? widget.position : null);
       if (!mounted) return;
-      if (service.book?['bookUrl'] != widget.url) throw const FormatException('播放内容已切换');
+      if (service.book?['bookUrl'] != _url) throw const FormatException('播放内容已切换');
       final cover = await rootBundle.load('assets/image_cover_default.jpg');
       if (!mounted) return;
       setState(() {
         _handler = service;
         _art = Uint8List.sublistView(cover);
       });
-      final String? link = service.book?['customCoverUrl'] ?? service.book?['coverUrl'];
+      final current = service.book;
+      final String? link = current?['customCoverUrl'] ?? current?['coverUrl'];
       if (link != null && link.isNotEmpty) {
         try {
           if (!link.startsWith('data:image/') && !await canLoadCover(widget.library.coverOnlyWifi)) return;
           final bytes = link.startsWith('data:image/')
               ? Uri.parse(link).data!.contentAsBytes()
               : await sourceImage(link, service.source ?? const {});
-          if (mounted) setState(() => _art = bytes);
+          if (mounted && service.book == current) setState(() => _art = bytes);
         } on Exception {
           // The bundled cover stays visible if a source image is unavailable.
         }
@@ -507,12 +514,38 @@ class _LibraryAudioState extends State<LibraryAudio> {
     }
   }
 
+  Future<void> _switchBook() async {
+    if (_switching) return;
+    _switching = true;
+    final player = _handler;
+    final playing = player?.player.playing == true;
+    String? next;
+    try {
+      if (player?.book?['bookUrl'] == _url) await player!.pause();
+      if (!mounted) return;
+      next = await widget.onBookSource!(player?.book ?? const {});
+      if (next == null) return;
+      if (player?.book?['bookUrl'] == _url) await player!._reset(save: false);
+      if (!mounted) return;
+      _url = next;
+      _handler = null;
+      await _open();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      _switching = false;
+      if (next == null && playing && player?.book?['bookUrl'] == _url) await player!.play();
+    }
+  }
+
   Future<int?> _send(String action, [Object? value]) async {
     final handler = _handler!;
     try {
       switch (action) {
         case 'back':
           Navigator.pop(context);
+        case 'changeSource':
+          await _switchBook();
         case 'play':
           await handler.play();
         case 'pause':
@@ -591,6 +624,8 @@ class _LibraryAudioState extends State<LibraryAudio> {
               children: [
                 Text(error),
                 TextButton(onPressed: _open, child: const Text('重试')),
+                if (widget.onBookSource != null)
+                  TextButton(onPressed: _switchBook, child: Text(context.label('change_origin', '换源'))),
               ],
             ),
     ),
@@ -610,7 +645,8 @@ class _LibraryAudioState extends State<LibraryAudio> {
           config: {
             ...widget.colors,
             'fallback': _art,
-            'labels': const {
+            'labels': {
+              if (widget.onBookSource != null) 'changeSource': context.label('change_origin', '换源'),
               'minutes': '%d 分钟',
               'more': '更多选项',
               'cover': '封面',
@@ -625,6 +661,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
               'chapters': '目录',
             },
             'icons': const {
+              'changeSource': Icons.swap_horiz,
               'play': Icons.play_arrow,
               'pause': Icons.pause,
               'timer': Icons.timer_outlined,

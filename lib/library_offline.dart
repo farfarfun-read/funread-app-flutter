@@ -17,6 +17,21 @@ part 'cache.dart';
 const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3', 'pdf'];
 const archiveExtensions = ['zip', 'rar', '7z'];
 
+Future<void> updateOnlineDirectory(Library db, Map book) async {
+  final source = await db.runtimeSource(await db.source(false, book['origin']));
+  final details = (book['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, book) : book;
+  final chapters = await onlineDirectory(source, details);
+  await db.onlineBook(details, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
+}
+
+// A restored book may have no directory yet. Keep failures inside the reader so it can offer 换源.
+Future<Map> openReader(Library db, String mode, String url, {int? active}) async {
+  final state = await db.reader(mode, url, active: active);
+  if (state['count'] != 0 || state['book']['origin'] == 'loc_book') return state;
+  await updateOnlineDirectory(db, state['book']);
+  return db.reader(mode, url, active: active);
+}
+
 // A restored shelf can refer to files outside this installation.
 Future<File?> privateBookFile(Directory directory, String path) async {
   final file = File(path);

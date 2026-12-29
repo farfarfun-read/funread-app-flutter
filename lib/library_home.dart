@@ -494,11 +494,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _updateDirectory(Map book) async {
-    final source = await db.runtimeSource(await db.source(false, book['origin']));
-    final chapters = await onlineDirectory(source, book);
-    await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
-  }
+  Future<void> _updateDirectory(Map book) => updateOnlineDirectory(db, book);
 
   Future<void> _read(String original, {int? chapter, int? position, Future<void> Function()? keepPreview,
       ValueChanged<String>? changed}) async {
@@ -527,11 +523,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       final book = await db.book(url);
       if (book == null) throw const FormatException('书籍已删除');
       if (!mounted) return;
-      if (book['origin'] != 'loc_book' && !await db.hasDirectory(url)) {
-        if (!mounted) return;
-        await _updateDirectory(book);
-      }
-      if (!mounted) return;
       final media = ValueNotifier((book['type'] as int) & 96);
       void switched(String next) {
         url = next;
@@ -545,6 +536,17 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         media.value = type;
         await WidgetsBinding.instance.endOfFrame;
         return true;
+      }
+
+      Future<String?> switchBook(Map current) async {
+        final row = current['bookUrl'] == url ? current : await db.book(url);
+        if (!mounted || row == null) return null;
+        final next = await _changeSource(row, reading: true);
+        if (next == null) return null;
+        switched(next);
+        final latest = await db.book(next);
+        if (latest != null) await updateReader(latest);
+        return next;
       }
 
       final ReaderDetails? details = preview ? null : () async {
@@ -568,12 +570,14 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
           page = LibraryPdf(db: db, book: book, chapter: chapter);
         } else if (type & 32 != 0) {
-          page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors);
+          page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors,
+              onBookSource: switchBook);
         } else if (type & 64 != 0) {
           page = LibraryManga(
             library: db,
             url: url,
             onInfo: details,
+            onBookSource: switchBook,
             chapter: chapter,
             position: position,
             flags: _options['mangaFlags'] ?? 0,
@@ -600,13 +604,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onChapterSource: _chapterSource,
             onUpdateDirectory: _updateDirectory,
             onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
-            onBookSource: (current) async {
-              final next = await _changeSource(current, reading: true);
-              if (next == null) return null;
-              switched(next);
-              final latest = await db.book(next);
-              return latest == null || await updateReader(latest) ? null : next;
-            },
+            onBookSource: book['origin'] == 'loc_book' ? null : switchBook,
             onTocRule: (rule) => showDialog<String>(
               context: context,
               builder: (_) => FractionallySizedBox(
