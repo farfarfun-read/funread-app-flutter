@@ -46,7 +46,7 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}}) {
         values[name] = bool.tryParse(value);
       case 'int':
         values[name] = int.tryParse(value);
-      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes', 'appTtsEngine', 'bookExportFileName', 'episodeExportFileName', 'exportCharset'].contains(name):
+      case 'string' when const ['doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes', 'appTtsEngine', 'bookExportFileName', 'episodeExportFileName', 'exportCharset', 'searchGroup', 'searchScope'].contains(name):
         values[name] = node.innerText;
     }
   }
@@ -97,6 +97,25 @@ const _androidHome = {
   'nightTitle': 'welcomeShowTextDark',
   'nightLogo': 'welcomeShowIconDark',
 };
+const _androidChangeSource = {
+  'checkAuthor': 'changeSourceCheckAuthor',
+  'loadWords': 'changeSourceLoadWordCount',
+  'loadInfo': 'changeSourceLoadInfo',
+  'loadToc': 'changeSourceLoadToc',
+};
+
+// Scores refer to individual books. A single-site searchScope can contain credentials.
+Map _portableSourceOptions(Map source) {
+  bool valid(String name) => !name.contains('::') && !name.contains(RegExp(r'[\x00-\x1f,]'));
+  return {
+    for (final key in _androidChangeSource.keys)
+      if (source[key] is bool) key: source[key],
+    if (source['group'] case final String group when valid(group)) 'group': group,
+    if (source['searchScope'] case final List scope when scope.every((s) => s is String && valid(s)))
+      'searchScope': scope.where((s) => s.isNotEmpty).toList(),
+  };
+}
+
 const _androidReading = {
   'autoChangeSource': 'autoChangeSource',
   'readUrlInBrowser': 'readUrlInBrowser',
@@ -351,6 +370,12 @@ Map<String, dynamic> androidSettings(Map values) {
     for (final entry in _androidHome.entries)
       if (values.containsKey(entry.value)) entry.key: values[entry.value],
     'folders': values['bookGroupStyle'] == 1,
+    'changeSource': {
+      for (final entry in _androidChangeSource.entries) entry.key: values[entry.value],
+      'group': values['searchGroup'],
+      if (values['searchScope'] case final String scope when !scope.contains('::'))
+        'searchScope': scope.split(','),
+    },
     'readingStyle': {
       ...layout,
       'volume': true,
@@ -365,6 +390,7 @@ Map<String, dynamic> androidSettings(Map values) {
 String androidConfig(Map settings, {bool layout = false}) {
   final values = portableSettings(settings);
   final Map style = values['readingStyle'] ?? const {};
+  final Map source = values['changeSource'] ?? const {};
   final fields = <String, dynamic>{
     if (layout) ...{'readStyleSelect': 0, 'shareLayout': style['shareLayout'] == true},
     if (values.containsKey('night') || values.containsKey('themeMode')) 'themeMode': displayMode(values),
@@ -377,6 +403,9 @@ String androidConfig(Map settings, {bool layout = false}) {
             night ? '${entry.value}Night' : entry.value: color.toSigned(32),
     for (final entry in _androidHome.entries) entry.value: values[entry.key],
     for (final entry in _androidReading.entries) entry.value: style[entry.key],
+    for (final entry in _androidChangeSource.entries) entry.value: source[entry.key],
+    'searchGroup': source['group'],
+    'searchScope': source['searchScope']?.join(','),
     if (style.containsKey('font') || style.containsKey('systemFont')) 'system_typefaces': systemTypeface(style),
     if (values.containsKey('folders')) 'bookGroupStyle': values['folders'] == true ? 1 : 0,
     if (style['taps'] case final List taps) ...androidTaps(taps),
@@ -397,6 +426,8 @@ String androidConfig(Map settings, {bool layout = false}) {
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
+  if (_portableSourceOptions(values['changeSource'] is Map ? values['changeSource'] : const {})
+      case final source when source.isNotEmpty) 'changeSource': source,
   if (exportEncoding(values['exportCharset']) case final String encoding) 'exportCharset': encoding,
   for (final key in ['bookExportFileName', 'episodeExportFileName'])
     if (values[key] case final String rule when rule.length <= 4096 &&

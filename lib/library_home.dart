@@ -1265,6 +1265,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onSettings: (values) async {
               if (!mounted || values.isEmpty) return;
               if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
+              if (values['changeSource'] case final Map restored) {
+                values['changeSource'] = {...?_options['changeSource'] as Map?, ...restored};
+              }
               _options.addAll(values);
               diagnostics.debug = _options['recordLog'] == true;
               if (values.containsKey('language') || values.containsKey('fontScale')) await _language();

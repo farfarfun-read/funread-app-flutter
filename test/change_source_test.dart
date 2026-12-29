@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/change_source.dart';
-import 'package:funread_app_flutter/library_backup.dart' show portableSettings;
+import 'package:funread_app_flutter/library_backup.dart' show androidConfig, androidPreferences, portableSettings;
 
 class _Books extends Fake implements Library {
   final requests = <String>[];
@@ -56,6 +56,20 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  test('换源选项和分组与旧版备份互通，过滤书籍评分和单个站点地址', () {
+    const options = {
+      'checkAuthor': true, 'loadToc': false, 'loadInfo': true, 'loadWords': true,
+      'group': '古典&仙侠', 'searchScope': ['古典&仙侠', '历史'],
+    };
+    final xml = androidConfig({'changeSource': {...options, 'scores': {'private': 1}}});
+    expect(xml, contains('changeSourceLoadWordCount'));
+    expect(xml, isNot(contains('private')));
+    expect(androidPreferences(xml)['changeSource'], options);
+    expect(androidPreferences('<map><string name="searchScope">站点::https://site/?key=private</string></map>'),
+        isNot(contains('changeSource')));
+    expect(portableSettings({'changeSource': {'searchScope': 'https://site', 'scores': {}, 'loadToc': 1}}), isEmpty);
+  });
+
   testWidgets('更换书籍类型需确认，取消保留原选项和书源', (tester) async {
     final db = _Books();
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
@@ -310,7 +324,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(options['scores']['origin0']?['["山中来信","林舟"]'] ?? 0, score);
       }
-      expect(portableSettings({'changeSource': options}).containsKey('changeSource'), isFalse);
+      expect(portableSettings({'changeSource': options})['changeSource'], isNot(contains('scores')));
       await tester.tap(find.byTooltip('搜索'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('刷新'), findsNothing);
