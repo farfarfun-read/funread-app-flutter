@@ -55,7 +55,14 @@ def locate(value, *, tap=False, trailing=False, hold=False, scroll=False, slide=
     while time.monotonic() < until:
         # A splash window can hold focus before Android exposes an accessibility root.
         # A failed dump leaves either no XML or the previous screen on disk.
-        report = shell("uiautomator", "dump", "/sdcard/window.xml")
+        try:
+            report = shell("uiautomator", "dump", "/sdcard/window.xml")
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 137:
+                raise
+            print("Retrying killed UIAutomator dump", flush=True)
+            time.sleep(1)
+            continue
         if "dumped to" not in report:
             time.sleep(.5)
             continue
@@ -1401,8 +1408,11 @@ def run():
         compare_reader()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
-    if "--source-center" in sys.argv:
-        source_center()
+    if "--search-check" in sys.argv or "--source-center" in sys.argv:
+        if "--search-check" in sys.argv:
+            search_after_import()
+        else:
+            source_center()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     failures = []
