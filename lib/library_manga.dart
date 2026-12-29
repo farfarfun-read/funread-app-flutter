@@ -401,7 +401,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final rows = MangaRows([for (final index in keys) _sections[index]!]);
     final int count = _sections[_index]!['count'];
     final footer = mangaFlags(_footer);
-    final addition = !_menu ? null : chapterBar(context, db, _book, _chapters[_index], _source,
+    final addition = !_menu || widget.settings['readingStyle']?['showReadTitleAddition'] == false
+        ? null : chapterBar(context, db, _book, _chapters[_index], _source,
       external: _external,
       onBrowser: (value) {
         setState(() => _external = value);
@@ -491,7 +492,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: kToolbarHeight + addition!.preferredSize.height,
+                  height: kToolbarHeight + (addition?.preferredSize.height ?? 0),
                   child: AppBar(
                     primary: false,
                     title: InkWell(onTap: widget.onInfo == null ? null : _bookInfo,

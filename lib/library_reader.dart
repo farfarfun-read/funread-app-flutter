@@ -221,6 +221,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   BookMatches? _matches;
   Timer? _auto, _wheel;
   bool _confirmedSeek = false;
+  bool? _restoreProgress;
+  (int, int)? _beforeJump;
   String? _fontFamily;
   Map get _paper => readingPaper(_style, _dark);
   Map _book = const {};
@@ -447,6 +449,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final state = await openReader(db, 'text', _url, recover: widget.onMissingSource);
       final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
+      _beforeJump = null;
       _book = state['book'];
       _url = _book['bookUrl'];
       _source = state['source'];
@@ -1053,7 +1056,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           IconButton(
             constraints: const BoxConstraints.tightFor(height: 44),
             tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
-            icon: const ImageIcon(AssetImage('assets/navigation/swap_horiz.png')),
+            icon: ImageIcon(const AssetImage('assets/navigation/swap_horiz.png'), color: _menuText),
             onPressed: () => toggle('brightnessVwPos', !right),
           ),
         ]),
@@ -1061,13 +1064,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Color get _menuColor => Color(_colors?['bottom'] ?? (Theme.of(context).brightness == Brightness.dark
+  bool get _followPaper => _style['readBarStyleFollowPage'] == true && _paper['image'] == null;
+  Color get _menuText => _followPaper ? Color(_paper['color']) : Theme.of(context).colorScheme.onSurface;
+  Color get _menuColor => _followPaper ? Color(_paper['background']) : _panelColor;
+  Color get _panelColor => Color(_colors?['bottom'] ?? (Theme.of(context).brightness == Brightness.dark
       ? Theme.of(context).scaffoldBackgroundColor.toARGB32() : 0xffebeef7));
 
   Widget _bottomMenu() {
-    final theme = Theme.of(context);
+    final text = _menuText;
     Widget icon(String asset, double size) =>
-        ImageIcon(AssetImage('assets/navigation/$asset.png'), size: size, color: theme.colorScheme.onSurface);
+        ImageIcon(AssetImage('assets/navigation/$asset.png'), size: size, color: text);
     Widget floating(String asset, String label, VoidCallback action) => FloatingActionButton.small(
       heroTag: null, tooltip: label, backgroundColor: _menuColor,
       shape: const CircleBorder(), elevation: 2, onPressed: action, child: icon(asset, 24),
@@ -1080,14 +1086,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             children: [
               icon(asset, 20),
               const SizedBox(height: 3),
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: text))),
               const SizedBox(height: 7),
             ],
           )),
         ));
     Widget chapter(String label, int delta) => Tooltip(message: label, child: TextButton(
       onPressed: _index + delta < 0 || _index + delta >= _chapters.length ? null : () => _load(_index + delta),
-      style: TextButton.styleFrom(foregroundColor: theme.colorScheme.onSurface),
+      style: TextButton.styleFrom(foregroundColor: text),
       child: Text(label),
     ));
     return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1149,30 +1155,56 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             return;
           }
           if (!_confirmedSeek) {
-            final prompt = DialogRoute<bool>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: const Text('章节跳转确认'),
-                content: Text('确定跳转到「${_chapters[target]['title']}」？'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
-                  TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
-                ],
-              ),
-            );
-            final yes = await Navigator.push(context, prompt);
-            await prompt.completed;
-            if (!context.mounted || generation != _request) return;
+            final yes = await chapterPrompt(context, '章节跳转确认', '确定要跳转章节吗？', context.label('yes', '是'));
+            if (!mounted || generation != _request || layout != _layout) return;
             if (yes != true) {
-              update(() => value = current);
+              if (context.mounted) update(() => value = current);
               return;
             }
             _confirmedSeek = true;
           }
+          _rememberProgress();
           await _load(target);
         },
       ),
     );
+  }
+
+  void _rememberProgress() {
+    // 连续跳转时只记住首次跳转前的位置。
+    if (_restoreProgress != false) _beforeJump ??= (_index, _position);
+  }
+
+  void _closeSearch() {
+    if ((_titleOffset ?? 0) > _display.hidden) {
+      _load(_index, position: _position);
+    } else {
+      setState(() => _matches = null);
+    }
+  }
+
+  Future<void> _back() async {
+    if (_matches != null || _beforeJump != null) {
+      final target = _beforeJump;
+      if (target != null) {
+        final request = _request;
+        final restore = _restoreProgress ?? await chapterPrompt(context, context.label('draw', '提醒'),
+            context.label('restore_last_book_process', '是否恢复到跳转前的阅读进度？'), context.label('yes', '是'));
+        if (!mounted || request != _request) return;
+        _restoreProgress = restore == true;
+        setState(() => _beforeJump = null);
+        if (restore == true) {
+          await _load(target.$1, position: target.$2);
+          return;
+        }
+      }
+      if (_matches != null) _closeSearch();
+    } else if (_speaking) {
+      _pauseSpeech();
+      _message(context.label('read_aloud_pause', '朗读暂停'));
+    } else if (_auto != null) {
+      _automatic();
+    }
   }
 
   void _turn(int delta) {
@@ -1232,6 +1264,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await _load(index, position: result.$2);
       return;
     }
+    _rememberProgress();
     final visible = {for (final row in _chapters) row['index']};
     final hits = selection.hits.where((hit) => visible.contains(hit.$1)).toList();
     await _load(
@@ -1277,11 +1310,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             IconButton(
               tooltip: '关闭搜索',
               onPressed: () {
-                if ((_titleOffset ?? 0) > _display.hidden) {
-                  _load(_index, position: _position);
-                } else {
-                  setState(() => _matches = null);
-                }
+                _beforeJump = null;
+                _closeSearch();
               },
               icon: const Icon(Icons.close),
             ),
@@ -1363,13 +1393,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         style: previous, dark: _dark, ink: widget.ink, size: previousSize, appearance: appearance,
         animation: _bookAnimation, preview: preview, root: db.directoryPath,
         colors: {
-          'primary': scheme.primary.toARGB32(), 'text': scheme.onSurface.toARGB32(),
+          'primary': scheme.primary.toARGB32(),
           'secondary': scheme.onSurfaceVariant.toARGB32(),
           ...?_colors, 'dialog': _colors?['background'] ?? scheme.surface.toARGB32(),
-          'background': _menuColor.toARGB32(), 'accent': _accent.toARGB32(),
+          'background': (appearance ? _menuColor : _panelColor).toARGB32(), 'accent': _accent.toARGB32(),
+          'text': appearance && _followPaper ? _menuText.toARGB32() : _colors?['text'] ?? scheme.onSurface.toARGB32(),
         },
       )),
-      panelColor: _menuColor,
+      panelColor: appearance ? _menuColor : _panelColor,
     );
     previewId++;
     if (!mounted) return;
@@ -2252,13 +2283,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
     _bars(_active && !_menu);
     final keepCutouts = _menu || _style['readBodyToLh'] == false || _style['paddingDisplayCutouts'] == true;
-    final addition = !_menu ? null : chapterBar(context, db, _book, _chapter, _source,
+    final barColor = _followPaper ? _menuColor : Theme.of(context).primaryColor;
+    final addition = !_menu || _style['showReadTitleAddition'] == false ? null : chapterBar(context, db, _book, _chapter, _source,
       external: _style['readUrlInBrowser'] == true,
       onBrowser: (value) {
         setState(() => _style = {..._style, 'readUrlInBrowser': value});
         widget.onStyle(_style);
       },
-      onSource: _sourceMenu,
+      onSource: _sourceMenu, paperText: _followPaper ? _menuText : null,
     );
     final barHeight = kToolbarHeight + (addition?.preferredSize.height ?? 0);
     final repeat = _style['keyPageOnLongPress'] == true;
@@ -2273,6 +2305,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           (LogicalKeyboardKey.arrowRight, 1),
           (LogicalKeyboardKey.pageUp, -1),
           (LogicalKeyboardKey.pageDown, 1),
+          (LogicalKeyboardKey.space, 1),
           for (final code in pageKeyCodes(_style['nextKeyCodes'])) (kAndroidToLogicalKey[code]!, 1),
           for (final code in pageKeyCodes(_style['prevKeyCodes'])) (kAndroidToLogicalKey[code]!, -1),
         ])
@@ -2281,20 +2314,21 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       child: Focus(
         autofocus: true,
         child: PopScope(
-          canPop: !_menu,
+          canPop: _matches == null && _beforeJump == null && !_speaking && _auto == null &&
+              (_menu || _style['disableReturnKey'] != true),
           onPopInvokedWithResult: (done, _) {
-            if (!done) setState(() => _menu = false);
+            if (!done) _back();
           },
           child: Scaffold(
             backgroundColor: _menu ? _menuColor : Color(_paper['background']),
             bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
             body: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: (_menu ? ThemeData.estimateBrightnessForColor(Theme.of(context).primaryColor) == Brightness.light
+              value: (_menu ? ThemeData.estimateBrightnessForColor(barColor) == Brightness.light
                   : _paper['darkStatusIcon'] ?? ThemeData.estimateBrightnessForColor(Color(_paper['background'])) == Brightness.light)
                   ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
               child: DecoratedBox(
                 decoration: BoxDecoration(border: _menu && MediaQuery.paddingOf(context).top > 0
-                    ? Border(top: BorderSide(color: Theme.of(context).primaryColor, width: MediaQuery.paddingOf(context).top))
+                    ? Border(top: BorderSide(color: barColor, width: MediaQuery.paddingOf(context).top))
                     : null),
                 child: SafeArea(left: keepCutouts, right: keepCutouts,
                   top: keepCutouts || _style['hideStatusBar'] != true,
@@ -2364,6 +2398,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       height: barHeight,
                       child: AppBar(
                         primary: false,
+                        backgroundColor: _followPaper ? barColor : null,
+                        foregroundColor: _followPaper ? _menuText : null,
+                        iconTheme: _followPaper ? IconThemeData(color: _menuText) : null,
                         titleSpacing: 0,
                         title: InkWell(onTap: widget.onInfo == null ? null : _bookInfo, child: Container(
                           height: kToolbarHeight, alignment: Alignment.centerLeft,

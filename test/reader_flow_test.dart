@@ -356,6 +356,23 @@ void main() {
     expect(db.saved.last, (1, 3));
   });
 
+  testWidgets('全文搜索后返回询问是否恢复原位置，选择否保留命中位置', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await _menu(tester, '搜索正文与离线管理');
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('第一章'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('是否恢复到跳转前的阅读进度？'), findsOneWidget);
+    await _tap(tester, find.text('否'));
+    expect(_pages(tester).highlight, isNull);
+    expect(db.saved.last, (0, 2));
+  });
+
   testWidgets('大行距下标题与正文之间仍保留可调的下距', (tester) async {
     Future<double> header(int gap) async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -955,7 +972,7 @@ void main() {
     expect(find.byTooltip('亮度条移到左侧'), findsOneWidget);
   });
 
-  testWidgets('chapter seek previews until release and asks once before moving', (tester) async {
+  testWidgets('连续跳转只确认一次，返回可恢复到第一次跳转前的位置', (tester) async {
     final db = _Books();
     await tester.pumpWidget(_reader(db, chapters: true));
     await tester.pumpAndSettle();
@@ -969,14 +986,65 @@ void main() {
       await tester.pumpAndSettle();
     }
     await seek(2);
-    await _tap(tester, find.text('取消'));
+    expect(find.text('确定要跳转章节吗？'), findsOneWidget);
+    await _tap(tester, find.text('否'));
     expect(db.saved.last, (0, 0));
     await seek(2);
-    await _tap(tester, find.text('确定'));
+    await _tap(tester, find.text('是'));
     expect(db.saved.last, (2, 0));
     await _tap(tester, find.byType(ReadingPages));
     await seek(1);
     expect(db.saved.last, (1, 0));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('是否恢复到跳转前的阅读进度？'), findsOneWidget);
+    await _tap(tester, find.text('是'));
+    expect(db.saved.last, (0, 0));
+    await _tap(tester, find.byType(ReadingPages));
+    await seek(2);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (0, 0));
+  });
+
+  testWidgets('隐藏附加区域后保留书名，工具栏跟随纸张，禁用返回只在菜单关闭时生效', (tester) async {
+    final db = _Books();
+    final reader = LibraryReader(
+      library: db, url: 'sample.txt', recordTime: false, fontSize: 20,
+      style: const {'disableReturnKey': true, 'showReadTitleAddition': false, 'readBarStyleFollowPage': true},
+      dark: false, onStyle: (_) {}, onFontSize: (_) {},
+    );
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Material(
+      child: TextButton(onPressed: () => Navigator.push<void>(context,
+        MaterialPageRoute(builder: (_) => reader)), child: const Text('从书架打开')),
+    ))));
+    await _tap(tester, find.text('从书架打开'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
+    final bar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(bar.bottom, isNull);
+    expect(bar.backgroundColor, Color(defaultPapers.first['background'] as int));
+    expect(bar.foregroundColor, Color(defaultPapers.first['color'] as int));
+    expect(find.text('山海'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('从书架打开'), findsOneWidget);
+  });
+
+  testWidgets('物理空格翻页，返回先停止自动翻页', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (1, 0));
+    await _menu(tester, '自动翻页');
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 3));
+    expect(db.saved.last, (1, 0));
+    await _tap(tester, find.byType(ReadingPages));
+    expect(find.byTooltip('自动翻页'), findsOneWidget);
   });
 
   testWidgets('narration settings keep the timer and page boundaries together', (tester) async {

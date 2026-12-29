@@ -218,6 +218,7 @@ Map readingSettings(Map data) {
       'brightnessAuto', 'showBrightnessView', 'brightnessVwPos', 'hideStatusBar', 'hideNavigationBar',
       'readBodyToLh', 'paddingDisplayCutouts', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
+      'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
       'ttsFollowSys', 'readAloudByPage',
     ])
@@ -1082,14 +1083,18 @@ class _ReadingPanelState extends State<ReadingPanel> {
       _switch('autoChangeSource', context.label('auto_change_source', '自动换源'), true),
       _switch('selectText', context.label('selectText', '长按选择文字'), true),
       _switch('showBrightnessView', context.label('show_brightness_view', '显示亮度调节控件'), true),
+      preferenceRow(widget.colors, context.label('click_regional_config', '点击区域设置'), '',
+          () => Navigator.pop(context, {..._draft, 'readerAction': 11})),
+      _switch('disableReturnKey', context.label('disable_return_key', '禁用返回键'), false),
+      preferenceRow(widget.colors, context.label('custom_page_key', '自定义翻页按键'), '', _pageKeys),
+      _switch('showReadTitleAddition', context.label('show_read_title_addition', '展示顶部工具栏附加区域'), true),
+      _switch('readBarStyleFollowPage', context.label('read_bar_style_follow_page', '工具栏样式跟随页面'), false),
       for (final (id, key, label) in [
-        (11, 'click_regional_config', '点击区域设置'),
         (12, 'speak_engine', '朗读引擎'),
         (20, 'sync_book_progress_t', '同步阅读进度'),
       ])
         preferenceRow(widget.colors, context.label(key, label), '',
             () => Navigator.pop(context, {..._draft, 'readerAction': id})),
-      preferenceRow(widget.colors, context.label('custom_page_key', '自定义翻页按键'), '', _pageKeys),
       _switch('tocUiUseReplace', '目录标题使用净化规则', false),
       _switch('underline', '正文下划线', false),
       _switch('brightnessAuto', '亮度跟随系统', true),

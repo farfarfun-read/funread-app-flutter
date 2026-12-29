@@ -76,10 +76,12 @@ void main() {
     expect(androidSettings({'system_typefaces': 3})['readingStyle'], isNot(contains('font')));
   });
 
-  test('原版自动换源开关可在备份间往返', () {
+  test('原版自动换源和阅读菜单开关可在备份间往返', () {
     for (final enabled in [true, false]) {
-      final saved = androidSettings({'autoChangeSource': enabled});
-      expect(androidPreferences(androidConfig(saved))['readingStyle']['autoChangeSource'], enabled);
+      for (final key in ['autoChangeSource', 'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage']) {
+        final saved = androidSettings({key: enabled});
+        expect(androidPreferences(androidConfig(saved))['readingStyle'][key], enabled);
+      }
     }
   });
 

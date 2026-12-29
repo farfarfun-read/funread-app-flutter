@@ -27,13 +27,17 @@ Future<bool?> chapterPrompt(BuildContext context, String title, String message, 
 
 // view_read_menu.xml places the source beside both chapter lines, with a 1dp margin.
 PreferredSizeWidget chapterBar(BuildContext context, Library db, Map book, Map chapter, Map? source, {
-  required bool external, required ValueChanged<bool> onBrowser, ValueChanged<BuildContext>? onSource,
+  required bool external, required ValueChanged<bool> onBrowser, ValueChanged<BuildContext>? onSource, Color? paperText,
 }) {
   final theme = Theme.of(context);
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
   final uri = chapterUri(book, chapter);
   final String title = chapter['title'];
-  final foreground = theme.appBarTheme.foregroundColor ?? theme.colorScheme.onPrimary;
+  var foreground = theme.appBarTheme.foregroundColor ?? theme.colorScheme.onPrimary;
+  if (paperText != null) {
+    final hsv = HSVColor.fromColor(paperText);
+    foreground = hsv.withValue((hsv.value * 1.1).clamp(0, 1)).withAlpha(.75).toColor();
+  }
   final line = MediaQuery.textScalerOf(context).scale(14) * 20 / 14;
   final height = uri == null ? line : line * 2;
   Future<void> open() async {

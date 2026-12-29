@@ -1379,8 +1379,17 @@ def compare_reader():
                        if n.get("class") == "android.widget.EditText")
             locate("^确认$", tap=True)
             locate(labels["custom_page_key"])
-            back()
-            shell("input", "tap", width // 2, height // 2)
+            for follow in (True, False):
+                for key in ("show_read_title_addition", "read_bar_style_follow_page"):
+                    locate(labels[key], tap=True, scroll=True)
+                back()
+                shell("input", "tap", width // 2, height // 2)
+                locate("^" + labels["interface_setting"])
+                if follow:
+                    screen(version + "-reader-paper-menu")
+                    locate("^" + labels["setting"] + "$", tap=True)
+                else:
+                    locate("^前言$")
             print("Verified reading style, indentation, settings and timeout", version, flush=True)
             locate("^" + labels["interface_setting"], tap=True)
             locate(labels["share_layout"])
