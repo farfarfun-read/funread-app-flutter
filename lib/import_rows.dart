@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart' show importKind;
 import 'app_labels.dart';
+import 'reader_theme.dart' show readerMenuOption;
 import 'selection_bar.dart' show selectionCount;
 import 'source_fields.dart' show CodeEditorPanel;
 
@@ -197,7 +198,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         Expanded(child: MergeSemantics(child: InkWell(
           onTap: () => toggle([row]),
           child: Row(children: [
-            SizedBox(width: 32, child: Checkbox(value: checked, onChanged: (_) => toggle([row]))),
+            SizedBox(width: 32, child: Checkbox(value: checked,
+                activeColor: Theme.of(context).textButtonTheme.style?.foregroundColor?.resolve({}),
+                onChanged: (_) => toggle([row]))),
             Flexible(child: Text('$label$suffix', maxLines: 1, overflow: TextOverflow.ellipsis)),
             Padding(padding: const EdgeInsets.all(8), child: Text(state, style: style)),
           ]),
@@ -223,8 +226,13 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       'theme' => context.label('import_theme', '导入主题'),
       _ => throw const FormatException('未知配置类型'),
     };
+    final button = TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      minimumSize: const Size(48, 44), textStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
+    );
     final panel = Scaffold(
       primary: false,
+      backgroundColor: Theme.of(context).popupMenuTheme.color,
       appBar: AppBar(
         primary: false,
         automaticallyImplyLeading: false,
@@ -239,6 +247,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             )),
           if (source) PopupMenuButton<String>(
             tooltip: context.label('more_options', '更多'),
+            constraints: const BoxConstraints.tightFor(width: 196),
+            menuPadding: EdgeInsets.zero,
             onSelected: (key) {
               if (keep.containsKey(key)) {
                 setState(() => keep[key] = !keep[key]!);
@@ -250,8 +260,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               PopupMenuItem(value: 'new', child: Text(context.label('select_new_source', '选择新增'))),
               PopupMenuItem(value: 'update', child: Text(context.label('select_update_source', '选择更新'))),
               for (final entry in importOptions.entries)
-                CheckedPopupMenuItem(value: entry.key, checked: keep[entry.key]!,
-                  child: Text(context.label(entry.value.$1, entry.value.$2))),
+                readerMenuOption(Theme.of(context).colorScheme.onSurface, entry.key,
+                    context.label(entry.value.$1, entry.value.$2), checked: keep[entry.key]),
             ],
           ),
         ]),
@@ -267,18 +277,17 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         )),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: SizedBox(width: double.infinity, child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
+          child: Row(
             children: [
-              TextButton(onPressed: () => toggle(widget.rows),
-                child: Text(selectionCount(context, selected.length, widget.rows.length))),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('cancel', '取消'),
-                    style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color))),
-                TextButton(onPressed: selected.isEmpty || _saving ? null : _submit, child: Text(context.label('ok', '确认'))),
-              ]),
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: TextButton(
+                style: button, onPressed: () => toggle(widget.rows),
+                child: Text(selectionCount(context, selected.length, widget.rows.length))))),
+              TextButton(style: button, onPressed: () => Navigator.pop(context),
+                child: Text(context.label('cancel', '取消'), style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color))),
+              TextButton(style: button, onPressed: selected.isEmpty || _saving ? null : _submit,
+                child: Text(context.label('ok', '确认'))),
             ],
-          )),
+          ),
         ),
       ])),
     );

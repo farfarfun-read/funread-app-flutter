@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'library_audio.dart' show Narration;
@@ -45,23 +46,102 @@ void _message(BuildContext context, Object error) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
 }
 
-Future<String?> networkImportDialog(BuildContext context) =>
-    inputTextDialog(context, context.label('import_on_line', '网络导入'), '', networkImport: true);
+Future<String?> networkImportDialog(BuildContext context, String kind) async {
+  // Import URLs can include private query parameters. Keep them out of settings and exports.
+  const storage = FlutterSecureStorage();
+  final key = 'import.urls.$kind';
+  final history = <String>[];
+  try {
+    final data = await storage.read(key: key);
+    if (data != null) history.addAll((jsonDecode(data) as List).whereType<String>());
+  } catch (_) {
+    if (context.mounted) _message(context, '无法读取导入记录，仍可输入地址');
+  }
+  if (!context.mounted) return null;
+  var changed = false;
+  final input = TextEditingController();
+  final menu = MenuController();
+  final route = DialogRoute<String>(
+    context: context, barrierColor: const Color(0x99000000),
+    themes: InheritedTheme.capture(from: context, to: Navigator.of(context).context),
+    builder: (dialog) => StatefulBuilder(builder: (_, update) {
+      final urls = history.where((item) => item.toLowerCase().contains(input.text.trim().toLowerCase()));
+      void submit() => Navigator.pop(dialog, input.text.trim());
+      return AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+        actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
+        buttonPadding: EdgeInsets.zero,
+        title: Text(context.label('import_on_line', '网络导入')),
+        content: SizedBox(width: 480, child: LayoutBuilder(builder: (_, bounds) {
+          void suggest() {
+            if (urls.isEmpty) {
+              if (menu.isOpen) menu.close();
+            } else if (!menu.isOpen) {
+              menu.open();
+            }
+          }
+          return MenuAnchor(
+            controller: menu,
+            crossAxisUnconstrained: false,
+            menuChildren: [
+              for (final url in urls) SizedBox(width: bounds.maxWidth, child: Row(children: [
+                Expanded(child: MenuItemButton(onPressed: () {
+                  input.value = TextEditingValue(text: url, selection: TextSelection.collapsed(offset: url.length));
+                }, child: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis))),
+                IconButton(tooltip: '删除记录', onPressed: () {
+                  update(() { history.remove(url); changed = true; });
+                  suggest();
+                }, icon: const Icon(Icons.close, size: 18)),
+              ])),
+            ],
+            child: TextField(
+              controller: input, keyboardType: TextInputType.url, enableSuggestions: false, autocorrect: false,
+              decoration: const InputDecoration(hintText: 'url', isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 10)),
+              onTap: suggest, onChanged: (_) { update(() {}); suggest(); }, onSubmitted: (_) => submit(),
+            ),
+          );
+        })),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
+          TextButton(onPressed: submit, child: Text(context.label('dialog_confirm', '确定'))),
+        ],
+      );
+    }),
+  );
+  final value = await Navigator.push(context, route);
+  await route.completed;
+  input.dispose();
+  final uri = value == null ? null : Uri.tryParse(value);
+  if (value != null && uri != null && ['http', 'https'].contains(uri.scheme) && uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty && value.length <= 4096 && !history.contains(value)) {
+    history.insert(0, value);
+    changed = true;
+  }
+  if (changed) {
+    try {
+      await storage.write(key: key, value: jsonEncode(history.take(30).toList()));
+    } catch (_) {
+      if (context.mounted) _message(context, '无法更新导入记录');
+    }
+  }
+  return value;
+}
 
 Future<String?> inputTextDialog(BuildContext context, String title, String value,
-    {bool multiline = false, bool networkImport = false}) =>
+    {bool multiline = false}) =>
     showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: networkImport ? const EdgeInsets.symmetric(horizontal: 8, vertical: 24) : null,
-        shape: networkImport ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)) : null,
         title: Text(title),
         content: SizedBox(
           width: 480,
           child: TextFormField(
             initialValue: value,
-            autofocus: !networkImport,
-            decoration: InputDecoration(hintText: networkImport ? 'url' : null),
+            autofocus: true,
             onChanged: (text) => value = text,
             maxLines: multiline ? 12 : 1,
             onFieldSubmitted: multiline ? null : (text) => Navigator.pop(context, text.trim()),
@@ -315,7 +395,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final json = await inputTextDialog(context, '导入$_kind', data?.text ?? '', multiline: true);
           if (json != null && json.isNotEmpty) await _importInput(json);
         case '网络导入':
-          final url = await networkImportDialog(context);
+          final url = await networkImportDialog(context, rss ? 'rssSource' : 'bookSource');
           if (url == null || url.isEmpty) return;
           await _importInput(url);
         case '添加订阅':

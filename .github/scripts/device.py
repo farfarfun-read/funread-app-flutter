@@ -1072,6 +1072,14 @@ def navigation(version):
         locate("^" + labels["my"] + r"(?:\n|$)")
 
 
+def network_dialog(name):
+    locate("^" + labels["import_on_line"] + "$", tap=True)
+    locate("^" + labels["dialog_confirm"] + "$")
+    locate("^" + labels["cancel"] + "$")
+    screen(name + "-network")
+    locate("^" + labels["cancel"] + "$", tap=True)
+
+
 def profile_screens(version):
     for key in ("book_source_manage", "txt_toc_rule", "replace_purify", "dict_rule",
                 "backup_restore", "theme_setting", "other_setting", "all_bookmark",
@@ -1111,11 +1119,7 @@ def profile_screens(version):
                     locate(labels["import_on_line"])
                 screen(version + "-source-" + button)
                 if button == "more_options":
-                    locate("^" + labels["import_on_line"] + "$", tap=True)
-                    locate("^" + labels["dialog_confirm"] + "$")
-                    locate("^" + labels["cancel"] + "$")
-                    screen(version + "-source-network")
-                    locate("^" + labels["cancel"] + "$", tap=True)
+                    network_dialog(version + "-source")
                 else:
                     back()
         if key == "theme_setting":
@@ -1142,6 +1146,8 @@ def profile_screens(version):
             locate(labels["import_by_qr_code"])
             locate("^" + labels["help"] + "$")
             screen(version + "-" + key + "-menu")
+            network_dialog(version + "-" + key)
+            locate("^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["help"] + "$", tap=True)
             locate("^" + labels["close"] + "$")
             time.sleep(.5)
@@ -1510,6 +1516,44 @@ def compare_import(version, package):
     locate(labels["bookshelf"])
 
 
+def compare_imports():
+    cases = [
+        ("bookSource", "import_book_source", "书库", {"bookSourceName": "书库", "bookSourceUrl": "http://book.example.invalid"}),
+        ("rssSource", "import_rss_source", "书讯", {"sourceName": "书讯", "sourceUrl": "http://rss.example.invalid/feed.xml"}),
+        ("replaceRule", "import_replace_rule", "排版", {"id": 7813429, "name": "排版", "pattern": "文首", "replacement": "开头"}),
+        ("textTocRule", "import_txt_toc_rule", "卷名", {"id": 7813430, "name": "卷名", "rule": "^第.+卷$"}),
+        ("dictRule", "import_dict_rule", "汉语", {"name": "汉语", "urlRule": "https://dict.example.invalid/?q={{key}}", "showRule": "p@text"}),
+        ("httpTTS", "import_tts", "朗读", {"id": 7813431, "name": "朗读", "url": "https://tts.example.invalid/?t={{speakText}}"}),
+        ("theme", "import_theme", "蓝色", {"themeName": "蓝色", "primaryColor": "#2438cf",
+                                         "accentColor": "#015cff", "backgroundColor": "#f6f7fb"}),
+    ]
+    for version, package in (("flutter", APP), ("original", "com.farfarfun.funread")):
+        if version == "original":
+            adb("install", "build/baseline.apk", timeout=120)
+            shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+            first_run(version)
+        for path, title, item, data in cases:
+            print("Checking import", version, path, flush=True)
+            locate("^" + labels["bookshelf"] + "$")
+            url = "funread://source/" + path + "?" + urlencode({"src": json.dumps([data], separators=(",", ":"))})
+            shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-p", package, "-d", url)
+            locate(labels[title])
+            locate(item)
+            locate("取消全选（1/1）")
+            name = version + "-import-" + path
+            screen(name)
+            if path in ("bookSource", "rssSource"):
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate(labels["select_new_source"])
+                locate(labels["keep_group"])
+                screen(name + "-menu")
+                back()
+            locate("取消全选（1/1）", tap=True)
+            locate("全选（0/1）")
+            locate("^取消$", tap=True)
+        shell("am", "force-stop", package)
+
+
 def compare_display():
     compare_import("flutter", APP)
     package = original()
@@ -1613,8 +1657,11 @@ def run():
         compare_display()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
-    if "--book-compare" in sys.argv:
-        compare_books()
+    if "--import-compare" in sys.argv or "--book-compare" in sys.argv:
+        if "--import-compare" in sys.argv:
+            compare_imports()
+        else:
+            compare_books()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--reader-compare" in sys.argv:

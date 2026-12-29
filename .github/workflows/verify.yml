@@ -22,6 +22,11 @@ on:
         type: boolean
         default: false
 
+      import_compare:
+        description: 在同一台简体中文设备核对七类导入对话框和选中状态
+        type: boolean
+        default: false
+
       book_compare:
         description: 对照中文内网书源的导入、搜索、详情、分组、试读和入架
         type: boolean
@@ -329,7 +334,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.book_compare && '--book-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

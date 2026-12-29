@@ -2,12 +2,51 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
 import 'package:funread_app_flutter/library_rules.dart';
-import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, selectSourceInterval;
+import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, networkImportDialog, selectSourceInterval;
 
 void main() {
+  testWidgets('网络导入保留内网 HTTP 地址，分类隔离历史，删除后不再建议', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const url = 'http://10.0.2.2:7654/book-source.json';
+    String? value;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: Column(
+      children: [
+        for (final kind in ['bookSource', 'rssSource'])
+          TextButton(onPressed: () async => value = await networkImportDialog(context, kind), child: Text(kind)),
+      ],
+    )))));
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('bookSource'));
+    expect(find.text('url'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), ' $url ');
+    await tap(find.text('确定'));
+    expect(value, url);
+    await tap(find.text('rssSource'));
+    await tap(find.byType(TextField));
+    expect(find.text(url), findsNothing);
+    await tap(find.text('取消'));
+    await tap(find.text('bookSource'));
+    await tap(find.byType(TextField));
+    await tap(find.text(url));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, url);
+    await tap(find.text('取消'));
+    await tap(find.text('bookSource'));
+    await tap(find.byType(TextField));
+    await tap(find.byTooltip('删除记录'));
+    await tap(find.text('取消'));
+    await tap(find.text('bookSource'));
+    await tap(find.byType(TextField));
+    expect(find.text(url), findsNothing);
+    await tap(find.text('取消'));
+  });
+
   test('选中所选区间使用当前显示顺序并保留已选快照', () {
     final rows = [for (final key in ['b', 'a', 'c', 'd']) {'key': key, 'original': {'name': key}}];
     final selected = <String, Map>{};

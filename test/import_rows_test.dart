@@ -5,6 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('320dp 小屏导入三位数书源时，计数、取消和确认保持在同一行', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: ImportRowsPanel(
+      kind: 'bookSource', options: const {}, previous: const {},
+      rows: [for (var i = 0; i < 264; i++) {'bookSourceUrl': 'http://10.0.0.1/$i', 'bookSourceName': '测试$i'}],
+    )));
+    final all = find.text('取消全选（264/264）');
+    expect(tester.getCenter(all).dy, closeTo(tester.getCenter(find.text('确认')).dy, 1));
+    expect(tester.getCenter(all).dy, closeTo(tester.getCenter(find.text('取消')).dy, 1));
+    await tester.tap(all);
+    await tester.pump();
+    expect(find.text('全选（0/264）'), findsOneWidget);
+  });
+
   testWidgets('rule IDs match numeric strings and overwrites require explicit selection', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
       kind: 'txtRule', options: {}, previous: {'42': {'id': '42', 'name': '旧'}},
