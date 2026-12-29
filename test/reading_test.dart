@@ -528,6 +528,29 @@ void main() {
     expect(find.text('丙'), findsOneWidget);
   });
 
+  testWidgets('滚动点击按设置平滑滚动或直接跳转，中间页保留一行，末页可完整显示', (tester) async {
+    Future<void> show(int page, {bool skip = false}) => tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: SizedBox(width: 320, height: 360, child: ReadingPages(
+        text: '甲乙丙', starts: const [0, 1, 2], page: page, mode: 4, noAnimScrollPage: skip, optimizeRender: true,
+        style: const TextStyle(fontSize: 20, height: 1.5), paper: Colors.white,
+        onTap: (_) {}, onPage: (_) {}, lookup: (_) {}, mark: (_, _) {},
+      )),
+    )));
+    double pixels() => tester.widget<PageView>(find.byType(PageView)).controller!.offset;
+    await show(0);
+    await show(1);
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(pixels(), inExclusiveRange(0, 330));
+    await tester.pumpAndSettle();
+    expect(pixels(), 330);
+    await show(2, skip: true);
+    expect(pixels(), 720);
+    await show(1, skip: true);
+    expect(pixels(), 390);
+    await show(0, skip: true);
+    expect(pixels(), 0);
+  });
+
   testWidgets('底部对齐只补齐接近满页的行间距，分页与原文位置不变', (_) async {
     const style = TextStyle(fontSize: 20, height: 1);
     final leading = <int, double>{};

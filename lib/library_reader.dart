@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
+import 'package:mime/mime.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -21,11 +22,13 @@ import 'chapter_options.dart';
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'effective_rules.dart';
+import 'file_manager.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
 import 'page_keys.dart';
 import 'photo.dart';
+import 'reader_actions.dart';
 import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'reading_pages.dart';
@@ -236,7 +239,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
   List<String> _images = const [];
-  late Future<Uint8List> Function(int) _loadImage;
+  late Future<Uint8List> Function(int, {bool refresh}) _loadImage;
+  SaveDocument? _saveImage;
   bool _imagesOnly = false;
   List<int> _anchors = const [];
   String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? 'DEFAULT';
@@ -567,9 +571,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (!mounted || request != _request) return;
       final images = page.images;
       final files = epub || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
-      Future<Uint8List> image(int i) async {
+      Future<Uint8List> image(int i, {bool refresh = false}) async {
         if (epub) return db.epubImage(url, images[i]);
-        if (files != null && files.chapter == row['url'] && !files.audio && files.count == images.length) {
+        if (!refresh && files != null && files.chapter == row['url'] && !files.audio && files.count == images.length) {
           final file = files.file(i);
           if (await file.exists()) return file.readAsBytes();
         }
@@ -622,18 +626,71 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return _imageStyle == 'TEXT' ? display.withImages(anchors) : display;
   }
 
-  void _pictures([int initial = 0]) {
-    showPhotos(context, count: _images.length, initial: initial, load: _loadImage);
+  void _pictures([int initial = 0, PhotoState? photo]) {
+    final load = _loadImage;
+    showPhotos(context, count: _images.length, initial: initial,
+        load: (i) => photo != null && i == initial ? photo.bytes : load(i));
+  }
+
+  Future<void> _pictureAction(int index, Offset point, PhotoState photo) async {
+    final request = _request;
+    final scheme = Theme.of(context).colorScheme;
+    final colors = _colors ?? {
+      'background': scheme.surface.toARGB32(), 'primary': scheme.primary.toARGB32(),
+      'accent': _accent.toARGB32(), 'text': scheme.onSurface.toARGB32(),
+    };
+    final items = [
+      context.label('show', '显示'), context.label('refresh', '刷新'), context.label('action_save', '保存'),
+      context.label('menu', '菜单'), context.label('select_folder', '选择文件夹'),
+    ];
+    final choice = await showDialog<int>(
+      context: context, useSafeArea: false, barrierColor: Colors.transparent,
+      builder: (dialog) => ReaderActionCard(
+        anchor: point, above: true, items: items, text: Color(colors['text']),
+        background: Color(colors['card'] ?? colors['background']), choose: (i) => Navigator.pop(dialog, i),
+      ),
+    );
+    if (choice == null || !mounted || request != _request || !photo.mounted) return;
+    try {
+      switch (choice) {
+        case 0:
+          _pictures(index, photo);
+        case 1:
+          await photo.refresh(() => _loadImage(index, refresh: true));
+        case 3:
+          setState(() => _menu = true);
+        case 2:
+        case 4:
+          final save = choice == 2 && _saveImage != null ? _saveImage : await pickExportFolder(context, colors);
+          if (!mounted || request != _request || save == null) return;
+          _saveImage = save;
+          if (choice == 4) return;
+          final bytes = await photo.bytes;
+          if (!mounted || request != _request) return;
+          final mime = lookupMimeType('', headerBytes: bytes);
+          final extension = mime == null ? null : extensionFromMime(mime);
+          if (mime == null || !mime.startsWith('image/') || extension == null) {
+            throw const FormatException('图片格式无法识别');
+          }
+          await save('FunRead_${_now}_${index + 1}.$extension', bytes, mime);
+          _message('保存成功');
+      }
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      if (choice == 2) _saveImage = null;
+      _message(choice == 1 ? '刷新图片失败' : '保存图片出错，请重新选择文件夹');
+    }
   }
 
   Widget _illustration(int index) {
     final name = _images[index], url = _url;
     final request = _request;
-    return InkWell(
-      onTap: () => _pictures(index),
+    return GestureDetector(
+      onTap: _style['previewImageByClick'] == true ? () => _pictures(index) : null,
       child: PhotoPanel(
-        key: ValueKey((url, name, index)),
+        key: ValueKey((url, name, index, request)),
         load: () => _loadImage(index),
+        onHold: (point, photo) => _pictureAction(index, point, photo),
         label: '本章插图 ${index + 1} / ${_images.length}',
         fill: _imageStyle != 'DEFAULT',
         onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
@@ -2193,6 +2250,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               spacing: spacing,
               starts: _starts,
               selectText: _style['selectText'] != false,
+              noAnimScrollPage: _style['noAnimScrollPage'] == true,
+              optimizeRender: _style['optimizeRender'] == true,
               columns: _columns,
               leading: _leading, columnWidth: width, fontHeight: ratio, fontAscent: metrics.ascent,
               heading: _heading,

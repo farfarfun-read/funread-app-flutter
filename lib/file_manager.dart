@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:path_provider/path_provider.dart';
 
@@ -27,6 +29,54 @@ Future<XFile?> pickArtwork(BuildContext context, Map colors) async {
   if (choice == null || !context.mounted) return null;
   if (choice == 0) return ImagePicker().pickImage(source: ImageSource.gallery, requestFullMetadata: false);
   return pickLocalFile(context, colors, const ['jpg', 'jpeg', 'webp', 'png'], system: choice == 1);
+}
+
+typedef SaveDocument = Future<void> Function(String name, Uint8List bytes, String mime);
+
+Future<void> writeNewFile(Directory folder, String name, Uint8List bytes) async {
+  if (!folder.isAbsolute || name.isEmpty || name == '.' || name == '..' || name.contains(RegExp(r'[/\\\x00-\x1f]')) ||
+      await folder.resolveSymbolicLinks() != folder.path) {
+    throw const FileSystemException('文件名或保存目录无效');
+  }
+  final target = File('${folder.path}/$name');
+  await target.create(exclusive: true);
+  try {
+    await target.writeAsBytes(bytes, flush: true);
+  } catch (_) {
+    if (await target.exists()) await target.delete();
+    rethrow;
+  }
+}
+
+Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String? title}) async {
+  final manual = context.label('manual_input', '手动输入');
+  final mode = await fileActions(context, colors, title ?? context.label('select_folder', '选择文件夹'), [
+    context.label('sys_folder_picker', '系统文件夹选择器'), context.label('app_folder_picker', '自带文件夹选择器'), manual,
+  ]);
+  if (!context.mounted || mode == null) return null;
+  if (mode == 0) {
+    final directory = await FlutterFileDialog.pickDirectory();
+    if (directory == null) return null;
+    return (name, bytes, mime) async {
+      final path = await FlutterFileDialog.saveFileToDirectory(
+        directory: directory, data: bytes, fileName: name, mimeType: mime,
+      );
+      if (path == null) throw const FileSystemException('保存失败，请检查目录和文件名');
+    };
+  }
+  final Directory folder;
+  if (mode == 1) {
+    final path = await pickAppPath(context, colors);
+    if (path == null) return null;
+    folder = Directory(path.path);
+  } else {
+    final path = await fileActions(context, colors, manual, [], hint: '/storage/emulated/0/Download') as String?;
+    if (path == null) return null;
+    final selected = Directory(path.trim());
+    if (!selected.isAbsolute) throw const FormatException('请输入文件夹的完整路径');
+    folder = Directory(await selected.resolveSymbolicLinks());
+  }
+  return (name, bytes, mime) => writeNewFile(folder, name, bytes);
 }
 
 Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items, {String? hint}) =>

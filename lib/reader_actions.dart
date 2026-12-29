@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'reader_pages.dart';
 
-class ReaderActions extends StatefulWidget {
+class ReaderActions extends StatelessWidget {
   const ReaderActions({super.key, required this.data, required this.channel, required this.more,
     this.handles = const []});
   final List<ReaderHandle> handles;
@@ -12,24 +12,12 @@ class ReaderActions extends StatefulWidget {
   final MethodChannel channel;
   final String more;
 
-  @override
-  State<ReaderActions> createState() => _ReaderActionsState();
-}
-
-class _ReaderActionsState extends State<ReaderActions> {
-  bool _more = false;
-
   void _send(String action, [List<int> args = const []]) {
-    widget.channel.invokeMethod<void>('popup', [widget.data['revision'], action, ...args]);
+    channel.invokeMethod<void>('popup', [data['revision'], action, ...args]);
   }
 
   @override
   Widget build(BuildContext context) {
-    final data = widget.data;
-    final items = (data['items'] as List).cast<String>();
-    final expanded = data['expanded'] == true || items.length <= 5;
-    final more = !expanded && _more;
-    final color = Color(data['color']);
     final scale = MediaQuery.devicePixelRatioOf(context);
     final image = data['image'] as List;
     final Offset anchor;
@@ -38,7 +26,6 @@ class _ReaderActionsState extends State<ReaderActions> {
       anchor = Offset(image[0] / scale, image[1] / scale);
       above = true;
     } else {
-      final handles = widget.handles;
       if (handles.length != 2) return const SizedBox.shrink();
       final first = handles.first.edge == 0 ? handles.first : handles.last;
       final last = handles.last.edge == 1 ? handles.last : handles.first;
@@ -52,9 +39,50 @@ class _ReaderActionsState extends State<ReaderActions> {
         (above ? top : position == 1 ? bottom : end) / scale,
       );
     }
+    final card = ReaderActionCard(
+      anchor: anchor, above: above, items: (data['items'] as List).cast<String>(),
+      expanded: data['expanded'] == true, more: more,
+      text: Color(data['color']), background: Color(data['card']),
+      choose: (i) => _send('choose', [i]), hold: image.isEmpty ? () => _send('hold') : null,
+    );
+    if (image.isEmpty) return card;
+    return Stack(fit: StackFit.expand, children: [
+      Listener(behavior: HitTestBehavior.opaque, onPointerDown: (_) => _send('dismiss')),
+      card,
+    ]);
+  }
+}
+
+class ReaderActionCard extends StatefulWidget {
+  const ReaderActionCard({
+    super.key, required this.anchor, required this.above, required this.items,
+    required this.text, required this.background, required this.choose,
+    this.hold, this.expanded = true, this.more = '更多',
+  });
+  final Offset anchor;
+  final bool above, expanded;
+  final List<String> items;
+  final Color text, background;
+  final ValueChanged<int> choose;
+  final VoidCallback? hold;
+  final String more;
+
+  @override
+  State<ReaderActionCard> createState() => _ReaderActionCardState();
+}
+
+class _ReaderActionCardState extends State<ReaderActionCard> {
+  bool _more = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    final expanded = widget.expanded || items.length <= 5;
+    final more = !expanded && _more;
+    final color = widget.text;
     Widget item(int i) => Semantics(button: true, child: InkWell(
-      onTap: () => _send('choose', [i]),
-      onLongPress: image.isNotEmpty ? null : () => _send('hold'),
+      onTap: () => widget.choose(i),
+      onLongPress: widget.hold,
       child: Padding(padding: const EdgeInsets.all(5), child: Text(items[i], textAlign: TextAlign.center,
         maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 14))),
     ));
@@ -64,9 +92,9 @@ class _ReaderActionsState extends State<ReaderActions> {
       icon: Icon(more ? Icons.arrow_back : Icons.more_vert, color: color),
       onPressed: () => setState(() => _more = !_more),
     );
-    final card = CustomSingleChildLayout(
-      delegate: _Placement(anchor, above),
-      child: Material(color: Color(data['card']), borderRadius: BorderRadius.circular(14),
+    return CustomSingleChildLayout(
+      delegate: _Placement(widget.anchor, widget.above),
+      child: Material(color: widget.background, borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias, child: SingleChildScrollView(
           padding: const EdgeInsets.all(5),
           child: more ? Column(mainAxisSize: MainAxisSize.min, children: [
@@ -79,11 +107,6 @@ class _ReaderActionsState extends State<ReaderActions> {
           ]),
         )),
     );
-    if (image.isEmpty) return card;
-    return Stack(fit: StackFit.expand, children: [
-      Listener(behavior: HitTestBehavior.opaque, onPointerDown: (_) => _send('dismiss')),
-      card,
-    ]);
   }
 }
 

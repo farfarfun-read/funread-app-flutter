@@ -1250,7 +1250,9 @@ def import_private_preset():
     path = FIXTURES / "layout.ZIP"
     with ZipFile(path, "w") as archive:
         archive.writestr("readConfig.json", json.dumps({**original, "name": "清晨渡口"}))
-    target = f"/sdcard/Android/data/{APP}/files/{path.name}"
+    directory = f"/sdcard/Android/data/{APP}/files"
+    target = f"{directory}/{path.name}"
+    exported = f"{directory}/清晨渡口.zip"
     try:
         adb("push", path, target)
         locate("^" + labels["import_str"] + "$", tap=True)
@@ -1260,13 +1262,20 @@ def import_private_preset():
         locate("^确定$", tap=True)
         locate("^清晨渡口$")
         screen("flutter-reader-imported")
+        locate("^" + labels["export_str"] + "$", tap=True)
+        locate("^" + labels["app_folder_picker"] + "$", tap=True)
+        locate("^确定$", tap=True)
+        locate(r"导出成功.*清晨渡口\.zip")
+        with ZipFile(BytesIO(adb("exec-out", "cat", exported))) as archive:
+            assert json.loads(archive.read("readConfig.json"))["name"] == "清晨渡口"
+        screen("flutter-reader-exported")
         locate("^" + labels["restore"] + "$", tap=True)
         locate("^" + original["name"] + "$", tap=True)
         locate(labels["bg_alpha"])
         locate("^" + original["name"] + "$")
     finally:
-        shell("rm", "-f", target)
-    print("Verified private ZIP selection, layout import and reset", flush=True)
+        shell("rm", "-f", target, exported)
+    print("Verified private ZIP selection, layout import, exported readConfig and reset", flush=True)
 
 
 def compare_reader():
@@ -1414,6 +1423,12 @@ def compare_reader():
             locate("^输入地址$")
             screen(version + "-reader-import-address")
             locate("^取消$", tap=True)
+            locate(labels["bg_alpha"])
+            locate("^" + labels["export_str"] + "$", tap=True)
+            for key in ("sys_folder_picker", "app_folder_picker", "manual_input"):
+                locate("^" + labels[key] + "$")
+            screen(version + "-reader-export-picker")
+            back()
             locate(labels["bg_alpha"])
             print("Verified image and theme pickers, network input and cancellation", version, flush=True)
             locate("^" + labels["restore"] + "$", tap=True)
@@ -1592,6 +1607,35 @@ def epub_reader():
         shell("input", "tap", width * 9 // 10, height // 2)
         locate("本章插图 1 / 1")
         screen("flutter-epub-single")
+        def picture_action(key):
+            locate("本章插图 1 / 1", hold=True)
+            locate("^" + labels[key] + "$", tap=True)
+
+        locate("本章插图 1 / 1", hold=True)
+        for key in ("show", "refresh", "action_save", "menu", "select_folder"):
+            locate("^" + labels[key] + "$")
+        screen("flutter-epub-actions")
+        locate("^" + labels["select_folder"] + "$", tap=True)
+        locate("^" + labels["app_folder_picker"] + "$")
+        back()
+        picture_action("show")
+        locate("向右旋转")
+        screen("flutter-epub-picture")
+        back()
+        picture_action("refresh")
+        picture_action("action_save")
+        locate("^" + labels["app_folder_picker"] + "$", tap=True)
+        locate("^确定$", tap=True)
+        locate("保存成功")
+        directory = f"/sdcard/Android/data/{APP}/files"
+        saved, = re.findall(r"(?m)^FunRead_\d+_1\.png$", shell("ls", directory))
+        try:
+            assert adb("exec-out", "cat", f"{directory}/{saved}") == (FIXTURES / "cover.png").read_bytes()
+        finally:
+            shell("rm", "-f", f"{directory}/{saved}")
+        picture_action("menu")
+        locate("^章节操作$")
+        print("Verified EPUB illustration actions, folder cancellation, preview, refresh and saved PNG", flush=True)
         conn = sqlite3.connect(copy_device_database())
         try:
             config, = conn.execute("SELECT readConfig FROM books WHERE bookUrl LIKE '%.epub'").fetchone()

@@ -78,7 +78,8 @@ void main() {
 
   test('原版自动换源和阅读菜单开关可在备份间往返', () {
     for (final enabled in [true, false]) {
-      for (final key in ['autoChangeSource', 'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage']) {
+      for (final key in ['autoChangeSource', 'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
+        'noAnimScrollPage', 'previewImageByClick', 'optimizeRender']) {
         final saved = androidSettings({key: enabled});
         expect(androidPreferences(androidConfig(saved))['readingStyle'][key], enabled);
       }

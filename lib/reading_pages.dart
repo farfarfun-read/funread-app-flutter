@@ -169,6 +169,8 @@ class ReadingPages extends StatefulWidget {
     this.fontAscent,
     this.spacing = 0,
     this.selectText = true,
+    this.noAnimScrollPage = false,
+    this.optimizeRender = false,
     this.align = TextAlign.start,
   });
   final String text;
@@ -178,7 +180,7 @@ class ReadingPages extends StatefulWidget {
   final Map<int, double> leading;
   final Widget? heading;
   final Widget? Function(int)? illustration, inlineAt;
-  final bool selectText;
+  final bool selectText, noAnimScrollPage, optimizeRender;
   final double gap, spacing;
   final double? columnWidth;
   final double fontHeight;
@@ -211,7 +213,20 @@ class _ReadingPagesState extends State<ReadingPages> {
       _from = oldWidget.page;
     }
     if (widget.mode == 4 && _scroll.hasClients && _scroll.page?.round() != widget.page) {
-      _scroll.jumpToPage(widget.page);
+      final delta = widget.page - oldWidget.page;
+      final height = _scroll.position.viewportDimension;
+      final adjacent = delta.abs() == 1;
+      var target = height * widget.page;
+      // ScrollPageDelegate keeps a line of context on text pages. End pages must remain fully reachable.
+      if (adjacent && widget.illustration == null && widget.page > 0 && widget.page < widget.starts.length - 1) {
+        final line = MediaQuery.textScalerOf(context).scale(widget.style.fontSize ?? 14) * (widget.style.height ?? 1);
+        target -= delta * line.clamp(0.0, height / 3);
+      }
+      if (!adjacent || widget.noAnimScrollPage || MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(target);
+      } else {
+        _scroll.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      }
     }
   }
 
@@ -307,6 +322,7 @@ class _ReadingPagesState extends State<ReadingPages> {
         ),
       ),
     );
+    if (widget.optimizeRender) text = RepaintBoundary(child: text);
     if (fixed && !paired && widget.selectText) {
       text = _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[index], gestures: _gestures, child: text);
     }

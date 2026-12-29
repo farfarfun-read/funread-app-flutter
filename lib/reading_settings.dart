@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'app_labels.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 
 import 'api.dart';
 import 'file_manager.dart';
@@ -219,6 +218,7 @@ Map readingSettings(Map data) {
       'readBodyToLh', 'paddingDisplayCutouts', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
       'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
+      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
       'ttsFollowSys', 'readAloudByPage',
     ])
@@ -690,6 +690,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
   }
 
   Future<void> _exportPreset() async {
+    final save = await pickExportFolder(context, widget.colors, title: context.label('export_str', '导出'));
+    if (save == null || !mounted) return;
     final Map config = androidBackupSettings({
       'fontSize': _draft['size'], 'readingStyle': {...readerAnimations(_draft, widget.ink), 'shareLayout': false},
     }, [{}])['readConfig'].first;
@@ -707,9 +709,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
     final bytes = await exportReaderPackage(config, assets);
     if (!mounted) return;
     final name = config['name'].replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
-    final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
-      fileName: '$name.zip', data: bytes, mimeTypesFilter: const ['application/zip']));
-    if (mounted && saved != null) {
+    await save('$name.zip', bytes, 'application/zip');
+    if (mounted) {
       _message('导出成功, 文件名为 $name.zip');
     }
   }
@@ -766,7 +767,11 @@ class _ReadingPanelState extends State<ReadingPanel> {
           });
       }
     } catch (error) {
-      if (mounted) _message(key == 'import' ? '导入失败，请检查排版包及文件来源' : error);
+      if (mounted) _message(switch (key) {
+        'import' => '导入失败，请检查排版包及文件来源',
+        'export' => '导出失败，请检查目录权限和同名文件',
+        _ => error,
+      });
     }
   }
 
@@ -1083,6 +1088,9 @@ class _ReadingPanelState extends State<ReadingPanel> {
       _switch('autoChangeSource', context.label('auto_change_source', '自动换源'), true),
       _switch('selectText', context.label('selectText', '长按选择文字'), true),
       _switch('showBrightnessView', context.label('show_brightness_view', '显示亮度调节控件'), true),
+      _switch('noAnimScrollPage', context.label('no_anim_scroll_page', '禁用滚动点击动画'), false),
+      _switch('previewImageByClick', context.label('preview_image_by_click', '点击预览图片'), false),
+      _switch('optimizeRender', context.label('enable_optimize_render', '启用绘制优化'), false),
       preferenceRow(widget.colors, context.label('click_regional_config', '点击区域设置'), '',
           () => Navigator.pop(context, {..._draft, 'readerAction': 11})),
       _switch('disableReturnKey', context.label('disable_return_key', '禁用返回键'), false),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/file_manager.dart';
 
 void main() {
+  test('自带和手动导出保留同名文件并拒绝越界路径、链接及失效目录', () async {
+    final root = await Directory.systemTemp.createTemp('funread-folder-');
+    addTearDown(() => root.delete(recursive: true));
+    final dir = await Directory('${await root.resolveSymbolicLinks()}/书籍').create();
+    final link = await Link('${root.path}/link').create(dir.path);
+    final bytes = Uint8List.fromList([1, 2, 3]);
+    const name = '清晨渡口.zip';
+    await writeNewFile(dir, name, bytes);
+    final rejected = throwsA(isA<FileSystemException>());
+    for (final invalid in [name, '../outside', r'..\outside', 'a\u0000b', '', '.', '..']) {
+      await expectLater(writeNewFile(dir, invalid, Uint8List(0)), rejected);
+    }
+    await expectLater(writeNewFile(Directory(link.path), '新文件', bytes), rejected);
+    await expectLater(writeNewFile(Directory('${dir.path}/missing'), '新文件', bytes), rejected);
+    expect(await File('${dir.path}/$name').readAsBytes(), bytes);
+    expect(await dir.list().length, 1);
+  });
+
   testWidgets('manual input keeps spaces and cancel does not submit a directory', (tester) async {
     final calls = <Object?>[];
     await tester.pumpWidget(

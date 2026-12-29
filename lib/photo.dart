@@ -86,12 +86,13 @@ Future<Uint8List> epubCover(Library db, String url) async {
 
 class PhotoPanel extends StatefulWidget {
   const PhotoPanel({super.key, required this.load, this.decode = renderSvg, this.label = '预览',
-      this.fill = false, this.onSize});
+      this.fill = false, this.onSize, this.onHold});
   final Future<Uint8List> Function() load;
   final Future<Uint8List> Function(Uint8List) decode;
   final String label;
   final bool fill;
   final ValueChanged<Size>? onSize;
+  final void Function(Offset, PhotoState)? onHold;
 
   @override
   State<PhotoPanel> createState() => PhotoState();
@@ -100,7 +101,7 @@ class PhotoPanel extends StatefulWidget {
 class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
   static const _duration = Duration(milliseconds: 340);
   late final _motion = AnimationController(vsync: this, duration: _duration);
-  late final _image = _load();
+  late var _image = _load(widget.load);
   final _touches = <int, Offset>{};
   VelocityTracker? _velocity;
   VoidCallback? _step;
@@ -135,8 +136,15 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
     }
   }
 
-  Future<({MemoryImage image, String label})> _load() async {
-    final bytes = await widget.load();
+  Future<Uint8List> get bytes async => (await _image).image.bytes;
+
+  Future<void> refresh(Future<Uint8List> Function() load) async {
+    final image = await _load(load);
+    if (mounted) setState(() => _image = Future.value(image));
+  }
+
+  Future<({MemoryImage image, String label})> _load(Future<Uint8List> Function() load) async {
+    final bytes = await load();
     var image = MemoryImage(bytes);
     try {
       _pixels = await _size(image);
@@ -288,7 +296,17 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
+  Widget build(BuildContext context) {
+    final hold = widget.onHold;
+    final panel = _panel();
+    return hold == null ? panel : GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPressStart: (event) => hold(event.globalPosition, this),
+      child: panel,
+    );
+  }
+
+  Widget _panel() => FutureBuilder(
     future: _image,
     builder: (context, snapshot) {
       if (snapshot.hasError) return const Center(child: Icon(Icons.broken_image_outlined));

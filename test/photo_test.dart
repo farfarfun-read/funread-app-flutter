@@ -54,9 +54,16 @@ void main() {
   testWidgets('unsupported preview requests a single fallback decode', (tester) async {
     final bytes = Uint8List.fromList('<svg/>'.codeUnits);
     final requests = <String>[];
+    final fixture = coverFixture()['image'] as Uint8List;
+    late PhotoState selected;
+    late Offset point;
     await tester.pumpWidget(
       MaterialApp(
         home: PhotoPanel(
+          onHold: (anchor, photo) {
+            selected = photo;
+            point = anchor;
+          },
           load: () async {
             requests.add('image');
             return bytes;
@@ -64,13 +71,22 @@ void main() {
           decode: (value) async {
             requests.add('decode');
             expect(value, bytes);
-            return coverFixture()['image'] as Uint8List;
+            return fixture;
           },
         ),
       ),
     );
     await waitForPhoto(tester);
     expect(requests, ['image', 'decode']);
+    await tester.longPressAt(const Offset(50, 60));
+    expect(point, const Offset(50, 60));
+    expect(await selected.bytes, same(fixture));
+    await expectLater(selected.refresh(() async => throw const FormatException('离线')), throwsFormatException);
+    expect(await selected.bytes, same(fixture));
+    final replacement = Uint8List.fromList(fixture);
+    await tester.runAsync(() => selected.refresh(() async => replacement));
+    await tester.pumpAndSettle();
+    expect(await selected.bytes, same(replacement));
   });
 
   testWidgets('preview fits source pixels, zooms at the tap, resists overscroll and rotates', (tester) async {

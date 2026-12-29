@@ -866,6 +866,12 @@ void main() {
     expect(y('系统文件选择器'), lessThan(y('自带文件选择器')));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('导出'));
+    expect(y('系统文件夹选择器'), lessThan(y('自带文件夹选择器')));
+    expect(y('自带文件夹选择器'), lessThan(y('手动输入')));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('背景透明度'), findsOneWidget);
     for (final cancel in [true, false]) {
       await _tap(tester, find.byTooltip('导入'));
       expect(y('系统文件选择器'), lessThan(y('自带文件选择器')));
