@@ -288,6 +288,10 @@ void main() {
     final row = (await onlineResults(source, source['searchUrl'], key: term)).single;
     expect(requests.single.uri.query, 'q=%D1%A9+A&p=1');
     expect(row['name'], term);
+    await db.cacheCandidates(source, term, [row]);
+    expect((await db.candidates(term)).single['bookUrl'], row['bookUrl']);
+    await db.changeSources(false, [sources.single], '禁用');
+    expect(await db.candidates(term), isEmpty);
     final groups = await searchGroups(term, db.precisionSearch, [[row['name'], row['author'], row['origin']]]);
     expect(groups, [[0]]);
     expect((await onlineDetails(source, row))['intro'], '介绍');

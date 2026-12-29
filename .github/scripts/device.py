@@ -15,7 +15,7 @@ from threading import Thread, Timer
 import time
 import traceback
 from zipfile import ZipFile
-from urllib.parse import urlencode
+from urllib.parse import urlencode, unquote
 from urllib.request import urlopen
 from xml.etree import ElementTree
 
@@ -768,6 +768,25 @@ def shared_document(config=False, source=None):
         shell("content", "delete", "--uri", uri)
 
 
+def copy_device_database():
+    shell("am", "force-stop", APP)
+    path = FIXTURES / "funread.db"
+    files = shell("run-as", APP, "ls", "databases").splitlines()
+    for suffix in ("", "-wal", "-shm"):
+        dest = Path(str(path) + suffix)
+        dest.unlink(missing_ok=True)
+        if suffix == "-shm" or dest.name not in files:
+            continue
+        remote = "databases/" + dest.name
+        digest = shell("run-as", APP, "toybox", "sha256sum", remote).split()[0]
+        data = adb("shell", "-T", "run-as", APP, "cat", remote)
+        assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {dest.name}"
+        print("Verified device copy", dest.name, len(data), "bytes", flush=True)
+        dest.write_bytes(data)
+    assert path.is_file(), "Device database missing"
+    return path
+
+
 def compare_books():
     pages = {
         "/search?q=314": ('<div class="novel"><a href="/book">山中来信314</a><b>林舟</b>'
@@ -781,7 +800,20 @@ def compare_books():
 
     class Site(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = pages.get(self.path)
+            target = unquote(self.path)
+            mirror = target.startswith("/mirror/")
+            path = target.removeprefix("/mirror") if mirror else target
+            if path == "/search?q=山中来信314":
+                path = "/search?q=314"
+            elif mirror and path == "/search?q=314":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"<html></html>")
+                return
+            body = pages.get(path)
+            if body and mirror:
+                body = body.replace('href="/', 'href="/mirror/')
             if not body:
                 self.send_error(404)
                 return
@@ -804,7 +836,9 @@ def compare_books():
                 "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
                 "ruleContent": {"content": "article@text"},
             }
-            link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
+            mirror = dict(source, bookSourceUrl=base + "/mirror", bookSourceName="备用书库",
+                          searchUrl=base + "/mirror/search?q={{key}}", customOrder=1)
+            link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source, mirror], separators=(",", ":"))})
             for version, package in (("flutter", APP), ("original", "com.farfarfun.funread")):
                 if version == "original":
                     adb("install", "build/baseline.apk", timeout=120)
@@ -813,7 +847,7 @@ def compare_books():
                 locate("^搜索$")
                 shell("am", "start", "-a", "android.intent.action.VIEW", "-p", package, "-d", link)
                 locate("内网书库")
-                locate("取消全选（1/1）")
+                locate("取消全选（2/2）")
                 screen(version + "-book-import")
                 locate("^确认$", tap=True)
                 locate("^搜索$", tap=True)
@@ -872,7 +906,44 @@ def compare_books():
                 screen(version + "-book-delete")
                 locate("^否$", tap=True)
                 locate("^删除书籍$")
-                print("Verified book details, preview, discard and explicit save", version, flush=True)
+                locate("^换源$", tap=True, scroll=True)
+                locate("^刷新$", tap=True)
+                locate("备用书库")
+                locate("^刷新$")
+                screen(version + "-book-switch")
+                locate("^赞$", tap=True)
+                screen(version + "-book-vote")
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate("校验作者")
+                locate("加载详情页")
+                screen(version + "-book-switch-menu")
+                back()
+                locate("^筛选$", tap=True)
+                screen(version + "-book-filter")
+                shell("input", "text", "888")
+                time.sleep(1)
+                locate("888")
+                assert "备用书库" not in (OUT / "last.xml").read_text()
+                shell("input", "keyevent", "KEYCODE_DEL", "KEYCODE_DEL", "KEYCODE_DEL")
+                locate("备用书库", tap=True)
+                if version == "flutter":
+                    locate("清除旧缓存和本地章节修改")
+                    locate("^确定$", tap=True)
+                locate("来源：备用书库")
+                locate("目录：第一章", scroll=True)
+                locate("^删除书籍$")
+                screen(version + "-book-switched")
+                if version == "flutter":
+                    conn = sqlite3.connect(copy_device_database())
+                    try:
+                        assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+                        saved = conn.execute("SELECT origin,bookUrl,durChapterIndex,type & 1024 FROM books WHERE name=?",
+                                             ("山中来信314",)).fetchall()
+                        assert saved == [(base + "/mirror", base + "/mirror/book", 0, 0)], saved
+                        assert conn.execute("SELECT count(*) FROM searchBooks WHERE name='山中来信314'").fetchone() == (2,)
+                    finally:
+                        conn.close()
+                print("Verified details, preview, discard, save, vote, filter and source change", version, flush=True)
                 shell("am", "force-stop", package)
         finally:
             server.shutdown()
@@ -1452,21 +1523,7 @@ def source_center():
     locate("^FunRead 导入$", timeout=30)
 
     def persisted_groups():
-        shell("am", "force-stop", APP)
-        path = FIXTURES / "funread.db"
-        files = shell("run-as", APP, "ls", "databases").splitlines()
-        for suffix in ("", "-wal", "-shm"):
-            dest = Path(str(path) + suffix)
-            dest.unlink(missing_ok=True)
-            if suffix == "-shm" or dest.name not in files:
-                continue
-            remote = "databases/" + dest.name
-            digest = shell("run-as", APP, "toybox", "sha256sum", remote).split()[0]
-            data = adb("shell", "-T", "run-as", APP, "cat", remote)
-            assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {dest.name}"
-            print("Verified device copy", dest.name, len(data), "bytes", flush=True)
-            dest.write_bytes(data)
-        assert path.is_file(), "Device database missing"
+        path = copy_device_database()
         conn = sqlite3.connect(path)
         try:
             assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]

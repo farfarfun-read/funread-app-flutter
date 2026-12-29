@@ -1,124 +1,130 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/change_source.dart';
+import 'package:funread_app_flutter/library_backup.dart' show portableSettings;
+
+class _Books extends Fake implements Library {
+  final requests = <String>[];
+  final changes = <String>[];
+  Completer<Map>? pending;
+
+  @override
+  Future<List<Map>> allSources(bool rss) async => [
+    for (final i in [0, 1, 2]) {
+      'bookSourceName': '书源$i', 'bookSourceUrl': 'origin$i',
+      'bookSourceGroup': i == 0 ? '小说' : '散文', 'customOrder': i,
+      'searchUrl': '搜索', 'enabled': i == 2 || changes.contains('删除origin$i') ? 0 : 1,
+    },
+  ];
+
+  @override
+  Future<List<Map>> candidates(String name) async => [
+    for (final i in [0, 1, 2]) {
+      'name': name, 'author': i == 0 ? '林舟' : '南山',
+      'bookUrl': 'book$i', 'origin': 'origin$i', 'latestChapterTitle': i == 1 ? '第二章 秋雨' : '第一章 早春',
+      if (i == 0) 'chapterWordCountText': '[1] 早春\n字数：300',
+    },
+  ];
+
+  @override
+  int sourceWorkers(int count) => count;
+
+  @override
+  Future<Map> runtimeSource(Map row, {bool session = true}) async {
+    requests.add(row['bookSourceUrl']);
+    if (pending != null) return pending!.future;
+    throw const FormatException('详情暂不可用');
+  }
+
+  @override
+  Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) async {
+    changes.add("$action${rows.single['bookSourceUrl']}");
+  }
+}
 
 void main() {
   for (final chapter in [false, true]) {
-    testWidgets('source selection, voting and menu by URL (chapter=$chapter)', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(320, 480));
+    testWidgets('换源使用已有结果，支持评分、筛选、分组、删除取消及停止请求（单章 $chapter）', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      const channel = MethodChannel('funread/changeSource');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final calls = <MethodCall>[];
-      final pixel = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'config') {
-          return {
-            'background': 0xffffffff, 'text': 0xff000000, 'secondary': 0xff888888,
-            'title': 'Title', 'author': 'Writer', 'screen': pixel, 'refresh': pixel, 'stop': pixel,
-            'primary': 0xff111111, 'chapter': chapter, 'praise': pixel, 'check': pixel,
-            'red': 0xffff0000, 'lightRed': 0xffffcccc, 'blue': 0xff0000ff, 'lightBlue': 0xffccccff,
-            'labels': {for (final key in ['like', 'dislike', 'top', 'bottom', 'edit', 'disable', 'delete',
-              'screen', 'refresh', 'stop', 'up', 'down', 'more', 'manage', 'refreshList', 'checkAuthor',
-              'loadWords', 'loadInfo', 'loadToc', 'group', 'all', 'close', 'hide']) key: key},
-          };
-        }
-        if (call.method == 'ready') {
-          return [
-            for (final i in [0, 1]) {
-              'name': 'Source $i', 'url': 'book$i', 'source': 'origin$i', 'author': '雪',
-              'last': '章😀', 'score': 0, 'current': i == 0, 'words': i == 0 ? '300 字' : '', 'time': '',
-            },
-          ];
-        }
-        calls.add(call);
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(const MaterialApp(home: ChangeSourceResults()));
+      final db = _Books();
+      Map options = {'loadWords': true};
+      await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+        library: db, settings: options,
+        save: (value) async => options = value,
+        manage: () async {}, edit: (_) async {},
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: const {'name': '山中来信', 'author': '作者：林舟', 'bookUrl': 'book0', 'originName': '当前书库'},
+        chapter: chapter ? const {'title': '序章', 'index': 0} : null,
+      )));
       await tester.pumpAndSettle();
-      expect(find.text('Writer'), chapter ? findsNothing : findsOneWidget);
-      expect(tester.widget<Text>(find.text('Title')).style!.color, Colors.white);
-      expect(find.text('300 字'), findsOneWidget);
-      await tester.tap(find.text('Source 0'));
-      await tester.pump();
-      expect(calls.length, chapter ? 1 : 0);
-      if (chapter) expect(calls.single.arguments['url'], 'book0');
-      await tester.tap(find.text('Source 1'));
-      expect(calls.last.method, 'select');
-      expect(calls.last.arguments, {'url': 'book1', 'source': 'origin1'});
-      // Two accessibility activations may arrive before the next frame.
-      final like = find.bySemanticsLabel('like').first;
+      expect(find.text(chapter ? '序章' : '山中来信'), findsOneWidget);
+      expect(find.text('林舟'), chapter ? findsOneWidget : findsNWidgets(2));
+      expect(find.text('书源2'), findsNothing);
+      expect(find.textContaining('字数：300'), findsOneWidget);
+      expect(db.requests, isEmpty);
+      await tester.tap(find.text('书源0'));
+      await tester.pumpAndSettle();
+      expect(db.requests, chapter ? ['origin0'] : isEmpty);
+      await tester.tap(find.text('书源1'));
+      await tester.pumpAndSettle();
+      expect(db.requests.last, 'origin1');
+      expect(find.textContaining('详情暂不可用'), findsWidgets);
+      final like = find.bySemanticsLabel('赞').first;
       await tester.tap(like);
       await tester.tap(like);
-      expect(calls.reversed.take(2).map((call) => call.arguments['score']), [0, 1]);
       await tester.pumpAndSettle();
+      expect(options['scores'], isEmpty);
       for (final score in [1, 0, -1]) {
-        await tester.tap(find.bySemanticsLabel(score < 0 ? 'dislike' : 'like').first);
+        await tester.tap(find.bySemanticsLabel(score < 0 ? '踩' : '赞').first);
         await tester.pumpAndSettle();
-        expect(calls.last.method, 'score');
-        expect(calls.last.arguments, {'url': 'book0', 'source': 'origin0', 'score': score});
+        expect(options['scores']['origin0']?['["山中来信","林舟"]'] ?? 0, score);
       }
-      await tester.longPress(find.text('Source 1'));
+      expect(portableSettings({'changeSource': options}).containsKey('changeSource'), isFalse);
+      await tester.tap(find.byTooltip('筛选'));
       await tester.pumpAndSettle();
-      expect(calls.last.method, 'pickerOpened');
-      await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('dismissPicker')), null);
+      await tester.enterText(find.byType(TextField), '秋雨');
       await tester.pumpAndSettle();
-      expect(calls.last.method, 'pickerClosed');
-      expect(find.text('delete'), findsNothing);
-      expect(find.text('Source 1'), findsOneWidget);
-      await tester.longPress(find.text('Source 1'));
+      expect(find.text('书源0'), findsNothing);
+      expect(find.text('书源1'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('delete'));
+      await tester.longPress(find.text('书源1'));
       await tester.pumpAndSettle();
-      expect(calls.last.method, 'delete');
-      expect(calls.last.arguments, {'url': 'book1', 'source': 'origin1'});
-      await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-        const MethodCall('panel', {'groups': ['fiction'], 'progress': '2 / 4', 'loadWords': true})), null);
+      expect(find.text('置顶'), findsOneWidget);
+      await tester.tap(find.text('删除源'));
       await tester.pumpAndSettle();
-      expect(find.text('2 / 4'), findsOneWidget);
-      await tester.tap(find.byTooltip('more'));
+      await tester.tap(find.text('否'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('group'));
+      expect(db.changes, isEmpty);
+      await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'fiction'));
+      await tester.tap(find.text('分组'));
       await tester.pumpAndSettle();
-      expect(calls.last.arguments, {'key': 'group', 'value': 'fiction'});
-      await tester.tap(find.byTooltip('screen'));
+      await tester.tap(find.text('散文'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'new');
-      expect(calls.last.arguments, {'key': 'screen', 'value': 'new'});
-      await tester.tap(find.byTooltip('close'));
+      expect(options['group'], '散文');
+      expect(find.text('书源0'), findsNothing);
+      db.pending = Completer<Map>();
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pump();
+      expect(db.requests.last, 'origin1');
+      await tester.tap(find.byTooltip('停止'));
+      db.pending!.complete({});
       await tester.pumpAndSettle();
-      expect(calls.last.arguments, {'key': 'screen', 'value': ''});
-      if (chapter) {
-        const chapters = MethodChannel('funread/chapters');
-        messenger.setMockMethodCallHandler(chapters, (call) async {
-          if (call.method == 'config') {
-            return {'picker': true, 'background': 0xffffffff, 'volume': 0xffcccccc,
-              'accent': 0xff006622, 'text': 0xff333333, 'secondary': 0xff666666,
-              'labels': {'success': 'selected'}};
-          }
-          if (call.method == 'ready') {
-            return {'current': 0, 'start': 0, 'generation': 2, 'label': '', 'meta': [0], 'words': false};
-          }
-          return [[0, 'CI First', null, null, false, false, true]];
-        });
-        addTearDown(() => messenger.setMockMethodCallHandler(chapters, null));
-        await messenger.handlePlatformMessage(channel.name, channel.codec.encodeMethodCall(
-          const MethodCall('panel', {'toc': {'visible': true, 'generation': 2}})), null);
-        await tester.pumpAndSettle();
-        expect(find.text('CI First'), findsOneWidget);
-        await messenger.handlePlatformMessage(channel.name,
-          channel.codec.encodeMethodCall(const MethodCall('dismissPicker')), null);
-        await tester.pumpAndSettle();
-        expect(calls.last.method, 'hideChapters');
-      }
+      expect(find.text('书源1'), findsOneWidget);
+      expect(find.byTooltip('刷新'), findsOneWidget);
+      await tester.longPress(find.text('书源1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除源'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('是'));
+      await tester.pumpAndSettle();
+      expect(db.changes, ['删除origin1']);
+      expect(find.text('书源1'), findsNothing);
     });
   }
 }

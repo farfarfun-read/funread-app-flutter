@@ -1,15 +1,29 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import 'chapters.dart';
+import 'api.dart';
+import 'app_labels.dart';
 import 'reader_theme.dart';
+import 'search_scope.dart';
+import 'source_reader.dart';
 
-const _channel = MethodChannel('funread/changeSource');
+typedef SourcePick = ({Map source, Map book, List<Map> chapters, int? index});
 
 class ChangeSourceResults extends StatefulWidget {
-  const ChangeSourceResults({super.key});
+  const ChangeSourceResults({
+    super.key, required this.library, required this.book, required this.colors,
+    required this.settings, required this.save, required this.manage, required this.edit,
+    this.chapter, this.reading = false,
+  });
+  final Library library;
+  final Map book, colors, settings;
+  final Map? chapter;
+  final bool reading;
+  final Future<void> Function(Map) save;
+  final Future<void> Function() manage;
+  final Future<void> Function(String) edit;
 
   @override
   State<ChangeSourceResults> createState() => _ChangeSourceState();
@@ -17,60 +31,396 @@ class ChangeSourceResults extends StatefulWidget {
 
 class _ChangeSourceState extends State<ChangeSourceResults> {
   final _controller = ScrollController();
-  Map? _config;
-  Map _panel = {};
-  bool _filtering = false;
+  final _toc = ScrollController();
+  late final _options = {...widget.settings};
+  final _sources = <String, Map>{};
+  final _items = <String, Map>{};
   List<Map> _rows = [];
+  List<String> _groups = [];
+  SourcePick? _pick;
   String? _error;
+  String _query = '', _last = '';
+  int _generation = 0, _done = 0, _total = 0;
+  bool _filtering = false, _loading = true, _choosing = false;
+  Library get db => widget.library;
+  String get _name => widget.book['name'];
+  String get _author => (widget.book['author'] as String? ?? '')
+      .replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '');
+  String get _group => _options['group'] ?? '';
+  bool get _words => _options['loadWords'] == true;
+  bool get _single => widget.chapter != null;
+  Color get _text => Color(widget.colors['text']);
 
   @override
   void initState() {
     super.initState();
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'rows') {
-        final rows = List<Map>.from(call.arguments);
-        final firstChanged = rows.isNotEmpty && _rows.isNotEmpty &&
-            rows.first['url'] != _rows.first['url'] && rows.any((row) => row['url'] == _rows.first['url']);
-        setState(() => _rows = rows);
-        if (firstChanged) _scroll('top');
-      } else if (call.method == 'dismissPicker' && mounted) {
-        if (Navigator.canPop(context)) {
-          Navigator.pop(context);
-        } else if (_panel['toc']?['visible'] == true) {
-          await _channel.invokeMethod<void>('hideChapters');
-        }
-      } else if (call.method == 'panel' && mounted) {
-        setState(() => _panel = call.arguments);
-      }
-    });
     _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final config = await _channel.invokeMapMethod('config');
-      if (!mounted) return;
-      final rows = await _channel.invokeListMethod<Map>('ready');
-      if (!mounted) return;
-      setState(() {
-        _config = config;
-        _rows = rows!;
-        _error = null;
-      });
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
-    }
   }
 
   @override
   void dispose() {
-    _channel.setMethodCallHandler(null);
+    _generation++;
     _controller.dispose();
+    _toc.dispose();
     super.dispose();
   }
 
+  bool _active(int id) => mounted && id == _generation;
+  bool _inGroup(Map source) => _group.isEmpty || sourceGroups(source).contains(_group);
+  bool _matches(Map row) => row['name'] == _name &&
+      (_options['checkAuthor'] != true || (row['author'] ?? '').contains(_author));
+
+  Future<void> _load({String? refresh}) async {
+    final id = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _total = 0;
+    });
+    try {
+      final sources = await db.allSources(false);
+      final cached = await db.candidates(_name);
+      if (!_active(id)) return;
+      _sources.clear();
+      for (final source in sources.where(const SearchScope().accepts)) {
+        if (!_single || (source['bookSourceType'] ?? 0) == 0) _sources[source['bookSourceUrl']] = source;
+      }
+      _groups = _sources.values.expand(sourceGroups).toSet().toList();
+      if (_group.isNotEmpty && !_groups.contains(_group)) {
+        _options.remove('group');
+        await widget.save(_options);
+        if (!_active(id)) return;
+      }
+      _items.clear();
+      for (final row in cached) {
+        if (_sources[row['origin']] case final Map source) {
+          _items[row['bookUrl']] = {...row, 'originName': source['bookSourceName']};
+        }
+      }
+      _update();
+      if (refresh != null && _sources.containsKey(refresh)) {
+        await _search(only: refresh);
+      } else if (_rows.isEmpty && _query.isEmpty && _sources.isNotEmpty) {
+        await _search();
+      }
+    } catch (error) {
+      if (_active(id)) _error = '$error';
+    } finally {
+      if (_active(id)) setState(() => _loading = false);
+    }
+  }
+
+  Map _scores(String origin) => _options['scores']?[origin] ?? const {};
+  String _key(Map row) => jsonEncode([_name, row['author'] ?? '']);
+  int _score(Map row) => _scores(row['origin'])[_key(row)] ?? 0;
+
+  Future<void> _vote(Map row, int value) async {
+    final scores = {...?_options['scores'] as Map?};
+    final origin = row['origin'];
+    final values = {..._scores(origin)};
+    if (_score(row) == value) {
+      values.remove(_key(row));
+    } else {
+      values[_key(row)] = value;
+    }
+    if (values.isEmpty) {
+      scores.remove(origin);
+    } else {
+      scores[origin] = values;
+    }
+    setState(() => _options['scores'] = scores);
+    await widget.save(_options);
+  }
+
+  void _update() {
+    final totals = <String, int>{};
+    int weight(Map row) => totals.putIfAbsent(row['origin'],
+        () => _scores(row['origin']).values.cast<int>().fold(0, (a, b) => a + b));
+    int index(Map row) => int.tryParse(RegExp(r'^\[(\d+)\]').firstMatch(row['chapterWordCountText'] ?? '')?[1] ?? '') ?? 0;
+    final rows = _items.values.where((row) =>
+        _inGroup(_sources[row['origin']]!) && _matches(row) &&
+        (_query.isEmpty || [row['originName'], row['latestChapterTitle'] ?? '']
+            .any((value) => value.toLowerCase().contains(_query)))).toList();
+    rows.sort((a, b) {
+      final score = _score(b).compareTo(_score(a));
+      if (score != 0) return score;
+      final site = weight(b).compareTo(weight(a));
+      if (site != 0) return site;
+      if (_words) {
+        final int first = a['chapterWordCount'] ?? -1, second = b['chapterWordCount'] ?? -1;
+        if ((first > 1000) != (second > 1000)) return first > 1000 ? -1 : 1;
+        final chapter = index(b).compareTo(index(a));
+        if (chapter != 0) return chapter;
+        if (first != second) return second.compareTo(first);
+      }
+      final int left = _sources[a['origin']]!['customOrder'] ?? 0;
+      final int right = _sources[b['origin']]!['customOrder'] ?? 0;
+      return left != right ? left.compareTo(right) : a['bookUrl'].compareTo(b['bookUrl']);
+    });
+    final moved = rows.isNotEmpty && _rows.isNotEmpty && rows.first['bookUrl'] != _rows.first['bookUrl'];
+    setState(() => _rows = rows);
+    if (moved) _scroll('top');
+  }
+
+  int _chapterIndex(List<Map> entries) {
+    if (!widget.reading && !_single) return entries.length - 1;
+    final title = widget.chapter?['rawTitle'] ?? widget.chapter?['title'] ?? widget.book['durChapterTitle'];
+    final int initial = widget.chapter?['index'] ?? widget.book['durChapterIndex'] ?? 0;
+    final same = entries.indexWhere((entry) => entry['title'] == title);
+    return same >= 0 ? same : initial.clamp(0, entries.length - 1);
+  }
+
+  Map _withVariable(Map row) => {
+    ...row,
+    if (row['origin'] == widget.book['origin'] && widget.book['variable'] != null)
+      'variable': widget.book['variable'],
+  };
+
+  Future<Map> _enrich(int id, Map source, Map row) async {
+    final book = await onlineDetails(source, _withVariable(row));
+    if (!_active(id) || (!_words && _options['loadToc'] != true)) return book;
+    final chapters = await onlineDirectory(source, book);
+    book['latestChapterTitle'] = chapters.last['title'];
+    if (!_active(id) || !_words || (source['bookSourceType'] ?? 0) != 0) return book;
+    final i = _chapterIndex(chapters);
+    final String title = chapters[i]['title'].trim();
+    final heading = '[${i + 1}] ${title.length > 20 ? '${title.substring(0, 20)}…' : title}';
+    final watch = Stopwatch()..start();
+    try {
+      final text = await onlineChapter(source, chapters[i], i + 1 < chapters.length ? chapters[i + 1]['url'] : null, book: book);
+      book['chapterWordCount'] = text.length;
+      book['chapterWordCountText'] = '$heading\n字数：${text.length}';
+    } catch (error) {
+      book['chapterWordCount'] = -1;
+      book['chapterWordCountText'] = '$heading\n获取字数失败：$error';
+    }
+    book['respondTime'] = watch.elapsedMilliseconds;
+    return book;
+  }
+
+  Future<void> _search({String? only, bool refreshList = false}) async {
+    final id = ++_generation;
+    final previous = <String, List<Map>>{};
+    if (refreshList) {
+      for (final row in _rows) {
+        previous.putIfAbsent(row['origin'], () => []).add(row);
+      }
+    }
+    final origins = _sources.keys.where((origin) =>
+        (only == null || only == origin) && _inGroup(_sources[origin]!) &&
+        (!refreshList || previous.containsKey(origin))).toList();
+    setState(() {
+      _loading = true;
+      _error = null;
+      _done = 0;
+      _total = origins.length;
+      _last = '';
+    });
+    var cursor = 0;
+    Future<void> worker() async {
+      while (_active(id) && cursor < origins.length) {
+        final origin = origins[cursor++];
+        final raw = _sources[origin]!;
+        try {
+          final source = await db.runtimeSource(raw);
+          if (!_active(id)) return;
+          final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
+          final rows = <Map>[];
+          for (final row in results.where((r) => r['name'] == _name)) {
+            if (!_active(id)) return;
+            final detail = refreshList || _words || _options['loadInfo'] == true || _options['loadToc'] == true;
+            final data = detail && _matches(row) ? await _enrich(id, source, row) : row;
+            if (data['name'] == _name) rows.add(data);
+          }
+          if (!_active(id)) return;
+          if (refreshList) {
+            final selected = previous[origin]!.map((row) => row['bookUrl']).toSet();
+            rows.addAll(_items.values.where((r) => r['origin'] == origin && !selected.contains(r['bookUrl'])));
+          }
+          await db.cacheCandidates(raw, _name, rows);
+          if (!_active(id)) return;
+          _items.removeWhere((_, row) => row['origin'] == origin);
+          for (final row in rows) {
+            _items[row['bookUrl']] = row;
+          }
+        } catch (error) {
+          if (_active(id)) _error = "${raw['bookSourceName']}  $error";
+        } finally {
+          if (_active(id)) {
+            _last = raw['bookSourceName'];
+            _done++;
+            _update();
+          }
+        }
+      }
+    }
+    try {
+      await Future.wait(List.generate(db.sourceWorkers(origins.length), (_) => worker()));
+    } catch (error) {
+      if (_active(id)) _error = '$error';
+    } finally {
+      if (_active(id)) setState(() => _loading = false);
+    }
+    if (!_active(id) || _group.isEmpty || _query.isNotEmpty || _rows.isNotEmpty || only != null) return;
+    final all = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
+      widget.colors, '搜索结果为空', Text('${_group}分组搜索结果为空，是否切换到全部分组？'), [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
+      ],
+    ));
+    if (_active(id) && all == true) await _option('group', '');
+  }
+
+  void _stop() {
+    _generation++;
+    setState(() => _loading = false);
+  }
+
+  Future<void> _option(String key, [String? group]) async {
+    if (key == 'close') {
+      Navigator.pop(context);
+      return;
+    }
+    if (key == 'refreshList') return _search(refreshList: true);
+    if (key == 'manage') {
+      _stop();
+      await widget.manage();
+      if (mounted) await _load();
+      return;
+    }
+    _options[key] = group ?? (_options[key] != true);
+    await widget.save(_options);
+    if (!mounted) return;
+    _update();
+    if (key == 'group') {
+      _stop();
+      if (_rows.isEmpty) await _search();
+    } else if (key == 'loadWords' && _words) {
+      await _search(refreshList: true);
+    }
+  }
+
+  Future<void> _optionsMenu({bool groups = false}) async {
+    final labels = {
+      'manage': context.label('book_source_manage', '书源管理'),
+      'refreshList': context.label('refresh_list', '刷新列表'),
+      'checkAuthor': context.label('checkAuthor', '校验作者'),
+      'loadWords': context.label('load_word_count', '加载字数'),
+      'loadInfo': context.label('load_info', '加载详情页'),
+      'loadToc': context.label('load_toc', '加载目录'),
+      'group': context.label('group', '分组') + (_group.isEmpty || _single ? '' : '($_group)'),
+      'close': context.label('close', '关闭'),
+    };
+    final size = MediaQuery.sizeOf(context);
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(size.width - 64, MediaQuery.paddingOf(context).top + 72, 16, 0),
+      menuPadding: EdgeInsets.zero,
+      items: groups ? [
+        for (final name in ['', ..._groups])
+          CheckedPopupMenuItem(value: name, checked: _group == name,
+              child: Text(name.isEmpty ? context.label('all_source', '全部书源') : name)),
+      ] : [
+        for (final entry in labels.entries)
+          PopupMenuItem(value: entry.key, child: Row(children: [
+            Expanded(child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            if (entry.key == 'group') const Icon(Icons.arrow_right)
+            else if (['checkAuthor', 'loadWords', 'loadInfo', 'loadToc'].contains(entry.key))
+              Icon(_options[entry.key] == true ? Icons.check_box : Icons.check_box_outline_blank, size: 22),
+          ])),
+      ],
+    );
+    if (!mounted || choice == null) return;
+    if (groups) {
+      await _option('group', choice);
+    } else if (choice == 'group') {
+      await _optionsMenu(groups: true);
+    } else {
+      await _option(choice);
+    }
+  }
+
+  Future<void> _menu(BuildContext tile, Map row) async {
+    final raw = _sources[row['origin']]!;
+    final box = tile.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(tile).context.findRenderObject() as RenderBox;
+    final action = await showMenu<String>(
+      context: tile,
+      position: RelativeRect.fromRect(box.localToGlobal(Offset(0, box.size.height),
+        ancestor: overlay) & Size(box.size.width, 0), Offset.zero & overlay.size),
+      items: [
+        for (final entry in {
+          '置顶': context.label('to_top', '置顶'), '置底': context.label('to_bottom', '置底'),
+          '编辑': context.label('edit_source', '编辑源'), '禁用': context.label('disable_source', '禁用源'),
+          '删除': context.label('delete_source', '删除源'),
+        }.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
+      ],
+    );
+    if (!mounted || action == null) return;
+    try {
+      if (action == '删除') {
+        final ok = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
+          widget.colors, context.label('draw', '提醒'),
+          Text("${context.label('sure_del', '是否确认删除？')}\n${row['originName']}"), [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
+          ],
+        ));
+        if (!mounted || ok != true) return;
+      }
+      _stop();
+      if (action == '编辑') {
+        await widget.edit(row['origin']);
+      } else {
+        await db.changeSources(false, [raw], action);
+        if (action == '删除' && mounted && _scores(row['origin']).isNotEmpty) {
+          _options['scores'].remove(row['origin']);
+          await widget.save(_options);
+        }
+      }
+      if (mounted) await _load(refresh: action == '编辑' ? row['origin'] : null);
+    } catch (error) {
+      if (mounted) _message(error);
+    }
+  }
+
+  void _message(Object error) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+  }
+
+  Future<void> _select(Map row) async {
+    if (_choosing) return;
+    _stop();
+    setState(() => _choosing = true);
+    try {
+      final source = await db.runtimeSource(_sources[row['origin']]!);
+      if (!mounted) return;
+      final book = await onlineDetails(source, _withVariable(row));
+      if (!mounted) return;
+      if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
+      final entries = await onlineDirectory(source, book);
+      if (!mounted) return;
+      final SourcePick selection = (source: source, book: book, chapters: entries, index: null);
+      if (!_single) {
+        Navigator.pop(context, selection);
+      } else {
+        setState(() => _pick = selection);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _toc.hasClients) {
+            _toc.jumpTo((_chapterIndex(entries) * 48.0 - 60).clamp(0.0, _toc.position.maxScrollExtent));
+          }
+        });
+      }
+    } catch (error) {
+      if (mounted) _message(error);
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
+  }
+
   double _height(Map row) {
-    final lines = 2 + (row['time'] == '' ? 0 : 1) + (row['words'] == '' ? 0 : 1);
+    final lines = 2 + (_words && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
+        + (_words && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
     final line = (MediaQuery.textScalerOf(context).scale(14) * 1.35).ceilToDouble();
     return 20 + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
   }
@@ -81,222 +431,165 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       final end = _controller.position.maxScrollExtent;
       double offset = where == 'bottom' ? end : 0;
       if (where == 'current') {
-        final index = _rows.indexWhere((row) => row['current']);
+        final index = _rows.indexWhere((row) => row['bookUrl'] == widget.book['bookUrl']);
         if (index < 0) return;
         offset = -60;
         for (final row in _rows.take(index)) {
           offset += _height(row);
         }
       }
-      _controller.jumpTo(offset.clamp(0.0, end).toDouble());
+      _controller.jumpTo(offset.clamp(0.0, end));
     });
-    WidgetsBinding.instance.scheduleFrame();
   }
 
-  void _vote(Map row, int value) {
-    final index = _rows.indexWhere((item) => item['url'] == row['url'] && item['source'] == row['source']);
-    if (index < 0) return;
-    final current = _rows[index];
-    _act(current, 'score', current['score'] == value ? 0 : value);
+  void _filter(String text) {
+    _query = text.trim().toLowerCase();
+    _update();
   }
 
-  Future<void> _act(Map row, String action, [int? score]) async {
-    final previous = row['score'];
-    if (score != null) setState(() => row['score'] = score);
-    try {
-      await _channel.invokeMethod<void>(action, {
-        'url': row['url'], 'source': row['source'], 'score': ?score,
-      });
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      if (score != null && row['score'] == score) setState(() => row['score'] = previous);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? e.code)));
-    }
-  }
-
-  Future<void> _menu(BuildContext context, Map row) async {
-    final box = context.findRenderObject() as RenderBox;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    await _channel.invokeMethod<void>('pickerOpened');
-    if (!context.mounted) {
-      await _channel.invokeMethod<void>('pickerClosed');
-      return;
-    }
-    final action = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(box.localToGlobal(Offset(0, box.size.height),
-        ancestor: overlay) & Size(box.size.width, 0), Offset.zero & overlay.size),
-      items: [
-        for (final key in ['top', 'bottom', 'edit', 'disable', 'delete'])
-          PopupMenuItem(value: key, child: Text(_config!['labels'][key])),
-      ],
-    ).whenComplete(() => _channel.invokeMethod<void>('pickerClosed'));
-    if (mounted && action != null) await _act(row, action);
-  }
-
-  Future<void> _command(String key, [String? value]) async {
-    try {
-      await _channel.invokeMethod<void>('command', {'key': key, 'value': ?value});
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _error = e.message ?? e.code);
-    }
-  }
-
-  Future<void> _options({bool groups = false}) async {
-    final labels = _config!['labels'];
-    final names = List<String>.from(_panel['groups'] ?? const []);
-    final group = names.contains(_panel['group']) ? _panel['group'] : '';
-    final size = MediaQuery.sizeOf(context);
-    await _channel.invokeMethod<void>('pickerOpened');
-    String? choice;
-    try {
-      if (!mounted) return;
-      choice = await showMenu<String>(
-        context: context, position: RelativeRect.fromLTRB(size.width, 0, 0, size.height),
-        items: groups ? [
-          for (final name in ['', ...names])
-            CheckedPopupMenuItem(value: name, checked: group == name,
-              child: Text(name.isEmpty ? labels['all'] : name)),
-        ] : [
-          for (final key in ['manage', 'refreshList', 'checkAuthor', 'loadWords', 'loadInfo', 'loadToc'])
-            if (_panel[key] is bool)
-              CheckedPopupMenuItem(value: key, checked: _panel[key], child: Text(labels[key]))
-            else
-              PopupMenuItem(value: key, child: Text(labels[key])),
-          PopupMenuItem(value: 'group', child: Text(group == '' || _config!['chapter']
-              ? labels['group'] : "${labels['group']}($group)")),
-          PopupMenuItem(value: 'close', child: Text(labels['close'])),
-        ],
-      );
-    } finally {
-      await _channel.invokeMethod<void>('pickerClosed');
-    }
-    if (choice == null || !mounted) return;
-    if (groups) {
-      await _command('group', choice);
-    } else if (choice == 'group') {
-      await _options(groups: true);
-    } else {
-      await _command(choice);
-    }
-  }
-
-  Widget _toolbar(Map config) {
-    final labels = config['labels'];
-    final color = readerBrightness(Color(config['primary'])) == Brightness.light ? Colors.black87 : Colors.white;
-    final running = _panel['searching'] == true;
-    final action = running ? 'stop' : 'refresh';
-    Widget icon(String key, VoidCallback tap) => IconButton(tooltip: labels[key], onPressed: tap,
-      icon: ImageIcon(MemoryImage(config[key]), color: color));
+  Widget _toolbar() {
+    final primary = Color(widget.colors['primary']);
+    final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
+    final screen = context.label('screen', '筛选');
     Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: color, fontSize: size, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
-    return Material(color: Color(config['primary']), elevation: (config['elevation'] ?? 0).toDouble(),
+    return Material(color: primary, elevation: (widget.colors['elevation'] ?? 0).toDouble(),
       child: SizedBox(height: kToolbarHeight, child: Row(children: [
         if (_filtering) ...[
-          IconButton(tooltip: labels['close'], icon: Icon(Icons.close, color: color), onPressed: () {
-            setState(() => _filtering = false);
-            _command('screen', '');
+          IconButton(tooltip: context.label('close', '关闭'), icon: Icon(Icons.close, color: color), onPressed: () {
+            _filtering = false;
+            _filter('');
           }),
           Expanded(child: TextField(autofocus: true, style: TextStyle(color: color),
-            decoration: InputDecoration(hintText: labels['screen'], hintStyle: TextStyle(color: color)),
-            onChanged: (text) => _command('screen', text))),
+            decoration: InputDecoration(hintText: screen, hintStyle: TextStyle(color: color)),
+            onChanged: _filter)),
         ] else ...[
-          if (!config['chapter']) BackButton(color: color, onPressed: () => _command('close'))
+          if (!_single) BackButton(color: color, onPressed: () => Navigator.pop(context))
           else const SizedBox(width: 16),
           Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              title(config['title'], 20),
-              if (!config['chapter'] && config['author'] != '') title(config['author'], 14),
+              title(widget.chapter?['title'] ?? _name, 20),
+              if (!_single && _author.isNotEmpty) title(_author, 14),
             ])),
-          icon('screen', () => setState(() => _filtering = true)),
+          IconButton(tooltip: screen, icon: ImageIcon(const AssetImage('assets/navigation/screen.png'), color: color),
+              onPressed: () => setState(() => _filtering = true)),
         ],
-        icon(action, () => _command('startStop')),
-        IconButton(tooltip: labels['more'], icon: Icon(Icons.more_vert, color: color), onPressed: () => _options()),
+        IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
+            icon: _loading ? Icon(Icons.stop, color: color)
+                : ImageIcon(const AssetImage('assets/navigation/refresh_black_24dp.png'), color: color),
+            onPressed: _loading ? _stop : () => _search()),
+        IconButton(tooltip: context.label('more_options', '更多'), icon: Icon(Icons.more_vert, color: color),
+            onPressed: () => _optionsMenu()),
       ])));
   }
 
   @override
   Widget build(BuildContext context) {
-    final config = _config;
-    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    if (config == null) return const SizedBox.shrink();
-    final text = Color(config['text']);
-    final Map? toc = _panel['toc'];
-    Widget arrow(String key, IconData icon, String target) => SizedBox.square(dimension: 36,
-      child: IconButton(padding: EdgeInsets.zero, tooltip: config['labels'][key],
-        icon: Icon(icon, color: text), onPressed: () => _scroll(target)));
-    return ReaderTheme(config: config, child: Scaffold(
-      backgroundColor: Color(config['background']),
-      body: Stack(children: [Column(children: [
-        _toolbar(config),
-        SizedBox(height: 2, child: _panel['searching'] == true ? const LinearProgressIndicator() : null),
-        Expanded(child: Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
-          padding: EdgeInsets.zero, controller: _controller, itemCount: _rows.length,
-          itemExtentBuilder: (i, _) => _height(_rows[i]),
-          itemBuilder: (_, i) => Builder(builder: (context) => _item(context, _rows[i], config)),
-        ))),
-        SizedBox(height: 36, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Row(children: [
-            Expanded(child: InkWell(onTap: () => _scroll('current'), child: Container(
-              alignment: AlignmentDirectional.centerStart, padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text(_panel['progress'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: text, fontSize: 12))))),
-            arrow('up', Icons.arrow_drop_up, 'top'), arrow('down', Icons.arrow_drop_down, 'bottom'),
-          ]))),
-      ]),
-        if (toc != null && toc['visible'] == true)
-          Positioned.fill(top: kToolbarHeight, child: Material(color: Color(config['background']),
-            child: Column(children: [
-              Material(color: Color(config['background']), elevation: 4, child: Tooltip(
-                message: config['labels']['hide'], child: InkWell(
-                  onTap: () => _channel.invokeMethod<void>('hideChapters'),
+    final background = Color(widget.colors['background']);
+    final progress = _total == 0 ? widget.book['originName'] ?? ''
+        : '结果 ${_rows.length}, 当前进度 $_done / $_total: $_last';
+    Widget arrow(String label, IconData icon, String target) => SizedBox.square(dimension: 36,
+      child: IconButton(padding: EdgeInsets.zero, tooltip: label,
+        icon: Icon(icon, color: _text), onPressed: () => _scroll(target)));
+    return PopScope<SourcePick>(
+      canPop: _pick == null,
+      onPopInvokedWithResult: (done, _) {
+        if (!done && _pick != null) setState(() => _pick = null);
+      },
+      child: Scaffold(
+        backgroundColor: background,
+        body: Stack(children: [
+          Column(children: [
+            _toolbar(),
+            SizedBox(height: 2, child: _loading ? const LinearProgressIndicator() : null),
+            Expanded(child: _rows.isEmpty && !_loading
+                ? Center(child: SingleChildScrollView(child: TextButton(
+                    onPressed: () => _sources.isEmpty ? _option('manage') : _search(),
+                    child: Text(_sources.isEmpty ? _error ?? '书源管理' : _error ?? '搜索结果为空'),
+                  )))
+                : Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
+                    padding: EdgeInsets.zero, controller: _controller, itemCount: _rows.length,
+                    itemExtentBuilder: (i, _) => _height(_rows[i]),
+                    itemBuilder: (tile, i) => _item(tile, _rows[i]),
+                  ))),
+            SizedBox(height: 36, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(children: [
+                Expanded(child: InkWell(onTap: () => _scroll('current'), child: Container(
+                  alignment: AlignmentDirectional.centerStart, padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(progress, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: _text, fontSize: 12))))),
+                arrow(context.label('go_to_top', '滚动到顶部'), Icons.arrow_drop_up, 'top'),
+                arrow(context.label('go_to_bottom', '滚动到底部'), Icons.arrow_drop_down, 'bottom'),
+              ]))),
+          ]),
+          if (_pick case final SourcePick choice)
+            Positioned.fill(top: kToolbarHeight, child: Material(color: background,
+              child: Column(children: [
+                Material(color: background, elevation: 4, child: InkWell(
+                  onTap: () => setState(() => _pick = null),
                   child: SizedBox(height: 36, width: double.infinity,
-                    child: Icon(Icons.keyboard_arrow_down, color: text))))),
-              Expanded(child: Stack(fit: StackFit.expand, children: [
-                ChapterListScreen(key: ValueKey(toc['generation'])),
-                if (toc['busy'] == true) const AbsorbPointer(child: Center(child: CircularProgressIndicator())),
-              ])),
-            ]))),
-      ]),
-    ));
+                    child: Icon(Icons.keyboard_arrow_down, color: _text, semanticLabel: '收起目录')))),
+                Expanded(child: ListView.builder(
+                  controller: _toc, itemExtent: 48, itemCount: choice.chapters.length,
+                  itemBuilder: (context, i) {
+                    final entry = choice.chapters[i];
+                    final blocked = entry['volume'] == true || entry['vip'] == true || entry['pay'] == true;
+                    return ListTile(
+                      enabled: !blocked, dense: true,
+                      selected: i == _chapterIndex(choice.chapters),
+                      title: Text(entry['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                      onTap: blocked ? null : () => Navigator.pop<SourcePick>(context, (
+                        source: choice.source, book: choice.book, chapters: choice.chapters, index: i,
+                      )),
+                    );
+                  },
+                )),
+              ]))),
+          if (_choosing) Positioned.fill(child: AbsorbPointer(child: ColoredBox(
+            color: Colors.black26, child: Center(child: Card(child: Padding(padding: const EdgeInsets.all(20),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const CircularProgressIndicator(), const SizedBox(width: 16), Text(context.label('load_toc', '加载目录')),
+              ]))))))),
+        ]),
+      ),
+    );
   }
 
-  Widget _item(BuildContext context, Map row, Map config) {
-    final int score = row['score'];
-    final bool current = row['current'];
-    final text = Color(config['text']);
-    final secondary = Color(config['secondary']);
-    Widget line(String key, [bool primary = false]) => Text(row[key],
-      maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: primary ? text : secondary, fontSize: 14, height: 1.35));
-    Widget rate(int value, String label, String light, String active) => Expanded(child: Semantics(
-      button: true, selected: score == value, label: config['labels'][label],
+  Widget _item(BuildContext context, Map row) {
+    final score = _score(row);
+    final current = row['bookUrl'] == widget.book['bookUrl'];
+    final secondary = Color(widget.colors['secondary'] ?? widget.colors['summary']);
+    Widget line(String text, {bool primary = false, int lines = 1}) => Text(text,
+      maxLines: lines, softWrap: false, overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 1.35));
+    Widget rate(int value, String label, int light, int active) => Expanded(child: Semantics(
+      button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
-        child: Center(child: Transform.flip(flipY: value < 0, child: Image.memory(config['praise'],
-          color: Color(config[score == 0 ? light : active]), width: 20, height: 20)))),
+        child: Center(child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
+          color: Color(score == 0 ? light : active), width: 20, height: 20)))),
     ));
+    final String latest = row['latestChapterTitle'] ?? '';
     return InkWell(
-      onTap: current && !config['chapter'] ? null : () => _act(row, 'select'),
+      onTap: current && !_single ? null : () => _select(row),
       onLongPress: () => _menu(context, row),
       child: Column(children: [
         Expanded(child: Row(children: [
           SizedBox(width: 30, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5),
             child: Column(children: [
-              if (score >= 0) rate(1, 'like', 'lightRed', 'red'),
-              if (score <= 0) rate(-1, 'dislike', 'lightBlue', 'blue'),
+              if (score >= 0) rate(1, context.label('like_source', '赞'), 0xffffcdd2, 0xffff5252),
+              if (score <= 0) rate(-1, context.label('not_like_source', '踩'), 0xffbbdefb, 0xff448aff),
             ]))),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Row(children: [
-                Expanded(child: line('name', true)),
-                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: line('author')),
+                Expanded(child: line(row['originName'], primary: true)),
+                Flexible(child: line(row['author'] ?? '')),
               ]),
-              line('last'),
-              if (row['words'] != '') line('words'),
-              if (row['time'] != '') line('time'),
+              line(latest.isEmpty ? '无最新章节' : latest),
+              if (_words && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
+              if (_words && (row['respondTime'] ?? -1) >= 0) line("响应时间：${row['respondTime']} ms"),
             ])),
-          SizedBox(width: 40, child: current ? Center(child: Image.memory(config['check'],
-            width: 24, height: 24, color: text)) : null),
+          SizedBox(width: 40, child: current ? Center(child: Icon(Icons.check, size: 24, color: _text)) : null),
         ])),
         const ReaderDivider(),
       ]),

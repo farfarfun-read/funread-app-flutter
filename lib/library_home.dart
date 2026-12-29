@@ -22,6 +22,7 @@ import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
+import 'change_source.dart';
 import 'library_book_info.dart';
 import 'import_rows.dart';
 import 'group_edit.dart';
@@ -480,7 +481,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
   }
 
-  Future<void> _read(String original, {int? chapter, int? position, Future<void> Function()? keepPreview}) async {
+  Future<void> _read(String original, {int? chapter, int? position, Future<void> Function()? keepPreview,
+      ValueChanged<String>? changed}) async {
     if (!mounted) return;
     if (_reading) return;
     final preview = keepPreview != null;
@@ -543,6 +545,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           dark: _period == 'night',
           onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
           onRules: () => _rules(0),
+          onChapterSource: _chapterSource,
+          onBookSource: preview ? null : (current) async {
+            final next = await _changeSource(current, reading: true);
+            if (next != null) {
+              url = next;
+              changed?.call(url);
+            }
+            return next;
+          },
           onTocRule: (rule) => showDialog<String>(
             context: context,
             builder: (_) => FractionallySizedBox(
@@ -638,6 +649,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<String?> _bookAction(Map book, String choice) async {
     final String url = book['bookUrl'];
     final local = book['origin'] == 'loc_book';
+    String? changed;
     switch (choice) {
       case 'toc':
         if (!local && !await db.hasDirectory(url)) {
@@ -652,9 +664,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onWords: (value) => _save('readingStyle', {...?_options['readingStyle'] as Map?, 'tocCountWords': value}),
             useReplace: _options['readingStyle']?['tocUiUseReplace'] == true,
             onReplace: (value) => _save('readingStyle', {...?_options['readingStyle'] as Map?, 'tocUiUseReplace': value}));
-        if (mounted && jump != null) await _read(url, chapter: jump.$1, position: jump.$2);
+        if (mounted && jump != null) await _read(url, chapter: jump.$1, position: jump.$2, changed: (next) => changed = next);
       case 'read':
-        await _read(url);
+        await _read(url, changed: (next) => changed = next);
       case '置顶':
         await db.moveTop(url);
       case 'group':
@@ -668,14 +680,14 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               child: EditBookScreen(
                 book: book,
                 cover: (path, name, author) => _artwork(path, name, author, book['origin'], book['bookUrl']),
-                pick: (local) => local ? _pickCover() : _chooseVersion(book, cover: true),
+                pick: (local) => local ? _pickCover() : _chooseCover(book),
                 save: (draft) => db.editMetadata(book, draft),
               ),
             ),
           ),
         );
       case 'source':
-        return _chooseVersion(book);
+        return _changeSource(book);
       case '允许更新':
         await db.updates([url], book['canUpdate'] != 1);
       case '媒体离线':
@@ -704,7 +716,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           await copy.delete();
         }
     }
-    return null;
+    return changed;
   }
 
   bool _userGroup(int id) => id > 0 || id == -9223372036854775808;
@@ -805,6 +817,19 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Future<void> _onlineInfo(List<(Map, Map)> matches) async {
     final row = matches.first.$2;
+    final grouped = <String, (Map, List<Map>)>{};
+    for (final (source, item) in matches) {
+      if (item['name'] != row['name'] || item['name'].isEmpty) continue;
+      grouped.putIfAbsent(item['origin'], () => (source, <Map>[])).$2.add(item);
+    }
+    for (final (source, rows) in grouped.values) {
+      try {
+        await db.cacheCandidates(source, row['name'], rows);
+      } catch (error, stack) {
+        if (diagnostics.debug) diagnostics.record('缓存换源结果', error, stack);
+      }
+    }
+    if (!mounted) return;
     final saved = await db.book(row['bookUrl']) ??
         (row['name'].isEmpty ? null : await db.named(row['name'], row['author'] ?? ''));
     if (!mounted) return;
@@ -826,7 +851,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background']},
         ink: displayMode(_options) == '3',
         search: _search, read: _read, editOrigin: _editOrigin, savedAction: _bookAction, pickGroups: _pickGroups,
-        cover: _bookCover,
+        cover: _bookCover, pickSource: _pickSource,
       )),
     ));
   }

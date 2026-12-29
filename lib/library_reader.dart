@@ -28,7 +28,6 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
-import 'library_sources.dart' show OnlineSearch;
 import 'source_reader.dart';
 import 'source_login.dart';
 import 'library_offline.dart';
@@ -62,6 +61,8 @@ class LibraryReader extends StatefulWidget {
     required this.dark,
     this.onDark,
     this.onRules,
+    this.onBookSource,
+    this.onChapterSource,
     this.onTocRule,
     this.onGridHelp,
     this.onMenuHelp,
@@ -78,6 +79,8 @@ class LibraryReader extends StatefulWidget {
   final ValueChanged<bool>? onDark;
   final VoidCallback? onGridHelp, onMenuHelp;
   final Future<void> Function()? onRules;
+  final Future<String?> Function(Map)? onBookSource;
+  final Future<String?> Function(Map, Map)? onChapterSource;
   final Future<String?> Function(String rule)? onTocRule;
   final ValueChanged<Map> onStyle;
   final ValueChanged<double> onFontSize;
@@ -203,6 +206,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   List<int> _starts = [0];
   int _page = 0;
   int? _started;
+  late String _url = widget.url;
   Future<void> _writes = Future.value();
   AudioPlayer? _voice;
   void Function()? _cancelVoice;
@@ -330,7 +334,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!current()) return;
-      await syncSavedBook(db, widget.url, opening: true, resumed: true, confirm: (chapter, position) async {
+      await syncSavedBook(db, _url, opening: true, resumed: true, confirm: (chapter, position) async {
         if (!mounted || !current()) return false;
         final choice = await showDialog<bool>(
           context: context,
@@ -395,7 +399,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _style.remove('font');
         _message('字体载入失败，使用系统字体  $error');
       }
-      final state = await db.reader('text', widget.url);
+      final state = await db.reader('text', _url);
       final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
       _book = state['book'];
@@ -501,7 +505,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text = null;
     });
     try {
-      final page = _book['origin'] == 'loc_book' && widget.url.endsWith('.epub')
+      final page = _book['origin'] == 'loc_book' && _url.endsWith('.epub')
           ? await db.chapterPage(_chapters[index])
           : null;
       final effective = <int>[];
@@ -540,7 +544,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _pictures([int initial = 0]) {
-    final files = _images, url = widget.url;
+    final files = _images, url = _url;
     showPhotos(context, count: files.length, initial: initial, load: (index) => db.epubImage(url, files[index]));
   }
 
@@ -695,7 +699,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         });
         if (onlyBook || _bookSpeech != null) {
           await db.bookSpeech(_book, onlyBook ? choice : null);
-          final updated = await db.book(widget.url);
+          final updated = await db.book(_url);
           if (!mounted || updated == null) return;
           _book = updated;
           _bookSpeech = onlyBook ? choice : null;
@@ -1311,7 +1315,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final generation = _request;
     final row = _chapter;
     try {
-      if (action == 26) {
+      if (action == 36) {
+        _save();
+        await _writes;
+        if (!mounted || generation != _request) return;
+        final url = await widget.onBookSource!({..._book, 'durChapterIndex': row['index'],
+            'durChapterTitle': row['rawTitle'] ?? row['title']});
+        if (!mounted || generation != _request || url == null) return;
+        _url = url;
+      } else if (action == 26) {
         final rules = {for (final rule in await db.replacements()) rule['id']: rule};
         if (!mounted || generation != _request) return;
         final rows = [for (final id in _effective) if (rules.containsKey(id)) rules[id] as Map];
@@ -1370,11 +1382,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (!mounted || generation != _request) return;
         if (action == 21) body = String.fromCharCodes(body.runes.toList().reversed);
         if (action == 23) {
-          body = await Navigator.push<String>(context, MaterialPageRoute(
-            builder: (_) => OnlineSearch(
-              library: db, read: (_) async {}, term: _book['name'], previous: _book, chapter: row,
-            ),
-          ));
+          body = await widget.onChapterSource!(_book, row);
           if (body == null || !mounted || generation != _request) return;
         }
         final draft = body;
@@ -1392,13 +1400,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (changed != true) return;
       } else if (action == 18) {
         final config = jsonDecode(_book['readConfig'] ?? 'null');
-        final bool enabled = config?['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && widget.url.endsWith('.epub'));
+        final bool enabled = config?['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && _url.endsWith('.epub'));
         await db.bookReplace(_book, !enabled);
         _message(enabled ? '已关闭本书净化' : '已开启本书净化');
       } else {
         await _writes;
         if (!mounted || generation != _request) return;
-        await syncSavedBook(db, widget.url, opening: false, manual: true);
+        await syncSavedBook(db, _url, opening: false, manual: true);
         _message('已同步阅读进度');
       }
       if (mounted && generation == _request) await _open(resume: true);
@@ -1480,7 +1488,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  bool get _txtTools => widget.onTocRule != null && _book['origin'] == 'loc_book' && widget.url.endsWith('.txt');
+  bool get _txtTools => widget.onTocRule != null && _book['origin'] == 'loc_book' && _url.endsWith('.txt');
 
   Future<String?> _charsetDialog() {
     String value = _book['charset'] ?? 'UTF-8';
@@ -1719,8 +1727,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       return InkWell(
                         onTap: () => _pictures(index),
                         child: PhotoPanel(
-                          key: ValueKey((widget.url, name, index)),
-                          load: () => db.epubImage(widget.url, name),
+                          key: ValueKey((_url, name, index)),
+                          load: () => db.epubImage(_url, name),
                           label: '本章插图 ${index + 1} / ${_images.length}',
                         ),
                       );
@@ -1964,8 +1972,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1) ...[
                                 PopupMenuItem(value: 21, child: Text(context.label('reverse_content', '反转本章正文'))),
                                 if (_source != null) PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新本章'))),
-                                PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
+                                if (widget.onChapterSource != null) PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
                               ],
+                              if (_book['origin'] != 'loc_book' && widget.onBookSource != null)
+                                PopupMenuItem(value: 36, child: Text(context.label('book_change_source', '整书换源'))),
                               CheckedPopupMenuItem(
                                 value: 25, checked: _reflow, child: Text(context.label('re_segment', '重新分段')),
                               ),

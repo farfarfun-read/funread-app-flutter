@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'book_info.dart';
+import 'change_source.dart' show SourcePick;
 import 'library_contents.dart';
 import 'library_sources.dart' show editSourceVariable, editVariable;
 import 'diagnostics.dart';
@@ -88,7 +89,7 @@ class LibraryBookInfo extends StatefulWidget {
   LibraryBookInfo({
     super.key, required this.library, required this.matches, required this.colors, required this.cover,
     required this.search, required this.read, required this.savedAction, required this.editOrigin,
-    required this.pickGroups, this.ink = false,
+    required this.pickGroups, required this.pickSource, this.ink = false,
     this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true,
   }) : assert(saved != null || matches.isNotEmpty);
 
@@ -103,6 +104,7 @@ class LibraryBookInfo extends StatefulWidget {
   final Future<void> Function(String, {int? chapter, int? position, Future<void> Function()? keepPreview}) read;
   final Future<String?> Function(Map, String) savedAction;
   final Future<(List<Map>, int, bool)?> Function(int) pickGroups;
+  final Future<SourcePick?> Function(Map) pickSource;
   final bool ink;
 
   @override
@@ -110,17 +112,17 @@ class LibraryBookInfo extends StatefulWidget {
 }
 
 class _LibraryBookInfoState extends State<LibraryBookInfo> {
-  int _index = 0, _request = 0, _mask = 0;
+  int _request = 0, _mask = 0;
   List<Map> _groups = const [];
   List<Map>? _chapters;
   Map? _saved, _details, _savedSource;
-  late final _matches = widget.matches.toList();
+  late (Map, Map) _match = widget.matches.first;
   String? _error;
   bool _busy = false;
   late bool _deleteAlert = widget.deleteAlert;
   Library get db => widget.library;
-  Map get _source => _matches[_index].$1;
-  Map get _book => _saved ?? _details ?? _matches[_index].$2;
+  Map get _source => _match.$1;
+  Map get _book => _saved ?? _details ?? _match.$2;
   bool get _splitLong {
     try {
       final config = jsonDecode(_book['readConfig'] ?? 'null');
@@ -159,7 +161,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final raw = await db.source(false, _source['bookSourceUrl']);
     final source = await db.runtimeSource(raw, session: _source[#session] == true);
     if (!mounted) return;
-    _matches[_index] = (source, _matches[_index].$2);
+    _match = (source, _match.$2);
     await _load();
   }
 
@@ -179,7 +181,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         }
         final encoded = jsonEncode(values);
         if (utf8.encode(encoded).length > 1024 * 1024) throw const FormatException('书籍变量过大');
-        _matches[_index] = (_source, {..._matches[_index].$2, 'variable': encoded});
+        _match = (_source, {..._match.$2, 'variable': encoded});
       },
     );
     if (!mounted || !changed) return;
@@ -199,7 +201,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _details = null;
     });
     try {
-      final data = await onlineDetails(source, _matches[_index].$2);
+      final data = await onlineDetails(source, _match.$2);
       if (!mounted || request != _request) return;
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
       setState(() => _details = data);
@@ -211,28 +213,15 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   }
 
   Future<void> _origin() async {
-    if (widget.matches.length == 1) {
-      await widget.search(_book['name']);
-      return;
-    }
-    final choice = await showDialog<int>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(context.label('change_origin', '换源')),
-        children: [
-          for (final (i, (_, row)) in widget.matches.indexed)
-            ListTile(
-              selected: i == _index,
-              title: Text(row['originName']),
-              subtitle: Text(row['latestChapterTitle'] ?? ''),
-              onTap: () => Navigator.pop(dialog, i),
-            ),
-        ],
-      ),
-    );
-    if (!mounted || choice == null || choice == _index) return;
-    _index = choice;
-    await _load();
+    final selection = await widget.pickSource(_book);
+    if (!mounted || selection == null) return;
+    setState(() {
+      _request++;
+      _error = null;
+      _match = (selection.source, selection.book);
+      _details = selection.book;
+      _chapters = selection.chapters;
+    });
   }
 
   Future<void> _open(String action) async {

@@ -36,7 +36,7 @@ void main() {
           library: books, saved: books.row, matches: const [],
           colors: colors,
           cover: (_, {background = false}) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
-          read: (_, {chapter, position, keepPreview}) async {}, pickGroups: (_) async => null,
+          read: (_, {chapter, position, keepPreview}) async {}, pickGroups: (_) async => null, pickSource: (_) async => null,
           savedAction: (book, action) async {
             if (action == 'group') books.row = {...book, 'group': 1};
             if (action == 'read') books.row = {...book, 'durChapterTitle': '第二章'};

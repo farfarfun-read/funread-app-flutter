@@ -157,6 +157,10 @@ class Library {
   Future<List<Map>> history({bool recent = false, String query = ''}) =>
       query.isEmpty ? _read(recent ? 'recent' : 'history') : _read('searchHistory', [query]);
   Future<List<Map>> allSources(bool rss) => rss ? rssSources() : _read('bookSources');
+  Future<List<Map>> candidates(String name) => _read('candidates', [name]);
+  Future<void> cacheCandidates(Map source, String name, List<Map> rows) => _call('cacheCandidates', [
+    source['bookSourceUrl'], source['lastUpdateTime'], name, DateTime.now().millisecondsSinceEpoch, rows,
+  ]);
   Future<Map> source(bool rss, String key) async {
     final rows = await _read(rss ? 'rssSource' : 'bookSource', [key]);
     if (rows.isEmpty) throw const FormatException('来源已删除');

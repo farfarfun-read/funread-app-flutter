@@ -1014,9 +1014,7 @@ class OnlineSearch extends StatefulWidget {
     this.path,
     this.title,
     this.term = '',
-    this.previous,
     this.chooseCover = false,
-    this.chapter,
   });
   final Library library;
   final Future<void> Function(String) read;
@@ -1028,9 +1026,7 @@ class OnlineSearch extends StatefulWidget {
   final Map? source;
   final String? path, title;
   final String term;
-  final Map? previous;
   final bool chooseCover;
-  final Map? chapter;
   @override
   State<OnlineSearch> createState() => _OnlineSearchState();
 }
@@ -1044,7 +1040,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     final keys = await widget.library.searchKeys();
     if (mounted) setState(() => _shelf = keys);
   }
-  bool get _grouped => widget.source == null && widget.previous == null && !widget.chooseCover;
+  bool get _grouped => widget.source == null && !widget.chooseCover;
   final _items = <(Map, Map)>[];
   final _errors = <String>[];
   final _seen = <String>{};
@@ -1153,15 +1149,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
             if (!mounted || request != _request) return;
             final before = _items.length;
             for (final row in rows) {
-              if (widget.chapter != null && source['bookSourceType'] != 0 && source['bookSourceType'] != null) continue;
               if (widget.chooseCover && (row['coverUrl'] ?? '').isEmpty) continue;
-              final old = widget.previous;
-              if (old != null &&
-                  (row['name'] != old['name'] ||
-                      row['author'] != old['author'] ||
-                      row['bookUrl'] == old['bookUrl'])) {
-                continue;
-              }
               if (_seen.add(row['bookUrl'])) _items.add((source, row));
             }
             final count = _items.length;
@@ -1214,46 +1202,6 @@ class _OnlineSearchState extends State<OnlineSearch> {
 
   bool _choosing = false;
 
-  Future<void> _chooseChapter(Map source, Map row, Map chapter) async {
-    final book = await onlineDetails(source, row);
-    if (!mounted) return;
-    final entries = await onlineDirectory(source, book);
-    if (!mounted) return;
-    final title = chapter['rawTitle'] ?? chapter['title'];
-    final same = entries.indexWhere((e) => e['title'] == title);
-    final initial = same >= 0 ? same : (chapter['index'] as int).clamp(0, entries.length - 1);
-    final scroll = ScrollController(initialScrollOffset: initial * 56.0);
-    final sheet = ModalBottomSheetRoute<int>(
-      isScrollControlled: false,
-      builder: (context) => SafeArea(
-        child: Column(children: [
-          ListTile(title: Text('替换「$title」'), subtitle: const Text('选择章节后预览，保存后仅替换本章')),
-          Expanded(child: ListView.builder(
-            controller: scroll,
-            itemExtent: 56,
-            itemCount: entries.length,
-            itemBuilder: (_, i) {
-              final entry = entries[i];
-              final blocked = entry['volume'] == true || entry['vip'] == true || entry['pay'] == true;
-              return ListTile(
-                selected: i == initial,
-                enabled: !blocked,
-                title: Text(entry['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
-                onTap: blocked ? null : () => Navigator.pop(context, i),
-              );
-            },
-          )),
-        ]),
-      ),
-    );
-    final index = await Navigator.push(context, sheet);
-    await sheet.completed;
-    scroll.dispose();
-    if (!mounted || index == null) return;
-    final text = await onlineChapter(source, entries[index], index + 1 < entries.length ? entries[index + 1]['url'] : null, book: book);
-    if (mounted) Navigator.pop(context, text);
-  }
-
   Future<void> _openResult(List<int> group) async {
     final open = widget.openBook;
     if (open != null) {
@@ -1299,33 +1247,13 @@ class _OnlineSearchState extends State<OnlineSearch> {
         Navigator.pop(context, row['coverUrl']);
         return;
       }
-      final old = widget.previous;
-      if (widget.chapter case final Map chapter) {
-        if (_choosing) return;
-        setState(() => _choosing = true);
-        try {
-          await _chooseChapter(source, row, chapter);
-        } finally {
-          if (mounted) setState(() => _choosing = false);
-        }
-        return;
-      }
       final saved = await widget.library.book(row['bookUrl']);
       if (!mounted) return;
-      if (saved != null) {
-        if (old != null) throw const FormatException('目标书籍已在书架中');
-        return await widget.read(row['bookUrl']);
-      }
-      final book = await previewOnlineBook(context, source, row,
-          old == null ? '加入书架并阅读' : '确认换源，清除旧缓存并保留进度');
+      if (saved != null) return await widget.read(row['bookUrl']);
+      final book = await previewOnlineBook(context, source, row, '加入书架并阅读');
       if (book == null || !mounted) return;
       final entries = await onlineDirectory(source, book);
       if (!mounted) return;
-      if (old != null) {
-        await widget.library.switchOnline(old, book, entries, source['lastUpdateTime']);
-        if (mounted) Navigator.pop(context, book['bookUrl']);
-        return;
-      }
       await widget.library.onlineBook(book, entries, source['lastUpdateTime']);
       if (mounted) await widget.read(book['bookUrl']);
     } catch (error) {
