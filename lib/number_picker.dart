@@ -10,10 +10,10 @@ Future<Object?> showNumberPicker(BuildContext context, Map theme, Map options) {
     barrierColor: ink ? Colors.transparent : const Color(0x99000000),
     animationStyle: ink ? AnimationStyle.noAnimation : null,
     builder: (context) => Dialog(
-      insetPadding: EdgeInsets.zero,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ink ? 0 : 12)),
       elevation: ink ? 0 : 24, clipBehavior: Clip.antiAlias,
-      constraints: BoxConstraints.tightFor(width: (MediaQuery.sizeOf(context).width - 16).clamp(0, 560).toDouble(), height: 282),
+      constraints: const BoxConstraints.tightFor(width: 560, height: 282),
       child: ReaderNumberPicker(config: {...theme, ...options}, onResult: (result) {
         if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, result);
       }),
