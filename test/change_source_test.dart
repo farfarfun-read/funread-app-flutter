@@ -56,6 +56,28 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('更换书籍类型需确认，取消保留原选项和书源', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': 64},
+    )));
+    await tester.pumpAndSettle();
+    for (final choice in ['取消', '确定']) {
+      await tester.tap(find.text('书源1'));
+      await tester.pumpAndSettle();
+      expect(find.text('书籍类型不一样'), findsOneWidget);
+      expect(find.text('是否确认换源'), findsOneWidget);
+      expect(db.requests, isEmpty);
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      expect(find.text('书源0'), findsOneWidget);
+      expect(find.text('书源1'), findsOneWidget);
+    }
+    expect(db.requests, ['origin1']);
+  });
+
   testWidgets('长按候选执行置顶置底与禁用，取消编辑不搜索，保存后只重搜修改的书源', (tester) async {
     final db = _Books();
     var saved = false;
@@ -226,6 +248,20 @@ void main() {
       expect(find.text('书源2'), findsNothing);
       expect(find.textContaining('字数：300'), findsOneWidget);
       expect(db.requests, isEmpty);
+      for (final action in ['校验作者', '加载详情页', '加载目录', '校验作者']) {
+        await tester.tap(find.byTooltip('更多'));
+        await tester.pumpAndSettle();
+        expect(tester.widgetList<PopupMenuItem<String>>(find.byType(PopupMenuItem<String>))
+            .map((entry) => entry.value), ['manage', 'refreshList', 'checkAuthor', 'loadWords', 'loadInfo', 'loadToc', 'group', 'close']);
+        await tester.tap(find.text(action));
+        await tester.pumpAndSettle();
+        expect(find.text('书源0'), findsOneWidget);
+        expect(find.text('书源1'), options['checkAuthor'] == true ? findsNothing : findsOneWidget);
+        expect(db.requests, isEmpty);
+      }
+      expect(options, containsPair('loadInfo', true));
+      expect(options, containsPair('loadToc', true));
+      expect(options, containsPair('checkAuthor', false));
       await tester.tap(find.text('书源0'));
       await tester.pumpAndSettle();
       expect(db.requests, chapter ? ['origin0'] : isEmpty);
