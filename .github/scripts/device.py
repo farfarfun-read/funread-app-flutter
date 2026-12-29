@@ -991,7 +991,7 @@ def compare_books():
                 locate("^备用书库")
                 locate("^" + labels["more_options"] + "$", tap=True)
                 locate("^加载字数$", tap=True)
-                locate("字数：")
+                locate("字数：10")
                 locate("^刷新$")
                 screen(version + "-book-switch-words")
                 locate("^" + labels["more_options"] + "$", tap=True)

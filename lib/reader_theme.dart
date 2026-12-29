@@ -87,8 +87,9 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
       title: Text(title),
       titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
       contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
-      contentPadding: EdgeInsets.fromLTRB(24, 10, 24, opening ? 24 : 26),
-      content: SizedBox(width: 480, child: content),
+      contentPadding: EdgeInsets.fromLTRB(24, 10, 24, opening ? 24 : 2),
+      content: SizedBox(width: 480, child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: opening ? 0 : 48), child: content)),
       actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
       buttonPadding: EdgeInsets.zero,
       actions: actions,
@@ -293,6 +294,7 @@ Future<T?> readerToolbarMenu<T>({
   required BuildContext context,
   required Offset anchor,
   required List<PopupMenuEntry<T>> items,
+  double? rowHeight,
   bool requestFocus = true,
   Color? color,
 }) {
@@ -308,8 +310,12 @@ Future<T?> readerToolbarMenu<T>({
       final inset = media.padding + media.viewInsets;
       return Padding(padding: inset, child: LayoutBuilder(builder: (_, bounds) {
         final center = (anchor.dy - inset.top).clamp(0.0, bounds.maxHeight / 2);
-        final top = (bounds.maxHeight - height).clamp(center, center + kMinInteractiveDimension / 2);
-        final right = (bounds.maxWidth - anchor.dx + inset.left).clamp(0.0, bounds.maxWidth / 2);
+        final below = anchor.dy - inset.top;
+        final top = rowHeight == null
+            ? (bounds.maxHeight - height).clamp(center, center + kMinInteractiveDimension / 2)
+            : below + height <= bounds.maxHeight ? below : (below - rowHeight - height).clamp(0.0, bounds.maxHeight);
+        final right = (bounds.maxWidth - anchor.dx + inset.left - (rowHeight == null ? 0 : 196))
+            .clamp(0.0, rowHeight == null ? bounds.maxWidth / 2 : bounds.maxWidth);
         return Align(alignment: Alignment.topRight, child: Padding(
           padding: EdgeInsets.only(top: top, right: right),
           child: Semantics(

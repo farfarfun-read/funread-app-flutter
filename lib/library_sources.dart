@@ -357,7 +357,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     final visible = managedSources(rows, rss: rss, sort: _sort, reverse: _reverse, query: _filter,
         filter: _statusFilter, byHost: _byHost, domains: domains);
     return {
-      'groups': rows.expand((row) => sourceGroups({'bookSourceGroup': row[_group]})).toSet().toList(),
+      'groups': orderedSourceGroups(rss ? rows.map((row) => {'bookSourceGroup': row[_group]}) : rows),
       'items': [
         for (final row in visible)
           {...row, 'original': row, 'key': row[_id], 'name': row[_name], 'domain': domains[row[_id]]},
@@ -1351,7 +1351,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     try {
       final rows = (await widget.library.allSources(false)).where(const SearchScope().accepts);
       if (!mounted) return;
-      final groups = rows.expand(sourceGroups).toSet();
+      final groups = orderedSourceGroups(rows).toSet();
       final single = _scope.url == null ? null :
           rows.where((row) => row['bookSourceUrl'] == _scope.url).firstOrNull;
       final selected = _scope.groups.where(groups.contains).toList();

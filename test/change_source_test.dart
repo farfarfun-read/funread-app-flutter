@@ -162,6 +162,8 @@ void main() {
       await tester.longPress(find.text('书源1'));
       await tester.pumpAndSettle();
       expect(find.text('置顶'), findsOneWidget);
+      expect(tester.getSize(find.widgetWithText(PopupMenuItem<String>, '置顶')).width, 196);
+      expect(tester.getTopLeft(find.text('置顶')).dx, 16);
       await tester.tap(find.text('删除源'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('否'));
@@ -171,6 +173,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('分组'));
       await tester.pumpAndSettle();
+      expect(find.text('分组'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('散文')).dy, lessThan(tester.getTopLeft(find.text('小说')).dy));
       await tester.tap(find.text('散文'));
       await tester.pumpAndSettle();
       expect(options['group'], '散文');

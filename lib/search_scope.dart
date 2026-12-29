@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 
+import 'api.dart';
 import 'reader_theme.dart';
 
 Iterable<String> sourceGroups(Map source) => (source['bookSourceGroup'] as String? ?? '')
     .split(RegExp('[,;，；]'))
     .map((item) => item.trim())
     .where((item) => item.isNotEmpty);
+
+List<String> orderedSourceGroups(Iterable<Map> sources) {
+  final names = sources.expand(sourceGroups).toSet().toList();
+  if (names.length < 2) return names;
+  final order = sourceManagementOrder(1, true, List.filled(names.length, 0), names);
+  return [for (final i in order.first) names[i]];
+}
 
 class SearchScope {
   const SearchScope({this.url, this.groups = const []});
@@ -49,7 +57,7 @@ class SearchScopePanel extends StatefulWidget {
 
 class _ScopeState extends State<SearchScopePanel> {
   late final _selected = widget.scope.groups.toSet();
-  late final List<String> _groups = widget.sources.expand(sourceGroups).toSet().toList();
+  late final List<String> _groups = orderedSourceGroups(widget.sources);
   late String? _source = widget.scope.url;
   late bool _single = _source != null;
   final _filter = TextEditingController();

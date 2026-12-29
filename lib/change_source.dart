@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'reader_theme.dart';
+import 'reading_settings.dart' show ReadingText;
 import 'search_scope.dart';
 import 'source_reader.dart';
 import 'wait.dart';
@@ -78,10 +79,10 @@ class ChangeSourceResults extends StatefulWidget {
   const ChangeSourceResults({
     super.key, required this.library, required this.book, required this.colors,
     required this.settings, required this.save, required this.manage, required this.edit,
-    this.chapter, this.reading = false,
+    this.chapter, this.reading = false, this.style = const {},
   });
   final Library library;
-  final Map book, colors, settings;
+  final Map book, colors, settings, style;
   final Map? chapter;
   final bool reading;
   final Future<void> Function(Map) save;
@@ -155,7 +156,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       for (final source in sources.where((row) => row['enabled'] == 1)) {
         if (!_single || (source['bookSourceType'] ?? 0) == 0) _sources[source['bookSourceUrl']] = source;
       }
-      _groups = _sources.values.expand(sourceGroups).toSet().toList();
+      _groups = orderedSourceGroups(_sources.values);
       if (_group.isNotEmpty && !_groups.contains(_group)) {
         _options.remove('group');
         await widget.save(_options);
@@ -288,8 +289,12 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final watch = Stopwatch()..start();
     try {
       final text = await onlineChapter(source, chapters[i], i + 1 < chapters.length ? chapters[i + 1]['url'] : null, book: book);
-      book['chapterWordCount'] = text.length;
-      book['chapterWordCountText'] = '$heading\n字数：${text.length}';
+      final filtered = await db.filteredChapter(widget.book, chapters[i], text);
+      final paragraphs = filtered.text.substring(filtered.titleOffset ?? 0).split('\n')
+          .map((line) => line.trim()).where((line) => line.isNotEmpty);
+      final rendered = await ReadingText.create(paragraphs.join('\n'), widget.style);
+      book['chapterWordCount'] = rendered.text.length;
+      book['chapterWordCountText'] = '$heading\n字数：${rendered.text.length}';
     } catch (error) {
       book['chapterWordCount'] = -1;
       book['chapterWordCountText'] = '$heading\n获取字数失败：$error';
@@ -436,9 +441,11 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       context: context,
       anchor: box.localToGlobal(Offset(box.size.width, kToolbarHeight / 2)),
       items: groups ? [
+        PopupMenuItem(enabled: false, child: Text(context.label('group', '分组'),
+            style: TextStyle(fontSize: 14, color: Color(widget.colors['secondary'] ?? widget.colors['summary'])))),
         for (final name in ['', ..._groups])
           readerMenuOption(_text, name, name.isEmpty ? context.label('all_source', '全部书源') : name,
-              checked: _group == name, radio: true, checkColor: _group == name ? _accent : null),
+              checked: _group == name, radio: true),
       ] : [
         for (final entry in labels.entries)
           if (entry.key == 'group')
@@ -465,17 +472,16 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Future<void> _menu(BuildContext tile, Map row) async {
     final raw = _sources[row['origin']]!;
     final box = tile.findRenderObject() as RenderBox;
-    final overlay = Overlay.of(tile).context.findRenderObject() as RenderBox;
-    final action = await showMenu<String>(
+    final action = await readerToolbarMenu<String>(
       context: tile,
-      position: RelativeRect.fromRect(box.localToGlobal(Offset(0, box.size.height),
-        ancestor: overlay) & Size(box.size.width, 0), Offset.zero & overlay.size),
+      anchor: box.localToGlobal(Offset(0, box.size.height)),
+      rowHeight: box.size.height,
       items: [
         for (final entry in {
           '置顶': context.label('to_top', '置顶'), '置底': context.label('to_bottom', '置底'),
           '编辑': context.label('edit_source', '编辑源'), '禁用': context.label('disable_source', '禁用源'),
           '删除': context.label('delete_source', '删除源'),
-        }.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
+        }.entries) readerMenuOption(_text, entry.key, entry.value),
       ],
     );
     if (!mounted || action == null) return;
@@ -623,8 +629,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   double _height(Map row) {
     final lines = 2 + (_words && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
         + (_words && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
-    final line = (MediaQuery.textScalerOf(context).scale(14) * 1.35).ceilToDouble();
-    return 20 + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
+    final line = (MediaQuery.textScalerOf(context).scale(14) * 1.44).roundToDouble();
+    return (lines > 2 ? 30 : 20) + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
   }
 
   void _scroll(String where) {
@@ -773,7 +779,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final secondary = Color(widget.colors['secondary'] ?? widget.colors['summary']);
     Widget line(String text, {bool primary = false, int lines = 1}) => Text(text,
       maxLines: lines, softWrap: false, overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 1.35));
+      style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 1.44));
     Widget rate(int value, String label, int light, int active) => Expanded(child: Semantics(
       key: ValueKey((row['bookUrl'], value)), container: true, button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
