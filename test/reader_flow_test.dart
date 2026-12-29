@@ -42,7 +42,8 @@ class _Books extends Fake implements Library {
     final (index, position) = saved.lastOrNull ?? (0, 0);
     return {
       'book': {...bookInfo, 'durChapterIndex': index},
-      'chapter': entries[index],
+      if (entries.isNotEmpty) 'chapter': entries[index],
+      'count': entries.length,
       'index': index,
       'visible': entries.length,
       'position': position,
@@ -51,6 +52,8 @@ class _Books extends Fake implements Library {
 
   @override
   Future<List<Map>> directory(String url, [String query = '']) async => entries;
+  @override
+  Future<Map> source(bool rss, String key) async => throw const FormatException('来源已删除');
   @override
   Future<List<Map>> readingDirectory(Map book) async => entries;
   @override
@@ -512,6 +515,22 @@ void main() {
     expect(_pages(tester).text, '文😀正');
   });
 
+  testWidgets('备份恢复后没有目录，书源已删除时可在原页重试和换源', (tester) async {
+    final db = _Books()..entries.clear();
+    db.bookInfo['origin'] = '失效书源';
+    await tester.pumpWidget(_reader(db, onBookSource: (_) async {
+      db.bookInfo['origin'] = 'loc_book';
+      db.entries.add({'title': '新目录', 'index': 0, 'url': 'a'});
+      return 'new';
+    }));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('来源已删除'), findsOneWidget);
+    await _tap(tester, find.text('重试'));
+    expect(find.textContaining('来源已删除'), findsOneWidget);
+    await _tap(tester, find.text('换源'));
+    expect(_pages(tester).text, db.bodies.first);
+  });
+
   testWidgets('正文失败仍可换源，普通点击切换整书，长按才选择单章', (tester) async {
     final db = _OnlineBooks()..pending = (Completer<void>()..complete())..failRead = true;
     db.bookInfo['origin'] = 'remote';
@@ -841,11 +860,17 @@ void main() {
     tester,
   ) async {
     final db = _Books();
+    var changes = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: LibraryManga(
           library: db,
           url: 'comic',
+          onBookSource: (book) async {
+            if (++changes == 1) return null;
+            db.entries.first.addAll({'title': '新卷', 'isVolume': 1});
+            return 'new';
+          },
           flags: 0,
           settings: const {},
           save: (_, _) {},
@@ -860,5 +885,10 @@ void main() {
     await _tap(tester, find.text('第二章'));
     expect(find.textContaining('漫画来源已删除'), findsOneWidget);
     expect(db.saved, isEmpty);
+    await _tap(tester, find.text('换源'));
+    expect(find.textContaining('漫画来源已删除'), findsOneWidget);
+    await _tap(tester, find.text('换源'));
+    expect(find.text('新卷'), findsOneWidget);
+    expect(db.saved.last, (0, 0));
   });
 }

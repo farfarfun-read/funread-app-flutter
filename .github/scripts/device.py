@@ -661,6 +661,9 @@ def legacy_restore():
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     tab("my")
     locate(labels["backup_restore"], tap=True, scroll=True)
+    # A tap while the previous fling is still settling can stop the list without opening the row.
+    if locate(r"^WebDav 密码|^(备份与恢复)\nWebDAV").group(1):
+        locate(r"^备份与恢复\nWebDAV", tap=True, scroll=True)
     locate("^WebDav 密码", tap=True)
     locate("^取消$", tap=True)
     locate("输入你的 WebDav 授权密码")
