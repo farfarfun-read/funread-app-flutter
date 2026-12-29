@@ -1533,18 +1533,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     ),
   ));
 
-  Widget _section(String title) => Container(
-    margin: const EdgeInsets.only(top: 6),
-    decoration: BoxDecoration(border: Border(top: BorderSide(color: Color(_colors['accent']!).withValues(alpha: .05)))),
+  Widget _section(String title, {bool divider = true}) => Container(
+    margin: EdgeInsets.only(top: divider ? 6 : 0),
+    decoration: divider ? BoxDecoration(border: Border(
+        top: BorderSide(color: Color(_colors['accent']!).withValues(alpha: .05)))) : null,
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-    child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(_colors['accent']!))),
+    child: Text(title, style: TextStyle(fontSize: 13, height: 20 / 13, fontWeight: FontWeight.bold,
+        color: Color(_colors['accent']!))),
   );
 
   List<Widget> _themeRows() => [
         if (Platform.isAndroid)
           preferenceRow(_colors, _label('change_icon', '切换图标'), _label('change_icon_summary', '切换桌面图标'),
             _launcherIcon, trailing: Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-              child: _launcherPreview(_options['lightIcon'] == true, 48))),
+              child: _launcherPreview(_options['lightIcon'] == true, 50))),
         preferenceRow(_colors, _label('welcome_style', '启动界面样式'), _label('welcome_style_summary', '设置启动图片和文字'),
             () => _settingsPage('welcome_style')),
         for (final (key, label, summary) in [
@@ -1596,7 +1598,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           'hk': '繁體中文（香港）', 'en': 'English', 'ja': '日本語', 'vi': 'Tiếng Việt',
           'pt': 'Português', 'es': 'Español',
         }),
-        _section(_label('main_activity', '主界面')),
+        _section(_label('main_activity', '主界面'), divider: false),
         preferenceSwitch(_colors, _label('pt_auto_refresh', '自动刷新'), _label('ps_auto_refresh', '打开软件时自动更新书籍'),
             _options['autoRefresh'] == true, (value) => _save('autoRefresh', value)),
         preferenceSwitch(_colors, _label('pt_default_read', '自动跳转最近阅读'), _label('ps_default_read', '默认打开书籍'),

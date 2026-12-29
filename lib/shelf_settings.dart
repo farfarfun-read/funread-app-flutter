@@ -90,13 +90,13 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
       Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Material(
         color: Color(c['card']), borderRadius: BorderRadius.circular(12), elevation: 24,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
+          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 19, 16, 21),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(padding: const EdgeInsets.only(left: 8),
                   child: Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500))),
-              Padding(padding: const EdgeInsets.fromLTRB(6, 8, 12, 0), child: Row(children: [
+              Padding(padding: const EdgeInsets.fromLTRB(6, 12, 12, 0), child: Row(children: [
                 Expanded(child: Text(labels['group'], style: text)),
-                SizedBox(width: 92, height: compact ? 42 : 56, child: DropdownButton<int>(
+                SizedBox(width: 92, height: compact ? 38 : 56, child: DropdownButton<int>(
                   underline: const SizedBox.shrink(), isExpanded: true,
                   value: _values[0], onChanged: (v) => _set(0, v),
                   items: [for (var i = 0; i < c['groups'].length; i++)
