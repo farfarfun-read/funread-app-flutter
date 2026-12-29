@@ -54,7 +54,7 @@ class BookInfoScreen extends StatelessWidget {
       actions: [
         if (edit) IconButton(
           tooltip: context.label('edit', '编辑'), onPressed: () => onAction('编辑书籍'),
-          icon: const Icon(Icons.edit),
+          icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
         ),
         if (share) IconButton(
           tooltip: context.label('share', '分享'), onPressed: () => onAction('分享'),
@@ -65,7 +65,7 @@ class BookInfoScreen extends StatelessWidget {
           onSelected: onAction,
           itemBuilder: (_) => [
             for (final key in [if (!share) '分享', ...actions])
-              PopupMenuItem(value: key, child: Text(key)),
+              readerMenuOption(color('text'), key, key, checked: book[key] is bool ? book[key] : null),
           ],
         ),
       ],

@@ -10,6 +10,7 @@ class TocScreen extends StatefulWidget {
   const TocScreen({
     super.key,
     required this.entries,
+    this.cached,
     this.colors,
     this.showWords = true,
     this.onWords,
@@ -31,6 +32,7 @@ class TocScreen extends StatefulWidget {
   final bool splitLong;
   final ValueChanged<bool>? onSplit;
   final List<Map> entries;
+  final Set<int>? cached;
   final int index;
   final Future<List> Function() load;
   final BookmarkWrite write;
@@ -216,7 +218,11 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                                   Text('${row['wordCount']}', maxLines: 1, style: theme.textTheme.bodySmall),
                               ],
                             )),
-                            SizedBox.square(dimension: 24, child: selected ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color) : null),
+                            SizedBox.square(dimension: 24, child: selected
+                                ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color)
+                                : row['isVolume'] != 1 && widget.cached?.contains(index) == false
+                                ? Icon(Icons.cloud_outlined, size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: '未缓存')
+                                : null),
                           ])),
                         ),
                       );

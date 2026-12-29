@@ -319,6 +319,10 @@ void main() {
     expect(span.toPlainText(), body);
     final indent = span.children!.singleWhere((part) => part.toPlainText() == '　　');
     expect((indent.style!.height! - style.height!) * style.fontSize!, closeTo(20.8, .001));
+    final first = readingSpan('　　清晨，山里的邮差', style, 8);
+    expect(first.children!.first.toPlainText(), '　　');
+    expect(first.children!.first.style!.height, style.height);
+    expect(first.toPlainText(), '　　清晨，山里的邮差');
   });
 
   testWidgets('paragraph spacing increases page count without changing highlight offsets', (_) async {

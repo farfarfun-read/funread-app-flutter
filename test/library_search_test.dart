@@ -42,11 +42,13 @@ void main() {
     await tester.pump();
     expect(db.saved, ['青春']);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byTooltip('停止'), findsOneWidget);
     expect(find.text('搜索历史'), findsNothing);
     db.pendingSources.complete([]);
     await tester.pumpAndSettle();
     expect(find.textContaining('请先导入并启用带搜索规则的书源'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
   });
 
   testWidgets('输入只查书架和历史，提交后再查书源，编辑后忽略旧请求', (tester) async {

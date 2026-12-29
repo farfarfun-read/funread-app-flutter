@@ -36,12 +36,16 @@ Future<(int, int)?> chooseChapter(
   Future<void> Function(bool)? onSplit,
 }) async {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
+  final cached = book['origin'] == 'loc_book' || book['origin'] == null
+      ? null : await db.cachedPages(book['bookUrl']);
+  if (!context.mounted) return null;
   Future<void> Function()? afterClose;
   final route = MaterialPageRoute<(int, int)>(
     builder: (page) => InheritedTheme.captureAll(
       context,
       TocScreen(
         entries: chapters,
+        cached: cached,
         colors: colors,
         showWords: showWords,
         onWords: onWords,

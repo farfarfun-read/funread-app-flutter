@@ -34,24 +34,24 @@ TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? h
     ]);
   }
 
-  if (!text.contains('\n') || (spacing == 0 && !text.contains('\n　'))) return part(0, text.length, style);
+  if (!text.startsWith('　') && (!text.contains('\n') || (spacing == 0 && !text.contains('\n　')))) {
+    return part(0, text.length, style);
+  }
   final extra = TextStyle(height: (style.height ?? 1) + spacing / 10);
   final spans = <TextSpan>[];
   var start = 0;
   // Put the extra leading on the next paragraph, leaving the previous line at normal height.
   for (final line in RegExp(r'[^\n]*\n|[^\n]+').allMatches(text)) {
-    if (start > 0) {
-      if (text.startsWith('　', start)) {
-        final indent = start;
-        while (text.startsWith('　', start)) {
-          start++;
-        }
-        spans.add(_Indent(text: text.substring(indent, start), style: extra));
-      } else if (spacing != 0) {
-        final end = start + line[0]!.characters.first.length;
-        spans.add(part(start, end, extra));
-        start = end;
+    if (text.startsWith('　', start)) {
+      final indent = start;
+      while (text.startsWith('　', start)) {
+        start++;
       }
+      spans.add(_Indent(text: text.substring(indent, start), style: indent == 0 ? style : extra));
+    } else if (start > 0 && spacing != 0) {
+      final end = start + line[0]!.characters.first.length;
+      spans.add(part(start, end, extra));
+      start = end;
     }
     if (start < line.end) spans.add(part(start, line.end));
     start = line.end;

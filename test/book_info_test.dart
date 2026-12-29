@@ -1,8 +1,106 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/book_info.dart';
+import 'package:funread_app_flutter/api.dart' show Library;
+import 'package:funread_app_flutter/library_book_info.dart';
+
+class _Books extends Fake implements Library {
+  Map? row = <String, dynamic>{
+    'bookUrl': 'url', 'name': '山中来信', 'origin': 'site', 'originName': '内网书库',
+    'author': '林舟', 'group': 0, 'type': 8, 'canUpdate': 1, 'durChapterTitle': '序言',
+  };
+  @override
+  Future<Map?> book(String url) async => row;
+  @override
+  Future<List<Map>> groups({bool all = false}) async => [{'groupId': 1, 'groupName': '收藏'}];
+}
 
 void main() {
+  testWidgets('已入架书籍修改分组和阅读后保留详情，删除后退出', (tester) async {
+    final books = _Books();
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => LibraryBookInfo(
+          library: books, saved: books.row, matches: const [],
+          colors: const {
+            'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
+            'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
+          },
+          cover: (_) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
+          read: (_, {chapter, position, keepPreview}) async {}, pickGroups: (_) async => null,
+          savedAction: (book, action) async {
+            if (action == 'group') books.row = {...book, 'group': 1};
+            if (action == 'read') books.row = {...book, 'durChapterTitle': '第二章'};
+            if (action == 'shelf') books.row = null;
+            return null;
+          },
+        ),
+      )), child: const Text('打开')),
+    ))));
+    for (final label in ['打开', '设置分组', '阅读']) {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('分组：收藏'), findsOneWidget);
+    expect(find.text('目录：第二章'), findsOneWidget);
+    await tester.tap(find.text('删除书籍'));
+    await tester.pumpAndSettle();
+    expect(find.text('打开'), findsOneWidget);
+  });
+
+  testWidgets('试读退出在正文上提示，取消后重问，确定后留在阅读页，否直接退出', (tester) async {
+    var saves = 0;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () {
+        final route = MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('正文')));
+        Navigator.push<void>(context, route);
+        attachPreviewPrompt(route, '山中来信', () async { saves++; });
+      }, child: const Text('试读')),
+    ))));
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    for (final choice in ['否', '确定']) {
+      await tester.tap(find.text('试读'));
+      await tester.pumpAndSettle();
+      await back();
+      expect(find.text('是否将《山中来信》放入书架？'), findsOneWidget);
+      await back();
+      expect(find.text('正文'), findsOneWidget);
+      await back();
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      if (choice == '确定') {
+        expect(saves, 1);
+        expect(find.text('正文'), findsOneWidget);
+        await back();
+      } else {
+        expect(saves, 0);
+      }
+      expect(find.text('试读'), findsOneWidget);
+    }
+  });
+
+  testWidgets('移除书籍默认保留文件，明确勾选后才删除应用内副本', (tester) async {
+    bool? removeFile;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () async {
+        removeFile = await confirmRemoveBook(context, privateCopy: true);
+      }, child: const Text('移除')),
+    ))));
+    for (final result in [null, false, true]) {
+      await tester.tap(find.text('移除'));
+      await tester.pumpAndSettle();
+      expect(find.text('是否确认删除？'), findsOneWidget);
+      if (result == true) await tester.tap(find.text('删除源文件'));
+      await tester.tap(find.text(result == null ? '否' : '是'));
+      await tester.pumpAndSettle();
+      expect(removeFile, result);
+    }
+  });
+
   test('详情与搜索按原版顺序显示字数、分类，空标签不占位置', () {
     expect(bookKinds({'wordCount': '12万字', 'kind': '小说,,校园\n青春'}), ['12万字', '小说', '校园', '青春']);
     expect(bookKinds({}), isEmpty);
@@ -39,10 +137,11 @@ void main() {
       expect(find.byType(ImageFiltered), landscape ? findsNothing : findsOneWidget);
       final card = find.descendant(of: find.byType(Card), matching: find.byKey(cover));
       expect(tester.getSize(card), landscape ? const Size(130, 182) : const Size(110, 154));
-      await tester.longPress(card);
+      await tester.longPress(find.ancestor(of: card, matching: find.byType(InkWell)).first);
       expect(find.text('3KB'), findsOneWidget);
       expect(find.text('目录：第一章'), findsOneWidget);
-      for (final text in ['雪国', '作者：作者 林', '来源：来源', '换源', '设置分组', '查看目录', '删除书籍', '阅读']) {
+      for (final text in ['雪国', '作者：林', '来源：来源', '换源', '设置分组', '查看目录', '删除书籍', '阅读']) {
+        expect(find.text(text), findsOneWidget);
         await tester.ensureVisible(find.text(text));
         await tester.pumpAndSettle();
         await tester.tap(find.text(text));

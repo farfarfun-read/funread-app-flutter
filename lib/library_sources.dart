@@ -183,7 +183,8 @@ typedef OpenOnlineBook = Future<void> Function(List<(Map, Map)> matches);
 
 class LibrarySources extends StatefulWidget {
   const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
-    required this.colors, required this.read, this.manage = false, this.openBook});
+    required this.colors, required this.read, this.manage = false, this.openBook, this.cover});
+  final Widget Function(Map)? cover;
   final OpenOnlineBook? openBook;
   final Map colors;
   final bool manage;
@@ -767,6 +768,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     if (!mounted) return;
                     await _push(this.context, OnlineSearch(
                       library: db, read: widget.read, source: source, path: url, title: title, openBook: widget.openBook,
+                      colors: colors, cover: widget.cover,
                     ));
                   },
                 )
@@ -967,7 +969,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
   final _items = <(Map, Map)>[];
   final _errors = <String>[];
   final _seen = <String>{};
-  bool _loading = false;
+  bool _loading = false, _more = false;
   int _request = 0, _page = 0;
   SearchScope _scope = const SearchScope();
   final _focus = FocusNode();
@@ -1032,6 +1034,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     setState(() {
       _loading = true;
       _term = term.trim();
+      _more = false;
       _errors.clear();
       if (!more) {
         _groups = [];
@@ -1084,6 +1087,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
             }
             final count = _items.length;
             if (count == before) continue;
+            _more = true;
             final groups = _grouped
                 ? await searchGroups(_term, widget.library.precisionSearch, [
                     for (final (_, row) in _items) [row['name'], row['author'] ?? '', row['origin']],
@@ -1254,6 +1258,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     setState(() {
       _request++;
       _loading = false;
+      _more = false;
       _page = 0;
       _errors.clear();
       _groups = [];
@@ -1386,20 +1391,23 @@ class _OnlineSearchState extends State<OnlineSearch> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: widget.colors == null ? null : Color(widget.colors!['background']),
-    floatingActionButton: !_grouped || !_loading ? null : FloatingActionButton(
-      mini: true, tooltip: context.label('stop', '停止'),
-      onPressed: () => setState(() {
+    floatingActionButton: !_grouped || (!_loading && !_more) ? null : FloatingActionButton(
+      mini: true, tooltip: _loading ? context.label('stop', '停止') : '下一页',
+      backgroundColor: widget.colors?['accent'] == null ? null : Color(widget.colors!['accent']),
+      onPressed: !_loading ? () => _search(_term, more: true) : () => setState(() {
         _request++;
         _loading = false;
+        _more = false;
       }),
-      child: const Icon(Icons.stop),
+      child: Icon(_loading ? Icons.stop : Icons.play_arrow),
     ),
     appBar: AppBar(
       titleSpacing: _grouped ? 0 : null,
-      title: widget.colors != null
+      title: _grouped && widget.colors != null
           ? ReaderSearchField(
               config: {...widget.colors!, 'labels': {
-                'clear': context.label('clear', '清除'), 'search': context.label('search', '搜索'),
+                'clear': context.label('clear', '清除'),
+                if (_page == 0) 'search': context.label('search', '搜索'),
               }},
               hint: context.label('search_book_key', '搜索书名、作者'),
               controller: _query, focusNode: _focus, onChanged: _edit, onSubmitted: _search,
@@ -1414,7 +1422,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
             )
           : Text(widget.title?.isNotEmpty == true ? widget.title! : widget.source!['bookSourceName']),
       actions: [
-        if (widget.colors != null)
+        if (_grouped && widget.colors != null)
           SizedBox(width: 40, child: IconButton(tooltip: context.label('more_options', '更多选项'),
               onPressed: _menu, icon: const Icon(Icons.more_vert)))
         else if (widget.source == null)
@@ -1427,7 +1435,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
           ),
       ],
     ),
-    body: widget.colors != null && _page == 0 ? _suggestions(widget.colors!) : Column(
+    body: _grouped && widget.colors != null && _page == 0 ? _suggestions(widget.colors!) : Column(
       children: [
         if (_loading || _choosing) const LinearProgressIndicator(minHeight: 2),
         if (!_loading && _errors.isNotEmpty)
@@ -1448,13 +1456,13 @@ class _OnlineSearchState extends State<OnlineSearch> {
               itemCount: _groups.length + 1,
               itemBuilder: (context, i) {
                 if (i == _groups.length) {
-                  return _loading || _groups.isEmpty
+                  return _grouped || _loading || _groups.isEmpty
                       ? const SizedBox.shrink()
                       : TextButton(onPressed: () => _search(_term, more: true), child: const Text('下一页'));
                 }
                 final group = _groups[i];
                 final (_, row) = _items[group.first];
-                if (widget.colors != null) {
+                if (widget.colors != null && widget.cover != null) {
                   final String author = row['author'] ?? '';
                   final String latest = row['latestChapterTitle'] ?? '';
                   final String intro = (row['intro'] ?? '').trim();
@@ -1468,7 +1476,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
                       'latest': latest.isEmpty ? '' : context.label('lasted_show', '最新：%s').replaceFirst('%s', latest),
                       'intro': intro.isEmpty ? context.label('intro_show_null', '简介：暂无简介')
                           : context.label('intro_show', '简介：%s').replaceFirst('%s', intro),
-                      'count': group.length,
+                      if (_grouped) 'count': group.length,
                       'inShelf': _shelf.contains(key) || _shelf.contains(row['bookUrl']),
                     },
                     onTap: () => _openResult(group),

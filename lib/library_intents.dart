@@ -169,7 +169,7 @@ extension _Incoming on _LibraryHomeState {
     final url = target.toString();
     final existing = await db.book(url);
     if (!mounted) return;
-    if (existing != null) return _info(url);
+    if (existing != null && (existing['type'] as int) & 1024 == 0) return _info(url);
     final sources = (await db.allSources(false)).where((s) => matchesBookLink(s, target)).toList();
     if (!mounted) return;
     if (sources.isEmpty) throw const FormatException('没有匹配该地址的已启用书源');

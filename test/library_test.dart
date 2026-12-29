@@ -838,6 +838,12 @@ void main() {
       await File(path).writeAsString('第一章\n山水');
     }
     final url = await importPrivateBook(db, folder, '冬.txt', save);
+    expect((await privateBookFile(folder, url))?.path, url);
+    final outside = await File('${folder.path}/book.txt').create();
+    expect(await privateBookFile(folder, outside.path), isNull);
+    final link = await Link('${File(url).parent.path}/book.md').create(outside.path);
+    expect(await privateBookFile(folder, link.path), isNull);
+    expect(await privateBookFile(folder, '${File(url).parent.path}/../../book.txt'), isNull);
     final original = (await db.book(url))!;
     await expectLater(importPrivateBook(db, folder, '春.txt', save, previous: original), throwsFormatException);
     expect((await db.books()).single['bookUrl'], url);

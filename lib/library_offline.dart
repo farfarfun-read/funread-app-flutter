@@ -17,6 +17,15 @@ part 'cache.dart';
 const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3', 'pdf'];
 const archiveExtensions = ['zip', 'rar', '7z'];
 
+// A restored shelf can refer to files outside this installation.
+Future<File?> privateBookFile(Directory directory, String path) async {
+  final file = File(path);
+  if (file.parent.parent.path != '${directory.path}/books' ||
+      !bookExtensions.any((ext) => path.endsWith('/book.$ext')) ||
+      !await file.exists() || await file.resolveSymbolicLinks() != path) return null;
+  return file;
+}
+
 Future<String> importPrivateBook(
   Library db,
   Directory directory,

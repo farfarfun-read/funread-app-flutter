@@ -22,8 +22,7 @@ import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
-import 'book_info.dart';
-import 'online_book_info.dart';
+import 'library_book_info.dart';
 import 'import_rows.dart';
 import 'group_edit.dart';
 import 'file_manager.dart';
@@ -481,9 +480,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await db.onlineBook(book, chapters, source['lastUpdateTime'], previous: book['lastCheckTime']);
   }
 
-  Future<void> _read(String original, {int? chapter, int? position, bool preview = false}) async {
+  Future<void> _read(String original, {int? chapter, int? position, Future<void> Function()? keepPreview}) async {
     if (!mounted) return;
     if (_reading) return;
+    final preview = keepPreview != null;
     _reading = true;
     try {
       var url = original;
@@ -573,7 +573,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           child: page,
         ),
       );
-      await Navigator.push<void>(context, route);
+      final reading = Navigator.push<void>(context, route);
+      if (keepPreview != null && _options['showAddToShelfAlert'] != false) {
+        attachPreviewPrompt(route, book['name'], keepPreview);
+      }
+      await reading;
       await route.completed;
       if (mounted && !preview) await _syncBook(url, opening: false);
     } catch (error) {
@@ -600,8 +604,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _info(String url) async {
     final book = await db.book(url);
     if (!mounted || book == null) return;
-    final local = book['origin'] == 'loc_book';
-    final details = shelfList([book]).single;
     final rule = _options['coverRule'];
     if (rule is Map && rule['enable'] == true && _options['useDefaultCover'] != true &&
         (book['customCoverUrl'] ?? '').isEmpty && (book['coverUrl'] ?? '').isEmpty) {
@@ -625,43 +627,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       if (!mounted) return;
     }
-    Widget cover(BuildContext _) => _artwork(book['customCoverUrl'] ?? book['coverUrl'],
-        book['name'], details['author'], book['origin'], url);
-    final route = MaterialPageRoute<String>(
-      builder: (page) => BookInfoScreen(
-        book: {
-          ...details,
-          'shelf': true,
-          'local': local,
-          'by': details['author'],
-          'from': book['originName'] ?? '',
-          'group': [
-            for (final g in _groups)
-              if (_userGroup(g['groupId']) && (book['group'] as int) & (g['groupId'] as int) != 0)
-                g['groupName'],
-          ].join(' · '),
-          'latest': book['latestChapterTitle'] ?? '',
-          'toc': book['durChapterTitle'] ?? '',
-          'hasToc': !local || url.startsWith('${_directory.path}/books/'),
-          'kinds': bookKinds(book),
-        },
-        colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background'], 'summary': _colors['secondary']},
-        cover: cover,
-        ink: displayMode(_options) == '3',
-        actions: [
-          '置顶',
-          if (!local) ...[book['canUpdate'] == 1 ? '关闭更新' : '启用更新', '更新目录'],
-          if ((book['type'] as int) & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
-          if ((book['type'] as int) & 96 != 0) '媒体离线',
-        ],
-        onAction: (action) {
-          if (ModalRoute.of(page)?.isCurrent == true) Navigator.pop(page, action);
-        },
-      ),
-    );
-    final choice = await Navigator.push(context, route);
-    await route.completed;
-    if (mounted && choice != null) await _bookAction(book, choice);
+    return _showInfo(saved: book);
   }
 
   Future<void> _editOrigin(String id) async {
@@ -669,33 +635,17 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (mounted) await editLibrarySource(context, db, false, row: row);
   }
 
-  Future<void> _bookAction(Map book, String choice) async {
+  Future<String?> _bookAction(Map book, String choice) async {
     final String url = book['bookUrl'];
     final local = book['origin'] == 'loc_book';
-    final details = shelfList([book]).single;
-    Widget cover(BuildContext _) => _artwork(book['customCoverUrl'] ?? book['coverUrl'],
-        book['name'], details['author'], book['origin'], url);
     switch (choice) {
-      case 'name':
-      case 'author':
-        final String text = details[choice];
-        if (text.isNotEmpty) await _search(text);
-      case 'origin':
-        await _editOrigin(book['origin']);
-      case '分享':
-        await SharePlus.instance.share(ShareParams(text: details.values.where((v) => v != '').join('\n')));
-      case 'photo':
-        await showDialog<void>(
-          context: context,
-          builder: (_) => Dialog(child: AspectRatio(aspectRatio: 5 / 7, child: InteractiveViewer(child: Builder(builder: cover)))),
-        );
       case 'toc':
         if (!local && !await db.hasDirectory(url)) {
-          if (!mounted) return;
+          if (!mounted) return null;
           await _updateDirectory(book);
         }
         final chapters = await db.readingDirectory(book);
-        if (!mounted) return;
+        if (!mounted) return null;
         if (chapters.isEmpty) throw const FormatException('目录为空');
         final jump = await chooseChapter(context, db, book, chapters, book['durChapterIndex'],
             showWords: _options['readingStyle']?['tocCountWords'] ?? true,
@@ -725,20 +675,36 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ),
         );
       case 'source':
-        final next = await _chooseVersion(book);
-        if (next != null && mounted) await _read(next);
-      case '启用更新':
-      case '关闭更新':
-        await db.updates([url], choice == '启用更新');
+        return _chooseVersion(book);
+      case '允许更新':
+        await db.updates([url], book['canUpdate'] != 1);
       case '媒体离线':
       case '离线、搜索与导出':
         await _offline(book);
       case '更新目录':
         await _updateDirectory(book);
         _report('目录已更新');
+      case '清理缓存':
+        if (await _confirm('清理《${book['name']}》的离线缓存？')) {
+          await db.clearText(url);
+          if ((book['type'] as int) & 96 != 0) await cleanMedia(db);
+          _report('已清理缓存');
+        }
+      case '删除提醒':
+        await _save('bookInfoDeleteAlert', _options['bookInfoDeleteAlert'] == false);
       case 'shelf':
-        if (await _confirm('确定将《${book['name']}》移出书架？')) await db.removeBook(book);
+        final copy = local ? await privateBookFile(_directory, url) : null;
+        if (!mounted) return null;
+        final removeFile = _options['bookInfoDeleteAlert'] == false ? false
+            : await confirmRemoveBook(context, privateCopy: copy != null);
+        if (removeFile == null) return null;
+        await db.removeBook(book);
+        if (removeFile && copy != null && await db.book(url) == null &&
+            await privateBookFile(_directory, url) != null) {
+          await copy.delete();
+        }
     }
+    return null;
   }
 
   bool _userGroup(int id) => id > 0 || id == -9223372036854775808;
@@ -843,14 +809,24 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         (row['name'].isEmpty ? null : await db.named(row['name'], row['author'] ?? ''));
     if (!mounted) return;
     if (saved != null && (saved['type'] as int) & 1024 == 0) return _info(saved['bookUrl']);
+    await _showInfo(matches: matches);
+  }
+
+  Widget _bookCover(Map item) => _artwork(item['customCoverUrl'] ?? item['coverUrl'], item['name'],
+      item['author'] ?? '', item['origin'], item['bookUrl']);
+
+  Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const []}) async {
+    final groups = saved == null ? const <Map>[] : await db.groups(all: true);
+    if (!mounted) return;
     await Navigator.push<void>(context, MaterialPageRoute(
-      builder: (_) => ReaderTheme(config: _colors, child: OnlineBookInfo(
-        library: db, matches: matches,
+      builder: (_) => ReaderTheme(config: _colors, child: LibraryBookInfo(
+        library: db, matches: matches, saved: saved, groups: groups,
+        deleteAlert: _options['bookInfoDeleteAlert'] != false,
+        hasToc: saved == null || saved['origin'] != 'loc_book' || saved['bookUrl'].startsWith('${_directory.path}/books/'),
         colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background'], 'summary': _colors['secondary']},
-        ink: displayMode(_options) == '3', prompt: _options['showAddToShelfAlert'] != false,
+        ink: displayMode(_options) == '3',
         search: _search, read: _read, editOrigin: _editOrigin, savedAction: _bookAction, pickGroups: _pickGroups,
-        cover: (item) => _artwork(item['customCoverUrl'] ?? item['coverUrl'], item['name'], item['author'] ?? '',
-            item['origin'], item['bookUrl']),
+        cover: _bookCover,
       )),
     ));
   }
@@ -859,7 +835,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     builder: (_) => ReaderTheme(config: _colors, child: OnlineSearch(
       library: db, read: _read, term: term, colors: _colors, openBook: _onlineInfo, manageSources: _manageSources,
       setPrecision: (value) => _save('precisionSearch', value),
-      cover: (row) => _artwork(row['coverUrl'], row['name'], row['author'] ?? '', row['origin'], row['bookUrl']),
+      cover: _bookCover,
     )),
   ));
 
@@ -1787,7 +1763,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           if (awaitingConsent)
             for (final _ in visible.skip(1)) const SizedBox.shrink()
           else ...[
-            if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read, openBook: _onlineInfo),
+            if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme, read: _read, openBook: _onlineInfo, cover: _bookCover),
             if (rss) LibrarySources(
               help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,
               rssHome: (rules: _subscriptions, importLink: _handle),

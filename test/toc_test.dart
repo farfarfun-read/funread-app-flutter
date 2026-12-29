@@ -20,6 +20,7 @@ void main() {
             for (var i = 1; i <= 3; i++) {'title': '净化 $i', 'rawTitle': 'Part $i', 'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0},
           ],
           index: 1,
+          cached: const {1},
           load: () async => [
             {
               'chapterName': 'Part 2',
@@ -43,6 +44,7 @@ void main() {
     expect(tester.widget<TabBar>(find.byType(TabBar)).indicatorColor, const Color(0xff2468ac));
     expect(tester.widget<Text>(find.text('Part 2')).style!.color, const Color(0xff2468ac));
     expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_outlined), findsOneWidget);
     expect(find.byTooltip('顶部'), findsOneWidget);
     expect(find.byTooltip('底部'), findsOneWidget);
     await tester.tap(find.byTooltip('更多选项'));

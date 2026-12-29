@@ -426,7 +426,7 @@ class SearchResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     Color color(String key) => Color(config[key]);
     final accent = color('accent');
-    final summary = TextStyle(color: Color(config['summary'] ?? config['secondary']), fontSize: 12, height: 1.33);
+    final summary = TextStyle(color: Color(config['summary'] ?? config['secondary']), fontSize: 12, height: 1.5);
     final latest = (book['latest'] ?? '').toString();
     final kinds = book['kinds'] as List;
     final lines = 4 - (latest.isEmpty ? 0 : 1) - (kinds.isEmpty ? 0 : 1);
@@ -435,15 +435,14 @@ class SearchResultTile extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 80, height: 110, child: cover),
+          SizedBox(width: 80, height: 112, child: ClipRRect(borderRadius: BorderRadius.circular(5), child: cover)),
           const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               SizedBox.square(dimension: 8, child: book['inShelf'] == true
                   ? const Icon(Icons.circle, size: 8, color: Color(0xff43a047), semanticLabel: '已在书架') : null),
-              const SizedBox(width: 8),
               Expanded(child: Text(book['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color('text'), fontSize: 16, fontWeight: FontWeight.bold, height: 1.25))),
+                style: TextStyle(color: color('text'), fontSize: 16, fontWeight: FontWeight.bold, height: 1.5))),
               if (book['count'] != null) Container(
                 constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                 margin: const EdgeInsets.only(left: 8),
@@ -457,7 +456,7 @@ class SearchResultTile extends StatelessWidget {
             Padding(padding: EdgeInsets.only(right: book['count'] == null ? 0 : 28),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color('secondary'), fontSize: 13, height: 1.3)),
+                  style: TextStyle(color: color('secondary'), fontSize: 13, height: 1.5)),
                 if (kinds.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 2),
                   child: BookLabels(kinds, accent)),
                 if (latest.isNotEmpty) Text(latest, style: summary, maxLines: 1, overflow: TextOverflow.ellipsis),
