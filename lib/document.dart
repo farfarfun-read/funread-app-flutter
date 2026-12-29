@@ -75,7 +75,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
   @override
   Widget build(BuildContext context) {
     _resize();
-    return Scrollbar(
+    final scroll = Scrollbar(
       child: SingleChildScrollView(
         child: NotificationListener<SizeChangedLayoutNotification>(
           onNotification: (_) {
@@ -89,7 +89,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
               child: Padding(
                 padding: widget.notes
                     ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
-                    : const EdgeInsets.all(12),
+                    : EdgeInsets.zero,
                 child: SelectionArea(
                   child: HtmlWidget(
                     _html,
@@ -102,7 +102,11 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                       'blockquote' => {'border-left': '4px solid #ddd', 'margin-left': '4px', 'margin-right': '0', 'padding-left': '16px'},
                       _ => null,
                     },
-                    textStyle: TextStyle(fontSize: 14, color: widget.color, letterSpacing: 0, height: widget.notes ? 1.35 : 1.42),
+                    textStyle: TextStyle(
+                      fontSize: 14, color: widget.color, letterSpacing: 0,
+                      height: widget.notes ? 1.35 : 1.42,
+                      leadingDistribution: widget.notes ? null : TextLeadingDistribution.even,
+                    ),
                     onTapUrl: (url) async {
                       if (url.startsWith('#')) return false;
                       await widget.link(url);
@@ -116,5 +120,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
         ),
       ),
     );
+    // ScrollTextView clips scrolling text to the padded viewport.
+    return widget.notes ? scroll : Padding(padding: const EdgeInsets.all(12), child: scroll);
   }
 }

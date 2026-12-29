@@ -2,10 +2,12 @@
 
 ## v.0.0.3 之后的开发分支
 
-- [简体中文对照与源中心导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52352950324)记录了首次启动、首页、书架布局、搜索、个人设置和书源管理菜单等 35 组画面。第 1 批精选书源导入 265 条，重启后核查数据库、反选与筛选，再添加和移除临时分组，按 URL 核对所有原分组。未逐站验证联网解析。
+以下四组回放使用 `30b55aef`。该提交通过 331 项 Flutter 测试。[显示对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52363850918)另覆盖夜间、1.3 倍字体和 412dp 宽屏。
+
+- [简体中文对照与源中心导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52363220917)记录了首次启动、首页、书架布局、搜索、个人设置和书源管理菜单等 35 组画面。第 1 批精选书源导入 265 条，重启后核查数据库、反选与筛选，再添加和移除临时分组，按 URL 核对所有原分组。未逐站验证联网解析。
 - 搜索使用书架入口，输入时显示历史，提交后才请求书源。书架设置支持六列网格、分组和更新数量。书源管理支持按启用状态、登录需求、发现状态和分组筛选，域名分组使用公共后缀表和可注册域名，IP 原样显示。名称按简体中文排序。手动排序下长按拖动，另有区间选择、分享 JSON 和批量增删分组。
-- [反向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52354352119)和[常规回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52352684356)分别覆盖原版读取开发版备份、开发版读取旧版数据。开发版导出的 ZIP 未加密。
-- [阅读对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52352049162)使用 Verify 的 `reader_compare` 参数。脚本在同一台中文设备通过 Android 分享同一个 TXT，分别记录点击区域、正文、菜单帮助、菜单、编码、目录规则和目录。截图用于对照布局，脚本检查的文字与操作仅覆盖样本中的路径。
+- [反向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52363856284)和[常规回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52363222408)分别覆盖原版读取开发版备份、开发版读取旧版数据。开发版导出的 ZIP 未加密。
+- [阅读对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52363844787)使用 Verify 的 `reader_compare` 参数。脚本在同一台中文设备通过 Android 分享同一个 TXT，分别记录点击区域、正文、菜单帮助、菜单、编码、目录规则和目录。截图用于对照布局，脚本检查的文字与操作仅覆盖样本中的路径。
 - TXT 阅读器支持手动更换目录规则和编码。换规则按 UTF-16 偏移迁移进度与书签，切换编码按章序和章内位置保留记录。章节缺失、位置越界或存在正文编辑时回滚。切换规则不会覆盖原始 TXT。新导入的非 UTF-8 文件会保存解码副本，旧版只保留转码结果的书籍需要原始文件才能恢复原编码。
 - [API 验证](https://github.com/farfarfun-read/funread-app-api/actions/runs/52350869019) 包含中文排序、可注册域名、自动分章、含表情书签重定位和 GBK 切换失败回退。阅读底部对齐沿用原版设置项 `textBottomJustify`，在分页后分配余量。
 
