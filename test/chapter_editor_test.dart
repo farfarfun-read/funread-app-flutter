@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/chapter_editor.dart';
+import 'package:funread_app_flutter/reading_settings.dart';
 
 void main() {
   testWidgets('编辑内容返回时只保存有改动的正文，预览返回不写入', (tester) async {
@@ -12,7 +13,8 @@ void main() {
       Row(children: [
         for (final editing in [false, true]) TextButton(
           onPressed: () => showDialog<bool>(context: context, builder: (_) => Dialog(child: ChapterEditorPanel(
-            title: '第一章', body: '渡口', offset: 0, edited: false, saveOnExit: editing,
+            title: '第一章', body: ReadingText('渡口', [], []), offset: 0, edited: false, saveOnExit: editing,
+            reset: () async => throw StateError('unexpected reset'),
             save: (_, text) async => writes.add(text),
           ))),
           child: Text(editing ? '编辑' : '预览'),
@@ -31,15 +33,77 @@ void main() {
     }
   });
 
+  testWidgets('未修改的章节也能重置，正文刷新后仍可编辑，直接退出不生成正文修改', (tester) async {
+    bool? changed;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      TextButton(onPressed: () async {
+        changed = await showDialog<bool>(context: context, builder: (_) => Dialog(child: ChapterEditorPanel(
+          title: '第一章', body: ReadingText('旧缓存', [], []), offset: 0, edited: false, saveOnExit: true,
+          reset: () async => ReadingText('从原文恢复', [], []),
+          save: (_, _) async => fail('未修改正文'),
+        )));
+      }, child: const Text('编辑')),
+    ))));
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重置'));
+    await tester.pumpAndSettle();
+    expect(find.text('从原文恢复'), findsOneWidget);
+    expect(find.byTooltip('保存'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(changed, isTrue);
+  });
+
+  testWidgets('重置失败保留草稿，重试后保存新内容时仅去掉显示缩进', (tester) async {
+    final writes = <String?>[];
+    var attempts = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      TextButton(onPressed: () => showDialog<bool>(context: context, builder: (_) => Dialog(child: ChapterEditorPanel(
+        title: '旧标题', body: ReadingText('本地修改', [], []), offset: 0, edited: true, saveOnExit: true,
+        reset: () async {
+          if (attempts++ == 0) throw const FormatException('原文件丢失');
+          return ReadingText('　　山😀\r\n  渡口\n　　江水', [], [[0, 2], [10, 14]]);
+        },
+        save: (_, body) async => writes.add(body),
+      ))), child: const Text('编辑')),
+    ))));
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    await tester.enterText(field, '新草稿');
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('重置'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('恢复'));
+      await tester.pumpAndSettle();
+      if (i == 0) {
+        expect(find.textContaining('原文件丢失'), findsOneWidget);
+        expect(find.text('新草稿'), findsOneWidget);
+      }
+    }
+    expect(writes, isEmpty);
+    await tester.enterText(field, '　　山间😀\r\n  渡口\n　　江水');
+    await tester.enterText(field, '　　山间😀\r\n  渡口\n　　江水\n　　新增');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(writes.single, '山间😀\r\n  渡口\n江水\n　　新增');
+  });
+
   testWidgets('chapter editor restores the current line and keeps drafts when saving fails', (tester) async {
     final text = 'line 😀\n' * 120;
     final saved = <(String, String?)>[];
     final pending = Completer<void>();
     await tester.pumpWidget(MaterialApp(home: ChapterEditorPanel(
       title: '旧标题',
-      body: text,
+      body: ReadingText(text, [], []),
       offset: text.length ~/ 2,
       edited: true,
+      reset: () async => throw StateError('unexpected reset'),
       save: (name, body) async {
         saved.add((name, body));
         await pending.future;
@@ -51,7 +115,7 @@ void main() {
     final bounds = tester.getRect(find.byType(ChapterEditorPanel));
     final editableBounds = tester.getRect(find.byType(EditableText));
     expect(tester.getTopLeft(field).dx, bounds.left + 4);
-    expect(tester.getTopLeft(field).dy, bounds.top + kToolbarHeight + 16);
+    expect(tester.getTopLeft(field).dy, bounds.top + kToolbarHeight + 12);
     expect(tester.getBottomRight(field).dy, bounds.bottom - 9);
     expect(editableBounds.left, bounds.left + 12);
     expect(editableBounds.right - editor.cursorWidth - 1, bounds.right - 12);

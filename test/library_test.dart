@@ -305,6 +305,7 @@ void main() {
     await db.bookReplace((await db.book(book['bookUrl']))!, true);
     final chapter = chapters.last;
     await db.editChapter(chapter, null, '新标题', '新内容\n雪');
+    expect(await db.originalChapter(chapter), '【2】雨\n雪');
     expect(await db.localChapter(chapter), '新内容\n雪');
     expect((await db.directory(book['bookUrl'])).last['title'], '新标题');
     await expectLater(db.editChapter(chapter, null, '过期', '旧文'), throwsFormatException);

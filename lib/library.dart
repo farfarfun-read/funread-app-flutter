@@ -571,6 +571,8 @@ class Library {
       base64Decode(await _call('epubImage', [url, name]));
   Future<String> localChapter(Map entry) async =>
       await _call('localChapter', [entry['bookUrl'], entry['index'], entry['url']]);
+  Future<String> originalChapter(Map entry) async =>
+      await _call('originalChapter', [entry['bookUrl'], entry['index'], entry['url']]);
   Future<void> removeBook(Map book) =>
       _call('removeBook', [book['bookUrl'], book['origin'], book['name'], book['author']]);
   Future<void> bookmark(Map chapter, int position, String text, String note) => _call('addBookmark', [

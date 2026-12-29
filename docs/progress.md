@@ -1,5 +1,15 @@
 # 迁移记录
 
+## 2026-12-29 书源导入、搜索和阅读操作
+
+- [七类配置导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52489140557)对照书源、订阅源、替换、TXT 目录、字典、在线朗读和主题的预览与取消。363 项测试通过。按原版透明入口、工具栏和分组布局调整了遮罩、选中项、分组输入和菜单。另见[大字体、宽屏、夜间与分组回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52488740856)。
+- [源中心实测](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52484465126)从「订阅 → FunRead 源中心 → 精选书源 → 汇总导入页」点击「FunRead 导入」，确认预览与 SQLite 均有 264 条。重启、筛选、全选和反选后，批量添加并移除测试分组，核对全部分组恢复原值。
+- [中文搜索与 HTTP 订阅](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52485108608)覆盖内网 HTTP 订阅、选择范围后输入关键词并点击搜索，以及使用飞卢移动站查找「青春」后查看详情。未覆盖实际 VPN 和全部精选书源。
+- [阅读栏](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52487223746)核对长按章节网址、打开来源菜单、刷新、离线范围和单章换源。通过 362 项测试，包括取消购买、过滤请求选项和非网页链接。未向真实站点提交购买。内网测试另核对正文刷新后再次换源保留整书来源、进度、旧章的网络缓存和替换记录。
+- [模拟追读](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52477099884)覆盖按日解锁和恢复阅读。[本书翻页与重复标题](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52478766847)通过 357 项测试。隐藏重复标题时仍可搜索标题，标记和书签引用正文位置。[四种图片样式](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52480146144)和[刷新范围](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52481144923)各通过 359 项测试。
+- [EPUB 阅读](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52482556670)核对注音、标题、行内插图和独立单图页后读取 SQLite，确认单图联动覆盖翻页。[API 验证](https://github.com/farfarfun-read/funread-app-api/actions/runs/52481873297)通过 307 项测试。图片位置、不同字体的基线与网络书插图仍需继续核对。
+- 详见[简体中文对照图册](https://github.com/farfarfun-read/funread-dev/tree/master/docs/testing/funread-flutter/zh-CN)。页面、弹窗、脚本兼容性与真机行为须分别验收。以上回放只覆盖列出的场景。
+
 ## 2026-12-29 换源、排版与反转目录
 
 - [简体中文设备对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52467752058)在原版 v1.3.1 和 Flutter 上从首页搜索「314」，查看详情、试读、入架，检查源变量与书籍变量，给来源评分、筛选并整书换源。Flutter 另外验证单章替换，检查书架来源、进度、两条换源候选以及唯一一条本章编辑记录。对照图见[书籍图册](https://github.com/farfarfun-read/funread-dev/blob/master/docs/testing/funread-flutter/zh-CN/books/README.md)。

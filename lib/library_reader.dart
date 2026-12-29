@@ -1706,21 +1706,38 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         }
         await db.editChapter(row, previous, row['rawTitle'] ?? row['title'], body);
       } else if (action == 17 || action == 21) {
-        final previous = await db.chapterEdit(row);
+        var previous = await db.chapterEdit(row);
         var body = previous ?? (_book['origin'] == 'loc_book'
             ? await db.localChapter(row)
             : await db.cachedText(row));
         if (body == null) throw const FormatException('未找到章节正文');
-        if (!mounted || generation != _request) return;
         if (action == 21) body = String.fromCharCodes(body.runes.toList().reversed);
+        final format = {'indent': action == 17 ? _style['indent'] : 0};
+        final display = await ReadingText.create(body, format);
+        if (!mounted || generation != _request) return;
         final colors = _colors;
+        final String original = row['rawTitle'] ?? row['title'];
         final editor = ChapterEditorPanel(
-          title: row['rawTitle'] ?? row['title'],
-          body: body,
+          title: original,
+          body: display,
           offset: _position,
           edited: previous != null,
           saveOnExit: action == 17,
-          save: (title, text) => db.editChapter(row, previous, title, text),
+          save: (title, text) => db.editChapter(row, previous, title, text ?? previous),
+          reset: () async {
+            final raw = _book['origin'] == 'loc_book'
+                ? await db.originalChapter(row)
+                : await chapterSource(db, _book, _source, _chapters, _index,
+                    refresh: ChapterRefresh.current, live: () => mounted && generation == _request);
+            if (raw.trim().isEmpty) throw const FormatException('未找到章节正文');
+            final restored = await ReadingText.create(raw, format);
+            if (!mounted || generation != _request) throw const FormatException('章节已变更');
+            if (previous != null) {
+              await db.editChapter(row, previous, original, null);
+              previous = null;
+            }
+            return restored;
+          },
         );
         final changed = await showDialog<bool>(
           context: context,
