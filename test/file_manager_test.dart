@@ -130,6 +130,7 @@ void main() {
     expect(border.color, isNull);
     expect(border.border, Border.all(color: const Color(0xa6000000)));
     await tester.tap(find.text('book.zip'));
+    expect(tester.getSemantics(find.text('确定')).rect.height, lessThan(60));
     await tester.tap(find.text('确定'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'confirm');
