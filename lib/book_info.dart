@@ -34,13 +34,14 @@ class BookLabels extends StatelessWidget {
 class BookInfoScreen extends StatelessWidget {
   const BookInfoScreen({
     super.key, required this.book, required this.colors, required this.cover,
-    required this.actions, required this.onAction, this.ink = false, this.backgroundCover,
+    required this.actions, required this.onAction, this.ink = false, this.backgroundCover, this.offlineAction,
   });
 
   final Map book, colors;
   final WidgetBuilder cover;
   final WidgetBuilder? backgroundCover;
   final List<String> actions;
+  final String? offlineAction;
   final ValueChanged<String> onAction;
   final bool ink;
   Color color(String key) => Color(colors[key]);
@@ -230,13 +231,16 @@ class BookInfoScreen extends StatelessWidget {
       borderRadius: BorderRadius.circular(large ? 23 : 8),
       color: shelf ? const Color(0x10000000) : bg,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: () => onAction(method), child: Container(
-        constraints: BoxConstraints(minHeight: large ? 46 : 32),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        alignment: large ? Alignment.center : null,
-        child: Center(widthFactor: 1, child: Text(title, textAlign: TextAlign.center,
-          style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: large ? 15 : 12,
-              fontWeight: large ? FontWeight.bold : FontWeight.normal))),
+      child: InkWell(
+        onTap: () => onAction(method),
+        onLongPress: method == 'read' && offlineAction != null ? () => onAction(offlineAction!) : null,
+        child: Container(
+          constraints: BoxConstraints(minHeight: large ? 46 : 32),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          alignment: large ? Alignment.center : null,
+          child: Center(widthFactor: 1, child: Text(title, textAlign: TextAlign.center,
+            style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: large ? 15 : 12,
+                fontWeight: large ? FontWeight.bold : FontWeight.normal))),
       )),
     );
   }
@@ -249,7 +253,8 @@ class BookInfoScreen extends StatelessWidget {
             ? context.label('remove_from_bookshelf', '删除书籍')
             : context.label('add_to_bookshelf', '放入书架'), true)),
         const SizedBox(width: 10),
-        Expanded(child: _button('read', context.label('reading', '阅读'), true)),
+        Expanded(child: Semantics(onLongPressHint: offlineAction,
+            child: _button('read', context.label('reading', '阅读'), true))),
       ])),
     ],
   )));

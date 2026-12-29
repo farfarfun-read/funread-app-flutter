@@ -437,14 +437,14 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           if (_saved != null) '置顶',
           if (source != null) ...['设置源变量', '设置书籍变量'],
           '拷贝书籍 URL', if (!local) '拷贝目录 URL',
-          if (_saved != null && !local) '允许更新',
+          if (_saved != null && source != null) '允许更新',
           if (local && widget.hasToc && url.endsWith('.txt')) '拆分超长章节',
           '删除提醒',
           if (_saved != null && !local) '清理缓存',
           '日志',
-          if (_saved != null && type & 8 != 0 && !url.endsWith('.pdf')) '离线、搜索与导出',
-          if (_saved != null && type & 96 != 0) '媒体离线',
         ],
+        offlineAction: _saved == null ? null : type & 96 != 0 ? '媒体离线'
+            : type & 8 != 0 && !url.endsWith('.pdf') ? '离线、搜索与导出' : null,
         onAction: _act,
       ),
     );

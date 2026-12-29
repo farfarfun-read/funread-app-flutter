@@ -446,18 +446,18 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             style: TextStyle(fontSize: 14, color: Color(widget.colors['secondary'] ?? widget.colors['summary'])))),
         for (final name in ['', ..._groups])
           readerMenuOption(_text, name, name.isEmpty ? context.label('all_source', '全部书源') : name,
-              checked: _group == name, radio: true),
+              checked: _group == name, radio: true, checkColor: _group == name ? _text : _text.withValues(alpha: .65)),
       ] : [
         for (final entry in labels.entries)
           if (entry.key == 'group')
             PopupMenuItem(value: entry.key, child: Row(children: [
               Expanded(child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              const Icon(Icons.arrow_right),
+              Icon(Icons.arrow_right, color: _text.withValues(alpha: .65)),
             ]))
           else readerMenuOption(_text, entry.key, entry.value,
               checked: ['checkAuthor', 'loadWords', 'loadInfo', 'loadToc'].contains(entry.key)
                   ? _options[entry.key] == true : null,
-              checkColor: _options[entry.key] == true ? _accent : null),
+              checkColor: _options[entry.key] == true ? _accent : _text.withValues(alpha: .65)),
       ],
     );
     if (!mounted || choice == null) return;
@@ -717,7 +717,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final search = context.label('search', '搜索');
     Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: color, fontSize: size, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
-    return Material(color: primary, elevation: 5,
+    return Material(color: primary, elevation: 5, shadowColor: Colors.black54,
       child: SizedBox(height: kToolbarHeight, child: Row(children: [
         if (_filtering) ...[
           const SizedBox(width: 24),
@@ -739,9 +739,10 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               onPressed: _clearFilter),
           const SizedBox(width: 4),
         ] else ...[
-          if (!_single) SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context)))
-          else const SizedBox(width: 16),
-          const SizedBox(width: 4),
+          if (!_single) ...[
+            SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context))),
+            const SizedBox(width: 4),
+          ] else const SizedBox(width: 16),
           Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               title(widget.chapter?['title'] ?? _name, 20),
@@ -802,7 +803,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           if (_single && (_pick != null || _choosing))
             Positioned.fill(top: kToolbarHeight, child: Material(color: background,
               child: Column(children: [
-                Material(color: background, elevation: 4, child: InkWell(
+                Material(color: background, elevation: 4, shadowColor: Colors.black54, child: InkWell(
                   onTap: _cancelSelection,
                   child: SizedBox(height: 36, width: double.infinity,
                     child: ImageIcon(const AssetImage('assets/navigation/arrow_down.png'),

@@ -32,6 +32,7 @@ void main() {
   };
   testWidgets('已入架书籍修改分组和阅读后保留详情，删除后退出', (tester) async {
     final books = _Books();
+    String? lastAction;
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
       body: TextButton(onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
         builder: (_) => LibraryBookInfo(
@@ -41,6 +42,7 @@ void main() {
           read: (_, {chapter, position, keepPreview, changed}) async {},
           pickGroups: (_) async => null, pickSource: (_) async => null,
           savedAction: (book, action) async {
+            lastAction = action;
             if (action == 'group') books.row = {...book, 'group': 1};
             if (action == 'read') books.row = {...book, 'durChapterTitle': '第二章'};
             if (action == 'shelf') books.row = null;
@@ -56,6 +58,7 @@ void main() {
     expect(find.text('登录'), findsOneWidget);
     expect(find.text('设置源变量'), findsOneWidget);
     expect(find.text('拆分超长章节'), findsNothing);
+    expect(find.text('离线、搜索与导出'), findsNothing);
     await tester.tap(find.text('设置书籍变量'));
     await tester.pumpAndSettle();
     expect(find.text('自定义说明\n书籍变量可在js中通过book.getVariable("custom")获取'), findsOneWidget);
@@ -66,6 +69,9 @@ void main() {
     await tester.tap(find.byTooltip('保存'));
     await tester.pumpAndSettle();
     expect(books.row!['variable'], '{"custom":"章节"}');
+    await tester.longPress(find.text('阅读'));
+    await tester.pumpAndSettle();
+    expect(lastAction, '离线、搜索与导出');
     for (final label in ['设置分组', '阅读']) {
       await tester.ensureVisible(find.text(label));
       await tester.tap(find.text(label));
