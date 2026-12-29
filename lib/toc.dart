@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
-import 'reader_theme.dart' show readerMenuOption;
+import 'reader_theme.dart' show readerMenuButton, readerMenuOption;
 
 import 'bookmarks.dart';
 import 'diagnostics.dart';
@@ -183,12 +183,9 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 icon: const Icon(Icons.search),
                 onPressed: () => setState(() => searching = true),
               ),
-            PopupMenuButton<String>(
+            readerMenuButton<String>(
               tooltip: context.label('more_options', '更多选项'),
               onSelected: action,
-              constraints: const BoxConstraints.tightFor(width: 196),
-              menuPadding: EdgeInsets.zero,
-              offset: const Offset(0, 4),
               itemBuilder: (_) => [
                 if (marks) ...[
                   PopupMenuItem(value: '导出 JSON', child: Text(context.label('export', '导出'))),

@@ -332,13 +332,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       'close': context.label('close', '关闭'),
     };
     final box = context.findRenderObject() as RenderBox;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final corner = box.localToGlobal(Offset(box.size.width, kToolbarHeight - 4), ancestor: overlay);
-    final choice = await showMenu<String>(
+    final choice = await readerToolbarMenu<String>(
       context: context,
-      position: RelativeRect.fromRect(corner & Size.zero, Offset.zero & overlay.size),
-      constraints: const BoxConstraints.tightFor(width: 196),
-      menuPadding: EdgeInsets.zero,
+      anchor: box.localToGlobal(Offset(box.size.width, kToolbarHeight / 2)),
       items: groups ? [
         for (final name in ['', ..._groups])
           CheckedPopupMenuItem(value: name, checked: _group == name,

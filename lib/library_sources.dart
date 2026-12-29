@@ -778,10 +778,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     _reload();
   }
 
-  Widget _groups(List groups) => PopupMenuButton<(String, String?)>(
-    constraints: widget.manage ? const BoxConstraints.tightFor(width: 196) : null,
-    menuPadding: widget.manage ? EdgeInsets.zero : null,
-    offset: widget.manage ? const Offset(40, 4) : Offset.zero,
+  Widget _groups(List groups) => readerMenuButton<(String, String?)>(
     tooltip: context.label('group', '分组'), icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
     onSelected: (choice) {
       if (choice.$1 == 'manage') {
@@ -883,9 +880,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               controller: _query, onChanged: _search,
             ),
             actions: [
-              if (!rss) PopupMenuButton<String>(
-                constraints: const BoxConstraints.tightFor(width: 196),
-                menuPadding: EdgeInsets.zero, offset: const Offset(88, 4),
+              if (!rss) readerMenuButton<String>(
                 icon: const ImageIcon(AssetImage('assets/navigation/sort.png')), tooltip: context.label('sort', '排序'),
                 onSelected: (key) {
                   if (key == 'reverse') {
@@ -908,10 +903,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 ],
               ),
               _groups(snapshot.data?['groups'] ?? const []),
-              PopupMenuButton<String>(
+              readerMenuButton<String>(
                 tooltip: context.label('more_options', '更多选项'),
-                constraints: const BoxConstraints.tightFor(width: 196),
-                menuPadding: EdgeInsets.zero, offset: const Offset(0, 4),
                 onSelected: _menu,
                 itemBuilder: (_) => [
                   for (final entry in {
@@ -1354,11 +1347,9 @@ class _OnlineSearchState extends State<OnlineSearch> {
             if (icon != null) Icon(icon, size: 22, color: Color(widget.colors!['text'])),
           ]));
       final size = MediaQuery.sizeOf(context);
-      final action = await showMenu<(String, String?)>(
+      final action = await readerToolbarMenu<(String, String?)>(
         context: context, requestFocus: false,
-        constraints: const BoxConstraints.tightFor(width: 196),
-        menuPadding: EdgeInsets.zero,
-        position: RelativeRect.fromLTRB(size.width - 48, MediaQuery.paddingOf(context).top + 52, 0, 0),
+        anchor: Offset(size.width, MediaQuery.paddingOf(context).top + kToolbarHeight / 2),
         items: [
           item('precision', context.label('precision_search', '精准搜索'),
               widget.library.precisionSearch ? Icons.check_box : Icons.check_box_outline_blank),

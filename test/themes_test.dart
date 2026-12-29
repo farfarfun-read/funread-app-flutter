@@ -6,6 +6,47 @@ import 'package:funread_app_flutter/themes.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
 
 void main() {
+  testWidgets('工具栏菜单贴右边，长列表保留滚动，返回或点击外侧不提交选择', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var count = 3;
+    final chosen = <int>[];
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(padding: const EdgeInsets.symmetric(vertical: 24)),
+        child: child!,
+      ),
+      home: Scaffold(appBar: AppBar(actions: [
+        readerMenuButton<int>(tooltip: '章节操作', onSelected: chosen.add, itemBuilder: (_) => [
+          for (var i = 0; i < count; i++) PopupMenuItem(value: i, child: Text('选项 $i')),
+        ]),
+      ])),
+    ));
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('章节操作'));
+      await tester.pumpAndSettle();
+    }
+    await open();
+    final first = find.byType(PopupMenuItem<int>).first;
+    expect(tester.getRect(first), const Rect.fromLTWH(124, 76, 196, 48));
+    await tester.tapAt(const Offset(50, 130));
+    await tester.pumpAndSettle();
+    expect(chosen, isEmpty);
+    count = 16;
+    await open();
+    expect(tester.getRect(first).top, 52);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('选项 0'), findsNothing);
+    expect(chosen, isEmpty);
+    await open();
+    await tester.ensureVisible(find.text('选项 15'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选项 15'));
+    await tester.pumpAndSettle();
+    expect(chosen, [15]);
+  });
+
   testWidgets('我的设置标题与说明保留 3dp 间隔，系统放大字体时行高随内容增长', (tester) async {
     var taps = 0;
     double height = 0;

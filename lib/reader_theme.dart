@@ -282,9 +282,70 @@ Future<int?> readerActionMenu(BuildContext anchor, Iterable<Map> items) {
   );
 }
 
+// Android aligns the menu with the toolbar edge. Flutter's showMenu always adds an 8dp gutter.
+Future<T?> readerToolbarMenu<T>({
+  required BuildContext context,
+  required Offset anchor,
+  required List<PopupMenuEntry<T>> items,
+  bool requestFocus = true,
+  Color? color,
+}) {
+  if (items.isEmpty) return Future.value();
+  final height = items.fold<double>(0, (sum, item) => sum + item.height);
+  return showDialog<T>(
+    context: context, useSafeArea: false, requestFocus: requestFocus, barrierColor: Colors.transparent,
+    builder: (dialog) {
+      final media = MediaQuery.of(dialog);
+      final theme = Theme.of(dialog);
+      final menu = theme.popupMenuTheme;
+      final text = (menu.textStyle ?? theme.textTheme.titleMedium!).copyWith(fontSize: 16, letterSpacing: 0);
+      final inset = media.padding + media.viewInsets;
+      return Padding(padding: inset, child: LayoutBuilder(builder: (_, bounds) {
+        final center = (anchor.dy - inset.top).clamp(0.0, bounds.maxHeight / 2);
+        final top = (bounds.maxHeight - height).clamp(center, center + kMinInteractiveDimension / 2);
+        final right = (bounds.maxWidth - anchor.dx + inset.left).clamp(0.0, bounds.maxWidth / 2);
+        return Align(alignment: Alignment.topRight, child: Padding(
+          padding: EdgeInsets.only(top: top, right: right),
+          child: Semantics(
+            scopesRoute: true, namesRoute: true, explicitChildNodes: true,
+            label: MaterialLocalizations.of(dialog).popupMenuLabel,
+            child: Material(
+              elevation: 8, color: color ?? menu.color ?? theme.colorScheme.surface,
+              child: PopupMenuTheme(data: menu.copyWith(textStyle: text), child: SizedBox(
+                width: 196, child: SingleChildScrollView(
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: items),
+                ),
+              )),
+            ),
+          ),
+        ));
+      }));
+    },
+  );
+}
+
+Widget readerMenuButton<T>({
+  required String tooltip,
+  required PopupMenuItemBuilder<T> itemBuilder,
+  required ValueChanged<T> onSelected,
+  Widget? icon, Color? color, bool enabled = true, bool alignToButton = false,
+}) => Builder(builder: (button) => IconButton(
+  tooltip: tooltip, icon: icon ?? const Icon(Icons.more_vert),
+  onPressed: !enabled ? null : () async {
+    final box = button.findRenderObject() as RenderBox;
+    final end = box.localToGlobal(Offset(box.size.width, box.size.height / 2));
+    final choice = await readerToolbarMenu<T>(
+      context: button, items: itemBuilder(button), color: color,
+      anchor: alignToButton ? end : Offset(MediaQuery.sizeOf(button).width, end.dy),
+    );
+    if (choice != null && button.mounted) onSelected(choice);
+  },
+));
+
 PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {String? asset, bool? checked, bool radio = false}) {
   return PopupMenuItem(value: value,
-    textStyle: TextStyle(fontSize: 16, color: color),
+    textStyle: TextStyle(fontSize: 16, letterSpacing: 0, color: color),
     padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
     child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
       if (asset != null) ...[

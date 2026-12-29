@@ -1458,7 +1458,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Widget _chapterButton(String label, String icon, int tap, List<PopupMenuEntry<int>> actions) =>
+  Widget _chapterButton(String label, String icon, int tap, List<(int, String)> actions) =>
       Builder(builder: (button) => Tooltip(
     message: label,
     triggerMode: TooltipTriggerMode.manual,
@@ -1466,12 +1466,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       onTap: () => _chapterAction(tap),
       onLongPress: () async {
         final box = button.findRenderObject() as RenderBox;
-        final overlay = Overlay.of(button).context.findRenderObject() as RenderBox;
-        final corner = box.localToGlobal(Offset(0, box.size.height), ancestor: overlay);
-        final action = await showMenu<int>(
-          context: button, menuPadding: EdgeInsets.zero,
-          position: RelativeRect.fromRect(corner & Size(box.size.width, 0), Offset.zero & overlay.size),
-          items: actions,
+        final color = _colors == null ? Theme.of(context).colorScheme.onSurface : Color(_colors!['text']);
+        final action = await readerToolbarMenu<int>(
+          context: button,
+          anchor: Offset(MediaQuery.sizeOf(button).width, box.localToGlobal(box.size.center(Offset.zero)).dy),
+          items: [for (final (id, title) in actions) readerMenuOption(color, id, title, asset: 'bubble_chart')],
         );
         if (mounted && action != null) await _chapterAction(action);
       },
@@ -2184,14 +2183,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               _chapterButton(context.label('change_origin', '换源'), 'exchange',
                                   widget.onBookSource == null ? 23 : 36, [
                                 if (widget.onChapterSource != null && _chapter['isVolume'] != 1)
-                                  PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
+                                  (23, context.label('chapter_change_source', '单章换源')),
                                 if (widget.onBookSource != null)
-                                  PopupMenuItem(value: 36, child: Text(context.label('book_change_source', '整书换源'))),
+                                  (36, context.label('book_change_source', '整书换源')),
                               ]),
                             _chapterButton(context.label('refresh', '刷新'), 'refresh_black_24dp', 22, [
-                              PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新当前章节'))),
-                              PopupMenuItem(value: 41, child: Text(context.label('menu_refresh_after', '刷新之后章节'))),
-                              PopupMenuItem(value: 42, child: Text(context.label('menu_refresh_all', '刷新全部章节'))),
+                              (22, context.label('menu_refresh_dur', '刷新当前章节')),
+                              (41, context.label('menu_refresh_after', '刷新之后章节')),
+                              (42, context.label('menu_refresh_all', '刷新全部章节')),
                             ]),
                             IconButton(
                               tooltip: context.label('offline_cache', '离线缓存'),
@@ -2203,11 +2202,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
                           ),
-                          PopupMenuButton<int>(
+                          readerMenuButton<int>(
                             tooltip: '章节操作',
-                            constraints: const BoxConstraints.tightFor(width: 196),
-                            menuPadding: EdgeInsets.zero,
-                            position: PopupMenuPosition.under,
                             onSelected: (action) {
                               switch (action) {
                                 case 27: _chapterOptions(simulation: true);

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
+import 'reader_theme.dart' show readerMenuButton;
 import 'package:flutter/services.dart';
 
 class ChapterEditorPanel extends StatefulWidget {
@@ -122,12 +123,10 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         actions: [
           IconButton(tooltip: context.label('action_save', '保存'), onPressed: _loading ? null : () => _save(),
               icon: const ImageIcon(AssetImage('assets/navigation/save.png'))),
-          PopupMenuButton<String>(
+          readerMenuButton<String>(
             tooltip: context.label('more_options', '更多'),
             enabled: !_loading,
-            constraints: const BoxConstraints.tightFor(width: 196),
-            menuPadding: EdgeInsets.zero,
-            position: PopupMenuPosition.under,
+            alignToButton: true,
             onSelected: (key) async {
               if (key == 'reset') {
                 await _save(reset: true);

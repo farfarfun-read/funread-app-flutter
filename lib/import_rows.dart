@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart' show importKind;
 import 'app_labels.dart';
-import 'reader_theme.dart' show readerMenuOption;
+import 'reader_theme.dart' show readerMenuButton, readerMenuOption;
 import 'selection_bar.dart' show selectionCount;
 import 'source_fields.dart' show CodeEditorPanel;
 
@@ -263,10 +263,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor)),
             )),
-          if (source) PopupMenuButton<String>(
+          if (source) readerMenuButton<String>(
             tooltip: context.label('more_options', '更多'),
-            constraints: const BoxConstraints.tightFor(width: 196),
-            menuPadding: EdgeInsets.zero,
+            alignToButton: true,
             onSelected: (key) {
               if (keep.containsKey(key)) {
                 setState(() => keep[key] = !keep[key]!);
@@ -274,7 +273,6 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 toggle(widget.rows.where((row) => key == 'new' ? old(row) == null : newer(row)));
               }
             },
-            offset: const Offset(0, 4),
             itemBuilder: (_) => [
               if (!rss) ...[
                 PopupMenuItem(value: 'new', child: Text(context.label('select_new_source', '选中新增源'))),
