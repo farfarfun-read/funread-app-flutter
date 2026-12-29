@@ -1615,6 +1615,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
+        // TextChapterLayout puts line spacing below each line. Flutter puts
+        // most of it above the first baseline, adding it to the title gap.
+        final firstLeading = scaler.scale(_font) * (style.height! - ratio);
         final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
             scaler.scale(titleSize) * spacing / 10;
         final span = TextSpan(text: title, style: style.copyWith(
@@ -1626,10 +1629,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           ..layout(maxWidth: width);
         final available = constraints.maxHeight - (_illustrations.containsKey(0) ? _imageHeight : 0) -
             scaler.scale(_font) * style.height!;
-        headingHeight = (painter.height + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
-        final padding = (headingHeight - painter.height).clamp(0.0, top);
-        // Android adds line spacing after the title, not above its first glyph.
         final single = painter.computeLineMetrics().length == 1;
+        // A single-line heading is painted at height 1. Keep enough room for its glyphs.
+        final spare = single ? (painter.height - scaler.scale(titleSize)).clamp(0.0, painter.height) : 0.0;
+        final titleHeight = painter.height - firstLeading.clamp(0.0, spare);
+        headingHeight = (titleHeight + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
+        final padding = (headingHeight - titleHeight).clamp(0.0, top);
         painter.dispose();
         if (headingHeight > 0) {
           _heading = SizedBox(

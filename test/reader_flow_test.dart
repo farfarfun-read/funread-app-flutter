@@ -120,13 +120,13 @@ class _OnlineBooks extends _Books {
   }
 }
 
-Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true}) => MaterialApp(
+Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true, Map<String, int> layout = const {}}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
     recordTime: false,
     fontSize: 20,
-    style: {'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
+    style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
     dark: false,
     onStyle: style ?? (_) {},
     onFontSize: size ?? (_) {},
@@ -308,6 +308,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(_pages(tester).text, db.bodies[1]);
     expect(db.saved.last, (1, 3));
+  });
+
+  testWidgets('大行距下标题与正文之间仍保留可调的下距', (tester) async {
+    Future<double> header(int gap) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_reader(_Books(), layout: {'lines': 25, 'titleBottomSpacing': gap}));
+      await tester.pumpAndSettle();
+      return (_pages(tester).heading! as SizedBox).height!;
+    }
+    final minimum = await header(0);
+    expect(minimum, greaterThan(0));
+    expect(await header(10), closeTo(minimum + 10, .001));
+    expect(await header(100), greaterThan(minimum));
   });
 
   testWidgets('chapter heading is separate from selectable book text and is not duplicated', (tester) async {
