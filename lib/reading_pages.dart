@@ -24,7 +24,7 @@ class _Indent extends TextSpan {
 }
 
 // Keep paragraph spacing in the line metrics without inserting characters into selections.
-TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? hit}) {
+TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? hit, TextStyle? indentStyle}) {
   TextSpan part(int start, int end, [TextStyle? extra]) {
     final value = text.substring(start, end);
     if (hit == null || hit.start >= end || hit.end <= start) return TextSpan(text: value, style: extra);
@@ -50,7 +50,7 @@ TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? h
       while (text.startsWith('　', start)) {
         start++;
       }
-      spans.add(_Indent(text: text.substring(indent, start), style: indent == 0 ? style : extra));
+      spans.add(_Indent(text: text.substring(indent, start), style: indent == 0 ? indentStyle ?? style : extra));
     } else if (start > 0 && spacing != 0) {
       final end = start + line[0]!.characters.first.length;
       spans.add(part(start, end, extra));
@@ -60,6 +60,63 @@ TextSpan readingSpan(String text, TextStyle style, double spacing, {TextRange? h
     start = line.end;
   }
   return TextSpan(style: style, children: spans);
+}
+
+typedef PositionedLine = ({Offset origin, TextSpan span});
+
+// Shape the visible column once. Keep hard breaks and indentation in the selectable UTF-16 text.
+List<PositionedLine> readingLines(
+  String text, TextStyle style, TextDirection direction, TextScaler scaler, double width, {
+  required double fontHeight, required double spacing, required double extra, required bool heading,
+  required bool justify, required bool continues, TextRange? hit,
+}) {
+  if (text.isEmpty || width <= 0) return const [];
+  final painter = TextPainter(
+    text: readingSpan(text, style, 0), textDirection: direction, textScaler: scaler,
+  )..layout(maxWidth: width);
+  try {
+    final lines = painter.computeLineMetrics();
+    final starts = [0];
+    for (final line in lines.skip(1)) {
+      final point = Offset(line.left + line.width / 2, line.baseline - line.ascent / 2);
+      final start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
+      if (start > starts.last && start < text.length) starts.add(start);
+    }
+    final em = scaler.scale(style.fontSize ?? 14);
+    final base = style.copyWith(height: fontHeight);
+    final result = <PositionedLine>[];
+    var y = heading ? extra * em : 0.0;
+    for (final (i, start) in starts.indexed) {
+      final end = i + 1 < starts.length ? starts[i + 1] : text.length;
+      final raw = text.substring(start, end);
+      final hard = raw.endsWith('\n') || raw.endsWith('\r');
+      final remaining = width - lines[i].width;
+      var line = base;
+      var x = 0.0;
+      if (justify && !hard && remaining > 0 && (end < text.length || continues)) {
+        final words = raw.replaceFirst(RegExp(r'^　+'), '');
+        final spaces = ' '.allMatches(words).length;
+        if (spaces > 1) {
+          line = base.copyWith(wordSpacing: (base.wordSpacing ?? 0) + remaining / spaces);
+        } else {
+          final gaps = words.characters.length - 1;
+          if (gaps > 0) {
+            final gap = remaining / gaps;
+            line = base.copyWith(letterSpacing: (base.letterSpacing ?? 0) + gap);
+            x = -gap / 2;
+          }
+        }
+      }
+      final selection = hit == null || hit.end <= start || hit.start >= end ? null : TextRange(
+        start: (hit.start - start).clamp(0, raw.length), end: (hit.end - start).clamp(0, raw.length),
+      );
+      result.add((origin: Offset(x, y), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base)));
+      y += em * ((style.height ?? 1) + extra + (hard ? spacing / 10 : 0));
+    }
+    return result;
+  } finally {
+    painter.dispose();
+  }
 }
 
 class ReadingPages extends StatefulWidget {
@@ -81,6 +138,8 @@ class ReadingPages extends StatefulWidget {
     this.illustration,
     this.heading,
     this.gap = 0,
+    this.columnWidth,
+    this.fontHeight = 1,
     this.spacing = 0,
     this.selectText = true,
     this.align = TextAlign.start,
@@ -94,6 +153,8 @@ class ReadingPages extends StatefulWidget {
   final Widget? Function(int)? illustration;
   final bool selectText;
   final double gap, spacing;
+  final double? columnWidth;
+  final double fontHeight;
   final TextAlign align;
   final int page, mode;
   final TextStyle style;
@@ -133,9 +194,9 @@ class _ReadingPagesState extends State<ReadingPages> {
 
   List<int> get _offsets => widget.columns ?? widget.starts;
 
-  List<TextSpan> _spread(int page) {
-    if (widget.columns == null) return [_span(page)];
-    return [_span(page * 2), page * 2 + 1 < _offsets.length ? _span(page * 2 + 1) : const TextSpan()];
+  List<List<PositionedLine>> _spread(int page) {
+    if (widget.columns == null) return [_lines(page)];
+    return [_lines(page * 2), page * 2 + 1 < _offsets.length ? _lines(page * 2 + 1) : const []];
   }
 
   String _body(int index) {
@@ -146,14 +207,19 @@ class _ReadingPagesState extends State<ReadingPages> {
     );
   }
 
-  TextSpan _span(int index) {
+  List<PositionedLine> _lines(int index) {
     final hit = widget.highlight;
     final offset = _offsets[index];
-    final extra = widget.leading[offset];
-    final style = extra == null ? widget.style : widget.style.copyWith(height: (widget.style.height ?? 1) + extra);
-    return readingSpan(_body(index), style, widget.spacing, hit: hit == null ? null :
-        TextRange(start: (hit.start - offset).clamp(0, widget.text.length),
-            end: (hit.end - offset).clamp(0, widget.text.length)));
+    final selected = hit == null ? null : TextRange(start: (hit.start - offset).clamp(0, widget.text.length),
+        end: (hit.end - offset).clamp(0, widget.text.length));
+    final width = widget.columnWidth;
+    if (width == null || width <= 0) {
+      return [(origin: Offset.zero, span: readingSpan(_body(index), widget.style, widget.spacing, hit: selected))];
+    }
+    return readingLines(_body(index), widget.style, Directionality.of(context), MediaQuery.textScalerOf(context), width,
+        fontHeight: widget.fontHeight, spacing: widget.spacing, extra: widget.leading[offset] ?? 0,
+        heading: index == 0 && widget.heading != null, justify: widget.align == TextAlign.justify,
+        continues: index + 1 < _offsets.length, hit: selected);
   }
 
   Widget _page(int index) {
@@ -174,16 +240,25 @@ class _ReadingPagesState extends State<ReadingPages> {
 
   Widget _column(int index, {bool paired = false}) {
     final image = widget.illustration?.call(_offsets[index]);
-    final text = ClipRect(
+    final lines = _lines(index);
+    final fixed = widget.columnWidth != null;
+    Widget text = fixed ? ClipRect(
+      key: ValueKey(index),
+      child: Stack(fit: StackFit.expand, children: [
+        for (final line in lines)
+          Positioned(left: line.origin.dx, top: line.origin.dy, right: line.origin.dx,
+            child: Text.rich(line.span, style: widget.style, softWrap: false, maxLines: 1, overflow: TextOverflow.visible)),
+      ]),
+    ) : ClipRect(
       key: ValueKey(index),
       child: Align(
         alignment: Alignment.topLeft,
         child: SizedBox(
           width: double.infinity,
           child: paired && widget.selectText
-              ? Text.rich(_span(index), style: widget.style, textAlign: widget.align, textHeightBehavior: _pageHeight)
+              ? Text.rich(lines.single.span, style: widget.style, textAlign: widget.align, textHeightBehavior: _pageHeight)
               : SelectableText.rich(
-                  _span(index),
+                  lines.single.span,
                   enableInteractiveSelection: widget.selectText,
                   style: widget.style,
                   textAlign: widget.align,
@@ -197,6 +272,9 @@ class _ReadingPagesState extends State<ReadingPages> {
         ),
       ),
     );
+    if (fixed && !paired && widget.selectText) {
+      text = _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[index], child: text);
+    }
     final heading = index == 0 ? widget.heading : null;
     if (image == null && heading == null) return text;
     return Column(children: [
@@ -349,7 +427,7 @@ class _SpreadSelectionState extends State<_SpreadSelection> {
 
 class _Turn extends CustomPainter {
   _Turn(this.before, this.after, this.gap, this.align, this.forward, this.fraction, this.paper, this.scale, this.direction);
-  final List<TextSpan> before, after;
+  final List<List<PositionedLine>> before, after;
   final double gap;
   final TextAlign align;
   final bool forward;
@@ -361,18 +439,17 @@ class _Turn extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    void draw(List<TextSpan> columns) {
+    void draw(List<List<PositionedLine>> columns) {
       final width = columns.length == 1 ? size.width : (size.width - gap) / 2;
-      for (final (index, value) in columns.indexed) {
-        final painter = TextPainter(
-          text: value,
-          textScaler: scale,
-          textDirection: direction,
-          textAlign: align,
-          textHeightBehavior: _pageHeight,
-        )..layout(minWidth: width, maxWidth: width);
-        painter.paint(canvas, Offset(index * (width + gap), 0));
-        painter.dispose();
+      for (final (index, lines) in columns.indexed) {
+        for (final line in lines) {
+          final painter = TextPainter(
+            text: line.span, textScaler: scale, textDirection: direction,
+            textAlign: align, maxLines: lines.length == 1 ? null : 1,
+          )..layout(maxWidth: width - 2 * line.origin.dx);
+          painter.paint(canvas, Offset(index * (width + gap), 0) + line.origin);
+          painter.dispose();
+        }
       }
     }
 

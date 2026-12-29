@@ -316,6 +316,43 @@ void main() {
     expect(readingSettings({'bottomJustify': false})['bottomJustify'], isFalse);
   });
 
+  testWidgets('标题参与余高分配，段距只占用段前位置，跨页行保留两端对齐', (_) async {
+    const style = TextStyle(fontSize: 20, height: 1.2, letterSpacing: 0);
+    final leading = <int, double>{};
+    final pages = pageOffsets('甲\n乙\n丙\n丁', const Size(200, 114), style,
+        TextScaler.noScaling, TextDirection.ltr, spacing: 5, header: 20, heading: true,
+        glyphHeight: 20, leading: leading);
+    expect(pages, [0, 6]);
+    expect(leading[0], closeTo(2 / 20, .001));
+    final rows = readingLines('甲\n乙\n丙', style, TextDirection.ltr, TextScaler.noScaling, 200,
+        fontHeight: 1, spacing: 5, extra: leading[0]!, heading: true, justify: true, continues: false);
+    expect(rows.map((line) => line.origin.dy), [2, 38, 74]);
+    expect(rows.map((line) => line.span.toPlainText()).join(), '甲\n乙\n丙');
+    final wrapped = readingLines('　　甲乙', style, TextDirection.ltr, TextScaler.noScaling, 90,
+        fontHeight: 1, spacing: 5, extra: 0, heading: false, justify: true, continues: true);
+    expect(wrapped.single.span.children!.first.style!.letterSpacing, 0);
+    expect(wrapped.single.span.style!.letterSpacing, closeTo(10, .01));
+    expect(wrapped.single.origin.dx, closeTo(-5, .01));
+  });
+
+  testWidgets('逐行排版可跨段选择，书签仍引用含换行和表情的原文', (tester) async {
+    const text = '甲😀\n　　乙';
+    final marks = <(int, String)>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
+      text: text, starts: const [0], page: 0, mode: 0, columnWidth: 200,
+      style: const TextStyle(fontSize: 20, height: 1.2), spacing: 5, paper: Colors.white,
+      mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+    ))));
+    await tester.longPressAt(tester.getTopLeft(find.text('甲😀\n')) + const Offset(6, 10));
+    await tester.pumpAndSettle();
+    final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
+    toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
+    expect(marks, [(0, text)]);
+  });
+
   test('段距保留实际字体高度的小数，缩进和选区仍使用原文位置', () {
     const body = '甲😀\n　　乙';
     const style = TextStyle(fontSize: 22, height: 1.5);

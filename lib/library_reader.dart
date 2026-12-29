@@ -107,24 +107,28 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
   double header = 0, double spacing = 0, Map<int, double>? leading, int base = 0,
+  double? glyphHeight, bool heading = false,
 }) {
   if (text.isEmpty || size.isEmpty) return [0];
   final painter = TextPainter(
-    text: readingSpan(text, style, spacing),
+    text: readingSpan(text, style, 0),
     textScaler: scaler,
     textDirection: direction,
   )..layout(maxWidth: size.width);
   try {
     final lines = painter.computeLineMetrics();
     if (lines.isEmpty) return [0];
-    final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), [
-      // Android rounds baselines to pixels, so a fallback glyph can start just above zero.
-      for (final (index, line) in lines.indexed)
-        [
-          (line.baseline - line.ascent).clamp(0.0, double.infinity) + (index == 0 ? 0 : header),
-          line.baseline + line.descent + header,
-        ],
-    ]);
+    final em = scaler.scale(style.fontSize ?? 14);
+    final advance = em * (style.height ?? 1);
+    final height = glyphHeight ?? advance;
+    final boxes = <List<double>>[];
+    double top = 0;
+    for (final (i, line) in lines.indexed) {
+      if (i == lines.length - 1 && i > 0 && text.endsWith('\n')) break;
+      boxes.add([i == 0 ? 0 : top + header, top + height + header]);
+      top += advance + (line.hardBreak ? em * spacing / 10 : 0);
+    }
+    final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), boxes);
     final offsets = [0];
     for (final index in starts.skip(1)) {
       final line = lines[index];
@@ -133,16 +137,14 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
       if (start > offsets.last && start < text.length) offsets.add(start);
     }
     // TextPage.upLinesPosition distributes the remaining space only on near-full pages.
-    if (leading != null && style.fontSize != null && style.height != null && starts.length == offsets.length) {
-      final em = scaler.scale(style.fontSize!);
+    if (leading != null && em > 0 && starts.length == offsets.length) {
       for (final (page, first) in starts.indexed) {
-        var last = (page + 1 < starts.length ? starts[page + 1] : lines.length) - 1;
-        if (last == lines.length - 1 && text.endsWith('\n')) last--;
-        if (last <= first || em <= 0) continue;
-        final top = first == 0 ? -header : lines[first].baseline - lines[first].ascent;
-        final free = size.height - (lines[last].baseline + lines[last].descent - top);
-        if (free > 0 && free < em * (style.height! + 1)) {
-          leading[base + offsets[page]] = free / (last - first) / em;
+        final last = (page + 1 < starts.length ? starts[page + 1] : boxes.length) - 1;
+        final gaps = last - first + (first == 0 && heading ? 1 : 0);
+        if (gaps <= 0) continue;
+        final free = size.height - (boxes[last][1] - boxes[first][0]);
+        if (free > 0 && free < advance + height) {
+          leading[base + offsets[page]] = free / gaps / em;
         }
       }
     }
@@ -155,16 +157,18 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
   Map<int, List<int>> images, double height, {
-  double heading = 0, double spacing = 0, Map<int, double>? leading,
+  double heading = 0, double spacing = 0, Map<int, double>? leading, double? glyphHeight,
 }) {
-  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading, spacing: spacing, leading: leading);
+  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading,
+      heading: heading > 0, spacing: spacing, leading: leading, glyphHeight: glyphHeight);
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
   final pages = <int>[];
   for (var i = 0; i + 1 < breaks.length; i++) {
     final start = breaks[i];
     final part = text.substring(start, breaks[i + 1]);
     final header = (images.containsKey(start) ? height : 0.0) + (start == 0 ? heading : 0.0);
-    final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing, leading: leading, base: start);
+    final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing,
+        leading: leading, base: start, heading: start == 0 && heading > 0, glyphHeight: glyphHeight);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
@@ -200,7 +204,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   double _imageHeight = 0;
   String? _text, _error;
   bool _loading = false, _menu = false, _lastPage = false;
-  (Size, TextStyle, TextScaler, TextDirection, double?, double)? _layout;
+  (Size, TextStyle, TextScaler, TextDirection, double?, double, double)? _layout;
   List<int>? _columns;
   Map<int, double> _leading = {};
   List<int> _starts = [0];
@@ -857,7 +861,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ? const <int>[]
             : _layout != null
             ? _starts
-            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6),
+            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6, glyphHeight: layout.$7),
                 layout.$5 != null);
         for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
@@ -1570,10 +1574,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   double get _lineRatio {
     final painter = TextPainter(
-      text: TextSpan(text: 'M', style: TextStyle(fontFamily: _fontFamily, fontSize: _font)),
+      text: TextSpan(text: 'M', style: TextStyle(fontFamily: _fontFamily, fontSize: 1024)),
       textDirection: TextDirection.ltr,
     )..layout();
-    final ratio = painter.height / _font;
+    final ratio = painter.height / 1024;
     painter.dispose();
     return ratio;
   }
@@ -1585,7 +1589,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     // TextChapterLayout keeps fractional font metrics until the line is positioned.
     final spacing = (_style['paragraphSpacing'] as int? ?? 0) * ratio;
     final scaler = MediaQuery.textScalerOf(context);
-    final pixels = scaler.scale(_font) * MediaQuery.devicePixelRatioOf(context);
+    final glyphHeight = scaler.scale(_font) * ratio;
     final lines = _style['lines'] as int?;
     final style = DefaultTextStyle.of(context).style.copyWith(
       color: Color(_paper['color']),
@@ -1594,14 +1598,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       fontFamily: _fontFamily,
       fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
       // Android multiplies the font metrics height, Flutter multiplies the em size.
-      height: lines == null || pixels == 0 ? 1.6 : (pixels * lines / 10 * ratio).ceil() / pixels,
+      height: lines == null ? 1.6 : lines / 10 * ratio,
       letterSpacing: (_style['letters'] ?? 0) / 10,
     );
     final direction = Directionality.of(context);
     final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
     final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
     final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
-    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing);
+    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing, glyphHeight);
     if (_layout != layout) {
       final initial = _layout == null;
       _illustrations = {};
@@ -1622,9 +1626,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
-        // TextChapterLayout puts line spacing below each line. Flutter puts
-        // leading on both sides of the line box.
-        final firstLeading = scaler.scale(_font) * (style.height! - ratio) / 2;
         final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
             scaler.scale(titleSize) * spacing / 10;
         final span = TextSpan(text: title, style: style.copyWith(
@@ -1637,9 +1638,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         final available = constraints.maxHeight - (_illustrations.containsKey(0) ? _imageHeight : 0) -
             scaler.scale(_font) * style.height!;
         final single = painter.computeLineMetrics().length == 1;
-        // A single-line heading is painted at height 1. Keep enough room for its glyphs.
-        final spare = single ? (painter.height - scaler.scale(titleSize)).clamp(0.0, painter.height) : 0.0;
-        final titleHeight = painter.height - firstLeading.clamp(0.0, spare);
+        final titleHeight = single ? scaler.scale(titleSize) * style.height! : painter.height;
         headingHeight = (titleHeight + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
         final padding = (headingHeight - titleHeight).clamp(0.0, top);
         painter.dispose();
@@ -1660,7 +1659,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       _leading = {};
       final offsets = illustratedPages(_text!, layout.$1, style, scaler, direction, _illustrations, _imageHeight,
-          heading: headingHeight, spacing: spacing, leading: _style['bottomJustify'] == false ? null : _leading);
+          heading: headingHeight, spacing: spacing, glyphHeight: glyphHeight, leading: _style['bottomJustify'] == false ? null : _leading);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -1710,7 +1709,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,
-              leading: _leading,
+              leading: _leading, columnWidth: width, fontHeight: ratio,
               heading: _heading,
               illustration: _illustrations.isEmpty ? null : (at) {
                 final files = _illustrations[at];
