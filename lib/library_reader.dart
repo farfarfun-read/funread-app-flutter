@@ -139,7 +139,7 @@ List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler
         final top = first == 0 ? -header : lines[first].baseline - lines[first].ascent;
         final free = size.height - (lines[last].baseline + lines[last].descent - top);
         if (free > 0 && free < em * (style.height! + 1)) {
-          final extra = (free / (last - first + 1)).floor();
+          final extra = free.round() ~/ (last - first + 1);
           if (extra > 0) leading[base + offsets[page]] = extra / em;
         }
       }
@@ -1616,8 +1616,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
         // TextChapterLayout puts line spacing below each line. Flutter puts
-        // most of it above the first baseline, adding it to the title gap.
-        final firstLeading = scaler.scale(_font) * (style.height! - ratio);
+        // leading on both sides of the line box.
+        final firstLeading = scaler.scale(_font) * (style.height! - ratio) / 2;
         final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
             scaler.scale(titleSize) * spacing / 10;
         final span = TextSpan(text: title, style: style.copyWith(

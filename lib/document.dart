@@ -95,7 +95,10 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                     _html,
                     factoryBuilder: DocumentFactory.new,
                     customStylesBuilder: !widget.markdown || widget.notes ? null : (element) => switch (element.localName) {
-                      'h1' || 'h2' => {'border-bottom': '1px solid #aaa', 'font-weight': '500', 'margin-bottom': '14px'},
+                      'h1' || 'h2' => {
+                        'border-bottom': '1px solid #aaa', 'font-weight': '500', 'margin-bottom': '14px',
+                        if (element.localName == 'h2') 'line-height': '1.38',
+                      },
                       'ul' || 'ol' => {'padding-left': '24px'},
                       'h3' || 'strong' => {'font-weight': '500'},
                       'p' when element.parent?.localName == 'blockquote' => {'margin': '0'},
@@ -105,7 +108,6 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                     textStyle: TextStyle(
                       fontSize: 14, color: widget.color, letterSpacing: 0,
                       height: widget.notes ? 1.35 : 1.42,
-                      leadingDistribution: widget.notes ? null : TextLeadingDistribution.even,
                     ),
                     onTapUrl: (url) async {
                       if (url.startsWith('#')) return false;
