@@ -422,7 +422,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _open({bool resume = false, (int, int)? jump}) async {
+  Future<void> _open({bool resume = false, (int, int)? jump, bool keepMenu = false}) async {
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -465,7 +465,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final index = _chapters.indexWhere((row) => row['index'] == requested);
       if (index < 0) throw const FormatException('章节已变更');
       final same = state['chapter']?['url'] == _chapters[index]['url'];
-      await _load(index, position: jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0));
+      await _load(index, keepMenu: keepMenu,
+          position: jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0));
       if (!resume && mounted && _text != null && widget.onGridHelp != null) {
         await _grid();
         if (mounted) widget.onGridHelp!();
@@ -526,6 +527,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     int position = 0,
     bool last = false,
     bool speaking = false,
+    bool keepMenu = false,
     BookMatches? matches,
   }) async {
     if (!speaking && _narration != null) _endSpeech();
@@ -538,7 +540,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     setState(() {
       _loading = true;
       _error = null;
-      _menu = false;
+      if (!keepMenu) _menu = false;
       _index = index;
       _position = position;
       _lastPage = last;
@@ -1759,7 +1761,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         await syncSavedBook(db, _url, opening: false, manual: true);
         _message('已同步阅读进度');
       }
-      if (mounted && generation == _request) await _open(resume: true);
+      if (mounted && generation == _request) await _open(resume: true, keepMenu: action == 17);
     } catch (error) {
       _message('$error');
     }

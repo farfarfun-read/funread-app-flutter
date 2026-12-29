@@ -107,6 +107,10 @@ class _OnlineBooks extends _Books {
   @override
   Future<String?> chapterEdit(Map row) async => edit;
   @override
+  Future<String> originalChapter(Map entry) async => bodies[entry['index']];
+  @override
+  Future<String> localChapter(Map entry) async => edit ?? bodies[entry['index']];
+  @override
   Future<void> editChapter(Map row, String? previous, String title, String? body) async {
     expect(previous, edit);
     edit = body;
@@ -466,6 +470,24 @@ void main() {
     await _tap(tester, find.descendant(of: find.byType(AppBar), matching: find.text('新书名')));
     expect(find.byType(ReadingPages), findsNothing);
     expect(find.text('从书架打开'), findsOneWidget);
+  });
+
+  testWidgets('重置本地编辑后恢复原文，关闭编辑器仍可操作阅读菜单', (tester) async {
+    final db = _OnlineBooks()..edit = '已修改';
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).text, '已修改');
+    await _menu(tester, '章节操作');
+    await _tap(tester, find.text('编辑内容'));
+    await _tap(tester, find.byTooltip('更多'));
+    await _tap(tester, find.text('重置'));
+    await _tap(tester, find.text('恢复'));
+    expect(db.edit, isNull);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, db.bodies.first);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('章节操作'), findsOneWidget);
+    expect(_pages(tester).text, db.bodies.first);
   });
 
   testWidgets('reversing a network chapter previews code points and waits for save', (tester) async {
