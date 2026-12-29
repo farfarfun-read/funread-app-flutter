@@ -198,18 +198,29 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     PaintingBinding.instance.imageCache.maximumSizeBytes = (_options['bitmapCacheSize'] ?? 50) * 1024 * 1024;
   }
 
-  Future<void> _save(String key, Object value) {
+  Future<void> _save(String key, Object value, {bool report = true}) {
     if (key == 'loadCoverOnlyWifi') _covers.clear();
+    final previous = _options[key];
     setState(() => _options[key] = value);
     _applyPreferences();
     _settingsRevision.value++;
     final text = jsonEncode(_options);
-    return _saving = _saving
-        .then((_) async {
-          final file = await File('${_settings.path}.tmp').writeAsString(text, flush: true);
-          await file.rename(_settings.path);
-        })
-        .catchError(_report);
+    final pending = _saving.then((_) async {
+      final file = await File('${_settings.path}.tmp').writeAsString(text, flush: true);
+      await file.rename(_settings.path);
+    });
+    _saving = pending.catchError((Object error) {
+      if (report) {
+        _report(error);
+      } else if (identical(_options[key], value)) {
+        if (previous == null) {
+          _options.remove(key);
+        } else {
+          _options[key] = previous;
+        }
+      }
+    });
+    return report ? _saving : pending;
   }
 
   void _report(Object error) => _showReport(error, const Duration(seconds: 4));

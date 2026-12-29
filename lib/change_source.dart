@@ -32,6 +32,7 @@ class ChangeSourceResults extends StatefulWidget {
 class _ChangeSourceState extends State<ChangeSourceResults> {
   final _controller = ScrollController();
   final _toc = ScrollController();
+  final _filterText = TextEditingController();
   late final _options = {...widget.settings};
   final _sources = <String, Map>{};
   final _items = <String, Map>{};
@@ -62,6 +63,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _generation++;
     _controller.dispose();
     _toc.dispose();
+    _filterText.dispose();
     super.dispose();
   }
 
@@ -395,8 +397,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       } else {
         await db.changeSources(false, [raw], action);
         if (action == '删除' && mounted && _scores(row['origin']).isNotEmpty) {
-          _options['scores'].remove(row['origin']);
-          await widget.save(_options);
+          final scores = {..._options['scores'] as Map}..remove(row['origin']);
+          await _saveOption('scores', scores);
         }
       }
       if (mounted) await _load(refresh: action == '编辑' ? row['origin'] : null);
@@ -469,6 +471,15 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _update();
   }
 
+  void _clearFilter() {
+    if (_filterText.text.isEmpty) {
+      setState(() => _filtering = false);
+    } else {
+      _filterText.clear();
+      _filter('');
+    }
+  }
+
   Widget _toolbar() {
     final primary = Color(widget.colors['primary']);
     final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
@@ -478,13 +489,24 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     return Material(color: primary, elevation: 5,
       child: SizedBox(height: kToolbarHeight, child: Row(children: [
         if (_filtering) ...[
-          IconButton(tooltip: context.label('close', '关闭'), icon: Icon(Icons.close, color: color), onPressed: () {
-            _filtering = false;
-            _filter('');
-          }),
-          Expanded(child: TextField(autofocus: true, style: TextStyle(color: color),
-            decoration: InputDecoration(hintText: search, hintStyle: TextStyle(color: color)),
-            onChanged: _filter)),
+          const SizedBox(width: 24),
+          Expanded(child: TextField(
+            controller: _filterText, autofocus: true, textInputAction: TextInputAction.search,
+            style: TextStyle(color: color, fontSize: 18),
+            decoration: InputDecoration(
+              hint: Align(alignment: AlignmentDirectional.centerStart,
+                child: ImageIcon(const AssetImage('assets/navigation/search.png'),
+                  size: 20, color: color.withValues(alpha: .25))),
+              contentPadding: const EdgeInsetsDirectional.only(start: 12),
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: color.withValues(alpha: .12))),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: color.withValues(alpha: .25))),
+            ),
+            onChanged: _filter,
+          )),
+          IconButton(tooltip: context.label('abc_searchview_description_clear', '清除查询'),
+              icon: Icon(Icons.close, color: color.withValues(alpha: _filterText.text.isEmpty ? .25 : 1)),
+              onPressed: _clearFilter),
+          const SizedBox(width: 4),
         ] else ...[
           if (!_single) SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context)))
           else const SizedBox(width: 16),
@@ -496,13 +518,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             ])),
           IconButton(tooltip: search, icon: ImageIcon(const AssetImage('assets/navigation/search.png'), color: color),
               onPressed: () => setState(() => _filtering = true)),
+          IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
+              icon: _loading ? Icon(Icons.stop, color: color)
+                  : ImageIcon(const AssetImage('assets/navigation/refresh_black_24dp.png'), color: color),
+              onPressed: _loading ? _stop : () => _search()),
+          SizedBox(width: 40, child: IconButton(tooltip: context.label('more_options', '更多'),
+              icon: Icon(Icons.more_vert, color: color), onPressed: () => _optionsMenu())),
         ],
-        IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
-            icon: _loading ? Icon(Icons.stop, color: color)
-                : ImageIcon(const AssetImage('assets/navigation/refresh_black_24dp.png'), color: color),
-            onPressed: _loading ? _stop : () => _search()),
-        IconButton(tooltip: context.label('more_options', '更多'), icon: Icon(Icons.more_vert, color: color),
-            onPressed: () => _optionsMenu()),
       ])));
   }
 
@@ -513,7 +535,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         : '结果 ${_rows.length}, 当前进度 $_done / $_total: $_last';
     Widget arrow(String label, IconData icon, String target) => SizedBox.square(dimension: 36,
       child: IconButton(padding: EdgeInsets.zero, tooltip: label,
-        icon: Icon(icon, color: _text), onPressed: () => _scroll(target)));
+        icon: Icon(icon, color: _text, size: 36), onPressed: () => _scroll(target)));
     return PopScope<SourcePick>(
       canPop: _pick == null,
       onPopInvokedWithResult: (done, _) {
@@ -525,7 +547,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           Column(children: [
             AbsorbPointer(absorbing: _pick != null, child: _toolbar()),
             SizedBox(height: 2, child: _loading ? const LinearProgressIndicator() : null),
-            Expanded(child: _rows.isEmpty && !_loading
+            Expanded(child: _rows.isEmpty && !_loading && _query.isEmpty
                 ? Center(child: SingleChildScrollView(child: TextButton(
                     onPressed: () => _sources.isEmpty ? _option('manage') : _search(),
                     child: Text(_sources.isEmpty ? _error ?? '书源管理' : _error ?? '搜索结果为空'),
@@ -589,7 +611,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       key: ValueKey((row['bookUrl'], value)), container: true, button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
         child: Center(child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
-          color: Color(score == 0 ? light : active), width: 20, height: 20)))),
+          color: Color(score == 0 ? light : active), width: 20, height: score == 0 ? 15 : 20)))),
     ));
     final String latest = row['latestChapterTitle'] ?? '';
     return InkWell(

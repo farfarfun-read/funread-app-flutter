@@ -263,7 +263,8 @@ extension _ShelfActions on _LibraryHomeState {
       insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(), clipBehavior: Clip.antiAlias,
       child: ReaderTheme(config: _colors, child: ChangeSourceResults(
         library: db, book: book, chapter: chapter, reading: reading, colors: _colors,
-        settings: _options['changeSource'] ?? const {}, save: (values) => _save('changeSource', values),
+        settings: _options['changeSource'] ?? const {},
+        save: (values) => _save('changeSource', {...values}, report: false),
         manage: _manageSources, edit: _editOrigin,
       )),
     ),
