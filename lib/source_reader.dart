@@ -1003,7 +1003,7 @@ List<String> mediaLinks(String value, Uri base, bool audio) {
   ];
 }
 
-Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio, String? nextChapter}) async {
+Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio, String? nextChapter, Map? book}) async {
   final rules = _map(source['ruleContent']);
   final String url = chapter['url'];
   if (chapter['isVolume'] == 1 || chapter['volume'] == true) return [];
@@ -1016,6 +1016,7 @@ Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio, 
       final value = _value(root, rules['content'], context);
       return mediaLinks(value, context.base, audio);
     },
+    book: book,
     chapter: chapter,
     nextChapter: nextChapter,
   );
@@ -1023,7 +1024,7 @@ Future<List<String>> onlineMedia(Map source, Map chapter, {required bool audio, 
   return links;
 }
 
-Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async {
+Future<String> onlineChapter(Map source, Map chapter, String? nextChapter, {Map? book}) async {
   final rules = _map(source['ruleContent']);
   final pages = await _readPages<String>(
     source,
@@ -1037,6 +1038,7 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
       if (plain.isEmpty) throw const FormatException('未找到正文');
       return [plain];
     },
+    book: book,
     chapter: chapter,
     nextChapter: nextChapter,
   );
@@ -1045,7 +1047,7 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter) async
   final String replace = rules['replaceRegex'] ?? '';
   if (replace.isEmpty) return text;
   return evaluateSource(source, (input) {
-    final context = _Rules(input, sourceUri(chapter['url']), chapter: chapter, nextChapter: nextChapter);
+    final context = _Rules(input, sourceUri(chapter['url']), book: book, chapter: chapter, nextChapter: nextChapter);
     final filtered = _value(text, replace, context);
     if (filtered.trim().isEmpty) throw const FormatException('未找到正文');
     return filtered;
@@ -1175,9 +1177,9 @@ Future<void> checkSource(Map source, bool rss, Map options, bool Function() acti
   if (options['content'] != true || !active()) return;
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
-    await onlineMedia(source, chapter, audio: type == 1, nextChapter: next);
+    await onlineMedia(source, chapter, audio: type == 1, nextChapter: next, book: details);
   } else {
-    await onlineChapter(source, chapter, next);
+    await onlineChapter(source, chapter, next, book: details);
   }
 }
 
@@ -1251,11 +1253,11 @@ Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}
   yield log("正文 ${row['url']}");
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
-    final links = await onlineMedia(source, row, audio: type == 1, nextChapter: next);
+    final links = await onlineMedia(source, row, audio: type == 1, nextChapter: next, book: book);
     yield log('共 ${links.length} 个媒体地址');
     yield links.take(10).join('\n');
   } else {
-    final content = await onlineChapter(source, row, next);
+    final content = await onlineChapter(source, row, next, book: book);
     yield log('正文长度 ${content.length}');
     yield excerpt(content);
   }

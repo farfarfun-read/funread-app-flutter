@@ -329,6 +329,35 @@ void main() {
     expect((await db.search('雪月')).single['bookUrl'], url);
   }));
 
+  test('内网书籍变量在详情、目录和正文独立于源变量，写入校验旧值', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    await db.saveVariable(_origin, '', '本源');
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final result = (await onlineResults(source, source['searchUrl'], key: '雪', page: 1)).single;
+    final configured = {
+      ...source,
+      'ruleBookInfo': {'init': 'main', 'intro': 'p@text@js:book.getVariable("custom") + result', 'tocUrl': 'a@href'},
+      'ruleToc': {..._source['ruleToc'] as Map, 'chapterName': 'text@js:book.getVariable("custom") + result'},
+      'ruleContent': {'content': 'p@text@js:source.getVariable() + book.getVariable("custom") + result'},
+    };
+    final book = await onlineDetails(configured, {...result, 'variable': '{"custom":"本书"}'});
+    expect(book['intro'], '本书介绍');
+    final rows = await onlineDirectory(configured, book);
+    expect(rows[1]['title'], '本书甲');
+    await db.onlineBook(book, rows, source['lastUpdateTime']);
+    final saved = (await db.book(book['bookUrl']))!;
+    await db.saveBookVariable(saved, '新版');
+    await expectLater(db.saveBookVariable(saved, '过期'), throwsFormatException);
+    final current = (await db.book(book['bookUrl']))!;
+    final chapters = await db.directory(book['bookUrl']);
+    final text = await chapterText(db, current, configured, chapters, 1);
+    expect(text, startsWith('本源新版'));
+    await db.saveBookVariable(current, '');
+    expect(jsonDecode((await db.book(book['bookUrl']))!['variable']), isNot(contains('custom')));
+    expect(await db.sourceVariable(_origin), '本源');
+  }));
+
   test(
     'search, discovery, redirects, reverse TOC, chapter cache and replacement rules work together',
     () => connect(() async {

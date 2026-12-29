@@ -165,6 +165,8 @@ class Library {
 
   Future<String> sourceVariable(String url) async => await _call('sourceVariable', [url]);
   Future<void> saveVariable(String url, String old, String value) => _call('saveVariable', [url, old, value]);
+  Future<void> saveBookVariable(Map book, String value) =>
+      _call('saveBookVariable', [..._identity(book), book['variable'], value]);
   Future<Map> runtimeSource(Map row, {bool session = true}) async {
     final String? url = row['bookSourceUrl'] ?? row['sourceUrl'];
     if (url == null || url.isEmpty) return row;

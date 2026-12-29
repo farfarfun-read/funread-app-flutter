@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,9 +9,11 @@ import 'api.dart';
 import 'app_labels.dart';
 import 'book_info.dart';
 import 'library_contents.dart';
+import 'library_sources.dart' show editSourceVariable, editVariable;
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'reader_theme.dart';
+import 'source_login.dart';
 import 'source_reader.dart';
 
 Future<bool?> confirmRemoveBook(BuildContext context, Map colors, {required bool privateCopy}) {
@@ -110,13 +113,22 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   int _index = 0, _request = 0, _mask = 0;
   List<Map> _groups = const [];
   List<Map>? _chapters;
-  Map? _saved, _details;
+  Map? _saved, _details, _savedSource;
+  late final _matches = widget.matches.toList();
   String? _error;
   bool _busy = false;
   late bool _deleteAlert = widget.deleteAlert;
   Library get db => widget.library;
-  Map get _source => widget.matches[_index].$1;
-  Map get _book => _saved ?? _details ?? widget.matches[_index].$2;
+  Map get _source => _matches[_index].$1;
+  Map get _book => _saved ?? _details ?? _matches[_index].$2;
+  bool get _splitLong {
+    try {
+      final config = jsonDecode(_book['readConfig'] ?? 'null');
+      return config is! Map || config['splitLongChapter'] != false;
+    } on FormatException {
+      return true;
+    }
+  }
 
   @override
   void initState() {
@@ -124,7 +136,58 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     _saved = widget.saved;
     _groups = widget.groups;
     _mask = _saved?['group'] ?? 0;
-    if (_saved == null) _load();
+    if (_saved == null) {
+      _load();
+    } else {
+      _readSource();
+    }
+  }
+
+  Future<void> _readSource() async {
+    final origin = _saved?['origin'];
+    if (origin == null || origin == 'loc_book') return;
+    try {
+      final source = await db.source(false, origin);
+      if (mounted && _saved?['origin'] == origin) setState(() => _savedSource = source);
+    } on FormatException {
+      if (mounted && _saved?['origin'] == origin) setState(() => _savedSource = null);
+    }
+  }
+
+  Future<void> _refreshOrigin() async {
+    if (_saved != null) return _readSource();
+    final raw = await db.source(false, _source['bookSourceUrl']);
+    final source = await db.runtimeSource(raw, session: _source[#session] == true);
+    if (!mounted) return;
+    _matches[_index] = (source, _matches[_index].$2);
+    await _load();
+  }
+
+  Future<void> _bookVariable(Map source) async {
+    final book = _book;
+    final String? raw = book['variable'];
+    final values = raw == null || raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw) as Map<String, dynamic>;
+    final changed = await editVariable(
+      context, widget.colors, context.label('set_book_variable', '设置书籍变量'), values['custom'] ?? '',
+      source['variableComment'] ?? '书籍变量可在js中通过book.getVariable("custom")获取。请勿填写密码或 Cookie。',
+      (value) async {
+        if (_saved != null) return db.saveBookVariable(book, value);
+        if (value.isEmpty) {
+          values.remove('custom');
+        } else {
+          values['custom'] = value;
+        }
+        final encoded = jsonEncode(values);
+        if (utf8.encode(encoded).length > 1024 * 1024) throw const FormatException('书籍变量过大');
+        _matches[_index] = (_source, {..._matches[_index].$2, 'variable': encoded});
+      },
+    );
+    if (!mounted || !changed) return;
+    if (_saved == null) {
+      await _load();
+    } else {
+      await _reloadSaved(book['bookUrl']);
+    }
   }
 
   Future<void> _load() async {
@@ -136,7 +199,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _details = null;
     });
     try {
-      final data = await onlineDetails(source, widget.matches[_index].$2);
+      final data = await onlineDetails(source, _matches[_index].$2);
       if (!mounted || request != _request) return;
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
       setState(() => _details = data);
@@ -231,10 +294,12 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final groups = await db.groups(all: true);
     if (!mounted) return;
     setState(() {
+      if (_saved?['origin'] != book['origin']) _savedSource = null;
       _saved = book;
       _groups = groups;
       _mask = book['group'] ?? 0;
     });
+    await _readSource();
   }
 
   Future<void> _act(String action) async {
@@ -248,6 +313,27 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           if ((book[action] ?? '').isNotEmpty) await widget.search(book[action]);
         case 'origin':
           await widget.editOrigin(book['origin']);
+          if (mounted) await _refreshOrigin();
+        case '登录':
+        case '设置源变量':
+        case '设置书籍变量':
+          final source = _saved == null ? _source : _savedSource;
+          if (source == null) throw const FormatException('书源不存在');
+          if (action == '设置书籍变量') {
+            await _bookVariable(source);
+          } else {
+            if (action == '登录') {
+              await showSourceLogin(context, source);
+            } else if (!await editSourceVariable(context, widget.colors, db, source)) {
+              return;
+            }
+            if (mounted) await _refreshOrigin();
+          }
+        case '拆分超长章节':
+          final entries = await db.directory(book['bookUrl']);
+          if (entries.isEmpty) throw const FormatException('目录为空');
+          await db.splitLongChapter(entries.first, !_splitLong);
+          await _reloadSaved(book['bookUrl']);
         case 'photo':
           await showDialog<void>(
             context: context,
@@ -273,7 +359,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         case '刷新':
         case '更新目录':
           if (_saved == null) {
-            await _load();
+            await _refreshOrigin();
           } else {
             await widget.savedAction(book, '更新目录');
             await _reloadSaved(book['bookUrl']);
@@ -306,6 +392,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final book = _book;
     final chapters = _chapters;
     final local = book['origin'] == 'loc_book';
+    final source = _saved == null ? _source : _savedSource;
     final String url = book['bookUrl'];
     final int type = book['type'] ?? 0;
     final toc = _error != null ? context.label('error_load_toc', '加载目录失败')
@@ -319,6 +406,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           'shelf': _saved != null, 'from': book['originName'] ?? '',
           'local': local, 'hasToc': widget.hasToc,
           '允许更新': book['canUpdate'] == 1, '删除提醒': _deleteAlert,
+          '拆分超长章节': _splitLong,
           'latest': _saved == null ? chapters?.last['title'] ?? book['latestChapterTitle'] ?? ''
               : book['latestChapterTitle'] ?? '',
           'group': [for (final group in _groups)
@@ -332,9 +420,12 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         backgroundCover: (_) => widget.cover(book, background: true),
         actions: [
           if (!local) '刷新',
+          if ((source?['loginUrl'] ?? '').trim().isNotEmpty) '登录',
           if (_saved != null) '置顶',
+          if (source != null) ...['设置源变量', '设置书籍变量'],
           '拷贝书籍 URL', if (!local) '拷贝目录 URL',
           if (_saved != null && !local) '允许更新',
+          if (local && widget.hasToc && url.endsWith('.txt')) '拆分超长章节',
           '删除提醒',
           if (_saved != null && !local) '清理缓存',
           '日志',

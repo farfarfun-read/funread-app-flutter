@@ -856,6 +856,17 @@ def compare_books():
                 locate("^放入书架$", tap=True)
                 locate("^删除书籍$")
                 screen(version + "-book-saved")
+                for kind, title in (("source-variable", "设置源变量"), ("book-variable", "设置书籍变量")):
+                    locate("^" + labels["more_options"] + "$", tap=True)
+                    locate("设置源变量")
+                    locate("设置书籍变量")
+                    if kind == "source-variable":
+                        screen(version + "-book-menu")
+                    locate("^" + title + "$", tap=True)
+                    locate("变量说明")
+                    screen(version + "-book-" + kind)
+                    back()
+                    locate("^删除书籍$")
                 locate("^删除书籍$", tap=True)
                 locate("是否确认删除")
                 screen(version + "-book-delete")

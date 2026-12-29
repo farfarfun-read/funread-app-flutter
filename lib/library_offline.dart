@@ -97,7 +97,7 @@ Future<String> _chapterSource(
   if (source == null) throw const FormatException('未找到当前书源');
   final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
   if (live != null && !live()) return '';
-  final body = await onlineChapter(source, row, next);
+  final body = await onlineChapter(source, row, next, book: book);
   if (live != null && !live()) return '';
   await db.cacheText(source, row, body);
   return body;
@@ -194,6 +194,7 @@ class _Download extends ChangeNotifier {
               db,
               source,
               row,
+              book: book,
               nextChapter: i + 1 < chapters.length ? chapters[i + 1]['url'] : null,
               audio: (book['type'] as int) & 32 != 0,
               live: () => live,
@@ -731,12 +732,13 @@ Future<void> cacheMediaChapter(
   Library db,
   Map source,
   Map chapter, {
+  required Map book,
   required bool audio,
   String? nextChapter,
   required bool Function() live,
   required void Function(void Function()) cancel,
 }) async {
-  final links = await onlineMedia(source, chapter, audio: audio, nextChapter: nextChapter);
+  final links = await onlineMedia(source, chapter, audio: audio, nextChapter: nextChapter, book: book);
   final targets = audio ? [links.first] : [for (final int i in mangaChapter(links, false, false, 0)[3]) links[i]];
   if (targets.isEmpty || targets.length > 4000) throw const FormatException('媒体数量超出范围');
   final id = _uuid();

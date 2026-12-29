@@ -7,6 +7,12 @@ import 'package:funread_app_flutter/api.dart' show Library;
 import 'package:funread_app_flutter/library_book_info.dart';
 
 class _Books extends Fake implements Library {
+  @override
+  Future<Map> source(bool rss, String key) async => {'bookSourceUrl': key, 'loginUrl': 'https://book.test/login'};
+  @override
+  Future<void> saveBookVariable(Map book, String value) async {
+    row = {...book, 'variable': '{"custom":"$value"}'};
+  }
   Map? row = <String, dynamic>{
     'bookUrl': 'url', 'name': '山中来信', 'origin': 'site', 'originName': '内网书库',
     'author': '林舟', 'group': 0, 'type': 8, 'canUpdate': 1, 'durChapterTitle': '序言',
@@ -40,7 +46,20 @@ void main() {
         ),
       )), child: const Text('打开')),
     ))));
-    for (final label in ['打开', '设置分组', '阅读']) {
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('设置源变量'), findsOneWidget);
+    expect(find.text('拆分超长章节'), findsNothing);
+    await tester.tap(find.text('设置书籍变量'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '章节');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(books.row!['variable'], '{"custom":"章节"}');
+    for (final label in ['设置分组', '阅读']) {
       await tester.ensureVisible(find.text(label));
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();

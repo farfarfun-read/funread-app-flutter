@@ -269,7 +269,7 @@ class _Player extends BaseAudioHandler {
               (await onlineMedia(
                 source!,
                 item,
-                audio: true,
+                audio: true, book: book,
                 nextChapter: index + 1 < chapters.length ? chapters[index + 1]['url'] : null,
               )).first,
             );

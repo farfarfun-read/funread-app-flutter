@@ -200,7 +200,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
           : await onlineMedia(
               _source,
               chapter,
-              audio: false,
+              audio: false, book: _book,
               nextChapter: index + 1 < _chapters.length ? _chapters[index + 1]['url'] : null,
             );
       if (!mounted || generation != _generation || (index - _index).abs() > 1) return;

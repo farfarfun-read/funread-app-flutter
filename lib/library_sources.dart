@@ -262,6 +262,34 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
   );
 }
 
+Future<bool> editVariable(BuildContext context, Map colors, String title, String value,
+    String comment, Future<void> Function(String) save) async {
+  final result = await showDialog<bool>(
+    context: context,
+    barrierColor: const Color(0x99000000),
+    builder: (dialog) => ReaderForm.variable(
+      config: {
+        ...colors, 'card': colors['background'], 'title': title, 'variable': value, 'comment': comment,
+        'labels': {'save': context.label('save', '保存'), 'comment': context.label('variable_comment', '变量说明')},
+      },
+      submit: (action, data) async {
+        if (action == 'save') await save(data);
+        if (dialog.mounted) Navigator.pop(dialog, action == 'save');
+      },
+    ),
+  );
+  return result == true;
+}
+
+Future<bool> editSourceVariable(BuildContext context, Map colors, Library db, Map source) async {
+  final String key = source['bookSourceUrl'] ?? source['sourceUrl'];
+  final previous = await db.sourceVariable(key);
+  if (!context.mounted) return false;
+  return editVariable(context, colors, context.label('set_source_variable', '设置源变量'), previous,
+      source['variableComment'] ?? '源变量可在js中通过source.getVariable()获取。请勿填写密码或 Cookie。',
+      (value) => db.saveVariable(key, previous, value));
+}
+
 typedef OpenOnlineBook = Future<void> Function(List<(Map, Map)> matches);
 
 class LibrarySources extends StatefulWidget {
@@ -417,7 +445,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 if (article == null) throw const FormatException('收藏已删除');
                 if (mounted) await openWeb(context, db, row['title'], row['link'], article: article, onImport: widget.rssHome?.importLink);
               },
-              edit: (row) => _form(row, false),
+              edit: _favorite,
               remove: db.removeFavorite,
               deleteGroup: db.deleteFavoriteGroup,
               clear: db.clearFavorites,
@@ -431,56 +459,24 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     }
   }
 
-  Future<void> _form(Map row, bool variable) async {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final value = variable ? await db.sourceVariable(row[_id]) : '';
-    if (!mounted) return;
-    final config = {
-      'primary': theme.primaryColor.toARGB32(),
-      'card': theme.cardColor.toARGB32(),
-      'background': scheme.surface.toARGB32(),
-      'text': scheme.onSurface.toARGB32(),
-      'accent': scheme.primary.toARGB32(),
-      'secondary': scheme.onSurfaceVariant.toARGB32(),
-      'group': row['group'],
-      'title': variable ? '设置变量' : row['title'],
-      'variable': value,
-      'comment': row['variableComment'] ?? '来源脚本可通过 source.getVariable() 读取。请勿填写密码或 Cookie。',
-      'labels': const {
-        'favorite': '收藏',
-        'title': '标题',
-        'groupName': '分组',
-        'delete': '删除',
-        'cancel': '取消',
-        'ok': '确定',
-        'save': '保存',
-        'comment': '变量说明',
+  Future<void> _favorite(Map row) => showDialog<void>(
+    context: context,
+    builder: (dialog) => ReaderForm.favorite(
+      config: {
+        ...widget.colors, 'card': widget.colors['background'], 'group': row['group'], 'title': row['title'],
+        'labels': const {'favorite': '收藏', 'title': '标题', 'groupName': '分组', 'delete': '删除', 'cancel': '取消', 'ok': '确定'},
       },
-    };
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) {
-        Future<void> submit(String action, dynamic data) async {
-          if (action == 'save') {
-            if (variable) {
-              await db.saveVariable(row[_id], value, data);
-            } else {
-              final next = favoriteEdit(row, Map<String, String>.from(data));
-              await db.editFavorite(row, next['title'], next['group']);
-            }
-          } else if (action == 'delete') {
-            await db.removeFavorite(row);
-          }
-          if (dialog.mounted) Navigator.pop(dialog);
+      submit: (action, data) async {
+        if (action == 'save') {
+          final next = favoriteEdit(row, Map<String, String>.from(data));
+          await db.editFavorite(row, next['title'], next['group']);
+        } else if (action == 'delete') {
+          await db.removeFavorite(row);
         }
-
-        return variable
-            ? ReaderForm.variable(config: config, submit: submit)
-            : ReaderForm.favorite(config: config, submit: submit);
+        if (dialog.mounted) Navigator.pop(dialog);
       },
-    );
-  }
+    ),
+  );
 
   Widget _tools(List items) {
     if (_checking) {
@@ -709,7 +705,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           await saveSession(row, null);
           if (mounted) _message(context, '已清除当前来源的登录凭据');
         case '设置变量':
-          await _form(row, true);
+          await editSourceVariable(context, widget.colors, db, row);
         case '编辑 JSON':
           await _push(
             context,
@@ -1254,7 +1250,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     await sheet.completed;
     scroll.dispose();
     if (!mounted || index == null) return;
-    final text = await onlineChapter(source, entries[index], index + 1 < entries.length ? entries[index + 1]['url'] : null);
+    final text = await onlineChapter(source, entries[index], index + 1 < entries.length ? entries[index + 1]['url'] : null, book: book);
     if (mounted) Navigator.pop(context, text);
   }
 
