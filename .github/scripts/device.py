@@ -803,7 +803,8 @@ def compare_books():
             for node in ElementTree.parse(OUT / "last.xml").iter("node"):
                 for name in (first, second):
                     if any(node.get(attr, "").startswith(name) for attr in ("content-desc", "text")):
-                        positions[name] = int(re.findall(r"\d+", node.get("bounds"))[1])
+                        # The bottom bar can repeat the current source name below both rows.
+                        positions.setdefault(name, int(re.findall(r"\d+", node.get("bounds"))[1]))
             if len(positions) == 2 and positions[first] < positions[second]:
                 return
         raise AssertionError(f"Expected {first} above {second}, got {positions}")
