@@ -159,8 +159,10 @@ List<int> illustratedPages(
   Map<int, List<int>> images, double height, {
   double heading = 0, double spacing = 0, Map<int, double>? leading, double? glyphHeight,
 }) {
-  if (images.isEmpty) return pageOffsets(text, size, style, scaler, direction, header: heading,
-      heading: heading > 0, spacing: spacing, leading: leading, glyphHeight: glyphHeight);
+  if (images.isEmpty) {
+    return pageOffsets(text, size, style, scaler, direction, header: heading,
+        heading: heading > 0, spacing: spacing, leading: leading, glyphHeight: glyphHeight);
+  }
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
   final pages = <int>[];
   for (var i = 0; i + 1 < breaks.length; i++) {
@@ -1083,8 +1085,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  double _drag = 0;
-
   void _turn(int delta) {
     _keepLight();
     if (_text == null || _layout == null) return;
@@ -1583,7 +1583,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Widget _pageView(BuildContext context, BoxConstraints outer) {
-    final insets = readerInsets(_style, outer.biggest, _customTips);
+    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context));
     final constraints = outer.deflate(insets);
     final ratio = _lineRatio;
     // TextChapterLayout keeps fractional font metrics until the line is positioned.
@@ -1680,19 +1680,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        Padding(padding: insets, child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) => _drag = 0,
-          onHorizontalDragUpdate: (event) => _drag += event.delta.dx,
-          onHorizontalDragEnd: (event) {
-            final speed = event.primaryVelocity ?? 0;
-            if (speed.abs() > 50) {
-              _turn(speed < 0 ? 1 : -1);
-            } else if (_drag.abs() > constraints.maxWidth / 4) {
-              _turn(_drag < 0 ? 1 : -1);
-            }
-          },
-          child: Semantics(
+        Padding(padding: insets, child: Semantics(
             container: true,
             explicitChildNodes: true,
             label: _chapter['title'],
@@ -1750,7 +1738,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 if (page != _page) _turn(page - _page);
               },
             ),
-          ),
         )),
         if (_customTips)
           Positioned.fill(child: ReadingTips(

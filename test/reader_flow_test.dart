@@ -286,7 +286,7 @@ void main() {
     await _tap(tester, find.text('第一章'));
     expect(db.saved.last, (0, 2));
     expect(_pages(tester).highlight, const TextRange(start: 2, end: 3));
-    final span = tester.widget<SelectableText>(find.byType(SelectableText)).textSpan!;
+    final span = tester.widget<Text>(find.text(db.bodies.first)).textSpan! as TextSpan;
     expect(span.toPlainText(), db.bodies.first);
     expect(span.children![1].toPlainText(), '雪');
     expect(span.children![1].style!.backgroundColor, isNotNull);
@@ -578,7 +578,9 @@ void main() {
     final db = _Books();
     await tester.pumpWidget(_reader(db, select: false));
     await tester.pumpAndSettle();
-    expect(tester.widget<SelectableText>(find.byType(SelectableText)).enableInteractiveSelection, false);
+    expect(_pages(tester).selectText, isFalse);
+    expect(find.byType(SelectionArea), findsNothing);
+    expect(find.byType(SelectableText), findsNothing);
     Future<void> swipe(double distance) async {
       final gesture = await tester.startGesture(tester.getCenter(find.byType(ReadingPages)));
       await gesture.moveBy(const Offset(-24, 0));

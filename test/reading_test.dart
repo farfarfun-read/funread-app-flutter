@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_manga.dart';
@@ -335,13 +336,38 @@ void main() {
     expect(wrapped.single.origin.dx, closeTo(-5, .01));
   });
 
-  testWidgets('逐行排版可跨段选择，书签仍引用含换行和表情的原文', (tester) async {
+  testWidgets('多行正文和页内空白均响应单击，滑动翻页不误触菜单', (tester) async {
+    final taps = <Offset>[];
+    final turns = <int>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
+      text: '甲乙\n丙丁\n下一页', starts: const [0, 6], page: 0, mode: 0, columnWidth: 800,
+      style: const TextStyle(fontSize: 20, height: 1.2), paper: Colors.white,
+      mark: (_, _) {}, lookup: (_) {}, onPage: turns.add, onTap: taps.add,
+    ))));
+    await tester.tapAt(const Offset(12, 10));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(650, 300), const Offset(-450, 0));
+    await tester.pumpAndSettle();
+    expect(taps, [const Offset(12, 10), const Offset(400, 300)]);
+    expect(turns, [1]);
+  });
+
+  testWidgets('逐行排版可跨段选择，书签和复制仍引用含换行和表情的原文', (tester) async {
     const text = '甲😀\n　　乙';
     final marks = <(int, String)>[];
+    String? copied;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
       text: text, starts: const [0], page: 0, mode: 0, columnWidth: 200,
       style: const TextStyle(fontSize: 20, height: 1.2), spacing: 5, paper: Colors.white,
-      mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+      mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) => fail('长按时触发了菜单'),
     ))));
     await tester.longPressAt(tester.getTopLeft(find.text('甲😀\n')) + const Offset(6, 10));
     await tester.pumpAndSettle();
@@ -351,6 +377,12 @@ void main() {
     final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
     toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
     expect(marks, [(0, text)]);
+    region.selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+    final copy = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
+    copy.buttonItems!.singleWhere((item) => item.type == ContextMenuButtonType.copy).onPressed!();
+    await tester.pumpAndSettle();
+    expect(copied, text);
   });
 
   test('段距保留实际字体高度的小数，缩进和选区仍使用原文位置', () {

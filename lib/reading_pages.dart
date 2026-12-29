@@ -172,6 +172,7 @@ class _ReadingPagesState extends State<ReadingPages> {
   late final _scroll = PageController(initialPage: widget.page, keepPage: false);
   int? _from;
   Offset? _point;
+  double _drag = 0;
 
   @override
   void didUpdateWidget(ReadingPages oldWidget) {
@@ -235,7 +236,7 @@ class _ReadingPagesState extends State<ReadingPages> {
       ],
     );
     if (!paired || !widget.selectText) return row;
-    return _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[first], child: row);
+    return _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[first], gestures: _gestures, child: row);
   }
 
   Widget _column(int index, {bool paired = false}) {
@@ -273,7 +274,7 @@ class _ReadingPagesState extends State<ReadingPages> {
       ),
     );
     if (fixed && !paired && widget.selectText) {
-      text = _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[index], child: text);
+      text = _SpreadSelection(key: ValueKey(index), reader: widget, offset: _offsets[index], gestures: _gestures, child: text);
     }
     final heading = index == 0 ? widget.heading : null;
     if (image == null && heading == null) return text;
@@ -290,6 +291,35 @@ class _ReadingPagesState extends State<ReadingPages> {
     if (point != null) widget.onTap(point);
   }
 
+  // The innermost detector wins short taps and turns. SelectionArea still handles long presses.
+  Widget _gestures(Widget child, [SelectionListenerNotifier? selection]) => Builder(builder: (inner) {
+    bool selected() {
+      final range = selection?.selection.range;
+      return range != null && range.startOffset != range.endOffset;
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (selected()) {
+          inner.findAncestorStateOfType<SelectionAreaState>()?.selectableRegion.clearSelection();
+        } else {
+          _tap();
+        }
+      },
+      onHorizontalDragStart: (_) => _drag = 0,
+      onHorizontalDragUpdate: (event) => _drag += event.delta.dx,
+      onHorizontalDragEnd: (event) {
+        if (selected()) return;
+        final speed = event.primaryVelocity ?? 0;
+        if (speed.abs() > 50 || _drag.abs() > context.size!.width / 4) {
+          final delta = speed.abs() > 50 ? speed : _drag;
+          widget.onPage(widget.page + (delta < 0 ? 1 : -1));
+        }
+      },
+      child: child,
+    );
+  });
+
   Widget _view() {
     if (widget.mode == 4) {
       return PageView.builder(
@@ -305,6 +335,9 @@ class _ReadingPagesState extends State<ReadingPages> {
     final from = _from;
     if (widget.mode == 0 || from == null || MediaQuery.disableAnimationsOf(context)) return _page(page);
     final forward = page > from;
+    late final before = _spread(from);
+    late final after = _spread(page);
+    late final previous = _page(from);
     return TweenAnimationBuilder<double>(
       key: ValueKey((from, page, widget.mode)),
       tween: Tween(begin: 0, end: 1),
@@ -317,8 +350,8 @@ class _ReadingPagesState extends State<ReadingPages> {
             (widget.heading == null || (from != 0 && page != 0))) {
           return CustomPaint(
             painter: _Turn(
-              _spread(from),
-              _spread(page),
+              before,
+              after,
               widget.gap,
               widget.align,
               forward,
@@ -331,7 +364,6 @@ class _ReadingPagesState extends State<ReadingPages> {
           );
         }
         if (widget.mode == 5) {
-          final previous = _page(from);
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -363,7 +395,7 @@ class _ReadingPagesState extends State<ReadingPages> {
   Widget build(BuildContext context) => Listener(
     onPointerDown: (event) => _point = event.localPosition,
     onPointerCancel: (_) => _point = null,
-    child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _tap, child: _view()),
+    child: _gestures(_view()),
   );
 }
 
@@ -393,9 +425,10 @@ Widget _toolbar(
 }
 
 class _SpreadSelection extends StatefulWidget {
-  const _SpreadSelection({super.key, required this.reader, required this.offset, required this.child});
+  const _SpreadSelection({super.key, required this.reader, required this.offset, required this.gestures, required this.child});
   final ReadingPages reader;
   final int offset;
+  final Widget Function(Widget, SelectionListenerNotifier) gestures;
   final Widget child;
 
   @override
@@ -421,7 +454,7 @@ class _SpreadSelectionState extends State<_SpreadSelection> {
         region.contextMenuAnchors, region.contextMenuButtonItems, region.hideToolbar,
       );
     },
-    child: SelectionListener(selectionNotifier: _selection, child: widget.child),
+    child: SelectionListener(selectionNotifier: _selection, child: widget.gestures(widget.child, _selection)),
   );
 }
 
