@@ -272,13 +272,8 @@ extension _ShelfActions on _LibraryHomeState {
     ),
   );
 
-  Future<String?> _chapterSource(Map book, Map chapter) async {
-    final selection = await _pickSource(book, chapter: chapter, reading: true);
-    return selection?.content;
-  }
-
-  Future<String?> _changeSource(Map previous, {bool reading = false}) async {
-    final selection = await _pickSource(previous, reading: reading);
+  Future<String?> _changeSource(Map previous, {bool reading = false, SourcePick? chosen}) async {
+    final selection = chosen ?? await _pickSource(previous, reading: reading);
     if (!mounted || selection == null) return null;
     final book = selection.book;
     final edited = await db.hasChapterEdits(previous['bookUrl']);

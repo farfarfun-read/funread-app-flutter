@@ -539,10 +539,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         return true;
       }
 
-      Future<String?> switchBook(Map current) async {
+      Future<String?> switchBook(Map current, [SourcePick? chosen]) async {
         final row = current['bookUrl'] == url ? current : await db.book(url);
         if (!mounted || row == null) return null;
-        final next = await _changeSource(row, reading: true);
+        final next = await _changeSource(row, reading: true, chosen: chosen);
         if (next == null) return null;
         switched(next);
         final latest = await db.book(next);
@@ -624,7 +624,14 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             dark: _period == 'night',
             onDark: (dark) => _save('themeMode', dark ? '2' : '1'),
             onRules: () => _rules(0),
-            onChapterSource: _chapterSource,
+            onChapterSource: (current, chapter) async {
+              final selection = await _pickSource(current, chapter: chapter, reading: true);
+              if (!mounted || selection == null) return null;
+              if (selection.content != null) return (url: url, content: selection.content);
+              // Deleting the active source can replace the book instead of one chapter.
+              final next = await switchBook(current, selection);
+              return next == null ? null : (url: next, content: null);
+            },
             onUpdateDirectory: _updateDirectory,
             onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
             onBookSource: book['origin'] == 'loc_book' ? null : switchBook,

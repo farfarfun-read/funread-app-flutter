@@ -54,6 +54,8 @@ Iterable<(int, String)> narrationSegments(String text, int position, {List<int> 
   }
 }
 
+typedef ChapterSourceChange = Future<({String url, String? content})?> Function(Map, Map);
+
 class LibraryReader extends StatefulWidget {
   const LibraryReader({
     super.key,
@@ -93,7 +95,7 @@ class LibraryReader extends StatefulWidget {
   final ReaderDetails? onInfo;
   final Future<String?> Function(Map)? onBookSource;
   final Future<String?> Function(Map)? onMissingSource;
-  final Future<String?> Function(Map, Map)? onChapterSource;
+  final ChapterSourceChange? onChapterSource;
   final Future<void> Function(Map)? onUpdateDirectory;
   final VoidCallback? onHelp;
   final Future<String?> Function(String rule)? onTocRule;
@@ -1737,10 +1739,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         await _load(_index, position: _position);
         return;
       } else if (action == 23) {
+        await _writes;
+        if (!mounted || generation != _request) return;
+        if (_text != null && _error == null) await db.progress(_book, row, _position, _now);
         final previous = await db.chapterEdit(row);
         if (!mounted || generation != _request) return;
-        final body = await widget.onChapterSource!(_book, row);
-        if (body == null || !mounted || generation != _request) return;
+        final result = await widget.onChapterSource!({..._book, 'durChapterIndex': row['index'],
+            'durChapterTitle': row['rawTitle'] ?? row['title']}, row);
+        if (result == null || !mounted || generation != _request) return;
+        final body = result.content;
+        if (body == null) {
+          _url = result.url;
+          return await _open(resume: true);
+        }
+        if (_url != result.url) return;
         if (previous != null && previous != body) {
           final colors = _colors;
           final overwrite = await showDialog<bool>(

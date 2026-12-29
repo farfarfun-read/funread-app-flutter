@@ -800,6 +800,20 @@ def copy_device_database():
 
 
 def compare_books():
+    def check_order(first, second):
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            locate("^" + first)
+            positions = {}
+            for node in ElementTree.parse(OUT / "last.xml").iter("node"):
+                for name in (first, second):
+                    if any(node.get(attr, "").startswith(name) for attr in ("content-desc", "text")):
+                        # The bottom bar can repeat the current source name below both rows.
+                        positions.setdefault(name, int(re.findall(r"\d+", node.get("bounds"))[1]))
+            if len(positions) == 2 and positions[first] < positions[second]:
+                return
+        raise AssertionError(f"Expected {first} above {second}, got {positions}")
+
     mirror_text = "渡船送来了一封回信。"
     mirror_picture = ""
     requests = []
@@ -977,7 +991,13 @@ def compare_books():
                 locate("是否确认删除")
                 screen(version + "-book-switch-delete")
                 locate("^否$", tap=True)
-                locate("^备用书库")
+                check_order("内网书库", "备用书库")
+                for label, first, second in [("置顶", "备用书库", "内网书库"), ("置底", "内网书库", "备用书库")]:
+                    locate("^备用书库", hold=True)
+                    locate("^" + label + "$", tap=True)
+                    check_order(first, second)
+                    if label == "置顶":
+                        screen(version + "-book-switch-top")
                 locate("^赞$", tap=True)
                 screen(version + "-book-vote")
                 locate("^" + labels["more_options"] + "$", tap=True)
@@ -1139,6 +1159,23 @@ def compare_books():
                         print("Verified a single chapter replacement without changing the book source", flush=True)
                     finally:
                         conn.close()
+                    launch()
+                    locate("山中来信314", tap=True)
+                    locate("小船在渡口停靠")
+                    shell("input", "tap", width // 2, height // 2)
+                    locate("^" + labels["change_origin"] + "$", hold=True)
+                    locate("^" + labels["chapter_change_source"] + "$", tap=True)
+                    locate("^备用书库", hold=True)
+                    locate("^删除源$", tap=True)
+                    locate("^是$", tap=True)
+                    locate("换源会清除本地章节修改")
+                    screen("flutter-single-chapter-replace-book")
+                    locate("^确定$", tap=True)
+                    locate("清晨，山里的邮差")
+                    locate("第一章 山中来信")
+                    shell("input", "tap", width // 2, height // 2)
+                    locate("^内网书库$")
+                    print("Verified replacing a deleted current source from the chapter dialog", flush=True)
                 print("Verified details, preview, discard, save, vote, filter and source change", version, flush=True)
                 shell("am", "force-stop", package)
         finally:

@@ -157,7 +157,7 @@ class _OnlineBooks extends _Books {
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
     Future<String?> Function(Map)? onBookSource,
-    Map<String, int> layout = const {}, Future<String?> Function(Map, Map)? onChapterSource}) => MaterialApp(
+    Map<String, int> layout = const {}, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
@@ -553,7 +553,7 @@ void main() {
       db.failRead = false;
       db.bookInfo['bookUrl'] = '替代${switches.length}';
       return db.bookInfo['bookUrl'];
-    }, onChapterSource: (_, _) async => '单章'));
+    }, onChapterSource: (book, _) async => (url: book['bookUrl'] as String, content: '单章')));
     await tester.pumpAndSettle();
     expect(find.textContaining('这个书源无法读取正文'), findsOneWidget);
     await _tap(tester, find.text('换源'));
@@ -570,6 +570,24 @@ void main() {
     expect(switches, hasLength(2));
   });
 
+  testWidgets('单章弹窗删除当前源后重新打开替代书籍，不写入章节编辑', (tester) async {
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete());
+    db.bookInfo['origin'] = 'remote';
+    await tester.pumpWidget(_reader(db, onChapterSource: (book, row) async {
+      expect(book['durChapterTitle'], row['title']);
+      expect(db.saved.last.$1, row['index']);
+      db.bookInfo.addAll({'origin': 'loc_book', 'bookUrl': 'new.txt'});
+      return (url: 'new.txt', content: null);
+    }));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
+    await tester.longPress(find.byTooltip('换源'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('单章换源'));
+    expect(db.edit, isNull);
+    expect(_pages(tester).text, db.bodies.first);
+  });
+
   testWidgets('单章换源直接显示选中正文，再次换源时可保留本地修改', (tester) async {
     final db = _OnlineBooks()..pending = (Completer<void>()..complete());
     db.bookInfo['origin'] = 'remote';
@@ -582,7 +600,8 @@ void main() {
       await _tap(tester, find.text('单章换源'));
     }
     var result = '渡口';
-    await tester.pumpWidget(_reader(db, onChapterSource: (_, _) async => result));
+    await tester.pumpWidget(_reader(db, onChapterSource: (book, _) async =>
+        (url: book['bookUrl'] as String, content: result)));
     await tester.pumpAndSettle();
     await switchChapter();
     expect(db.edit, '渡口');
