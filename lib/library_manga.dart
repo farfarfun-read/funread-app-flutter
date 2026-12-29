@@ -353,6 +353,13 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final rows = MangaRows([for (final index in keys) _sections[index]!]);
     final int count = _sections[_index]!['count'];
     final footer = mangaFlags(_footer);
+    final addition = !_menu ? null : chapterBar(context, db, _book, _chapters[_index], _source,
+      external: _external,
+      onBrowser: (value) {
+        setState(() => _external = value);
+        widget.save('readingStyle', {...?widget.settings['readingStyle'] as Map?, 'readUrlInBrowser': value});
+      },
+    );
     if (count == 0) footer['page'] = true;
     final ratio = ((_index + (count == 0 ? 0 : (_page + 1) / count)) * 100 / _chapters.length).clamp(0, 100);
     final state = {
@@ -436,15 +443,11 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   top: 0,
                   left: 0,
                   right: 0,
+                  height: kToolbarHeight + addition!.preferredSize.height,
                   child: AppBar(
-                    title: Text(_book['name']),
-                    bottom: chapterBar(context, db, _book, _chapters[_index], _source,
-                      external: _external,
-                      onBrowser: (value) {
-                        setState(() => _external = value);
-                        widget.save('readingStyle', {...?widget.settings['readingStyle'] as Map?, 'readUrlInBrowser': value});
-                      },
-                    ),
+                    primary: false,
+                    title: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                    bottom: addition,
                     actions: [
                       if (count > 0)
                         IconButton(
