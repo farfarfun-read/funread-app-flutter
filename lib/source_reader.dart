@@ -1222,8 +1222,9 @@ Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}
   }
   Map row = {'url': url, 'title': '', 'isVolume': 0};
   String? next;
+  Map? book;
   if (!body) {
-    Map book = {'bookUrl': url, 'tocUrl': url, 'name': '', 'author': '', 'origin': source['bookSourceUrl']};
+    book = {'bookUrl': url, 'tocUrl': url, 'name': '', 'author': '', 'origin': source['bookSourceUrl']};
     if (!direct) {
       yield log(split > 0 ? '发现 ${key.substring(0, split)}' : '搜索 $key');
       final rows = await onlineResults(source, url, explore: split > 0, key: split > 0 ? '' : key);
