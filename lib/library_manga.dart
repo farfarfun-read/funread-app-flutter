@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'chapter_bar.dart';
 import 'library_contents.dart';
 import 'library_offline.dart';
 import 'manga_footer.dart';
@@ -45,6 +46,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   final _failed = <int>{};
   Map<int, MediaFiles> _cache = {};
   late Map _source, _book;
+  late bool _external = widget.settings['readingStyle']?['readUrlInBrowser'] == true;
   List<Map> _chapters = [];
   int _index = 0, _page = 0, _current = 0, _jump = 0, _nextId = 1;
   int _generation = 0;
@@ -436,6 +438,13 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   right: 0,
                   child: AppBar(
                     title: Text(_book['name']),
+                    bottom: chapterBar(context, db, _book, _chapters[_index], _source,
+                      external: _external,
+                      onBrowser: (value) {
+                        setState(() => _external = value);
+                        widget.save('readingStyle', {...?widget.settings['readingStyle'] as Map?, 'readUrlInBrowser': value});
+                      },
+                    ),
                     actions: [
                       if (count > 0)
                         IconButton(

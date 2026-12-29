@@ -98,6 +98,7 @@ const _androidHome = {
   'nightLogo': 'welcomeShowIconDark',
 };
 const _androidReading = {
+  'readUrlInBrowser': 'readUrlInBrowser',
   'tocCountWords': 'tocCountWords',
   'tocUiUseReplace': 'tocUiUseReplace',
   'ttsEngine': 'appTtsEngine',

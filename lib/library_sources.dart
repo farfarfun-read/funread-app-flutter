@@ -1888,12 +1888,12 @@ bool sourceImportLink(String value) {
 }
 
 Future<void> openWeb(BuildContext context, Library db, String title, String url, {
-  Map? article, Future<void> Function(String)? onImport,
+  Map? article, Future<void> Function(String)? onImport, bool record = true,
 }) async {
   final uri = sourceUri(url);
   final saved = article == null ? null : await db.favorite(article['origin'], url);
   if (!context.mounted) return;
-  await db.readArticle(url, title);
+  if (record) await db.readArticle(url, title);
   if (context.mounted) {
     await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, starred: saved != null, onImport: onImport));
   }

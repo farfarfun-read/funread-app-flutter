@@ -14,12 +14,14 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'chapter_bar.dart';
 import 'chapter_editor.dart';
 import 'chapter_options.dart';
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'effective_rules.dart';
 import 'library_rules.dart' show editReplacement;
+import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
 import 'photo.dart';
 import 'reader_choice.dart';
@@ -993,7 +995,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .2),
   );
 
-  Widget _brightnessBar() {
+  Widget _brightnessBar(double barHeight) {
     final theme = Theme.of(context);
     final right = _style['brightnessVwPos'] == true;
     final automatic = _style['brightnessAuto'] != false;
@@ -1003,7 +1005,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       widget.onStyle(_style);
     }
     return Positioned(
-      top: 94, bottom: 182, left: right ? null : 16, right: right ? 16 : null, width: 44,
+      top: barHeight + 16, bottom: 182, left: right ? null : 16, right: right ? 16 : null, width: 44,
       child: Material(
         borderRadius: BorderRadius.circular(16),
         color: _menuColor.withValues(alpha: .85),
@@ -1455,6 +1457,64 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         setState(() => _loading = false);
         _message('更新目录失败  $error');
       }
+    }
+  }
+
+  bool _sourceBusy = false;
+
+  Future<void> _sourceMenu(BuildContext button) async {
+    if (_sourceBusy) return;
+    final request = _request;
+    final chapter = _chapter;
+    final login = (_source?['loginUrl'] ?? '').trim().isNotEmpty;
+    final pay = login && chapter['isVip'] == 1 && chapter['isPay'] != 1;
+    final box = button.findRenderObject() as RenderBox;
+    final purchase = context.label('chapter_pay', '购买');
+    final color = Color(_colors?['text'] ?? Theme.of(context).colorScheme.onSurface.toARGB32());
+    final action = await readerToolbarMenu<String>(
+      context: button, anchor: box.localToGlobal(Offset(box.size.width, box.size.height - 24)),
+      items: [
+        if (login) readerMenuOption(color, 'login', context.label('login', '登录')),
+        if (pay) readerMenuOption(color, 'pay', purchase),
+        readerMenuOption(color, 'edit', context.label('edit_book_source', '编辑书源')),
+        readerMenuOption(color, 'disable', context.label('disable_book_source', '禁用书源')),
+      ],
+    );
+    if (!mounted || action == null || request != _request || _sourceBusy) return;
+    _sourceBusy = true;
+    try {
+      final String id = _book['origin'];
+      final row = await db.source(false, id);
+      if (!mounted || request != _request) return;
+      switch (action) {
+        case 'login':
+          await showSourceLogin(context, row);
+        case 'edit':
+          await editLibrarySource(context, db, false, row: row);
+          if (!mounted || request != _request) return;
+          final updated = await db.runtimeSource(await db.source(false, id));
+          if (mounted && request == _request) setState(() => _source = updated);
+        case 'disable':
+          await db.changeSources(false, [row], '禁用');
+        case 'pay':
+          if (!pay || row['lastUpdateTime'] != _source?['lastUpdateTime']) {
+            throw const FormatException('书源已变更，请重新打开');
+          }
+          final yes = await chapterPrompt(context, purchase, chapter['title'], context.label('yes', '是'));
+          if (yes != true || !mounted || request != _request) return;
+          final link = await chapterPayment(_source!, _book, chapter);
+          if (!mounted || request != _request) return;
+          if (link != null) {
+            await openWeb(context, db, purchase, link.toString(), record: false);
+          } else {
+            if (widget.onUpdateDirectory != null) await _updateToc();
+            if (mounted && _text != null && _chapter['url'] == chapter['url']) await _chapterAction(22);
+          }
+      }
+    } catch (error) {
+      _message('$error');
+    } finally {
+      _sourceBusy = false;
     }
   }
 
@@ -2046,6 +2106,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       );
     }
     _bars(_active && !_menu);
+    final addition = !_menu ? null : chapterBar(context, db, _book, _chapter, _source,
+      external: _style['readUrlInBrowser'] == true,
+      onBrowser: (value) {
+        setState(() => _style = {..._style, 'readUrlInBrowser': value});
+        widget.onStyle(_style);
+      },
+      onSource: _sourceMenu,
+    );
+    final barHeight = kToolbarHeight + (addition?.preferredSize.height ?? 0);
     final repeat = _style['keyPageOnLongPress'] == true;
     return CallbackShortcuts(
       bindings: {
@@ -2144,17 +2213,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: kToolbarHeight + 22,
+                      height: barHeight,
                       child: AppBar(
                         primary: false,
-                        title: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
-                        bottom: PreferredSize(preferredSize: const Size.fromHeight(22),
-                          child: Container(alignment: Alignment.centerLeft, height: 22,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Text(_chapter['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14, color: Colors.white70)),
-                          ),
-                        ),
+                        titleSpacing: 0,
+                        title: Padding(padding: const EdgeInsets.only(left: 16),
+                          child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        bottom: addition,
                         leading: BackButton(onPressed: () => Navigator.pop(context)),
                         actions: [
                           if (_narration != null)
@@ -2202,7 +2267,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
                           ),
-                          readerMenuButton<int>(
+                          SizedBox(width: 40, child: readerMenuButton<int>(
                             tooltip: '章节操作',
                             onSelected: (action) {
                               switch (action) {
@@ -2244,12 +2309,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 if (_images.isNotEmpty) option(33, '', '本章插图'),
                               ];
                             },
-                          ),
+                          )),
                         ],
                       ),
                     ),
                     if (_style['showBrightnessView'] != false && MediaQuery.sizeOf(context).height -
-                        MediaQuery.paddingOf(context).vertical >= 420) _brightnessBar(),
+                        MediaQuery.paddingOf(context).vertical >= barHeight + 342) _brightnessBar(barHeight),
                     Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
                   ],
                 ],

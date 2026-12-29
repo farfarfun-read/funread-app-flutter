@@ -170,7 +170,7 @@ Map readingSettings(Map data) {
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
       'brightnessAuto', 'showBrightnessView', 'brightnessVwPos', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace', 'tocCountWords',
-      'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage',
+      'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
       if (data[key] is bool) key: data[key],

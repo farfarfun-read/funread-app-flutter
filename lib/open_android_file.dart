@@ -5,7 +5,16 @@ import 'package:jni_flutter/jni_flutter.dart';
 import 'package:mime/mime.dart';
 
 // FileManageActivity.openFileUri grants the viewer read access to this URI only.
-Future<void> openAndroidFile(File file) async {
+Future<void> openAndroidFile(File file) => _view(file);
+
+Future<void> openAndroidPage(Uri page) {
+  if (!{'http', 'https'}.contains(page.scheme) || page.host.isEmpty || page.userInfo.isNotEmpty) {
+    throw const FormatException('只允许 HTTP 或 HTTPS 网页地址');
+  }
+  return _view(page);
+}
+
+Future<void> _view(Object target) async {
   try {
     using((arena) {
       JClass type(String name) => JClass.forName(name)..releasedBy(arena);
@@ -13,27 +22,36 @@ Future<void> openAndroidFile(File file) async {
 
       final context = androidApplicationContext..releasedBy(arena);
       final app = type('android/content/Context');
-      final package = app.instanceMethodId('getPackageName', '()Ljava/lang/String;')(
-          context, JString.type, []).toDartString(releaseOriginal: true);
-      final files = type('java/io/File');
-      final path = files.constructorId('(Ljava/lang/String;)V')(files, [string(file.path)])..releasedBy(arena);
-      final provider = type('androidx/core/content/FileProvider');
-      final uri = provider.staticMethodId('getUriForFile',
-          '(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;')(
-          provider, JObject.type, [context, string('$package.files'), path])..releasedBy(arena);
       final intents = type('android/content/Intent');
       final intent = intents.constructorId('(Ljava/lang/String;)V')(
           intents, [string('android.intent.action.VIEW')])..releasedBy(arena);
-      intents.instanceMethodId('setDataAndType', '(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;')(
-          intent, JObject.type, [uri, string(lookupMimeType(file.path) ?? '*/*')]).release();
-      // FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION
+      if (target is File) {
+        final package = app.instanceMethodId('getPackageName', '()Ljava/lang/String;')(
+            context, JString.type, []).toDartString(releaseOriginal: true);
+        final files = type('java/io/File');
+        final path = files.constructorId('(Ljava/lang/String;)V')(files, [string(target.path)])..releasedBy(arena);
+        final provider = type('androidx/core/content/FileProvider');
+        final uri = provider.staticMethodId('getUriForFile',
+            '(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;')(
+            provider, JObject.type, [context, string('$package.files'), path])..releasedBy(arena);
+        intents.instanceMethodId('setDataAndType', '(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;')(
+            intent, JObject.type, [uri, string(lookupMimeType(target.path) ?? '*/*')]).release();
+      } else {
+        final uris = type('android/net/Uri');
+        final uri = uris.staticMethodId('parse', '(Ljava/lang/String;)Landroid/net/Uri;')(
+            uris, JObject.type, [string(target.toString())])..releasedBy(arena);
+        intents.instanceMethodId('setData', '(Landroid/net/Uri;)Landroid/content/Intent;')(
+            intent, JObject.type, [uri]).release();
+      }
+      // FLAG_ACTIVITY_NEW_TASK, grant read permission only for our FileProvider.
       intents.instanceMethodId('addFlags', '(I)Landroid/content/Intent;')(
-          intent, JObject.type, [JValueInt(0x10000001)]).release();
+          intent, JObject.type, [JValueInt(target is File ? 0x10000001 : 0x10000000)]).release();
       app.instanceMethodId('startActivity', '(Landroid/content/Intent;)V')(context, jvoid.type, [intent]);
     });
   } on JThrowable catch (error) {
     final missing = error.message.contains('ActivityNotFoundException');
     error.release();
+    if (target is Uri) throw FormatException(missing ? '没有可用的外部浏览器' : '无法打开此网页');
     throw FileSystemException(missing ? '没有可打开此文件的应用' : '无法打开此文件');
   }
 }

@@ -92,6 +92,18 @@ class _Books extends Fake implements Library {
 
 class _OnlineBooks extends _Books {
   String? edit;
+  Map? activeSource;
+  final disabled = <String>[];
+  @override
+  Future<Map> reader(String mode, String url, {int? active}) async =>
+      {...await super.reader(mode, url, active: active), 'source': activeSource};
+
+  @override
+  Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) async {
+    expect(rss, isFalse);
+    expect(action, '禁用');
+    disabled.add(rows.single['bookSourceUrl']);
+  }
   @override
   Future<String?> chapterEdit(Map row) async => edit;
   @override
@@ -112,7 +124,7 @@ class _OnlineBooks extends _Books {
   @override
   Future<Set<int>> cachedPages(String url) async => {0};
   @override
-  Future<Map> source(bool rss, String key) async => {};
+  Future<Map> source(bool rss, String key) async => activeSource ?? {};
   @override
   Future<Map> runtimeSource(Map row, {bool session = true}) async => row;
   @override
@@ -385,6 +397,46 @@ void main() {
     await tester.pumpWidget(_reader(db));
     await tester.pumpAndSettle();
     expect(_pages(tester).mode, 3);
+  });
+
+  testWidgets('阅读栏显示书源和脱敏地址，长按只保存明确选择，购买先确认且仅未购章节可见', (tester) async {
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete());
+    const base = 'http://10.0.2.2:8000';
+    db.bookInfo['origin'] = base;
+    db.entries.first.addAll({'url': '$base/one?token=private,{"headers":{"X-Secret":"secret"}}', 'isVip': 1});
+    db.activeSource = {'bookSourceName': '中文书库', 'bookSourceUrl': base, 'loginUrl': '/login'};
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(db, style: styles.add));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
+    expect(find.textContaining('private'), findsNothing);
+    expect(find.textContaining('X-Secret'), findsNothing);
+    for (final accept in [null, true, false]) {
+      await tester.longPress(find.text('$base/one'));
+      await tester.pumpAndSettle();
+      expect(find.text('是否使用外部浏览器打开？'), findsOneWidget);
+      if (accept == null) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(styles, isEmpty);
+      } else {
+        await _tap(tester, find.text(accept ? '确定' : '否'));
+        expect(readingSettings(styles.last)['readUrlInBrowser'], accept);
+      }
+    }
+    await _tap(tester, find.text('中文书库'));
+    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('编辑书源'), findsOneWidget);
+    await _tap(tester, find.text('购买'));
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('第一章')), findsOneWidget);
+    await _tap(tester, find.text('否'));
+    expect(find.byType(SnackBar), findsNothing);
+    db.entries.first['isPay'] = 1;
+    await _tap(tester, find.text('中文书库'));
+    expect(find.text('购买'), findsNothing);
+    await _tap(tester, find.text('禁用书源'));
+    expect(db.disabled, [base]);
+    expect(db.edit, isNull);
   });
 
   testWidgets('reversing a network chapter previews code points and waits for save', (tester) async {

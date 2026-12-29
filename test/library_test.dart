@@ -1105,6 +1105,23 @@ void main() {
     expect(sourceField({'v': '修订 第12章'}, r'$.v##修订 ##'), '第12章');
   });
 
+  test('章节地址按目录解析，购买脚本可返回网页或成功状态，不执行非网页跳转', () async {
+    const book = {'origin': 'https://books.example', 'tocUrl': 'https://books.example/toc/index'};
+    const row = {'title': '雪', 'url': '1?q=test, {"method":"POST"}'};
+    expect(chapterUri(book, row).toString(), 'https://books.example/toc/1?q=test');
+    expect(chapterUri({'origin': 'loc_book'}, row), isNull);
+    expect(chapterUri(book, {'url': 'file:///tmp/a'}), isNull);
+    expect(chapterUri(book, {'url': 'https://user@books.example/1'}), isNull);
+    Future<Uri?> pay(String script) => chapterPayment({
+      'bookSourceUrl': book['origin'], 'ruleContent': {'payAction': script},
+    }, book, row);
+    expect((await pay('chapter.title == "雪" ? baseUrl : null')).toString(), 'https://books.example/toc/1?q=test');
+    expect(await pay('true'), isNull);
+    for (final script in ['', 'false', '"javascript:alert(1)"', '"https://user@books.example/"']) {
+      await expectLater(pay(script), throwsFormatException);
+    }
+  });
+
   test('来源允许局域网和 VPN 地址，拒绝非网页协议与内嵌凭据', () {
     for (final url in [
       'file:///etc/hosts',

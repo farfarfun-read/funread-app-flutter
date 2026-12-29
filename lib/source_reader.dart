@@ -27,6 +27,30 @@ Uri sourceUri(String path, [Uri? base]) {
   return uri;
 }
 
+// A chapter can include a Legado request description after the URL.
+Uri? chapterUri(Map book, Map chapter) {
+  if (book['origin'] == 'loc_book') return null;
+  try {
+    final String url = chapter['url'] ?? '';
+    final base = Uri.tryParse(chapter['baseUrl'] ?? book['tocUrl'] ?? book['bookUrl'] ?? '');
+    return sourceUri(url.split(RegExp(r',\s*\{')).first, base);
+  } on FormatException {
+    return null;
+  }
+}
+
+Future<Uri?> chapterPayment(Map source, Map book, Map chapter) async {
+  final url = chapterUri(book, chapter);
+  if (url == null) throw const FormatException('章节地址无效');
+  final String script = (_map(source['ruleContent'])['payAction'] ?? '').trim();
+  if (script.isEmpty) throw const FormatException('书源未配置购买操作');
+  final result = await evaluateSource(source, (input) =>
+      _Rules(input, url, book: book, chapter: chapter).run(script, null).toString().trim());
+  if (['true', '1'].contains(result.toLowerCase())) return null;
+  if (result.contains(RegExp(r',\s*\{'))) throw const FormatException('购买链接无效');
+  return sourceUri(result);
+}
+
 Map _plan(Map input) {
   final result = sourcePolicy(input);
   if (result['error'] != null) throw FormatException(result['error']);
