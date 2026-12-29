@@ -12,6 +12,24 @@ class SearchScope {
   final String? url;
   final List<String> groups;
 
+  factory SearchScope.saved(Map settings) => switch (settings['searchScope']) {
+    final String url when url.isNotEmpty => SearchScope(url: url),
+    final List groups => SearchScope(groups: groups.whereType<String>().toList()),
+    _ => const SearchScope(),
+  };
+
+  // SearchScope.save shares a single selected group with the source picker.
+  Map save(Map settings) => {...settings, 'searchScope': url ?? groups,
+    'group': url == null && groups.length == 1 ? groups.single : ''};
+
+  SearchScope available(Iterable<Map> sources) {
+    if (url != null) return sources.any(accepts) ? this : const SearchScope();
+    if (groups.isEmpty) return this;
+    final enabled = sources.where(const SearchScope().accepts).expand(sourceGroups).toSet();
+    final valid = groups.where(enabled.contains).toList();
+    return valid.length == groups.length ? this : SearchScope(groups: valid);
+  }
+
   bool accepts(Map source) {
     if (source['enabled'] != 1 || (source['searchUrl'] ?? '').trim().isEmpty) return false;
     if (url != null) return source['bookSourceUrl'] == url;

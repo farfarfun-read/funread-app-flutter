@@ -20,6 +20,22 @@ void main() {
     },
   ];
 
+  test('单个检索分组同步到换源，单书源和多组重置换源分组，删除书源后回到全部', () {
+    final group = const SearchScope(groups: ['雪']).save({'checkAuthor': true});
+    expect(group['group'], '雪');
+    expect(SearchScope.saved(group).groups, ['雪']);
+    final many = const SearchScope(groups: ['雪', 'Rain']).save(group);
+    expect(many['group'], '');
+    expect(SearchScope.saved(many).available([sources.first]).groups, ['雪']);
+    final one = const SearchScope(url: 'https://two').save(group);
+    expect(one['group'], '');
+    expect(one['checkAuthor'], isTrue);
+    final single = SearchScope.saved(one);
+    expect(single.available(sources).url, 'https://two');
+    expect(single.available([sources.first]).url, isNull);
+    expect(sources.where(single.available([sources.first]).accepts), sources);
+  });
+
   testWidgets('scope retains group order and the selected URL when filtering duplicate names', (tester) async {
     final calls = <SearchScope?>[];
     await tester.pumpWidget(

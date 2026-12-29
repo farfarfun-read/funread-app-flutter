@@ -1004,6 +1004,8 @@ class OnlineSearch extends StatefulWidget {
     this.manageSources,
     this.openBook,
     this.setPrecision,
+    this.scope = const SearchScope(),
+    this.saveScope,
     this.cover,
     this.source,
     this.path,
@@ -1017,6 +1019,8 @@ class OnlineSearch extends StatefulWidget {
   final VoidCallback? manageSources;
   final OpenOnlineBook? openBook;
   final Future<void> Function(bool)? setPrecision;
+  final SearchScope scope;
+  final Future<void> Function(SearchScope)? saveScope;
   final Widget Function(Map)? cover;
   final Map? source;
   final String? path, title;
@@ -1041,7 +1045,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
   final _seen = <String>{};
   bool _loading = false, _more = false;
   int _request = 0, _page = 0;
-  SearchScope _scope = const SearchScope();
+  late SearchScope _scope = widget.scope;
   final _focus = FocusNode();
   late final _query = TextEditingController(text: widget.term);
 
@@ -1051,6 +1055,11 @@ class _OnlineSearchState extends State<OnlineSearch> {
     _focus.dispose();
     _query.dispose();
     super.dispose();
+  }
+
+  Future<void> _setScope(SearchScope scope) async {
+    setState(() => _scope = scope);
+    await widget.saveScope?.call(scope);
   }
 
   Future<void> _chooseScope() async {
@@ -1076,8 +1085,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
         ),
       );
       if (!mounted || scope == null) return;
-      setState(() => _scope = scope);
-      if (!_grouped || _page > 0) await _search(_query.text);
+      await _setScope(scope);
+      if (mounted && (!_grouped || _page > 0)) await _search(_query.text);
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -1115,18 +1124,23 @@ class _OnlineSearchState extends State<OnlineSearch> {
         _page++;
       }
     });
-    var scopeName = _scope.groups.join('、');
+    var scopeName = '';
     try {
       if (widget.source == null && _term.isEmpty) return;
       if (!more && _term.isNotEmpty) await widget.library.saveQuery(_term);
       if (!mounted || request != _request) return;
-      final sources = widget.source == null
-          ? (await widget.library.allSources(false)).where(_scope.accepts).toList()
-          : [widget.source!];
+      final rows = widget.source == null ? await widget.library.allSources(false) : [widget.source!];
+      if (!mounted || request != _request) return;
+      if (widget.source == null && !more) {
+        final available = _scope.available(rows);
+        if (available != _scope) await _setScope(available);
+        if (!mounted || request != _request) return;
+      }
+      final sources = widget.source == null ? rows.where(_scope.accepts).toList() : rows;
       if (sources.isEmpty) throw const FormatException('请先导入并启用带搜索规则的书源');
       if (!more) await _refreshKeys();
       if (!mounted || request != _request) return;
-      if (_scope.url != null) scopeName = sources.first['bookSourceName'];
+      scopeName = _scope.url != null ? sources.first['bookSourceName'] : _scope.groups.join('、');
       var cursor = 0;
       Future<void> worker() async {
         while (mounted && request == _request && cursor < sources.length) {
@@ -1190,7 +1204,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
     if (precise) {
       await widget.setPrecision!(false);
     } else {
-      _scope = const SearchScope();
+      await _setScope(const SearchScope());
     }
     if (mounted && request == _request) await _search(_term);
   }
@@ -1376,12 +1390,12 @@ class _OnlineSearchState extends State<OnlineSearch> {
         case 'log':
           await _push(context, DiagnosticLog(crash: false, log: diagnostics));
         default:
-          _scope = SearchScope(groups: switch (action.$1) {
+          await _setScope(SearchScope(groups: switch (action.$1) {
             'remove' => (selected..remove(action.$2)),
             'group' => [action.$2!],
             _ => const [],
-          });
-          if (_page > 0) await _search(_term);
+          }));
+          if (mounted && _page > 0) await _search(_term);
       }
     } catch (error) {
       if (mounted) _message(context, error);

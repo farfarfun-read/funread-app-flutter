@@ -930,6 +930,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _search([String term = '']) => Navigator.push<void>(context, MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors, child: OnlineSearch(
       library: db, read: _read, term: term, colors: _colors, openBook: _onlineInfo, manageSources: _manageSources,
+      scope: SearchScope.saved(_options['changeSource'] ?? const {}),
+      saveScope: (scope) => _save('changeSource', scope.save(_options['changeSource'] ?? const {})),
       setPrecision: (value) => _save('precisionSearch', value),
       cover: _bookCover,
     )),
