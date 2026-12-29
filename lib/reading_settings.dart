@@ -6,8 +6,12 @@ import 'package:flutter/material.dart';
 import 'app_labels.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 
 import 'api.dart';
+import 'library_backup.dart' show androidBackupSettings, readingPreset;
+import 'source_reader.dart' show sourceImage, sourceUri;
+import 'reader_background.dart';
 import 'read_style.dart';
 import 'reader_choice.dart';
 import 'reader_color.dart';
@@ -55,6 +59,7 @@ const paperImages = [
   '清新时光.jpg', '明媚倾城.jpg', '宁静夜色.jpg', '深宫魅影.jpg',
 ];
 
+const maxPaperSlots = 200;
 const defaultPapers = [
   {'name': '纸张', 'background': 0xfff4ecd7, 'color': 0xff31291d},
   {'name': '浅绿', 'background': 0xffdcecdc, 'color': 0xff1c3623},
@@ -187,8 +192,8 @@ Map readingSettings(Map data) {
       'seconds': (1, 300),
       'ttsSpeechRate': (0, 45),
       'ttsTimer': (0, 180),
-      'day': (0, 15),
-      'night': (0, 15),
+      'day': (0, maxPaperSlots - 1),
+      'night': (0, maxPaperSlots - 1),
     }.entries)
       if (data[entry.key] case final int n when n >= entry.value.$1 && n <= entry.value.$2) entry.key: n,
     if (data['letterSpacing'] case final num spacing when spacing.abs() <= 1) 'letterSpacing': spacing,
@@ -219,13 +224,13 @@ Map readingSettings(Map data) {
       'taps': List<int>.from(taps),
     if (data['sharedLayout'] case final Map layout) 'sharedLayout': pageLayout(layout),
     if (styles is List &&
-        styles.length <= 16 &&
+        styles.length <= maxPaperSlots &&
         styles.isNotEmpty &&
         styles.every(
           (s) =>
               s is Map &&
               s['name'] is String &&
-              s['name'].length <= 12 &&
+              s['name'].length <= 65 &&
               s['color'] is int &&
               s['background'] is int,
         ))
@@ -235,6 +240,9 @@ Map readingSettings(Map data) {
             'name': s['name'],
             'color': s['color'] | 0xff000000,
             'background': s['background'] | 0xff000000,
+            if (s['darkStatusIcon'] is bool) 'darkStatusIcon': s['darkStatusIcon'],
+            if (s['image'] == 'custom' && s['slot'] is int && s['slot'] >= 0 && s['slot'] < maxPaperSlots)
+              'slot': s['slot'],
             if (s['layout'] case final Map layout) 'layout': pageLayout(layout),
             if (s['image'] == 'custom' || paperImages.contains(s['image'])) 'image': s['image'],
           },
@@ -249,6 +257,21 @@ int _paperIndex(Map style, bool dark) {
 }
 
 Map readingPaper(Map style, bool dark) => (style['styles'] ?? defaultPapers)[_paperIndex(style, dark)];
+
+// Keep image files attached to their style when an earlier style is removed.
+int paperSlot(List styles, int index) {
+  if (styles[index]['image'] == 'custom') return styles[index]['slot'] ?? index;
+  final used = <int>{
+    for (final (i, style) in styles.indexed)
+      if (style['image'] == 'custom') style['slot'] ?? i,
+  };
+  if (!used.contains(index)) return index;
+  var slot = 0;
+  while (used.contains(slot)) {
+    slot++;
+  }
+  return slot;
+}
 
 class ReadingText {
   ReadingText(this.text, this.conversion, this.indents, {this.hidden = 0, this.images = const []});
@@ -309,32 +332,42 @@ class ReadingText {
 }
 
 ImageProvider readingBackground(String root, Map style, bool dark) {
-  final image = readingPaper(style, dark)['image'];
-  if (image == 'custom') return FileImage(File('$root/paper-${_paperIndex(style, dark)}'));
+  final paper = readingPaper(style, dark);
+  final image = paper['image'];
+  if (image == 'custom') {
+    final key = 'paper-${paper['slot'] ?? _paperIndex(style, dark)}';
+    if (style[key] case final Uint8List data) return MemoryImage(data);
+    return FileImage(File('$root/$key'));
+  }
   return AssetImage('assets/bg/$image');
 }
 
 Future<void> savePaper(String root, int index, XFile selected) =>
     saveArtwork(File('$root/paper-$index'), selected);
 
+Future<void> checkArtwork(Uint8List bytes) async {
+  if (bytes.length > 20 << 20) throw const FormatException('背景图片不能超过 20 MB');
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      if (descriptor.width * descriptor.height > 16000000) throw const FormatException('背景图片不能超过 1600 万像素');
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
+  final image = await decodeImageFromList(bytes);
+  image.dispose();
+}
+
 Future<void> saveArtwork(File target, XFile selected) async {
   if (await selected.length() > 20 << 20) throw const FormatException('背景图片不能超过 20 MB');
   final temp = File('${target.path}.tmp');
   try {
     await selected.saveTo(temp.path);
-    final buffer = await ui.ImmutableBuffer.fromFilePath(temp.path);
-    try {
-      final descriptor = await ui.ImageDescriptor.encoded(buffer);
-      try {
-        if (descriptor.width * descriptor.height > 16000000) throw const FormatException('背景图片不能超过 1600 万像素');
-      } finally {
-        descriptor.dispose();
-      }
-    } finally {
-      buffer.dispose();
-    }
-    final image = await decodeImageFromList(await temp.readAsBytes());
-    image.dispose();
+    await checkArtwork(await temp.readAsBytes());
     await temp.rename(target.path);
     await FileImage(target).evict();
   } finally {
@@ -455,6 +488,234 @@ class _ReadingPanelState extends State<ReadingPanel> {
     });
   }
 
+  int get _day => _paperIndex(_draft, false);
+  int get _night => _paperIndex(_draft, true);
+
+  Future<Uint8List> _paperImage(int index) async {
+    final key = 'paper-${paperSlot(_styles, index)}';
+    return _draft[key] ?? await File('${widget.root}/$key').readAsBytes();
+  }
+
+  Future<String?> _input(String title, {String? name}) {
+    var value = name ?? '';
+    return showDialog<String>(
+      context: context, barrierColor: const Color(0x99000000),
+      builder: (dialog) => readerAlert(widget.colors, title, TextFormField(
+        initialValue: value, autofocus: true,
+        inputFormatters: name == null ? null : [LengthLimitingTextInputFormatter(64)],
+        keyboardType: name == null ? TextInputType.url : TextInputType.text,
+        decoration: InputDecoration(hintText: name == null ? null : 'name'),
+        onChanged: (text) => value = text,
+      ), [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: Text(context.label('dialog_confirm', '确定'))),
+      ]),
+    );
+  }
+
+  void _keepImageSlots() {
+    for (final (i, paper) in _styles.indexed) {
+      if (paper['image'] == 'custom' && paper['slot'] == null) _styles[i] = {...paper, 'slot': i};
+    }
+  }
+
+  void _removeStyle() {
+    final pairs = paperPairs(_styles);
+    if (pairs.length <= 5) throw const FormatException('数量已是最少,不能删除.');
+    final index = pairs.indexWhere((pair) => pair.$1 == _day);
+    final pair = pairs[index];
+    _keepImageSlots();
+    _selectLayout(pair: pairs[index == 0 ? 1 : index - 1]);
+    _styles.removeRange(pair.$1, pair.$2 + 1);
+    if (index == 0) {
+      final first = paperPairs(_styles).first;
+      _draft['day'] = first.$1;
+      _draft['night'] = first.$2;
+    }
+    _close();
+  }
+
+  void _customImage(int index, Uint8List bytes) {
+    final slot = paperSlot(_styles, index);
+    _draft['paper-$slot'] = bytes;
+    _styles[index] = {..._styles[index], 'image': 'custom', 'slot': slot};
+  }
+
+  Future<void> _replacePreset(Map config, [Map assets = const {}]) async {
+    final preset = readingPreset(config, assets);
+    final List papers = preset['styles'];
+    final images = <int, Uint8List>{};
+    for (final (i, field) in ['bgStr', 'bgStrNight'].indexed) {
+      if (assets[field] case final String data) {
+        final bytes = base64Decode(data);
+        await checkArtwork(bytes);
+        images[i] = bytes;
+      }
+    }
+    if (!mounted) return;
+    final font = assets['textFont'];
+    if (font != null) {
+      final apply = await showDialog<bool>(context: context, builder: (dialog) =>
+        readerAlert(widget.colors, context.label('draw', '提醒'), const Text('排版包将替换自选字体，请确认文件可信。'), [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
+        ]));
+      if (!mounted || apply != true) return;
+    }
+    _change(() {
+      final day = _day;
+      if (day == _night) {
+        if (_styles.length >= maxPaperSlots) throw const FormatException('阅读主题已满');
+        _keepImageSlots();
+        _styles.insert(day + 1, papers.last);
+        _draft['night'] = day + 1;
+      }
+      _styles[day] = papers.first;
+      _styles[_night] = papers.last;
+      for (final image in images.entries) {
+        _customImage(image.key == 0 ? day : _night, image.value);
+      }
+      _draft.removeWhere((key, _) => _layoutFields.contains(key) || key == 'selectedFont');
+      _draft.addAll(pageLayout(preset));
+      if (font != null) {
+        _draft['selectedFont'] = XFile.fromData(base64Decode(font));
+        _draft['font'] = 3;
+      }
+      if (_draft['shareLayout'] == true) _draft['sharedLayout'] = pageLayout(_draft);
+    });
+  }
+
+  Future<void> _importPreset() async {
+    final mode = await readerChoice(context, context.label('import_str', '导入'), [
+      context.label('sys_file_picker', '系统文件选择器'), context.label('import_on_line', '网络导入'),
+    ], colors: widget.colors);
+    if (mode == null || !mounted) return;
+    final Uint8List bytes;
+    if (mode == 0) {
+      final file = await openFile(acceptedTypeGroups: [const XTypeGroup(label: 'ZIP', extensions: ['zip'])]);
+      if (file == null || !mounted) return;
+      if (await file.length() > 36 << 20) throw const FormatException('排版包过大');
+      bytes = await file.readAsBytes();
+    } else {
+      final url = await _input('输入地址');
+      if (url == null || !mounted) return;
+      bytes = await sourceImage(sourceUri(url).toString(), const {});
+    }
+    final package = await readerPackage(bytes);
+    if (mounted) await _replacePreset(package['config'], package['assets']);
+  }
+
+  Future<void> _exportPreset() async {
+    final Map config = androidBackupSettings({
+      'fontSize': _draft['size'], 'readingStyle': {..._draft, 'shareLayout': false},
+    }, [{}])['readConfig'].first;
+    if (config['name'].trim().isEmpty) config['name'] = 'readConfig';
+    final assets = <String, Uint8List>{};
+    for (final (key, index) in [('bgStr', _day), ('bgStrNight', _night)]) {
+      if (_styles[index]['image'] == 'custom') assets[key] = await _paperImage(index);
+    }
+    if (_draft['font'] == 3) {
+      final XFile font = _draft['selectedFont'] ?? XFile('${widget.root}/reader-font');
+      if (await font.length() > 32 << 20) throw const FormatException('字体文件过大');
+      assets['textFont'] = await font.readAsBytes();
+    }
+    final bytes = await exportReaderPackage(config, assets);
+    if (!mounted) return;
+    final name = config['name'].replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+    final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
+      fileName: '$name.zip', data: bytes, mimeTypesFilter: const ['application/zip']));
+    if (mounted && saved != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导出成功, 文件名为 $name.zip')));
+    }
+  }
+
+  Future<void> _backgroundAction(String key, Object? value) async {
+    final index = _paperIndex(_draft, widget.dark);
+    final paper = _styles[index];
+    try {
+      switch (key) {
+        case 'edit':
+          final name = await _input(context.label('style_name', '样式名称：'), name: _styles[_day]['name']);
+          if (name == null || !mounted) return;
+          _change(() {
+            _styles[_day] = {..._styles[_day], 'name': name};
+            if (_night != _day) _styles[_night] = {..._styles[_night], 'name': '${name}夜'};
+          });
+        case 'restore':
+          final List defaults = jsonDecode(await rootBundle.loadString('android/app/src/main/assets/defaultData/readConfig.json'));
+          if (!mounted) return;
+          final selected = await readerChoice(context, '选择预设布局', [for (final d in defaults) d['name']], colors: widget.colors);
+          if (mounted && selected != null) await _replacePreset(defaults[selected]);
+        case 'delete':
+          _removeStyle();
+        case 'import':
+          await _importPreset();
+        case 'export':
+          await _exportPreset();
+        case 'alpha':
+          _change(() => _draft['bgAlpha'] = value);
+        case 'dark':
+          _change(() => _styles[index] = {...paper, 'darkStatusIcon': value});
+        case 'underline':
+          _change(() => _draft[key] = value);
+        case 'image':
+          final file = await openFile(acceptedTypeGroups: [
+            const XTypeGroup(label: '背景图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
+          ]);
+          if (file == null || !mounted) return;
+          if (await file.length() > 20 << 20) throw const FormatException('背景图片不能超过 20 MB');
+          final bytes = await file.readAsBytes();
+          await checkArtwork(bytes);
+          if (mounted) _change(() => _customImage(index, bytes));
+        case 'background':
+          _change(() => _styles[index] = {...paper, 'image': paperImages[value as int]}..remove('slot'));
+        case 'textColor':
+        case 'bgColor':
+          final background = key == 'bgColor';
+          final field = background ? 'background' : 'color';
+          final initial = background && paper['image'] != null ? 0xff015a86 : paper[field];
+          final color = await pickReaderColor(context, widget.colors, background
+              ? context.label('bg_color', '背景颜色') : context.label('text_color', '文字颜色'), initial, custom: true);
+          if (color == null || !mounted) return;
+          _change(() {
+            final updated = {...paper, field: color};
+            if (background) updated.removeWhere((key, _) => key == 'image' || key == 'slot');
+            _styles[index] = updated;
+          });
+      }
+    } catch (error) {
+      if (mounted) {
+        final message = key == 'import' ? '导入失败，请检查排版包及文件来源' : '$error';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+  }
+
+  Widget _background() {
+    final paper = readingPaper(_draft, widget.dark);
+    return ReaderBackgroundControls(
+      config: {
+        ...widget.colors,
+        'name': _styles[_day]['name'],
+        'dark': paper['darkStatusIcon'] ?? !widget.dark,
+        'underline': _draft['underline'] == true,
+        'alpha': _draft['bgAlpha'] ?? 100,
+        'images': [for (final name in paperImages) name.split('.').first],
+        'labels': {
+          'name': context.label('style_name', '样式名称：'), 'edit': context.label('edit', '编辑'),
+          'restore': context.label('restore', '恢复'), 'dark': context.label('dark_status_icon', '深色状态栏图标'),
+          'underline': context.label('text_underline', '文字下划线'),
+          'textColor': context.label('text_color', '文字颜色'), 'bgColor': context.label('bg_color', '背景颜色'),
+          'import': context.label('import_str', '导入'), 'export': context.label('export_str', '导出'),
+          'delete': context.label('delete', '删除'), 'alpha': context.label('bg_alpha', '背景透明度'),
+          'images': context.label('bg_image', '背景图片'), 'image': context.label('select_image', '选择图片'),
+        },
+      },
+      action: _backgroundAction,
+      preview: (i) async => Uint8List.sublistView(await rootBundle.load('assets/bg/${paperImages[i]}')),
+    );
+  }
+
   Future<void> _action(String key, Object? value) async {
     try {
       if (key == 'padding' || key == 'tips') {
@@ -470,85 +731,25 @@ class _ReadingPanelState extends State<ReadingPanel> {
         return;
       }
       if (key == 'add' || key == 'edit') {
-        if (key == 'add' && _styles.length > 14) throw const FormatException('阅读主题已满');
-        final pair = key == 'add' ? (_styles.length, _styles.length + 1) : paperPairs(_styles)[value as int];
-        final index = widget.dark ? pair.$2 : pair.$1;
-        final base = key == 'add' ? readingPaper(_draft, widget.dark) : _styles[index];
-        final colors = [
-          for (final k in ['background', 'color']) (base[k] as int).toRadixString(16).substring(2),
-        ];
-        String name = key == 'add' ? '自定义' : _styles[pair.$1]['name'];
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: const Text('阅读主题'),
-            scrollable: true,
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  initialValue: name,
-                  maxLength: pair.$1 == pair.$2 ? 12 : 11,
-                  onChanged: (v) => name = v,
-                  decoration: const InputDecoration(labelText: '名称'),
-                ),
-                for (final (i, label) in ['背景色', '文字色'].indexed)
-                  TextFormField(
-                    initialValue: colors[i],
-                    maxLength: 6,
-                    onChanged: (v) => colors[i] = v,
-                    decoration: InputDecoration(labelText: label, prefixText: '#'),
-                  ),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('action_save', '保存'))),
-            ],
-          ),
-        );
-        if (!mounted || ok != true) return;
-        if (name.trim().isEmpty ||
-            colors.any((c) => !RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(c)) ||
-            colors.first.toLowerCase() == colors.last.toLowerCase()) {
-          throw const FormatException('请填写名称和两种不同的六位颜色值');
-        }
-        final paper = {
-          if (base['layout'] != null) 'layout': base['layout'],
-          'name': name.trim(),
-          if (base['image'] != null && (key != 'add' || base['image'] != 'custom')) 'image': base['image'],
-          'background': int.parse(colors[0], radix: 16) | 0xff000000,
-          'color': int.parse(colors[1], radix: 16) | 0xff000000,
-        };
+        final (int, int) pair;
         if (key == 'add') {
-          for (final dark in [false, true]) {
-            final old = {...readingPaper(_draft, dark)}..remove('image');
-            _styles.add(old);
-          }
+          if (_styles.length + 2 > maxPaperSlots) throw const FormatException('阅读主题已满');
+          pair = (_styles.length, _styles.length + 1);
+          final preset = readingPreset({
+            'name': '', 'bgStr': '#EEEEEE', 'bgStrNight': '#000000',
+            'textColor': '#3E3D3B', 'textColorNight': '#ADADAD',
+          }, {});
+          _styles.addAll((preset['styles'] as List).cast<Map>());
+        } else {
+          pair = paperPairs(_styles)[value as int];
         }
-        _styles[index] = paper;
-        _styles[pair.$1] = {..._styles[pair.$1], 'name': name.trim()};
-        if (pair.$1 != pair.$2) _styles[pair.$2] = {..._styles[pair.$2], 'name': '${name.trim()}夜'};
         _change(() {
           _selectLayout(pair: pair);
           _section = 'image';
         });
         return;
-      } else if (key == 'image') {
-        final index = _paperIndex(_draft, widget.dark);
-        if (value == 'custom') {
-          final file = await openFile(acceptedTypeGroups: [
-            const XTypeGroup(label: '背景图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
-          ]);
-          if (file == null || !mounted) return;
-          _draft['paper-$index'] = file;
-        }
-        _change(() {
-          _styles[index] = {..._styles[index], 'image': value};
-          _draft['styles'] = _styles;
-        });
-        return;
-      } else if (key == 'font' && value == 3) {
+      }
+      if (key == 'font' && value == 3) {
         final file = await openFile(
           acceptedTypeGroups: [
             XTypeGroup(label: context.label('text_font', '字体'), extensions: const ['ttf', 'otf', 'ttc']),
@@ -593,7 +794,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       'converter': _draft['converter'] ?? 0,
       'styles': [
         for (final pair in pairs)
-          {..._styles[visible(pair)], 'name': _styles[pair.$1]['name']},
+          {..._styles[visible(pair)], 'name': _styles[pair.$1]['name'].trim().isEmpty ? '文字' : _styles[pair.$1]['name']},
       ],
       'animation': _animation ?? androidAnimations.indexOf(_draft['animation'] ?? 0),
       'animations': animationNames(context),
@@ -639,7 +840,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         final index = visible(pairs[i]);
         final image = _styles[index]['image'];
         if (image == null) return null;
-        if (image == 'custom') return File('${widget.root}/paper-$index').readAsBytes();
+        if (image == 'custom') return _paperImage(index);
         return Uint8List.sublistView(await rootBundle.load('assets/bg/$image'));
       },
       onAction: _action,
@@ -740,12 +941,13 @@ class _ReadingPanelState extends State<ReadingPanel> {
 
   Widget _choice(String key, String title, Map<String, String> choices) {
     final String value = _draft[key] ?? choices.keys.first;
-    return preferenceRow(widget.colors, title, choices[value] ?? '', () async {
+    return preferenceRow(widget.colors, title, '', () async {
       final keys = choices.keys.toList();
       final i = await readerChoice(context, title, choices.values.toList(),
           colors: widget.colors, selected: keys.indexOf(value));
       if (mounted && i != null) await _action(key, keys[i]);
-    });
+    }, trailing: Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+        child: preferenceValue(widget.colors, choices[value] ?? '')));
   }
 
   Widget _switch(String key, String title, bool initial) => preferenceSwitch(
@@ -841,29 +1043,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       if (!done) _close();
     },
     child: SafeArea(top: false, child: switch (_section) {
-      'image' => SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(
-          title: const Text('阅读背景'),
-          trailing: DropdownButton<String>(
-            value: readingPaper(_draft, widget.dark)['image'] ?? '',
-            items: [
-              const DropdownMenuItem(value: '', child: Text('纯色')),
-              const DropdownMenuItem(value: 'custom', child: Text('选择本地图片')),
-              for (final name in paperImages)
-                DropdownMenuItem(value: name, child: Row(
-                  children: [
-                    Image.asset('assets/bg/$name', width: 32, height: 32, cacheWidth: 80, fit: BoxFit.cover),
-                    const SizedBox(width: 8),
-                    Text(name.split('.').first),
-                  ],
-                )),
-            ],
-            onChanged: (value) => _action('image', value),
-          ),
-        ),
-        if ((readingPaper(_draft, widget.dark)['image'] ?? '') != '')
-          _slider('bgAlpha', '背景不透明度', 100, 100),
-      ])),
+      'image' => _background(),
       'padding' => const SizedBox.shrink(),
       _ => widget.appearance ? _appearance() : _preferences(),
     }),

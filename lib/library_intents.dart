@@ -289,8 +289,9 @@ extension _Incoming on _LibraryHomeState {
       final papers = <String>[];
       for (final (field, mode) in [('bgStr', 'day'), ('bgStrNight', 'night')]) {
         if (assets[field] case final String data) {
-          await savePaper(stage.path, style[mode], XFile.fromData(base64Decode(data)));
-          papers.add('paper-${style[mode]}');
+          final int slot = style['styles'][style[mode]]['slot'] ?? style[mode];
+          await savePaper(stage.path, slot, XFile.fromData(base64Decode(data)));
+          papers.add('paper-$slot');
         }
       }
       if (assets['textFont'] case final String data) {

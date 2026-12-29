@@ -475,8 +475,33 @@ void main() {
     expect(readingPaper(updated, false)['background'], 0xffffeecc);
     expect(readingPaper(updated, false)['image'], isNull);
     expect(full[4]['image'], 'custom');
-    expect(() => importedLayout(updated, {...config, 'name': '冬'}, {}), throwsFormatException);
+    final added = importedLayout(updated, {...config, 'name': '冬'}, {});
+    expect(added['styles'], hasLength(18));
+    expect(added['night'], 17);
+    final limit = {'styles': List.filled(maxPaperSlots, defaultPapers.first)};
+    expect(() => importedLayout(limit, config, {}), throwsFormatException);
     expect(() => importedLayout({}, {}, {}), throwsFormatException);
+  });
+
+  test('排版包携带日间图片和字体，主题删除后按编号找回背景', () async {
+    final original = androidBackupSettings({
+      'readingStyle': {'styles': [
+        {...defaultPapers.first, 'image': 'custom', 'slot': 2, 'darkStatusIcon': false},
+        {...defaultPapers.last, 'name': '纸张夜'},
+      ], 'day': 0, 'night': 1},
+    }, [{}]);
+    final config = original['readConfig'].first;
+    expect(config['darkStatusIcon'], false);
+    final image = utf8.encode('test picture');
+    final bytes = await exportReaderPackage(config, {'bgStr': image, 'textFont': utf8.encode('OTTOtest')});
+    final data = await readerPackage(bytes);
+    final result = importedLayout({}, data['config'], data['assets']);
+    expect(base64Decode(data['assets']['bgStr']), image);
+    expect(result['font'], 3);
+    expect(readingPaper(result, false)['darkStatusIcon'], false);
+    expect(readingPaper(result, false)['image'], 'custom');
+    expect(paperSlot([{'slot': 2, 'image': 'custom'}, {}, {}], 0), 2);
+    expect(paperSlot([{'slot': 2, 'image': 'custom'}, {}, {}], 2), 0);
   });
 
   test('subscription articles accept source imports only and keep the encoded batch URL', () {

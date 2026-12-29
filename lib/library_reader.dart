@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -1343,7 +1344,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         style: previous, dark: _dark, size: previousSize, appearance: appearance,
         animation: _bookAnimation, preview: preview, root: db.directoryPath,
         colors: {
-          'text': scheme.onSurface.toARGB32(), 'secondary': scheme.onSurfaceVariant.toARGB32(),
+          'primary': scheme.primary.toARGB32(), 'text': scheme.onSurface.toARGB32(),
+          'secondary': scheme.onSurfaceVariant.toARGB32(),
           ...?_colors, 'background': _menuColor.toARGB32(), 'accent': _accent.toARGB32(),
         },
       )),
@@ -1366,8 +1368,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final display = await _render(_original, next, _display.hidden, _anchors);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
-        final file = result['paper-$i'];
-        if (file != null && paper['image'] == 'custom') await savePaper(db.directoryPath, i, file);
+        final int slot = paper['slot'] ?? i;
+        if (paper['image'] == 'custom' && result['paper-$slot'] != null) {
+          await savePaper(db.directoryPath, slot, XFile.fromData(result['paper-$slot']));
+        }
       }
       final font = await readingFont(db.directoryPath, next['font'] ?? 0, selected: result['selectedFont']);
       if (!mounted || request != _request) return;
@@ -2245,8 +2249,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             backgroundColor: _menu ? _menuColor : Color(_paper['background']),
             bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
             body: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: ThemeData.estimateBrightnessForColor(_menu ? Theme.of(context).primaryColor :
-                  Color(_paper['background'])) == Brightness.light
+              value: (_menu ? ThemeData.estimateBrightnessForColor(Theme.of(context).primaryColor) == Brightness.light
+                  : _paper['darkStatusIcon'] ?? ThemeData.estimateBrightnessForColor(Color(_paper['background'])) == Brightness.light)
                   ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
               child: DecoratedBox(
                 decoration: BoxDecoration(border: _menu && MediaQuery.paddingOf(context).top > 0

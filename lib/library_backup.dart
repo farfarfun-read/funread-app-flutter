@@ -171,29 +171,38 @@ List<Map> _themes(List rows) => [
       },
 ];
 
-Map importedLayout(Map current, Map config, Map assets) {
+Map readingPreset(Map config, Map assets) {
   final layout = _androidLayout({'readConfig': [{
     ...config,
     for (final suffix in ['', 'Night'])
       if (assets.containsKey('bgStr$suffix')) 'bgStr$suffix': suffix.isEmpty ? '#ffffff' : '#000000',
   }]});
-  final List papers = List.of(current['styles'] ?? defaultPapers);
   final List incoming = layout['styles'] ?? const [];
   if (incoming.length != 2) throw const FormatException('排版缺少日间或夜间配色');
+  return {...readingSettings(layout), 'size': pageLayout(layout)['size'] ?? 20};
+}
+
+Map importedLayout(Map current, Map config, Map assets) {
+  final layout = readingPreset(config, assets);
+  final List papers = List.of(current['styles'] ?? defaultPapers);
+  final List incoming = layout['styles'];
   final indices = <int>[];
   for (final (i, suffix) in ['', 'Night'].indexed) {
-    final paper = {...incoming[i] as Map, if (assets.containsKey('bgStr$suffix')) 'image': 'custom'};
-    // Never replace an unrelated theme when a long Android name fell back to 纸张.
+    final paper = {...incoming[i] as Map};
     final existing = incoming.first['name'] == config['name']
         ? papers.indexWhere((row) => row['name'] == paper['name']) : -1;
     if (existing >= 0) {
       indices.add(existing);
-      papers[existing] = paper;
     } else {
-      if (papers.length >= 16) throw const FormatException('阅读主题已满，请先腾出位置');
+      if (papers.length >= maxPaperSlots) throw const FormatException('阅读主题已满，请先腾出位置');
       indices.add(papers.length);
       papers.add(paper);
     }
+    if (assets.containsKey('bgStr$suffix')) {
+      paper['slot'] = paperSlot(papers, indices.last);
+      paper['image'] = 'custom';
+    }
+    papers[indices.last] = paper;
   }
   return readingSettings({
     ...current, ...readingSettings(layout), 'styles': papers,
@@ -215,12 +224,13 @@ Map _androidLayout(Map values) {
       final image = row['bgType$suffix'] == 1 && paperImages.contains(row['bgStr$suffix']);
       final background = image ? (suffix.isEmpty ? 0xffeeeeee : 0xff000000) : themeColor(row['bgStr$suffix']);
       final color = themeColor(row['textColor$suffix']);
-      if (background == null || color == null || styles.length >= 16) continue;
+      if (background == null || color == null || styles.length >= maxPaperSlots) continue;
       final name = row['name'];
       styles.add({
-        'name': '${name is String && name.length <= 10 ? name : '纸张'}${suffix.isEmpty ? '' : '夜'}',
+        'name': '${name is String && name.length <= 64 ? name : '纸张'}${suffix.isEmpty ? '' : '夜'}',
         'color': color,
         'background': background,
+        'darkStatusIcon': row['darkStatusIcon$suffix'] is bool ? row['darkStatusIcon$suffix'] : suffix.isEmpty,
         if (suffix.isEmpty) 'layout': _androidGeometry(row),
         if (image) 'image': row['bgStr$suffix'],
       });
@@ -279,6 +289,8 @@ Map androidBackupSettings(Map settings, List defaults) {
       'bgStrNight': paperImages.contains(night['image']) ? night['image'] : hex(night['background']),
       'textColor': hex(day['color']),
       'textColorNight': hex(night['color']),
+      'darkStatusIcon': day['darkStatusIcon'] ?? true,
+      'darkStatusIconNight': night['darkStatusIcon'] ?? false,
       'textSize': size,
       for (final key in ['paragraphSpacing', 'titleMode', 'titleSize', 'titleTopSpacing', 'titleBottomSpacing',
           'headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine', 'tipColor', 'tipDividerColor', ...tipSlots.keys])
@@ -1107,7 +1119,8 @@ class _BackupScreenState extends State<BackupScreen> {
         for (final (index, paper) in styles.indexed) {
           if (paper['image'] != 'custom') continue;
           try {
-            await savePaper(widget.directory.path, index, XFile('${stage.path}/paper-$index'));
+            final int slot = paper['slot'] ?? index;
+            await savePaper(widget.directory.path, slot, XFile('${stage.path}/paper-$slot'));
           } catch (_) {
             paper.remove('image');
             skipped++;

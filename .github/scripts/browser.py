@@ -185,11 +185,13 @@ def replay(browser, version, checkout):
                     .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes(token))""", arg=token)
             else:
                 page.locator(".tool-bar .tool-icon").filter(has_text=label).click()
-                expect(page.locator(".el-popover:visible")).to_contain_text(token)
+                expect(page.locator(".el-popover:visible").filter(has_text=token)).to_have_count(1)
             page.mouse.move(0, 0)
             page.wait_for_timeout(400)
             page.screenshot(path=out / f"{version}-chapter-{suffix}.png")
             page.mouse.click(1230, 300)
+            if not flutter:
+                expect(page.locator(".el-popover:visible").filter(has_text=token)).to_have_count(0)
             page.wait_for_timeout(400)
 
         page.set_viewport_size({"width": 390, "height": 844})

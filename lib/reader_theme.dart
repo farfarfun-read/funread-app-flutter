@@ -95,6 +95,14 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
       actions: actions,
     ));
 
+Widget preferenceValue(Map colors, String title) => Container(
+  decoration: BoxDecoration(color: Color(colors['text']).withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(18)),
+  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+  child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 14, height: 1.5, color: Color(colors['text']))),
+);
+
 Widget preferenceSwitch(Map colors, String title, String summary, bool value, ValueChanged<bool>? change) =>
     preferenceRow(colors, title, summary, change == null ? null : () => change(!value),
         trailing: SizedBox(width: 40, height: 43, child: Switch(value: value, onChanged: change)));

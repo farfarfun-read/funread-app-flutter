@@ -159,17 +159,9 @@ extension _Appearance on _LibraryHomeState {
       child: toolbar
           ? Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(_label('theme_mode', '主题模式'), style: const TextStyle(fontSize: 14))))
-          : _pill(modes[int.parse(current)]),
+          : preferenceValue(_colors, modes[int.parse(current)]),
     );
   }
-
-  Widget _pill(String title) => Container(
-    decoration: BoxDecoration(color: Color(_colors['text']!).withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(18)),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-    child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 14, height: 1.5, color: Color(_colors['text']!))),
-  );
 
   Widget _choice(String key, String title, String fallback, Map<String, String> items) {
     final String current = _options[key] ?? fallback;
@@ -186,7 +178,7 @@ extension _Appearance on _LibraryHomeState {
         for (final entry in items.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
       ],
       child: preferenceRow(_colors, title, '', null, trailing: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8), child: _pill(items[current] ?? items[fallback]!))),
+          padding: const EdgeInsets.symmetric(vertical: 8), child: preferenceValue(_colors, items[current] ?? items[fallback]!))),
     );
   }
 

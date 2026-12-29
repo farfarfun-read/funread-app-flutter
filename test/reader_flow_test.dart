@@ -733,6 +733,33 @@ void main() {
     expect(_pages(tester).style.fontSize, 21);
   });
 
+  testWidgets('长按编辑背景，预设保留日夜配对，返回立即保存样式', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add));
+    await tester.pumpAndSettle();
+    await _menu(tester, '界面');
+    await tester.longPress(find.text('纸张'));
+    await tester.pumpAndSettle();
+    expect(find.text('背景透明度'), findsOneWidget);
+    expect(find.byTooltip('导入'), findsOneWidget);
+    expect(find.byTooltip('导出'), findsOneWidget);
+    await _tap(tester, find.text('恢复'));
+    await _tap(tester, find.text('纯白极简'));
+    await _tap(tester, find.text('文字下划线'));
+    await _tap(tester, find.text('深色状态栏图标'));
+    await _tap(tester, find.byTooltip('编辑'));
+    await tester.enterText(find.byType(TextFormField), '清晨');
+    await _tap(tester, find.text('确定'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final style = styles.single;
+    expect(style['underline'], isTrue);
+    expect(readingPaper(style, false)['name'], '清晨');
+    expect(readingPaper(style, false)['darkStatusIcon'], isFalse);
+    expect(readingPaper(style, true)['name'], '清晨夜');
+    expect(readingPaper(style, true)['background'], 0xff000000);
+  });
+
   testWidgets('a captured Android page key navigates and persists its original code', (tester) async {
     final db = _Books();
     final styles = <Map>[];

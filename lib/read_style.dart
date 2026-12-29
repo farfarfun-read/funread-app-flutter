@@ -125,19 +125,16 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
             alignment: Alignment.center,
             margin: const EdgeInsets.all(4),
             constraints: const BoxConstraints(minHeight: 29),
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(3),
               color: active ? accent : null,
               border: Border.all(color: active ? accent : text, width: 2),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: active ? Colors.white : text),
-            ),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(
+              label, maxLines: 1, textAlign: TextAlign.center,
+              style: TextStyle(color: active ? Colors.white : text, fontSize: 14, letterSpacing: 0),
+            )),
           ),
         ),
       ),
@@ -245,7 +242,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
           padding: const EdgeInsets.fromLTRB(16, 4, 11, 12),
           child: Row(
             children: [
-              Expanded(child: Text(labels['styles'], style: const TextStyle(fontSize: 12))),
+              Expanded(child: Text(labels['styles'], style: TextStyle(fontSize: 12, color: Color(config['secondary'] ?? config['text'])))),
               const SizedBox(width: 8),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),

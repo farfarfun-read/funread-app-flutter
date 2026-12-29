@@ -338,6 +338,15 @@ String importRoute(Uri uri) => _process<String>(41, jsonEncode([uri.path, uri.ho
 Future<Map> readerPackage(Uint8List data) =>
     Isolate.run(() => _process<Map>(42, jsonEncode(base64Encode(data))));
 
+Future<Uint8List> exportReaderPackage(Map config, Map<String, Uint8List> assets) => Isolate.run(() {
+  if (assets.values.fold<int>(0, (n, data) => n + data.length) > 32 << 20) {
+    throw const FormatException('排版包的图片和字体合计不能超过 32 MB');
+  }
+  return base64Decode(_process<String>(44, jsonEncode([
+    config, assets.map((key, value) => MapEntry(key, base64Encode(value))),
+  ])));
+});
+
 String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
 
 // Only call on a worker isolate. Rust waits for both listener threads to exit.
