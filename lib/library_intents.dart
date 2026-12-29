@@ -362,10 +362,12 @@ extension _Incoming on _LibraryHomeState {
       kind: kind, rows: rows, options: _options, previous: previous,
       saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null,
     ));
+    // OnLineImportActivity and FileAssociationActivity place activity_translucence behind the dialog.
+    final dim = displayMode(_options) == '3' ? Colors.transparent : const Color(0x99000000);
     final result = await showDialog<(List<List<Map?>>, Map<String, bool>)>(
       context: context,
       barrierDismissible: false,
-      barrierColor: const Color(0x99000000),
+      barrierColor: _handling ? Color.alphaBlend(dim, const Color(0x50000000)) : dim,
       builder: (_) => panel,
     );
     if (result == null || !mounted) return;

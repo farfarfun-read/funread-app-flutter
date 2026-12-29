@@ -5,6 +5,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('分组弹窗仅遮住预览，点外部取消后放弃输入并可再次选择', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
+      kind: 'bookSource', options: {}, previous: {},
+      rows: [{'bookSourceUrl': 'http://10.0.0.1/1', 'bookSourceName': '甲书源'}],
+    )));
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('自定义源分组'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextFormField);
+      expect(tester.widget<TextFormField>(field).controller!.text, isEmpty);
+      expect(ModalRoute.of(tester.element(field))!.barrierColor, Colors.transparent);
+      await tester.enterText(field, '取消的分组');
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+    }
+    await tester.tap(find.text('甲书源'));
+    await tester.pumpAndSettle();
+    expect(find.text('全选（0/1）'), findsOneWidget);
+  });
+
   testWidgets('320dp 小屏导入三位数书源时，计数、取消和确认保持在同一行', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
