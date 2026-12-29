@@ -47,6 +47,8 @@ void _message(BuildContext context, Object error) {
 }
 
 Future<String?> networkImportDialog(BuildContext context, String kind) async {
+  final navigator = Navigator.of(context);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
   // Import URLs can include private query parameters. Keep them out of settings and exports.
   const storage = FlutterSecureStorage();
   final key = 'import.urls.$kind';
@@ -57,14 +59,13 @@ Future<String?> networkImportDialog(BuildContext context, String kind) async {
   } catch (_) {
     if (context.mounted) _message(context, '无法读取导入记录，仍可输入地址');
   }
-  if (!context.mounted) return null;
+  if (!context.mounted || !navigator.mounted) return null;
   var changed = false;
   final input = TextEditingController();
   final menu = MenuController();
-  final navigator = Navigator.of(context);
   final route = DialogRoute<String>(
     context: context, barrierColor: const Color(0x99000000),
-    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    themes: themes,
     builder: (dialog) => StatefulBuilder(builder: (_, update) {
       final urls = history.where((item) => item.toLowerCase().contains(input.text.trim().toLowerCase()));
       void submit() => Navigator.pop(dialog, input.text.trim());

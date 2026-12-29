@@ -59,13 +59,26 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   Map? old(Map row) => widget.previous[importIdentity(widget.kind, row)];
   bool newer(Map row) {
     final base = old(row);
+    if (base == null) return false;
+    if (replacement) {
+      return row['pattern'] != base['pattern'] || (row['replacement'] ?? '') != (base['replacement'] ?? '') ||
+          row['scope'] != base['scope'] ||
+          (row['isRegex'] != false && row['isRegex'] != 0) != (base['isRegex'] != false && base['isRegex'] != 0);
+    }
+    if (widget.kind == 'theme') {
+      return (row['isNightTheme'] == true) != (base['isNightTheme'] == true) ||
+          (row['bottomBackground'] ?? row['backgroundColor']) != (base['bottomBackground'] ?? base['backgroundColor']) ||
+          ['primaryColor', 'accentColor', 'backgroundColor'].any((key) => row[key] != base[key]);
+    }
     final incoming = row['lastUpdateTime'];
-    final local = base?['lastUpdateTime'] ?? 0;
-    return source && base != null && incoming is int && local is int && incoming > local;
+    final local = base['lastUpdateTime'] ?? 0;
+    return (source || widget.kind == 'httpTts') && incoming is int && local is int && incoming > local;
   }
 
   final edits = <Map, Map>{};
-  late final selected = {for (final row in widget.rows) if (old(row) == null) row};
+  static final _script = RegExp(r'@js:|<js>|\{\{|jsLib|loginCheckJs|javascript:', caseSensitive: false);
+  late final scripted = widget.rows.any((row) => _script.hasMatch(row.toString()));
+  late final selected = {for (final row in widget.rows) if (old(row) == null || !replacement && newer(row)) row};
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';
   bool append = false;
@@ -126,7 +139,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         .expand((text) => text.split(RegExp('[,;，；]'))).map((g) => g.trim()).where((g) => g.isNotEmpty).toSet();
     final ok = await showDialog<bool>(
       context: context,
+      barrierColor: const Color(0x99000000),
       builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
+        backgroundColor: Theme.of(context).popupMenuTheme.color,
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
@@ -193,7 +208,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     final state = old(row) == null ? '新增' : newer(row) ? '更新' : '已有';
     final style = TextStyle(color: Theme.of(context).textTheme.bodySmall?.color, fontSize: 14);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 20, 4),
+      padding: const EdgeInsets.fromLTRB(8, 3, 20, 3),
       child: Row(children: [
         Expanded(child: MergeSemantics(child: InkWell(
           onTap: () => toggle([row]),
@@ -216,6 +231,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   @override
   Widget build(BuildContext context) {
     final count = selected.where((row) => old(row) != null).length;
+    final warning = count > 0 || scripted || edits.isNotEmpty;
     final title = switch (widget.kind) {
       'bookSource' => context.label('import_book_source', '导入书源'),
       'rssSource' => context.label('import_rss_source', '导入订阅源'),
@@ -227,7 +243,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       _ => throw const FormatException('未知配置类型'),
     };
     final button = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: EdgeInsets.symmetric(horizontal: widget.rows.length >= 100 ? 10 : 12, vertical: 10),
       minimumSize: const Size(48, 44), textStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
     );
     final panel = Scaffold(
@@ -256,19 +272,21 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 toggle(widget.rows.where((row) => key == 'new' ? old(row) == null : newer(row)));
               }
             },
+            offset: const Offset(0, 4),
             itemBuilder: (_) => [
-              PopupMenuItem(value: 'new', child: Text(context.label('select_new_source', '选择新增'))),
-              PopupMenuItem(value: 'update', child: Text(context.label('select_update_source', '选择更新'))),
+              if (!rss) ...[
+                PopupMenuItem(value: 'new', child: Text(context.label('select_new_source', '选中新增源'))),
+                PopupMenuItem(value: 'update', child: Text(context.label('select_update_source', '选中更新源'))),
+              ],
               for (final entry in importOptions.entries)
-                readerMenuOption(Theme.of(context).colorScheme.onSurface, entry.key,
+                readerMenuOption(Theme.of(context).hintColor, entry.key,
                     context.label(entry.value.$1, entry.value.$2), checked: keep[entry.key]),
             ],
           ),
         ]),
       body: SafeArea(child: Column(children: [
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
-          '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}'
-          '${target.isEmpty ? '' : '\n${append ? '追加' : '替换'}分组：$target'}',
+        if (warning) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
+          '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}',
           style: Theme.of(context).textTheme.bodySmall,
         )),
         Expanded(child: ListView.builder(
@@ -302,8 +320,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       shape: const RoundedRectangleBorder(),
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      child: SizedBox(width: double.infinity, height: 136 + 56.0 * widget.rows.length +
-          (target.isEmpty ? 0 : 24) + (MediaQuery.textScalerOf(context).scale(14) > 14 ? 64 : 0),
+      child: SizedBox(width: double.infinity, height: 104 + 54.0 * widget.rows.length +
+          (warning ? 28 : 0) + (MediaQuery.textScalerOf(context).scale(14) > 14 ? 64 : 0),
           child: content),
     );
   }

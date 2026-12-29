@@ -33,6 +33,36 @@ void main() {
     expect(find.textContaining('将覆盖 1 项'), findsOneWidget);
   });
 
+  testWidgets('含脚本的新书源显示信任提示，不提示覆盖', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
+      kind: 'bookSource', options: {}, previous: {},
+      rows: [{'bookSourceName': '测试', 'bookSourceUrl': 'http://10.0.0.1', 'ruleSearch': {'name': '@js:result'}}],
+    )));
+    expect(find.text('请确认来源可信。'), findsOneWidget);
+  });
+
+  testWidgets('导入按旧版区分预选更新、手动覆盖和已有', (tester) async {
+    for (final (kind, before, after, state, checked) in <(String, Map, Map, String, bool)>[
+      ('httpTts', {'lastUpdateTime': 1}, {'lastUpdateTime': 2}, '更新', true),
+      ('httpTts', {'lastUpdateTime': 2}, {'lastUpdateTime': 1}, '已有', false),
+      ('replaceRule', {'pattern': '甲'}, {'pattern': '乙'}, '更新', false),
+      ('replaceRule', {'isRegex': 1}, {'isRegex': true}, '已有', false),
+      ('txtRule', {'rule': '甲'}, {'rule': '乙'}, '已有', false),
+      ('dictRule', {'showRule': '甲'}, {'showRule': '乙'}, '已有', false),
+      ('theme', {'primaryColor': '#111111'}, {'primaryColor': '#222222'}, '更新', true),
+      ('theme', {'bottomBackground': '#ffffff'}, {'backgroundColor': '#ffffff'}, '已有', false),
+    ]) {
+      const base = {'name': '42', 'themeName': '42', 'id': 42, 'backgroundColor': '#ffffff'};
+      await tester.pumpWidget(MaterialApp(home: ImportRowsPanel(
+        key: UniqueKey(), kind: kind, options: const {}, previous: {'42': {...base, ...before}},
+        rows: [{...base, ...after}],
+      )));
+      expect(find.text(state), findsOneWidget, reason: kind);
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, checked, reason: kind);
+      expect(find.textContaining('将覆盖 1 项'), checked ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgets('individual rules can be previewed and excluded without saving source options', (tester) async {
     (List<List<Map?>>, Map<String, bool>)? result;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
@@ -151,11 +181,16 @@ void main() {
       }
       await tap(find.text('开始'));
       expect(find.text('确认'), findsOneWidget);
-      await tap(find.text('全选（1/2）'));
+      expect(find.text('更新'), findsOneWidget);
+      expect(find.textContaining('将覆盖 1 项'), findsOneWidget);
       await tap(find.text('取消全选（2/2）'));
       expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '确认')).onPressed, isNull);
-      for (final action in ['选择更新', '选择新增', '保留原名称']) {
+      if (rss) await tap(find.text('全选（0/2）'));
+      for (final action in [if (!rss) ...['选中更新源', '选中新增源'], '保留原名称']) {
         await tap(find.byTooltip('更多'));
+        for (final title in ['选中更新源', '选中新增源']) {
+          expect(find.text(title), rss ? findsNothing : findsOneWidget);
+        }
         await tap(find.text(action));
       }
       await tap(find.text('自定义源分组'));

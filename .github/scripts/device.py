@@ -1544,8 +1544,10 @@ def compare_imports():
             screen(name)
             if path in ("bookSource", "rssSource"):
                 locate("^" + labels["more_options"] + "$", tap=True)
-                locate(labels["select_new_source"])
                 locate(labels["keep_group"])
+                menu = (OUT / "last.xml").read_text()
+                for key in ("select_new_source", "select_update_source"):
+                    assert (labels[key] in menu) == (path == "bookSource"), (version, path, key)
                 screen(name + "-menu")
                 back()
             locate("取消全选（1/1）", tap=True)
