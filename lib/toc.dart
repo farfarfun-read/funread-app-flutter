@@ -16,6 +16,7 @@ class TocScreen extends StatefulWidget {
     this.onWords,
     this.useReplace = false,
     this.onReplace,
+    this.onReverse,
     this.onRule,
     this.splitLong = true,
     this.onSplit,
@@ -27,6 +28,7 @@ class TocScreen extends StatefulWidget {
   final Map? colors;
   final bool showWords;
   final ValueChanged<bool>? onWords, onReplace;
+  final Future<int> Function(bool)? onReverse;
   final bool useReplace;
   final VoidCallback? onRule;
   final bool splitLong;
@@ -54,7 +56,12 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   }
   late final scroll = ScrollController(initialScrollOffset: widget.index * extent);
   String query = '';
-  bool searching = false, marks = false, reverse = false;
+  bool searching = false, marks = false, reverse = false, reversing = false;
+  int? chapterCount;
+
+  // The audio queue can omit volumes. Its visible indices differ from stored chapter indices.
+  int choice(int i) => reverse && chapterCount != null ? widget.entries.length - 1 - i : i;
+  int original(int i) => reverse && chapterCount != null ? chapterCount! - 1 - i : i;
   late bool words = widget.showWords;
   @override
   void initState() {
@@ -100,8 +107,18 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
         setState(() => replace = !replace);
         widget.onReplace!(replace);
       case '倒序':
-        setState(() => reverse = !reverse);
-        jump(0);
+        if (reversing) return;
+        setState(() => reversing = true);
+        try {
+          chapterCount = await widget.onReverse?.call(!reverse);
+          if (!mounted) return;
+          setState(() => reverse = !reverse);
+          jump(0);
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        } finally {
+          if (mounted) setState(() => reversing = false);
+        }
       case '字数':
         setState(() => words = !words);
         widget.onWords?.call(words);
@@ -129,11 +146,11 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
     final rows = reverse ? hits.reversed.toList() : hits;
     final current = rows.indexWhere((e) => e.$1 == widget.index);
     return PopScope(
-      canPop: !searching,
+      canPop: !searching && !reversing,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) reset();
+        if (!popped && !reversing) reset();
       },
-      child: Scaffold(
+      child: AbsorbPointer(absorbing: reversing, child: Scaffold(
         backgroundColor: bottom,
         appBar: AppBar(
           leading: BackButton(onPressed: searching ? reset : () => Navigator.pop(context)),
@@ -206,7 +223,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                       final (index, row) = rows[i];
                       final selected = index == widget.index;
                       return InkWell(
-                        onTap: () => Navigator.pop(context, (index, 0)),
+                        onTap: () => Navigator.pop(context, (choice(index), 0)),
                         child: DecoratedBox(
                           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: theme.dividerColor, width: .5))),
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
@@ -220,7 +237,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                             )),
                             SizedBox.square(dimension: 24, child: selected
                                 ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color)
-                                : row['isVolume'] != 1 && widget.cached?.contains(index) == false
+                                : row['isVolume'] != 1 && widget.cached?.contains(row['index']) == false
                                 ? ImageIcon(const AssetImage('assets/navigation/outline_cloud_24.png'),
                                     size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: '未缓存')
                                 : null),
@@ -254,20 +271,22 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
               ],
             ),
             BookmarksScreen(
+              key: ValueKey(reverse),
               singleBook: true,
               query: marks ? query : '',
               load: widget.load,
               write: widget.write,
               export: widget.export,
               open: (mark) async {
-                final index = widget.entries.indexWhere((row) => row['index'] == mark['chapterIndex']);
+                final at = original(mark['chapterIndex']);
+                final index = widget.entries.indexWhere((row) => row['index'] == at);
                 if (index < 0) throw const FormatException('书签所在章节已变更');
-                Navigator.pop(context, (index, mark['chapterPos'] as int));
+                Navigator.pop(context, (choice(index), mark['chapterPos'] as int));
               },
             ),
           ],
         )),
-      ),
+      )),
     );
   }
 }

@@ -662,6 +662,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         if (!local && !await db.hasDirectory(url)) {
           if (!mounted) return null;
           await _updateDirectory(book);
+          book = await db.book(url) ?? (throw const FormatException('书籍已删除'));
         }
         final chapters = await db.readingDirectory(book);
         if (!mounted) return null;

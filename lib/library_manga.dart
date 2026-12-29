@@ -149,7 +149,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) =>
       setState(() => _visible = state == AppLifecycleState.resumed);
 
-  Future<void> _open() async {
+  Future<void> _open({bool resume = false, (int, int)? jump}) async {
     try {
       final state = await db.reader('manga', widget.url);
       _cache = await savedMedia(db, widget.url);
@@ -159,10 +159,10 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       _book = state['book'];
       _source = state['source'] ?? const {};
       _chapters = chapters;
-      final int requested = widget.chapter ?? state['index'];
+      final int requested = jump?.$1 ?? (resume ? null : widget.chapter) ?? state['index'];
       final at = _chapters.indexWhere((entry) => entry['index'] == requested);
       if (at < 0) throw const FormatException('章节已变更');
-      _go(at, widget.position ?? (requested == _book['durChapterIndex'] ? state['position'] : 0));
+      _go(at, jump?.$2 ?? (resume ? null : widget.position) ?? (requested == _book['durChapterIndex'] ? state['position'] : 0));
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }
@@ -294,7 +294,10 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   Future<void> _contents() async {
-    final choice = await chooseChapter(context, db, _book, _chapters, _index);
+    await _writes;
+    if (!mounted) return;
+    final choice = await chooseChapter(context, db, _book, _chapters, _index,
+        onReordered: (jump) => _open(resume: true, jump: jump));
     if (mounted && choice != null) _go(choice.$1, choice.$2);
   }
 

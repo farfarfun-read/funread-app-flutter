@@ -119,6 +119,50 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('反转目录后书签跳到同一段正文，重开书库仍保留顺序和位置', (tester) async {
+    final db = await _library(tester);
+    final folder = Directory(db.directoryPath);
+    final url = (await tester.runAsync(() async {
+      final path = await importPrivateBook(db, folder, '《山海》作者：甲.txt',
+          (target) async { await File(target).writeAsString('第一章\n春风\n第二章\n冬雪'); });
+      final chapters = await db.directory(path);
+      expect(chapters, hasLength(2));
+      await db.bookmark(chapters.last, 4, '冬雪', '雪落山中');
+      return path;
+    }))!;
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: url, recordTime: false, chapter: 0, position: 0, fontSize: 20,
+      style: const {}, dark: false, onFontSize: (_) {}, onStyle: (_) {},
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('目录'));
+    await _waitFor(tester, find.text('第二章'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('反转目录'));
+    await _waitFor(tester, find.textContaining('(2/2)'));
+    await tester.pumpAndSettle();
+    await _waitForProgress(tester, db, url, (1, 0));
+    await tester.tap(find.text('书签'));
+    await _waitFor(tester, find.text('雪落山中'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('雪落山中'));
+    await _waitForProgress(tester, db, url, (0, 4));
+    await _waitFor(tester, pages);
+    expect(tester.widget<ReadingPages>(pages).text, contains('冬雪'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(db.close);
+    final reopened = await _library(tester, folder.path);
+    final state = (await tester.runAsync(() => reopened.reader('text', url)))!;
+    expect((state['index'], state['position'], state['chapter']['title']), (0, 4, '第二章'));
+    expect(jsonDecode(state['book']['readConfig'])['reverseToc'], isTrue);
+  });
+
   testWidgets('a cached manga restores its image, slider and page bookmarks after deleting the source', (
     tester,
   ) async {

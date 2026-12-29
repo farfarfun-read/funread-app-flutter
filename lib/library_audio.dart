@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
@@ -128,6 +129,34 @@ class Narration {
   return (chapters: chapters, index: index, offset: max(0, offset));
 }
 
+// A directory can also be opened from book details while audio plays in the background.
+Future<int> reverseAudioToc(Library db, Map book, int index, String key, bool reversed) async {
+  final handler = await _service;
+  if (handler == null || handler._db != db || handler.book?['bookUrl'] != book['bookUrl']) {
+    return db.reverseToc(book, index, key, reversed);
+  }
+  final playing = handler.book!;
+  final config = jsonDecode(playing['readConfig'] ?? '{}');
+  handler._reordering = true;
+  try {
+    await handler._writing;
+    final count = await db.reverseToc(book, index, key, reversed);
+    if (handler.book == playing) {
+      handler.chapters = [
+        for (final row in handler.chapters.reversed) {...row, 'index': count - 1 - (row['index'] as int)},
+      ];
+      handler.index = handler.chapters.length - 1 - handler.index;
+      handler._cache = {for (final entry in handler._cache.entries) count - 1 - entry.key: entry.value};
+      handler.book = {...playing, 'readConfig': jsonEncode({if (config is Map) ...config, 'reverseToc': reversed})};
+      handler._notify();
+    }
+    return count;
+  } finally {
+    handler._reordering = false;
+    handler._save();
+  }
+}
+
 class _Player extends BaseAudioHandler {
   Narration? narration;
   final player = AudioPlayer();
@@ -141,7 +170,7 @@ class _Player extends BaseAudioHandler {
   int _generation = 0;
   int _lastSave = -1;
   Future<void> _writing = Future.value();
-  bool loading = false;
+  bool loading = false, _reordering = false;
   String? error, link;
   Timer? _sleep;
   DateTime? _until;
@@ -302,7 +331,7 @@ class _Player extends BaseAudioHandler {
   }
 
   void _save() {
-    if (!_ready) return;
+    if (!_ready || _reordering) return;
     final db = _db!, current = book!, item = chapter;
     final ms = position;
     _lastSave = ms ~/ 1000;

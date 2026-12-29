@@ -256,6 +256,12 @@ void main() {
       expect(audioQueue(rows, first, 3421).offset, 3421);
       final volume = audioQueue(rows, await db.reader('audio', url, active: 2), 88);
       expect((volume.index, volume.offset), (1, 0));
+      expect(await reverseAudioToc(db, state['book'], 1, rows[1]['url'], true), 4);
+      final reversed = audioQueue(await db.directory(url), await db.reader('audio', url), null);
+      expect(reversed.chapters.map((row) => row['title']), ['二', '一']);
+      expect(reversed.chapters.map((row) => row['index']), [0, 2]);
+      expect((reversed.index, reversed.offset), (0, 7321));
+      await expectLater(reverseAudioToc(db, state['book'], 1, rows[1]['url'], true), throwsFormatException);
       expect(() => audioQueue([rows.first], state, null), throwsFormatException);
       expect(
         () => audioQueue(

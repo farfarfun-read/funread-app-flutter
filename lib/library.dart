@@ -410,6 +410,10 @@ class Library {
   Future<int> splitLongChapter(Map chapter, bool split) async =>
       await _call('splitLongChapter', [chapter['bookUrl'], chapter['url'], split]);
 
+  Future<int> reverseToc(Map book, int index, String key, bool reversed) async => await _call('reverseToc', {
+    'book': _identity(book), 'revision': book['lastCheckTime'], 'anchor': [index, key], 'reversed': reversed,
+  });
+
   Future<int> reindexText(Map chapter, String value, {bool charset = false}) async =>
       await _call(charset ? 'changeCharset' : 'reindexText', [chapter['bookUrl'], chapter['url'], value]);
 

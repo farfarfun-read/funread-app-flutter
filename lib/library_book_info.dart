@@ -234,7 +234,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     if (action == 'toc') {
       jump = await chooseChapter(context, db, data, [
         for (final (i, chapter) in chapters.indexed) {...chapter, 'index': i, 'isVolume': chapter['volume'] == true ? 1 : 0},
-      ], 0);
+      ], 0, persistOrder: false);
       if (!mounted || jump == null) return;
     }
     final url = data['bookUrl'] as String;

@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bookmarks.dart';
+import 'library_audio.dart' show reverseAudioToc;
 import 'library_offline.dart' show savedMedia;
 import 'reader_theme.dart';
 import 'toc.dart';
@@ -35,6 +38,8 @@ Future<(int, int)?> chooseChapter(
   Future<void> Function()? onRule,
   bool splitLong = true,
   Future<void> Function(bool)? onSplit,
+  bool persistOrder = true,
+  Future<void> Function((int, int)?)? onReordered,
 }) async {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
   final cached = book['origin'] == 'loc_book' || book['origin'] == null ? null
@@ -42,6 +47,21 @@ Future<(int, int)?> chooseChapter(
       ? (await savedMedia(db, book['bookUrl'])).keys.toSet() : await db.cachedPages(book['bookUrl']);
   if (!context.mounted) return null;
   Future<void> Function()? afterClose;
+  final saved = persistOrder && chapters.isNotEmpty && book['lastCheckTime'] is int &&
+      !(book['origin'] == 'loc_book' && (book['bookUrl'] as String).endsWith('.pdf'));
+  var changed = false;
+  Future<int> reorder(bool flipped) async {
+    final config = jsonDecode(book['readConfig'] ?? 'null');
+    final reversed = (config is Map && config['reverseToc'] == true) != flipped;
+    final anchor = chapters.first;
+    final int original = anchor['index'];
+    final int index = flipped ? original : book['totalChapterNum'] - 1 - original;
+    final count = (book['type'] as int) & 32 != 0
+        ? await reverseAudioToc(db, book, index, anchor['url'], reversed)
+        : await db.reverseToc(book, index, anchor['url'], reversed);
+    changed = flipped;
+    return count;
+  }
   final route = MaterialPageRoute<(int, int)>(
     builder: (page) => InheritedTheme.captureAll(
       context,
@@ -53,6 +73,7 @@ Future<(int, int)?> chooseChapter(
         onWords: onWords,
         useReplace: useReplace,
         onReplace: onReplace,
+        onReverse: saved ? reorder : null,
         onRule: onRule == null ? null : () {
           afterClose = onRule;
           Navigator.pop(page);
@@ -71,6 +92,7 @@ Future<(int, int)?> chooseChapter(
   );
   final choice = await Navigator.push(context, route);
   await route.completed;
+  if (changed && context.mounted && onReordered != null) await onReordered(choice);
   if (context.mounted) await afterClose?.call();
-  return choice;
+  return changed && onReordered != null ? null : choice;
 }

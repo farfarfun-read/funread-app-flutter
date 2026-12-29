@@ -392,7 +392,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _open({bool resume = false}) async {
+  Future<void> _open({bool resume = false, (int, int)? jump}) async {
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -426,11 +426,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       _chapters = entries.take(state['visible']).toList();
       if (_chapters.isEmpty) throw const FormatException('没有可阅读的章节');
-      final requested = resume ? state['index'] as int : widget.chapter ?? state['index'] as int;
+      final int requested = jump?.$1 ?? (resume ? null : widget.chapter) ?? state['index'];
       final index = _chapters.indexWhere((row) => row['index'] == requested);
       if (index < 0) throw const FormatException('章节已变更');
       final same = state['chapter']?['url'] == _chapters[index]['url'];
-      await _load(index, position: (resume ? null : widget.position) ?? (same ? state['position'] : 0));
+      await _load(index, position: jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0));
       if (!resume && mounted && _text != null && widget.onGridHelp != null) {
         await _grid();
         if (mounted) widget.onGridHelp!();
@@ -1197,8 +1197,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _contents() async {
     try {
+      if (_auto != null) _automatic();
+      if (_narration != null) setState(_endSpeech);
+      await _writes;
+      if (!mounted) return;
       final jump = await chooseChapter(
         context, db, _book, _chapters, _index,
+        persistOrder: _chapters.length == _book['totalChapterNum'],
+        onReordered: (jump) => _open(resume: true, jump: jump),
         onRule: _txtTools ? _reindex : null,
         splitLong: _splitLong,
         onSplit: _txtTools ? (value) => _reindex(split: value) : null,

@@ -1050,7 +1050,22 @@ def compare_reader():
             for key in ("txt_toc_rule", "split_long_chapter", "reverse_toc", "use_replace", "load_word_count", "log"):
                 locate("^" + labels[key] + "$")
             screen(version + "-toc-menu")
+            locate("^" + labels["reverse_toc"] + "$", tap=True)
+            locate("归来")
+            tree = ElementTree.parse(OUT / "last.xml")
+            chapter_y = {}
+            for node in tree.iter("node"):
+                for title in ("前言", "渡口", "归来"):
+                    if title in (node.get("content-desc", "") + node.get("text", "")):
+                        chapter_y.setdefault(title, int(re.findall(r"\d+", node.get("bounds"))[1]))
+            assert chapter_y["归来"] < chapter_y["渡口"] < chapter_y["前言"], chapter_y
+            screen(version + "-toc-reversed")
             if version == "flutter":
+                locate(r"前言\(3/3\)")
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate("^" + labels["reverse_toc"] + "$", tap=True)
+                locate(r"前言\(1/3\)")
+                locate("^" + labels["more_options"] + "$", tap=True)
                 locate(labels["txt_toc_rule"], tap=True)
                 locate(r"^目录(?:\n|$)", tap=True)
                 locate("^确认$")
@@ -1062,6 +1077,29 @@ def compare_reader():
                 locate("第一章 山中来信")
                 locate("709字")
                 screen("reindexed-toc")
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate("^" + labels["reverse_toc"] + "$", tap=True)
+                locate(r"第一章 山中来信\(3/3\)")
+                back()
+                locate("清晨")
+                shell("input", "tap", width // 2, height // 2)
+                locate("^目录", tap=True)
+                locate(r"第一章 山中来信\(3/3\)")
+                locate("^第三章 归来", tap=True)
+                locate("院子里亮起了灯")
+                screen("reversed-first")
+                conn = sqlite3.connect(copy_device_database())
+                try:
+                    row = conn.execute(
+                        "SELECT bookUrl, durChapterIndex, json_extract(readConfig,'$.reverseToc') "
+                        "FROM books WHERE origin='loc_book'").fetchone()
+                    assert row and row[1:] == (0, 1), row
+                    titles = conn.execute("SELECT title FROM chapters WHERE bookUrl=? ORDER BY [index]",
+                                          (row[0],)).fetchall()
+                    assert titles == [("第三章 归来",), ("第二章 渡口",), ("第一章 山中来信",)], titles
+                    print("Verified reversed TXT order, current chapter, reopen and first chapter selection", flush=True)
+                finally:
+                    conn.close()
             shell("am", "force-stop", app)
     finally:
         shell("content", "delete", "--uri", uri)
