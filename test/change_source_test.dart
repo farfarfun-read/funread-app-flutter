@@ -8,7 +8,7 @@ import 'package:funread_app_flutter/library_backup.dart' show portableSettings;
 
 class _Books extends Fake implements Library {
   final requests = <String>[];
-  final changes = <String>[];
+  final sourceActions = <String>[];
   Completer<Map>? pending;
 
   @override
@@ -16,7 +16,7 @@ class _Books extends Fake implements Library {
     for (final i in [0, 1, 2]) {
       'bookSourceName': '书源$i', 'bookSourceUrl': 'origin$i',
       'bookSourceGroup': i == 0 ? '小说' : '散文', 'customOrder': i,
-      'searchUrl': '搜索', 'enabled': i == 2 || changes.contains('删除origin$i') ? 0 : 1,
+      'searchUrl': '搜索', 'enabled': i == 2 || sourceActions.contains('删除origin$i') ? 0 : 1,
     },
   ];
 
@@ -41,7 +41,7 @@ class _Books extends Fake implements Library {
 
   @override
   Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) async {
-    changes.add("$action${rows.single['bookSourceUrl']}");
+    sourceActions.add("$action${rows.single['bookSourceUrl']}");
   }
 }
 
@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('否'));
       await tester.pumpAndSettle();
-      expect(db.changes, isEmpty);
+      expect(db.sourceActions, isEmpty);
       await tester.tap(find.byTooltip('更多'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('分组'));
@@ -123,7 +123,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('是'));
       await tester.pumpAndSettle();
-      expect(db.changes, ['删除origin1']);
+      expect(db.sourceActions, ['删除origin1']);
       expect(find.text('书源1'), findsNothing);
     });
   }

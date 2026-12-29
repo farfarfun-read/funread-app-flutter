@@ -261,9 +261,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } finally {
       if (_active(id)) setState(() => _loading = false);
     }
-    if (!_active(id) || _group.isEmpty || _query.isNotEmpty || _rows.isNotEmpty || only != null) return;
+    if (!mounted || id != _generation || _group.isEmpty || _query.isNotEmpty || _rows.isNotEmpty || only != null) return;
     final all = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
-      widget.colors, '搜索结果为空', Text('${_group}分组搜索结果为空，是否切换到全部分组？'), [
+      widget.colors, '搜索结果为空', Text('$_group分组搜索结果为空，是否切换到全部分组？'), [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
         TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
       ],
