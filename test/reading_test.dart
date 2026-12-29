@@ -372,6 +372,19 @@ void main() {
     expect(figures, {1: (0, 60.0), 3: (1, 60.0), 4: (2, 60.0), 6: (3, 60.0)});
   });
 
+  testWidgets('跨页续行才分配字距，插图前的末行保持自然间距', (tester) async {
+    for (final hasImage in [true, false]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
+        text: '山路雪后', starts: const [0, 2], page: 0, mode: 0, style: const TextStyle(fontSize: 20),
+        paper: Colors.white, align: TextAlign.justify, columnWidth: 100,
+        illustration: (index) => hasImage && index == 1 ? const SizedBox.square(dimension: 40) : null,
+        mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+      ))));
+      final line = tester.widget<Text>(find.text('山路')).textSpan!;
+      expect(line.style!.letterSpacing ?? 0, hasImage ? 0 : 60);
+    }
+  });
+
   testWidgets('行内图片占一个字，连续插图前后的搜索、书签位置保留原文 UTF-16 偏移', (tester) async {
     const raw = '甲😀乙';
     final rendered = (await ReadingText.create(raw, {})).withImages([3, 3, 4]);

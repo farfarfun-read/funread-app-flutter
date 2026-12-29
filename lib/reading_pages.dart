@@ -89,10 +89,12 @@ List<PositionedLine> readingLines(
   String text, TextStyle style, TextDirection direction, TextScaler scaler, double width, {
   required double fontHeight, required double spacing, required double extra, required bool heading,
   required bool justify, required bool continues, TextRange? hit, Widget? Function(int)? inlineAt, int offset = 0,
+  double? fontAscent,
 }) {
   if (text.isEmpty || width <= 0) return const [];
+  final base = style.copyWith(height: fontHeight);
   final painter = TextPainter(
-    text: readingSpan(inlineAt == null ? text : text.replaceAll('\ufffc', '口'), style, 0),
+    text: readingSpan(inlineAt == null ? text : text.replaceAll('\ufffc', '口'), base, 0),
     textDirection: direction, textScaler: scaler,
   )..layout(maxWidth: width);
   try {
@@ -104,7 +106,6 @@ List<PositionedLine> readingLines(
       if (start > starts.last && start < text.length) starts.add(start);
     }
     final em = scaler.scale(style.fontSize ?? 14);
-    final base = style.copyWith(height: fontHeight);
     final result = <PositionedLine>[];
     var y = heading ? extra * em : 0.0;
     for (final (i, start) in starts.indexed) {
@@ -131,7 +132,9 @@ List<PositionedLine> readingLines(
       final selection = hit == null || hit.end <= start || hit.start >= end ? null : TextRange(
         start: (hit.start - start).clamp(0, raw.length), end: (hit.end - start).clamp(0, raw.length),
       );
-      result.add((origin: Offset(x, y), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base,
+      // TextLine.upTopBottom uses the main font's baseline even when a glyph uses a fallback font.
+      final correction = fontAscent == null ? 0.0 : fontAscent * em - lines[i].ascent.roundToDouble();
+      result.add((origin: Offset(x, y + correction), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base,
           inlineAt: inlineAt, offset: offset + start)));
       y += em * ((style.height ?? 1) + extra + (hard ? spacing / 10 : 0));
     }
@@ -163,6 +166,7 @@ class ReadingPages extends StatefulWidget {
     this.gap = 0,
     this.columnWidth,
     this.fontHeight = 1,
+    this.fontAscent,
     this.spacing = 0,
     this.selectText = true,
     this.align = TextAlign.start,
@@ -178,6 +182,7 @@ class ReadingPages extends StatefulWidget {
   final double gap, spacing;
   final double? columnWidth;
   final double fontHeight;
+  final double? fontAscent;
   final TextAlign align;
   final int page, mode;
   final TextStyle style;
@@ -243,7 +248,8 @@ class _ReadingPagesState extends State<ReadingPages> {
     return readingLines(_body(index), widget.style, Directionality.of(context), MediaQuery.textScalerOf(context), width,
         fontHeight: widget.fontHeight, spacing: widget.spacing, extra: widget.leading[offset] ?? 0,
         heading: index == 0 && widget.heading != null, justify: widget.align == TextAlign.justify,
-        continues: index + 1 < _offsets.length, hit: selected, inlineAt: widget.inlineAt, offset: offset);
+        continues: index + 1 < _offsets.length && widget.illustration?.call(index + 1) == null,
+        hit: selected, inlineAt: widget.inlineAt, offset: offset, fontAscent: widget.fontAscent);
   }
 
   Widget _page(int index) {

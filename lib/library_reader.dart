@@ -1901,20 +1901,21 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       paddingKeys.any((key) => !key.startsWith('padding') && _style.containsKey(key)) ||
       const ['headerMode', 'footerMode', 'showHeaderLine', 'showFooterLine'].any(_style.containsKey);
 
-  double get _lineRatio {
+  ({double height, double ascent}) get _fontMetrics {
     final painter = TextPainter(
       text: TextSpan(text: 'M', style: TextStyle(fontFamily: _fontFamily, fontSize: 1024)),
       textDirection: TextDirection.ltr,
     )..layout();
-    final ratio = painter.height / 1024;
+    final metrics = (height: painter.height / 1024, ascent: painter.computeLineMetrics().first.baseline / 1024);
     painter.dispose();
-    return ratio;
+    return metrics;
   }
 
   Widget _pageView(BuildContext context, BoxConstraints outer) {
     final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context));
     final constraints = outer.deflate(insets);
-    final ratio = _lineRatio;
+    final metrics = _fontMetrics;
+    final ratio = metrics.height;
     // TextChapterLayout keeps fractional font metrics until the line is positioned.
     final spacing = (_style['paragraphSpacing'] as int? ?? 0) * ratio;
     final scaler = MediaQuery.textScalerOf(context);
@@ -2052,7 +2053,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               starts: _starts,
               selectText: _style['selectText'] != false,
               columns: _columns,
-              leading: _leading, columnWidth: width, fontHeight: ratio,
+              leading: _leading, columnWidth: width, fontHeight: ratio, fontAscent: metrics.ascent,
               heading: _heading,
               inlineAt: _inline.isEmpty ? null : (at) {
                 final index = _inline[at];
