@@ -44,7 +44,8 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
       await widget.save(_first, _value, _enabled, _date);
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
-      if (mounted) setState(() {
+      if (!mounted) return;
+      setState(() {
         _busy = false;
         _error = '$error';
       });
@@ -87,12 +88,10 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     Widget fields() {
       final first = row(context.label('start_chapter', '起始章节'), number(true));
       final daily = row(context.label('daily_chapters', '日更章数'), number(false));
-      return LayoutBuilder(builder: (_, bounds) {
-        if (bounds.maxWidth < 240 || MediaQuery.textScalerOf(context).scale(16) > 18) {
-          return Column(children: [first, daily]);
-        }
-        return Row(children: [Expanded(child: first), const SizedBox(width: 8), Expanded(child: daily)]);
-      });
+      if (MediaQuery.sizeOf(context).width < 328 || MediaQuery.textScalerOf(context).scale(16) > 18) {
+        return Column(children: [first, daily]);
+      }
+      return Row(children: [Expanded(child: first), const SizedBox(width: 8), Expanded(child: daily)]);
     }
     return PopScope<bool>(canPop: !_busy, child: ReaderTheme(config: c, child: AlertDialog(
       scrollable: true,
