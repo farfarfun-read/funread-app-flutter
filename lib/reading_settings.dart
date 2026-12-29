@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -9,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 
 import 'api.dart';
+import 'file_manager.dart';
 import 'font_files.dart';
 import 'fonts.dart';
 import 'library_backup.dart' show androidBackupSettings, readingPreset;
@@ -461,6 +463,20 @@ class _ReadingPanelState extends State<ReadingPanel> {
   late final List<Map> _styles = List<Map>.of(_draft['styles'] ?? defaultPapers);
   String? _section;
   int? _animation;
+  String? _notice;
+  Timer? _clearNotice;
+
+  @override
+  void dispose() {
+    _clearNotice?.cancel();
+    super.dispose();
+  }
+
+  void _message(Object value) {
+    _clearNotice?.cancel();
+    setState(() => _notice = value is FormatException ? value.message : '$value');
+    _clearNotice = Timer(const Duration(seconds: 3), () => setState(() => _notice = null));
+  }
 
   @override
   void initState() {
@@ -650,14 +666,15 @@ class _ReadingPanelState extends State<ReadingPanel> {
   }
 
   Future<void> _importPreset() async {
-    final mode = await readerChoice(context, context.label('import_str', '导入'), [
-      context.label('sys_file_picker', '系统文件选择器'), context.label('import_on_line', '网络导入'),
-    ], colors: widget.colors);
+    final mode = await fileActions(context, widget.colors, context.label('import_str', '导入'), [
+      ...filePickerOptions(context), context.label('import_on_line', '网络导入'),
+    ]);
     if (mode == null || !mounted) return;
     final Uint8List bytes;
-    if (mode == 0) {
-      final file = await openFile(acceptedTypeGroups: [const XTypeGroup(label: 'ZIP', extensions: ['zip'])]);
+    if (mode != 2) {
+      final file = await pickLocalFile(context, widget.colors, const ['zip'], system: mode == 0);
       if (file == null || !mounted) return;
+      if (!file.name.toLowerCase().endsWith('.zip')) throw const FormatException('请选择 ZIP 排版包');
       if (await file.length() > 36 << 20) throw const FormatException('排版包过大');
       bytes = await file.readAsBytes();
     } else {
@@ -690,7 +707,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
     final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
       fileName: '$name.zip', data: bytes, mimeTypesFilter: const ['application/zip']));
     if (mounted && saved != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导出成功, 文件名为 $name.zip')));
+      _message('导出成功, 文件名为 $name.zip');
     }
   }
 
@@ -724,9 +741,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         case 'underline':
           _change(() => _draft[key] = value);
         case 'image':
-          final file = await openFile(acceptedTypeGroups: [
-            const XTypeGroup(label: '背景图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
-          ]);
+          final file = await pickArtwork(context, widget.colors);
           if (file == null || !mounted) return;
           if (await file.length() > 20 << 20) throw const FormatException('背景图片不能超过 20 MB');
           final bytes = await file.readAsBytes();
@@ -748,10 +763,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           });
       }
     } catch (error) {
-      if (mounted) {
-        final message = key == 'import' ? '导入失败，请检查排版包及文件来源' : '$error';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-      }
+      if (mounted) _message(key == 'import' ? '导入失败，请检查排版包及文件来源' : error);
     }
   }
 
@@ -850,7 +862,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         _draft[key] = value;
       });
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      if (mounted) _message(error);
     }
   }
 
@@ -1122,10 +1134,18 @@ class _ReadingPanelState extends State<ReadingPanel> {
     onPopInvokedWithResult: (done, _) {
       if (!done) _close();
     },
-    child: SafeArea(top: false, child: switch (_section) {
-      'image' => _background(),
-      'padding' => const SizedBox.shrink(),
-      _ => widget.appearance ? _appearance() : _preferences(),
-    }),
+    child: SafeArea(top: false, child: Stack(children: [
+      switch (_section) {
+        'image' => _background(),
+        'padding' => const SizedBox.shrink(),
+        _ => widget.appearance ? _appearance() : _preferences(),
+      },
+      if (_notice != null) Positioned(left: 12, right: 12, bottom: 32, child: IgnorePointer(child:
+        Center(child: Semantics(liveRegion: true, child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(24)),
+          child: Text(_notice!, style: const TextStyle(color: Colors.white, fontSize: 14)),
+        ))))),
+    ])),
   );
 }

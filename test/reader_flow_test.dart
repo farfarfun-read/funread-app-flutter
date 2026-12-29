@@ -836,6 +836,37 @@ void main() {
     expect(styles.single['tipHeaderMiddle'], 2);
   });
 
+  testWidgets('主题图片和排版保留三种入口，取消或输入错误时留在主题并显示提示', (tester) async {
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(_Books(), style: styles.add));
+    await tester.pumpAndSettle();
+    await _menu(tester, '界面');
+    await tester.longPress(find.text('纸张'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('选择图片'));
+    double y(String name) => tester.getCenter(find.text(name)).dy;
+    expect(y('系统图片选择器'), lessThan(y('系统文件选择器')));
+    expect(y('系统文件选择器'), lessThan(y('自带文件选择器')));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    for (final cancel in [true, false]) {
+      await _tap(tester, find.byTooltip('导入'));
+      expect(y('系统文件选择器'), lessThan(y('自带文件选择器')));
+      expect(y('自带文件选择器'), lessThan(y('网络导入')));
+      await _tap(tester, find.text('网络导入'));
+      expect(find.text('输入地址'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'invalid');
+      await _tap(tester, find.text(cancel ? '取消' : '确定'));
+      expect(find.text('导入失败，请检查排版包及文件来源'), cancel ? findsNothing : findsOneWidget);
+      expect(find.text('背景透明度'), findsOneWidget);
+    }
+    await _tap(tester, find.byTooltip('删除'));
+    expect(find.text('数量已是最少,不能删除.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('数量已是最少,不能删除.'), findsNothing);
+    expect(styles, isEmpty);
+  });
+
   testWidgets('长按编辑背景，预设保留日夜配对，返回立即保存样式', (tester) async {
     final styles = <Map>[];
     await tester.pumpWidget(_reader(_Books(), style: styles.add));

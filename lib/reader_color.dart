@@ -147,8 +147,8 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
         },
         child: Container(
           margin: const EdgeInsets.all(3),
-          decoration: BoxDecoration(shape: BoxShape.circle, color: value, border: Border.all(color: Colors.black12)),
-          child: selected ? Icon(Icons.check, size: 19,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: value, border: Border.all(color: const Color(0xff666666))),
+          child: selected ? Icon(Icons.check, size: 30,
             color: value.computeLuminance() > .5 ? Colors.black : Colors.white) : null,
         ),
       )));
@@ -172,8 +172,8 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
       const Divider(height: 25),
       SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
         for (final amount in [.9, .7, .5, .333, .166, -.125, -.25, -.375, -.5, -.675, -.7, -.775])
-          SizedBox.square(dimension: 52, child:
-            _swatch(Color.lerp(_base, amount > 0 ? Colors.white : Colors.black, amount.abs())!, shade: true)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: SizedBox.square(dimension: 56,
+            child: _swatch(Color.lerp(_base, amount > 0 ? Colors.white : Colors.black, amount.abs())!, shade: true))),
       ])),
     ]);
   }

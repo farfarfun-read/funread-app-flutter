@@ -314,11 +314,7 @@ extension _ShelfActions on _LibraryHomeState {
   );
 
   Future<String?> _pickCover() async {
-    final file = await openFile(
-      acceptedTypeGroups: [
-        const XTypeGroup(label: '图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
-      ],
-    );
+    final file = await pickArtwork(context, _colors);
     if (file == null) return null;
     if (await file.length() > 16 << 20) throw const FormatException('封面图片不能超过 16 MB');
     final buffer = await ui.ImmutableBuffer.fromUint8List(await file.readAsBytes());

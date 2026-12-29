@@ -115,9 +115,7 @@ extension _Appearance on _LibraryHomeState {
         if (await file.exists()) await file.delete();
         await FileImage(file).evict();
       } else {
-        final selected = await openFile(acceptedTypeGroups: [
-          const XTypeGroup(label: '背景图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
-        ]);
+        final selected = await pickArtwork(context, _colors);
         if (selected == null || !mounted) return;
         await saveArtwork(file, selected);
       }

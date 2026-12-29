@@ -113,14 +113,14 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
     final secondary = Color(config['secondary']);
     final images = config['images'] as List;
     final name = config['name'] as String;
-    Widget graphic(String key, double size, Color tint, [String? label]) {
+    Widget graphic(String key, double size, Color tint) {
       final data = config['icons']?[key];
       if (data != null) {
-        return Image.memory(data, fit: BoxFit.contain, width: size, height: size, color: tint, semanticLabel: label);
+        return Image.memory(data, fit: BoxFit.contain, width: size, height: size, color: tint, excludeFromSemantics: true);
       }
       final icon = key == 'delete' ? 'clear_all' : key;
       return Image.asset('assets/navigation/$icon.png', fit: BoxFit.contain,
-          width: size, height: size, color: tint, semanticLabel: label);
+          width: size, height: size, color: tint, excludeFromSemantics: true);
     }
     Widget icon(String key) => SizedBox.square(dimension: key == 'edit' ? 20 : 36, child: IconButton(
       tooltip: labels[key], padding: EdgeInsets.zero,
@@ -188,7 +188,7 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
               onTap: () => i == 0 ? widget.action('image', null) : widget.action('background', i - 1),
               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: i == 0 ? graphic('image', 62, text, labels['image'])
+                  Expanded(child: i == 0 ? graphic('image', 62, text)
                     : FutureBuilder<Uint8List?>(
                         future: _previews.putIfAbsent(i, () => widget.preview(i - 1)),
                         builder: (_, preview) => preview.hasData

@@ -1288,9 +1288,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         if (await target.exists()) await target.delete();
         await FileImage(target).evict();
       } else {
-        final file = await openFile(acceptedTypeGroups: [
-          const XTypeGroup(label: '默认封面', extensions: ['jpg', 'jpeg', 'webp', 'png']),
-        ]);
+        final file = await pickArtwork(context, _colors);
         if (file == null || !mounted) return;
         await saveArtwork(target, file);
       }
@@ -1306,11 +1304,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (reset) {
         if (await image.exists()) await image.delete();
       } else {
-        final selected = await openFile(
-          acceptedTypeGroups: [
-            const XTypeGroup(label: '启动图片', extensions: ['jpg', 'jpeg', 'webp', 'png']),
-          ],
-        );
+        final selected = await pickArtwork(context, _colors);
         if (selected == null) return;
         await saveArtwork(image, selected);
       }

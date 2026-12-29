@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:file_selector/file_selector.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'file_manager.dart';
 import 'reader_theme.dart';
 
 typedef _Frame = ({Uint8List data, int width, int height, int stride, bool gallery});
@@ -62,11 +62,7 @@ Future<String?> scanText(BuildContext context, Map colors) {
           },
         },
         pickImage: () async {
-          final file = await openFile(
-            acceptedTypeGroups: [
-              const XTypeGroup(label: '二维码图片', extensions: ['png', 'jpg', 'jpeg', 'webp']),
-            ],
-          );
+          final file = await pickArtwork(route, colors);
           if (file == null) return null;
           if (await file.length() > 20 << 20) throw const FormatException('图片过大');
           return file.readAsBytes();

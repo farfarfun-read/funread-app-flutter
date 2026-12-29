@@ -1,11 +1,33 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:path_provider/path_provider.dart';
 
 import 'app_labels.dart';
 import 'private_files.dart';
 import 'reader_theme.dart';
+
+List<String> filePickerOptions(BuildContext context) => [
+  context.label('sys_file_picker', '系统文件选择器'),
+  context.label('app_file_picker', '自带文件选择器'),
+];
+
+Future<XFile?> pickLocalFile(BuildContext context, Map colors, List<String> extensions, {required bool system}) async {
+  if (system) return openFile(acceptedTypeGroups: [XTypeGroup(extensions: extensions)]);
+  final file = await pickAppPath(context, colors, extensions: extensions);
+  return file == null ? null : XFile(file.path);
+}
+
+Future<XFile?> pickArtwork(BuildContext context, Map colors) async {
+  final choice = await fileActions(context, colors, context.label('select_image', '选择图片'), [
+    context.label('sys_image_picker', '系统图片选择器'), ...filePickerOptions(context),
+  ]);
+  if (choice == null || !context.mounted) return null;
+  if (choice == 0) return ImagePicker().pickImage(source: ImageSource.gallery, requestFullMetadata: false);
+  return pickLocalFile(context, colors, const ['jpg', 'jpeg', 'webp', 'png'], system: choice == 1);
+}
 
 Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items, {String? hint}) =>
     showDialog<Object>(
@@ -47,9 +69,11 @@ Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<St
           FileSystemEntity selected = dir;
           if (extensions != null) {
             final int? i = args['index'];
-            if (i == null) throw const FormatException('请选择文件');
+            if (i == null || entries[i]['enabled'] != true) throw const FormatException('请选择文件');
             final file = File('${dir.path}/${entries[i]['name']}');
-            if (await file.resolveSymbolicLinks() != file.path) throw const FileSystemException('文件已变化');
+            if (await file.resolveSymbolicLinks() != file.path || !await file.exists()) {
+              throw const FileSystemException('文件已变化');
+            }
             selected = file;
           }
           if (dialog.mounted) Navigator.pop(dialog, selected);
@@ -57,10 +81,12 @@ Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<St
         }
         final data = await files.action(action, args);
         if (data == null) return null;
-        entries = List<Map>.from(data['items']);
+        entries = [for (final entry in data['items']) <String, dynamic>{...entry}];
+        data['items'] = entries;
         for (final entry in entries) {
           if (entry['icon'] == 'file') {
-            entry['enabled'] = extensions != null && extensions.contains(entry['name'].split('.').last.toLowerCase());
+            entry['enabled'] = extensions != null && entry['name'].contains('.') &&
+                extensions.contains(entry['name'].split('.').last.toLowerCase());
           }
         }
         return data;
