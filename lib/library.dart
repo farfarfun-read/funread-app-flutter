@@ -34,6 +34,8 @@ Future<String> exportFilename(String name, String rawAuthor, String script, {int
   });
 }
 
+enum ChapterRefresh { current, after, all }
+
 class Library {
   Library._(this._handle, this.directoryPath);
   final String directoryPath;
@@ -522,7 +524,11 @@ class Library {
     source['lastUpdateTime'],
     info,
   ]);
-  Future<void> cacheText(Map source, Map chapter, String text) => _call('cacheText', [
+  Future<void> cacheText(Map source, Map chapter, String text, {ChapterRefresh? refresh}) => _call(switch (refresh) {
+    ChapterRefresh.after => 'refreshAfter',
+    ChapterRefresh.all => 'refreshAll',
+    _ => 'cacheText',
+  }, [
     chapter['bookUrl'],
     chapter['index'],
     chapter['url'],

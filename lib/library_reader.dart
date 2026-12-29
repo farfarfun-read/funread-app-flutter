@@ -545,7 +545,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final row = _chapters[index], book = _book;
       final page = book['origin'] == 'loc_book' && _url.endsWith('.epub') ? await db.chapterPage(row) : null;
       final String source = page == null
-          ? await chapterSource(db, book, _source, _chapters, index, false)
+          ? await chapterSource(db, book, _source, _chapters, index)
           : page.first;
       if (!mounted || request != _request) return;
       final filtered = await db.filteredChapter(book, row, source);
@@ -1458,11 +1458,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Widget _changeSourceButton() => Builder(builder: (button) => Tooltip(
-    message: context.label('change_origin', '换源'),
+  Widget _chapterButton(String label, String icon, int tap, List<PopupMenuEntry<int>> actions) =>
+      Builder(builder: (button) => Tooltip(
+    message: label,
     triggerMode: TooltipTriggerMode.manual,
     child: InkWell(
-      onTap: () => _chapterAction(widget.onBookSource == null ? 23 : 36),
+      onTap: () => _chapterAction(tap),
       onLongPress: () async {
         final box = button.findRenderObject() as RenderBox;
         final overlay = Overlay.of(button).context.findRenderObject() as RenderBox;
@@ -1470,16 +1471,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         final action = await showMenu<int>(
           context: button, menuPadding: EdgeInsets.zero,
           position: RelativeRect.fromRect(corner & Size(box.size.width, 0), Offset.zero & overlay.size),
-          items: [
-            if (widget.onChapterSource != null && _chapter['isVolume'] != 1)
-              PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
-            if (widget.onBookSource != null)
-              PopupMenuItem(value: 36, child: Text(context.label('book_change_source', '整书换源'))),
-          ],
+          items: actions,
         );
         if (mounted && action != null) await _chapterAction(action);
       },
-      child: const SizedBox(width: 48, child: Center(child: ImageIcon(AssetImage('assets/navigation/exchange.png')))),
+      child: SizedBox(width: 48, child: Center(child: ImageIcon(AssetImage('assets/navigation/$icon.png')))),
     ),
   ));
 
@@ -1570,10 +1566,28 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ]);
         if (!mounted || generation != _request || choice == null) return;
         await db.bookAnimation(_book, choice == 0 ? null : choice - 1);
-      } else if (action == 22) {
-        if (await db.chapterEdit(row) != null) throw const FormatException('请先在章节编辑中重置本章修改');
-        if (!mounted || generation != _request) return;
-        await chapterText(db, _book, _source, _chapters, _index, refresh: true);
+      } else if (action == 22 || action == 41 || action == 42) {
+        if (_source != null) {
+          final scope = switch (action) {
+            41 => ChapterRefresh.after,
+            42 => ChapterRefresh.all,
+            _ => ChapterRefresh.current,
+          };
+          final index = row['isVolume'] == 1 && scope != ChapterRefresh.current
+              ? _chapters.indexWhere((entry) => entry['isVolume'] != 1, scope == ChapterRefresh.all ? 0 : _index)
+              : _index;
+          if (index < 0) throw const FormatException('没有可刷新的章节');
+          _prefetchId++;
+          final request = ++_request;
+          setState(() => _menu = false);
+          await chapterSource(db, _book, _source, _chapters, index, refresh: scope,
+              live: () => mounted && request == _request);
+          if (!mounted || request != _request) return;
+          if (await db.chapterEdit(row) != null) _message('已刷新缓存，保留本章修改');
+          if (!mounted || request != _request) return;
+        }
+        await _load(_index, position: _position);
+        return;
       } else if (action == 23) {
         final previous = await db.chapterEdit(row);
         if (!mounted || generation != _request) return;
@@ -2163,12 +2177,18 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             ),
                           ] else if (_book['origin'] != 'loc_book') ...[
                             if (widget.onBookSource != null || widget.onChapterSource != null && _chapter['isVolume'] != 1)
-                              _changeSourceButton(),
-                            IconButton(
-                              tooltip: context.label('refresh', '刷新'),
-                              icon: const ImageIcon(AssetImage('assets/navigation/refresh_black_24dp.png')),
-                              onPressed: () => _source == null ? _load(_index, position: _position) : _chapterAction(22),
-                            ),
+                              _chapterButton(context.label('change_origin', '换源'), 'exchange',
+                                  widget.onBookSource == null ? 23 : 36, [
+                                if (widget.onChapterSource != null && _chapter['isVolume'] != 1)
+                                  PopupMenuItem(value: 23, child: Text(context.label('chapter_change_source', '单章换源'))),
+                                if (widget.onBookSource != null)
+                                  PopupMenuItem(value: 36, child: Text(context.label('book_change_source', '整书换源'))),
+                              ]),
+                            _chapterButton(context.label('refresh', '刷新'), 'refresh_black_24dp', 22, [
+                              PopupMenuItem(value: 22, child: Text(context.label('menu_refresh_dur', '刷新当前章节'))),
+                              PopupMenuItem(value: 41, child: Text(context.label('menu_refresh_after', '刷新之后章节'))),
+                              PopupMenuItem(value: 42, child: Text(context.label('menu_refresh_all', '刷新全部章节'))),
+                            ]),
                             IconButton(
                               tooltip: context.label('offline_cache', '离线缓存'),
                               icon: const ImageIcon(AssetImage('assets/navigation/download_line.png')),

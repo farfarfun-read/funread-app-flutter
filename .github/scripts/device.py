@@ -791,6 +791,7 @@ def copy_device_database():
 
 
 def compare_books():
+    mirror_text = "渡船送来了一封回信。"
     pages = {
         "/search?q=314": ('<div class="novel"><a href="/book">山中来信314</a><b>林舟</b>'
                           '<p>一封寄往山里的信。</p><i>第二章 渡口</i></div>'),
@@ -818,7 +819,7 @@ def compare_books():
             if body and mirror:
                 body = body.replace('href="/', 'href="/mirror/')
                 if path == "/1":
-                    body = "<article>渡船送来了一封回信。</article>"
+                    body = f"<article>{mirror_text}</article>"
             if not body:
                 self.send_error(404)
                 return
@@ -847,6 +848,7 @@ def compare_books():
                           searchUrl=base + "/mirror/search?q={{key}}", customOrder=1)
             link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source, mirror], separators=(",", ":"))})
             for version, package in (("flutter", APP), ("original", "com.farfarfun.funread")):
+                mirror_text = "渡船送来了一封回信。"
                 if version == "original":
                     adb("install", "build/baseline.apk", timeout=120)
                     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
@@ -945,20 +947,36 @@ def compare_books():
                 locate("目录：第一章", scroll=True)
                 locate("^删除书籍$")
                 screen(version + "-book-switched")
+                locate("^阅读$", tap=True)
                 if version == "flutter":
-                    locate("^阅读$", tap=True)
                     locate("渡船送来")
-                    width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+                else:
+                    assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
+                    time.sleep(2)
+                width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+                shell("input", "tap", width // 2, height // 2)
+                locate("^" + labels["help"] + "$")
+                back()
+                locate("^" + labels["refresh"] + "$", hold=True)
+                for key in ("menu_refresh_dur", "menu_refresh_after", "menu_refresh_all"):
+                    locate("^" + labels[key] + "$")
+                screen(version + "-reader-refresh")
+                if version == "flutter":
+                    mirror_text = "雨停后，渡船又捎来一封信。"
+                    locate("^" + labels["menu_refresh_after"] + "$", tap=True)
+                    locate("雨停后")
+                    screen("flutter-reader-refreshed")
                     shell("input", "tap", width // 2, height // 2)
-                    locate("^" + labels["help"] + "$")
+                else:
                     back()
-                    locate("^" + labels["offline_cache"] + "$", tap=True)
-                    locate("^" + labels["dialog_cancel"] + "$")
-                    screen("flutter-reader-cache-range")
-                    locate("^" + labels["dialog_cancel"] + "$", tap=True)
-                    locate("^" + labels["change_origin"] + "$", hold=True)
-                    locate("^" + labels["book_change_source"] + "$")
-                    screen("flutter-reader-change-source")
+                locate("^" + labels["offline_cache"] + "$", tap=True)
+                locate("^" + labels["dialog_cancel"] + "$")
+                screen(version + "-reader-cache-range")
+                locate("^" + labels["dialog_cancel"] + "$", tap=True)
+                locate("^" + labels["change_origin"] + "$", hold=True)
+                locate("^" + labels["book_change_source"] + "$")
+                screen(version + "-reader-change-source")
+                if version == "flutter":
                     locate("^" + labels["chapter_change_source"] + "$", tap=True)
                     locate("^内网书库", tap=True)
                     locate("^收起目录$")
@@ -991,6 +1009,9 @@ def compare_books():
                         edits = conn.execute("SELECT key,value FROM caches WHERE key LIKE 'edit:text:%'").fetchall()
                         assert len(edits) == 1 and edits[0][0].endswith(":" + base + "/mirror/1"), edits
                         assert edits[0][1].strip() == "小船在渡口停靠。", edits
+                        cached = conn.execute("SELECT value FROM caches WHERE key LIKE 'text:%' AND key LIKE ?",
+                                              ("%:" + base + "/mirror/1",)).fetchall()
+                        assert cached == [(mirror_text,)], cached
                         print("Verified a single chapter replacement without changing the book source", flush=True)
                     finally:
                         conn.close()

@@ -69,10 +69,9 @@ Future<String> chapterText(
   Map book,
   Map? source,
   List<Map> chapters,
-  int index, {
-  bool refresh = false,
-}) async {
-  final text = await chapterSource(db, book, source, chapters, index, refresh);
+  int index,
+) async {
+  final text = await chapterSource(db, book, source, chapters, index);
   final row = chapters[index];
   return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'])).single;
 }
@@ -82,23 +81,26 @@ Future<String> chapterSource(
   Map book,
   Map? source,
   List<Map> chapters,
-  int index,
-  bool refresh, {
+  int index, {
+  ChapterRefresh? refresh,
   bool Function()? live,
 }) async {
   final row = chapters[index];
   if (book['origin'] == 'loc_book') return db.localChapter(row);
   if (row['isVolume'] == 1) return '';
-  if (!refresh) {
+  if (refresh == null) {
     final cached = await db.cachedText(row);
     if (cached != null) return cached;
   }
   if (source == null) throw const FormatException('未找到当前书源');
+  final range = refresh == ChapterRefresh.after || refresh == ChapterRefresh.all;
+  if (range && _Download.active.containsKey((db, book['bookUrl']))) throw const FormatException('本书正在下载');
   final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
   if (live != null && !live()) return '';
   final body = await onlineChapter(source, row, next, book: book);
   if (live != null && !live()) return '';
-  await db.cacheText(source, row, body);
+  if (range && _Download.active.containsKey((db, book['bookUrl']))) throw const FormatException('本书正在下载');
+  await db.cacheText(source, row, body, refresh: refresh);
   return body;
 }
 
@@ -117,7 +119,7 @@ Future<void> prefetchChapters(
       final row = chapters[i];
       if (row['isVolume'] == 1 || row['isVip'] == 1 || row['isPay'] == 1) continue;
       try {
-        await chapterSource(db, book, source, chapters, i, false, live: ready);
+        await chapterSource(db, book, source, chapters, i, live: ready);
       } catch (_) {
         // A failed speculative read must not interrupt the open chapter.
         if (++failures >= 3) return;
@@ -200,7 +202,8 @@ class _Download extends ChangeNotifier {
               cancel: (f) => abort = f,
             );
           } else {
-            await chapterSource(db, book, source, chapters, i, refresh, live: () => live);
+            await chapterSource(db, book, source, chapters, i,
+                refresh: refresh ? ChapterRefresh.current : null, live: () => live);
           }
           if (!live) return;
           cached.add(row['index']);

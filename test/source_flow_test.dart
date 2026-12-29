@@ -407,6 +407,14 @@ void main() {
       await prefetchChapters(db, saved, source, chapters, 1, 10, () => true);
       expect(requests.where((r) => r.uri.path == '/two'), hasLength(1));
       expect(requests.every((r) => r.cookie == 'session=test'), isTrue);
+      await chapterSource(db, saved, source, chapters, 1, refresh: ChapterRefresh.current);
+      expect(await db.cachedText(chapters.last), '乙禁止串章');
+      await expectLater(chapterSource(db, saved, {...source, 'lastUpdateTime': -1}, chapters, 1,
+          refresh: ChapterRefresh.all), throwsFormatException);
+      expect(await db.cachedText(chapters.last), '乙禁止串章');
+      await chapterSource(db, saved, source, chapters, 1, refresh: ChapterRefresh.after);
+      expect(await db.cachedText(chapters.last), isNull);
+      expect(await db.cachedText(chapters[1]), '甲起\n甲终');
     }),
   );
 
