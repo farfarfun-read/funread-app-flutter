@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'app_labels.dart';
+import 'photo.dart';
 
 class VerificationPanel extends StatefulWidget {
   const VerificationPanel({super.key, required this.origin, required this.image});
@@ -43,10 +44,7 @@ class _VerificationState extends State<VerificationPanel> {
           Text(widget.origin),
           const Text('仅输入下图所示的图片验证码，请勿输入密码、短信或其他安全码。'),
           InkWell(
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (preview) => Dialog(child: InteractiveViewer(child: image)),
-            ),
+            onTap: () => showPhoto(context, load: () async => widget.image, label: label),
             child: SizedBox(height: 100, child: image),
           ),
           TextField(

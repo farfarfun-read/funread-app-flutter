@@ -13,6 +13,7 @@ import 'library_contents.dart';
 import 'library_sources.dart' show editSourceVariable, editVariable;
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
+import 'photo.dart';
 import 'reader_theme.dart';
 import 'source_login.dart';
 import 'source_reader.dart';
@@ -89,7 +90,7 @@ class LibraryBookInfo extends StatefulWidget {
   LibraryBookInfo({
     super.key, required this.library, required this.matches, required this.colors, required this.cover,
     required this.search, required this.read, required this.savedAction, required this.editOrigin,
-    required this.pickGroups, required this.pickSource, this.ink = false,
+    required this.pickGroups, required this.pickSource, required this.loadCover, this.ink = false,
     this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true,
   }) : assert(saved != null || matches.isNotEmpty);
 
@@ -100,6 +101,7 @@ class LibraryBookInfo extends StatefulWidget {
   final List<(Map, Map)> matches;
   final Map colors;
   final Widget Function(Map, {bool background}) cover;
+  final Future<Uint8List>? Function(Map) loadCover;
   final Future<void> Function(String) search, editOrigin;
   final Future<void> Function(String, {int? chapter, int? position, Future<void> Function()? keepPreview,
       ValueChanged<String>? changed}) read;
@@ -347,10 +349,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           await db.splitLongChapter(entries.first, !_splitLong);
           await _reloadSaved(book['bookUrl']);
         case 'photo':
-          await showDialog<void>(
-            context: context,
-            builder: (_) => Dialog(child: AspectRatio(aspectRatio: 5 / 7, child: InteractiveViewer(child: widget.cover(book)))),
-          );
+          final image = widget.loadCover(book);
+          if (image != null) await showPhoto(context, load: () => image, label: '封面预览');
         case '分享':
           await SharePlus.instance.share(ShareParams(text: [
             book['name'], book['author'] ?? '',

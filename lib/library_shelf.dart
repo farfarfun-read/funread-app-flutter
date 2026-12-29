@@ -354,6 +354,14 @@ extension _ShelfActions on _LibraryHomeState {
     return bytes;
   }
 
+  Future<Uint8List>? _coverBytes(String? path, String origin, String url) {
+    final embedded = origin == 'loc_book' && url.endsWith('.epub') && (path == null || path.isEmpty);
+    if (!embedded && (path == null || path.isEmpty || path == 'use_default_cover')) return null;
+    final key = (origin, embedded ? url : path!);
+    if (_covers.length >= 16 && !_covers.containsKey(key)) _covers.remove(_covers.keys.first);
+    return _covers.putIfAbsent(key, () => embedded ? epubCover(db, url) : _image(path!, origin));
+  }
+
   Widget _artwork(String? path, String name, String author, String origin, String url, {bool background = false}) {
     final suffix = _period == 'night' ? 'N' : '';
     final slot = '${_period}Cover';
@@ -367,15 +375,12 @@ extension _ShelfActions on _LibraryHomeState {
           : builtIn(),
     );
     if (_options['useDefaultCover'] == true) return fallback();
-    final embedded = origin == 'loc_book' && url.endsWith('.epub') && (path == null || path.isEmpty);
-    if (!embedded && (path == null || path.isEmpty || path == 'use_default_cover')) return fallback();
-    final key = (origin, embedded ? url : path!);
-    if (_covers.length >= 16 && !_covers.containsKey(key)) _covers.remove(_covers.keys.first);
-    final future = _covers.putIfAbsent(key, () => embedded ? epubCover(db, url) : _image(path!, origin));
+    final future = _coverBytes(path, origin, url);
+    if (future == null) return fallback();
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: FutureBuilder<Uint8List>(
-        key: ValueKey(key),
+        key: ValueKey((origin, path, url)),
         future: future,
         builder: (_, snapshot) => snapshot.hasData
             ? Image.memory(

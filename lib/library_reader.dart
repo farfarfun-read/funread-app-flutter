@@ -613,12 +613,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return _imageStyle == 'TEXT' ? display.withImages(anchors) : display;
   }
 
-  void _pictures([int initial = 0, PhotoState? photo]) {
-    final load = _loadImage;
-    showPhotos(context, count: _images.length, initial: initial,
-        load: (i) => photo != null && i == initial ? photo.bytes : load(i));
-  }
-
   Future<void> _pictureAction(int index, Offset point, PhotoState photo) async {
     final request = _request;
     final colors = _dialogColors;
@@ -637,7 +631,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       switch (choice) {
         case 0:
-          _pictures(index, photo);
+          await photo.preview();
         case 1:
           await photo.refresh(() => _loadImage(index, refresh: true));
         case 3:
@@ -668,22 +662,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Widget _illustration(int index) {
     final name = _images[index], url = _url;
     final request = _request;
-    return GestureDetector(
-      onTap: _style['previewImageByClick'] == true ? () => _pictures(index) : null,
-      child: PhotoPanel(
-        key: ValueKey((url, name, index, request)),
-        load: () => _loadImage(index),
-        onHold: (point, photo) => _pictureAction(index, point, photo),
-        label: '本章插图 ${index + 1} / ${_images.length}',
-        fill: _imageStyle != 'DEFAULT',
-        onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
-          if (!mounted || _request != request || _imageSizes[index] == size) return;
-          setState(() {
-            _imageSizes[index] = size;
-            _layout = null;
-          });
-        },
-      ),
+    return PhotoPanel(
+      key: ValueKey((url, name, index, request)),
+      load: () => _loadImage(index),
+      previewOnTap: _style['previewImageByClick'] == true,
+      onHold: (point, photo) => _pictureAction(index, point, photo),
+      label: '本章插图 ${index + 1} / ${_images.length}',
+      fill: _imageStyle != 'DEFAULT',
+      onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
+        if (!mounted || _request != request || _imageSizes[index] == size) return;
+        setState(() {
+          _imageSizes[index] = size;
+          _layout = null;
+        });
+      },
     );
   }
 
@@ -2569,7 +2561,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 case 27: _chapterOptions(simulation: true);
                                 case 28: _updateToc();
                                 case 29: _mark();
-                                case 33: _pictures();
+                                case 33: showPhotos(context, count: _images.length, load: _loadImage);
                                 case 37: Navigator.push<void>(context, MaterialPageRoute(
                                   builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
                                 ));

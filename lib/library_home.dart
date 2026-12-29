@@ -939,7 +939,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await _showInfo(matches: matches);
   }
 
-  Widget _bookCover(Map item, {bool background = false}) => _artwork(item['customCoverUrl'] ?? item['coverUrl'],
+  String? _coverPath(Map item) => (item['customCoverUrl'] ?? '').isEmpty ? item['coverUrl'] : item['customCoverUrl'];
+
+  Widget _bookCover(Map item, {bool background = false}) => _artwork(_coverPath(item),
       item['name'], item['author'] ?? '', item['origin'], item['bookUrl'], background: background);
 
   Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const [],
@@ -955,6 +957,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ink: displayMode(_options) == '3',
         search: _search, read: _read, editOrigin: _editOrigin, savedAction: savedAction ?? _bookAction, pickGroups: _pickGroups,
         cover: _bookCover, pickSource: _pickSource,
+        loadCover: (item) => _coverBytes(_coverPath(item), item['origin'], item['bookUrl']),
       )),
     ));
   }

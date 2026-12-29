@@ -60,6 +60,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PhotoPanel(
+          previewOnTap: true,
           onHold: (anchor, photo) {
             selected = photo;
             point = anchor;
@@ -94,6 +95,16 @@ void main() {
     await done;
     await tester.pumpAndSettle();
     expect(await selected.bytes, same(replacement));
+    await tester.tapAt(const Offset(80, 80));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(PhotoPanel), findsNWidgets(2));
+    expect(await tester.widget<PhotoPanel>(find.byType(PhotoPanel).last).load(), same(replacement));
+    expect(requests, ['image', 'decode']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoPanel), findsOneWidget);
   });
 
   testWidgets('preview fits source pixels, zooms at the tap, resists overscroll and rotates', (tester) async {

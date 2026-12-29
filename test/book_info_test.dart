@@ -37,6 +37,7 @@ void main() {
       body: TextButton(onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
         builder: (_) => LibraryBookInfo(
           library: books, saved: books.row, matches: const [],
+          loadCover: (_) => null,
           colors: colors,
           cover: (_, {background = false}) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
           read: (_, {chapter, position, keepPreview, changed}) async {},
