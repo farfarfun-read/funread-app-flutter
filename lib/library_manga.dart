@@ -23,6 +23,7 @@ class LibraryManga extends StatefulWidget {
     required this.settings,
     required this.save,
     required this.onFlags,
+    this.onInfo,
     this.chapter,
     this.position,
   });
@@ -32,6 +33,7 @@ class LibraryManga extends StatefulWidget {
   final Map settings;
   final void Function(String, Object) save;
   final ValueChanged<int> onFlags;
+  final ReaderDetails? onInfo;
   final int? chapter, position;
   @override
   State<LibraryManga> createState() => _LibraryMangaState();
@@ -39,6 +41,7 @@ class LibraryManga extends StatefulWidget {
 
 class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver {
   late final db = widget.library;
+  late String _url = widget.url;
   final _pages = GlobalKey<MangaPagesState>();
   final _downloads = <int, VoidCallback>{};
   final _sections = <int, Map>{};
@@ -153,9 +156,9 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   Future<void> _open({bool resume = false, (int, int)? jump}) async {
     try {
-      final state = await db.reader('manga', widget.url);
-      _cache = await savedMedia(db, widget.url);
-      final chapters = await db.directory(widget.url);
+      final state = await db.reader('manga', _url);
+      _cache = await savedMedia(db, _url);
+      final chapters = await db.directory(_url);
       if (!mounted) return;
       if (chapters.isEmpty) throw const FormatException('漫画目录为空');
       _book = state['book'];
@@ -303,6 +306,25 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     if (mounted && choice != null) _go(choice.$1, choice.$2);
   }
 
+  Future<void> _bookInfo() async {
+    if (!_menu) return;
+    final generation = _generation;
+    try {
+      await _writes;
+      if (!mounted || generation != _generation || !_menu) return;
+      final next = await widget.onInfo!();
+      if (!mounted || generation != _generation) return;
+      if (next == null) {
+        Navigator.pop(context);
+        return;
+      }
+      _url = next.url;
+      await _open(resume: true, jump: next.jump);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   Future<void> _bookmark() async {
     final chapter = _chapters[_index];
     final page = _page;
@@ -446,7 +468,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   height: kToolbarHeight + addition!.preferredSize.height,
                   child: AppBar(
                     primary: false,
-                    title: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: InkWell(onTap: widget.onInfo == null ? null : _bookInfo,
+                      child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
                     bottom: addition,
                     actions: [
                       if (count > 0)

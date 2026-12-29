@@ -7,6 +7,8 @@ import 'open_android_file.dart';
 import 'reader_theme.dart';
 import 'source_reader.dart';
 
+typedef ReaderDetails = Future<({String url, (int, int)? jump})?> Function();
+
 Future<bool?> chapterPrompt(BuildContext context, String title, String message, String positive) {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
   return showDialog<bool>(
@@ -32,7 +34,7 @@ PreferredSizeWidget chapterBar(BuildContext context, Library db, Map book, Map c
   final uri = chapterUri(book, chapter);
   final String title = chapter['title'];
   final foreground = theme.appBarTheme.foregroundColor ?? theme.colorScheme.onPrimary;
-  final line = MediaQuery.textScalerOf(context).scale(14) * 19 / 14;
+  final line = MediaQuery.textScalerOf(context).scale(14) * 20 / 14;
   final height = uri == null ? line : line * 2;
   Future<void> open() async {
     if (uri == null) return;
@@ -61,7 +63,7 @@ PreferredSizeWidget chapterBar(BuildContext context, Library db, Map book, Map c
           onLongPress: uri == null ? null : choose,
           child: Container(height: line, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, letterSpacing: 0, height: 19 / 14, color: foreground))),
+              style: TextStyle(fontSize: 14, letterSpacing: 0, height: 20 / 14, color: foreground))),
         ),
     ])),
     if (book['origin'] != 'loc_book') Padding(padding: const EdgeInsets.all(1), child: Material(

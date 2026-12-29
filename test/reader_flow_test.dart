@@ -439,6 +439,35 @@ void main() {
     expect(db.edit, isNull);
   });
 
+  testWidgets('点书名先保存进度，详情换源后跳转到指定章节，删除后离开阅读页', (tester) async {
+    final db = _Books();
+    var deleted = false;
+    final reader = LibraryReader(
+      library: db, url: 'sample.txt', recordTime: false, fontSize: 20, style: const {},
+      dark: false, onStyle: (_) {}, onFontSize: (_) {},
+      onInfo: () async {
+        if (deleted) return null;
+        expect(db.saved.last, (0, 0));
+        db.bookInfo['name'] = '新书名';
+        return (url: 'new.txt', jump: (1, 0));
+      },
+    );
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Material(
+      child: TextButton(onPressed: () => Navigator.push<void>(context,
+        MaterialPageRoute(builder: (_) => reader)), child: const Text('从书架打开')),
+    ))));
+    await _tap(tester, find.text('从书架打开'));
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.descendant(of: find.byType(AppBar), matching: find.text('山海')));
+    expect(_pages(tester).text, db.bodies[1]);
+    expect(db.saved.last, (1, 0));
+    deleted = true;
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.descendant(of: find.byType(AppBar), matching: find.text('新书名')));
+    expect(find.byType(ReadingPages), findsNothing);
+    expect(find.text('从书架打开'), findsOneWidget);
+  });
+
   testWidgets('reversing a network chapter previews code points and waits for save', (tester) async {
     final db = _OnlineBooks()..pending = (Completer<void>()..complete());
     db.bookInfo['origin'] = 'remote';

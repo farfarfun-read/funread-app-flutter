@@ -67,6 +67,7 @@ class LibraryReader extends StatefulWidget {
     required this.dark,
     this.onDark,
     this.onRules,
+    this.onInfo,
     this.onBookSource,
     this.onChapterSource,
     this.onUpdateDirectory,
@@ -87,6 +88,7 @@ class LibraryReader extends StatefulWidget {
   final ValueChanged<bool>? onDark;
   final VoidCallback? onGridHelp, onMenuHelp;
   final Future<void> Function()? onRules;
+  final ReaderDetails? onInfo;
   final Future<String?> Function(Map)? onBookSource;
   final Future<String?> Function(Map, Map)? onChapterSource;
   final Future<void> Function(Map)? onUpdateDirectory;
@@ -1460,6 +1462,35 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _bookInfo() async {
+    if (_loading || !_menu) return;
+    if (_auto != null) _automatic();
+    if (_narration != null) _endSpeech();
+    _stop();
+    _prefetchId++;
+    final request = ++_request;
+    setState(() => _loading = true);
+    try {
+      await _writes;
+      if (!mounted || request != _request) return;
+      await db.progress(_book, _chapter, _position, _now);
+      if (!mounted || request != _request) return;
+      final next = await widget.onInfo!();
+      if (!mounted || request != _request) return;
+      if (next == null) {
+        Navigator.pop(context);
+        return;
+      }
+      _url = next.url;
+      await _open(resume: true, jump: next.jump);
+    } catch (error) {
+      if (!mounted || request != _request) return;
+      setState(() => _loading = false);
+      _start();
+      _message('$error');
+    }
+  }
+
   bool _sourceBusy = false;
 
   Future<void> _sourceMenu(BuildContext button) async {
@@ -1472,7 +1503,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final purchase = context.label('chapter_pay', '购买');
     final color = Color(_colors?['text'] ?? Theme.of(context).colorScheme.onSurface.toARGB32());
     final action = await readerToolbarMenu<String>(
-      context: button, anchor: box.localToGlobal(Offset(box.size.width, box.size.height - 24)),
+      context: button, anchor: Offset(MediaQuery.sizeOf(button).width,
+          box.localToGlobal(Offset(0, box.size.height + 1 - kMinInteractiveDimension / 2)).dy),
       items: [
         if (login) readerMenuOption(color, 'login', context.label('login', '登录')),
         if (pay) readerMenuOption(color, 'pay', purchase),
@@ -2217,8 +2249,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                       child: AppBar(
                         primary: false,
                         titleSpacing: 0,
-                        title: Padding(padding: const EdgeInsets.only(left: 16),
-                          child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        title: InkWell(onTap: widget.onInfo == null ? null : _bookInfo, child: Container(
+                          height: kToolbarHeight, alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.only(left: 16),
+                          child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis))),
                         bottom: addition,
                         leading: BackButton(onPressed: () => Navigator.pop(context)),
                         actions: [

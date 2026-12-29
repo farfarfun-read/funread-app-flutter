@@ -22,6 +22,7 @@ import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'api.dart';
 import 'bookmarks.dart';
+import 'chapter_bar.dart' show ReaderDetails;
 import 'change_source.dart';
 import 'library_book_info.dart';
 import 'import_rows.dart';
@@ -532,6 +533,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       final int type = book['type'];
+      void switched(String next) {
+        url = next;
+        changed?.call(next);
+      }
+
+      final ReaderDetails? details = preview ? null : () async {
+        final current = await db.book(url);
+        if (!mounted || current == null) return null;
+        (int, int)? jump;
+        await _showInfo(saved: current, savedAction: (row, action) async {
+          final next = await _bookAction(row, action, resume: (position) {
+            jump = position;
+            Navigator.pop(context);
+          });
+          if (next != null) switched(next);
+          return next;
+        });
+        final latest = await db.book(url);
+        if (latest == null || ((latest['type'] as int) & 96) != (type & 96)) return null;
+        return (url: url, jump: jump);
+      };
       final Widget page;
       if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
         page = LibraryPdf(db: db, book: book, chapter: chapter);
@@ -541,6 +563,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         page = LibraryManga(
           library: db,
           url: url,
+          onInfo: details,
           chapter: chapter,
           position: position,
           flags: _options['mangaFlags'] ?? 0,
@@ -553,6 +576,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         page = LibraryReader(
           library: db,
           url: url,
+          onInfo: details,
           chapter: chapter,
           position: position,
           recordTime: _options['record'] != false,
@@ -568,10 +592,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
           onBookSource: preview ? null : (current) async {
             final next = await _changeSource(current, reading: true);
-            if (next != null) {
-              url = next;
-              changed?.call(url);
-            }
+            if (next != null) switched(next);
             return next;
           },
           onTocRule: (rule) => showDialog<String>(
@@ -610,7 +631,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       await reading;
       await route.completed;
-      if (mounted && !preview) await _syncBook(url, opening: false);
+      if (mounted && !preview && await db.book(url) != null) await _syncBook(url, opening: false);
     } catch (error) {
       _report(error);
     } finally {
@@ -619,8 +640,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _offline(Map book) async {
-    final choice = await Navigator.push<(int, int)>(
+  Future<(int, int)?> _offline(Map book) => Navigator.push<(int, int)>(
       context,
       MaterialPageRoute(
         builder: (_) => ReaderTheme(
@@ -629,8 +649,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (mounted && choice != null) await _read(book['bookUrl'], chapter: choice.$1, position: choice.$2);
-  }
 
   Future<void> _info(String url) async {
     final book = await db.book(url);
@@ -666,10 +684,18 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (mounted) await editLibrarySource(context, db, false, row: row);
   }
 
-  Future<String?> _bookAction(Map book, String choice) async {
+  Future<String?> _bookAction(Map book, String choice, {ValueChanged<(int, int)?>? resume}) async {
     final String url = book['bookUrl'];
     final local = book['origin'] == 'loc_book';
     String? changed;
+    Future<void> read([(int, int)? jump]) async {
+      if (!mounted) return;
+      if (resume != null) {
+        resume(jump);
+      } else {
+        await _read(url, chapter: jump?.$1, position: jump?.$2, changed: (next) => changed = next);
+      }
+    }
     switch (choice) {
       case 'toc':
         if (!local && !await db.hasDirectory(url)) {
@@ -685,9 +711,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onWords: (value) => _save('readingStyle', {...?_options['readingStyle'] as Map?, 'tocCountWords': value}),
             useReplace: _options['readingStyle']?['tocUiUseReplace'] == true,
             onReplace: (value) => _save('readingStyle', {...?_options['readingStyle'] as Map?, 'tocUiUseReplace': value}));
-        if (mounted && jump != null) await _read(url, chapter: jump.$1, position: jump.$2, changed: (next) => changed = next);
+        if (jump != null) await read(jump);
       case 'read':
-        await _read(url, changed: (next) => changed = next);
+        await read();
       case '置顶':
         await db.moveTop(url);
       case '上传 WebDav':
@@ -717,12 +743,13 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ),
         );
       case 'source':
-        return _changeSource(book);
+        return _changeSource(book, reading: resume != null);
       case '允许更新':
         await db.updates([url], book['canUpdate'] != 1);
       case '媒体离线':
       case '离线、搜索与导出':
-        await _offline(book);
+        final result = await _offline(book);
+        if (result != null) await read(result);
       case '更新目录':
         await _updateDirectory(book);
         _report('目录已更新');
@@ -870,7 +897,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Widget _bookCover(Map item, {bool background = false}) => _artwork(item['customCoverUrl'] ?? item['coverUrl'],
       item['name'], item['author'] ?? '', item['origin'], item['bookUrl'], background: background);
 
-  Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const []}) async {
+  Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const [],
+      Future<String?> Function(Map, String)? savedAction}) async {
     final groups = saved == null ? const <Map>[] : await db.groups(all: true);
     if (!mounted) return;
     await Navigator.push<void>(context, MaterialPageRoute(
@@ -880,7 +908,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         hasToc: saved == null || saved['origin'] != 'loc_book' || saved['bookUrl'].startsWith('${_directory.path}/books/'),
         colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background']},
         ink: displayMode(_options) == '3',
-        search: _search, read: _read, editOrigin: _editOrigin, savedAction: _bookAction, pickGroups: _pickGroups,
+        search: _search, read: _read, editOrigin: _editOrigin, savedAction: savedAction ?? _bookAction, pickGroups: _pickGroups,
         cover: _bookCover, pickSource: _pickSource,
       )),
     ));

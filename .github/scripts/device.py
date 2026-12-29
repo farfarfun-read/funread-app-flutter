@@ -1009,6 +1009,18 @@ def compare_books():
                     locate("^章节操作$")
                     back()
                     locate("小船在渡口停靠")
+                    shell("input", "tap", width // 2, height // 2)
+                else:
+                    back()
+                locate("^备用书库$")
+                shell("input", "tap", width * 3 // 10, 52)
+                locate("来源：备用书库")
+                locate("^删除书籍$")
+                screen(version + "-reader-info")
+                if version == "flutter":
+                    locate("^阅读$", tap=True)
+                    locate("小船在渡口停靠")
+                    locate("第一章 山中来信")
                     conn = sqlite3.connect(copy_device_database())
                     try:
                         assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
