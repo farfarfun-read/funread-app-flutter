@@ -1156,7 +1156,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ));
     Widget chapter(String label, int delta) => Tooltip(message: label, child: TextButton(
       onPressed: _index + delta < 0 || _index + delta >= _chapters.length ? null : () => _load(_index + delta),
-      style: TextButton.styleFrom(foregroundColor: text),
+      style: TextButton.styleFrom(foregroundColor: text, disabledForegroundColor: text),
       child: Text(label),
     ));
     return Column(mainAxisSize: MainAxisSize.min, children: [

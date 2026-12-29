@@ -75,7 +75,7 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         foregroundColor: fg, backgroundColor: Color(config['button']),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, height: 1.35, letterSpacing: 0),
         padding: const EdgeInsets.symmetric(vertical: 5),
-        minimumSize: const Size(0, 30), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(0, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       child: Text(labels[key]),
@@ -87,12 +87,12 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(labels['title'], style: TextStyle(color: secondary,
             fontSize: 18, letterSpacing: 0, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 5),
+          const SizedBox(height: 12),
           field('prev', _prev),
-          const SizedBox(height: 13),
+          const SizedBox(height: 18),
           field('next', _next),
           const SizedBox(height: 22),
-          Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, letterSpacing: 0, height: 1.15)),
+          Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, letterSpacing: 0, height: 1.4)),
           const SizedBox(height: 10),
           Row(children: [
             button('reset', () {

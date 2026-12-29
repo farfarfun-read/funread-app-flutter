@@ -13,6 +13,25 @@ void main() {
   };
   const options = {'min': 8, 'max': 16, 'value': 8, 'title': '字号', 'neutral': '默认'};
 
+  testWidgets('320dp 下阈值弹窗保留两侧边距，四位数滚轮使用原版宽度', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => showNumberPicker(context, theme, const {
+        'min': 0, 'max': 9999, 'value': 0, 'title': '滑动翻页阈值（0 = 系统默认值）',
+      }),
+      child: const Text('设置'),
+    ))));
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(ReaderNumberPicker)), const Size(304, 282));
+    expect(tester.getSize(find.byType(ListWheelScrollView)).width, 64);
+    expect(find.text('9999'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderNumberPicker), findsNothing);
+  });
+
   Future<List<Object?>> launch(WidgetTester tester, {int max = 16, String reset = '默认'}) async {
     final calls = <Object?>[];
     await tester.binding.setSurfaceSize(const Size(288, 304));
