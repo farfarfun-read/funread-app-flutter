@@ -1098,7 +1098,7 @@ void main() {
     expect(sourceField({'v': '修订 第12章'}, r'$.v##修订 ##'), '第12章');
   });
 
-  test('source requests reject local schemes, credentials and private addresses', () {
+  test('来源允许局域网和 VPN 地址，拒绝非网页协议与内嵌凭据', () {
     for (final url in [
       'file:///etc/hosts',
       'content://book/1',
@@ -1107,18 +1107,16 @@ void main() {
     ]) {
       expect(() => sourceUri(url), throwsFormatException);
     }
-    for (final ip in [
-      '127.0.0.1',
-      '10.0.0.1',
-      '169.254.169.254',
-      '192.168.1.1',
-      '::1',
-      '::ffff:127.0.0.1',
-      'fd00::1',
-    ]) {
-      expect(publicAddress(InternetAddress(ip)), isFalse);
+    for (final url in ['http://127.0.0.1:8080', 'http://192.168.1.20', 'http://10.1.2.3',
+        'https://100.64.0.2', 'http://[fd00::1]', 'http://[::1]']) {
+      final uri = sourceUri(url);
+      final source = {'bookSourceUrl': url, 'enabled': 1, 'ruleBookInfo': {}};
+      expect(scriptUri('/feed', source), uri.resolve('/feed'));
+      expect(matchesBookLink(source, uri.resolve('/book')), isTrue);
+      if (uri.scheme == 'http') {
+        expect(() => loginPost(source, '/login,{"method":"POST","body":"pass=secret"}'), throwsFormatException);
+      }
     }
-    expect(publicAddress(InternetAddress('1.1.1.1')), isTrue);
   });
 
   test('script URL expressions, inline libraries and field transformations share the source contract', () {

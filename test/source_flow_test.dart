@@ -10,7 +10,7 @@ import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/search_scope.dart';
 import 'package:funread_app_flutter/source_session.dart';
 
-// Keep the real resolver, address filter, TLS handshake and HTTP client in the test.
+// Keep the real TLS handshake and HTTP client in the test.
 // The only allowed TCP destination is the loopback fixture.
 const _origin = 'https://1.1.1.1';
 
@@ -20,7 +20,7 @@ final class _FixtureSockets extends IOOverrides {
 
   @override
   Future<ConnectionTask<Socket>> socketStartConnect(host, int port, {sourceAddress, int sourcePort = 0}) {
-    if (host is! InternetAddress || host.address != '1.1.1.1' || port != 443) {
+    if ((host is InternetAddress ? host.address : host) != '1.1.1.1' || port != 443) {
       throw StateError('Unexpected destination $host:$port');
     }
     return super.socketStartConnect(InternetAddress.loopbackIPv4, this.port);
@@ -266,6 +266,30 @@ void main() {
     }, _RealHttp());
   });
 
+  test('本地 HTTP 订阅可以访问列表、重定向和同站脚本，不发送会话凭据', () async {
+    final local = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => local.close(force: true));
+    final base = 'http://127.0.0.1:${local.port}';
+    final source = {'sourceUrl': base, 'sourceName': '局域网', 'ruleArticles': 'li',
+      'ruleTitle': 'a@text', 'ruleLink': 'a@href', #session: true, 'enabledCookieJar': true};
+    local.listen((request) async {
+      expect(request.headers.value('cookie'), isNull);
+      if (request.uri.path == '/start') {
+        await request.response.redirect(Uri.parse('$base/feed'));
+        return;
+      }
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(request.uri.path == '/feed' ? '<li><a href="/book">内网书单</a></li>' : '测试');
+      await request.response.close();
+    });
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final page = await subscriptionPage(source, '本地', '/start');
+      expect(page.items.single['title'], '内网书单');
+      expect(page.items.single['link'], '$base/book');
+      expect(await evaluateSource(source, (s) => sourceUrlRule("@js:java.ajax('/check')", s, '', 1)), '测试');
+    }, _RealHttp());
+  });
+
   test('导入后从书源范围搜中文书名，GET 和 POST 按 GBK 编码，结果可打开详情', () => connect(() async {
     final db = await _library();
     await db.importSources(false, false, [
@@ -366,7 +390,6 @@ void main() {
       await saveSession(source, null);
       await sourceDocument('/script', source: source);
       expect(requests.last.cookie, isNull);
-      await expectLater(sourceDocument('https://127.0.0.1/'), throwsA(isA<SocketException>()));
     }),
   );
 

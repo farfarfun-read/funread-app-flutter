@@ -50,7 +50,7 @@ bool matchesBookLink(Map source, Uri link) {
   final root = Uri.tryParse(source['bookSourceUrl'] ?? '');
   return root != null && root.host.isNotEmpty && root.userInfo.isEmpty &&
       root.scheme == link.scheme && root.host == link.host && root.port == link.port &&
-      link.userInfo.isEmpty && link.scheme == 'https' && source['ruleBookInfo'] != null;
+      link.userInfo.isEmpty && const {'http', 'https'}.contains(link.scheme) && source['ruleBookInfo'] != null;
 }
 
 extension _Incoming on _LibraryHomeState {
@@ -172,7 +172,7 @@ extension _Incoming on _LibraryHomeState {
     if (existing != null) return _info(url);
     final sources = (await db.allSources(false)).where((s) => matchesBookLink(s, target)).toList();
     if (!mounted) return;
-    if (sources.isEmpty) throw const FormatException('没有匹配该 HTTPS 地址的已启用书源');
+    if (sources.isEmpty) throw const FormatException('没有匹配该地址的已启用书源');
     final selected = await showDialog<Map>(
       context: context,
       builder: (dialog) => SimpleDialog(
@@ -241,7 +241,7 @@ extension _Incoming on _LibraryHomeState {
             title: Text(target.host),
             children: [
               Padding(padding: const EdgeInsets.all(16), child: SelectableText(text)),
-              for (final label in ['打开网页', if (target.scheme == 'https') '加入书架', '导入配置', '添加 RSS 订阅'])
+              for (final label in ['打开网页', '加入书架', '导入配置', '添加 RSS 订阅'])
                 SimpleDialogOption(onPressed: () => Navigator.pop(dialog, label), child: Text(label)),
             ],
           ),

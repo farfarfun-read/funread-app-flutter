@@ -33,8 +33,6 @@ Map _plan(Map input) {
   return result;
 }
 
-bool publicAddress(InternetAddress address) => _plan({'action': 'address', 'address': address.address})['allowed'];
-
 Map _map(Object? value) {
   if (value is Map) return value;
   if (value == null || value.toString().trim().isEmpty) return const {};
@@ -48,8 +46,8 @@ final _script = RegExp(r'@js:|<js>', caseSensitive: false);
 Uri scriptUri(String address, Map source) {
   final root = sourceUri(source['bookSourceUrl'] ?? source['sourceUrl'] ?? '');
   final target = sourceUri(address, root);
-  if (target.origin != root.origin || target.scheme != 'https' || address.contains(RegExp(r',\s*\{'))) {
-    throw const FormatException('脚本仅允许同站 HTTPS GET 请求');
+  if (target.origin != root.origin || address.contains(RegExp(r',\s*\{'))) {
+    throw const FormatException('脚本仅允许同站 HTTP 或 HTTPS GET 请求');
   }
   return target;
 }
@@ -278,7 +276,7 @@ String loginPost(Map source, String address) {
     final split = address.indexOf(RegExp(r',\s*\{'));
     if (split <= 0) throw invalid;
     final target = scriptUri(address.substring(0, split), source);
-    if (target.hasFragment || target.hasQuery) throw invalid;
+    if (target.scheme != 'https' || target.hasFragment || target.hasQuery) throw invalid;
     final options = _map(address.substring(split + 1));
     final body = options['body'];
     if (options['method']?.toString().toUpperCase() != 'POST' || (body is! String && body is! Map)) throw invalid;
@@ -348,23 +346,6 @@ Future<_Response> _request(
   final int limit = plan['limit'];
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   client.findProxy = (_) => 'DIRECT';
-  // Connect to the checked address. A second DNS lookup could select a private host.
-  client.connectionFactory = (uri, _, _) async {
-    final addresses = await InternetAddress.lookup(uri.host);
-    final allowed = addresses.where(publicAddress).toList();
-    if (allowed.isEmpty) throw const SocketException('来源地址不允许访问本地网络');
-    final task = await Socket.startConnect(
-      allowed.firstWhere((a) => a.type == InternetAddressType.IPv4, orElse: () => allowed.first),
-      uri.port,
-    );
-    // A custom connectionFactory supplies the final socket, including TLS.
-    // Upgrade the pinned connection with the original hostname for SNI and certificate checks.
-    if (uri.scheme != 'https') return task;
-    return ConnectionTask.fromSocket(
-      task.socket.then((socket) => SecureSocket.secure(socket, host: uri.host)),
-      task.cancel,
-    );
-  };
   var closed = false, release = false;
   final rateKey = base ?? url.origin;
   final rate = (source['concurrentRate'] ?? '').toString().trim();
