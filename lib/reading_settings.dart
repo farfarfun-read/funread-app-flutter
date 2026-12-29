@@ -219,7 +219,7 @@ Map readingSettings(Map data) {
       'readBodyToLh', 'paddingDisplayCutouts', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
       'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
-      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu',
+      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu', 'useZhLayout',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
       'ttsFollowSys', 'readAloudByPage',
     ])
@@ -1078,6 +1078,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
         'page': context.label('adjust_chapter_page', '调整章节页码'),
         'chapter': context.label('adjust_chapter_index', '调整章节序号'),
       }),
+      _switch('useZhLayout', context.label('use_zh_layout', '使用自定义中文分行'), false),
       _switch('justify', context.label('text_full_justify', '两端对齐'), true),
       _switch('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),
       _switch('mouseWheelPage', context.label('mouse_wheel_page', '鼠标滚轮翻页'), true),

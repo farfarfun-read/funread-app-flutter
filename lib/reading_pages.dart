@@ -1,8 +1,9 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import 'api.dart' show selectionAnchor;
+import 'api.dart' show chineseLines, selectionAnchor;
 import 'app_labels.dart';
 import 'reader_actions.dart';
 import 'reader_curl.dart';
@@ -85,6 +86,79 @@ TextSpan readingSpan(String text, TextStyle style, double spacing, {
   return TextSpan(style: style, children: spans);
 }
 
+typedef ReadingMeasure = ({int start, double width, double ascent, bool hardBreak});
+
+List<ReadingMeasure> measureReadingLines(
+  String text, TextStyle style, TextDirection direction, TextScaler scaler, double width, {bool useZhLayout = false}
+) {
+  if (text.isEmpty || width <= 0) return const [];
+  if (useZhLayout) return _chineseMeasures(text, style, direction, scaler, width);
+  final painter = TextPainter(
+    text: readingSpan(text, style, 0), textDirection: direction, textScaler: scaler,
+  )..layout(maxWidth: width);
+  try {
+    final rows = <ReadingMeasure>[];
+    for (final line in painter.computeLineMetrics()) {
+      var start = 0;
+      if (rows.isNotEmpty) {
+        final point = Offset(line.left + line.width / 2, line.baseline - line.ascent / 2);
+        start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
+        if (start <= rows.last.start || start >= text.length) continue;
+      }
+      rows.add((start: start, width: line.width, ascent: line.ascent, hardBreak: line.hardBreak));
+    }
+    return rows;
+  } finally {
+    painter.dispose();
+  }
+}
+
+List<ReadingMeasure> _chineseMeasures(
+  String text, TextStyle style, TextDirection direction, TextScaler scaler, double width,
+) {
+  // Measure an unwrapped paragraph with the same indent and fallback fonts as the page.
+  // ZhLayout compares punctuation advances with 我 before permitting compression.
+  final builder = ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: direction, textAlign: TextAlign.left));
+  readingSpan('$text\n我', style, 0).build(builder, textScaler: scaler);
+  final paragraph = builder.build()..layout(const ui.ParagraphConstraints(width: double.infinity));
+  try {
+    final em = scaler.scale(style.fontSize ?? 14);
+    double advance(int at) => paragraph.getGlyphInfoAt(at)?.graphemeClusterLayoutBounds.width ?? em;
+    final chinese = advance(text.length + 1);
+    final lines = paragraph.computeLineMetrics();
+    final rows = <ReadingMeasure>[];
+    for (final (i, part) in RegExp(r'([^\r\n]*)(\r\n?|\n|$)').allMatches(text).indexed) {
+      if (part.start == text.length) break;
+      final body = part[1]!;
+      final ascent = i < lines.length ? lines[i].ascent : em;
+      if (body.isEmpty) {
+        rows.add((start: part.start, width: 0.0, ascent: ascent, hardBreak: true));
+        continue;
+      }
+      final words = Int32List(body.length);
+      final advances = Float32List(body.length);
+      var count = 0, cursor = 0, indent = 0;
+      for (final cluster in body.characters) {
+        if (indent == count && cluster == '　') indent++;
+        words[count] = cluster.length == 1 ? cluster.codeUnitAt(0) : ~cluster.length;
+        advances[count] = advance(part.start + cursor);
+        cursor += cluster.length;
+        count++;
+      }
+      var start = 0;
+      for (final row in chineseLines(words, advances, count, width, chinese, indent)) {
+        if (row.end <= start) continue;
+        rows.add((start: part.start + start, width: row.width, ascent: ascent,
+            hardBreak: row.end == body.length && part[2]!.isNotEmpty));
+        start = row.end;
+      }
+    }
+    return rows;
+  } finally {
+    paragraph.dispose();
+  }
+}
+
 typedef PositionedLine = ({Offset origin, TextSpan span});
 
 // Shape the visible column once. Keep hard breaks and indentation in the selectable UTF-16 text.
@@ -92,59 +166,47 @@ List<PositionedLine> readingLines(
   String text, TextStyle style, TextDirection direction, TextScaler scaler, double width, {
   required double fontHeight, required double spacing, required double extra, required bool heading,
   required bool justify, required bool continues, TextRange? hit, Widget? Function(int)? inlineAt, int offset = 0,
-  double? fontAscent,
+  double? fontAscent, bool useZhLayout = false,
 }) {
-  if (text.isEmpty || width <= 0) return const [];
   final base = style.copyWith(height: fontHeight);
-  final painter = TextPainter(
-    text: readingSpan(inlineAt == null ? text : text.replaceAll('\ufffc', '口'), base, 0),
-    textDirection: direction, textScaler: scaler,
-  )..layout(maxWidth: width);
-  try {
-    final lines = painter.computeLineMetrics();
-    final starts = [0];
-    for (final line in lines.skip(1)) {
-      final point = Offset(line.left + line.width / 2, line.baseline - line.ascent / 2);
-      final start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
-      if (start > starts.last && start < text.length) starts.add(start);
-    }
-    final em = scaler.scale(style.fontSize ?? 14);
-    final result = <PositionedLine>[];
-    var y = heading ? extra * em : 0.0;
-    for (final (i, start) in starts.indexed) {
-      final end = i + 1 < starts.length ? starts[i + 1] : text.length;
-      final raw = text.substring(start, end);
-      final hard = raw.endsWith('\n') || raw.endsWith('\r');
-      final remaining = width - lines[i].width;
-      var line = base;
-      var x = 0.0;
-      if (justify && !hard && remaining > 0 && (end < text.length || continues)) {
-        final words = raw.replaceFirst(RegExp(r'^　+'), '');
-        final spaces = ' '.allMatches(words).length;
-        if (spaces > 1) {
-          line = base.copyWith(wordSpacing: (base.wordSpacing ?? 0) + remaining / spaces);
-        } else {
-          final gaps = words.characters.length - 1;
-          if (gaps > 0) {
-            final gap = remaining / gaps;
-            line = base.copyWith(letterSpacing: (base.letterSpacing ?? 0) + gap);
-            x = -gap / 2;
-          }
+  final lines = measureReadingLines(inlineAt == null ? text : text.replaceAll('\ufffc', '口'),
+      base, direction, scaler, width, useZhLayout: useZhLayout);
+  final em = scaler.scale(style.fontSize ?? 14);
+  final result = <PositionedLine>[];
+  var y = heading ? extra * em : 0.0;
+  for (final (i, measured) in lines.indexed) {
+    final start = measured.start;
+    final end = i + 1 < lines.length ? lines[i + 1].start : text.length;
+    final raw = text.substring(start, end);
+    final hard = raw.endsWith('\n') || raw.endsWith('\r');
+    final remaining = width - measured.width;
+    var line = base;
+    var x = 0.0;
+    if ((justify && !hard && remaining > 0 && (end < text.length || continues)) ||
+        (useZhLayout && remaining < 0)) {
+      final words = raw.replaceFirst(RegExp(r'^　+'), '');
+      final spaces = ' '.allMatches(words).length;
+      if (spaces > 1 && remaining > 0) {
+        line = base.copyWith(wordSpacing: (base.wordSpacing ?? 0) + remaining / spaces);
+      } else {
+        final gaps = words.characters.length - 1;
+        if (gaps > 0) {
+          final gap = remaining / gaps;
+          line = base.copyWith(letterSpacing: (base.letterSpacing ?? 0) + gap);
+          x = -gap / 2;
         }
       }
-      final selection = hit == null || hit.end <= start || hit.start >= end ? null : TextRange(
-        start: (hit.start - start).clamp(0, raw.length), end: (hit.end - start).clamp(0, raw.length),
-      );
-      // TextLine.upTopBottom uses the main font's baseline even when a glyph uses a fallback font.
-      final correction = fontAscent == null ? 0.0 : fontAscent * em - lines[i].ascent.roundToDouble();
-      result.add((origin: Offset(x, y + correction), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base,
-          inlineAt: inlineAt, offset: offset + start)));
-      y += em * ((style.height ?? 1) + extra + (hard ? spacing / 10 : 0));
     }
-    return result;
-  } finally {
-    painter.dispose();
+    final selection = hit == null || hit.end <= start || hit.start >= end ? null : TextRange(
+      start: (hit.start - start).clamp(0, raw.length), end: (hit.end - start).clamp(0, raw.length),
+    );
+    // TextLine.upTopBottom uses the main font's baseline even when a glyph uses a fallback font.
+    final correction = fontAscent == null ? 0.0 : fontAscent * em - measured.ascent.roundToDouble();
+    result.add((origin: Offset(x, y + correction), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base,
+        inlineAt: inlineAt, offset: offset + start)));
+    y += em * ((style.height ?? 1) + extra + (hard ? spacing / 10 : 0));
   }
+  return result;
 }
 
 enum ReaderSelection {
@@ -175,6 +237,7 @@ class ReadingPages extends StatefulWidget {
     required this.onSelection,
     this.onSelectionHold,
     this.expandTextMenu = false,
+    this.useZhLayout = false,
     this.highlight,
     this.columns,
     this.leading = const {},
@@ -211,7 +274,7 @@ class ReadingPages extends StatefulWidget {
   final ValueChanged<Offset> onTap;
   final void Function(ReaderSelection, int, String) onSelection;
   final VoidCallback? onSelectionHold;
-  final bool expandTextMenu;
+  final bool expandTextMenu, useZhLayout;
 
   @override
   State<ReadingPages> createState() => _ReadingPagesState();
@@ -283,7 +346,8 @@ class _ReadingPagesState extends State<ReadingPages> {
         fontHeight: widget.fontHeight, spacing: widget.spacing, extra: widget.leading[offset] ?? 0,
         heading: index == 0 && widget.heading != null, justify: widget.align == TextAlign.justify,
         continues: index + 1 < _offsets.length && widget.illustration?.call(index + 1) == null,
-        hit: selected, inlineAt: widget.inlineAt, offset: offset, fontAscent: widget.fontAscent);
+        hit: selected, inlineAt: widget.inlineAt, offset: offset, fontAscent: widget.fontAscent,
+        useZhLayout: widget.useZhLayout);
   }
 
   Widget _page(int index) {

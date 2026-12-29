@@ -661,6 +661,52 @@ void main() {
     expect(first.toPlainText(), '　　清晨，山里的邮差');
   });
 
+  testWidgets('自定义中文分行回避行首句号和行末书名号，压缩成对标点，连续标点回溯', (_) async {
+    const style = TextStyle(fontSize: 10, height: 1);
+    List<PositionedLine> lines(String text, double width) => readingLines(
+      text, style, TextDirection.ltr, TextScaler.noScaling, width, fontHeight: 1,
+      spacing: 0, extra: 0, heading: false, justify: true, continues: false, useZhLayout: true,
+    );
+    List<String> rows(String text, int columns) =>
+        lines(text, columns * 10.0).map((line) => line.span.toPlainText()).toList();
+    expect(rows('甲乙。', 2), ['甲', '乙。']);
+    expect(rows('甲《乙', 2), ['甲', '《乙']);
+    expect(rows('《乙》', 2), ['《乙》']);
+    expect(rows('甲！》', 2), ['甲！》']);
+    expect(lines('甲！》', 20).single.span.style!.letterSpacing, lessThan(0));
+    expect(rows('甲乙丙！！》', 4), ['甲乙', '丙！！》']);
+    expect(rows('　　清晨，渡口', 4), ['　　清', '晨，渡口']);
+    expect(rows('甲乙。😀', 2), ['甲', '乙。', '😀']);
+  });
+
+  testWidgets('自定义分行共用绘制、分页和插图断点，换行、空段、组合字与表情保留原文位置', (_) async {
+    const text = '甲乙。😀\r\n\n　　清晨，渡口\r乙e\u0301👨‍👩‍👧‍👦《春》';
+    const style = TextStyle(fontSize: 10, height: 1);
+    const scale = TextScaler.noScaling;
+    const direction = TextDirection.ltr;
+    const size = Size(20, 10);
+    final offsets = pageOffsets(text, size, style, scale, direction, useZhLayout: true);
+    final rows = readingLines(text, style, direction, scale, size.width, fontHeight: 1, spacing: 0,
+        extra: 0, heading: false, justify: true, continues: false, useZhLayout: true);
+    final pieces = rows.map((line) => line.span.toPlainText()).toList();
+    expect(pieces.join(), text);
+    expect(pieces.length, offsets.length);
+    final boundaries = {0};
+    var length = 0;
+    for (final cluster in text.characters) {
+      length += cluster.length;
+      boundaries.add(length);
+    }
+    for (final (i, offset) in offsets.indexed) {
+      expect(boundaries, contains(offset));
+      expect(text.substring(offset, i + 1 < offsets.length ? offsets[i + 1] : text.length), pieces[i]);
+    }
+    final figures = <int, (int, double)>{};
+    expect(illustratedPages('甲乙。😀', size, style, scale, direction, {3: [0]}, (_) => 10,
+        figures: figures, single: true, useZhLayout: true), [0, 1, 3, 3]);
+    expect(figures, {2: (0, 10.0)});
+  });
+
   testWidgets('paragraph spacing increases page count without changing highlight offsets', (_) async {
     const text = '甲😀\r\n乙\n丙\n丁';
     const style = TextStyle(fontSize: 16, height: 1.25);

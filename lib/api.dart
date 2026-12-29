@@ -292,6 +292,27 @@ external int flingPixels(double time, int distance);
 @Native<Int32 Function(Bool, Int32, Int32, Int32)>(symbol: 'funread_selection_anchor', isLeaf: true)
 external int selectionAnchor(bool expanded, int top, int bottom, int end);
 
+@Native<Size Function(Pointer<Int32>, Pointer<Float>, Size, Float, Float, Size, Pointer<Int32>)>(
+  symbol: 'funread_zh_lines', isLeaf: true)
+external int _chineseLines(Pointer<Int32> words, Pointer<Float> advances, int count, double width,
+    double chinese, int indent, Pointer<Int32> output);
+
+List<({int end, double width})> chineseLines(
+  Int32List words, Float32List advances, int count, double width, double chinese, int indent,
+) {
+  if (count <= 0 || count > words.length || count > advances.length || indent < 0 || indent > count) {
+    throw const FormatException('分行数据无效');
+  }
+  final output = Int32List((count + 1) * 2);
+  final rows = _chineseLines(words.address, advances.address, count, width, chinese, indent, output.address);
+  if (rows == 0) throw const FormatException('分行宽度无效');
+  final widths = Float32List.view(output.buffer);
+  return [
+    for (var i = 0; i < rows * 2; i += 2)
+      (end: output[i], width: widths[i + 1]),
+  ];
+}
+
 @Native<Bool Function(Pointer<Int32>, Size, Pointer<Int32>, Float, Float, Float, Bool, Int32)>(
   symbol: 'funread_page_hit', isLeaf: true)
 external bool _pageHit(Pointer<Int32> data, int count, Pointer<Int32> result,

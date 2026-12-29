@@ -131,57 +131,41 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
   double header = 0, double spacing = 0, Map<int, double>? leading, int base = 0,
-  double? glyphHeight, bool heading = false,
+  double? glyphHeight, bool heading = false, bool useZhLayout = false,
 }) {
   if (text.isEmpty || size.isEmpty) return [0];
-  final painter = TextPainter(
-    text: readingSpan(text, style, 0),
-    textScaler: scaler,
-    textDirection: direction,
-  )..layout(maxWidth: size.width);
-  try {
-    final lines = painter.computeLineMetrics();
-    if (lines.isEmpty) return [0];
-    final em = scaler.scale(style.fontSize ?? 14);
-    final advance = em * (style.height ?? 1);
-    final height = glyphHeight ?? advance;
-    final boxes = <List<double>>[];
-    double top = 0;
-    for (final (i, line) in lines.indexed) {
-      if (i == lines.length - 1 && i > 0 && text.endsWith('\n')) break;
-      boxes.add([i == 0 ? 0 : top + header, top + height + header]);
-      top += advance + (line.hardBreak ? em * spacing / 10 : 0);
-    }
-    final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), boxes);
-    final offsets = [0];
-    for (final index in starts.skip(1)) {
-      final line = lines[index];
-      final point = Offset(line.left + line.width / 2, line.baseline - line.ascent / 2);
-      final start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
-      if (start > offsets.last && start < text.length) offsets.add(start);
-    }
-    // TextPage.upLinesPosition distributes the remaining space only on near-full pages.
-    if (leading != null && em > 0 && starts.length == offsets.length) {
-      for (final (page, first) in starts.indexed) {
-        final last = (page + 1 < starts.length ? starts[page + 1] : boxes.length) - 1;
-        final gaps = last - first + (first == 0 && heading ? 1 : 0);
-        if (gaps <= 0) continue;
-        final free = size.height - (boxes[last][1] - boxes[first][0]);
-        if (free > 0 && free < advance + height) {
-          leading[base + offsets[page]] = free / gaps / em;
-        }
+  final lines = measureReadingLines(text, style, direction, scaler, size.width, useZhLayout: useZhLayout);
+  if (lines.isEmpty) return [0];
+  final em = scaler.scale(style.fontSize ?? 14);
+  final advance = em * (style.height ?? 1);
+  final height = glyphHeight ?? advance;
+  final boxes = <List<double>>[];
+  double top = 0;
+  for (final (i, line) in lines.indexed) {
+    boxes.add([i == 0 ? 0 : top + header, top + height + header]);
+    top += advance + (line.hardBreak ? em * spacing / 10 : 0);
+  }
+  final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), boxes);
+  final offsets = [for (final index in starts) lines[index].start];
+  // TextPage.upLinesPosition distributes the remaining space only on near-full pages.
+  if (leading != null && em > 0) {
+    for (final (page, first) in starts.indexed) {
+      final last = (page + 1 < starts.length ? starts[page + 1] : boxes.length) - 1;
+      final gaps = last - first + (first == 0 && heading ? 1 : 0);
+      if (gaps <= 0) continue;
+      final free = size.height - (boxes[last][1] - boxes[first][0]);
+      if (free > 0 && free < advance + height) {
+        leading[base + offsets[page]] = free / gaps / em;
       }
     }
-    return offsets;
-  } finally {
-    painter.dispose();
   }
+  return offsets;
 }
 
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
   Map<int, List<int>> images, double Function(int) height, {
-  required Map<int, (int, double)> figures, bool single = false,
+  required Map<int, (int, double)> figures, bool single = false, bool useZhLayout = false,
   double heading = 0, double spacing = 0, Map<int, double>? leading, double? glyphHeight,
 }) {
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
@@ -208,7 +192,8 @@ List<int> illustratedPages(
     }
     if (part.isEmpty) continue;
     final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing,
-        leading: leading, base: start, heading: pages.isEmpty && heading > 0, glyphHeight: glyphHeight);
+        leading: leading, base: start, heading: pages.isEmpty && heading > 0, glyphHeight: glyphHeight,
+        useZhLayout: useZhLayout);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
@@ -1011,7 +996,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ? const <int>[]
             : _layout != null
             ? _starts
-            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6, glyphHeight: layout.$7),
+            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6, glyphHeight: layout.$7,
+                useZhLayout: _style['useZhLayout'] == true),
                 layout.$5 != null);
         for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
@@ -2260,7 +2246,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _leading = {};
       final offsets = illustratedPages(_inline.isEmpty ? _text! : _text!.replaceAll('\ufffc', '口'),
           layout.$1, style, scaler, direction, images, imageHeight, figures: _figures, single: separate,
-          heading: headingHeight, spacing: spacing, glyphHeight: glyphHeight, leading: _style['bottomJustify'] == false ? null : _leading);
+          heading: headingHeight, spacing: spacing, glyphHeight: glyphHeight, useZhLayout: _style['useZhLayout'] == true,
+          leading: _style['bottomJustify'] == false ? null : _leading);
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
@@ -2332,6 +2319,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               onSelection: _selection,
               onSelectionHold: _toggleSelectionSpeech,
               expandTextMenu: _style['expandTextMenu'] == true,
+              useZhLayout: _style['useZhLayout'] == true,
               onTap: (point) => _tap(
                 tapAction(point.dx, point.dy, constraints.maxWidth, constraints.maxHeight, _taps, _speaking),
               ),

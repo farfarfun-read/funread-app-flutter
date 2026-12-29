@@ -152,6 +152,7 @@ const _androidReading = {
   'previewImageByClick': 'previewImageByClick',
   'optimizeRender': 'optimizeRender',
   'expandTextMenu': 'expandTextMenu',
+  'useZhLayout': 'useZhLayout',
   'contentSelectSpeakMod': 'contentSelectSpeakMod',
   'mouseWheelPage': 'mouseWheelPage',
   'progressBarBehavior': 'progressBarBehavior',
