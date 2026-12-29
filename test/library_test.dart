@@ -275,9 +275,10 @@ void main() {
     };
     await db.saveReplacement(null, draft);
     expect((await db.readingDirectory(book)).last['title'], '【2】雨！');
-    final effective = <int>[];
-    expect(await db.filtered(book, ['雪'], effective: effective), ['雪！']);
-    expect(effective, [4]);
+    final filtered = await db.filteredChapter(book, chapters.last, '雪');
+    expect(filtered.text, '雪！');
+    expect(filtered.effective, [4]);
+    expect(filtered.titleOffset, isNull);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
     final results = [['海', '甲', 'a'], ['雪山', '甲', 'b'], ['雪', '乙', 'b'], ['雪山', '甲', 'c']];

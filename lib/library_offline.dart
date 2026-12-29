@@ -71,14 +71,13 @@ Future<String> chapterText(
   List<Map> chapters,
   int index, {
   bool refresh = false,
-  List<int>? effective,
 }) async {
-  final text = await _chapterSource(db, book, source, chapters, index, refresh);
+  final text = await chapterSource(db, book, source, chapters, index, refresh);
   final row = chapters[index];
-  return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'], effective: effective)).single;
+  return (await db.filtered(book, [text], chapter: row['rawTitle'] ?? row['title'])).single;
 }
 
-Future<String> _chapterSource(
+Future<String> chapterSource(
   Library db,
   Map book,
   Map? source,
@@ -118,7 +117,7 @@ Future<void> prefetchChapters(
       final row = chapters[i];
       if (row['isVolume'] == 1 || row['isVip'] == 1 || row['isPay'] == 1) continue;
       try {
-        await _chapterSource(db, book, source, chapters, i, false, live: ready);
+        await chapterSource(db, book, source, chapters, i, false, live: ready);
       } catch (_) {
         // A failed speculative read must not interrupt the open chapter.
         if (++failures >= 3) return;
@@ -201,7 +200,7 @@ class _Download extends ChangeNotifier {
               cancel: (f) => abort = f,
             );
           } else {
-            await _chapterSource(db, book, source, chapters, i, refresh, live: () => live);
+            await chapterSource(db, book, source, chapters, i, refresh, live: () => live);
           }
           if (!live) return;
           cached.add(row['index']);

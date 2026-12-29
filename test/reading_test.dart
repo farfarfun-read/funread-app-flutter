@@ -113,9 +113,76 @@ void main() {
     expect((state['index'], state['position']), (1, offset));
     await show(reopened, {});
     final restored = tester.widget<ReadingPages>(pages);
-    expect(restored.text, body);
-    expect(restored.page, restored.starts.lastIndexWhere((start) => start <= offset));
+    expect(restored.text, body.substring('第二章\n'.length));
+    expect(restored.page, restored.starts.lastIndexWhere((start) => start <= restored.text.indexOf('雪')));
     expect(restored.highlight, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('移除重复标题只影响显示，保留按章生效，命中标题仍有高亮', (tester) async {
+    final db = await _library(tester);
+    final folder = Directory(db.directoryPath);
+    const body = '第一章\n㓆😀风雪';
+    final url = (await tester.runAsync(() => importPrivateBook(db, folder,
+        '《山海》作者：甲.txt', (path) async {
+          await File(path).writeAsString('$body\n第二章\n重逢');
+        })))!;
+    final pages = find.byType(ReadingPages);
+    Future<void> show(Library library) async {
+      await tester.pumpWidget(MaterialApp(home: LibraryReader(
+        library: library, url: url, recordTime: false, fontSize: 20, style: const {},
+        dark: false, onFontSize: (_) {}, onStyle: (_) {},
+      )));
+      await _waitFor(tester, pages);
+      await tester.pumpAndSettle();
+    }
+    await show(db);
+    expect(tester.widget<ReadingPages>(pages).text.trim(), '㓆😀风雪');
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('搜索正文与离线管理'));
+    await _waitFor(tester, find.byType(TextField));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '第一章');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await _waitFor(tester, find.text('找到 1 处'));
+    await tester.tap(find.text('第一章').last);
+    await _waitFor(tester, find.byTooltip('关闭搜索'));
+    await tester.pumpAndSettle();
+    final hit = tester.widget<ReadingPages>(pages);
+    expect(hit.highlight!.textInside(hit.text), '第一章');
+    await tester.tap(find.byTooltip('关闭搜索'));
+    await tester.pump();
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ReadingPages>(pages).text.trim(), '㓆😀风雪');
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('章节操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除重复标题'));
+    await tester.pumpAndSettle();
+    await _waitFor(tester, find.byWidgetPredicate((w) => w is ReadingPages && w.text.startsWith(body)));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(db.close);
+    final reopened = await _library(tester, folder.path);
+    await show(reopened);
+    expect(tester.widget<ReadingPages>(pages).text.trim(), body);
+    await tester.runAsync(() async {
+      final book = (await reopened.book(url))!;
+      final chapters = await reopened.readingDirectory(book);
+      final second = await reopened.filteredChapter(book, chapters.last, '《山海》：第二章\n重逢');
+      expect(second.titleOffset, '《山海》：第二章\n'.length);
+      await reopened.keepTitle(chapters.first, false);
+      final first = await reopened.filteredChapter(book, chapters.first, body);
+      final shown = await ReadingText.create(first.text, {'converter': 2, 'indent': 2}, hidden: first.titleOffset!);
+      final mark = shown.original(shown.text.indexOf('雪'));
+      expect(mark, body.indexOf('雪'));
+      expect(shown.rendered(mark), shown.text.indexOf('雪'));
+      await reopened.bookmark(chapters.first, mark, '雪', '书签');
+      expect((await reopened.marks(book)).single['chapterPos'], mark);
+      expect(await reopened.localChapter(chapters.first), startsWith(body));
+    });
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

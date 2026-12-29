@@ -191,6 +191,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late List<int> _taps = List<int>.from(_style['taps'] ?? defaultTaps());
   ReadingText _display = ReadingText('', [], []);
   String _original = '';
+  int? _titleOffset;
   BookMatches? _matches;
   Timer? _auto, _wheel;
   bool _confirmedSeek = false;
@@ -524,26 +525,30 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text = null;
     });
     try {
-      final page = _book['origin'] == 'loc_book' && _url.endsWith('.epub')
-          ? await db.chapterPage(_chapters[index])
-          : null;
-      final effective = <int>[];
-      final body = page == null
-          ? await chapterText(db, _book, _source, _chapters, index, effective: effective)
-          : (await db.filtered(_book, [page.first], chapter: _chapter['rawTitle'] ?? _chapter['title'], effective: effective)).single;
+      final row = _chapters[index], book = _book;
+      final page = book['origin'] == 'loc_book' && _url.endsWith('.epub') ? await db.chapterPage(row) : null;
+      final String source = page == null
+          ? await chapterSource(db, book, _source, _chapters, index, false)
+          : page.first;
+      if (!mounted || request != _request) return;
+      final filtered = await db.filteredChapter(book, row, source);
+      final body = filtered.text;
       if (!mounted || request != _request) return;
       final String raw = body.isEmpty ? _chapter['title'] : body;
       if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
         _matches = null;
         _message('正文已变更，请重新搜索');
       }
-      final display = await ReadingText.create(raw, _style);
+      final offset = filtered.titleOffset ?? 0;
+      // A search hit in the hidden title still needs a visible highlight.
+      final display = await ReadingText.create(raw, _style, hidden: _matches != null && position < offset ? 0 : offset);
       if (!mounted || request != _request) return;
       setState(() {
         _images = page == null ? const [] : List<String>.from(page[1]);
         _imagesOnly = body.trim().isEmpty && _images.isNotEmpty;
         _anchors = page != null && body == page.first ? List<int>.from(page[2]) : const [];
-        _effective = effective;
+        _effective = filtered.effective;
+        _titleOffset = filtered.titleOffset;
         _original = raw;
         _display = display;
         _text = display.text;
@@ -1199,7 +1204,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ),
             IconButton(
               tooltip: '关闭搜索',
-              onPressed: () => setState(() => _matches = null),
+              onPressed: () {
+                if ((_titleOffset ?? 0) > _display.hidden) {
+                  _load(_index, position: _position);
+                } else {
+                  setState(() => _matches = null);
+                }
+              },
               icon: const Icon(Icons.close),
             ),
           ],
@@ -1254,7 +1265,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final request = _request;
       final next = readingSettings(result);
       final changed = next['preDownloadNum'] != _style['preDownloadNum'];
-      final display = await ReadingText.create(_original, next);
+      final display = await ReadingText.create(_original, next, hidden: _display.hidden);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
         final file = result['paper-$i'];
@@ -1464,6 +1475,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           'text': colors.onSurface.toARGB32(), 'background': colors.surface.toARGB32(),
         });
         if (!changed) return;
+      } else if (action == 39) {
+        final offset = _titleOffset;
+        if (offset == null) {
+          _message('未找到可移除的重复标题');
+          return;
+        }
+        await db.keepTitle(row, offset > 0);
+        if (mounted && generation == _request) await _load(_index, position: _position);
+        return;
       } else if (action == 25) {
         await db.bookReflow(_book, !_reflow);
       } else if (action == 24) {
@@ -1756,8 +1776,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _heading = null;
       var headingHeight = 0.0;
       final String title = _chapter['title'];
-      if (!_imagesOnly && title.isNotEmpty && _original != title && !_original.startsWith('$title\n') &&
-          !_original.startsWith('$title\r') &&
+      if (!_imagesOnly && title.isNotEmpty && _original != title &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
@@ -2119,6 +2138,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   option(21, 'reverse_content', '反转本章正文'),
                                 option(27, 'simulated_reading', '模拟追读'),
                                 option(18, 'replace_rule_title', '替换净化', checked: _replace),
+                                option(39, 'same_title_removed', '移除重复标题', checked: (_titleOffset ?? 0) > 0),
                                 option(25, 're_segment', '重新分段', checked: _reflow),
                                 if (_txtTools || _book['origin'] != 'loc_book' && widget.onUpdateDirectory != null)
                                   option(28, 'update_toc', '更新目录'),

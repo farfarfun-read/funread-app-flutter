@@ -54,7 +54,10 @@ class _Books extends Fake implements Library {
   @override
   Future<List<Map>> readingDirectory(Map book) async => entries;
   @override
-  Future<List<String>> filtered(Map book, List<String> text, {bool title = false, String chapter = '', List<int>? effective}) async => text;
+  Future<List<String>> filtered(Map book, List<String> text, {bool title = false, String chapter = ''}) async => text;
+  @override
+  Future<({String text, List<int> effective, int? titleOffset})> filteredChapter(Map book, Map row, String text) async =>
+      (text: text, effective: <int>[], titleOffset: null);
   @override
   Future<String> localChapter(Map entry) async {
     if (fail) throw const FormatException('章节暂不可用');

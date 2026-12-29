@@ -380,13 +380,18 @@ class Library {
   Future<List<Map>> servers() => _read('servers');
   Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
   Future<List<String>> filtered(Map book, List<String> text, {
-    bool title = false, String chapter = '', List<int>? effective,
+    bool title = false, String chapter = '',
   }) async {
     final args = [book['bookUrl'] ?? '', book['name'], book['origin'], title, text, chapter];
-    if (effective == null) return List<String>.from(await _call('filteredText', args));
-    final result = await _call('filteredChapter', args);
-    effective.addAll(List<int>.from(result[1]));
-    return [result[0]];
+    return List<String>.from(await _call('filteredText', args));
+  }
+
+  Future<({String text, List<int> effective, int? titleOffset})> filteredChapter(Map book, Map row, String text) async {
+    final result = await _call('filteredChapter', [
+      book['bookUrl'], book['name'], book['origin'], false, [text], row['rawTitle'] ?? row['title'],
+      [row['url'], row['title']],
+    ]);
+    return (text: result[0] as String, effective: List<int>.from(result[1]), titleOffset: result[2] as int?);
   }
 
   Future<List<Map>> readingDirectory(Map book) async {
@@ -486,6 +491,9 @@ class Library {
 
   Future<void> bookAnimation(Map book, int? mode) =>
       _call('bookAnimation', [book['bookUrl'], book['origin'], book['readConfig'], mode]);
+
+  Future<void> keepTitle(Map row, bool keep) =>
+      _call('keepTitle', [row['bookUrl'], row['index'], row['url'], keep]);
 
   Future<void> bookSimulation(Map book, int? first, int? daily, bool enabled, DateTime date) =>
       _call('bookSimulation', {

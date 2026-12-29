@@ -208,12 +208,14 @@ int _paperIndex(Map style, bool dark) {
 Map readingPaper(Map style, bool dark) => (style['styles'] ?? defaultPapers)[_paperIndex(style, dark)];
 
 class ReadingText {
-  ReadingText(this.text, this.conversion, this.indents);
+  ReadingText(this.text, this.conversion, this.indents, {this.hidden = 0});
   final String text;
   final List conversion, indents;
-  static Future<ReadingText> create(String text, Map style) async {
+  final int hidden;
+  static Future<ReadingText> create(String text, Map style, {int hidden = 0}) async {
+    text = text.substring(hidden);
     final int mode = style['converter'] ?? 0, indent = style['indent'] ?? 0;
-    if (mode == 0 && indent == 0) return ReadingText(text, [], []);
+    if (mode == 0 && indent == 0) return ReadingText(text, [], [], hidden: hidden);
     final data =
         await renderChapter(text, mode, indent) ??
         await renderChapter(
@@ -223,7 +225,7 @@ class ReadingText {
           await rootBundle.loadString('assets/chinese/${mode == 1 ? 't2s' : 's2t'}.txt', cache: false),
         );
     if (data == null) throw const FormatException('无法载入简繁词典');
-    return ReadingText(data[0], data[1], data[2]);
+    return ReadingText(data[0], data[1], data[2], hidden: hidden);
   }
 
   // Each change records the two UTF-16 offsets immediately after it.
@@ -241,8 +243,8 @@ class ReadingText {
     return start == changes.length ? pos + delta : (pos + delta).clamp(0, changes[start][1 - from] as int);
   }
 
-  int original(int pos) => _map(_map(pos, indents, 1), conversion, 1);
-  int rendered(int pos) => _map(_map(pos, conversion, 0), indents, 0);
+  int original(int pos) => hidden + _map(_map(pos, indents, 1), conversion, 1);
+  int rendered(int pos) => pos < hidden ? 0 : _map(_map(pos - hidden, conversion, 0), indents, 0);
 }
 
 ImageProvider readingBackground(String root, Map style, bool dark) {
