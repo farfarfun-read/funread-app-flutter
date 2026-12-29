@@ -34,6 +34,12 @@ flowchart LR
 4. API 写入前再次校验文件，事务内检查同名同作者冲突，保存书籍和章节。成功返回书籍地址与变化集合，Flutter 刷新视图。解析失败不写入，写入失败回滚。回复丢失时 Flutter 先按私有路径查询，确认未入库才删除暂存目录。
 5. `funread_json` 接受以 NUL 结尾的 UTF-8 JSON，输入由 Dart 持有。Dart 在 `finally` 中用 `funread_free` 释放每一个非空结果，再释放输入。书库异常经 `error` 字段传回，空指针表示请求无法处理。
 
+### 换源和反转目录
+
+整书与单章共用 `lib/change_source.dart`。书名查询结果写入 `searchBooks` 前核对来源、启用状态和版本，登录态和单书变量留在本次请求中。整书切换由 `switchOnline` 核对旧书、目标来源、书名作者、类型及进度和书签，提交时清除过期缓存和本地编辑。单章替换用 `editChapter` 核对原章节及上一次编辑，保留整本书的来源。
+
+`lib/library_contents.dart` 传入书籍身份、目录版本、章节序号与网址及预期方向。`reverseToc` 在同一事务内更新 `readConfig.reverseToc`、章节、进度、书签和下载范围。正文和媒体缓存用原章节网址定位。反转后刷新网络目录时通过网址重定位，书签对应章节缺失会回滚。重新分章及文件读取须区分阅读顺序和原文件顺序。有声书只在播放队列中跳过分卷标题，持久化的章节号仍含分卷。
+
 ### 尚未通过的边界检查
 
 - Rust API 负责来源并发上限、精准搜索与同书多源合并。`lib/source_reader.dart` 的请求处理、`lib/library_sources.dart` 的任务调度和 `lib/library_backup.dart` 的恢复步骤仍包含业务编排，需要逐步迁入 API。`lib/library_web.dart` 仍参与分派部分局域网请求。

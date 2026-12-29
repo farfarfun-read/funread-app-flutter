@@ -1,5 +1,13 @@
 # 迁移记录
 
+## 2026-12-29 换源、排版与反转目录
+
+- [简体中文设备对照](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52467752058)在原版 v1.3.1 和 Flutter 上从首页搜索「314」，查看详情、试读、入架，检查源变量与书籍变量，给来源评分、筛选并整书换源。Flutter 另外验证单章替换，检查书架来源、进度、两条换源候选以及唯一一条本章编辑记录。对照图见[书籍图册](https://github.com/farfarfun-read/funread-dev/blob/master/docs/testing/funread-flutter/zh-CN/books/README.md)。
+- [阅读回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52463297203)对照同一份 TXT，按原版逐行计算正文位置、段距、缩进和余高分配，首屏行数和末行断点相同。固定的 55 组截图中仍有字形、基线和边距差异。[逐页记录](https://github.com/farfarfun-read/funread-dev/blob/master/docs/testing/funread-flutter/zh-CN/differences.md)与换源补充图分开统计。
+- [反转目录与重开](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52470021754)通过 Flutter 静态分析和 353 项测试，重分章、反转、退出再进后按第一行打开「第三章 归来」。原版显示旧章号，Flutter 让阅读进度和书签跟随原章节。PDF、未入架详情和只展示部分章节的模拟阅读目录仅临时排序。带卷名的有声队列已做数据库测试，播放中的反转仍需设备验证。
+- [API 302 项测试](https://github.com/farfarfun-read/funread-app-api/actions/runs/52468758359)覆盖反转的事务回滚、保留本地编辑、缓存和离线范围，以及连载刷新后按网址查找进度和书签。书籍详情支持将本地原文件上传 WebDAV，上传路径和重名处理只用测试服务验证。
+- 上述结果只覆盖列出的步骤。旧宿主的 497 项记录不计入独立客户端的验收比例。尚需逐项核对阅读设置、漫画、有声、复杂规则和真实设备的网络、后台行为。
+
 ## 2026-12-29 书源、订阅和阅读器
 
 - [Flutter 静态分析和 337 项测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52435662632/job/162205975982)覆盖中文输入后点击搜索、无来源提示、键盘提交、导入失败重试、分组替换与追加、本机 HTTP 订阅和 HTTPS 书源。[API 的 296 项测试](https://github.com/farfarfun-read/funread-app-api/actions/runs/52427236573)覆盖指定字符集编码等行为。
@@ -23,7 +31,7 @@
 - `b12848b6` 到 `36c304c4` 之间只调整回放脚本和工作流。静态分析、329 项 Flutter 测试、296 项 API 测试、53 项常规及包含反向恢复的 54 项设备检查通过。原版备份使用单独的文件名，避免覆盖刚从系统保存窗口导出的 ZIP。
 - [夜间、1.3 倍字体与 412 dp 宽屏](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52354811376)使用 `display_compare`，各自对照书架、发现、订阅和我的。加上 35 组日间及 8 组阅读对照共 55 组。小屏订阅截断、个人设置行距、正文基线与菜单边距仍有差异。
 - 书源入库完成后才关闭导入预览，失败可继续编辑和重试。强制停止后比对设备与下载副本的数据库和 WAL 摘要，再核查 SQLite 完整性与实际条数。
-- 阅读目录接入 TXT 规则、超长章节拆分、标题净化、字数和日志。反转目录目前只影响列表顺序。自动拆分按解码后 UTF-8 长度判断，和原版非 UTF-8 文件可能不同。规则、书签和备份支持另存文件，仍可分享。
+- 阅读目录接入 TXT 规则、超长章节拆分、标题净化、字数和日志。该次提交中的反转只影响列表顺序，后续持久化见上方记录。自动拆分按解码后 UTF-8 长度判断，和原版非 UTF-8 文件可能不同。规则、书签和备份支持另存文件，仍可分享。
 
 ## 2026-12-29 文件、规则和备份
 
