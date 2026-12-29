@@ -54,6 +54,21 @@ void main() {
     expect(find.textContaining('将覆盖 1 项'), findsOneWidget);
   });
 
+  testWidgets('字典和语音的简单占位符无需脚本提示，表达式与购买脚本保留提醒', (tester) async {
+    for (final (kind, template, warn) in [
+      ('dictRule', {'urlRule': 'http://10.0.2.2/?q={{key}}&p={{page}}'}, false),
+      ('httpTts', {'url': 'https://voice.example/?s={{speakText}}&speed={{speakSpeed}}'}, false),
+      ('dictRule', {'urlRule': 'https://example.org/?q={{key}}&p={{page+1}}'}, true),
+      ('bookSource', {'ruleContent': {'payAction': 'true'}}, true),
+    ]) {
+      await tester.pumpWidget(MaterialApp(home: ImportRowsPanel(
+        key: UniqueKey(), kind: kind, options: const {}, previous: const {},
+        rows: [{'name': '测试', 'id': 42, 'bookSourceUrl': 'https://books.example', 'bookSourceName': '书库', ...template}],
+      )));
+      expect(find.text('请确认来源可信。'), warn ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgets('含脚本的新书源显示信任提示，不提示覆盖', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
       kind: 'bookSource', options: {}, previous: {},

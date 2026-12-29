@@ -76,8 +76,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   }
 
   final edits = <Map, Map>{};
-  static final _script = RegExp(r'@js:|<js>|\{\{|jsLib|loginCheckJs|javascript:', caseSensitive: false);
-  late final scripted = widget.rows.any((row) => _script.hasMatch(row.toString()));
+  static final _placeholder = RegExp(r'\{\{(?:key|page|speakText|speakSpeed)\}\}');
+  static final _script = RegExp(r'@js:|<js>|\{\{|jsLib|loginCheckJs|payAction|javascript:', caseSensitive: false);
+  late final scripted = widget.rows.any((row) => _script.hasMatch(row.toString().replaceAll(_placeholder, '')));
   late final selected = {for (final row in widget.rows) if (old(row) == null || !replacement && newer(row)) row};
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';
@@ -149,7 +150,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
         actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
         buttonPadding: EdgeInsets.zero,
         title: Text(context.label('diy_edit_source_group', '输入自定义源分组名称')),
@@ -165,7 +166,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 onChanged: (v) => update(() => add = v)),
             ])),
           )),
-          Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Autocomplete<String>(
+          Padding(padding: const EdgeInsets.fromLTRB(4, 10, 4, 0), child: Autocomplete<String>(
             initialValue: TextEditingValue(text: target),
             optionsMaxHeight: 180,
             optionsBuilder: (input) => groups.where((g) => g.contains(input.text.trim())),
@@ -174,6 +175,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               controller: controller, focusNode: focus,
               cursorColor: accent, style: const TextStyle(fontSize: 18),
               decoration: ruleInput(context.label('group_name', '分组名称'), accent).copyWith(
+                contentPadding: const EdgeInsets.only(top: 10),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent))),
               onChanged: (v) => value = v.trim(), onFieldSubmitted: (_) => submit(),
             ),
