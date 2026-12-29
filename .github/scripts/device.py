@@ -925,7 +925,8 @@ def compare_books():
                 locate("888")
                 # The bottom progress label still names the last source even when all rows are hidden.
                 assert "第二章 渡口" not in (OUT / "last.xml").read_text()
-                shell("input", "keyevent", "KEYCODE_DEL", "KEYCODE_DEL", "KEYCODE_DEL")
+                # One clear operation avoids racing three asynchronous v1.3.1 database queries.
+                locate("^清除查询$" if version == "original" else "^关闭$", tap=True)
                 locate("^备用书库", tap=True)
                 if version == "flutter":
                     locate("清除旧缓存和本地章节修改")
