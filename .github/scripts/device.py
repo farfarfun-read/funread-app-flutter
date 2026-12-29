@@ -794,6 +794,7 @@ def copy_device_database():
 def compare_books():
     mirror_text = "渡船送来了一封回信。"
     mirror_picture = ""
+    requests = []
     pages = {
         "/search?q=314": ('<div class="novel"><a href="/book">山中来信314</a><b>林舟</b>'
                           '<p>一封寄往山里的信。</p><i>第二章 渡口</i></div>'),
@@ -807,6 +808,7 @@ def compare_books():
     class Site(BaseHTTPRequestHandler):
         def do_GET(self):
             target = unquote(self.path)
+            requests.append(target)
             mirror = target.startswith("/mirror/")
             path = target.removeprefix("/mirror") if mirror else target
             if path == "/search?q=山中来信314":
@@ -853,7 +855,7 @@ def compare_books():
                 "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
                 "ruleContent": {"content": "article@html"},
             }
-            mirror = dict(source, bookSourceUrl=base + "/mirror", bookSourceName="备用书库",
+            mirror = dict(source, bookSourceUrl=base + "/mirror", bookSourceName="备用书库", bookSourceGroup="备用小说",
                           searchUrl=base + "/mirror/search?q={{key}}", customOrder=1)
             link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source, mirror], separators=(",", ":"))})
             for version, package in (("flutter", APP), ("original", "com.farfarfun.funread")):
@@ -959,13 +961,39 @@ def compare_books():
                 locate("^备用书库")
                 locate("^刷新$")
                 screen(version + "-book-switch")
+                locate("^备用书库", hold=True)
+                for key in ("to_top", "to_bottom", "edit_source", "disable_source", "delete_source"):
+                    locate("^" + labels[key] + "$")
+                screen(version + "-book-switch-actions")
+                locate("^删除源$", tap=True)
+                locate("是否确认删除")
+                screen(version + "-book-switch-delete")
+                locate("^否$", tap=True)
+                locate("^备用书库")
                 locate("^赞$", tap=True)
                 screen(version + "-book-vote")
                 locate("^" + labels["more_options"] + "$", tap=True)
                 locate("校验作者")
                 locate("加载详情页")
                 screen(version + "-book-switch-menu")
-                back()
+                locate("^分组$", tap=True)
+                locate("^全部书源$")
+                locate("^备用小说$")
+                screen(version + "-book-switch-groups")
+                locate("^中文小说$", tap=True)
+                locate("^内网书库")
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate(r"^分组\(中文小说\)$", tap=True)
+                locate("^全部书源$", tap=True)
+                locate("^备用书库")
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate("^加载字数$", tap=True)
+                locate("字数：")
+                locate("^刷新$")
+                screen(version + "-book-switch-words")
+                locate("^" + labels["more_options"] + "$", tap=True)
+                locate("^加载字数$", tap=True)
+                print("Verified source actions, cancel delete, groups and chapter counts", version, flush=True)
                 locate("^搜索$", tap=True)
                 locate("^清除查询$")
                 screen(version + "-book-filter")
@@ -1029,14 +1057,28 @@ def compare_books():
                 locate("^" + labels["change_origin"] + "$", hold=True)
                 locate("^" + labels["book_change_source"] + "$")
                 screen(version + "-reader-change-source")
+                locate("^" + labels["chapter_change_source"] + "$", tap=True)
+                locate("^内网书库")
+                screen(version + "-single-chapter-sources")
+                locate("^内网书库", tap=True)
+                locate("^第二章 渡口$")
+                screen(version + "-single-chapter-list")
+                before = requests.count("/toc")
                 if version == "flutter":
-                    locate("^" + labels["chapter_change_source"] + "$", tap=True)
-                    locate("^内网书库", tap=True)
-                    locate("^收起目录$")
-                    screen("flutter-single-chapter-list")
                     back()
+                else:
+                    # v1.3.1's 36dp collapse bar below the toolbar has no accessibility text.
+                    shell("input", "tap", width // 2, 114)
+                locate("^内网书库", tap=True)
+                locate("^第二章 渡口$")
+                assert requests.count("/toc") == before, "Single-chapter picker discarded its loaded directory"
+                if version == "flutter":
+                    body = pages.pop("/2")
+                    locate("^第二章 渡口$", tap=True)
+                    locate("^内网书库")
+                    screen("flutter-single-chapter-error")
+                    pages["/2"] = body
                     locate("^内网书库", tap=True)
-                    locate("^收起目录$")
                     locate("^第二章 渡口$", tap=True)
                     locate("小船在渡口停靠")
                     locate("第一章 山中来信")
@@ -1054,7 +1096,10 @@ def compare_books():
                     locate("小船在渡口停靠")
                     shell("input", "tap", width // 2, height // 2)
                 else:
-                    back()
+                    locate("^第二章 渡口$", tap=True)
+                    time.sleep(2)
+                    screen("original-single-chapter-saved")
+                    shell("input", "tap", width // 2, height // 2)
                 locate("^备用书库$")
                 shell("input", "tap", width * 3 // 10, 52)
                 locate("来源：备用书库")

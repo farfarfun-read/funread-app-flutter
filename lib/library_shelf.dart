@@ -273,10 +273,7 @@ extension _ShelfActions on _LibraryHomeState {
 
   Future<String?> _chapterSource(Map book, Map chapter) async {
     final selection = await _pickSource(book, chapter: chapter, reading: true);
-    if (!mounted || selection == null || selection.index == null) return null;
-    final i = selection.index!, entries = selection.chapters;
-    return onlineChapter(selection.source, entries[i], i + 1 < entries.length ? entries[i + 1]['url'] : null,
-        book: selection.book);
+    return selection?.content;
   }
 
   Future<String?> _changeSource(Map previous, {bool reading = false}) async {

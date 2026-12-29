@@ -46,6 +46,48 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  for (final single in [false, true]) {
+    testWidgets('目录还在加载时返回只取消加载，迟到结果不关闭换源弹窗（单章 $single）', (tester) async {
+      final db = _Books()..pending = Completer<Map>();
+      await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+        chapter: single ? const {'title': '序章', 'index': 0} : null,
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('书源1'));
+      await tester.pump();
+      expect(single ? find.bySemanticsLabel('收起目录') : find.text('加载目录'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      db.pending!.completeError(const FormatException('迟到的响应'));
+      await tester.pumpAndSettle();
+      expect(find.text('书源1'), findsOneWidget);
+      expect(find.textContaining('迟到的响应'), findsNothing);
+      expect(find.text('加载目录'), findsNothing);
+      expect(find.bySemanticsLabel('收起目录'), findsNothing);
+    });
+  }
+
+  testWidgets('加载字数只补缺失的候选，刷新列表才重新加载所有可见结果', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+    )));
+    await tester.pumpAndSettle();
+    for (final action in ['加载字数', '刷新列表']) {
+      db.requests.clear();
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(db.requests, action == '加载字数' ? ['origin1'] : ['origin0', 'origin1']);
+      expect(find.textContaining('字数：300'), findsOneWidget);
+    }
+  });
+
   testWidgets('换源评分保存失败时撤回图标并提示', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChangeSourceResults(
       library: _Books(), settings: const {}, save: (_) async => throw const FormatException('评分未保存'),

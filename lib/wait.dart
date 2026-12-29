@@ -60,7 +60,7 @@ class _WaitPanelState extends State<WaitPanel> {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(config['text']),
                 height: 22 / 16, letterSpacing: 0))),
             SizedBox(height: rows, child: Center(
-              child: (_loading ?? config['loading'] as bool) ? _RotatingArcs(Color(config['accent'])) : null)),
+              child: (_loading ?? config['loading'] as bool) ? RotatingArcs(Color(config['accent'])) : null)),
             Align(alignment: Alignment.centerRight, child: Semantics(button: true, child: InkWell(
               onTap: () {
                 if (_cancelled) return;
@@ -74,24 +74,27 @@ class _WaitPanelState extends State<WaitPanel> {
         ));
       }
       return Material(color: Color(config['background']), child: Center(
-        child: SingleChildScrollView(child: Padding(
-          key: _content,
-          padding: const EdgeInsets.all(20),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (MediaQuery.disableAnimationsOf(context))
-              Icon(Icons.refresh, size: 30, color: Color(config['accent']))
-            else
-              Padding(padding: const EdgeInsets.all(5), child: SizedBox.square(
-                dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Color(config['accent'])))),
-            Flexible(child: Padding(padding: const EdgeInsets.all(6),
-              child: Text(_message ?? config['message'], textAlign: TextAlign.center,
-                style: TextStyle(color: Color(config['text']), fontSize: 14, height: 22 / 14, letterSpacing: 0)))),
-          ]),
-        )),
+        child: SingleChildScrollView(child: waitMessage(context, _message ?? config['message'],
+          Color(config['text']), Color(config['accent']), key: _content)),
       ));
     },
   );
 }
+
+Widget waitMessage(BuildContext context, String message, Color text, Color accent, {Key? key}) => Padding(
+  key: key,
+  padding: const EdgeInsets.all(20),
+  child: Row(mainAxisSize: MainAxisSize.min, children: [
+    if (MediaQuery.disableAnimationsOf(context))
+      Icon(Icons.refresh, size: 30, color: accent)
+    else
+      Padding(padding: const EdgeInsets.all(5), child: SizedBox.square(
+        dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: accent))),
+    Flexible(child: Padding(padding: const EdgeInsets.all(6),
+      child: Text(message, textAlign: TextAlign.center,
+        style: TextStyle(color: text, fontSize: 14, height: 22 / 14, letterSpacing: 0)))),
+  ]),
+);
 
 class FileLoading extends StatelessWidget {
   const FileLoading({super.key});
@@ -103,21 +106,21 @@ class FileLoading extends StatelessWidget {
       final config = snapshot.data;
       if (config == null) return const SizedBox.shrink();
       return Semantics(label: config['labels']['loading'],
-        child: _RotatingArcs(Color(config['accent']), compact: true));
+        child: RotatingArcs(Color(config['accent']), compact: true));
     },
   );
 }
 
-class _RotatingArcs extends StatefulWidget {
-  const _RotatingArcs(this.color, {this.compact = false});
+class RotatingArcs extends StatefulWidget {
+  const RotatingArcs(this.color, {this.compact = false});
   final bool compact;
   final Color color;
 
   @override
-  State<_RotatingArcs> createState() => _RotatingArcsState();
+  State<RotatingArcs> createState() => _RotatingArcsState();
 }
 
-class _RotatingArcsState extends State<_RotatingArcs> with SingleTickerProviderStateMixin {
+class _RotatingArcsState extends State<RotatingArcs> with SingleTickerProviderStateMixin {
   int angle = 10;
   int sweep = 10;
   bool growing = true;
