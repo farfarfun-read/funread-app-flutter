@@ -117,6 +117,7 @@ class _OnlineBooks extends _Books {
   }
 
   final reads = <int>[];
+  final pictures = <int>{};
   List? range;
   @override
   Future<List?> downloadRange(String url) async => range;
@@ -127,6 +128,8 @@ class _OnlineBooks extends _Books {
 
   @override
   Future<Set<int>> cachedPages(String url) async => {0};
+  @override
+  Future<Set<int>> pictureChapters(String url) async => {...pictures};
   @override
   Future<Map> source(bool rss, String key) async => activeSource ?? {};
   @override
@@ -545,6 +548,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(db.reads, [1]);
     expect(db.range, ['b', 'b']);
+  });
+
+  testWidgets('下载缺失会重新检查已缓存正文但插图未下载的章节', (tester) async {
+    final db = _OnlineBooks()..pending = (Completer<void>()..complete())..pictures.add(0);
+    db.bookInfo['origin'] = 'remote';
+    await tester.pumpWidget(MaterialApp(home: OfflineBook(library: db, book: db.bookInfo)));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('下载缺失'));
+    expect(db.reads, [0, 1, 2]);
+    expect(find.textContaining('已离线 3/3'), findsOneWidget);
   });
 
   for (final cancel in [false, true]) {

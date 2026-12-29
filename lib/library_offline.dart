@@ -168,6 +168,7 @@ class _Download extends ChangeNotifier {
   Future<void> run(bool refresh) async {
     active[key] = this;
     final media = (book['type'] as int) & 96 != 0;
+    var hasMedia = media;
     Map? source;
     try {
       try {
@@ -212,6 +213,7 @@ class _Download extends ChangeNotifier {
             final page = await chapterSource(db, book, source, chapters, i,
                 refresh: refresh ? ChapterRefresh.current : null, live: () => live);
             if (page.images.isNotEmpty && live) {
+              hasMedia = true;
               await cacheMediaChapter(db, source, row, book: book, audio: false, page: page,
                   live: () => live, cancel: (f) => abort = f);
             }
@@ -227,7 +229,7 @@ class _Download extends ChangeNotifier {
         at = i + 1;
         notifyListeners();
       }
-      if (live) await cleanMedia(db);
+      if (hasMedia && live) await cleanMedia(db);
       completed = live;
     } catch (error) {
       if (live) failed[last] = '$error';
