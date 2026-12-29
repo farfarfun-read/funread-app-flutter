@@ -1103,7 +1103,14 @@ def profile_screens(version):
                 if button == "more_options":
                     locate(labels["import_on_line"])
                 screen(version + "-source-" + button)
-                back()
+                if button == "more_options":
+                    locate("^" + labels["import_on_line"] + "$", tap=True)
+                    locate("^" + labels["dialog_confirm"] + "$")
+                    locate("^" + labels["cancel"] + "$")
+                    screen(version + "-source-network")
+                    locate("^" + labels["cancel"] + "$", tap=True)
+                else:
+                    back()
         if key == "theme_setting":
             locate("^切换图标", tap=True)
             locate("趣读蓝")
@@ -1333,14 +1340,17 @@ def live_book_search():
     locate("作者：")
     locate("来源：飞卢小说")
     locate("最新：")
-    assert "##展开收起" not in (OUT / "last.xml").read_text()
     screen("live-search-details")
+    locate(r"目录：(?!加载)[^\n]+", scroll=True, timeout=45)
+    locate(r"^[^\n]{22,}", scroll=True)
+    assert "##展开收起" not in (OUT / "last.xml").read_text()
+    screen("live-search-intro")
     print("Verified live Chinese book search", source["bookSourceName"], keyword, flush=True)
     shell("am", "force-stop", APP)
 
 
 def search_after_import():
-    # Exercise the real search UI and HTTPS parser without sending queries to 265 third-party sites.
+    # Restrict the query to the fixture even after importing the entire live catalog.
     launch()
     locate("^搜索$")
     name = "搜书回放731592"
@@ -1351,6 +1361,8 @@ def search_after_import():
         "ruleSearch": {"bookList": "$.items[*]", "name": "$.title", "bookUrl": "$.page_url",
                        "intro": "$.summary", "author": "$.updated_at"},
         "ruleBookInfo": {"intro": "h1@text"},
+        "ruleToc": {"chapterList": "article.item", "chapterName": ".item-title@text"},
+        "ruleContent": {"content": ".item-sub@text"},
     })
     locate("^搜索$", tap=True)
     locate(r"^搜索历史(?:\n|$)")
@@ -1375,6 +1387,7 @@ def search_after_import():
     locate("^放入书架$")
     locate("^阅读$")
     locate("来源：搜书回放731592")
+    locate("目录：精选实测书源", scroll=True)
     locate("^精选实测书源$", scroll=True)
     screen("search-details")
     print("Verified imported source search and book details", flush=True)
