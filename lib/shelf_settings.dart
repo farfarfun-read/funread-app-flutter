@@ -74,11 +74,11 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
       child: RadioGroup<int>(
         groupValue: _values[index], onChanged: (v) => _set(index, v),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+          Padding(padding: const EdgeInsets.all(6),
               child: Text(labels[title], style: text.copyWith(color: accent, fontSize: 16))),
           for (var i = 0; i < names.length; i++)
             MergeSemantics(child: InkWell(onTap: () => _set(index, i), child: Row(children: [
-              SizedBox(width: 26, height: compact ? 32 : 48, child: Radio<int>(
+              SizedBox(width: 32, height: compact ? 32 : 48, child: Radio<int>(
                 value: i, activeColor: accent, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
               Expanded(child: Text(names[i], style: text)),
             ]))),
@@ -87,25 +87,28 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
     );
     return ReaderTheme(config: c, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _act('cancel'))),
-      Center(child: FractionallySizedBox(widthFactor: .95, child: Material(
-        color: Color(c['card']), borderRadius: BorderRadius.circular(14),
+      Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Material(
+        color: Color(c['card']), borderRadius: BorderRadius.circular(12), elevation: 24,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(22, 20, 12, 20),
+          Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500)),
-              Row(children: [
+              Padding(padding: const EdgeInsets.only(left: 8),
+                  child: Text(labels['title'], style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500))),
+              Padding(padding: const EdgeInsets.fromLTRB(6, 8, 12, 0), child: Row(children: [
                 Expanded(child: Text(labels['group'], style: text)),
-                DropdownButton<int>(underline: const SizedBox.shrink(), value: _values[0], onChanged: (v) => _set(0, v),
+                SizedBox(width: 92, height: compact ? 42 : 56, child: DropdownButton<int>(
+                  underline: const SizedBox.shrink(), isExpanded: true,
+                  value: _values[0], onChanged: (v) => _set(0, v),
                   items: [for (var i = 0; i < c['groups'].length; i++)
-                    DropdownMenuItem(value: i, child: Text(c['groups'][i], style: text))]),
-              ]),
+                    DropdownMenuItem(value: i, child: Text(c['groups'][i], style: text.copyWith(fontSize: 16)))])),
+              ])),
               for (var i = 0; i < 4; i++)
-                SwitchListTile(minTileHeight: compact ? 34 : null, contentPadding: EdgeInsets.zero, activeThumbColor: accent,
+                SwitchListTile(minTileHeight: compact ? 34 : null,
+                  contentPadding: const EdgeInsets.only(left: 6), activeThumbColor: accent,
                   visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, dense: compact,
                   title: Text(c['switches'][i], style: text), value: _values[i + 3] == 1,
                   onChanged: (v) => _set(i + 3, v ? 1 : 0)),
-              const SizedBox(height: 4),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 choices(1, 'view', c['layouts']), choices(2, 'sort', c['sorts']),
               ]),
@@ -117,6 +120,7 @@ class _ShelfSettingsState extends State<ShelfSettingsPanel> {
             TextButton(onPressed: () => _act('save'), child: Text(labels['ok'], style: TextStyle(color: accent))),
             const SizedBox(width: 12),
           ]),
+          const SizedBox(height: 4),
         ]),
       ))),
     ]));

@@ -1418,12 +1418,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     Widget option(String asset, String title, String summary, VoidCallback? tap, {Widget? trailing}) =>
         preferenceRow(_colors, title, summary, tap,
             leading: ImageIcon(AssetImage('assets/navigation/$asset.png'), color: accent), trailing: trailing);
-    Widget section(String title) => Container(
-      margin: const EdgeInsets.only(top: 6),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: accent.withValues(alpha: .05)))),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-      child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: accent)),
-    );
     return Scaffold(
       backgroundColor: transparent ? Colors.transparent : Color(_colors['background']!),
       appBar: AppBar(
@@ -1455,15 +1449,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             trailing: _modePicker()),
         option('cfg_web', _label('web_service', '局域网 Web 服务'),
             _web == null ? _label('web_service_desc', '用浏览器写源或看书') : '服务运行中，点击管理', _webPanel,
-            trailing: SizedBox(width: 48, child: Switch(value: _web != null, onChanged: (_) => _webPanel()))),
-        section(_label('setting', '设置')),
+            trailing: SizedBox(width: 40, height: 43, child: Switch(value: _web != null, onChanged: (_) => _webPanel()))),
+        _section(_label('setting', '设置')),
         option('cfg_backup', _label('backup_restore', '备份与恢复'),
             _label('web_dav_set_import_old', 'WebDAV 设置及备份恢复'), _backup),
         option('cfg_theme', _label('theme_setting', '应用主题'),
             _label('theme_setting_s', '与界面或颜色相关的一些设置'), () => _settingsPage('theme_setting')),
         option('cfg_other', _label('other_setting', '其它设置'),
             _label('other_setting_s', '与功能相关的一些设置'), () => _settingsPage('other_setting')),
-        section(_label('other', '其它')),
+        _section(_label('other', '其它')),
         option('bookmark', _label('bookmark', '书签'),
             _label('all_bookmark', '全部书签'), () => _records(bookmarks: true)),
         option('history', _label('read_record', '阅读记录'),
@@ -1557,8 +1551,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ('transparentStatusBar', 'immersion_status_bar', 'status_bar_immersion'),
           ('immNavigationBar', 'imm_navigation_bar', 'imm_navigation_bar_s'),
         ])
-          preferenceRow(_colors, _label(label, key), _label(summary, ''), () => _save(key, _options[key] == false),
-            trailing: Switch(value: _options[key] != false, onChanged: (value) => _save(key, value))),
+          preferenceSwitch(_colors, _label(label, key), _label(summary, ''), _options[key] != false,
+              (value) => _save(key, value)),
         preferenceRow(_colors, _label('bar_elevation', '导航栏阴影'),
             _label('bar_elevation_s', '当前阴影大小：%s').replaceAll('%s', '${_options['barElevation'] ?? 4}'),
             () => _numberSetting(false)),
@@ -1576,28 +1570,24 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Widget _numericPreference(String key, String label, int current, int min, int max, String summary) {
     final title = _label(label, label);
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(summary),
-      onTap: () async {
-        if (key == 'webPort' && _web != null) {
-          _report('请先关闭局域网 Web 服务');
-          return;
-        }
-        final input = await inputTextDialog(context, '$title（$min–$max）', '$current');
-        if (input == null || !mounted) return;
-        final value = int.tryParse(input);
-        if (value == null || value < min || value > max) {
-          _report('请输入 $min 到 $max 之间的整数');
-          return;
-        }
-        if (key == 'preDownloadNum') {
-          await _save('readingStyle', {...?_options['readingStyle'] as Map?, key: value});
-        } else {
-          await _save(key, value);
-        }
-      },
-    );
+    return preferenceRow(_colors, title, summary, () async {
+      if (key == 'webPort' && _web != null) {
+        _report('请先关闭局域网 Web 服务');
+        return;
+      }
+      final input = await inputTextDialog(context, '$title（$min–$max）', '$current');
+      if (input == null || !mounted) return;
+      final value = int.tryParse(input);
+      if (value == null || value < min || value > max) {
+        _report('请输入 $min 到 $max 之间的整数');
+        return;
+      }
+      if (key == 'preDownloadNum') {
+        await _save('readingStyle', {...?_options['readingStyle'] as Map?, key: value});
+      } else {
+        await _save(key, value);
+      }
+    });
   }
 
   List<Widget> _settingRows() => [
@@ -1607,36 +1597,21 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           'pt': 'Português', 'es': 'Español',
         }),
         _section(_label('main_activity', '主界面')),
-        SwitchListTile(
-          title: Text(_label('pt_auto_refresh', '自动刷新')),
-          subtitle: Text(_label('ps_auto_refresh', '打开软件时自动更新书籍')),
-          value: _options['autoRefresh'] == true,
-          onChanged: (value) => _save('autoRefresh', value),
-        ),
-        SwitchListTile(
-          title: Text(_label('pt_default_read', '自动跳转最近阅读')),
-          subtitle: Text(_label('ps_default_read', '默认打开书籍')),
-          value: _options['defaultToRead'] == true,
-          onChanged: (v) => _save('defaultToRead', v),
-        ),
+        preferenceSwitch(_colors, _label('pt_auto_refresh', '自动刷新'), _label('ps_auto_refresh', '打开软件时自动更新书籍'),
+            _options['autoRefresh'] == true, (value) => _save('autoRefresh', value)),
+        preferenceSwitch(_colors, _label('pt_default_read', '自动跳转最近阅读'), _label('ps_default_read', '默认打开书籍'),
+            _options['defaultToRead'] == true, (value) => _save('defaultToRead', value)),
         for (final (key, label) in [
           ('showDiscovery', _label('show_discovery', '显示发现')),
           ('showRss', _label('show_rss', '显示订阅')),
         ])
-          SwitchListTile(
-            title: Text(label),
-            value: _options[key] != false,
-            onChanged: (value) => _save(key, value),
-          ),
+          preferenceSwitch(_colors, label, '', _options[key] != false, (value) => _save(key, value)),
         _choice('defaultHomePage', _label('default_home_page', '默认主页'), 'bookshelf', {
           for (final key in homePages) key: _label(key == 'explore' ? 'discovery' : key, key),
         }),
         _section(_label('other_setting', '其它设置')),
-        ListTile(
-          title: Text(_label('set_local_password', '设置本地密码')),
-          subtitle: const Text('用本地密码读取原版备份中加密的远程书库账号。'),
-          onTap: () => editBackupPassword(context, _colors),
-        ),
+        preferenceRow(_colors, _label('set_local_password', '设置本地密码'), '用本地密码读取原版备份中加密的远程书库账号。',
+            () => editBackupPassword(context, _colors)),
         ListTile(
           title: Text(_label('user_agent', '用户代理')),
           subtitle: Text(sourceUserAgent, maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -1659,11 +1634,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             _label('pre_download_s', '预先下载 %s 章正文').replaceAll('%s', '${_options['readingStyle']?['preDownloadNum'] ?? 10}')),
         _numericPreference('webPort', 'web_port_title', _options['webPort'] ?? 1122, 1024, 60000,
             _label('web_port_summary', '当前端口 %s').replaceAll('%s', '${_options['webPort'] ?? 1122}')),
-        SwitchListTile(
-          title: Text(_label('enable_record', '记录阅读时长')),
-          value: _options['record'] != false,
-          onChanged: (v) => _save('record', v),
-        ),
+        preferenceSwitch(_colors, _label('enable_record', '记录阅读时长'), '', _options['record'] != false,
+            (value) => _save('record', value)),
         ListTile(
           title: Text(_label('threads_num_title', '并发数')),
           subtitle: const Text('搜索与校验书源时最多同时处理 4 个来源'),
@@ -1712,16 +1684,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ('exportUseReplace', '导出时使用本书净化规则', true),
           ('exportNoChapterName', _label('export_no_chapter_name', 'TXT 不导出章节名'), false),
         ])
-          SwitchListTile(
-            title: Text(label),
-            value: _options[key] ?? fallback,
-            onChanged: (value) => _save(key, value),
-          ),
-        SwitchListTile(
-          title: Text(_label('record_debug_log', '记录调试日志')),
-          subtitle: const Text('在本次运行中记录书源搜索错误类型和代码位置'),
-          value: _options['recordLog'] == true,
-          onChanged: (value) {
+          preferenceSwitch(_colors, label, '', _options[key] ?? fallback, (value) => _save(key, value)),
+        preferenceSwitch(_colors, _label('record_debug_log', '记录调试日志'), '在本次运行中记录书源搜索错误类型和代码位置',
+          _options['recordLog'] == true, (value) {
             diagnostics.debug = value;
             _save('recordLog', value);
           },

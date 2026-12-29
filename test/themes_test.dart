@@ -72,6 +72,30 @@ void main() {
     expect(taps, 2);
   });
 
+  testWidgets('设置开关可点文字或开关本身，禁用后保留说明且不能更改', (tester) async {
+    const colors = {'text': 0xff222222, 'background': 0xfff6f7fb};
+    final changes = <bool>[];
+    await tester.pumpWidget(MaterialApp(home: Material(child: StatefulBuilder(
+      builder: (context, refresh) => ListView(children: [
+        preferenceSwitch(colors, '显示书名', '封面上显示书名', changes.lastOrNull ?? false,
+            (value) => refresh(() => changes.add(value))),
+        preferenceSwitch(colors, '显示作者', '封面上显示作者', true, null),
+        preferenceSwitch(colors, '显示发现', '', false, changes.add),
+      ]),
+    ))));
+    await tester.tap(find.text('显示书名'));
+    await tester.pumpAndSettle();
+    expect(changes, [true]);
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('显示作者'));
+    await tester.pumpAndSettle();
+    expect(changes, [true, false]);
+    expect(tester.widget<Switch>(find.byType(Switch).at(1)).onChanged, isNull);
+    expect(find.text('封面上显示作者'), findsOneWidget);
+    expect(tester.getSize(find.ancestor(of: find.text('显示发现'), matching: find.byType(InkWell))).height, 63);
+  });
+
   testWidgets('WebDav 英文目录与设备名不套用中文说明行高', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Material(child: ListView(children: [
       for (final label in ['funread', 'sdk_gphone64_x86_64', '输入你的服务器地址'])

@@ -52,6 +52,7 @@ extension _ShelfActions on _LibraryHomeState {
   Future<void> _shelfSettings() async {
     final draft = await showDialog<Int32List>(
       context: context,
+      barrierColor: const Color(0x99000000),
       builder: (_) => SafeArea(child: ShelfSettingsPanel(config: {
         ..._colors, 'card': _colors['background'],
         'values': Int32List.fromList([

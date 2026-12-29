@@ -6,6 +6,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/shelf_settings.dart';
 
 void main() {
+  testWidgets('320dp 书架布局按原版等分视图和排序，放大系统字体后可滚动选择并确认', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final values = Int32List(7);
+    Int32List? saved;
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!,
+      ),
+      home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () async {
+        saved = await showDialog<Int32List>(context: context, builder: (_) => ShelfSettingsPanel(config: {
+          'background': 0xffffffff, 'card': 0xffffffff, 'text': 0xff000000,
+          'accent': 0xff112233, 'primary': 0xff112233,
+          'values': values, 'groups': ['标签', '文件夹'],
+          'layouts': ['列表', '网格三列', '网格四列', '网格五列', '网格六列'],
+          'sorts': ['按阅读时间', '按更新时间', '按书名', '手动排序', '综合排序', '按作者'],
+          'switches': ['显示未读标志', '显示上次更新时间', '显示等待更新数量', '显示快速滚动条'],
+          'labels': {'title': '书架布局', 'group': '分组样式', 'view': '视图', 'sort': '排序',
+            'ok': '确定', 'cancel': '取消'},
+        }));
+      }, child: const Text('设置')))),
+    ));
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('视图')).dx, 30);
+    expect(tester.getTopLeft(find.text('排序')).dx, 166);
+    for (final name in ['网格六列', '按作者', '确定']) {
+      await tester.ensureVisible(find.text(name));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    expect(saved, [0, 4, 5, 0, 0, 0, 0]);
+    expect(values, Int32List(7));
+  });
+
   for (final save in [false, true]) {
     testWidgets('shelf draft save=$save', (tester) async {
       const channel = MethodChannel('funread/shelfSettings');

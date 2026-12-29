@@ -68,22 +68,15 @@ extension _Appearance on _LibraryHomeState {
         ('background', 'background_color', '${mode}_background_color'),
         ('bottom', 'navbar_color', '${mode}_navbar_color'),
       ])
-        ListTile(
-          title: Text(_label(title, title)),
-          subtitle: Text(_label(summary, summary)),
+        preferenceRow(_colors, _label(title, title), _label(summary, summary),
+          () => _paletteColor(dark, key, _label(summary, summary)),
           trailing: CircleAvatar(radius: 16, backgroundColor: Color(colors[key]!)),
-          onTap: () => _paletteColor(dark, key, _label(summary, summary)),
         ),
-      ListTile(
-        title: Text(_label('background_image', '背景图片')),
-        subtitle: _options['${mode}Wallpaper'] == true ? Text('虚化半径  ${_options['${mode}Blur'] ?? 0}') : null,
-        onTap: () => _wallpaperOptions(mode),
-      ),
-      ListTile(
-        title: Text(_label('save_theme_config', '保存主题配置')),
-        subtitle: Text(_label('save_${mode}_theme_summary', '')),
-        onTap: () => _saveTheme(dark),
-      ),
+      preferenceRow(_colors, _label('background_image', '背景图片'),
+          _options['${mode}Wallpaper'] == true ? '虚化半径  ${_options['${mode}Blur'] ?? 0}' : '',
+          () => _wallpaperOptions(mode)),
+      preferenceRow(_colors, _label('save_theme_config', '保存主题配置'), _label('save_${mode}_theme_summary', ''),
+          () => _saveTheme(dark)),
     ];
   }
 
@@ -198,7 +191,7 @@ extension _Appearance on _LibraryHomeState {
       itemBuilder: (_) => [
         for (final entry in items.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
       ],
-      child: ListTile(title: Text(title), trailing: _pill(items[current] ?? items[fallback]!)),
+      child: preferenceRow(_colors, title, '', null, trailing: _pill(items[current] ?? items[fallback]!)),
     );
   }
 
@@ -228,29 +221,20 @@ extension _Appearance on _LibraryHomeState {
   }
 
   List<Widget> _welcomeRows() => [
-    SwitchListTile(
-      title: Text(_label('custom_welcome', '自定义欢迎页')),
-      subtitle: Text(_label('custom_welcome_summary', '是否使用自定义欢迎页')),
-      value: _options['customWelcome'] ?? _background != null,
-      onChanged: (value) => _save('customWelcome', value),
-    ),
+    preferenceSwitch(_colors, _label('custom_welcome', '自定义欢迎页'), _label('custom_welcome_summary', '是否使用自定义欢迎页'),
+        _options['customWelcome'] ?? _background != null, (value) => _save('customWelcome', value)),
     for (final mode in ['day', 'night']) ...[
       _section(_label(mode, mode == 'day' ? '日间' : '夜间')),
-      ListTile(
-        title: Text(_label('background_image', '背景图片')),
-        subtitle: Text(_label('select_image', '选择图片')),
-        onTap: () => _chooseWelcome(mode, false),
+      preferenceRow(_colors, _label('background_image', '背景图片'), _label('select_image', '选择图片'),
+        () => _chooseWelcome(mode, false),
         trailing: _options['${mode}WelcomeImage'] != true ? null : IconButton(tooltip: '恢复默认', onPressed: () => _chooseWelcome(mode, true),
             icon: const Icon(Icons.restore)),
       ),
       for (final (suffix, title, summary) in [
         ('Title', 'show_welcome_text', 'welcome_text'), ('Logo', 'show_icon', 'show_default_book_icon'),
       ])
-        SwitchListTile(
-          title: Text(_label(title, title)), subtitle: Text(_label(summary, '')),
-          value: _options['$mode$suffix'] != false,
-          onChanged: _options['${mode}WelcomeImage'] != true ? null : (value) => _save('$mode$suffix', value),
-        ),
+        preferenceSwitch(_colors, _label(title, title), _label(summary, ''), _options['$mode$suffix'] != false,
+            _options['${mode}WelcomeImage'] != true ? null : (value) => _save('$mode$suffix', value)),
     ],
   ];
 
@@ -286,41 +270,26 @@ extension _Appearance on _LibraryHomeState {
   }
 
   List<Widget> _coverRows() => [
-    SwitchListTile(
-      title: Text(_label('only_wifi', '仅 WiFi')),
-      subtitle: Text(_label('only_wifi_summary', '仅在 WiFi 下加载网络封面')),
-      value: db.coverOnlyWifi,
-      onChanged: (value) => _save('loadCoverOnlyWifi', value),
-    ),
-    ListTile(
-      title: Text(_label('cover_rule', '封面规则')),
-      subtitle: Text(_label('cover_rule_summary', '进入详情页时使用封面规则重新获取封面')),
-      onTap: _coverRule,
-    ),
-    SwitchListTile(
-      title: Text(_label('use_default_cover', '总是使用默认封面')),
-      subtitle: Text(_label('use_default_cover_s', '总是显示默认封面（不显示网络封面）')),
-      value: _options['useDefaultCover'] == true,
-      onChanged: (value) => _save('useDefaultCover', value),
-    ),
+    preferenceSwitch(_colors, _label('only_wifi', '仅 WiFi'), _label('only_wifi_summary', '仅在 WiFi 下加载网络封面'),
+        db.coverOnlyWifi, (value) => _save('loadCoverOnlyWifi', value)),
+    preferenceRow(_colors, _label('cover_rule', '封面规则'),
+        _label('cover_rule_summary', '进入详情页时使用封面规则重新获取封面'), _coverRule),
+    preferenceSwitch(_colors, _label('use_default_cover', '总是使用默认封面'),
+        _label('use_default_cover_s', '总是显示默认封面（不显示网络封面）'), _options['useDefaultCover'] == true,
+        (value) => _save('useDefaultCover', value)),
     for (final (mode, suffix) in [('day', ''), ('night', 'N')]) ...[
       _section(_label(mode, mode == 'day' ? '日间' : '夜间')),
-      ListTile(
-        title: Text(_label('default_cover', '默认封面')),
-        subtitle: Text(_label('select_image', '选择图片')),
-        onTap: () => _defaultCover('${mode}Cover'),
+      preferenceRow(_colors, _label('default_cover', '默认封面'), _label('select_image', '选择图片'),
+        () => _defaultCover('${mode}Cover'),
         trailing: _options['${mode}Cover'] != true ? null : IconButton(
           tooltip: '恢复默认封面', onPressed: () => _defaultCover('${mode}Cover', reset: true),
           icon: const Icon(Icons.restore),
         ),
       ),
       for (final (field, label) in [('Name', 'cover_show_name'), ('Author', 'cover_show_author')])
-        SwitchListTile(
-          title: Text(_label(label, label)), subtitle: Text(_label('${label}_summary', '')),
-          value: _options['coverShow$field$suffix'] != false,
-          onChanged: field == 'Author' && _options['coverShowName$suffix'] == false
-              ? null : (value) => _save('coverShow$field$suffix', value),
-        ),
+        preferenceSwitch(_colors, _label(label, label), _label('${label}_summary', ''),
+            _options['coverShow$field$suffix'] != false, field == 'Author' && _options['coverShowName$suffix'] == false
+                ? null : (value) => _save('coverShow$field$suffix', value)),
     ],
   ];
 }

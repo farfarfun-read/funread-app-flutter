@@ -94,6 +94,10 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
       actions: actions,
     ));
 
+Widget preferenceSwitch(Map colors, String title, String summary, bool value, ValueChanged<bool>? change) =>
+    preferenceRow(colors, title, summary, change == null ? null : () => change(!value),
+        trailing: SizedBox(width: 40, height: 43, child: Switch(value: value, onChanged: change)));
+
 // view_preference.xml uses a fixed gap between the title and its wrapping summary.
 Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap, {
   Widget? leading, Widget? trailing, VoidCallback? hold, bool busy = false, Color? titleColor,
