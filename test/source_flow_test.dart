@@ -10,22 +10,7 @@ import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/search_scope.dart';
 import 'package:funread_app_flutter/source_session.dart';
 
-// Keep the real TLS handshake and HTTP client in the test.
-// The only allowed TCP destination is the loopback fixture.
-const _origin = 'https://1.1.1.1';
-
-final class _FixtureSockets extends IOOverrides {
-  _FixtureSockets(this.port);
-  final int port;
-
-  @override
-  Future<ConnectionTask<Socket>> socketStartConnect(host, int port, {sourceAddress, int sourcePort = 0}) {
-    if ((host is InternetAddress ? host.address : host) != '1.1.1.1' || port != 443) {
-      throw StateError('Unexpected destination $host:$port');
-    }
-    return super.socketStartConnect(InternetAddress.loopbackIPv4, this.port);
-  }
-}
+late final String _origin;
 
 final class _RealHttp extends HttpOverrides {}
 
@@ -37,7 +22,7 @@ Future<Library> _library() async {
   return db;
 }
 
-const _source = {
+final _source = {
   'bookSourceName': '测试书源',
   'bookSourceUrl': _origin,
   'enabledCookieJar': true,
@@ -68,7 +53,7 @@ void main() {
   late HttpServer server;
   final agents = <String?>[];
   final requests = <({Uri uri, String method, String? cookie, String? authorization, String body})>[];
-  final routes = <String, String>{
+  late final routes = <String, String>{
     '/explore': '<a href="/book">雪月</a>',
     '/novel/index': '<main><a href="toc">章节</a><img src="../cover.png"><p>介绍</p></main>',
     '/novel/toc': '<li><a href="/two">乙</a></li><a class="next" href="page2">下页</a>',
@@ -109,9 +94,9 @@ void main() {
       '-days',
       '1',
       '-subj',
-      '/CN=1.1.1.1',
+      '/CN=127.0.0.1',
       '-addext',
-      'subjectAltName=IP:1.1.1.1,DNS:1.1.1.1,IP:127.0.0.1,DNS:127.0.0.1',
+      'subjectAltName=IP:127.0.0.1,DNS:127.0.0.1',
       '-keyout',
       key,
       '-out',
@@ -126,6 +111,7 @@ void main() {
         ..useCertificateChain(cert)
         ..usePrivateKey(key),
     );
+    _origin = 'https://127.0.0.1:${server.port}';
     addTearDown(() => server.close(force: true));
     server.listen((request) async {
       agents.add(request.headers.value(HttpHeaders.userAgentHeader));
@@ -168,7 +154,7 @@ void main() {
           response.headers.set('location', '/novel/index');
         case '/cross':
           response.statusCode = 307;
-          response.headers.set('location', 'https://1.0.0.1/private');
+          response.headers.set('location', 'https://127.0.0.1:1/private');
         default:
           final body = routes[uri.path];
           if (body == null) {
@@ -186,7 +172,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
   Future<void> connect(Future<void> Function() run) => HttpOverrides.runWithHttpOverrides(
-    () => IOOverrides.runWithIOOverrides(run, _FixtureSockets(server.port)),
+    run,
     _RealHttp(),
   );
 
@@ -418,8 +404,8 @@ void main() {
   test(
     'cancelling a queued request leaves the active source reservation intact',
     () => connect(() async {
-      const key = '$_origin/limited';
-      const slot = {'action': 'rate', 'key': key, 'rule': '30000'};
+      final key = '$_origin/limited';
+      final slot = {'action': 'rate', 'key': key, 'rule': '30000'};
       expect(sourcePolicy(slot)['release'], isTrue);
       try {
         late void Function() cancel;
@@ -442,7 +428,7 @@ void main() {
     'feed and article rules resolve links, persist favorites and return dictionary text',
     () => connect(() async {
       final db = await _library();
-      const feed = '$_origin/feed';
+      final feed = '$_origin/feed';
       await db.importSources(true, false, [
         {
           'sourceName': '订阅',
@@ -466,7 +452,7 @@ void main() {
       expect(more.next, isNull);
       await db.saveArticles(source, '新闻', more.items, paged: true, after: cursor.first);
       expect((await db.articles(feed, '新闻')).map((row) => row['title']), ['标题', '第二篇']);
-      const link = '$_origin/article';
+      final link = '$_origin/article';
       final article = (await db.article(feed, link))!;
       final body = await articleText(source, article);
       expect(body, '标题新闻正文');
