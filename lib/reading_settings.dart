@@ -170,7 +170,7 @@ Map readingSettings(Map data) {
       'progressBarBehavior': data['progressBarBehavior'],
     for (final key in [
       'brightnessAuto', 'showBrightnessView', 'brightnessVwPos', 'hideStatusBar', 'hideNavigationBar', 'selectText', 'tocUiUseReplace', 'tocCountWords',
-      'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser',
+      'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'ttsFollowSys', 'readAloudByPage',
     ])
       if (data[key] is bool) key: data[key],
@@ -700,6 +700,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
             ),
             for (final (key, title, fallback) in [
               ('tocUiUseReplace', '目录标题使用净化规则', false),
+              ('autoChangeSource', context.label('auto_change_source', '自动换源'), true),
               ('selectText', '长按选择文字', true),
               ('justify', '两端对齐', true),
               ('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),

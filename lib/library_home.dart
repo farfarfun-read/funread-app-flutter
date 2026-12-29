@@ -524,6 +524,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (book == null) throw const FormatException('书籍已删除');
       if (!mounted) return;
       final media = ValueNotifier((book['type'] as int) & 96);
+      late final MaterialPageRoute<void> route;
       void switched(String next) {
         url = next;
         changed?.call(next);
@@ -547,6 +548,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         final latest = await db.book(next);
         if (latest != null) await updateReader(latest);
         return next;
+      }
+
+      Future<String?> recover(Map current) async {
+        bool live() => mounted && route.isCurrent && url == current['bookUrl'];
+        if (_options['readingStyle']?['autoChangeSource'] == false || !live()) return null;
+        // Never throw away offline chapters or custom book data in the background.
+        if ((await db.cachedPages(url)).isNotEmpty || (await db.mediaList(url)).isNotEmpty ||
+            !const [null, '', '{}'].contains(current['variable']) || await db.hasChapterEdits(url)) {
+          return null;
+        }
+        if (!live()) return null;
+        _report(_label('source_auto_changing', '正在自动换源'));
+        final pick = await automaticSource(db, current, live);
+        if (!live()) return null;
+        if (pick == null) {
+          _report('自动换源失败\n没有合适书源');
+          return null;
+        }
+        await db.switchOnline(current, pick.book, pick.chapters, pick.source['lastUpdateTime']);
+        switched(pick.book['bookUrl']);
+        return url;
       }
 
       final ReaderDetails? details = preview ? null : () async {
@@ -578,6 +600,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             url: url,
             onInfo: details,
             onBookSource: switchBook,
+            onMissingSource: recover,
             chapter: chapter,
             position: position,
             flags: _options['mangaFlags'] ?? 0,
@@ -605,6 +628,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onUpdateDirectory: _updateDirectory,
             onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
             onBookSource: book['origin'] == 'loc_book' ? null : switchBook,
+            onMissingSource: recover,
             onTocRule: (rule) => showDialog<String>(
               context: context,
               builder: (_) => FractionallySizedBox(
@@ -630,7 +654,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         }
         return page;
       }
-      final route = MaterialPageRoute<void>(
+      route = MaterialPageRoute<void>(
         builder: (_) => ListenableBuilder(
           listenable: _settingsRevision,
           builder: (_, child) => ReaderTheme(config: _colors, child: child!),

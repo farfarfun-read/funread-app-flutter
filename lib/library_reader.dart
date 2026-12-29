@@ -69,6 +69,7 @@ class LibraryReader extends StatefulWidget {
     this.onRules,
     this.onInfo,
     this.onBookSource,
+    this.onMissingSource,
     this.onChapterSource,
     this.onUpdateDirectory,
     this.onHelp,
@@ -90,6 +91,7 @@ class LibraryReader extends StatefulWidget {
   final Future<void> Function()? onRules;
   final ReaderDetails? onInfo;
   final Future<String?> Function(Map)? onBookSource;
+  final Future<String?> Function(Map)? onMissingSource;
   final Future<String?> Function(Map, Map)? onChapterSource;
   final Future<void> Function(Map)? onUpdateDirectory;
   final VoidCallback? onHelp;
@@ -436,10 +438,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _style.remove('font');
         _message('字体载入失败，使用系统字体  $error');
       }
-      final state = await openReader(db, 'text', _url);
+      final state = await openReader(db, 'text', _url, recover: widget.onMissingSource);
       final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
       _book = state['book'];
+      _url = _book['bookUrl'];
       _source = state['source'];
       _bookAnimation = null;
       _reflow = false;

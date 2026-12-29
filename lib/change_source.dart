@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -18,6 +19,56 @@ int sourceBookType(Map source) => switch (source['bookSourceType']) {
   3 => 128,
   _ => 8,
 };
+
+Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() active) async {
+  final int kind = (previous['type'] as int) & 488;
+  if (kind != 8 && kind != 64 || previous['origin'] == 'loc_book') return null;
+  final rows = (await db.allSources(false)).where((s) =>
+      s['bookSourceUrl'] != previous['origin'] && sourceBookType(s) == kind &&
+      const SearchScope().accepts(s)).toList();
+  final result = Completer<SourcePick?>();
+  bool running() => !result.isCompleted && active();
+  bool matches(Map row) => row['bookUrl'] != previous['bookUrl'] && row['name'] == previous['name'] &&
+      (row['author'] ?? '') == (previous['author'] ?? '');
+  var cursor = 0;
+  Future<void> worker() async {
+    while (running() && cursor < rows.length) {
+      final row = rows[cursor++];
+      try {
+        final source = await db.runtimeSource(row);
+        if (!running()) return;
+        final hits = await onlineResults(source, source['searchUrl'], key: previous['name']);
+        final hit = hits.where(matches).firstOrNull;
+        if (hit == null || !running()) continue;
+        final book = (hit['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, hit) : hit;
+        if (!matches(book) || !running()) continue;
+        final chapters = await onlineDirectory(source, book);
+        if (!running()) return;
+        final index = await db.sourceChapter(previous['durChapterIndex'] ?? 0, previous['totalChapterNum'] ?? 0,
+            previous['durChapterTitle'] ?? '', chapters);
+        if (!running()) return;
+        final chapter = chapters[index];
+        if (chapter['volume'] == true) continue;
+        final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
+        if (kind == 64) {
+          await onlineMedia(source, chapter, audio: false, nextChapter: next, book: book);
+        } else {
+          await onlineChapterPage(source, chapter, next, book: book);
+        }
+        if (running()) result.complete((source: source, book: book, chapters: chapters, content: null));
+      } on Exception {
+        // One broken candidate must not cancel the other enabled sources.
+        continue;
+      }
+    }
+  }
+  unawaited(Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => worker())).then<void>((_) {
+    if (!result.isCompleted) result.complete(null);
+  }, onError: (Object error, StackTrace stack) {
+    if (!result.isCompleted) result.completeError(error, stack);
+  }));
+  return result.future;
+}
 
 class ChangeSourceResults extends StatefulWidget {
   const ChangeSourceResults({

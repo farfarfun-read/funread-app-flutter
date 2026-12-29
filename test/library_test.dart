@@ -41,6 +41,13 @@ void main() {
     expect([style['tipFooterLeft'], style['tipFooterRight']], [7, 6]);
   });
 
+  test('原版自动换源开关可在备份间往返', () {
+    for (final enabled in [true, false]) {
+      final saved = androidSettings({'autoChangeSource': enabled});
+      expect(androidPreferences(androidConfig(saved))['readingStyle']['autoChangeSource'], enabled);
+    }
+  });
+
   test('reading position survives indentation and changing UTF-16 character widths', () async {
     final text = ReadingText(
       '　　𠗣\n\n　　書',

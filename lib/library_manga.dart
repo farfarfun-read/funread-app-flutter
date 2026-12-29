@@ -26,6 +26,7 @@ class LibraryManga extends StatefulWidget {
     required this.onFlags,
     this.onInfo,
     this.onBookSource,
+    this.onMissingSource,
     this.chapter,
     this.position,
   });
@@ -37,6 +38,7 @@ class LibraryManga extends StatefulWidget {
   final ValueChanged<int> onFlags;
   final ReaderDetails? onInfo;
   final Future<String?> Function(Map)? onBookSource;
+  final Future<String?> Function(Map)? onMissingSource;
   final int? chapter, position;
   @override
   State<LibraryManga> createState() => _LibraryMangaState();
@@ -160,7 +162,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   Future<void> _open({bool resume = false, (int, int)? jump}) async {
     try {
-      final state = await openReader(db, 'manga', _url);
+      final state = await openReader(db, 'manga', _url, recover: widget.onMissingSource);
+      _url = state['book']['bookUrl'];
       _cache = await savedMedia(db, _url);
       final chapters = await db.directory(_url);
       if (!mounted) return;

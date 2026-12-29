@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/change_source.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/source_reader.dart';
@@ -305,6 +306,42 @@ void main() {
         source: source, key: term, template: true);
     expect(requests.last.method, 'POST');
     expect(requests.last.body, 'q=%D1%A9+A');
+  }));
+
+  test('自动换源只在书源丢失时尝试，同名同作者且当前章获取成功才切换', () => connect(() async {
+    final db = await _library();
+    final old = '$_origin/old';
+    await db.importSources(false, false, [_source, {..._source, 'bookSourceUrl': old}]);
+    final source = await db.source(false, old);
+    final book = {'bookUrl': old, 'origin': old, 'name': '雪月', 'author': '1', 'tocUrl': '$_origin/novel/toc'};
+    await db.onlineBook(book, [
+      {'url': '$_origin/old/one', 'title': '甲', 'volume': false, 'vip': false, 'pay': false},
+    ], source['lastUpdateTime']);
+    final saved = (await db.book(old))!;
+    await openReader(db, 'text', old, recover: (_) => fail('原书源仍在时不应换源'));
+    await db.removeSource(false, source);
+    expect(await automaticSource(db, saved, () => false), isNull);
+    expect(requests, isEmpty);
+    expect(await automaticSource(db, {...saved, 'author': '其他作者'}, () => true), isNull);
+    expect(requests.single.uri.path, '/search');
+    final first = routes.remove('/one')!;
+    try {
+      expect(await automaticSource(db, saved, () => true), isNull);
+      expect(requests.last.uri.path, '/one');
+      expect(await db.book(old), isNotNull);
+    } finally {
+      routes['/one'] = first;
+    }
+    final state = await openReader(db, 'text', old, recover: (current) async {
+      final match = (await automaticSource(db, current, () => true))!;
+      await db.switchOnline(current, match.book, match.chapters, match.source['lastUpdateTime']);
+      return match.book['bookUrl'];
+    });
+    expect(state['book']['origin'], _origin);
+    expect(state['index'], 1);
+    expect(state['chapter']['title'], '甲');
+    expect(requests.last.uri.path, '/part2');
+    expect(await db.book(old), isNull);
   }));
 
   test('未入架试读可读正文，退出丢弃后可重试，保留后不可被旧退出动作删除', () => connect(() async {

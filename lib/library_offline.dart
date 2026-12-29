@@ -25,9 +25,14 @@ Future<void> updateOnlineDirectory(Library db, Map book) async {
 }
 
 // A restored book may have no directory yet. Keep failures inside the reader so it can offer 换源.
-Future<Map> openReader(Library db, String mode, String url, {int? active}) async {
+Future<Map> openReader(Library db, String mode, String url, {int? active, Future<String?> Function(Map)? recover}) async {
   final state = await db.reader(mode, url, active: active);
-  if (state['count'] != 0 || state['book']['origin'] == 'loc_book') return state;
+  if (state['book']['origin'] == 'loc_book') return state;
+  if (state['source'] == null && recover != null) {
+    final next = await recover(state['book']);
+    if (next != null) return db.reader(mode, next);
+  }
+  if (state['count'] != 0) return state;
   await updateOnlineDirectory(db, state['book']);
   return db.reader(mode, url, active: active);
 }
