@@ -44,7 +44,11 @@ void _message(BuildContext context, Object error) {
   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
 }
 
-Future<String?> inputTextDialog(BuildContext context, String title, String value, {bool multiline = false}) =>
+Future<String?> networkImportDialog(BuildContext context) =>
+    inputTextDialog(context, context.label('import_on_line', '网络导入'), '', networkImport: true);
+
+Future<String?> inputTextDialog(BuildContext context, String title, String value,
+    {bool multiline = false, bool networkImport = false}) =>
     showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -53,7 +57,8 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
           width: 480,
           child: TextFormField(
             initialValue: value,
-            autofocus: true,
+            autofocus: !networkImport,
+            decoration: InputDecoration(hintText: networkImport ? 'url' : null),
             onChanged: (text) => value = text,
             maxLines: multiline ? 12 : 1,
             onFieldSubmitted: multiline ? null : (text) => Navigator.pop(context, text.trim()),
@@ -61,7 +66,7 @@ Future<String?> inputTextDialog(BuildContext context, String title, String value
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, value.trim()), child: const Text('确定')),
+          TextButton(onPressed: () => Navigator.pop(context, value.trim()), child: Text(networkImport ? context.label('ok', '确认') : '确定')),
         ],
       ),
     );
@@ -253,7 +258,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           final json = await inputTextDialog(context, '导入$_kind', data?.text ?? '', multiline: true);
           if (json != null && json.isNotEmpty) await _importInput(json);
         case '网络导入':
-          final url = await inputTextDialog(context, '输入$_kind地址或粘贴 JSON', '', multiline: true);
+          final url = await networkImportDialog(context);
           if (url == null || url.isEmpty) return;
           await _importInput(url);
         case '添加订阅':

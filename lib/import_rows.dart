@@ -49,7 +49,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   String get name => switch (widget.kind) {
     'theme' => 'themeName', 'bookSource' => 'bookSourceName', 'rssSource' => 'sourceName', _ => 'name',
   };
-  String get group => rss ? 'sourceGroup' : 'bookSourceGroup';
+  bool get replacement => widget.kind == 'replaceRule';
+  String get group => replacement ? 'group' : rss ? 'sourceGroup' : 'bookSourceGroup';
   String get detail => switch (widget.kind) {
     'bookSource' => 'bookSourceUrl', 'rssSource' => 'sourceUrl', 'replaceRule' => 'pattern',
     'txtRule' => 'rule', 'dictRule' => 'showRule', 'theme' => 'primaryColor', _ => 'url',
@@ -66,7 +67,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   late final selected = {for (final row in widget.rows) if (old(row) == null) row};
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';
-  bool append = true;
+  bool append = false;
   bool _saving = false;
 
   Future<void> _submit() async {
@@ -97,11 +98,11 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   });
 
   Map draft(Map row) {
-    if (!source) return edits[row] ?? row;
+    if (!source && !replacement) return edits[row] ?? row;
     final base = old(row);
     final result = {
       ...(edits[row] ?? row),
-      if (base != null) ...{
+      if (source && base != null) ...{
         'customOrder': base['customOrder'],
         if (keep['importKeepName']!) name: base[name],
         if (keep['importKeepGroup']!) group: base[group],
@@ -120,6 +121,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
 
   Future<void> _group() async {
     var value = target, add = append;
+    final groups = widget.previous.values.map((row) => row[group]).whereType<String>()
+        .expand((text) => text.split(RegExp('[,;，；]'))).map((g) => g.trim()).where((g) => g.isNotEmpty).toSet();
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
@@ -129,8 +132,17 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             title: Text(context.label('add_group', '添加分组')),
             subtitle: Text(context.label('custom_group_summary', '关闭替换分组/开启添加分组')),
             onChanged: (v) => update(() => add = v)),
-          TextFormField(initialValue: value, decoration: const InputDecoration(labelText: '分组名称'),
-            onChanged: (v) => value = v.trim()),
+          Autocomplete<String>(
+            initialValue: TextEditingValue(text: target),
+            optionsMaxHeight: 180,
+            optionsBuilder: (input) => groups.where((g) => g.contains(input.text.trim())),
+            onSelected: (group) => value = group,
+            fieldViewBuilder: (_, controller, focus, submit) => TextFormField(
+              controller: controller, focusNode: focus,
+              decoration: InputDecoration(labelText: context.label('group_name', '分组名称')),
+              onChanged: (v) => value = v.trim(), onFieldSubmitted: (_) => submit(),
+            ),
+          ),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
@@ -166,6 +178,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
 
   Widget _row(Map row) {
     final checked = selected.contains(row);
+    final item = edits[row] ?? row;
+    final label = (draft(row)[name] ?? row[detail] ?? '').toString();
+    final suffix = replacement && (item[group] ?? '').toString().trim().isNotEmpty ? '(${item[group]})' : '';
     final state = old(row) == null ? '新增' : newer(row) ? '更新' : '已有';
     final style = TextStyle(color: Theme.of(context).textTheme.bodySmall?.color, fontSize: 14);
     return Padding(
@@ -175,7 +190,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           onTap: () => toggle([row]),
           child: Row(children: [
             SizedBox(width: 32, child: Checkbox(value: checked, onChanged: (_) => toggle([row]))),
-            Flexible(child: Text((draft(row)[name] ?? row[detail] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text('$label$suffix', maxLines: 1, overflow: TextOverflow.ellipsis)),
             Padding(padding: const EdgeInsets.all(8), child: Text(state, style: style)),
           ]),
         ))),
@@ -207,10 +222,14 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         automaticallyImplyLeading: false,
         title: Text(title),
         actions: [
-        if (source) ...[
-          TextButton(onPressed: _group, child: Text(context.label('diy_source_group', '自定义源分组'),
-              style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor))),
-          PopupMenuButton<String>(
+          if (source || replacement)
+            TextButton(onPressed: _group, child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .32),
+              child: Text(target.isEmpty ? context.label('diy_source_group', '自定义源分组') : "${append ? '+' : ''}【$target】",
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor)),
+            )),
+          if (source) PopupMenuButton<String>(
             tooltip: context.label('more_options', '更多'),
             onSelected: (key) {
               if (keep.containsKey(key)) {
@@ -227,8 +246,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                   child: Text(context.label(entry.value.$1, entry.value.$2))),
             ],
           ),
-        ],
-      ]),
+        ]),
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
           '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}'

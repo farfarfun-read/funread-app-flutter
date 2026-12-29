@@ -1332,8 +1332,27 @@ def source_center():
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
 
 
+def compare_import(version, package):
+    rows = [{"bookSourceName": name, "bookSourceUrl": f"http://{index}.example.invalid", "enabled": False}
+            for index, name in enumerate(("甲书源", "乙书源"))]
+    link = "funread://source/bookSource?" + urlencode({"src": json.dumps(rows, separators=(",", ":"))})
+    shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-p", package, "-d", link)
+    locate("取消全选（2/2）")
+    locate("乙书源")
+    screen(version + "-import")
+    locate("自定义源分组", tap=True)
+    locate("关闭替换分组")
+    screen(version + "-import-group")
+    back()
+    locate("取消全选（2/2）")
+    locate("^取消$", tap=True)
+    locate(labels["bookshelf"])
+
+
 def compare_display():
+    compare_import("flutter", APP)
     package = original()
+    compare_import("original", package)
     for mode, night, scale, size in (("night", "yes", "1.0", "320x640"),
                                      ("large", "no", "1.3", "320x640"),
                                      ("wide", "no", "1.0", "412x892")):

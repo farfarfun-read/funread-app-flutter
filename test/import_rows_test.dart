@@ -36,9 +36,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('乙'));
     await tester.pump();
+    await tester.tap(find.text('自定义源分组'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    await tester.enterText(find.byType(TextFormField), '测试');
+    await tester.tap(find.text('确认').last);
+    await tester.pumpAndSettle();
+    expect(find.text('【测试】'), findsOneWidget);
     await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(result!.$1.single.last!['name'], '甲');
+    expect(result!.$1.single.last!['group'], '测试');
   });
 
   testWidgets('书源预览区分新旧版本，编辑保留草稿，只有手动选中才会覆盖', (tester) async {
@@ -134,6 +142,7 @@ void main() {
         await tap(find.text(action));
       }
       await tap(find.text('自定义源分组'));
+      await tap(find.text('添加分组'));
       await tester.enterText(find.byType(TextFormField), '丙');
       await tap(find.text('确认').last);
       await tap(find.text('确认'));
