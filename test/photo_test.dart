@@ -84,7 +84,14 @@ void main() {
     await expectLater(selected.refresh(() async => throw const FormatException('离线')), throwsFormatException);
     expect(await selected.bytes, same(fixture));
     final replacement = Uint8List.fromList(fixture);
-    await tester.runAsync(() => selected.refresh(() async => replacement));
+    var refreshed = false;
+    final done = selected.refresh(() async => replacement).then((_) => refreshed = true);
+    for (var i = 0; i < 100 && !refreshed; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(refreshed, isTrue);
+    await done;
     await tester.pumpAndSettle();
     expect(await selected.bytes, same(replacement));
   });
