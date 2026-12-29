@@ -44,7 +44,7 @@ void main() {
     expect(tester.widget<TabBar>(find.byType(TabBar)).indicatorColor, const Color(0xff2468ac));
     expect(tester.widget<Text>(find.text('Part 2')).style!.color, const Color(0xff2468ac));
     expect(find.byIcon(Icons.check), findsOneWidget);
-    expect(find.byIcon(Icons.cloud_outlined), findsOneWidget);
+    expect(find.byWidgetPredicate((widget) => widget is ImageIcon && widget.semanticLabel == '未缓存'), findsOneWidget);
     expect(find.byTooltip('顶部'), findsOneWidget);
     expect(find.byTooltip('底部'), findsOneWidget);
     await tester.tap(find.byTooltip('更多选项'));

@@ -435,7 +435,7 @@ class SearchResultTile extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 80, height: 112, child: ClipRRect(borderRadius: BorderRadius.circular(5), child: cover)),
+          SizedBox(width: 80, height: 112, child: ClipRRect(borderRadius: BorderRadius.circular(8), child: cover)),
           const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [

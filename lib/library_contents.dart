@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'bookmarks.dart';
+import 'library_offline.dart' show savedMedia;
 import 'reader_theme.dart';
 import 'toc.dart';
 
@@ -36,8 +37,9 @@ Future<(int, int)?> chooseChapter(
   Future<void> Function(bool)? onSplit,
 }) async {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
-  final cached = book['origin'] == 'loc_book' || book['origin'] == null
-      ? null : await db.cachedPages(book['bookUrl']);
+  final cached = book['origin'] == 'loc_book' || book['origin'] == null ? null
+      : ((book['type'] as int? ?? 0) & 96) != 0
+      ? (await savedMedia(db, book['bookUrl'])).keys.toSet() : await db.cachedPages(book['bookUrl']);
   if (!context.mounted) return null;
   Future<void> Function()? afterClose;
   final route = MaterialPageRoute<(int, int)>(

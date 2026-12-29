@@ -26,7 +26,7 @@ void main() {
             'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
             'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
           },
-          cover: (_) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
+          cover: (_, {background = false}) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
           read: (_, {chapter, position, keepPreview}) async {}, pickGroups: (_) async => null,
           savedAction: (book, action) async {
             if (action == 'group') books.row = {...book, 'group': 1};

@@ -93,7 +93,7 @@ class LibraryBookInfo extends StatefulWidget {
   final Library library;
   final List<(Map, Map)> matches;
   final Map colors;
-  final Widget Function(Map) cover;
+  final Widget Function(Map, {bool background}) cover;
   final Future<void> Function(String) search, editOrigin;
   final Future<void> Function(String, {int? chapter, int? position, Future<void> Function()? keepPreview}) read;
   final Future<String?> Function(Map, String) savedAction;
@@ -327,6 +327,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           'error': _error,
         },
         colors: widget.colors, ink: widget.ink, cover: (_) => widget.cover(book),
+        backgroundCover: (_) => widget.cover(book, background: true),
         actions: [
           if (!local) '刷新',
           if (_saved != null) '置顶',

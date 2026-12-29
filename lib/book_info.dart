@@ -33,11 +33,12 @@ class BookLabels extends StatelessWidget {
 class BookInfoScreen extends StatelessWidget {
   const BookInfoScreen({
     super.key, required this.book, required this.colors, required this.cover,
-    required this.actions, required this.onAction, this.ink = false,
+    required this.actions, required this.onAction, this.ink = false, this.backgroundCover,
   });
 
   final Map book, colors;
   final WidgetBuilder cover;
+  final WidgetBuilder? backgroundCover;
   final List<String> actions;
   final ValueChanged<String> onAction;
   final bool ink;
@@ -58,7 +59,7 @@ class BookInfoScreen extends StatelessWidget {
         ),
         if (share) IconButton(
           tooltip: context.label('share', '分享'), onPressed: () => onAction('分享'),
-          icon: const Icon(Icons.share),
+          icon: const ImageIcon(AssetImage('assets/navigation/share.png'), size: 20),
         ),
         if (!share || actions.isNotEmpty) PopupMenuButton<String>(
           tooltip: context.label('more_options', '更多'),
@@ -130,7 +131,7 @@ class BookInfoScreen extends StatelessWidget {
     final sigma = 10.6 / MediaQuery.devicePixelRatioOf(context);
     return ExcludeSemantics(child: ImageFiltered(
       imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp),
-      child: Builder(builder: cover),
+      child: Builder(builder: backgroundCover ?? cover),
     ));
   }
 
@@ -178,8 +179,8 @@ class BookInfoScreen extends StatelessWidget {
 
   Widget _row(BuildContext context, String icon, String key, [String? action]) {
     final glyph = const {
-      'author': Icons.person_outline, 'origin': Icons.source_outlined, 'latest': Icons.update,
-      'group': Icons.folder_outlined, 'toc': Icons.list,
+      'author': 'author', 'origin': 'web_outline', 'latest': 'book_last',
+      'group': 'groups', 'toc': 'folder_open',
     }[icon];
     final format = switch (icon) {
       'author' => context.label('author_show', '作者：%s'),
@@ -200,7 +201,7 @@ class BookInfoScreen extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
-          Icon(glyph, size: 16, color: color('summary')),
+          ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: 16, color: color('summary')),
           const SizedBox(width: 6),
           Expanded(child: icon == 'author' && book['author'] != '' || icon == 'origin' && book['local'] != true
               ? InkWell(onTap: () => onAction(icon), child: text) : text),

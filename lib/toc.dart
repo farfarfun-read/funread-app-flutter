@@ -221,7 +221,8 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                             SizedBox.square(dimension: 24, child: selected
                                 ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color)
                                 : row['isVolume'] != 1 && widget.cached?.contains(index) == false
-                                ? Icon(Icons.cloud_outlined, size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: '未缓存')
+                                ? ImageIcon(const AssetImage('assets/navigation/outline_cloud_24.png'),
+                                    size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: '未缓存')
                                 : null),
                           ])),
                         ),

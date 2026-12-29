@@ -317,12 +317,12 @@ extension _ShelfActions on _LibraryHomeState {
     return bytes;
   }
 
-  Widget _artwork(String? path, String name, String author, String origin, String url) {
+  Widget _artwork(String? path, String name, String author, String origin, String url, {bool background = false}) {
     final suffix = _period == 'night' ? 'N' : '';
     final slot = '${_period}Cover';
     Widget builtIn() => Image.asset(_cover, fit: BoxFit.cover);
     Widget fallback() => CustomPaint(
-      foregroundPainter: _options['coverShowName$suffix'] == false ? null : CoverText(
+      foregroundPainter: background || _options['coverShowName$suffix'] == false ? null : CoverText(
         name, _options['coverShowAuthor$suffix'] == false ? null : author, Color(_colors['accent']!),
       ),
       child: _options[slot] == true
@@ -389,7 +389,7 @@ extension _ShelfActions on _LibraryHomeState {
           child: SizedBox(width: (size.width * .9).floorToDouble() - 32, height: (size.height * .9).floorToDouble() - 32,
             child: ReaderTheme(config: _colors, child: Scaffold(
               primary: false,
-              backgroundColor: Color(_colors['background']),
+              backgroundColor: Color(_colors['background']!),
               appBar: AppBar(
                 primary: false, automaticallyImplyLeading: false,
                 title: Text(_label('group_select', '分组选择')),
@@ -426,7 +426,7 @@ extension _ShelfActions on _LibraryHomeState {
                 )),
                 Padding(padding: const EdgeInsets.only(right: 16), child: Wrap(children: [
                   TextButton(onPressed: busy ? null : () => Navigator.pop(page),
-                    child: Text(_label('cancel', '取消'), style: TextStyle(color: Color(_colors['secondary'])))),
+                    child: Text(_label('cancel', '取消'), style: TextStyle(color: Color(_colors['secondary']!)))),
                   if (multi) TextButton(onPressed: busy || mask == 0 ? null : () => Navigator.pop(page, true),
                     child: const Text('追加')),
                   TextButton(onPressed: busy ? null : () => Navigator.pop(page, false),

@@ -182,7 +182,7 @@ void main() {
     expect(first.rows[first.rows.indexOf(first.state['current'])]['last'], isFalse);
     await _waitForProgress(tester, db, url, (0, 0));
     await tester.tap(find.byTooltip('目录'));
-    await tester.pump();
+    await _waitFor(tester, find.text('书签'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('书签'));
     await tester.pump();

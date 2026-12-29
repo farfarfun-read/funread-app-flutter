@@ -812,8 +812,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await _showInfo(matches: matches);
   }
 
-  Widget _bookCover(Map item) => _artwork(item['customCoverUrl'] ?? item['coverUrl'], item['name'],
-      item['author'] ?? '', item['origin'], item['bookUrl']);
+  Widget _bookCover(Map item, {bool background = false}) => _artwork(item['customCoverUrl'] ?? item['coverUrl'],
+      item['name'], item['author'] ?? '', item['origin'], item['bookUrl'], background: background);
 
   Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const []}) async {
     final groups = saved == null ? const <Map>[] : await db.groups(all: true);
@@ -823,7 +823,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         library: db, matches: matches, saved: saved, groups: groups,
         deleteAlert: _options['bookInfoDeleteAlert'] != false,
         hasToc: saved == null || saved['origin'] != 'loc_book' || saved['bookUrl'].startsWith('${_directory.path}/books/'),
-        colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background'], 'summary': _colors['secondary']},
+        colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background']},
         ink: displayMode(_options) == '3',
         search: _search, read: _read, editOrigin: _editOrigin, savedAction: _bookAction, pickGroups: _pickGroups,
         cover: _bookCover,
@@ -1668,7 +1668,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (displayMode(_options) == '3') {
       return const {
         'primary': 0xffffffff, 'background': 0xffffffff, 'text': 0xff000000,
-        'accent': 0xff000000, 'divider': 0xff000000, 'secondary': 0xff333333,
+        'accent': 0xff000000, 'divider': 0xff000000, 'secondary': 0xff333333, 'summary': 0xff333333,
       };
     }
     final dark = _period == 'night';
@@ -1679,6 +1679,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       ...appPalette(_options, dark),
       'text': dark ? 0xffeeeeee : 0xff212121,
       'secondary': dark ? 0xffbdbdbd : 0xff737373,
+      'summary': dark ? 0xffb3b3b3 : 0xff616670,
       'divider': dark ? 0xff444444 : 0xffe3e3e3,
     };
   }

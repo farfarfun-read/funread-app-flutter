@@ -22,7 +22,9 @@ Future<File?> privateBookFile(Directory directory, String path) async {
   final file = File(path);
   if (file.parent.parent.path != '${directory.path}/books' ||
       !bookExtensions.any((ext) => path.endsWith('/book.$ext')) ||
-      !await file.exists() || await file.resolveSymbolicLinks() != path) return null;
+      !await file.exists() || await file.resolveSymbolicLinks() != path) {
+    return null;
+  }
   return file;
 }
 
