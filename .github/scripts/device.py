@@ -3,6 +3,7 @@ from hashlib import sha256
 from http.client import HTTPResponse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -1862,7 +1863,10 @@ def run():
     check("local-backup", local_backup)
     check("export-rules", export_rules)
     check("export-encoding", export_encoding)
-    check("about", lambda: profile(labels["about"] + " FunRead", r"^趣读\nv0\.0\.3\nGPL-3\.0\n"))
+    label = os.environ.get("RELEASE_TAG") or "v0.0.3"
+    if label.startswith("v."):
+        label = "v" + label[2:]
+    check("about", lambda: profile(labels["about"] + " FunRead", rf"^趣读\n{re.escape(label)}\nGPL-3\.0\n"))
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)
     check("review-sources", reviewed_sources)

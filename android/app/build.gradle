@@ -76,7 +76,10 @@ android {
         minSdk = 24
         targetSdk 36
         // Flutter adds the ABI-specific offset to this base for split APKs.
-        versionCode = (10016 + gitCommits) * 10
+        // A repeated release of the same commit must still upgrade the previous APK.
+        versionCode = project.hasProperty("RELEASE_NUMBER")
+                ? (20000 + project.property("RELEASE_NUMBER").toString().toInteger()) * 10
+                : (10016 + gitCommits) * 10
         versionName version
     }
     buildTypes {

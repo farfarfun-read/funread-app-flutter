@@ -38,6 +38,7 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 | --- | --- | --- |
 | 日常开发 | 单独的 `arm64-v8a` 调试包 | 安装该包，检查启动、导航、配对、局域网传书、阅读和重启 |
 | 手动勾选 `release_apks` | 同一次 Gradle 构建生成三份独立的未签名 Release 包 | 仅给 `arm64-v8a` 的测试副本临时签名并安装，保留未签名产物 |
+| 在默认分支手动勾选 `hourly_release` | 按本次 Verify 运行序号生成 `hourly-序号`，使用 Flutter 的生产签名 | 与正式发布共用测试、验包、模拟器和浏览器检查 |
 | 手动填写 `publish_tag` 或发布 GitHub Release | `funread-arm64-v8a.apk`、`funread-armeabi-v7a.apk`、`funread-x86_64.apk` 和 `SHA256SUMS.txt` | 验证 ARM64 和浏览器，成功后才签名并附加到该版本 |
 
 从 v.0.0.2 起，趣读 Flutter 使用独立包名 `com.farfarfun.funread.flutter`，可与原版或 Flutter v.0.0.1 共存。无需卸载旧版。两个应用的数据相互独立，可通过本地 ZIP 备份恢复书架，本地书籍文件需另行导入。
@@ -45,6 +46,8 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 现代安卓手机通常选择 `arm64-v8a`。`armeabi-v7a` 供 32 位 ARM 设备使用，`x86_64` 供对应架构的设备使用。后两种只在 Release 构建中检查分包及原生库，不运行设备测试。正式发布依赖仓库的 `RELEASE_KEYSTORE_BASE64`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS` 和 `RELEASE_KEY_PASSWORD`，缺少签名配置时不会上传 APK。
 
 手动发布时只填写 `publish_tag`，保留设备检查，发布说明放在同一提交的 `docs/releases/<标签>.md`。所有检查通过后才创建带安装包的 GitHub Release。
+
+小时版使用触发时的默认分支提交。每次重新发起 Verify 都分配新的 Android 版本号，便于覆盖安装。正式版和小时版合计保留最近 12 个已发布的 Release，按发布时间排序。上传后逐个核对三份 APK 和 SHA256SUMS.txt 的 SHA-256，核对成功才删除更早的 Release 及其附件。草稿不计入，Git 标签保留。仓库没有启用定时触发。
 
 `core_only` 单独执行 Flutter 分析和包含真实 API 的测试，`refresh_packages` 更新移动端和网页依赖锁文件。只修订设备脚本时，`device_apk_run` 可指定同分支通过验包的运行编号。复跑前会核对应用代码和资源未变更。设备报告包含截图和日志，模拟器使用 ARM64 二进制翻译，真机表现需单独验证。
 

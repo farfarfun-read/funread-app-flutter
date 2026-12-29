@@ -52,6 +52,11 @@ on:
         type: string
         default: ''
 
+      hourly_release:
+        description: 从默认分支验证并签名发布小时版，发布后合计保留最新 12 个 Release
+        type: boolean
+        default: false
+
       release_apks:
         description: Build three unsigned Release APKs for review without publishing
         type: boolean
@@ -72,7 +77,8 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.7'
-  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.release_apks) && 'release' || 'debug' }}
+  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks) && 'release' || 'debug' }}
+  RELEASE_TAG: ${{ inputs.hourly_release && format('hourly-{0}', github.run_number) || github.event.release.tag_name || inputs.publish_tag }}
 
 jobs:
   core:
@@ -128,6 +134,7 @@ jobs:
       - name: Flutter with native Rust library
         if: ${{ !inputs.refresh_packages }}
         run: |
+          python3 .github/scripts/retain-releases.py --check
           flutter pub get --enforce-lockfile
           status=0
           flutter analyze --no-pub || status=1
@@ -226,8 +233,6 @@ jobs:
           retention-days: 5
       - name: Assemble arm64-v8a or all three Release splits in one Gradle invocation
         working-directory: android
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.publish_tag }}
         run: |
           if git ls-files -- '*.kt' '*.java' '*.kts' | grep .; then
             echo "Application-owned JVM sources must not enter this build" >&2
@@ -238,12 +243,15 @@ jobs:
             targets+=,android-arm,android-x64
           fi
           args=()
-          if [[ -n "$RELEASE_TAG" ]]; then args+=("-PVERSION_NAME=$RELEASE_TAG"); fi
+          if [[ -n "$RELEASE_TAG" ]]; then
+            label=$RELEASE_TAG
+            if [[ $label == v.* ]]; then label=v${label#v.}; fi
+            args+=("-PVERSION_NAME=$RELEASE_TAG" "-PRELEASE_NUMBER=$GITHUB_RUN_NUMBER"
+              "-Pdart-defines=$(printf 'FUNREAD_VERSION=%s' "$label" | base64 -w0)")
+          fi
           ./gradlew --stacktrace --build-cache -Psplit-per-abi=true "-Ptarget-platform=$targets" \
             "${args[@]}" ":app:assembleApp${BUILD_MODE^}"
       - name: Check split ABIs, ARM64 libraries, permissions and offline assets
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.publish_tag }}
         run: python3 .github/scripts/check-apks.py
       - uses: actions/upload-artifact@v7
         id: app
@@ -344,13 +352,27 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'release' || inputs.publish_tag
+    if: github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release
     needs: [core, android, device, browser_parity]
     runs-on: ubuntu-latest
+    concurrency:
+      group: funread-release
+      cancel-in-progress: false
     permissions:
       contents: write
       actions: read
     steps:
+      - name: 核对小时版来自默认分支且没有混用其他发布入口
+        if: inputs.hourly_release
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          FORMAL_TAG: ${{ inputs.publish_tag }}
+        run: |
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" && -z "$FORMAL_TAG" ]]
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v8
         with:
           pattern: funread-*
@@ -383,9 +405,20 @@ jobs:
       - name: Publish signed APKs and checksums
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.publish_tag }}
+          HOURLY: ${{ inputs.hourly_release }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$HOURLY" == true ]]; then
+            stamp=$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')
+            cat >notes.md <<EOF
+          本次小时版使用 [${GITHUB_SHA:0:8}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) 构建，时间为北京时间 $stamp。
+
+          多数安卓手机请下载 funread-arm64-v8a.apk。已安装 Flutter v.0.0.2 或更高版本的用户可以覆盖安装。与原版趣读共存，书库各自独立。
+
+          这是迁移中的版本。安装前请备份书库。[构建及验证记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          EOF
+            gh release create "$RELEASE_TAG" signed/*.apk signed/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "FunRead Flutter 小时版 $stamp" --notes-file notes.md --latest
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             [[ "$RELEASE_TAG" =~ ^v\.?[0-9]+\.[0-9]+\.[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/contents/docs/releases/$RELEASE_TAG.md?ref=$GITHUB_SHA" \
               -H 'Accept: application/vnd.github.raw+json' > notes.md
@@ -394,3 +427,7 @@ jobs:
           else
             gh release upload "$RELEASE_TAG" signed/*.apk signed/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
           fi
+      - name: 校验已发布文件并按发布时间保留最近 12 个版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/retain-releases.py

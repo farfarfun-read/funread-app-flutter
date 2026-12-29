@@ -908,7 +908,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         builder: (route) => AboutScreen(
           config: {
             ...palette,
-            'version': 'v0.0.3',
+            'version': const String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.3'),
             'labels': {
               'title': _label('about', '关于'),
               'name': _label('app_name', '趣读'),
