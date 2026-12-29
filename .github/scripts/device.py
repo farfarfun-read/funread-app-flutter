@@ -908,7 +908,7 @@ def compare_books():
                 locate("^删除书籍$")
                 locate("^换源$", tap=True, scroll=True)
                 locate("^刷新$", tap=True)
-                locate("备用书库")
+                locate("^备用书库")
                 locate("^刷新$")
                 screen(version + "-book-switch")
                 locate("^赞$", tap=True)
@@ -923,9 +923,10 @@ def compare_books():
                 shell("input", "text", "888")
                 time.sleep(1)
                 locate("888")
-                assert "备用书库" not in (OUT / "last.xml").read_text()
+                # The bottom progress label still names the last source even when all rows are hidden.
+                assert "第二章 渡口" not in (OUT / "last.xml").read_text()
                 shell("input", "keyevent", "KEYCODE_DEL", "KEYCODE_DEL", "KEYCODE_DEL")
-                locate("备用书库", tap=True)
+                locate("^备用书库", tap=True)
                 if version == "flutter":
                     locate("清除旧缓存和本地章节修改")
                     locate("^确定$", tap=True)

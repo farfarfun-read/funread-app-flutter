@@ -73,13 +73,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(db.requests.last, 'origin1');
       expect(find.textContaining('详情暂不可用'), findsWidgets);
-      final like = find.bySemanticsLabel('赞').first;
+      expect(find.bySemanticsLabel('赞'), findsWidgets);
+      Finder vote(int value) => find.byKey(ValueKey<(dynamic, int)>(('book0', value)));
+      final like = vote(1);
       await tester.tap(like);
       await tester.tap(like);
       await tester.pumpAndSettle();
       expect(options['scores'], isEmpty);
       for (final score in [1, 0, -1]) {
-        await tester.tap(find.bySemanticsLabel(score < 0 ? '踩' : '赞').first);
+        await tester.tap(vote(score < 0 ? -1 : 1));
         await tester.pumpAndSettle();
         expect(options['scores']['origin0']?['["山中来信","林舟"]'] ?? 0, score);
       }

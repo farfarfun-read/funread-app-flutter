@@ -510,7 +510,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
                 : Scrollbar(controller: _controller, interactive: true, child: ListView.builder(
                     padding: EdgeInsets.zero, controller: _controller, itemCount: _rows.length,
                     itemExtentBuilder: (i, _) => _height(_rows[i]),
-                    itemBuilder: (tile, i) => _item(tile, _rows[i]),
+                    itemBuilder: (_, i) => Builder(builder: (tile) => _item(tile, _rows[i])),
                   ))),
             SizedBox(height: 36, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(children: [
@@ -563,7 +563,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       maxLines: lines, softWrap: false, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 1.35));
     Widget rate(int value, String label, int light, int active) => Expanded(child: Semantics(
-      button: true, selected: score == value, label: label,
+      key: ValueKey((row['bookUrl'], value)), container: true, button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
         child: Center(child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
           color: Color(score == 0 ? light : active), width: 20, height: 20)))),
@@ -583,7 +583,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             children: [
               Row(children: [
                 Expanded(child: line(row['originName'], primary: true)),
-                Flexible(child: line(row['author'] ?? '')),
+                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: line(row['author'] ?? '')),
               ]),
               line(latest.isEmpty ? '无最新章节' : latest),
               if (_words && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
