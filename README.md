@@ -6,10 +6,10 @@
 
 ## 获取源码
 
-离线阅读器由三个同级仓库组成。通过 [funread-dev](https://github.com/farfarfun-read/funread-dev/tree/migration/flutter-parity-20261226) 的迁移分支获取相互匹配的版本。
+离线阅读器由三个同级仓库组成。通过 [funread-dev](https://github.com/farfarfun-read/funread-dev) 的默认分支获取相互匹配的版本。
 
 ```bash
-git clone -b migration/flutter-parity-20261226 https://github.com/farfarfun-read/funread-dev.git
+git clone https://github.com/farfarfun-read/funread-dev.git
 cd funread-dev
 git submodule update --init -- apps/funread-app-core apps/funread-app-api apps/funread-app-flutter
 ```

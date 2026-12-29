@@ -7,6 +7,7 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/source_reader.dart';
+import 'package:funread_app_flutter/search_scope.dart';
 import 'package:funread_app_flutter/source_session.dart';
 
 // Keep the real resolver, address filter, TLS handshake and HTTP client in the test.
@@ -147,7 +148,14 @@ void main() {
               '<getlastmodified>Thu, 01 Jan 1970 00:03:00 GMT</getlastmodified></response></multistatus>');
         case '/bookProgress/':
           response.statusCode = 405;
+        case '/search' when request.method == 'POST':
+          response.write('{}');
         case '/search':
+          if (uri.query.startsWith('q=%D1%A9+')) {
+            response.add([...ascii.encode('{"hits":[{"title":"'), 0xd1, 0xa9,
+              ...ascii.encode(' A","url":"/book","author":"1"}]}')]);
+            break;
+          }
           response.write(
             jsonEncode({
               'hits': [
@@ -257,6 +265,27 @@ void main() {
       expect(requests.single.method, 'PROPFIND');
     }, _RealHttp());
   });
+
+  test('导入后从书源范围搜中文书名，GET 和 POST 按 GBK 编码，结果可打开详情', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [
+      {..._source, 'enabled': true, 'searchUrl': '/search?q={{key}}&p={{page}},{"charset":"gbk"}'},
+    ]);
+    const term = '雪 A';
+    await db.saveQuery(term);
+    final sources = (await db.allSources(false)).where(const SearchScope().accepts);
+    final source = await db.runtimeSource(sources.single);
+    final row = (await onlineResults(source, source['searchUrl'], key: term)).single;
+    expect(requests.single.uri.query, 'q=%D1%A9+A&p=1');
+    expect(row['name'], term);
+    final groups = await searchGroups(term, db.precisionSearch, [[row['name'], row['author'], row['origin']]]);
+    expect(groups, [[0]]);
+    expect((await onlineDetails(source, row))['intro'], '介绍');
+    await sourceDocument('/search,{"method":"post","charset":"gb18030","body":"q={{key}}"}',
+        source: source, key: term, template: true);
+    expect(requests.last.method, 'POST');
+    expect(requests.last.body, 'q=%D1%A9+A');
+  }));
 
   test(
     'search, discovery, redirects, reverse TOC, chapter cache and replacement rules work together',

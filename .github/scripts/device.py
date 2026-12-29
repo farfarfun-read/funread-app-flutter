@@ -718,12 +718,12 @@ def shared_uri(ext, mime):
     return downloads + "/" + match[1]
 
 
-def shared_document(config=False):
+def shared_document(config=False, source=None):
     ext = "json" if config else "zip"
     mime = "application/" + ext
     uri = shared_uri(ext, mime)
     try:
-        data = (b'[{"bookSourceName":"JsonSite","bookSourceUrl":"https://json.example.invalid","enabled":false}]'
+        data = json.dumps([source]).encode() if source else (b'[{"bookSourceName":"JsonSite","bookSourceUrl":"https://json.example.invalid","enabled":false}]'
                 if config else (FIXTURES / "shared.zip").read_bytes())
         adb("shell", "-T", "content", "write", "--uri", uri, data=data)
         assert adb("exec-out", "content", "read", "--uri", uri) == data
@@ -733,9 +733,12 @@ def shared_document(config=False):
         locate("^导入$", tap=True)
         if config:
             locate("导入书源")
-            locate("JsonSite")
-            screen("shared-json")
-            locate(labels["cancel"], tap=True)
+            locate(source["bookSourceName"] if source else "JsonSite")
+            if source:
+                locate("仅新增", tap=True)
+            else:
+                screen("shared-json")
+                locate(labels["cancel"], tap=True)
             locate(labels["bookshelf"])
             return
         locate("导入压缩包内的 1 本书")
@@ -1165,6 +1168,44 @@ def subscriptions():
     screen("flutter-rss")
 
 
+def search_after_import():
+    # Exercise the real search UI and HTTPS parser without sending queries to 265 third-party sites.
+    launch()
+    locate("^搜索$")
+    name = "搜书回放731592"
+    shared_document(True, {
+        "bookSourceUrl": "https://farfarfun-read.github.io/funread-cache/",
+        "bookSourceName": name, "enabled": True,
+        "searchUrl": "/funread-cache/dist/catalogs/book-verified.json?q={{key}}&page={{page}}",
+        "ruleSearch": {"bookList": "$.items[*]", "name": "$.title", "bookUrl": "$.page_url",
+                       "intro": "$.summary", "author": "$.updated_at"},
+        "ruleBookInfo": {"intro": "h1@text"},
+    })
+    locate("^搜索$", tap=True)
+    locate("^搜索历史$")
+    locate(labels["more_options"], tap=True)
+    locate("多分组/书源", tap=True)
+    locate("^书源$", tap=True)
+    locate("^筛选$", tap=True)
+    time.sleep(1)
+    shell("input", "text", "731592")
+    locate(name, tap=True)
+    locate("^确定$", tap=True)
+    locate("^搜索历史$")
+    shell("input", "tap", *editable_field())
+    shell("input", "text", "1")
+    locate("^搜索$", tap=True)
+    locate("精选实测书源.*第 1 批", timeout=45)
+    locate(name)
+    screen("search-results")
+    locate("精选实测书源.*第 1 批", tap=True)
+    locate("加入书架并阅读", timeout=45)
+    locate("^精选实测书源$")
+    screen("search-details")
+    print("Verified imported source search and book details", flush=True)
+    shell("am", "force-stop", APP)
+
+
 def source_center():
     assert APP.endswith(".debug")
     navigation("flutter")
@@ -1250,6 +1291,7 @@ def source_center():
             screen("center-group")
     assert persisted_groups() == before, "Batch grouping changed unrelated source memberships"
     print("Restored all source groups after adding and removing a temporary group", flush=True)
+    search_after_import()
     original()
     assert json.loads((OUT / "original-tabs.json").read_text()) == json.loads((OUT / "flutter-tabs.json").read_text())
 
