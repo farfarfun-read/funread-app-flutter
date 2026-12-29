@@ -814,6 +814,8 @@ def compare_books():
             body = pages.get(path)
             if body and mirror:
                 body = body.replace('href="/', 'href="/mirror/')
+                if path == "/1":
+                    body = "<article>渡船送来了一封回信。</article>"
             if not body:
                 self.send_error(404)
                 return
@@ -936,6 +938,27 @@ def compare_books():
                 locate("^删除书籍$")
                 screen(version + "-book-switched")
                 if version == "flutter":
+                    locate("^阅读$", tap=True)
+                    locate("渡船送来")
+                    width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+                    shell("input", "tap", width // 2, height // 2)
+                    locate("^" + labels["help"] + "$")
+                    back()
+                    locate("^章节操作$", tap=True)
+                    locate("^" + labels["chapter_change_source"] + "$", tap=True, scroll=True)
+                    locate("^内网书库", tap=True)
+                    locate("^收起目录$")
+                    screen("flutter-single-chapter-list")
+                    back()
+                    locate("^内网书库", tap=True)
+                    locate("^收起目录$")
+                    locate("^第二章 渡口$", tap=True)
+                    locate("小船在渡口停靠")
+                    screen("flutter-single-chapter-preview")
+                    locate("^" + labels["action_save"] + "$", tap=True)
+                    locate("小船在渡口停靠")
+                    locate("第一章 山中来信")
+                    screen("flutter-single-chapter-saved")
                     conn = sqlite3.connect(copy_device_database())
                     try:
                         assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
@@ -943,6 +966,10 @@ def compare_books():
                                              ("山中来信314",)).fetchall()
                         assert saved == [(base + "/mirror", base + "/mirror/book", 0, 0)], saved
                         assert conn.execute("SELECT count(*) FROM searchBooks WHERE name='山中来信314'").fetchone() == (2,)
+                        edits = conn.execute("SELECT key,value FROM caches WHERE key LIKE 'edit:text:%'").fetchall()
+                        assert len(edits) == 1 and edits[0][0].endswith(":" + base + "/mirror/1"), edits
+                        assert edits[0][1].strip() == "小船在渡口停靠。", edits
+                        print("Verified a single chapter replacement without changing the book source", flush=True)
                     finally:
                         conn.close()
                 print("Verified details, preview, discard, save, vote, filter and source change", version, flush=True)
