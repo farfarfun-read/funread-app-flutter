@@ -1173,6 +1173,64 @@ def compare_reader():
         shell("content", "delete", "--uri", uri)
 
 
+def epub_reader():
+    mime = "application/epub+zip"
+    uri = shared_uri("epub", mime)
+    try:
+        data = (FIXTURES / "ci.epub").read_bytes()
+        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
+        assert adb("exec-out", "content", "read", "--uri", uri) == data
+        shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
+              "-d", uri, "-t", mime, "-p", APP)
+        locate("导入分享文件")
+        locate("^导入$", tap=True)
+        locate("冬日小记")
+        locate("shān")
+        locate("落雪")
+        assert "hidden-" not in (OUT / "last.xml").read_text()
+        screen("flutter-epub-raw")
+        width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+
+        def action(key):
+            shell("input", "tap", width // 2, height // 2)
+            locate("^章节操作$", tap=True)
+            locate("^" + labels[key] + "$", tap=True, scroll=True)
+
+        action("del_ruby_tag")
+        locate("山路")
+        locate("冬日小记")
+        assert "shān" not in (OUT / "last.xml").read_text()
+        action("del_h_tag")
+        locate("山路")
+        xml = (OUT / "last.xml").read_text()
+        assert "冬日小记" not in xml and "shān" not in xml
+        screen("flutter-epub-tags")
+        action("image_style")
+        locate("^TEXT$", tap=True)
+        locate("雪后初晴")
+        locate("本章插图 1 / 1")
+        screen("flutter-epub-inline")
+        action("image_style")
+        locate("^SINGLE$", tap=True)
+        locate("初雪")
+        shell("input", "tap", width * 9 // 10, height // 2)
+        locate("落雪")
+        shell("input", "tap", width * 9 // 10, height // 2)
+        locate("本章插图 1 / 1")
+        screen("flutter-epub-single")
+        conn = sqlite3.connect(copy_device_database())
+        try:
+            config, = conn.execute("SELECT readConfig FROM books WHERE bookUrl LIKE '%.epub'").fetchone()
+            book = json.loads(config)
+            assert (book["delTag"], book["imageStyle"], book["pageAnim"]) == (6, "SINGLE", 0), book
+            assert not conn.execute("SELECT 1 FROM caches WHERE key LIKE 'edit:text:%'").fetchall()
+            print("Verified EPUB heading, pronunciation, inline artwork, single page and cover animation", flush=True)
+        finally:
+            conn.close()
+    finally:
+        shell("content", "delete", "--uri", uri)
+
+
 def offline_audio():
     # Only the disposable debug install permits run-as. Seed the cache with no live book source.
     assert APP == "com.farfarfun.funread.flutter.debug"
@@ -1884,6 +1942,7 @@ def run():
         return
     if "--reader-compare" in sys.argv:
         compare_reader()
+        epub_reader()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--search-check" in sys.argv or "--source-center" in sys.argv:

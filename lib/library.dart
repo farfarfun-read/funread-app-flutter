@@ -497,6 +497,9 @@ class Library {
   Future<void> bookImageStyle(Map book, String style) =>
       _call('bookImageStyle', [book['bookUrl'], book['origin'], book['readConfig'], style]);
 
+  Future<void> bookEpubTag(Map book, int tag) =>
+      _call('bookEpubTag', [book['bookUrl'], book['origin'], book['readConfig'], tag]);
+
   Future<void> keepTitle(Map row, bool keep) =>
       _call('keepTitle', [row['bookUrl'], row['index'], row['url'], keep]);
 

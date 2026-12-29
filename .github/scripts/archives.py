@@ -136,7 +136,9 @@ with ZipFile(assets / "ci.epub", "w") as archive:
         <nav epub:type="toc"><ol><li><a href="one.xhtml">初雪</a></li>
         <li><a href="two.xhtml">晴天</a></li></ol></nav></body></html>""")
     archive.writestr("OPS/one.xhtml", """<html><head><title>hidden-title</title></head><body>
-        <script>hidden-script</script><style>hidden-css</style><p>落雪😀</p></body></html>""")
+        <script>hidden-script</script><style>hidden-css</style><span style="display:none">hidden-ad</span>
+        <h2>冬日小记</h2><p>落雪😀</p><p><ruby>山<rp>（</rp><rt>shān</rt><rp>）</rp></ruby>路</p>
+        <img src="cover.png"/><p>雪后初晴</p></body></html>""")
     archive.writestr("OPS/two.xhtml", "<html><body><p>春光明媚</p></body></html>")
     archive.writestr("OPS/cover.png", cover)
 

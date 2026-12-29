@@ -113,7 +113,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
             row(context.label('switch_on', '开关'), Switch(value: _enabled, activeThumbColor: accent,
               onChanged: (value) => setState(() => _enabled = value)), height: 60, width: 90),
             ConstrainedBox(constraints: const BoxConstraints(minHeight: 65), child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center, children: [
+              runAlignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
               SizedBox(width: 100, child: Text(context.label('start_from', '开始日期'), style: text)),
               InkWell(onTap: _pickDate, child: Container(
                 width: 148, padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),

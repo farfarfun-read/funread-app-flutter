@@ -543,7 +543,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
     try {
       final row = _chapters[index], book = _book;
-      final page = book['origin'] == 'loc_book' && _url.endsWith('.epub') ? await db.chapterPage(row) : null;
+      final page = _epub ? await db.chapterPage(row) : null;
       final String source = page == null
           ? await chapterSource(db, book, _source, _chapters, index)
           : page.first;
@@ -1479,7 +1479,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     ),
   ));
 
-  bool get _replace => _config['useReplaceRule'] ?? !(_book['origin'] == 'loc_book' && _url.endsWith('.epub'));
+  bool get _epub => _book['origin'] == 'loc_book' && _url.endsWith('.epub');
+  bool get _replace => _config['useReplaceRule'] ?? !_epub;
+  int get _tags => _config['delTag'] is int ? _config['delTag'] : 0;
 
   Future<int?> _select(String title, List<String> items) {
     final scheme = Theme.of(context).colorScheme;
@@ -1553,6 +1555,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         return;
       } else if (action == 25) {
         await db.bookReflow(_book, !_reflow);
+      } else if (action == 43 || action == 44) {
+        await db.bookEpubTag(_book, action == 43 ? 4 : 2);
       } else if (action == 40) {
         const styles = ['DEFAULT', 'FULL', 'TEXT', 'SINGLE'];
         final choice = await _select(context.label('image_style', '图片样式'), styles);
@@ -2231,6 +2235,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 option(18, 'replace_rule_title', '替换净化', checked: _replace),
                                 option(39, 'same_title_removed', '移除重复标题', checked: (_titleOffset ?? 0) > 0),
                                 option(25, 're_segment', '重新分段', checked: _reflow),
+                                if (_epub) ...[
+                                  option(43, 'del_ruby_tag', '删除ruby标签', checked: _tags & 4 != 0),
+                                  option(44, 'del_h_tag', '删除h标签', checked: _tags & 2 != 0),
+                                ],
                                 option(40, 'image_style', '图片样式'),
                                 if (_txtTools || _book['origin'] != 'loc_book' && widget.onUpdateDirectory != null)
                                   option(28, 'update_toc', '更新目录'),
