@@ -18,6 +18,7 @@ import 'manga_pages.dart';
 import 'number_picker.dart';
 import 'photo.dart';
 import 'read_style.dart' show readingSlider;
+import 'reader_menu_overlay.dart' show readerMenuTransition;
 import 'reader_theme.dart';
 import 'source_reader.dart';
 
@@ -189,7 +190,20 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     if (mounted) widget.save(ink ? 'mangaThreshold' : 'mangaColor', ink ? _threshold : _color);
   }
 
-  bool _menu = false, _visible = true;
+  bool _menu = false, _closing = false, _visible = true;
+  bool get _animateMenu => widget.settings['themeMode'] != '3' && !MediaQuery.disableAnimationsOf(context);
+
+  void _closeMenu() {
+    if (!_menu || _closing) return;
+    setState(() {
+      if (_animateMenu) {
+        _closing = true;
+      } else {
+        _menu = false;
+      }
+    });
+  }
+
   bool _immersive = false;
   String? _error;
   Future<void> _writes = Future.value();
@@ -517,7 +531,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   Future<void> _switchBook() async {
     if (_switching) return;
-    if (_menu) setState(() => _menu = false);
+    _closeMenu();
     _switching = true;
     try {
       await _writes;
@@ -598,7 +612,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
         return;
       case -4:
       case -5:
-        if (option == -4) setState(() => _menu = false);
+        if (option == -4) _closeMenu();
         _adjust(option == -5);
         return;
     }
@@ -754,7 +768,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     return PopScope(
       canPop: !_menu,
       onPopInvokedWithResult: (done, _) {
-        if (!done) setState(() => _menu = false);
+        if (!done) _closeMenu();
       },
       child: Scaffold(
         backgroundColor: Colors.black,
@@ -812,13 +826,11 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                     }),
                   ),
                 ),
-              if (_menu) ...[
-                Semantics(button: true, label: context.label('content', '内容'),
-                  child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _menu = false))),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
+              if (_menu) readerMenuTransition(
+                closing: _closing, animate: _animateMenu,
+                content: context.label('content', '内容'), dismiss: _closeMenu,
+                onEnd: _closing ? () => setState(() => _menu = _closing = false) : null,
+                top: SizedBox(
                   height: MediaQuery.paddingOf(context).top + kToolbarHeight + (addition?.preferredSize.height ?? 0),
                   child: AppBar(
                     leading: BackButton(color: Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7),
@@ -850,8 +862,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                     ],
                   ),
                 ),
-                Positioned(left: 0, right: 0, bottom: 0, child: _progress(count)),
-              ],
+                bottom: _progress(count),
+              ),
             ],
           ),
         ),

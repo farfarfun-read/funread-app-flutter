@@ -15,7 +15,6 @@ class ReaderMenuOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final closing = data['closing'] as bool;
     final revision = data['revision'] as int;
-    final duration = data['animate'] == true ? (closing ? 180 : 220) : 0;
     final icons = data['icons'] as Map;
     final actions = (data['actions'] as List).cast<String>();
     final labels = data['labels'] as Map;
@@ -149,30 +148,43 @@ class ReaderMenuOverlay extends StatelessWidget {
           child: SizedBox(height: insets.bottom, width: double.infinity)),
       ]));
 
-    return ReaderTheme(config: data, child: TweenAnimationBuilder<double>(
+    return ReaderTheme(config: data, child: readerMenuTransition(
       key: ValueKey(revision),
-      duration: Duration(milliseconds: duration),
-      curve: closing ? const Cubic(.4, 0, 1, 1) : Curves.fastOutSlowIn,
-      tween: Tween(begin: closing ? 1.0 : 0.0, end: closing ? 0.0 : 1.0),
+      closing: closing, animate: data['animate'] == true,
+      top: top, bottom: bottom,
+      middle: data['brightnessVisible'] == true ? _Brightness(data: data, channel: channel) : null,
+      content: data['content'], dismiss: () => channel.invokeMethod<void>('dismiss'),
       onEnd: () {
         if (closing || !manga) channel.invokeMethod<void>(closing ? 'hidden' : 'shown', revision);
       },
-      builder: (context, value, _) => Stack(fit: StackFit.expand, children: [
-        Semantics(button: true, label: data['content'], child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: value == 1 ? () => channel.invokeMethod<void>('dismiss') : null,
-        )),
-        LayoutBuilder(builder: (_, bounds) => Opacity(opacity: value, child: Column(children: [
-          FractionalTranslation(translation: Offset(0, value - 1), child: top),
-          Expanded(child: data['brightnessVisible'] == true
-              ? _Brightness(data: data, channel: channel) : const SizedBox.shrink()),
-          FractionalTranslation(translation: Offset(0, 1 - value), child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: bounds.maxHeight * .65), child: bottom)),
-        ]))),
-      ]),
     ));
   }
 }
+
+Widget readerMenuTransition({
+  Key? key, required bool closing, required bool animate,
+  required Widget top, required Widget bottom, Widget? middle,
+  required String content, required VoidCallback dismiss, VoidCallback? onEnd,
+}) => TweenAnimationBuilder<double>(
+  key: key,
+  duration: Duration(milliseconds: animate ? (closing ? 180 : 220) : 0),
+  curve: closing ? const Cubic(.4, 0, 1, 1) : Curves.fastOutSlowIn,
+  tween: Tween(begin: closing ? 1.0 : 0.0, end: closing ? 0.0 : 1.0),
+  onEnd: onEnd,
+  builder: (context, value, _) => Stack(fit: StackFit.expand, children: [
+    Semantics(button: true, label: content, child: GestureDetector(
+      behavior: HitTestBehavior.opaque, onTap: value == 1 && !closing ? dismiss : null,
+    )),
+    LayoutBuilder(builder: (_, bounds) => IgnorePointer(ignoring: closing, child: Opacity(
+      opacity: value, child: Column(children: [
+        FractionalTranslation(translation: Offset(0, value - 1), child: top),
+        Expanded(child: middle ?? const SizedBox.shrink()),
+        FractionalTranslation(translation: Offset(0, 1 - value), child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: bounds.maxHeight * .65), child: bottom)),
+      ]),
+    ))),
+  ]),
+);
 
 class _Brightness extends StatefulWidget {
   const _Brightness({required this.data, required this.channel});

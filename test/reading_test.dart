@@ -810,6 +810,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(pages);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
     Future<void> openOptions() async {
       await tester.tap(find.byTooltip('更多选项'));
       await tester.pump();

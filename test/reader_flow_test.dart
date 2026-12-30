@@ -1766,8 +1766,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(MangaPages)), const Size(320, 640));
     await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
-    await tester.pumpAndSettle();
+    await tester.pump();
     final slider = find.byType(Slider);
+    final bar = find.byType(AppBar);
+    expect(tester.getBottomLeft(bar).dy, 0);
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(tester.getTopLeft(bar).dy, inExclusiveRange(-80, 0));
+    expect(tester.getCenter(slider).dy, greaterThan(586));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(tester.getTopLeft(bar).dy, 0);
     expect(tester.widget<Slider>(slider).onChanged, isNull);
     final center = tester.getCenter(slider);
     expect(center.dx, closeTo(160, 1));
@@ -1784,7 +1791,31 @@ void main() {
     await _tap(tester, find.text('上一章'));
     expect(db.saved.last, (1, 0));
     await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(tester.getTopLeft(bar).dy, inExclusiveRange(-80, 0));
+    expect(tester.getCenter(slider).dy, greaterThan(center.dy));
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(tester.getBottomLeft(bar).dy, 0);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(slider, findsNothing);
+  });
+
+  testWidgets('电子纸主题的漫画菜单立即打开和关闭', (tester) async {
+    final db = _Books();
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', chapter: 1, flags: 128,
+      settings: const {'themeMode': '3'}, save: (_, _) {}, onFlags: (_) {},
+    )));
     await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pump();
+    expect(tester.getTopLeft(find.byType(AppBar)).dy, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     expect(find.byType(Slider), findsNothing);
   });
 
