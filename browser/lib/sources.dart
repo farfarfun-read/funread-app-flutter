@@ -375,25 +375,17 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
     focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: blue)));
 
-  TextSpan fieldLabel(Json spec) => TextSpan(
-    style: TextStyle(color: subtle, fontSize: 14),
-    children: [
-      if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Color(0xfff56c6c))),
-      TextSpan(text: spec['title']),
-    ]);
+  // Element Plus rounds each label up when calculating its left margin,
+  // but the label itself retains the fractional width of mixed Latin/CJK text.
+  final labelWidths = <Json, double>{};
+  late final markerWidth = systemTextMetrics('*', 14, 400).width + 4;
+  double labelWidth(Json spec) => labelWidths.putIfAbsent(spec, () =>
+    (systemTextMetrics(spec['title'], 14, 400).width + (spec['required'] == true ? markerWidth : 0)).ceilToDouble());
 
-  // All labels in a tab share a column, including mixed Latin and Chinese names.
-  double labelWidth(List<Json> fields) {
-    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context));
-    double width = 0;
-    for (final spec in fields) {
-      painter.text = fieldLabel(spec);
-      painter.layout();
-      if (painter.width > width) width = painter.width;
-    }
-    painter.dispose();
-    return width.ceilToDouble();
-  }
+  Widget fieldLabel(Json spec) => Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+    if (spec['required'] == true) SystemLabel('*', 14, const Color(0xfff56c6c), surface, height: 32 / 14),
+    SystemLabel(spec['title'], 14, subtle, surface, height: 32 / 14),
+  ]);
 
   Widget field(Json spec, double width) {
     final id = spec['id'] as String;
@@ -450,10 +442,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(width: width + 12, height: 32, child: Align(alignment: Alignment.centerRight,
-          child: GestureDetector(excludeFromSemantics: true, behavior: HitTestBehavior.opaque,
-            onTap: activate, child: Padding(padding: const EdgeInsets.only(right: 12),
-              child: Center(widthFactor: 1, child: Text.rich(fieldLabel(spec), textAlign: TextAlign.end)))))),
+        SizedBox(width: width - labelWidth(spec)),
+        GestureDetector(excludeFromSemantics: true, behavior: HitTestBehavior.opaque,
+          onTap: activate, child: Padding(padding: const EdgeInsets.only(right: 12), child: fieldLabel(spec))),
         Expanded(child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 32),
           child: Align(alignment: Alignment.bottomLeft, heightFactor: 1,
             child: Semantics(container: true, label: spec['title'], child: input)))),
@@ -462,7 +453,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
 
   Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
     DecoratedBox(decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 2, color: lightLine))),
-      child: SizedBox(height: 40, child: _SourceTabs(labels, active, tap, ink, blue, secondary)));
+      child: SizedBox(height: 40, child: _SourceTabs(labels, active, tap, ink, blue, secondary, surface)));
 
   static const actions = {
       '推送源': WebIcons.upload, '拉取源': WebIcons.download, '生成源': WebIcons.dArrowRight,
@@ -1009,23 +1000,29 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final groups = snap.requireData;
       final fields = (groups[section]['children'] as List).cast<Json>();
-      final width = labelWidth(fields);
-      final left = Column(children: [
+      final width = fields.map(labelWidth).fold<double>(0, max);
+      // Element Plus puts the fields before the selected tab in keyboard order
+      // even though it displays the tab strip above them.
+      Widget tabbed(Widget header, Widget contents, {int flex = 1}) =>
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FocusTraversalOrder(order: const NumericFocusOrder(2), child: header),
+          Expanded(flex: flex, child: FocusTraversalOrder(order: const NumericFocusOrder(1), child: contents)),
+        ]);
+      final left = tabbed(
         strip({for (final g in groups.entries) g.key: g.value['name']}, section,
           (key) => setState(() => section = key)),
-        Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
-          children: [for (final spec in fields) field(spec, width)])),
-      ]);
+        ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
+          children: [for (final spec in fields) field(spec, width)]),
+      );
       // Leave at least 360px below the header when a mobile keyboard opens.
       final height = narrow ? max(409.0, size.height) : null;
       final bottom = narrow || outputHeights.containsKey(tab) ? 0.0 : 17.0;
-      final right = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        strip(tabs, tab, select),
-        Expanded(flex: flex, child: Padding(padding: EdgeInsets.only(top: 4, bottom: bottom),
-          child: panel(stackedHeight: height))),
-      ]);
+      final right = tabbed(strip(tabs, tab, select),
+        Padding(padding: EdgeInsets.only(top: 4, bottom: bottom), child: panel(stackedHeight: height)), flex: flex);
       // Keep each pane together in accessibility traversal order as it moves.
-      Widget pane(Widget child) => Semantics(container: true, explicitChildNodes: true, child: child);
+      Widget pane(Widget child) => FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(secondary: WidgetOrderTraversalPolicy()),
+        child: Semantics(container: true, explicitChildNodes: true, child: child));
       return Padding(padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 20),
         child: Flex(direction: narrow ? Axis.vertical : Axis.horizontal,
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1060,11 +1057,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
 // Horizontal tab headers show one page of labels at a time on narrow screens.
 // Both the form and the output pane keep their own scroll position.
 class _SourceTabs extends StatefulWidget {
-  const _SourceTabs(this.labels, this.active, this.select, this.ink, this.accent, this.secondary);
+  const _SourceTabs(this.labels, this.active, this.select, this.ink, this.accent, this.secondary, this.surface);
   final Map<String, String> labels;
   final String active;
   final ValueChanged<String> select;
-  final Color ink, accent, secondary;
+  final Color ink, accent, secondary, surface;
 
   @override
   State<_SourceTabs> createState() => _SourceTabsState();
@@ -1075,6 +1072,7 @@ class _SourceTabsState extends State<_SourceTabs> {
   final nodes = <String, FocusNode>{};
   bool overflow = false;
   bool measured = false;
+  String? hovered;
   static const duration = Duration(milliseconds: 300);
   static const arrowWidth = 20.0;
 
@@ -1090,7 +1088,11 @@ class _SourceTabsState extends State<_SourceTabs> {
   @override
   void didUpdateWidget(_SourceTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.active != widget.active && overflow) {
+    if (oldWidget.active == widget.active) return;
+    // Dropping a focused tab would otherwise restore the last form field
+    // even when a shortcut just switched the other pane to the JSON editor.
+    nodes[oldWidget.active]?.unfocus();
+    if (overflow) {
       final keys = widget.labels.keys.toList();
       reveal(keys.indexOf(widget.active) > keys.indexOf(oldWidget.active));
     }
@@ -1108,8 +1110,16 @@ class _SourceTabsState extends State<_SourceTabs> {
   }
 
   void choose(String key) {
-    nodes[key]?.requestFocus();
+    if (key == widget.active) {
+      // A delayed request here would steal focus back after a quick Tab.
+      nodes[key]?.requestFocus();
+      return;
+    }
     widget.select(key);
+    // Only the active tab is focusable. Wait until its node has been attached.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active == key) nodes[key]?.requestFocus();
+    });
   }
 
   void move(int step) {
@@ -1118,7 +1128,7 @@ class _SourceTabsState extends State<_SourceTabs> {
   }
 
   Widget arrow(int step) => Semantics(button: true, label: step < 0 ? '上一个标签' : '下一个标签',
-    child: InkWell(onTap: () {
+    child: InkWell(canRequestFocus: false, onTap: () {
       final position = scroll.position;
       final page = position.pixels + position.viewportDimension * step;
       final target = page.clamp(0.0, position.maxScrollExtent).toDouble();
@@ -1126,18 +1136,35 @@ class _SourceTabsState extends State<_SourceTabs> {
     }, child: SizedBox(width: arrowWidth, height: 40, child: Center(child: RotatedBox(
       quarterTurns: step < 0 ? 1 : 3, child: Icon(WebIcons.arrowDown, color: widget.secondary, size: 12))))));
 
+  Widget focusRing() => IgnorePointer(child: ExcludeSemantics(child: ExcludeFocus(
+    child: HtmlElementView.fromTagName(tagName: 'div', key: ValueKey(widget.accent), onElementCreated: (view) {
+      (view as web.HTMLDivElement)
+        ..className = 'source-tab-focus'
+        ..style.pointerEvents = 'none'
+        ..style.color = '#${widget.accent.toARGB32().toRadixString(16).substring(2)}';
+    }))));
+
   @override
   Widget build(BuildContext context) {
     final keys = widget.labels.keys;
     Widget tab(String key) {
       final active = widget.active == key;
       final node = nodes.putIfAbsent(key, FocusNode.new);
-      return Semantics(role: SemanticsRole.tab, selected: active, child: InkWell(focusNode: node, onTap: () => choose(key),
-        child: Padding(padding: EdgeInsets.only(left: key == keys.first ? 0 : 20, right: key == keys.last ? 0 : 20),
-          child: Container(alignment: Alignment.center,
-            foregroundDecoration: active ? BoxDecoration(border: Border(bottom: BorderSide(color: widget.accent, width: 2))) : null,
-            child: Text(widget.labels[key]!, style: TextStyle(
-              color: active ? widget.accent : widget.ink, fontSize: 14, fontWeight: FontWeight.w500))))));
+      // Recreate the semantic element on deselection so the previous tab
+      // does not retain Flutter web's tabindex="0".
+      return Semantics(key: ValueKey((key, active)), role: SemanticsRole.tab, selected: active,
+        child: InkWell(focusNode: node, canRequestFocus: active, onTap: () => choose(key),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          onHover: (value) => setState(() => hovered = value ? key : null),
+          onFocusChange: (_) => setState(() {}),
+          child: Stack(fit: StackFit.passthrough, children: [
+            Padding(padding: EdgeInsets.only(left: key == keys.first ? 0 : 20, right: key == keys.last ? 0 : 20),
+              child: Container(alignment: Alignment.center,
+                foregroundDecoration: active ? BoxDecoration(border: Border(bottom: BorderSide(color: widget.accent, width: 2))) : null,
+                child: SystemLabel(widget.labels[key]!, 14, active || hovered == key ? widget.accent : widget.ink,
+                  widget.surface, weight: 500))),
+            if (node.hasFocus) Positioned.fill(child: focusRing()),
+          ])));
     }
     return Row(children: [
       if (overflow) arrow(-1),
@@ -1369,8 +1396,7 @@ class _SourceNumberState extends State<_SourceNumber> {
     repeat?.cancel();
     if (mounted && event is PointerUpEvent) finishRepeat?.call(event.timeStamp);
     finishRepeat = null;
-    // InkWell still handles keyboard activation. Ignore the pointer's tap
-    // until its up event has finished dispatching.
+    // Ignore the pointer's tap until its up event has finished dispatching.
     scheduleMicrotask(() => pointer = null);
   }
 
@@ -1402,10 +1428,12 @@ class _SourceNumberState extends State<_SourceNumber> {
             borderRadius: BorderRadius.horizontal(left: decrease ? corner : Radius.zero, right: decrease ? Radius.zero : corner),
             child: Listener(onPointerDown: tap == null ? null : (event) => press(event, delta),
               onPointerUp: release, onPointerCancel: release,
-              child: InkWell(onTap: tap == null ? null : () { if (pointer == null) tap(); },
+              // The spin field is one Tab stop. Its arrow keys and the
+              // accessible increase/decrease actions use the same step logic.
+              child: InkWell(canRequestFocus: false, onTap: tap == null ? null : () { if (pointer == null) tap(); },
                 child: DecoratedBox(
                   decoration: BoxDecoration(border: decrease ? Border(right: edge) : Border(left: edge)),
-                  child: Icon(decrease ? Icons.remove : Icons.add, size: 14, color: tap == null ? edge.color : widget.color)))))));
+                  child: Icon(decrease ? WebIcons.minus : WebIcons.plus, size: 14, color: tap == null ? edge.color : widget.color)))))));
     }
     return SizedBox(width: 150, height: 32, child: CallbackShortcuts(bindings: {
       const SingleActivator(LogicalKeyboardKey.arrowUp): () => step(1),

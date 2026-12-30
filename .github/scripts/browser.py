@@ -202,6 +202,53 @@ def replay(browser, version, checkout):
     def check_source_controls():
         editor = page.locator("textarea:focus").first
 
+        def check_tab_order(name):
+            # Tab visits only the selected tab. Arrow keys change selection,
+            # wrap around the strip and keep the new tab focused.
+            basic = page.get_by_role("tab", name="基础", exact=True)
+            expect(basic).to_be_visible()
+            for label in ["趣读", "书源", "订阅源"]:
+                page.keyboard.press("Tab")
+                expect(page.get_by_role("link", name=label, exact=True)).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(page.get_by_role("button", name=re.compile("^切换[浅深]色模式$"))).to_be_focused()
+            page.keyboard.press("Tab")
+            if name == "bookSource":
+                first = (page.get_by_role("button", name=re.compile("^源类型 "))
+                         if flutter else page.get_by_role("combobox").first)
+                expect(first).to_be_focused()
+                page.keyboard.press("Tab")
+            expect(editor).to_be_visible()
+            basic.click()
+            expect(basic).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(page.get_by_role("button", name="推送源", exact=True)).to_be_focused()
+            page.keyboard.press("Shift+Tab")
+            expect(basic).to_be_focused()
+            second = "搜索" if name == "bookSource" else "列表"
+            previous = basic
+            for arrow, label in [("ArrowRight", second), ("ArrowLeft", "基础"), ("ArrowUp", "其他"), ("ArrowDown", "基础")]:
+                page.keyboard.press(arrow)
+                selected = page.get_by_role("tab", name=label, exact=True)
+                expect(selected).to_be_focused()
+                expect(selected).to_have_attribute("aria-selected", "true")
+                expect(selected).to_have_js_property("tabIndex", 0)
+                expect(previous).to_have_attribute("aria-selected", "false")
+                expect(previous).to_have_js_property("tabIndex", -1)
+                if label == "其他":
+                    # The increase/decrease buttons are not additional Tab stops.
+                    page.keyboard.press("Shift+Tab")
+                    number = page.locator("input:focus")
+                    expect(number).to_be_visible()
+                    for keypress, expected in [("ArrowUp", "1"), ("ArrowUp", "2"), ("ArrowDown", "1")]:
+                        page.keyboard.press(keypress)
+                        expect(number).to_have_value(expected)
+                    page.keyboard.press("Tab")
+                    expect(selected).to_be_focused()
+                    print(version, name, "sort order keyboard steps matched")
+                previous = selected
+            print(version, name, "source tab order and arrow navigation matched")
+
         def resize_selection(value):
             page.keyboard.press("Control+a")
             for width in (900, 1366):
@@ -224,12 +271,14 @@ def replay(browser, version, checkout):
             output = page.locator("flt-semantics textarea").last if flutter else page.locator("#source-json")
             box = output.bounding_box()
             assert box and abs(box["x"] - 747) <= 1 and abs(box["y"] - 93) <= 1, box
+            assert abs(box["width"] - 599) <= 1 and abs(box["height"] - 790) <= 1, box
             assert output.evaluate("field => document.elementFromPoint(860, 175) === field")
             page.mouse.click(860, 175)
             expect(editor).to_have_value(re.compile(f'"{key}": {index}'))
             generated = editor.input_value()
             source = json.loads(generated)
             assert source[key] == index, generated
+            assert source["customOrder"] == 1, generated
             assert source["bookSourceUrl" if name == "bookSource" else "sourceUrl"] == "跨屏编辑", generated
             return generated
 
@@ -238,6 +287,7 @@ def replay(browser, version, checkout):
             page.goto("about:blank")
             page.goto(base + ("/flutter/#/" if flutter else "/vue/index.html#/") + name)
             expect(page).to_have_title(title)
+            check_tab_order(name)
             page.locator("flt-semantics textarea" if flutter else "#source-edit textarea:visible").first.click()
             type_field("跨屏编辑", replace=True)
             resize_selection("跨屏编辑")
@@ -407,19 +457,26 @@ def replay(browser, version, checkout):
             return route.fulfill(json=dict(isSuccess=True, data=fixture[url.path], errorMsg=""))
 
         def expect_line(text, position):
-            reader.wait_for_function("""([text, position]) => {
+            visible = """([text, position]) => {
                 const recent = JSON.parse(localStorage.getItem('readingRecent'))
                 if (sessionStorage.chapterPos !== String(position) || recent?.chapterPos !== position) return false
                 return [...document.querySelectorAll('flt-semantics, div[data-chapterpos]')].some(e => {
                     const box = e.getBoundingClientRect()
                     return e.textContent === text && box.height > 0 && box.y <= 24 && box.bottom > 0
                 })
-            }""", arg=[text, position])
+            }"""
+            reader.wait_for_function(visible, arg=[text, position])
+            # Vue restores the scroll offset in requestAnimationFrame and
+            # publishes progress via IntersectionObserver. Require the same
+            # position after a paint before releasing an image or turning a page.
+            reader.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+            assert reader.evaluate(visible, [text, position]), (version, text, position)
 
         reader = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
         reader.on("pageerror", lambda error: errors.append(error.stack or str(error)))
         reader.route("**/*", serve)
         reader.route(base + "/**", serve_illustrated)
+        reader.route_web_socket("**/*", socket)
         try:
             reader.goto(base + ("/flutter/#/" if flutter else "/vue/index.html#/"))
             if flutter:
@@ -485,6 +542,15 @@ def replay(browser, version, checkout):
             assert all(abs(bounds[key] - expected[key]) < 0.25 for key in bounds), (expected, bounds)
             print(version, "inline image bounds matched", bounds)
         finally:
+            if sys.exc_info()[0] is not None and not reader.is_closed() and reader.url.startswith(base + "/"):
+                state = reader.evaluate("""() => ({
+                    position: sessionStorage.chapterPos, recent: localStorage.readingRecent, scroll: scrollY,
+                    lines: [...document.querySelectorAll('flt-semantics, div[data-chapterpos]')]
+                        .filter(e => e.textContent && e.textContent.length < 32)
+                        .map(e => [e.textContent, e.getBoundingClientRect().y]),
+                    images: [...document.images].map(e => [e.naturalWidth, e.getBoundingClientRect().toJSON()])
+                })""")
+                (out / f"{version}-illustrated.json").write_text(json.dumps(state, ensure_ascii=False, indent=2))
             reader.close()
 
     def check_pdf_reader():
@@ -1271,8 +1337,9 @@ def replay(browser, version, checkout):
                 expect(editor).to_have_js_property("selectionStart", 0)
                 expect(editor).to_have_js_property("selectionEnd", len(generated))
                 page.keyboard.press("Control+c")
-                page.wait_for_function("async text => (await navigator.clipboard.readText()) === text", arg=generated)
-                copied = json.loads(generated)
+                clipboard = page.evaluate("navigator.clipboard.readText()")
+                assert clipboard == generated, clipboard
+                copied = json.loads(clipboard)
                 prefix = "bookSource" if name == "bookSource" else "source"
                 assert copied.get(prefix + "Url") == "离线编辑测试", copied
                 item = {prefix + "Url": "https://fixture.invalid", prefix + "Name": "离线雪😀",

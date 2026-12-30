@@ -27,4 +27,6 @@ abstract final class WebIcons {
   static const successFilled = IconData(0xf016, fontFamily: 'WebIcons');
   static const warningFilled = IconData(0xf017, fontFamily: 'WebIcons');
   static const circleCloseFilled = IconData(0xf018, fontFamily: 'WebIcons');
+  static const minus = IconData(0xf019, fontFamily: 'WebIcons');
+  static const plus = IconData(0xf01a, fontFamily: 'WebIcons');
 }
