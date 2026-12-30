@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:math' show max;
 import 'dart:ui' show SemanticsRole;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
@@ -11,6 +14,12 @@ import 'notice.dart';
 import 'service.dart';
 import 'system_text.dart';
 import 'web_icon.dart';
+
+// Imported source files may contain numeric strings or the numbers themselves.
+num? _numberValue(Object? value) {
+  final parsed = value is num ? value : value is String ? num.tryParse(value) : null;
+  return parsed != null && parsed.isFinite ? parsed : null;
+}
 
 class Sources extends StatefulWidget {
   const Sources({super.key, required this.book});
@@ -23,6 +32,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   static const pretty = JsonEncoder.withIndent('    ');
   final text = TextEditingController();
   final jsonFocus = FocusNode();
+  final fieldSizes = <Json, _SourceTextSize>{};
   final outputHeights = <String, double>{};
   bool jsonEdited = false;
   bool emptyObject = false;
@@ -73,7 +83,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     fontFamily: 'Noto Mono', fontFamilyFallback: const ['Roboto', 'Emoji']);
 
   Json empty() => widget.book ? {for (final key in ['ruleSearch', 'ruleBookInfo', 'ruleToc', 'ruleContent', 'ruleExplore']) key: <String, dynamic>{}} : {};
-  Json copy(Json value) => jsonDecode(jsonEncode(value)) as Json;
+
+  Json formCopy(Json value) {
+    final fields = jsonDecode(jsonEncode(value)) as Json;
+    // The original number controls apply their minimum even on hidden tabs.
+    for (final key in ['customOrder', if (widget.book) 'weight']) {
+      if ((_numberValue(fields[key]) ?? 0) < 0) fields[key] = 0;
+    }
+    return fields;
+  }
 
   @override
   void dispose() {
@@ -149,7 +167,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     if (stack.length > 50) stack.removeAt(0);
     storage.setItem('history', jsonEncode(history));
     setState(() {
-      current = copy(item);
+      current = formCopy(item);
+      fieldSizes.clear();
       revision++;
     });
   }
@@ -269,7 +288,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             return;
           }
           // A failed request or edits made while it was pending must leave the draft intact.
-          if (jsonEncode(current) == draft) current = copy(item);
+          if (jsonEncode(current) == draft) current = formCopy(item);
           failedUrls.remove(item[url]);
           final rows = {for (final row in sources) row[url]: row};
           rows[item[url]] = item;
@@ -340,19 +359,23 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     }
     final hint = spec['hint'] as String?;
     final choices = spec['array'] as List?;
-    final option = value is int ? value : value is String ? int.tryParse(value) : null;
+    // The original web form uses Boolean(value). Non-empty strings and nonzero numbers are on.
+    final enabled = value != null && value != false && value != 0 && value != '';
+    late final number = _numberValue(value);
+    late final option = number != null && number >= 0 && number < choices!.length && number == number.truncate()
+        ? number.toInt() : null;
     final input = switch (spec['type']) {
-      'Boolean' => Semantics(toggled: value == true,
-        child: InkWell(onTap: () => setState(() => change(value != true)), borderRadius: BorderRadius.circular(16),
+      'Boolean' => Semantics(toggled: enabled,
+        child: InkWell(onTap: () => setState(() => change(!enabled)), borderRadius: BorderRadius.circular(16),
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AnimatedContainer(
             duration: const Duration(milliseconds: 200), curve: Curves.ease,
             width: 40, height: 20, padding: const EdgeInsets.all(2),
-            alignment: value == true ? Alignment.centerRight : Alignment.centerLeft,
-            decoration: BoxDecoration(color: value == true ? blue : line, borderRadius: BorderRadius.circular(10)),
+            alignment: enabled ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(color: enabled ? blue : line, borderRadius: BorderRadius.circular(10)),
             child: const DecoratedBox(decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
               child: SizedBox.square(dimension: 16)))))),
       'Array' => DropdownButtonFormField<int>(
-        initialValue: option != null && option >= 0 && option < choices!.length ? option : null,
+        initialValue: option,
         hint: Text('Select', style: TextStyle(fontSize: 14, color: placeholder)),
         decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 11)),
         icon: Padding(padding: const EdgeInsets.only(right: 11), child: Icon(WebIcons.arrowDown, size: 14, color: placeholder)),
@@ -360,10 +383,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
         onChanged: change),
       'Number' => _SourceNumber(
-        title: spec['title'], initial: option, changed: change, decoration: decoration(null),
+        title: spec['title'], initial: number, changed: change, decoration: decoration(null),
         color: subtle, fill: lightFill),
       _ => _SourceText(value: value?.toString() ?? '', color: subtle, changed: change,
-        decoration: decoration(hint, multiline: true).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
+        hint: hint, size: fieldSizes.putIfAbsent(spec, _SourceTextSize.new),
+        decoration: decoration(null, multiline: true).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -701,7 +725,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             if (!selected.add(address)) selected.remove(address);
           });
           void edit() => setState(() {
-            current = copy(row);
+            current = formCopy(row);
+            fieldSizes.clear();
             revision++;
           });
           return Container(height: 40, margin: const EdgeInsets.only(bottom: 6),
@@ -794,13 +819,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       textAlignVertical: TextAlignVertical.top, style: codeStyle,
       decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13, multiline: true)
         .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 7, 11, 5))));
-    if (stackedHeight == null) return editor;
-    return Padding(padding: const EdgeInsets.only(bottom: 4), child: editor);
+    return Padding(padding: EdgeInsets.only(bottom: stackedHeight == null ? 0 : 4), child: editor);
   }
 
   Widget editor() {
     final size = MediaQuery.sizeOf(context);
     final narrow = size.width <= 900;
+    // One widget tree keeps the focused textarea and its native selection in
+    // place when changing orientation. Stacked panes use their natural height.
+    final flex = narrow ? 0 : 1;
     final form = FutureBuilder<Json>(future: schema, builder: (_, snap) {
       if (snap.hasError) return Text('${snap.error}');
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
@@ -813,27 +840,23 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
           children: [for (final spec in fields) field(spec, width)])),
       ]);
-      if (narrow) {
-        // Leave at least 360px under the 49px header when a mobile keyboard reduces the viewport.
-        final height = size.height.clamp(409.0, double.infinity).toDouble();
-        return Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(height: height - 51, child: left),
-            tools(true),
-            strip(tabs, tab, select),
-            const SizedBox(height: 4),
-            panel(stackedHeight: height),
-          ]));
-      }
-      // A manually sized textarea can also use the default bottom margin.
-      final bottom = outputHeights.containsKey(tab) ? 0.0 : 17.0;
-      final right = Column(children: [
+      // Leave at least 360px below the header when a mobile keyboard opens.
+      final height = narrow ? max(409.0, size.height) : null;
+      final bottom = narrow || outputHeights.containsKey(tab) ? 0.0 : 17.0;
+      final right = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         strip(tabs, tab, select),
-        Expanded(child: Padding(padding: EdgeInsets.only(top: 4, bottom: bottom), child: panel())),
+        Expanded(flex: flex, child: Padding(padding: EdgeInsets.only(top: 4, bottom: bottom),
+          child: panel(stackedHeight: height))),
       ]);
-      return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
-        Expanded(child: left), tools(false), Expanded(child: right),
-      ]));
+      // Keep each pane together in accessibility traversal order as it moves.
+      Widget pane(Widget child) => Semantics(container: true, explicitChildNodes: true, child: child);
+      return Padding(padding: EdgeInsets.symmetric(horizontal: narrow ? 12 : 20),
+        child: Flex(direction: narrow ? Axis.vertical : Axis.horizontal,
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(flex: flex, child: SizedBox(height: height == null ? null : height - 51, child: pane(left))),
+            pane(tools(narrow)),
+            Expanded(flex: flex, child: pane(right)),
+          ]));
     });
     final page = Column(children: [
       Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -879,9 +902,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                 constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
                 icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle)))),
         ])),
-      if (narrow) form else Expanded(child: form),
+      Expanded(flex: flex, child: form),
     ]);
-    return narrow ? SingleChildScrollView(child: page) : page;
+    return SingleChildScrollView(child: SizedBox(height: narrow ? null : size.height, child: page));
   }
 
   @override
@@ -1006,11 +1029,19 @@ class _SourceTabsState extends State<_SourceTabs> {
   }
 }
 
-// The source form uses multiline textareas with a vertical resize grip. Editing
-// after a manual resize returns the field to its content-driven height.
+// A tab or an offscreen row can be unmounted while the source stays open.
+class _SourceTextSize {
+  double? height;
+  double? viewportWidth;
+  double? contentHeight;
+}
+
 class _SourceText extends StatefulWidget {
-  const _SourceText({required this.value, required this.color, required this.changed, required this.decoration});
+  const _SourceText({required this.value, required this.color, required this.changed,
+    required this.decoration, required this.size, this.hint});
+  final _SourceTextSize size;
   final String value;
+  final String? hint;
   final Color color;
   final ValueChanged<String> changed;
   final InputDecoration decoration;
@@ -1019,16 +1050,69 @@ class _SourceText extends StatefulWidget {
 }
 
 class _SourceTextState extends State<_SourceText> {
-  double? height;
+  _SourceTextSize get size => widget.size;
+
+  TextStyle get style => TextStyle(fontSize: 14, height: 1.5, color: widget.color);
+  String? get wrappedHint => widget.hint?.replaceAll('://', '://\u2060');
+
+  int rows(double height) {
+    final lineHeight = MediaQuery.textScalerOf(context).scale(14) * 1.5;
+    return max(1, (height / lineHeight).floor());
+  }
+
+  void measureContent() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && size.height == null) size.contentHeight = context.size?.height;
+    });
+  }
+
+  // Only a change of line count cancels a manual resize. Measure before
+  // changing constraints to avoid flashing the default height on each key.
+  bool keepHeight(String value) {
+    final natural = size.contentHeight;
+    if (natural == null || natural == size.height) return false;
+    final count = rows(natural);
+    final painter = TextPainter(
+      text: TextSpan(text: value.isEmpty ? wrappedHint ?? ' ' : value, style: style),
+      textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context),
+      maxLines: count);
+    painter.layout(maxWidth: max(0, context.size!.width - widget.decoration.contentPadding!.horizontal));
+    final same = !painter.didExceedMaxLines && painter.computeLineMetrics().length == count;
+    painter.dispose();
+    return same;
+  }
 
   @override
-  Widget build(BuildContext context) => _ResizeArea(minimum: 31, resized: (value) => setState(() => height = value),
-    child: SizedBox(height: height, child: TextFormField(initialValue: widget.value, maxLines: null,
-      expands: height != null, textAlignVertical: TextAlignVertical.top,
-      keyboardType: TextInputType.multiline, decoration: widget.decoration,
-      style: TextStyle(fontSize: 14, height: 1.5, color: widget.color),
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.sizeOf(context).width;
+    if (size.viewportWidth == null) {
+      measureContent();
+    } else if (width != size.viewportWidth) {
+      size.height ??= size.contentHeight;
+    }
+    size.viewportWidth = width;
+  }
+
+  InputDecoration get decoration {
+    final hint = widget.hint;
+    if (hint == null) return widget.decoration;
+    // Keep sample URLs together when wrapping. The accessible hint retains
+    // the literal text, even if a resized textarea shows only the first row.
+    return widget.decoration.copyWith(hint: Text(wrappedHint!,
+      semanticsLabel: hint, style: widget.decoration.hintStyle?.copyWith(height: 1.5),
+      maxLines: size.height == null ? null : rows(size.height!), overflow: TextOverflow.clip));
+  }
+
+  @override
+  Widget build(BuildContext context) => _ResizeArea(minimum: 31, resized: (value) => setState(() => size.height = value),
+    child: SizedBox(height: size.height, child: TextFormField(initialValue: widget.value, maxLines: null,
+      expands: size.height != null, textAlignVertical: TextAlignVertical.top,
+      keyboardType: TextInputType.multiline, decoration: decoration,
+      style: style,
       onChanged: (value) {
-        if (height != null) setState(() => height = null);
+        if (size.height != null && !keepHeight(value)) setState(() => size.height = null);
+        if (size.height == null) measureContent();
         widget.changed(value);
       })));
 }
@@ -1078,8 +1162,8 @@ class _SourceNumber extends StatefulWidget {
   const _SourceNumber({required this.title, required this.initial, required this.changed,
     required this.decoration, required this.color, required this.fill});
   final String title;
-  final int? initial;
-  final ValueChanged<int> changed;
+  final num? initial;
+  final ValueChanged<num> changed;
   final InputDecoration decoration;
   final Color color, fill;
 
@@ -1088,20 +1172,79 @@ class _SourceNumber extends StatefulWidget {
 }
 
 class _SourceNumberState extends State<_SourceNumber> {
-  late final input = TextEditingController(text: widget.initial?.toString());
-  int get value => int.tryParse(input.text) ?? 0;
+  late final input = TextEditingController(text: widget.initial == null ? null : display(widget.initial!));
+  final focus = FocusNode();
+  bool edited = false;
+  Timer? repeat;
+  ValueChanged<Duration>? finishRepeat;
+  int? pointer;
+
+  String display(num value) => value <= 0 ? '0' : value.toString();
+  num get value {
+    final parsed = _numberValue(input.text);
+    return parsed == null || parsed < 0 ? 0 : parsed;
+  }
   bool get canDecrease => input.text.isEmpty || value > 0;
 
   @override
+  void initState() {
+    super.initState();
+    focus.addListener(() {
+      if (!mounted || focus.hasFocus || !edited) return;
+      edited = false;
+      setState(() => input.text = display(value));
+    });
+  }
+
+  @override
   void dispose() {
+    repeat?.cancel();
+    focus.dispose();
     input.dispose();
     super.dispose();
   }
 
+  // As in the web editor, step on press and repeat while the mouse is held,
+  // including when the pointer leaves the button before it is released.
+  void press(PointerDownEvent event, int delta) {
+    if (event.buttons != kPrimaryButton || pointer != null) return;
+    pointer = event.pointer;
+    step(delta);
+    const delay = Duration(milliseconds: 600);
+    const interval = Duration(milliseconds: 100);
+    final start = event.timeStamp;
+    var repeated = 0;
+    // A busy frame may delay timer callbacks. Apply each interval only once,
+    // using the pointer timestamps to account for any missed ticks on release.
+    void advance(Duration elapsed) {
+      final count = (elapsed - delay).inMilliseconds ~/ interval.inMilliseconds;
+      if (count <= repeated) return;
+      step(delta * (count - repeated));
+      repeated = count;
+    }
+    repeat = Timer.periodic(interval, (timer) => advance(interval * timer.tick));
+    finishRepeat = (end) => advance(end - start);
+  }
+
+  void release(PointerEvent event) {
+    if (event.pointer != pointer) return;
+    repeat?.cancel();
+    if (mounted && event is PointerUpEvent) finishRepeat?.call(event.timeStamp);
+    finishRepeat = null;
+    // InkWell still handles keyboard activation. Ignore the pointer's tap
+    // until its up event has finished dispatching.
+    scheduleMicrotask(() => pointer = null);
+  }
+
   void step(int delta) {
     if (delta < 0 && !canDecrease) return;
-    final next = value + delta;
-    setState(() => input.text = next < 0 ? '0' : next.toString());
+    final current = value;
+    // Keep the decimal precision of the input when stepping, e.g. 1.1 minus 1.
+    final parts = current.toString().split('.');
+    final decimals = parts.length == 2 ? parts.last.length : 0;
+    final next = current + delta;
+    final rounded = decimals <= 20 ? num.parse(next.toStringAsFixed(decimals)) : next;
+    setState(() => input.text = display(rounded));
     widget.changed(value);
   }
 
@@ -1119,18 +1262,25 @@ class _SourceNumberState extends State<_SourceNumber> {
           padding: EdgeInsets.fromLTRB(decrease ? 1 : 0, 1, decrease ? 0 : 1, 1),
           child: Material(color: widget.fill, clipBehavior: Clip.antiAlias,
             borderRadius: BorderRadius.horizontal(left: decrease ? corner : Radius.zero, right: decrease ? Radius.zero : corner),
-            child: InkWell(onTap: tap, child: DecoratedBox(
-              decoration: BoxDecoration(border: decrease ? Border(right: edge) : Border(left: edge)),
-              child: Icon(decrease ? Icons.remove : Icons.add, size: 14, color: tap == null ? edge.color : widget.color))))));
+            child: Listener(onPointerDown: tap == null ? null : (event) => press(event, delta),
+              onPointerUp: release, onPointerCancel: release,
+              child: InkWell(onTap: tap == null ? null : () { if (pointer == null) tap(); },
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: decrease ? Border(right: edge) : Border(left: edge)),
+                  child: Icon(decrease ? Icons.remove : Icons.add, size: 14, color: tap == null ? edge.color : widget.color)))))));
     }
     return SizedBox(width: 150, height: 32, child: CallbackShortcuts(bindings: {
       const SingleActivator(LogicalKeyboardKey.arrowUp): () => step(1),
       const SingleActivator(LogicalKeyboardKey.arrowDown): () => step(-1),
-    }, child: TextField(controller: input, keyboardType: TextInputType.number,
+    }, child: TextField(controller: input, focusNode: focus,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.eE+-]'))],
       textAlign: TextAlign.center, style: TextStyle(color: widget.color, fontSize: 14),
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       decoration: widget.decoration.copyWith(contentPadding: EdgeInsets.zero,
         prefixIcon: button(-1), prefixIconConstraints: bounds, suffixIcon: button(1), suffixIconConstraints: bounds),
-      onChanged: (_) => setState(() => widget.changed(value)))));
+      onChanged: (_) => setState(() {
+        edited = true;
+        widget.changed(value);
+      }))));
   }
 }
