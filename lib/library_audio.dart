@@ -391,6 +391,7 @@ class _Player extends BaseAudioHandler {
   final _random = Random();
   Library? _db;
   Map<int, MediaFiles> _cache = {};
+  Set<String> _resolvedMedia = {};
   Map? book, source;
   List<Map> chapters = [];
   int index = 0, mode = 0, track = 0;
@@ -517,6 +518,10 @@ class _Player extends BaseAudioHandler {
     if (generation != _generation) return;
     _resources.listen(session);
     _cache = cache;
+    if (_db != db || book?['bookUrl'] != url || book?['origin'] != state['book']['origin'] ||
+        source?['lastUpdateTime'] != state['source']?['lastUpdateTime']) {
+      _resolvedMedia = {};
+    }
     _db = db;
     _limited = state['visible'] < rows.length;
     book = state['book'];
@@ -560,6 +565,7 @@ class _Player extends BaseAudioHandler {
               (await chapterMedia(
                 _db!, book!, source!, item,
                 audio: true, live: () => generation == _generation,
+                resolvedMedia: _resolvedMedia,
                 nextChapter: chapters[(index + 1) % chapters.length]['url'],
               )).first,
             );
@@ -989,6 +995,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
             handler.chapters,
             handler.index,
             persistOrder: !handler._limited,
+            resolvedMedia: handler._resolvedMedia,
             onBookmark: () async {
               if (!active()) throw const FormatException('播放已变更，请重新打开目录');
               await _bookmark(handler);
@@ -1035,7 +1042,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
           }
           if (!current()) return;
           final updated = await db.runtimeSource(await db.source(false, key));
-          if (current()) handler.source = updated;
+          if (!current()) return;
+          if (handler.source?['lastUpdateTime'] != updated['lastUpdateTime']) handler._resolvedMedia = {};
+          handler.source = updated;
         case 'audioPlayWakeLock':
           if (handler._resources.playing) handler._resources.updateLocks(!wakeLock);
           await widget.saveAudio!('audioPlayWakeLock', !wakeLock);

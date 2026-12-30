@@ -30,6 +30,9 @@ class _Library extends Fake implements Library {
   Future<Set<int>> cachedPages(String url) async => {1};
 
   @override
+  Future<List> mediaList(String url) async => [];
+
+  @override
   Future<List<Map>> directory(String url, [String query = '']) async => [
     {'index': 1, 'url': 'changed', 'wordCount': '90字'},
     {'index': 2, 'url': 'c1', 'wordCount': '17字'},
@@ -79,6 +82,35 @@ void main() {
     expect(tocSearch('%%%')(''), isTrue);
     expect(tocSearch('a%a')('a'), isFalse);
   });
+
+  for (final type in [32, 64]) {
+    testWidgets('媒体目录按网址识别已解析章节，反转后仍对应同一章，预填时长不算缓存 type=$type', (tester) async {
+      final db = _Library();
+      final resolved = {'c0'};
+      await tester.pumpWidget(MaterialApp(home: Builder(
+        builder: (context) => TextButton(onPressed: () => chooseChapter(context, db, {
+          'origin': 'source', 'bookUrl': 'test', 'lastCheckTime': 1, 'type': type, 'totalChapterNum': 3,
+        }, [
+          for (var i = 0; i < 3; i++) {'title': '第${i + 1}章', 'index': i, 'url': 'c$i', 'end': 120000},
+        ], 1, resolvedMedia: resolved), child: const Text('目录入口')),
+      )));
+      await tester.tap(find.text('目录入口'));
+      await tester.pumpAndSettle();
+      final cloud = find.byWidgetPredicate((w) => w is ImageIcon && w.semanticLabel == '未缓存');
+      void verify() {
+        expect(cloud, findsOneWidget);
+        expect(tester.getCenter(cloud).dy, tester.getCenter(find.text('第3章')).dy);
+        expect(tester.getCenter(find.byIcon(Icons.check)).dy, tester.getCenter(find.text('第2章')).dy);
+      }
+      verify();
+      await tester.tap(find.byTooltip('更多选项'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('反转目录'));
+      await tester.pumpAndSettle();
+      verify();
+      expect(resolved, {'c0'});
+    });
+  }
 
   testWidgets('临时目录跟随简繁和净化设置，保留书源队列原始标题', (tester) async {
     final db = _Library();

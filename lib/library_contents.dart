@@ -44,6 +44,7 @@ Future<(int, int)?> chooseChapter(
   bool splitLong = true,
   Future<void> Function(bool)? onSplit,
   bool persistOrder = true,
+  Set<String>? resolvedMedia,
   Future<void> Function()? onBookmark,
   Future<void> Function()? onStop,
   Future<void> Function((int, int)?)? onReordered,
@@ -52,6 +53,13 @@ Future<(int, int)?> chooseChapter(
   final cached = book['origin'] == 'loc_book' || book['origin'] == null ? null
       : ((book['type'] as int? ?? 0) & 96) != 0
       ? (await savedMedia(db, book['bookUrl'])).keys.toSet() : await db.cachedPages(book['bookUrl']);
+  // The directory also recognizes parsed media chapters. Offline downloads
+  // still require the actual files. Use URLs so a reversal keeps their status.
+  if (cached != null && resolvedMedia != null && resolvedMedia.isNotEmpty) {
+    for (final chapter in chapters) {
+      if (resolvedMedia.contains(chapter['url'])) cached.add(chapter['index']);
+    }
+  }
   // The open reader's directory predates text fetched by reading and preloading.
   if (onReordered != null && cached != null && cached.isNotEmpty && ((book['type'] as int? ?? 0) & 8) != 0) {
     final fresh = await db.directory(book['bookUrl']);

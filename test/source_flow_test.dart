@@ -75,6 +75,7 @@ void main() {
     '/two': '<p>禁止串章</p>',
     '/script': '脚本回包',
     '/images': '<main><img src="/a"></main><a href="i/2"></a><a href="i/3"></a>',
+    '/audio-content': '<audio src="/track.mp3?ticket=temporary"></audio>',
     '/i/2': '<main><img src="b"></main><a href="/two"></a>',
     '/i/3': '<main><img src="c"></main>',
     '/art': '<main>广告山😀<img data-src="/图.png" src="/loader">河<img src="file:///bad" alt="舟"></main>'
@@ -1454,6 +1455,25 @@ void main() {
     expect(page.anchors, [11, 11]);
   }));
 
+  test('有声书目录只记录有效的已解析章节，不记录直连、失效结果或签名链接', () => connect(() async {
+    final db = await _library();
+    final resolved = <String>{};
+    final chapter = {'url': '$_origin/audio-content', 'title': '第一回'};
+    Future<List<String>> read(String rule, {bool live = true}) => chapterMedia(
+      db, {'origin': _origin}, {..._source, 'ruleContent': {'content': rule}}, chapter,
+      audio: true, live: () => live, resolvedMedia: resolved,
+    );
+    expect(await read(''), [chapter['url']]);
+    expect(resolved, isEmpty);
+    await expectLater(read('missing@src'), throwsFormatException);
+    expect(resolved, isEmpty);
+    final tracks = ['$_origin/track.mp3?ticket=temporary'];
+    expect(await read('audio@src', live: false), tracks);
+    expect(resolved, isEmpty);
+    expect(await read('audio@src'), tracks);
+    expect(resolved, {chapter['url']});
+  }));
+
   test('漫画真实分卷加载多页，正文规则改标题并过滤插图，预载和过期结果不改书籍变量', () => connect(() async {
     final db = await _library();
     await db.importSources(false, false, [{
@@ -1479,21 +1499,28 @@ void main() {
     final book = (await db.book(url))!;
     final row = (await db.directory(url)).single;
     final stale = {...row};
+    final resolved = <String>{};
     Future<List<String>> read(Map entry, {bool background = false, bool live = true}) =>
         chapterMedia(db, book, source, entry, audio: false, nextChapter: entry['url'],
-            background: background, live: () => live);
+            background: background, live: () => live, resolvedMedia: resolved);
     expect(await read(row, live: false), ['$_origin/a', '$_origin/i/c']);
+    expect(resolved, isEmpty);
     expect((await db.directory(url)).single['title'], '分卷');
     expect(await read(row, background: true), ['$_origin/a', '$_origin/i/c']);
+    expect(resolved, {row['url']});
     expect(row['title'], '卷头');
     expect(jsonDecode(row['variable']), {'page': '3'});
     expect((await db.book(url))!['variable'], isNull);
+    resolved.clear();
     await expectLater(read(stale), throwsFormatException);
+    expect(resolved, isEmpty);
     expect((await db.book(url))!['variable'], isNull);
     expect(await read(row), ['$_origin/a', '$_origin/i/c']);
+    expect(resolved, {row['url']});
     expect(jsonDecode((await db.book(url))!['variable']), {'media': '当前卷'});
     expect(jsonDecode((await db.directory(url)).single['variable']), {'page': '6'});
     expect(await db.cachedPages(url), isEmpty);
+    expect(await db.mediaList(url), isEmpty);
   }));
 
   test('网络书插图按分页网址和 UTF-16 位置缓存，编辑独立，离线后不需书源', () => connect(() async {

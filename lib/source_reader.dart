@@ -1800,6 +1800,7 @@ Future<List<String>> onlineMedia(
   String? nextChapter,
   Map? book,
   void Function(Map<String, String?>)? onChanges,
+  void Function()? onResolved,
 }) async {
   final rules = _map(source['ruleContent']);
   if (virtualVolume(chapter)) return [];
@@ -1827,6 +1828,7 @@ Future<List<String>> onlineMedia(
   if (links.isEmpty && (audio || !state.chapter['isVolume'])) {
     throw FormatException(audio ? '没有可播放的音频' : '没有可阅读的图片');
   }
+  if (links.isNotEmpty) onResolved?.call();
   if (state.changes case final changes?) onChanges?.call(changes);
   return links;
 }

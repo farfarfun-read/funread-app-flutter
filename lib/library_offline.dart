@@ -274,15 +274,20 @@ Future<List<String>> chapterMedia(
   required bool Function() live,
   String? nextChapter,
   bool background = false,
+  Set<String>? resolvedMedia,
 }) async {
   Map<String, String?>? result;
+  var resolved = false;
   final links = await onlineMedia(source, row, audio: audio, book: book, nextChapter: nextChapter,
-      onChanges: (values) => result = values);
+      onChanges: (values) => result = values, onResolved: () => resolved = true);
   final changes = _chapterChanges(result, background);
   if (changes != null && live()) {
     await db.mediaChapter(source, row, changes);
     await _applyChapterChanges(db, book, row, changes);
   }
+  // Android records chapters parsed with a content rule, but not direct
+  // media links. Keep only the chapter key, not the resolved playback URL.
+  if (resolved && resolvedMedia != null && live()) resolvedMedia.add(row['url']);
   return links;
 }
 
