@@ -352,6 +352,7 @@ Future<String?> linkedJsonDocument(String text, Future<bool> Function(String ori
   Future<String> Function(String url) fetch = sourceJson,
   String label = '配置',
   bool confirmedFirst = false,
+  bool followLinks = true,
   Future<void> Function()? validate,
 }) async {
   final seen = <String>{};
@@ -359,6 +360,7 @@ Future<String?> linkedJsonDocument(String text, Future<bool> Function(String ori
     if (text.length > 8 << 20) throw FormatException('$label过大');
     text = text.trim();
     if (text.startsWith('[') || text.startsWith('{')) return text;
+    if (!followLinks && seen.isNotEmpty) throw FormatException('下载的$label格式无效');
     final Uri url;
     try {
       url = sourceUri(text);

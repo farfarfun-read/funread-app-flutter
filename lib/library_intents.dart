@@ -13,10 +13,49 @@ String? sharedValue(Intent? intent) {
 }
 
 String importTarget(Uri uri) {
-  if (uri.scheme != 'funread') throw const FormatException('无效的导入链接');
-  final src = uri.queryParameters['src']?.trim() ?? '';
-  if (src.startsWith('[') || src.startsWith('{')) return src;
-  return sourceUri(src).toString();
+  try {
+    if (uri.scheme != 'funread' || uri.userInfo.isNotEmpty || uri.hasPort) throw const FormatException();
+    final values = uri.queryParametersAll['src'];
+    if (values == null || values.length != 1) throw const FormatException();
+    final src = values.single.trim();
+    if (src.startsWith('[') || src.startsWith('{')) return src;
+    return sourceUri(src).toString();
+  } on FormatException {
+    throw const FormatException('无效的导入链接');
+  }
+}
+
+Future<String?> readRuleInput(String text, String? expected, Future<bool> Function(String origin) confirm, {
+  Future<String> Function(String url) fetch = sourceJson,
+  bool confirmedFirst = false,
+}) async {
+  if (text.length > 8 << 20) throw const FormatException('导入内容过大');
+  text = text.trim();
+  if (text.startsWith('funread://')) {
+    final uri = Uri.tryParse(text);
+    if (uri == null) throw const FormatException('无效的导入链接');
+    final route = importRoute(uri);
+    if (route != expected && route != 'detect') throw const FormatException('导入类型与当前规则不符');
+    text = importTarget(uri);
+    confirmedFirst = false;
+  }
+  // Source dialogs parse downloads directly. Only rule dialogs recurse into returned URLs.
+  final source = const {'bookSource', 'rssSource', 'sources'}.contains(expected);
+  return linkedJsonDocument(text, confirm, fetch: fetch, confirmedFirst: confirmedFirst, followLinks: !source);
+}
+
+Future<String> defaultRuleInput(String kind) async {
+  final path = switch (kind) {
+    'txtRule' => '$_assets/defaultData/txtTocRule.json',
+    'dictRule' => _dictRules,
+    'httpTts' => '$_assets/defaultData/httpTTS.json',
+    _ => throw const FormatException('没有此类型的默认规则'),
+  };
+  final text = await rootBundle.loadString(path);
+  // Only upgrade the bundled legacy endpoint. User imports still require HTTPS.
+  return kind == 'httpTts'
+      ? text.replaceFirst('http://tts.baidu.com/text2audio,', 'https://tts.baidu.com/text2audio,')
+      : text;
 }
 
 String sharedFilename(Uri uri, String? displayName) {
@@ -130,6 +169,14 @@ bool matchesBookLink(Map source, Uri link) {
 }
 
 extension _Incoming on _LibraryHomeState {
+  Future<void> _importLinked(String text, {String? expected, bool confirmedFirst = false}) async {
+    if (!mounted) return;
+    final body = await readRuleInput(text, expected, (origin) async =>
+        mounted && await _confirm('从 $origin 下载配置？请确认来源可信。') && mounted,
+        confirmedFirst: confirmedFirst);
+    if (body != null && mounted) await _importJson(body, expected: expected);
+  }
+
   bool _transferIntent(Intent? event) =>
       event?.action == 'android.intent.action.MAIN' && event?.extra?['route'] == webPanelRoute;
 
@@ -343,17 +390,13 @@ extension _Incoming on _LibraryHomeState {
           await _addLink(sourceUri(target));
           return;
         }
-        if (target.startsWith('[') || target.startsWith('{')) {
-          await _importJson(target, expected: expected);
-          return;
-        }
-        if (!await _confirm('从以下地址下载配置？请确认来源可信。\n\n$target')) return;
         if (route == 'readConfig') {
+          final origin = sourceUri(target).origin;
+          if (!await _confirm('从 $origin 下载排版？请确认来源可信。') || !mounted) return;
           await _importLayout(await sourceConfigBytes(target));
           return;
         }
-        final json = await sourceJson(target);
-        await _importJson(json, expected: expected);
+        await _importLinked(target, expected: expected);
         return;
       }
       if (uri != null && ['http', 'https'].contains(uri.scheme)) {
@@ -380,8 +423,7 @@ extension _Incoming on _LibraryHomeState {
           ]);
           _report('已处理订阅');
         } else {
-          final json = await sourceJson(text);
-          await _importJson(json);
+          await _importLinked(text, confirmedFirst: true);
         }
         return;
       }
@@ -598,7 +640,7 @@ extension _Incoming on _LibraryHomeState {
       if (selected['import'] == true) {
         final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
         if (text == null || text.isEmpty) throw const FormatException('剪贴板为空');
-        await _importJson(text, expected: 'theme');
+        await _importLinked(text, expected: 'theme');
         return;
       }
       if (selected['delete'] case final Map row) {

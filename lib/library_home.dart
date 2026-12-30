@@ -1700,11 +1700,17 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   }
 
   Future<void> _importRules(String action, int tab) async {
-    final kind = ['replaceRule', 'txtRule', 'dictRule'][tab];
+    final kind = switch (tab) {
+      0 => 'replaceRule',
+      1 => 'txtRule',
+      2 => 'dictRule',
+      4 => 'httpTts',
+      _ => throw const FormatException('未知的规则类型'),
+    };
     String? text;
     switch (action) {
       case 'defaults':
-        text = await rootBundle.loadString(tab == 1 ? '$_assets/defaultData/txtTocRule.json' : _dictRules);
+        text = await defaultRuleInput(kind);
       case 'file':
         final file = await pickJsonFile(context, _colors);
         if (file == null || !mounted) return;
@@ -1718,20 +1724,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         throw const FormatException('未知的导入方式');
     }
     if (!mounted || text == null || text.trim().isEmpty) return;
-    var body = text.trim();
-    if (body.startsWith('funread://')) {
-      final uri = Uri.parse(body);
-      final route = importRoute(uri);
-      if (route != kind && route != 'detect') throw const FormatException('导入类型与当前规则不符');
-      body = importTarget(uri);
-    }
-    if (!body.startsWith('[') && !body.startsWith('{')) {
-      final url = sourceUri(body).toString();
-      if (!await _confirm('从以下地址下载规则？请确认来源可信。\n\n$url')) return;
-      final data = await sourceJson(url);
-      body = data;
-    }
-    if (mounted) await _importJson(body, expected: kind);
+    await _importLinked(text, expected: kind);
   }
 
   Future<void> _rules([int? tab]) => Navigator.push<void>(context, MaterialPageRoute(

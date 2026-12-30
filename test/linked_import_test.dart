@@ -1,12 +1,126 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/rule_subscriptions.dart';
 import 'package:funread_app_flutter/source_reader.dart';
+
+final class _RealHttp extends HttpOverrides {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const first = 'https://first.invalid/rules?token=private';
   const second = 'https://second.invalid/list#requestWithoutUA';
   const data = '[{"regex":"甲","replaceSummary":"排版"}]';
+
+  test('五类规则入口识别内嵌、普通网址和同类型的一键链接，首个网址以外每级都要求确认', () async {
+    for (final (path, kind) in [
+      ('import/textTocRule', 'txtRule'), ('import/dictRule', 'dictRule'),
+      ('import/replaceRule', 'replaceRule'), ('replace/importonline', 'replaceRule'),
+      ('import/httpTTS', 'httpTts'), ('import/theme', 'theme'), ('import/detect', 'theme'),
+    ]) {
+      final events = <String>[];
+      String link(String value) => 'funread://$path?src=${Uri.encodeQueryComponent(value)}';
+      Future<String?> read(String input, {bool already = false, bool stop = false}) =>
+          readRuleInput(input, kind, (site) async {
+            events.add('confirm $site');
+            return !stop || site == 'https://first.invalid';
+          }, confirmedFirst: already, fetch: (url) async {
+            events.add('get $url');
+            return url == first ? second : data;
+          });
+      expect(await read(link(data)), data);
+      expect(await read('  $data  '), data);
+      expect(events, isEmpty);
+      expect(await read(link(first)), data);
+      expect(events, ['confirm https://first.invalid', 'get $first', 'confirm https://second.invalid', 'get $second']);
+      events.clear();
+      expect(await read(first, already: true), data);
+      expect(events, ['get $first', 'confirm https://second.invalid', 'get $second']);
+      events.clear();
+      expect(await read(link(first), already: true, stop: true), isNull);
+      expect(events, ['confirm https://first.invalid', 'get $first', 'confirm https://second.invalid']);
+    }
+  });
+
+  test('书源和 RSS 只解析已确认地址的正文，不跟随返回的网址', () async {
+    for (final kind in ['bookSource', 'rssSource', 'sources']) {
+      final requests = <String>[];
+      await expectLater(readRuleInput(first, kind, (_) async => true, fetch: (url) async {
+        requests.add(url);
+        return second;
+      }), throwsFormatException);
+      expect(requests, [first]);
+    }
+  });
+
+  test('一键链接中的凭据、错配类型、重复 src 和私有地址在联网前拒绝', () async {
+    for (final value in [
+      'funread://user:private@import/theme?src=$first', 'funread://import:443/theme?src=$first',
+      'funread://import/readConfig?src=$first', 'funread://replace/importonline?src=$first',
+      'funread://import/theme?src=$first&src=$second', 'funread://import/theme?src=file:///private',
+      'funread://import/theme?src=https://private@first.invalid', 'funread://import/theme',
+    ]) {
+      await expectLater(readRuleInput(value, 'theme', (_) async => fail('无效输入不应请求确认'),
+          fetch: (_) async => fail('无效输入不能联网')),
+          throwsA(isA<FormatException>().having((e) => e.toString(), 'error', isNot(contains('private')))));
+    }
+  });
+
+  test('回环服务仅在指定的一层省略 UA，下载时没有 Cookie 或授权头', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final site = 'http://127.0.0.1:${server.port}';
+    final requests = <(String, String?)>[];
+    final origins = <String>[];
+    server.listen((request) async {
+      expect(request.headers.value(HttpHeaders.authorizationHeader), isNull);
+      expect(request.cookies, isEmpty);
+      requests.add((request.uri.path, request.headers.value(HttpHeaders.userAgentHeader)));
+      request.response.headers.contentType = ContentType.text;
+      request.response.write(switch (request.uri.path) {
+        '/one' => '$site/two?token=private#requestWithoutUA',
+        '/two' => '$site/three',
+        _ => data,
+      });
+      await request.response.close();
+    });
+    final result = await HttpOverrides.runWithHttpOverrides(
+        () => readRuleInput('$site/one', 'replaceRule', (origin) async {
+          origins.add(origin);
+          return true;
+        }), _RealHttp());
+    expect(result, data);
+    expect(origins, [site, site, site]);
+    expect(requests, [('/one', sourceUserAgent), ('/two', null), ('/three', sourceUserAgent)]);
+  });
+
+  test('内置朗读引擎可导入，只有内置百度旧地址升级 HTTPS，外部 HTTP 引擎仍拒绝', () async {
+    final root = await Directory.systemTemp.createTemp('fr-speech-defaults-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const dir = 'android/app/src/main/assets/defaultData';
+    final original = await rootBundle.loadString('$dir/httpTTS.json');
+    final text = await defaultRuleInput('httpTts');
+    expect(text, original.replaceFirst('http://tts.baidu.com/text2audio,', 'https://tts.baidu.com/text2audio,'));
+    final engines = (jsonDecode(text) as List).cast<Map>();
+    expect(engines.map((row) => row['id']), [-100, -29]);
+    expect(engines.every((row) => importKind(row.keys.cast<String>().toList()) == 'httpTts'), isTrue);
+    expect(await db.importRules('httpTts', engines), 2);
+    final saved = await db.speechEngines();
+    for (final engine in engines) {
+      expect(saved.singleWhere((row) => row['id'] == engine['id'])['url'], engine['url']);
+    }
+    await expectLater(db.importRules('httpTts', [{'name': '外部', 'id': 3, 'url': 'http://example.invalid'}]),
+        throwsFormatException);
+    expect(await db.speechEngines(), saved);
+    expect(await defaultRuleInput('txtRule'), await rootBundle.loadString('$dir/txtTocRule.json'));
+    expect(await defaultRuleInput('dictRule'), await rootBundle.loadString('$dir/dictRules.json'));
+  });
 
   test('替换规则订阅首个已选站点只请求一次，后续每级需同意且重新核验订阅', () async {
     const row = {'id': 7, 'name': '排版', 'type': 2, 'url': first};
