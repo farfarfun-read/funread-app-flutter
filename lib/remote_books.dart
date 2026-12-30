@@ -234,7 +234,7 @@ class _RemoteBooksState extends State<RemoteBooks> {
     final doc = await savedArchiveDocument(folder, row.name);
     if (!mounted) return null;
     if (doc == null) {
-      final yes = await confirmArchiveImport(context, widget.colors,
+      final yes = await confirmLocalImport(context, widget.colors,
           context.label('archive_not_found', '未能在书籍保存目录找到压缩文件，是否重新导入？'));
       if (!mounted || yes != true) return null;
     }

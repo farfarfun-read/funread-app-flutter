@@ -323,6 +323,19 @@ class _LocalBookImportState extends State<LocalBookImport> {
     }
   }
 
+  Future<String?> _fileUrl(StorageDocument doc, List<Map> books) async {
+    final book = await chooseStoredBook(context, books);
+    if (!mounted || book == null) return null;
+    final String url = book['bookUrl'];
+    // A restored Android shelf has only metadata. The tapped document is already
+    // authorized, but its file name alone cannot identify which book it belongs to.
+    if (book['origin'] != 'loc_book' || !url.startsWith('pending-local:')) return url;
+    final yes = await confirmLocalImport(context, widget.colors, linkLocalBookMessage(doc.name, book));
+    if (!mounted || yes != true) return null;
+    return importPrivateBook(widget.db, widget.directory, doc.name, (path) => copyLocalBook(doc, path),
+        previous: book, charset: _charset);
+  }
+
   Future<void> _open(StorageDocument doc, List<Map> books) async {
     setState(() => _busy = true);
     try {
@@ -330,7 +343,7 @@ class _LocalBookImportState extends State<LocalBookImport> {
       final String? url = archive
           ? await chooseArchiveBook(context, widget.db, widget.directory, widget.colors, doc.name, books,
               (path) => copyLocalBook(doc, path), charset: _charset, groups: _groups)
-          : (await chooseStoredBook(context, books))?['bookUrl'];
+          : await _fileUrl(doc, books);
       if (url == null || !mounted) return;
       await widget.open(url);
       if (mounted) await _readShelf();

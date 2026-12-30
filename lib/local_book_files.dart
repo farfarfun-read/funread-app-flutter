@@ -169,7 +169,13 @@ Future<Map?> chooseStoredBook(BuildContext context, List<Map> books) async {
   );
 }
 
-Future<bool?> confirmArchiveImport(BuildContext context, Map colors, String message) => readerDialog<bool>(
+String linkLocalBookMessage(String name, Map book) {
+  final author = book['author'] as String? ?? '';
+  final byline = author.isEmpty ? '' : '（$author）';
+  return '将「$name」关联到《${book['name']}》$byline？请确认是原文件。将按章节名或序号匹配阅读进度和书签。';
+}
+
+Future<bool?> confirmLocalImport(BuildContext context, Map colors, String message) => readerDialog<bool>(
   context: context,
   builder: (dialog) => readerAlert(colors, context.label('draw', '提醒'), Text(message), [
     TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
@@ -221,8 +227,8 @@ Future<String?> chooseArchiveBook(
     }
     final message = previous == null
         ? context.label('no_book_found_bookshelf', '未在书架上找到所选书籍, 是否重新导入？')
-        : '将「$name」关联到《${previous['name']}》？请确认是原文件。将按章节名或序号匹配阅读进度和书签。';
-    final confirmed = await confirmArchiveImport(context, colors, message);
+        : linkLocalBookMessage(name, previous);
+    final confirmed = await confirmLocalImport(context, colors, message);
     if (!context.mounted || confirmed != true) return null;
     // Use the staging key, not a substring search on the displayed name.
     final file = File('${stage.path}/entries/${entries[index][0]}');

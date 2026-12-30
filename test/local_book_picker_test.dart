@@ -212,6 +212,68 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('恢复后直接关联所选文件，同名时区分作者，取消不改进度，重开使用私有副本', (tester) async {
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    final pending = (await tester.runAsync(() async {
+      // Android bookshelf.json: two 卷2.txt books by 甲 and 乙, bookmark.json: one mark by 乙.
+      final backup = await File('${root.path}/backups/android/backup.zip').create(recursive: true);
+      await backup.writeAsBytes(base64Decode(
+          'UEsDBBQAAAAIAAAAIQC5lJVPZgAAAOcAAAAOAAAAYm9va3NoZWxmLmpzb26LrlbKL8pMz8xTslLKyU+OT8rPz1bSgYr5Jeam'
+          'AsWf9m430iupKAGK58FFnuzqAfITS0sy8ouAIs+nbAJyU0qLnDMSC0pSizzzUlIrlKwMkMUC8ouVrAxrdahk5ZOdM4mz0qg2'
+          'FgBQSwMEFAAAAAgAAAAhAGnFrg9qAAAAiwAAAA0AAABib29rbWFyay5qc29ui65WSsrPz/ZLzE1VslJ62rv9ya4eJR2wmGNp'
+          'SUZ+EVD0yc6ZQKGSTJAScx2l5IzEgpLUIs+8lNQKJSsDuEBAfrGSlSGcCzXy2drFz6a1Q40MSa0oAVmzbidQIDk/ryQ1D8R/'
+          'PnWmUm0sAFBLAQIUAxQAAAAIAAAAIQC5lJVPZgAAAOcAAAAOAAAAAAAAAAAAAACAAQAAAABib29rc2hlbGYuanNvblBLAQIU'
+          'AxQAAAAIAAAAIQBpxa4PagAAAIsAAAANAAAAAAAAAAAAAACAAZIAAABib29rbWFyay5qc29uUEsFBgAAAAACAAIAdwAAACcB'
+          'AAAAAA=='));
+      expect((await db.restore(backup.path))['androidLocalPending'], 2);
+      return await db.books();
+    }))!;
+    expect(pending.map((row) => row['bookUrl']), everyElement(startsWith('pending-local:')));
+    final opened = <String>[];
+    await tester.pumpWidget(MaterialApp(home: LocalBookImport(
+      db: db, directory: root, folder: folder.uri,
+      colors: const {'primary': 0xff000000, 'accent': 0xff008800, 'background': 0xffffffff, 'text': 0xff222222},
+      open: (url) async => opened.add(url), save: (_, _) async {}, pickGroups: (_) async => null,
+      archive: (_, _, _, _) async => fail('普通文件不调用解压'),
+    )));
+    Future<void> choose() async {
+      await waitForPicker(tester, '卷2.txt');
+      await tester.tap(find.text('卷2.txt'));
+      await tester.pumpAndSettle();
+      expect(find.text('甲'), findsOneWidget);
+      await tester.tap(find.text('乙'));
+      await tester.pump();
+    }
+    for (final answer in ['否', '确定']) {
+      await choose();
+      await waitForPicker(tester, '提醒');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('将「卷2.txt」关联到《卷二》（乙）'), findsOneWidget);
+      expect(opened, isEmpty);
+      expect(await tester.runAsync(db.books), pending);
+      await tester.tap(find.text(answer));
+      await tester.pump();
+    }
+    await waitForPicker(tester, '卷2.txt');
+    await tester.runAsync(() async {
+      final rows = await db.books();
+      final book = rows.singleWhere((row) => row['author'] == '乙');
+      expect(book['bookUrl'], opened.single);
+      expect(book['durChapterPos'], 2);
+      expect((await db.marks(book)).single['content'], '留');
+      expect(rows.singleWhere((row) => row['author'] == '甲'), pending.singleWhere((row) => row['author'] == '甲'));
+      expect(await File(opened.single).readAsString(), '内容');
+      await File('${folder.path}/卷2.txt').writeAsString('新的内容');
+    });
+    await choose();
+    await waitForPicker(tester, '卷2.txt');
+    expect(find.text('提醒'), findsNothing);
+    expect(opened, [opened.first, opened.first]);
+    expect(await tester.runAsync(() => File(opened.first).readAsString()), '内容');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('打开已入架压缩包可恢复缺失条目，取消保留原书和文件，只导入精确选择的条目', (tester) async {
     final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
     addTearDown(db.close);
