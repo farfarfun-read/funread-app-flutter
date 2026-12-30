@@ -57,16 +57,20 @@ class _DictState extends State<DictPanel> {
   Widget build(BuildContext context) {
     final colors = widget.colors;
     final accent = Color(colors['accent'] ?? colors['primary']);
-    final secondary = Color(colors['secondary'] ?? colors['text']).withValues(alpha: .72);
+    final background = Color(colors['background']);
+    final secondary = readerBrightness(background) == Brightness.dark ? const Color(0xb3ffffff) : const Color(0xa6000000);
     final scroll = widget.rules.length > 4;
     return ReaderTheme(config: colors, child: Dialog(
-      backgroundColor: Color(colors['background']), insetPadding: const EdgeInsets.all(8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      backgroundColor: background, insetPadding: const EdgeInsets.all(16),
+      elevation: 20, shadowColor: Colors.black87,
+      shape: const RoundedRectangleBorder(),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (widget.rules.isNotEmpty)
           Padding(padding: const EdgeInsets.only(bottom: 16), child: DefaultTabController(
             length: widget.rules.length, child: TabBar(
               indicatorColor: accent, labelColor: Color(colors['text']), unselectedLabelColor: secondary,
+              labelStyle: const TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w500),
+              unselectedLabelStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
               labelPadding: EdgeInsets.symmetric(horizontal: scroll ? 16 : 4),
               isScrollable: scroll, onTap: _select,
               tabs: [for (final rule in widget.rules)
@@ -77,6 +81,7 @@ class _DictState extends State<DictPanel> {
           key: ValueKey(_selected),
           child: Container(
             width: double.infinity, constraints: const BoxConstraints(minHeight: 60),
+            alignment: AlignmentDirectional.centerStart,
             padding: const EdgeInsets.all(16),
             child: widget.rules.isEmpty ? const Text('请在规则管理中启用词典') : FutureBuilder<String>(
               future: _result,
@@ -88,6 +93,9 @@ class _DictState extends State<DictPanel> {
                 if (snapshot.requireData.trim().isEmpty) return const Text('未找到释义');
                 return SelectionArea(child: HtmlWidget(
                   snapshot.requireData, factoryBuilder: DocumentFactory.new, onTapUrl: _link,
+                  customStylesBuilder: (element) => element.localName == 'a' && element.attributes.containsKey('href')
+                      ? {'color': '#${(accent.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}', 'text-decoration': 'underline'}
+                      : null,
                   textStyle: TextStyle(fontSize: 14, letterSpacing: 0, height: 1.35, color: secondary),
                 ));
               },

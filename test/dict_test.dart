@@ -9,6 +9,25 @@ const _colors = {
 };
 
 void main() {
+  testWidgets('窄屏查词框两侧保留 16dp，两个标签平分，短释义垂直居中', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: DictPanel(
+      colors: _colors, word: '，', rules: const [{'name': '百度汉语'}, {'name': '海词中文'}],
+      lookup: (_, _) async => '<b>停顿符号</b><a href="https://dict.example.org">详解</a>',
+    )));
+    await tester.pumpAndSettle();
+    final bar = tester.widget<TabBar>(find.byType(TabBar));
+    expect(bar.unselectedLabelColor, const Color(0xa6000000));
+    expect(bar.labelStyle?.letterSpacing, 0);
+    expect(tester.getRect(find.byType(TabBar)), const Rect.fromLTWH(16, 258, 288, 48));
+    expect(tester.getCenter(find.text('百度汉语')).dx, 88);
+    expect(tester.getCenter(find.text('海词中文')).dx, 232);
+    final definition = find.textContaining('停顿符号', findRichText: true);
+    expect(tester.getTopLeft(definition).dx, 32);
+    expect(tester.getCenter(definition).dy, closeTo(352, 1));
+  });
+
   for (final count in [0, 4, 5]) {
     testWidgets('查词启用 $count 个标签，切换与返回会终止在途查询，迟到结果不能覆盖', (tester) async {
       final pending = <Completer<String>>[];
