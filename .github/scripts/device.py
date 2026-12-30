@@ -2843,6 +2843,33 @@ def import_dialogs(name):
     back()
 
 
+def restore_ignore_choices(version):
+    titles = [labels[key] for key in ("read_config", "theme_mode", "theme_config", "cover_config",
+                                      "bookshelf_layout", "show_rss", "thread_count", "local_book")]
+    entry = "^" + re.escape(labels["restore_ignore"]) + r"(?:\n|$)"
+
+    def verify(selected):
+        locate("^" + re.escape(titles[-1]) + "$")
+        rows = [((n.get("text") or n.get("content-desc")).strip(), n.get("checked"))
+                for n in ElementTree.parse(OUT / "last.xml").iter("node") if n.get("checkable") == "true"]
+        assert rows == [(title, "true" if title in selected else "false") for title in titles], rows
+
+    locate(entry, tap=True, scroll=True)
+    verify([])
+    locate("^" + re.escape(titles[0]) + "$", tap=True)
+    locate("^" + re.escape(titles[-1]) + "$", tap=True)
+    back()
+    locate(entry, tap=True, scroll=True)
+    verify([titles[0], titles[-1]])
+    screen(version + "-backup-ignore")
+    (OUT / f"{version}-backup-ignore.xml").write_bytes((OUT / "last.xml").read_bytes())
+    locate("^" + re.escape(titles[0]) + "$", tap=True)
+    locate("^" + re.escape(titles[-1]) + "$", tap=True)
+    verify([])
+    back()
+    locate(entry)
+
+
 def profile_screens(version):
     for key in ("book_source_manage", "txt_toc_rule", "replace_purify", "dict_rule",
                 "backup_restore", "theme_setting", "other_setting", "all_bookmark",
@@ -2887,6 +2914,8 @@ def profile_screens(version):
         screen(version + "-" + key)
         if key in ("backup_restore", "theme_setting", "other_setting"):
             (OUT / f"{version}-{key}.xml").write_bytes((OUT / "last.xml").read_bytes())
+        if key == "backup_restore":
+            restore_ignore_choices(version)
         if key == "book_source_manage":
             for button, expected in (("sort", "sort_by_respondTime"), ("group", "need_login"),
                                      ("more_options", "import_by_qr_code")):
