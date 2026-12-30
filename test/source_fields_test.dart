@@ -209,6 +209,60 @@ void main() {
     }
   });
 
+  testWidgets('规则帮助盖住编辑器时工具栏使用原前景色，关闭后恢复操作', (tester) async {
+    const colors = {'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8, 'background': 0xfff6f7fb};
+    for (final rss in [false, true]) {
+      await tester.pumpWidget(MaterialApp(key: ValueKey(rss), home: ReaderTheme(config: colors,
+          child: Builder(builder: (context) => SourceFieldsPanel(
+            original: const {}, rss: rss, colors: colors, showInitialHelp: true,
+            save: (_) async => fail('关闭帮助不应保存'), debug: (_) async => fail('关闭帮助不应调试'),
+            help: (_) => readerDialog<void>(
+              context: context,
+              builder: (_) => const AlertDialog(title: Text('源规则帮助')),
+            ),
+          )))));
+      await tester.pumpAndSettle();
+      final buttons = find.byWidgetPredicate((w) => w is IconButton && ['保存', '调试'].contains(w.tooltip));
+      expect(find.text('源规则帮助'), findsOneWidget);
+      expect(buttons, findsNWidgets(2));
+      for (final button in tester.widgetList<IconButton>(buttons)) {
+        expect(button.onPressed, isNull);
+        expect(button.disabledColor, Colors.white);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('源规则帮助'), findsNothing);
+      for (final button in tester.widgetList<IconButton>(buttons)) {
+        expect(button.onPressed, isNotNull);
+        expect(button.disabledColor, isNull);
+      }
+    }
+  });
+
+  testWidgets('书源和订阅源浮动标签靠上，单行间距为 60dp，输入换行后后续字段跟随移动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final rss in [false, true]) {
+      await tester.pumpWidget(MaterialApp(key: ValueKey(rss), theme: ThemeData(useMaterial3: false),
+        home: SourceFieldsPanel(
+          original: {if (rss) 'sourceName': 'RSS' else 'bookSourceUrl': 'https://a.test'},
+          rss: rss, save: (_) async {},
+        )));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      final first = tester.widget<TextField>(fields.first);
+      final label = find.descendant(of: fields.first, matching: find.text(first.decoration!.labelText!));
+      final top = tester.getTopLeft(fields.first).dy;
+      expect(first.strutStyle!.forceStrutHeight, isFalse);
+      expect(tester.getTopLeft(label).dy, closeTo(top, 1));
+      expect(tester.getTopLeft(fields.at(1)).dy, top + 60);
+      await tester.enterText(fields.first, 'first\nsecond');
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(fields.at(1)).dy, greaterThan(top + 60));
+      expect(tester.getTopLeft(label).dy, closeTo(top, 1));
+    }
+  });
+
   testWidgets('书源编辑菜单按工具栏右边缘对齐，自动补全勾选在右侧，末尾帮助可滚动触达', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));

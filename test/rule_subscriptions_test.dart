@@ -180,6 +180,38 @@ void main() {
     }
   });
 
+  testWidgets('订阅编辑器使用原版两行输入区，切换焦点时保留网址与基线', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const row = {'id': 731526, 'name': '731526', 'type': 2, 'url': 'https://a.test'};
+    await tester.pumpWidget(MaterialApp(home: RuleSubscriptionsScreen(
+      colors: const {'background': 0xfff6f7fb, 'primary': 0xff283593, 'accent': 0xff105ffa,
+        'text': 0xff212121, 'secondary': 0xff737373},
+      load: () async => [row], changes: const Stream.empty(),
+      open: (_) async {}, delete: (_) async {}, move: (_, _, _) async {}, save: (_, _, _, _) async {},
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('编辑'));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    final editors = find.byType(EditableText);
+    final first = tester.getRect(fields.first);
+    final last = tester.getRect(fields.last);
+    expect(first.left, 28);
+    expect(first.right, 292);
+    expect(first.height, 57);
+    expect(last, first.translate(0, 57));
+    final address = tester.getRect(editors.last);
+    expect(address.top - tester.getRect(editors.first).top, 57);
+    for (final field in [fields.first, fields.last]) {
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(editors.last), address);
+      expect(tester.widget<EditableText>(editors.last).controller.text, row['url']);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('订阅行使用页面内的正文字体和主题色，等待和预览不挤压网址', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));

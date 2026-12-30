@@ -276,7 +276,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                     onChanged: (value) => address ? url = value : name = value,
                     decoration: ruleInput(address ? 'Url' : label('name'), accent).copyWith(
                       alignLabelWithHint: true,
-                      contentPadding: const EdgeInsets.only(top: 1, bottom: 4),
+                      contentPadding: const EdgeInsets.only(top: 2, bottom: 3),
                       enabledBorder: UnderlineInputBorder(borderSide: BorderSide(
                         color: (dark ? Colors.white : Colors.black).withValues(alpha: .47),
                       )),

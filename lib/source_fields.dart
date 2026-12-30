@@ -643,12 +643,16 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       inputFormatters: input.plain ? null : const [SourceIndent()],
       minLines: 1,
       maxLines: widget.speech ? null : widget.maxLines,
+      // CodeView allows fallback glyphs to contribute their own line height.
+      // Latin input occupies a 48dp field and CJK can expand it by a pixel.
+      strutStyle: widget.speech ? null : const StrutStyle(forceStrutHeight: false),
+      textAlignVertical: widget.speech ? null : const TextAlignVertical(y: .5),
       style: TextStyle(fontSize: 18, color: _ink),
       cursorColor: _accent,
       decoration: widget.speech ? decoration : decoration.copyWith(
         alignLabelWithHint: true,
-        constraints: const BoxConstraints(minHeight: 49),
-        contentPadding: const EdgeInsets.only(top: 3, bottom: 2),
+        constraints: const BoxConstraints(minHeight: 48),
+        contentPadding: const EdgeInsets.only(bottom: 5.5),
         enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _muted(.6))),
       ),
       onChanged: (v) => edits[index][key] = v,
@@ -660,7 +664,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         decoration: BoxDecoration(border: Border(bottom: BorderSide(
           color: _muted(.095), width: 1 / MediaQuery.devicePixelRatioOf(context),
         ))),
-        child: field,
+        child: Padding(padding: const EdgeInsets.only(bottom: 1), child: field),
       ),
     );
   }
@@ -677,7 +681,10 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   Widget _editor(BuildContext context) {
     final rows = tabs.values.elementAt(tab).entries.toList();
     final menuText = _ink ?? Theme.of(context).colorScheme.onSurface;
-    final icon = Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7);
+    final foreground = Theme.of(context).appBarTheme.foregroundColor;
+    final icon = foreground?.withValues(alpha: .7);
+    // A modal already dims the editor. Preserve the action tint behind it.
+    final coveredTint = busy && ModalRoute.isCurrentOf(context) == false ? foreground : null;
     return Scaffold(
       backgroundColor: widget.colors?['background'] == null ? null : Color(widget.colors!['background']),
       resizeToAvoidBottomInset: false,
@@ -695,12 +702,14 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         actions: [
           IconButton(
             tooltip: context.label('action_save', '保存'),
+            disabledColor: coveredTint,
             onPressed: busy ? null : () => submit('保存'),
             icon: const ImageIcon(AssetImage('assets/navigation/save.png')),
           ),
           if (widget.debug != null)
             IconButton(
               tooltip: context.label('debug_source', '调试'),
+              disabledColor: coveredTint,
               onPressed: busy ? null : () => submit('调试'),
               icon: const Icon(Icons.bug_report),
             ),
