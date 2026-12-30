@@ -115,14 +115,14 @@ class _BrowserTitleState extends State<BrowserTitle> {
 // Flutter keeps layout, link semantics and hit testing.
 class SystemLabel extends StatefulWidget {
   const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
-    this.width, this.center = false, this.serif = false, this.letterSpacing = 0,
+    this.width, this.maxWidth, this.center = false, this.serif = false, this.letterSpacing = 0,
     this.transition, this.headingLevel, this.snapHeight = false});
 
   final String text;
   final double size;
   final Color color, background;
   final int weight;
-  final double? height, width;
+  final double? height, width, maxWidth;
   final bool center, serif, snapHeight;
   final String? transition;
   final int? headingLevel;
@@ -147,6 +147,7 @@ class _SystemLabelState extends State<SystemLabel> {
       ..setAttribute('aria-hidden', 'true')
       ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
       ..setAttribute('data-system-label', widget.text);
+    if (widget.maxWidth != null) label.style.maxWidth = '${widget.maxWidth}px';
     if (widget.transition != null) label.style.transition = widget.transition!;
   }
 
@@ -177,7 +178,8 @@ class _SystemLabelState extends State<SystemLabel> {
   void didUpdateWidget(SystemLabel oldWidget) {
     super.didUpdateWidget(oldWidget);
     final changed = widget.text != oldWidget.text || widget.width != oldWidget.width ||
-      widget.size != oldWidget.size || widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
+      widget.maxWidth != oldWidget.maxWidth || widget.size != oldWidget.size ||
+      widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
       widget.center != oldWidget.center || widget.serif != oldWidget.serif ||
       widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight;
     if (changed) measure();

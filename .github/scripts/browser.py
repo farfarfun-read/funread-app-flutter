@@ -18,6 +18,7 @@ book = dict(name="离线山海", author="林雪", bookUrl="https://source.invali
             totalChapterNum=1, durChapterIndex=0, durChapterPos=0, durChapterTitle="第一章",
             latestChapterTitle="第一章", durChapterTime=1700000000000, lastCheckTime=1700000000000)
 inline_bounds = {}
+source_link_bounds = {}
 responses = {
     "/saveBook": "", "/deleteBook": "",
     "/deleteBookSources": "", "/deleteRssSources": "",
@@ -696,6 +697,31 @@ def replay(browser, version, checkout):
         page.mouse.move(0, 0)
         page.wait_for_timeout(350)
         page.screenshot(path=out / f"{version}-{name}-help.png", caret="hide")
+        # The link's hit area ends with the label. Hovering draws an accent
+        # underline, including on the padding beside the icon and the text.
+        first = page.get_by_role("link", name="APP帮助文档", exact=True)
+        first.hover()
+        page.wait_for_timeout(250)
+        box = first.bounding_box()
+        assert box
+        line = Image.open(BytesIO(first.screenshot())).convert("RGB")
+        for x in (1, line.width // 2, line.width - 2):
+            assert line.getpixel((x, line.height - 1)) == (16, 95, 250), (version, name, x, box)
+        page.mouse.move(0, 0)
+
+        # At 280px both mode links wrap but remain reachable beside the theme button.
+        page.set_viewport_size({"width": 280, "height": 900})
+        page.wait_for_function("""() => document.querySelector('a[href="#/bookSource"]')
+            ?.getBoundingClientRect().height > 30""")
+        modes = [page.get_by_role("link", name=label, exact=True).bounding_box() for label in ("书源", "订阅源")]
+        assert all(modes)
+        source_link_bounds[name, version] = [box, *modes]
+        for expected, current in zip(source_link_bounds[name, "original-diagnostic"], [box, *modes]):
+            assert all(abs(current[key] - expected[key]) < 0.25 for key in current), (name, expected, current)
+        page.set_viewport_size({"width": 1366, "height": 900})
+        page.wait_for_function("""() => document.querySelector('a[href="#/bookSource"]')
+            ?.getBoundingClientRect().height < 30""")
+
         if flutter:
             # Capture the real link action without opening a second browser or any public URL.
             page.evaluate("""() => {

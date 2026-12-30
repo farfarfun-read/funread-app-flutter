@@ -300,6 +300,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
   }
 
   bool get night => service.config['theme'] == 6;
+  Color get sidebar => Color(night ? 0xff171b25 : 0xfff1f3f9);
   Color get surface => Color(night ? 0xff1a1f2b : 0xffffffff);
   Color get border => Color(night ? 0xff2a3142 : 0xffe5e7eb);
   Color get primary => Color(night ? 0xffe5e7eb : 0xff1f2329);
@@ -375,7 +376,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
     final fill = empty ? (night ? 0xff292218 : 0xfffdf6ec) : (night ? 0xff1e2845 : 0xffe8f0ff);
     final edge = empty ? (night ? 0xff3e301c : 0xfffaecd8) : (night ? 0xffd1deff : 0xffc0d6ff);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 19/13, color: secondary)),
+      SystemLabel(title, 13, secondary, sidebar, weight: 600),
       const SizedBox(height: 12),
       Material(color: Color(fill),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: BorderSide(color: Color(edge))),
@@ -405,8 +406,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
     );
     final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: gutter, child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text('趣读', style: TextStyle(color: primary, fontFamily: 'Noto Serif CJK SC',
-          fontWeight: FontWeight.bold, fontSize: 26, height: 37/26, letterSpacing: 26 * .04)),
+        SystemLabel('趣读', 26, primary, sidebar, weight: 700, serif: true, letterSpacing: .04),
         Material(color: surface, shape: CircleBorder(side: BorderSide(color: border)),
           child: BrowserTitle(night ? '切换浅色模式' : '切换深色模式', label: true,
             child: IconButton(onPressed: toggle, padding: EdgeInsets.zero,
@@ -414,7 +414,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
               icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: secondary)))),
       ])),
       const SizedBox(height: 8),
-      Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, height: 19/13, fontWeight: FontWeight.w500, color: secondary)),
+      SystemLabel('书香随行 · FunRead', 13, secondary, sidebar, weight: 500),
       const SizedBox(height: 22),
       Padding(padding: gutter, child: SizedBox(height: 32, child: TextField(controller: search, onSubmitted: online,
         style: TextStyle(color: primary, fontSize: 14),
@@ -464,7 +464,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
       ],
     ]);
     return Container(width: mobile ? null : 280, decoration: BoxDecoration(
-      color: Color(night ? 0xff171b25 : 0xfff1f3f9),
+      color: sidebar,
       border: mobile ? Border(bottom: BorderSide(color: border)) : Border(right: BorderSide(color: border))),
       padding: mobile ? const EdgeInsets.fromLTRB(20, 18, 0, 18)
           : const EdgeInsets.fromLTRB(28, 36, 28, 24),

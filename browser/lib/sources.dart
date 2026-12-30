@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/gestures.dart' show kPrimaryButton;
@@ -97,7 +97,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   final logScroll = ScrollController();
   int revision = 0;
   web.WebSocket? socket;
-  String? debugDraft;
+  String? debugDraft, hoveredLink;
   static final lists = {true: <Json>[], false: <Json>[]};
   List<Json> get sources => lists[widget.book]!;
   set sources(List<Json> rows) => lists[widget.book] = rows;
@@ -871,6 +871,22 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         'webDavHelp': 'WebDav备份教程', 'regexr': '正则表达式在线验证工具',
       };
       String linkUrl(String topic) => topic == 'regexr' ? 'https://regexr-cn.com/' : 'help/$topic.html';
+      Widget helpLink(String topic, String label) {
+        final active = hoveredLink == topic;
+        final color = active ? blue : subtle;
+        final url = linkUrl(topic);
+        return Semantics(container: true, link: true, linkUrl: Uri.parse(url), child: InkWell(
+          hoverColor: Colors.transparent,
+          onHover: (value) => setState(() => hoveredLink = value ? topic : null),
+          onTap: () => openBrowserTab(url),
+          child: DecoratedBox(decoration: BoxDecoration(border: active ? Border(bottom: BorderSide(color: color)) : null),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(WebIcons.link, size: 14, color: color),
+                Flexible(child: LayoutBuilder(builder: (_, size) =>
+                  SystemLabel(label, 14, color, surface, weight: 500, maxWidth: size.maxWidth))),
+              ])))));
+      }
       const hints = {
         r'^$()[]{}.?+*|': '这些是 Java 正则特殊符号，匹配需转义',
         '(?s)': '前缀表示跨行解析', '(?m)': '前缀表示逐行匹配', '(?i)': '前缀表示忽略大小写',
@@ -879,14 +895,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         physics: stackedHeight == null ? null : const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6), children: [
         for (final entry in links.entries) Padding(padding: const EdgeInsets.only(bottom: 8),
-          child: Align(alignment: Alignment.centerLeft, child: Semantics(
-            container: true, link: true, linkUrl: Uri.parse(linkUrl(entry.key)), child: InkWell(
-            onTap: () => openBrowserTab(linkUrl(entry.key)),
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(WebIcons.link, size: 14, color: subtle),
-                Flexible(child: Text(entry.value, style: TextStyle(color: subtle, fontSize: 14, fontWeight: FontWeight.w500, height: 20/14))),
-              ])))))),
+          child: Align(alignment: Alignment.centerLeft, child: helpLink(entry.key, entry.value))),
         Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(color: lightFill,
             border: Border.all(color: divider), borderRadius: BorderRadius.circular(10)),
@@ -911,6 +920,82 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13, multiline: true)
         .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 7, 11, 5))));
     return Padding(padding: EdgeInsets.only(bottom: stackedHeight == null ? 0 : 4), child: editor);
+  }
+
+  static final _brandWidth = systemTextMetrics('趣读', 17, 700, serif: true).width;
+  static final _slashWidth = systemTextMetrics('/', 16, 400).width;
+  late final _headingWidth = systemTextMetrics(title, 14, 600).width;
+  late final _bookWidth = systemTextMetrics('书源', 12, widget.book ? 600 : 500).width;
+  late final _rssWidth = systemTextMetrics('订阅源', 12, widget.book ? 500 : 600).width;
+
+  Widget header(double width) {
+    // SourceEditor.vue shrinks the brand, title and mode switch in proportion
+    // to their intrinsic widths. Gaps, padding and the theme button stay fixed.
+    const headerPadding = 40, toggleWidth = 24, gaps = 38, switchPadding = 4, tabPadding = 40;
+    final room = width - headerPadding - toggleWidth - gaps - switchPadding - _slashWidth;
+    final switchWidth = _bookWidth + _rssWidth + tabPadding;
+    final scale = min(1.0, room / (_brandWidth + _headingWidth + switchWidth));
+    // Each CJK label keeps at least one character, even after wrapping.
+    final modes = max(tabPadding + _bookWidth / 2 + _rssWidth / 3, switchWidth * scale);
+    final brand = max(_brandWidth / 2, _brandWidth * min(1.0, (room - modes) / (_brandWidth + _headingWidth)));
+    final heading = max(_headingWidth / title.length, min(_headingWidth, room - modes - brand));
+    final bookWidth = max(_bookWidth / 2, (modes - tabPadding) * _bookWidth / (_bookWidth + _rssWidth));
+    final rssWidth = max(_rssWidth / 3, modes - tabPadding - bookWidth);
+    return Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
+      child: Stack(fit: StackFit.expand, children: [
+        OverflowBox(alignment: Alignment.centerLeft, minWidth: 0, minHeight: 0,
+          maxWidth: double.infinity, maxHeight: double.infinity,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Semantics(link: true, linkUrl: Uri.parse('#/'), child: InkWell(hoverColor: Colors.transparent,
+              onHover: (value) => setState(() => hoveredLink = value ? '/' : null),
+              onTap: () {
+                if (modifiedLink) return;
+                final navigator = Navigator.of(context);
+                var shelf = false;
+                navigator.popUntil((route) {
+                  shelf = route.settings.name == '/';
+                  return shelf || route.isFirst;
+                });
+                if (!shelf) navigator.pushNamed('/');
+              },
+              child: SystemLabel('趣读', 17, hoveredLink == '/' ? blue : Color(night ? 0xffe5e7eb : 0xff1f2329),
+                surface, serif: true, weight: 700, width: brand))),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: SystemLabel('/', 16, placeholder, surface, height: 1.5)),
+            SystemLabel(title, 14, ink, surface, weight: 600, width: heading),
+            const SizedBox(width: 18),
+            Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
+              color: lightFill, borderRadius: BorderRadius.circular(8)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final book in [true, false]) DecoratedBox(decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  boxShadow: book == widget.book ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 3)] : null),
+                  child: BrowserLink(book ? '#/bookSource' : '#/rssSource',
+                    child: TextButton(onPressed: () {
+                      if (!modifiedLink && book != widget.book) {
+                        Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
+                          arguments: session);
+                      }
+                    }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
+                      minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      backgroundColor: book == widget.book ? surface : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))).copyWith(
+                        overlayColor: WidgetStateProperty.resolveWith((states) =>
+                          states.contains(WidgetState.hovered) ? Colors.transparent : null)),
+                      child: SystemLabel(book ? '书源' : '订阅源', 12, book == widget.book ? blue : secondary,
+                        book == widget.book ? surface : lightFill, weight: book == widget.book ? 600 : 500,
+                        width: book ? bookWidth : rssWidth)))),
+              ])),
+          ])),
+        Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(top: 2),
+          child: DecoratedBox(decoration: BoxDecoration(color: surface, shape: BoxShape.circle, border: Border.all(color: line)),
+            child: BrowserTitle(night ? '切换浅色模式' : '切换深色模式', label: true,
+              child: IconButton(onPressed: () => act('主题'), padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle)))))),
+      ]));
   }
 
   Widget editor() {
@@ -950,52 +1035,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           ]));
     });
     final page = Column(children: [
-      Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
-        child: Row(children: [
-          Semantics(link: true, linkUrl: Uri.parse('#/'), child: InkWell(onTap: () {
-            if (modifiedLink) return;
-            final navigator = Navigator.of(context);
-            var shelf = false;
-            navigator.popUntil((route) {
-              shelf = route.settings.name == '/';
-              return shelf || route.isFirst;
-            });
-            if (!shelf) navigator.pushNamed('/');
-          },
-            child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
-              fontSize: 17, height: 25/17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329))))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text('/', style: TextStyle(color: placeholder, fontSize: 16, height: 1.5))),
-          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
-          const SizedBox(width: 18),
-          Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
-            color: lightFill, borderRadius: BorderRadius.circular(8)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final book in [true, false]) DecoratedBox(decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                boxShadow: book == widget.book ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2)] : null),
-                child: BrowserLink(book ? '#/bookSource' : '#/rssSource',
-                  child: TextButton(onPressed: () {
-                    if (!modifiedLink && book != widget.book) {
-                      Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
-                        arguments: session);
-                    }
-                  }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
-                    minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-                    child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,
-                      color: book == widget.book ? blue : secondary, fontSize: 12))))),
-            ])),
-          const Spacer(),
-          Padding(padding: const EdgeInsets.only(top: 2),
-            child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: line)),
-              child: BrowserTitle(night ? '切换浅色模式' : '切换深色模式', label: true,
-                child: IconButton(onPressed: () => act('主题'), padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-                  icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle))))),
-        ])),
+      header(size.width),
       Expanded(flex: flex, child: form),
     ]);
     return SingleChildScrollView(physics: const _SourceScrollPhysics(),
