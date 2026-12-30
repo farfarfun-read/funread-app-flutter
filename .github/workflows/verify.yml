@@ -343,6 +343,7 @@ jobs:
             rm "$key"
           fi
           sudo chmod a+rw /dev/kvm
+          python3 -m pip install Pillow
           python3 .github/scripts/archives.py
       - name: Run all device checks against the same installation
         uses: reactivecircus/android-emulator-runner@v2

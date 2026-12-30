@@ -190,12 +190,16 @@ def kindle(kf8):
 
 
 def pdf():
+    count = 23
+    kids = b" ".join(b"%d 0 R" % number for number in range(3, count + 3))
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 300 420] >>",
-        b"<< /Type /Page /Parent 2 0 R /Resources << >> /Contents 5 0 R >>",
-        b"<< /Type /Page /Parent 2 0 R /Resources << >> /Contents 6 0 R >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d /MediaBox [0 0 300 420] >>" % (kids, count),
     ]
+    # Alternate the first pages of the three chapters and distinguish the last page.
+    for page in range(1, count + 1):
+        stream_id = count + 3 + (page in (2, 11, 23))
+        objects.append(b"<< /Type /Page /Parent 2 0 R /Resources << >> /Contents %d 0 R >>" % stream_id)
     for color in (b"1 0 0", b"0 0 1"):
         stream = color + b" rg 50 50 200 320 re f\n"
         objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream")

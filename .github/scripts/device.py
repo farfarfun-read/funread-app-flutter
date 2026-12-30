@@ -461,10 +461,41 @@ def paired_session(check):
             api("getChapterList?" + key, reject=True)
 
     def pdf():
+        from PIL import Image
+
         upload("pages.pdf", (FIXTURES / "pages.pdf").read_bytes())
         book, = [b for b in api("getBookshelf") if b["originName"] == "pages.pdf"]
-        pages = api("getChapterList?" + urlencode({"url": book["bookUrl"]}))
-        assert [p["title"] for p in pages] == ["第 1 页", "第 2 页"], pages
+        key = urlencode({"url": book["bookUrl"]})
+        assert (book["totalChapterNum"], book["latestChapterTitle"]) == (3, "分段_2"), book
+        for route in ("getChapterList", "refreshToc"):
+            rows = api(route + "?" + key)
+            assert [(r["url"], r["title"], r["index"]) for r in rows] == [
+                (f"pdf_{i}", f"分段_{i}", i) for i in range(3)
+            ], rows
+        for i, pages in enumerate((range(10), range(10, 20), range(20, 23))):
+            body = api(f"getBookContent?{key}&index={i}")
+            assert body.splitlines() == [f'　　<img src="{page}" >' for page in pages], body
+        api(f"getBookContent?{key}&index=3", reject=True)
+
+        red, blue = (255, 0, 0), (0, 0, 255)
+        for page, expected in ((0, red), (1, blue), (10, blue), (20, red), (22, blue)):
+            status, _, data = web(address, f"image?{key}&path={page}&width=150", token)
+            assert status == 200, (page, status)
+            with Image.open(BytesIO(data)) as image:
+                (OUT / f"pdf-web-{page + 1}.{image.format.lower()}").write_bytes(data)
+                assert image.size == (150, 210), (page, image.size)
+                center = image.convert("RGB").getpixel((75, 105))
+                assert all(abs(a - b) < 20 for a, b in zip(center, expected)), (page, center)
+        api(f"image?{key}&path=23", reject=True)
+
+        # The title and newline precede the three images in the final chapter.
+        change = {"name": book["name"], "author": book["author"], "durChapterIndex": 2,
+                  "durChapterTitle": "分段_2", "durChapterPos": len("分段_2\n") + 2,
+                  "durChapterTime": book["durChapterTime"] + 1}
+        api("saveBookProgress", {**change, "durChapterPos": 8}, reject=True)
+        api("saveBookProgress", change)
+        saved = next(b for b in api("getBookshelf") if b["bookUrl"] == book["bookUrl"])
+        assert all(saved.get(k) == v for k, v in change.items()), saved
 
     # Network failures are independent. Collect all results before leaving the paired session.
     check("settings", browser_settings, api)
@@ -496,28 +527,34 @@ def paired_session(check):
 
 
 def pdf_reader():
-    def rendered(index, color):
-        locate(fr"{index}\s*/\s*2")
+    def rendered(index, color, name):
+        locate(fr"^{index}\s*/\s*23$")
         # A page label alone appears before the native renderer finishes.
         until = time.monotonic() + 20
         while time.monotonic() < until:
             # API 35 screencap writes a 16-byte header followed by aligned RGBA pixels.
             frame = adb("exec-out", "screencap")
             if sum(frame[i:i+4] == color for i in range(16, len(frame), 16)) > 500:
-                screen(f"pdf-{index}")
+                screen(f"pdf-{name}")
                 return
             time.sleep(.5)
         raise AssertionError(f"PDF page {index} was not painted")
 
+    red, blue = b"\xff\x00\x00\xff", b"\x00\x00\xff\xff"
     locate(r"\bpages\b", tap=True)
-    rendered(1, b"\xff\x00\x00\xff")
-    locate(labels["chapter_list"], tap=True)
-    locate("第 2 页", tap=True)
-    rendered(2, b"\x00\x00\xff\xff")
+    rendered(23, blue, "web-progress")
     locate(labels["bookmark_add"], tap=True)
+    for chapter, page, color in ((0, 1, red), (1, 11, blue), (2, 21, red)):
+        locate(labels["chapter_list"], tap=True)
+        locate(fr"^分段_{chapter}(?:\n|$)", tap=True)
+        rendered(page, color, page)
+    locate(labels["chapter_list"], tap=True)
+    locate("^书签", tap=True)
+    locate("第 23 页", tap=True)
+    rendered(23, blue, "bookmark")
     back()
     locate(r"\bpages\b", tap=True)
-    rendered(2, b"\x00\x00\xff\xff")
+    rendered(23, blue, "reopened")
     back()
 
 
@@ -3240,7 +3277,7 @@ def run():
     if "pair-upload" not in failures:
         back()
         check("pdf-reader", pdf_reader)
-        check("pdf-bookmark", profile, labels["all_bookmark"], "第 2 页")
+        check("pdf-bookmark", profile, labels["all_bookmark"], "第 23 页")
         check("offline", offline_book)
         check("shelf-menu", shelf_menu)
         check("reader-restart", reopen_reader)
