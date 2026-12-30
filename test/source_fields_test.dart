@@ -173,6 +173,42 @@ void main() {
     expect(find.text('p@text'), findsOneWidget);
   });
 
+  testWidgets('书源和订阅源的地址及规则按 CodeView 着色，保留组合输入和长文本', (tester) async {
+    const orange = Color(0xffe65100), blue = Color(0xff1565c0);
+    for (final rss in [false, true]) {
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+      await tester.pumpWidget(MaterialApp(key: ValueKey(rss), home: SourceFieldsPanel(
+        original: {key: 'https://host/q?k={{key}}&p={{page}}'}, rss: rss, save: (_) async {},
+      )));
+      final field = find.byKey(ValueKey((0, key)));
+      final controller = tester.widget<TextField>(field).controller!;
+      TextSpan span() => controller.buildTextSpan(context: tester.element(field), withComposing: true);
+      List<(String, Color?)> tokens() {
+        final result = span();
+        expect(result.toPlainText(), controller.text);
+        return [
+          for (final part in result.children!)
+            if (part.style?.color != null) (part.toPlainText(), part.style!.color),
+        ];
+      }
+      expect(tokens(), [
+        (':', orange), ('?', orange), ('=', orange), ('{', blue), ('{', blue), ('}', blue), ('}', blue),
+        ('&', orange), ('=', orange), ('{', blue), ('{', blue), ('}', blue), ('}', blue),
+      ]);
+      controller.text = r'li||article&&a@text##旧##新@js:var x\n';
+      expect(tokens(), [('||', orange), ('&&', orange), ('@js:', orange),
+        ('var', const Color(0xff039be5)), (r'\n', const Color(0xff607d8b))]);
+      controller.value = const TextEditingValue(text: '拼音?', composing: TextRange(start: 0, end: 2));
+      expect(tokens(), isEmpty);
+      expect(span().children![1].style?.decoration, TextDecoration.underline);
+      controller.text = '😀' * 511 + '||';
+      expect(tokens(), [('||', orange)]);
+      controller.text += '1';
+      expect(span().children, isNull);
+      expect(span().toPlainText(), controller.text);
+    }
+  });
+
   testWidgets('书源编辑菜单按工具栏右边缘对齐，自动补全勾选在右侧，末尾帮助可滚动触达', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -283,7 +319,8 @@ void main() {
     expect(find.byTooltip('保存'), findsNothing);
     final text = input.controller!.buildTextSpan(context: tester.element(field), withComposing: false);
     expect(text.toPlainText(), source);
-    expect(text.children![1].style!.color, const Color(0xffb162a0));
+    expect(text.children![1].toPlainText(), '"name":');
+    expect(text.children![1].style!.color, const Color(0xff1565c0));
     String? result;
     await tester.pumpWidget(
       MaterialApp(

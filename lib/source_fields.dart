@@ -189,32 +189,6 @@ Map pastedSource(String text, bool rss) {
   }
 }
 
-_CodeController _controller(String key, String value) {
-  final plain = const [
-    'name',
-    'bookSourceName',
-    'sourceName',
-    'bookSourceUrl',
-    'sourceUrl',
-    'sourceGroup',
-    'bookSourceGroup',
-    'contentType',
-  ].contains(key);
-  final js = key.toLowerCase().endsWith('js') || key == 'jsLib';
-  final json = key == 'header' || key == 'loginUi' || key == 'json';
-  final rules = <String, Color>{
-    if (!plain && !json) r'\b(?:let|const|var|if|else|return|function|java|result)\b': const Color(0xff4984dc),
-    if (!plain && !js) r'"(?:[^"\\]|\\.)*"\s*:': const Color(0xffb162a0),
-    if (!plain && !js && !json) r'@(?:js:|text|src|href|html|class|id)|##|\|\||&&': const Color(0xff008e87),
-  };
-  return _CodeController(
-    value,
-    RegExp(rules.keys.map((r) => '($r)').join('|')),
-    rules.values.toList(),
-    plain ? 'plain' : null,
-  );
-}
-
 class SourceFieldsPanel extends StatefulWidget {
   const SourceFieldsPanel({
     super.key,
@@ -619,7 +593,10 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         Divider(height: 1, thickness: 1, color: Theme.of(context).colorScheme.onSurfaceVariant),
       ]));
     }
-    final input = inputs.putIfAbsent((index, key), () => _controller(key, value(index, key)));
+    final input = inputs.putIfAbsent((index, key), () => _CodeController(
+      value(index, key),
+      plain: widget.speech && (key == 'name' || key == 'contentType'),
+    ));
     final decoration = ruleInput(label, _accent);
     final field = TextField(
       key: ValueKey((index, key)),
@@ -630,7 +607,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       enableSuggestions: false,
       smartDashesType: SmartDashesType.disabled,
       smartQuotesType: SmartQuotesType.disabled,
-      inputFormatters: input.mode == 'plain' ? null : const [SourceIndent()],
+      inputFormatters: input.plain ? null : const [SourceIndent()],
       minLines: 1,
       maxLines: widget.speech ? null : widget.maxLines,
       style: TextStyle(fontSize: 18, color: _ink),
@@ -766,7 +743,7 @@ class CodeEditorPanel extends StatefulWidget {
 }
 
 class _CodeEditorState extends State<CodeEditorPanel> {
-  late final input = _controller('json', widget.code);
+  late final input = _CodeController(widget.code);
   bool busy = false;
   @override
   void dispose() {
@@ -813,10 +790,15 @@ class _CodeEditorState extends State<CodeEditorPanel> {
 }
 
 class _CodeController extends TextEditingController {
-  _CodeController(String value, this.pattern, this.colors, this.mode) : super(text: value);
-  final RegExp pattern;
-  final List<Color> colors;
-  final String? mode;
+  _CodeController(String value, {this.plain = false}) : super(text: value);
+
+  // BookSourceEditAdapter, RssSourceEditAdapter and CodeDialog all use CodeViewExtensions.
+  static final _syntax = RegExp(
+    r'(\|\||&&|%%|@js:|@Json:|@css:|@@|@XPath:|\|::|!=|[:=><%+^&?*-])'
+    r'|("[A-Za-z0-9]*":|["{}\[\]])|(\\n)|(var)',
+  );
+  static const _colors = [Color(0xffe65100), Color(0xff1565c0), Color(0xff607d8b), Color(0xff039be5)];
+  final bool plain;
   final focus = FocusNode();
 
   @override
@@ -827,18 +809,18 @@ class _CodeController extends TextEditingController {
 
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
-    if (colors.isEmpty || (withComposing && !value.composing.isCollapsed)) {
+    if (plain || text.isEmpty || text.length > 1024 || (withComposing && !value.composing.isCollapsed)) {
       return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
     }
     var offset = 0;
     final spans = <TextSpan>[];
-    for (final match in pattern.allMatches(text)) {
+    for (final match in _syntax.allMatches(text)) {
       if (match.start > offset) spans.add(TextSpan(text: text.substring(offset, match.start)));
       var group = 1;
-      while (group < colors.length && match[group] == null) {
+      while (group < _colors.length && match[group] == null) {
         group++;
       }
-      final color = colors[group - 1];
+      final color = _colors[group - 1];
       spans.add(
         TextSpan(
           text: match[0],
