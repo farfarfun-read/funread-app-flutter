@@ -983,6 +983,7 @@ void main() {
       {'name': '雨', 'author': '乙'},
     ]);
     expect(rows.first, {'name': '雨', 'author': '甲', 'intro': 'b'});
+    expect(rows.last, {'name': '雨', 'author': '乙'});
     expect(shelfTitles([...rows, ...rows, {'name': '  '}]), {('雨', '甲'), ('雨', '乙')});
     expect(() => shelfTitles([{'name': 123}]), throwsFormatException);
   });
@@ -1394,6 +1395,8 @@ void main() {
         'ruleContent': expression,
         '#variable': 'private',
         '#session': true,
+        #variable: 'private variable',
+        #session: true,
       }),
       {'sourceUrl': 'https://example.org', 'ruleContent': expression},
     );

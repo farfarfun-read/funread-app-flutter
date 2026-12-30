@@ -23,7 +23,9 @@ import 'web_file.dart' show savedWebFile;
 Map _webEntry(Map row) => {...row}..remove('variable')..remove('downloadUrls')..remove('fromExplore');
 
 Map webSource(Map row) {
-  final result = {...row}..removeWhere((key, _) => key.toString().startsWith('#'));
+  // Runtime sources use Dart Symbols. Imported JSON may also carry the
+  // corresponding textual keys from an earlier client.
+  final result = {...row}..removeWhere((key, _) => key is! String || key.startsWith('#'));
   for (final key in [
     'enabled',
     'enabledExplore',

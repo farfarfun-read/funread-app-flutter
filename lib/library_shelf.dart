@@ -7,9 +7,32 @@ List<Map> shelfList(Iterable<Map> books) => [
     {
       'name': book['name'],
       'author': book['author'] ?? '',
-      'intro': book['customIntro'] ?? book['intro'] ?? '',
+      'intro': ?((book['customIntro'] ?? '').isEmpty ? book['intro'] : book['customIntro']),
     },
 ];
+
+Future<void> exportBookshelf(BuildContext context, Map colors, List<Map> books,
+    Future<bool> Function(String) confirm, {List<String>? order}) async {
+  // Only entries shown in the current group belong to this export. The
+  // management page already supplies its selection in display order.
+  if (order != null) {
+    final byUrl = {for (final row in books) row['bookUrl']: row};
+    books = [for (final url in order) ?byUrl[url]];
+  }
+  final data = shelfList(books);
+  if (data.isEmpty) throw const FormatException('当前书架没有可导出的书籍');
+  if (!await confirm('导出 ${data.length} 本书的书名、作者和简介？不包含正文和阅读进度。') || !context.mounted) return;
+  await exportJson(context, colors, 'bookshelf.json', utf8.encode(const JsonEncoder.withIndent('  ').convert(data)));
+}
+
+Future<void> exportUsedBookSources(BuildContext context, Map colors, Library db,
+    Future<bool> Function(String) confirm) async {
+  final rows = await db.usedBookSources();
+  if (rows.isEmpty) throw const FormatException('书架中没有可导出的书源');
+  if (!context.mounted || !await confirm('导出所有书籍使用的 ${rows.length} 个书源？书源规则中可能包含私有网址或请求头，请谨慎分享。')) return;
+  final published = await db.publishedSources('bookSource', rows);
+  if (context.mounted) await exportJson(context, colors, 'bookSource.json', sourceExportJson(published));
+}
 
 Set<(String, String)> shelfTitles(List rows) {
   final titles = <(String, String)>{};
@@ -136,12 +159,11 @@ extension _ShelfActions on _LibraryHomeState {
   }
 
   Future<void> _exportList([List<Map>? selected]) async {
-    final keys = {for (final row in _items!) row['key']};
-    final books = selected ?? (await db.books()).where((row) => keys.contains(row['bookUrl']));
-    final data = shelfList(books);
-    if (data.isEmpty) throw const FormatException('当前书架没有可导出的书籍');
-    if (!mounted || !await _confirm('导出 ${data.length} 本书的书名、作者和简介？不包含正文和阅读进度。')) return;
-    if (mounted) await shareJson(context, 'books.json', utf8.encode(jsonEncode(data)), '导出书单');
+    final order = selected == null ? <String>[
+      for (final item in _items ?? const []) if (item['key'] case final String url) url,
+    ] : null;
+    final books = selected ?? await db.books();
+    if (mounted) await exportBookshelf(context, _colors, books, _confirm, order: order);
   }
 
   Future<void> _pickList() async {
@@ -543,12 +565,7 @@ extension _ShelfActions on _LibraryHomeState {
       case 'groups':
         await _manageGroups();
       case 'sources':
-        final rows = await db.usedBookSources();
-        if (rows.isEmpty) throw const FormatException('书架中没有可导出的书源');
-        if (mounted && await _confirm('导出所有书籍使用的 ${rows.length} 个书源？书源规则中可能包含私有网址或请求头，请谨慎分享。') && mounted) {
-          await shareJson(context, 'bookSource.json', utf8.encode(jsonEncode(rows.map(webSource).toList())),
-            _label('export_all_use_book_source', '导出所有书的书源'));
-        }
+        await exportUsedBookSources(context, _colors, db, _confirm);
       case 'export':
         await _exportList(books);
       case 'group':

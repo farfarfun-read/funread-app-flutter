@@ -164,6 +164,11 @@ String sourceHost(Map row) {
   return uri.host;
 }
 
+// Match the two-space indentation and omitted null fields of the Android file writer.
+Uint8List sourceExportJson(List<Map> published) => utf8.encode(const JsonEncoder.withIndent('  ').convert([
+  for (final row in published) webSource(row)..removeWhere((_, value) => value == null),
+]));
+
 List<Map> managedSources(List<Map> entries, {required bool rss, required String sort,
     required bool reverse, required String query, String? filter, bool byHost = false, Map<String, String>? domains,
     Map<String, int> published = const {}}) {
@@ -554,14 +559,13 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (action == '导出' || action == '分享' || action == '复制') {
         final items = await db.publishedSources(rss ? 'rssSource' : 'bookSource', rows);
         if (!mounted) return;
-        final text = jsonEncode(items.map(webSource).toList());
         final name = rss ? 'exportRssSource.json' : 'bookSource.json';
         if (action == '导出') {
-          await exportJson(context, widget.colors, name, utf8.encode(text));
+          await exportJson(context, widget.colors, name, sourceExportJson(items));
         } else if (action == '分享') {
-          await shareJson(context, name, utf8.encode(text), context.label('share_selected_source', '分享选中源'));
+          await shareJson(context, name, sourceExportJson(items), context.label('share_selected_source', '分享选中源'));
         } else {
-          await Clipboard.setData(ClipboardData(text: text));
+          await Clipboard.setData(ClipboardData(text: jsonEncode(items.map(webSource).toList())));
           if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');
         }
         return;

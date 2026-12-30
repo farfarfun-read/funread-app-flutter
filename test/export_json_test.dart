@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/direct_link.dart';
+import 'package:funread_app_flutter/library_home.dart' show exportBookshelf, exportUsedBookSources;
 import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/library_sources.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
@@ -174,6 +175,104 @@ void main() {
       expect(item[['pattern', 'rule', 'showRule'][tab]], ['甲', entry['rule'], 'body'][tab]);
     });
   }
+
+  for (final all in [false, true]) {
+    testWidgets('书单只导出当前分组或勾选书籍，保持显示顺序、简介和隐私边界 all=$all', (tester) async {
+      const books = [
+        {'name': '甲', 'author': '林', 'bookUrl': 'file:///private/book.txt', 'origin': 'loc_book',
+          'customIntro': '', 'intro': '原简介', 'variable': 'private-variable', 'durChapterPos': 200},
+        {'name': '隐藏', 'author': '周', 'bookUrl': 'hidden', 'intro': '隐藏简介'},
+        {'name': '乙', 'bookUrl': 'online', 'origin': 'https://example.invalid', 'customIntro': '个人简介',
+          'intro': '网页简介', 'downloadUrls': 'https://example.invalid/file?token=private'},
+      ];
+      var accepted = false;
+      String? message;
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+        onPressed: () => exportBookshelf(context, _colors, all ? books : [books.last], (text) async {
+          message = text;
+          return accepted;
+        }, order: all ? ['online', 'missing', 'file:///private/book.txt'] : null),
+        child: const Text('导出书单'),
+      ))));
+      await _tap(tester, find.text('导出书单'));
+      expect(message, contains(all ? '2 本' : '1 本'));
+      expect(find.text('上传 URL'), findsNothing);
+      accepted = true;
+      await _tap(tester, find.text('导出书单'));
+      await _tap(tester, find.text('系统文件夹选择器'));
+      await _wait(tester, find.text('导出成功'));
+      expect(writes.single['fileName'], 'bookshelf.json');
+      final text = utf8.decode(writes.single['data']);
+      expect(text, startsWith('[\n  {'));
+      expect(jsonDecode(text), [
+        {'name': '乙', 'author': '', 'intro': '个人简介'},
+        if (all) {'name': '甲', 'author': '林', 'intro': '原简介'},
+      ]);
+      await _tap(tester, find.text('确认'));
+      expect(clipboard, [path]);
+    });
+  }
+
+  testWidgets('导出书架全部已用来源先确认请求头，按来源去重且保留发布时间', (tester) async {
+    final db = await library(tester);
+    const origin = 'https://used.invalid';
+    await tester.runAsync(() async {
+      await db.reviewSources(false, [
+        [null, {'bookSourceUrl': origin, 'bookSourceName': '使用中', 'lastUpdateTime': 70, 'enabledCookieJar': true,
+          'header': '{"User-Agent":"reader-fixture"}', 'ruleContent': {'content': 'body'}}],
+        [null, {'bookSourceUrl': 'https://unused.invalid', 'bookSourceName': '未使用'}],
+      ]);
+      final snapshot = await db.source(false, origin);
+      expect(snapshot['lastUpdateTime'], isNot(70));
+      for (final n in [1, 2]) {
+        await db.onlineBook({
+          'bookUrl': '$origin/book/$n', 'origin': origin, 'name': '来信$n', 'author': '林舟', 'tocUrl': '$origin/toc/$n',
+        }, [
+          {'url': '$origin/chapter/$n', 'title': '甲', 'volume': false, 'vip': false, 'pay': false},
+        ], snapshot['lastUpdateTime']);
+      }
+      await db.saveVariable(origin, '', 'private-variable');
+      await saveSession(snapshot, 'sid=private-session');
+    });
+    var accepted = false, cancelled = false;
+    final messages = <String>[];
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () async {
+        await exportUsedBookSources(context, _colors, db, (message) async {
+          messages.add(message);
+          return accepted;
+        });
+        if (!accepted) cancelled = true;
+      }, child: const Text('导出书源'),
+    ))));
+    await _tap(tester, find.text('导出书源'));
+    for (var i = 0; i < 100 && !cancelled; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(cancelled, isTrue);
+    expect(messages.single, contains('1 个书源'));
+    expect(messages.single, contains('请求头'));
+    expect(find.text('上传 URL'), findsNothing);
+    expect(writes, isEmpty);
+    accepted = true;
+    await _tap(tester, find.text('导出书源'));
+    await _wait(tester, find.text('上传 URL'));
+    await _tap(tester, find.text('系统文件夹选择器'));
+    await _wait(tester, find.text('导出成功'));
+    expect(writes.single['fileName'], 'bookSource.json');
+    final text = utf8.decode(writes.single['data']);
+    expect(text, startsWith('[\n  {'));
+    expect(text, isNot(contains('private-')));
+    final row = (jsonDecode(text) as List).single as Map;
+    expect(row['bookSourceUrl'], origin);
+    expect(row['lastUpdateTime'], 70);
+    expect(row['ruleContent'], containsPair('content', 'body'));
+    expect(row['header'], contains('reader-fixture'));
+    expect(row.values, isNot(contains(null)));
+    await _tap(tester, find.text('确认'));
+    expect(clipboard, [path]);
+  });
 
   for (final manual in [false, true]) {
     testWidgets('本地导出复制可重用的文件地址，返回关闭成功框不改剪贴板 manual=$manual', (tester) async {
