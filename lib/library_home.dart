@@ -765,6 +765,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           page = LibraryReader(
             library: db,
             url: url,
+            inBookshelf: !preview,
             onInfo: details,
             chapter: chapter,
             position: position,

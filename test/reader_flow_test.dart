@@ -193,11 +193,12 @@ class _CachedSearchBooks extends _OnlineBooks {
 }
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
-    Future<String?> Function(Map)? onBookSource,
+    Future<String?> Function(Map)? onBookSource, bool inBookshelf = true,
     Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
+    inBookshelf: inBookshelf,
     recordTime: false,
     fontSize: 20,
     style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
@@ -223,6 +224,27 @@ Future<void> _menu(WidgetTester tester, String action) async {
 ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
 
 void main() {
+  testWidgets('阅读页只向已入架且保存 WebDAV 账号的书籍显示两个手动进度菜单', (tester) async {
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    for (final (shelved, saved) in [(true, false), (false, true), (true, true)]) {
+      FlutterSecureStorage.setMockInitialValues({
+        if (saved) 'funread.webdav': '["https://reader.example/", "ci", "secret", false]',
+      });
+      await tester.pumpWidget(_reader(_Books(), inBookshelf: shelved));
+      await tester.pumpAndSettle();
+      await _menu(tester, '章节操作');
+      for (final label in ['拉取云端进度', '覆盖云端进度']) {
+        expect(find.text(label), shelved && saved ? findsOneWidget : findsNothing);
+      }
+      if (saved && shelved) {
+        await _tap(tester, find.text('拉取云端进度'));
+        expect(find.textContaining('请先开启同步阅读进度'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('新账号默认同步并检查备份，取消保存不会写入账号', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(home: BackupScreen(

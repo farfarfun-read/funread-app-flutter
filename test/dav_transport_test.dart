@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
@@ -149,6 +150,80 @@ void main() {
     await sync();
     expect(writes, ['*', '"second"', '"second"']);
     expect(jsonDecode(remote!)['durChapterIndex'], 1);
+
+    // Reader commands never fall through to the opposite direction.
+    final latest = remote;
+    final String url = book['bookUrl'];
+    Future<String?> transfer(ProgressDirection direction, Future<bool> Function(String, int) confirm) =>
+        dav.readerProgress(db, url, direction, current: () async => true, confirm: confirm);
+    Future<bool> never(String _, int _) async => fail('不应要求确认');
+    Future<bool> accept(String _, int _) async => true;
+    Future<bool> cancel(String _, int _) async => false;
+    const pull = ProgressDirection.pull, overwrite = ProgressDirection.overwrite;
+    remote = null;
+    expect(await transfer(pull, never), 'missing');
+    remote = first;
+    expect(await transfer(pull, (title, pos) async {
+      expect([title, pos], ['第一章', 0]);
+      return false;
+    }), isNull);
+    await expectLater(transfer(pull, (_, _) async {
+      tag = '"changed"';
+      return true;
+    }), throwsFormatException);
+    expect((await db.book(url))!['durChapterIndex'], 1);
+    expect(await transfer(pull, accept), 'download');
+    expect((await db.book(url))!['durChapterIndex'], 0);
+    expect(await transfer(pull, never), 'equal');
+    expect(writes.length, 3);
+    remote = latest;
+    expect(await transfer(overwrite, cancel), isNull);
+    tag = 'W/"stale"';
+    await expectLater(transfer(overwrite, never), throwsFormatException);
+    tag = '"current"';
+    await expectLater(transfer(overwrite, (_, _) async {
+      await db.progress((await db.book(url))!, (await db.directory(url)).first, 1,
+          DateTime.now().millisecondsSinceEpoch);
+      return true;
+    }), throwsFormatException);
+    expect(writes.length, 3);
+    conflict = true;
+    await expectLater(transfer(overwrite, accept), throwsFormatException);
+    expect(remote, latest);
+    conflict = false;
+    expect(await transfer(overwrite, accept), 'upload');
+    expect(jsonDecode(remote!)['durChapterIndex'], 0);
+    expect(jsonDecode(remote!)['durChapterPos'], 1);
+    expect(writes.last, '"current"');
+    remote = null;
+    expect(await transfer(overwrite, accept), 'upload');
+    expect(writes.last, '*');
+    remote = jsonEncode({...jsonDecode(latest!) as Map, 'durChapterTime': DateTime.now().millisecondsSinceEpoch});
+    await db.bookSimulation((await db.books()).single, 0, 1, true, DateTime.now());
+    expect(await transfer(pull, never), 'hidden');
+    await db.bookSimulation((await db.books()).single, 0, 1, false, DateTime.now());
+    expect(await transfer(pull, never), 'download');
+    expect((await db.book(url))!['durChapterIndex'], 1);
+    expect(writes.length, 6);
+
+    FlutterSecureStorage.setMockInitialValues({
+      'funread.webdav': jsonEncode([dav.root.toString(), 'ci', 'secret', true]),
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    Future<String?> saved(Future<bool> Function(String, int) confirm) => HttpOverrides.runWithHttpOverrides(
+      () => Dav.savedReaderProgress(db, url, overwrite, current: () => true, confirm: confirm), _TestTrust(cert),
+    );
+    expect(await saved(cancel), isNull);
+    await expectLater(saved((_, _) async {
+      await const FlutterSecureStorage().delete(key: 'funread.webdav');
+      return true;
+    }), throwsFormatException);
+    expect(writes.length, 6);
+    FlutterSecureStorage.setMockInitialValues({'funread.webdav': '["reader", "secret"'});
+    expect(await Dav.hasReaderAccount(), isFalse);
+    await expectLater(saved(never), throwsA(isA<FormatException>().having(
+      (e) => e.toString(), 'error', isNot(contains('secret')),
+    )));
   });
 
   test('书库和启动恢复限定 HTTPS 目录，使用强 ETag 并拒绝过期备份', () async {

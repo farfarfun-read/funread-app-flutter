@@ -105,6 +105,7 @@ Future<String?> exportFilenameRule(String name, String author, String script, {i
 }
 
 enum ChapterRefresh { current, after, all }
+enum ProgressDirection { pull, overwrite }
 
 const _onlineSpace = r'(?:\u00a0|&(?:amp;)?(?:nbsp|#0*160|#x0*a0);)';
 final _onlineSpaces = RegExp('$_onlineSpace(?:[ \\t　]*$_onlineSpace)*', caseSensitive: false);
@@ -291,11 +292,14 @@ class Library {
     return Isolate.run(() => storedArticles((id, origin, category)));
   }
 
-  Future<List> syncProgress(Map book, String? remote, {bool preview = false, bool reading = false}) async {
+  Future<List> syncProgress(Map book, String? remote, {
+    bool preview = false, bool reading = false, ProgressDirection? direction,
+  }) async {
     final now = DateTime.now();
     return await _call(preview ? 'previewProgress' : 'syncProgress', [
       book, remote, now.millisecondsSinceEpoch,
-      if (reading) [now.year, now.month, now.day],
+      if (reading || direction != null) [now.year, now.month, now.day],
+      if (direction != null) direction.name,
     ]);
   }
   Future<List> backupAccounts(String path, String password) async =>

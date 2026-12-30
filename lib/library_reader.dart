@@ -83,6 +83,7 @@ class LibraryReader extends StatefulWidget {
     super.key,
     required this.library,
     required this.url,
+    this.inBookshelf = true,
     this.chapter,
     this.position,
     required this.recordTime,
@@ -115,6 +116,7 @@ class LibraryReader extends StatefulWidget {
   final String url;
   final int? chapter, position;
   final bool recordTime, antiAlias, replaceEnableDefault;
+  final bool inBookshelf;
   final Future<void> Function(String, bool)? saveAudio;
   final ReaderMediaButtons? mediaButtons;
   final Future<Uint8List>? Function(Map)? cachedCover;
@@ -289,6 +291,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Map<String, String>? _selectedVoice;
   bool _active = true;
   bool _checkingProgress = false;
+  bool _showCloudProgress = false;
   StreamSubscription<bool>? _connection;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
@@ -353,6 +356,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     widget.mediaButtons?.reader = _startFromMedia;
     if (Platform.isAndroid) _active = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _connection = onReaderReconnect(_checkProgressOnResume, _message);
+    if (widget.inBookshelf) {
+      Dav.hasReaderAccount().then((available) {
+        if (mounted && available) setState(() => _showCloudProgress = true);
+      });
+    }
     if (_active) _screen();
     _open();
   }
@@ -404,6 +412,53 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (await resumeReadingProgress(context, db, _url, current)) await _open(resume: true);
     } catch (error) {
       if (current()) _message('同步失败，继续使用本地进度  $error');
+    } finally {
+      _checkingProgress = false;
+    }
+  }
+
+  Future<void> _cloudProgress(ProgressDirection direction) async {
+    if (_checkingProgress || !widget.inBookshelf || !_showCloudProgress) return;
+    if (_auto != null) _automatic();
+    if (_narration != null) setState(_endSpeech);
+    final request = _request, offset = _position, url = _url;
+    bool current() => mounted && _active && !_loading && request == _request && offset == _position &&
+        url == _url && ModalRoute.isCurrentOf(context) == true;
+    _checkingProgress = true;
+    try {
+      await _writes;
+      if (!mounted || !current()) return;
+      final result = await Dav.savedReaderProgress(db, url, direction, current: current, confirm: (chapter, position) async {
+        if (!mounted || !current()) return false;
+        final pull = direction == ProgressDirection.pull;
+        final title = pull ? context.label('get_book_progress', '拉取云端进度')
+            : context.label('cover_book_progress', '覆盖云端进度');
+        final message = pull ? context.label('current_progress_exceeds_cloud', '当前进度超过云端进度，是否同步？')
+            : '使用当前阅读进度覆盖云端进度？';
+        final choice = await readerDialog<bool>(context: context, builder: (dialog) => readerAlert(
+          _dialogColors, title, Text('$message\n$chapter  ·  $position'), [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('no', '否'))),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('dialog_confirm', '确定'))),
+          ],
+        ));
+        return choice == true && current();
+      });
+      if (!mounted || !current()) return;
+      switch (result) {
+        case 'download':
+          _message('已同步最新阅读进度');
+          await _open(resume: true);
+        case 'upload':
+          _message(context.label('upload_book_success', '上传成功'));
+        case 'equal':
+          _message('阅读进度已一致');
+        case 'missing':
+          _message('未找到云端阅读进度');
+        case 'hidden':
+          _message('云端章节尚未解锁');
+      }
+    } catch (error) {
+      if (current()) _message('同步失败  $error');
     } finally {
       _checkingProgress = false;
     }
@@ -2783,6 +2838,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 : Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7)),
                             onSelected: (action) {
                               switch (action) {
+                                case 45: _cloudProgress(ProgressDirection.pull);
+                                case 46: _cloudProgress(ProgressDirection.overwrite);
                                 case 27: _chapterOptions(simulation: true);
                                 case 28: _updateToc();
                                 case 29: _mark();
@@ -2802,6 +2859,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 option(29, 'bookmark_add', '添加书签'),
                                 option(17, 'edit_content', '编辑内容'),
                                 option(24, 'book_page_anim', '翻页动画（本书）'),
+                                if (_showCloudProgress && widget.inBookshelf) ...[
+                                  option(45, 'get_book_progress', '拉取云端进度'),
+                                  option(46, 'cover_book_progress', '覆盖云端进度'),
+                                ],
                                 if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1)
                                   option(21, 'reverse_content', '反转本章正文'),
                                 option(27, 'simulated_reading', '模拟追读'),

@@ -898,6 +898,92 @@ class Dav {
   factory Dav.saved(List account) => Dav(account[0], account[1], account[2],
       folder: account.length > 4 ? account[4] : '');
 
+  static List _readerAccount(String raw) {
+    try {
+      final account = jsonDecode(raw);
+      if (account is! List || account.length < 4 || account.take(3).any((v) => v is! String) ||
+          account.length > 4 && account[4] is! String) {
+        throw const FormatException();
+      }
+      return account;
+    } on FormatException {
+      // Never include the stored credentials from a JSON parse error.
+      throw const FormatException('请重新保存 WebDAV 账号');
+    }
+  }
+
+  static Future<bool> hasReaderAccount() async {
+    try {
+      final raw = await _storage.read(key: _key);
+      if (raw == null) return false;
+      Dav.saved(_readerAccount(raw)).close();
+      return true;
+    } on Exception {
+      // An unavailable key store must not prevent offline reading.
+      return false;
+    }
+  }
+
+  static Future<String?> savedReaderProgress(Library db, String url, ProgressDirection direction, {
+    required bool Function() current, required Future<bool> Function(String, int) confirm,
+  }) async {
+    final raw = await _storage.read(key: _key);
+    if (raw == null) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
+    final account = _readerAccount(raw);
+    if (account[3] != true) {
+      throw const FormatException('请先开启同步阅读进度');
+    }
+    final dav = Dav.saved(account);
+    try {
+      return await dav.readerProgress(db, url, direction, confirm: confirm, current: () async {
+        if (raw != await _storage.read(key: _key)) throw const FormatException('WebDAV 账号已变更，请重新同步');
+        return current();
+      });
+    } finally {
+      dav.close();
+    }
+  }
+
+  Future<String?> readerProgress(Library db, String url, ProgressDirection direction, {
+    required Future<bool> Function() current, required Future<bool> Function(String, int) confirm,
+  }) async {
+    final book = progressBooks(await db.books(), url).singleOrNull;
+    if (book == null) throw const FormatException('书籍已不在书架中');
+    if (!await current()) return null;
+    final path = 'bookProgress/${progressFile(book)}';
+    final (remote, tag) = await _send('GET', path);
+    final plan = await db.syncProgress(book, remote, preview: true, direction: direction);
+    if (!await current()) return null;
+    if (direction == ProgressDirection.pull) {
+      if (plan.first != 'download') return plan.first;
+      if (plan[3] == true) {
+        if (!await confirm(plan[1], plan[2]) || !await current()) return null;
+        // A confirmation applies only to the progress shown to the reader.
+        if (await _send('GET', path) != (remote, tag)) throw const FormatException('远程数据已更新，请重新同步');
+      }
+      if (!await current()) return null;
+      final result = await db.syncProgress(book, remote, direction: direction);
+      return result.first;
+    }
+    if (plan.first != 'upload') throw const FormatException('无法生成本地阅读进度');
+    if (remote != null && (tag == null || !_strongTag.hasMatch(tag))) {
+      throw const FormatException('服务端未返回有效的 ETag，已保留远端进度');
+    }
+    if (!await confirm(book['durChapterTitle'] ?? '', book['durChapterPos']) || !await current()) return null;
+    final fresh = progressBooks(await db.books(), url).singleOrNull;
+    if (fresh == null || const ['origin', 'name', 'author', 'type', 'syncTime', 'durChapterIndex',
+        'durChapterTitle', 'durChapterPos', 'durChapterTime'].any((key) => book[key] != fresh[key])) {
+      throw const FormatException('阅读进度已变更，请重新同步');
+    }
+    if (!await current()) return null;
+    if (remote == null) await _send('MKCOL', 'bookProgress/');
+    if (!await current()) return null;
+    final String body = plan[1];
+    await _send('PUT', path, text: body, revision: tag, create: remote == null);
+    await db.syncProgress(book, body);
+    return 'upload';
+  }
+
   Dav(String url, String username, String password, {String folder = ''})
     : _username = username, _authorization = 'Basic ${base64Encode(utf8.encode('$username:$password'))}' {
     final base = _address(url, username, password);
