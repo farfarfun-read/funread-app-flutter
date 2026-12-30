@@ -374,6 +374,8 @@ class Library {
   ]);
   Future<Map> runtimeSource(Map row, {bool session = true}) async {
     final String? url = row['bookSourceUrl'] ?? row['sourceUrl'];
+    // Debugging and external intents can also receive an already active row.
+    if (!session && row.containsKey(#session)) row = {...row}..remove(#session);
     if (url == null || url.isEmpty) return row;
     final value = await sourceVariable(url);
     return {...row, #variable: value, if (session) #session: true};

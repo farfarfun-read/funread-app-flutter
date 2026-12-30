@@ -621,16 +621,16 @@ Future<_Response> _request(
       for (final entry in (plan['headers'] as Map).entries) {
         request.headers.set(entry.key, entry.value);
       }
-      if (plan['session'] && target.origin == url.origin) {
-        final cookie = await sourceCookie(source, target);
-        if (cookie != null) request.headers.set(HttpHeaders.cookieHeader, cookie);
-      }
+      final session = plan['session'] && target.origin == url.origin ? await sourceSession(source, target) : null;
+      if (session != null) request.headers.set(HttpHeaders.cookieHeader, session.header);
       if (method == 'POST') {
         final body = options['body'] ?? '';
         request.headers.contentType ??= ContentType('application', 'x-www-form-urlencoded');
         request.add(utf8.encode(body is String ? body : jsonEncode(body)));
       }
       final response = await request.close();
+      final updates = response.headers[HttpHeaders.setCookieHeader];
+      if (session != null && !closed && updates != null) await session.receive(updates);
       if (metadata != null) {
         if (response.statusCode < 400) metadata(response.headers);
         return (base: target, data: Uint8List(0), charset: '', status: response.statusCode,

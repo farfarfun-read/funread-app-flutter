@@ -140,6 +140,19 @@ void main() {
       final response = request.response;
       response.headers.contentType = ContentType.html;
       switch (uri.path) {
+        case '/cookie/rotate':
+          response.statusCode = 302;
+          response.headers
+            ..add('Set-Cookie', 'sid=renewed; Path=/; Max-Age=120; Secure; HttpOnly')
+            ..add('Set-Cookie', 'visit=once; Secure')
+            ..set('location', '/cookie/read');
+        case '/cookie/read':
+          response.write('<p>当前页面</p>');
+        case '/cookie/remove':
+          response.headers
+            ..add('Set-Cookie', 'sid=; Path=/; Max-Age=0')
+            ..add('Set-Cookie', 'visit=; Max-Age=0');
+          response.write('<p>已注销</p>');
         case '/page.png':
           response.headers.contentType = ContentType('image', 'png');
           response.add([...base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='), requests.length]);
@@ -1135,6 +1148,33 @@ void main() {
       expect(await db.cachedText(chapters[1]), '甲起\n甲终');
     }),
   );
+
+  test('HTTPS 同站跳转沿用响应更新，脚本、调试、未启用和未登录来源均不读写会话', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final origin = loginOrigin(source);
+    await sourceDocument('/cookie/rotate', source: source);
+    expect(await sourceCookie(source, origin), isNull);
+    await saveSession(source, 'sid=first');
+    await sourceDocument('/cookie/rotate', source: {...source, 'enabledCookieJar': false});
+    await sourceDocument('/cookie/rotate', source: {...source, 'lastUpdateTime': -1});
+    await evaluateSource(source, (input) => sourceUrlRule("@js:java.ajax('/cookie/rotate')", input, '', 1));
+    final passive = await db.runtimeSource(source, session: false);
+    expect(passive[#session], isNull);
+    expect(source[#session], isTrue);
+    await debugSource(passive, false, '--$_origin/cookie/rotate', raw: true).drain<void>();
+    expect(requests.every((r) => r.cookie == null), isTrue);
+    expect(await sourceCookie(source, origin), 'sid=first');
+    requests.clear();
+    await sourceDocument('/cookie/rotate', source: source);
+    await sourceDocument('/script', source: source);
+    await sourceDocument('/cookie/remove', source: source);
+    await sourceDocument('/script', source: source);
+    expect(requests.map((r) => r.cookie),
+        ['sid=first', 'visit=once; sid=renewed', 'sid=renewed', 'visit=once; sid=renewed', null]);
+    expect(await sourceCookie(source, origin), isNull);
+  }));
 
   test(
     'session isolation, POST options and redirects hold through the HTTPS client',

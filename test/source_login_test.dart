@@ -13,6 +13,76 @@ import 'package:funread_app_flutter/source_reader.dart' show loginPost;
 import 'package:funread_app_flutter/source_login.dart';
 
 void main() {
+  test('登录 Cookie 续期不延长 7 天授权，按路径、有效期和来源隔离，临时值不落盘', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const storage = FlutterSecureStorage();
+    const source = {
+      'bookSourceUrl': 'https://fixture.invalid/books', 'enabledCookieJar': 1, 'lastUpdateTime': 8, #session: true,
+    };
+    final origin = loginOrigin(source);
+    final page = origin.resolve('/books/index');
+    await saveSession(source, 'sid=old; keep=1');
+    final old = jsonDecode((await storage.readAll()).values.single);
+    final request = (await sourceSession(source, page))!;
+    await request.receive([
+      'sid=rotated; Path=/; Max-Age=100000000; Domain=.fixture.invalid; Secure; HttpOnly',
+      'flash=temporary; Path=/',
+      'shelf=only-books; Max-Age=60',
+      'keep=expired; Expires=Wed, 21 Oct 2015 07:28:00 GMT; Path=/',
+      'other=invalid; Domain=other.invalid; Path=/',
+      '__Host-bad=invalid; Path=/; Domain=fixture.invalid; Secure',
+      '__Secure-bad=invalid; Path=/',
+      'broken',
+    ]);
+    final saved = (await storage.readAll()).values.single;
+    expect(saved, isNot(contains('temporary')));
+    expect(saved, isNot(contains('sid=old')));
+    final current = jsonDecode(saved);
+    expect(current[2], old[2]);
+    expect(current[3].first, ['sid', '/', 'rotated', old[2]]);
+    expect(current[3].last[3], lessThan(old[2]));
+    expect(await sourceCookie(source, page), 'shelf=only-books; sid=rotated; flash=temporary');
+    for (final path in ['', '/other', '/books-two']) {
+      expect(await sourceCookie(source, origin.resolve(path)), 'sid=rotated; flash=temporary');
+    }
+    expect(await sourceCookie(source, origin.replace(port: 8443)), isNull);
+    expect(await sourceCookie({...source, 'lastUpdateTime': 9}, page), isNull);
+    expect(await sourceCookie({...source, 'bookSourceUrl': 'https://fixture.invalid/another'}, page), isNull);
+    await (await sourceSession(source, page))!.receive(['sid=; Max-Age=0; Path=/', 'flash=; Max-Age=0; Path=/']);
+    expect(await sourceCookie(source, origin), isNull);
+    expect(await sourceCookie(source, page), 'shelf=only-books');
+  });
+
+  test('并发 Cookie 更新互不覆盖，注销、重新登录和迟到的响应不会串会话', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'sourceUrl': 'https://rss.invalid/feed', 'enabledCookieJar': true, 'lastUpdateTime': 5, #session: true,
+    };
+    final page = loginOrigin(source);
+    await saveSession(source, 'id=user');
+    final first = (await sourceSession(source, page))!, second = (await sourceSession(source, page))!;
+    await Future.wait([
+      first.receive(['id=fresh; Path=/; Max-Age=120', 'one=1; Path=/']),
+      second.receive(['id=stale; Path=/; Max-Age=120', 'two=2; Path=/']),
+    ]);
+    expect(await sourceCookie(source, page), 'id=fresh; one=1; two=2');
+    final pending = (await sourceSession(source, page))!;
+    await saveSession(source, null);
+    await pending.receive(['id=replay; Path=/']);
+    expect(await sourceCookie(source, page), isNull);
+    await saveSession(source, 'id=next');
+    await pending.receive(['id=previous; Path=/', 'stale=previous; Path=/']);
+    expect(await sourceCookie(source, page), 'id=next');
+    final rotation = (await sourceSession(source, page))!;
+    await rotation.receive(['id=memory; Path=/']);
+    expect(await sourceCookie(source, page), 'id=memory');
+    final saved = (await const FlutterSecureStorage().readAll()).values.single;
+    expect(saved, isNot(contains('memory')));
+    expect(saved, isNot(contains('next')));
+    await saveSession(source, null);
+    expect(await sourceCookie(source, page), isNull);
+  });
+
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.tap(finder);
     await tester.pumpAndSettle();
