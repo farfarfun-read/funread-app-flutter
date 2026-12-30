@@ -12,6 +12,14 @@ import 'package:funread_app_flutter/reader_theme.dart' show ReaderSearchField, R
 import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, networkImportDialog, selectSourceInterval;
 
 void main() {
+  Future<void> waitUntil(WidgetTester tester, bool Function() ready) async {
+    for (var i = 0; i < 100 && !ready(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(ready(), isTrue);
+  }
+
   testWidgets('网络导入保留内网 HTTP 地址，分类隔离历史，删除后不再建议', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     const colors = {'background': 0xfff6f7fb, 'primary': 0xff2438cf, 'accent': 0xff015cff, 'text': 0xff222222};
@@ -51,6 +59,35 @@ void main() {
     await tap(find.byType(TextField));
     expect(find.text(url), findsNothing);
     await tap(find.text('取消'));
+  });
+
+  testWidgets('书源、订阅源、替换、TXT 和字典菜单沿用导入图标的 28×24 尺寸', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('import-menus-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    const colors = {'text': 0xff212121, 'accent': 0xff015cff, 'primary': 0xff2438cf, 'background': 0xfff6f7fb};
+    for (var page = 0; page < 5; page++) {
+      await tester.pumpWidget(MaterialApp(key: ValueKey(page), home: ReaderTheme(config: colors, child: page < 3
+          ? LibraryRules(library: db, initialTab: page, colors: colors, importRules: (_, _) async {}, help: (_) async {})
+          : LibrarySources(library: db, manage: true, read: (_) async {}, colors: colors,
+              importJson: (_, {expected}) async {},
+              rssHome: page == 4 ? (rules: () {}, importLink: (String _) async {}) : null))));
+      await waitUntil(tester, () => find.text('全选（0/0）').evaluate().isNotEmpty);
+      expect(tester.getCenter(find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.more_vert))).dx, 298);
+      expect(tester.getCenter(find.byTooltip(page == 1 || page == 2 ? '新建' : '分组')).dx, 256);
+      await tester.tap(find.byTooltip('更多选项'));
+      await tester.pumpAndSettle();
+      for (final option in ['本地导入', '网络导入', '二维码导入']) {
+        final item = find.widgetWithText(PopupMenuItem<String>, option);
+        expect(tester.getSize(find.descendant(of: item, matching: find.byType(ImageIcon))), const Size(28, 24));
+        expect(tester.getTopLeft(find.text(option)).dx, 168);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
   });
 
   test('选中所选区间使用当前显示顺序并保留已选快照', () {
@@ -119,14 +156,6 @@ void main() {
       expect(pick('null'), isEmpty);
       expect(pick('A url'), isEmpty);
     });
-  }
-
-  Future<void> waitUntil(WidgetTester tester, bool Function() ready) async {
-    for (var i = 0; i < 100 && !ready(); i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(ready(), isTrue);
   }
 
   test('发现分类保留标题、重名、换行样式，规则、变量或版本变化时重新计算', () async {
@@ -465,6 +494,24 @@ void main() {
     await tester.pumpAndSettle();
     await waitUntil(tester, () => y('甲') > y('乙'));
     expect((await tester.runAsync(() => db.allSources(false)))!.first['bookSourceName'], '乙');
+    Future<void> menu(Finder button, String label) async {
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+    await menu(find.byTooltip('排序'), '反序');
+    await waitUntil(tester, () => y('乙') > y('丙'));
+    final more = find.descendant(of: find.byKey(const ValueKey('乙')), matching: find.byTooltip('更多菜单'));
+    await menu(more, '置顶');
+    await waitUntil(tester, () => y('乙') < y('丙'));
+    expect((await tester.runAsync(() => db.allSources(false)))!.last['bookSourceName'], '乙');
+    await menu(more, '置底');
+    await waitUntil(tester, () => y('乙') > y('甲'));
+    expect((await tester.runAsync(() => db.allSources(false)))!.first['bookSourceName'], '乙');
+    await menu(find.byTooltip('排序'), '反序');
+    await waitUntil(tester, () => y('乙') < y('丙'));
     await tester.tap(find.byTooltip('排序'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('名称排序'));

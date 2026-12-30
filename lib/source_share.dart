@@ -40,7 +40,7 @@ const _rules = {
     'voteDownUrl', 'postReviewUrl', 'postQuoteUrl', 'deleteUrl'],
 };
 
-String sourceEditorText(Map draft, bool rss) {
+Map<String, Object> _androidSource(Map draft, bool rss) {
   final values = {
     'customOrder': 0, 'lastUpdateTime': 0, 'enabled': true, 'enabledCookieJar': true,
     if (rss) ...{
@@ -66,7 +66,10 @@ String sourceEditorText(Map draft, bool rss) {
         }
       }
       if (value is Map) {
-        record[field] = {for (final key in keys) if (value[key] is String) key: value[key]};
+        record[field] = {
+          for (final key in keys)
+            if (value[key] != null) key: value[key] is String ? value[key] : jsonEncode(value[key]),
+        };
       }
     } else if (value is int && const {
       'enabled', 'enabledExplore', 'enableJs', 'loadWithBaseUrl', 'singleUrl', 'enabledCookieJar',
@@ -76,9 +79,16 @@ String sourceEditorText(Map draft, bool rss) {
       record[field] = value;
     }
   }
-  return const JsonEncoder.withIndent('  ').convert(record)
-      .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
+  return record;
 }
+
+String _sourceText(Object values) => const JsonEncoder.withIndent('  ').convert(values)
+    .replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
+
+String sourceEditorText(Map draft, bool rss) => _sourceText(_androidSource(draft, rss));
+String sourceListText(List<Map> published) => _sourceText([
+  for (final row in published) _androidSource(row, row['bookSourceUrl'] == null),
+]);
 
 enum SourceTransfer { copy, text, qr }
 

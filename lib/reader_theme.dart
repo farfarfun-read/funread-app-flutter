@@ -468,7 +468,11 @@ PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {
     padding: EdgeInsets.only(left: asset == null ? 16 : 8, right: checked == null ? 16 : 20),
     child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
       if (asset != null) ...[
-        ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color),
+        // The Android import drawable is 28 × 24 dp. ImageIcon defaults to a square.
+        if (asset == 'import')
+          SizedBox(width: 28, height: 24, child: ImageIcon(const AssetImage('assets/navigation/import.png'), color: color))
+        else
+          ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color),
         const SizedBox(width: 8),
       ],
       Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),

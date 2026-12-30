@@ -543,9 +543,12 @@ class _LibraryRulesState extends State<LibraryRules> {
   @override
   Widget build(BuildContext context) {
     final separate = widget.initialTab != null;
+    final toolbarIcon = Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7);
+    final menuText = Color(widget.colors['text']);
     return Scaffold(
     backgroundColor: Color(widget.colors['background']),
     appBar: AppBar(
+      leading: _pattern == null && separate && Navigator.canPop(context) ? BackButton(color: toolbarIcon) : null,
       automaticallyImplyLeading: _pattern == null,
       primary: _pattern == null,
       elevation: _pattern == null ? null : 0,
@@ -558,10 +561,9 @@ class _LibraryRulesState extends State<LibraryRules> {
       actions: [
         if (_tab == 0 && !separate) IconButton(tooltip: '分组管理', icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
             onPressed: () => _act('groups')),
-        if (_tab == 0 && separate) PopupMenuButton<String>(
+        if (_tab == 0 && separate) readerMenuButton<String>(
           icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
           tooltip: context.label('menu_action_group', '分组'),
-          menuPadding: EdgeInsets.zero,
           onSelected: (key) {
             if (key == 'manage') {
               _act('groups');
@@ -571,9 +573,9 @@ class _LibraryRulesState extends State<LibraryRules> {
             _search();
           },
           itemBuilder: (_) => [
-            PopupMenuItem(value: 'manage', child: Text(context.label('group_manage', '分组管理'))),
-            PopupMenuItem(value: context.label('no_group', '未分组'), child: Text(context.label('no_group', '未分组'))),
-            for (final name in _groups) PopupMenuItem(value: 'group:$name', child: Text(name)),
+            readerMenuOption(menuText, 'manage', context.label('group_manage', '分组管理')),
+            readerMenuOption(menuText, context.label('no_group', '未分组'), context.label('no_group', '未分组')),
+            for (final name in _groups) readerMenuOption(menuText, 'group:$name', name),
           ],
         ),
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
@@ -583,7 +585,8 @@ class _LibraryRulesState extends State<LibraryRules> {
         if (!separate)
           IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy'))
         else
-          readerMenuButton<String>(
+          SizedBox(width: 40, child: readerMenuButton<String>(
+            icon: Transform.translate(offset: const Offset(-2, 0), child: Icon(Icons.more_vert, color: toolbarIcon)),
             tooltip: context.label('more_options', '更多选项'),
             onSelected: _act,
             itemBuilder: (_) => [
@@ -595,10 +598,10 @@ class _LibraryRulesState extends State<LibraryRules> {
                 if (_tab != 0) 'defaults': context.label('import_default_rule', '导入默认规则'),
                 'help': context.label('help', '帮助'),
               }.entries)
-                readerMenuOption(Color(widget.colors['text']), entry.key, entry.value,
+                readerMenuOption(menuText, entry.key, entry.value,
                     asset: switch (entry.key) {'edit' => 'add', 'help' => 'help', _ => 'import'}),
             ],
-          ),
+          )),
       ],
     ),
     body: SafeArea(

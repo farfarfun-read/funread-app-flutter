@@ -12,7 +12,9 @@ import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/library_sources.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/share_json.dart';
+import 'package:funread_app_flutter/slide_selection.dart';
 import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app_flutter/source_share.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _Storage extends PathProviderPlatform {
@@ -104,6 +106,62 @@ void main() {
     addTearDown(db.close);
     return db;
   }
+
+  test('批量导出沿用编辑器字段顺序和转义，忽略未知字段及运行时数据', () {
+    for (final rss in [false, true]) {
+      final item = {
+        (rss ? 'sourceName' : 'bookSourceName'): '书\u2028名\u2029',
+        (rss ? 'sourceUrl' : 'bookSourceUrl'): 'https://example.invalid',
+        'variable': 'private', 'cookie': 'private', '#revision': 'private', #session: 'private',
+        'enabled': 1,
+        if (rss) 'ruleContent': 'article' else 'ruleSearch': '{"bookList":"article","name":4,"login":"private"}',
+      };
+      final text = utf8.decode(sourceExportJson([item]));
+      expect(text, isNot(contains('private')));
+      expect(text, contains(r'书\u2028名\u2029'));
+      expect(text, startsWith(rss ? '[\n  {\n    "sourceUrl"' : '[\n  {\n    "bookSourceUrl"'));
+      final row = (jsonDecode(text) as List).single;
+      expect(row, jsonDecode(sourceEditorText(item, rss)));
+      expect(row['enabled'], isTrue);
+      if (!rss) expect(row['ruleSearch'], {'bookList': 'article', 'name': '4'});
+    }
+  });
+
+  testWidgets('按域名分组时少量导出按显示顺序，达到 30% 时按原排序，跳过隐藏项', (tester) async {
+    final db = await library(tester);
+    await tester.runAsync(() => db.reviewSources(false, [
+      for (var i = 0; i < 11; i++)
+        [null, {'bookSourceUrl': 'https://example.invalid/site$i', 'bookSourceName': i == 10 ? '隐藏' : '来源$i',
+          'lastUpdateTime': 10 + i, 'customOrder': i}],
+    ]));
+    await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: LibrarySources(
+      library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {}, colors: _colors,
+    ))));
+    await _wait(tester, find.text('全选（0/11）'));
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, find.text('按域名分组显示'));
+    await _wait(tester, find.text('example.invalid'));
+    await _wait(tester, find.text('隐藏'));
+    await _tap(tester, find.text('隐藏'));
+    await tester.enterText(find.byType(TextField), '来源');
+    await _wait(tester, find.text('全选（0/10）'));
+    await _tap(tester, find.text('来源9'));
+    await _tap(tester, find.text('来源8'));
+    Future<List<String>> names() async {
+      writes.clear();
+      clipboard.clear();
+      await export(tester);
+      return (jsonDecode(utf8.decode(writes.single['data'])) as List).map<String>((row) => row['bookSourceName']).toList();
+    }
+    expect(await names(), ['来源9', '来源8']);
+    await _tap(tester, find.text('来源7'));
+    expect(await names(), ['来源7', '来源8', '来源9']);
+    await _tap(tester, find.byTooltip('排序'));
+    await _tap(tester, find.text('反序'));
+    await _wait(tester, find.byWidgetPredicate((w) => w is SlideSelectionList && w.enabled));
+    await _wait(tester, find.text('全选（3/10）'));
+    expect(await names(), ['来源9', '来源8', '来源7']);
+  });
 
   testWidgets('校验未启用的 FirstSite 保留勾选，随后导出仅含这条书源的最新分组和响应时间', (tester) async {
     final db = await library(tester);

@@ -34,6 +34,7 @@ import 'source_login.dart';
 import 'source_session.dart';
 import 'source_fields.dart';
 import 'source_groups.dart';
+import 'source_share.dart';
 import 'library_web.dart' show webSource;
 import 'search_scope.dart';
 import 'search.dart' show SearchSuggestions, SearchResultTile;
@@ -105,7 +106,7 @@ Future<String?> networkImportDialog(BuildContext context, String kind, Map color
               controller: input, keyboardType: TextInputType.url, enableSuggestions: false, autocorrect: false,
               style: TextStyle(fontSize: 18, color: Color(colors['text'])),
               decoration: InputDecoration(
-                hintText: 'url', isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                hintText: 'url', isDense: true, contentPadding: const EdgeInsets.only(top: 9, bottom: 3),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(colors['accent']))),
               ),
               onTap: suggest, onChanged: (_) { update(() {}); suggest(); }, onSubmitted: (_) => submit(),
@@ -167,10 +168,7 @@ String sourceHost(Map row) {
   return uri.host;
 }
 
-// Match the two-space indentation and omitted null fields of the Android file writer.
-Uint8List sourceExportJson(List<Map> published) => utf8.encode(const JsonEncoder.withIndent('  ').convert([
-  for (final row in published) webSource(row)..removeWhere((_, value) => value == null),
-]));
+Uint8List sourceExportJson(List<Map> published) => utf8.encode(sourceListText(published));
 
 List<Map> managedSources(List<Map> entries, {required bool rss, required String sort,
     required bool reverse, required String query, String? filter, bool byHost = false, Map<String, String>? domains,
@@ -509,6 +507,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         filter: _statusFilter, byHost: byHost, domains: domains, published: published);
     return {
       'groups': groups,
+      if (byHost) ...{
+        'dbOrder': [for (final row in rows) row[_id]],
+        'published': published,
+      },
       'items': <Map>[
         for (final row in visible)
           {...row, 'original': row, 'key': row[_id], 'name': row[_name], 'domain': domains[row[_id]]},
@@ -613,7 +615,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     if (_selected.remove(row['key']) == null) _selected[row['key']] = row['original'];
   }
 
-  Widget _tools(List items) {
+  Widget _tools(Map page) {
+    final List items = page['items'];
     if (_checking) {
       final summary = '${_checks.foregroundOnly ? "仅前台校验  " : ""}${_checks.progress(_progressFormat)}';
       return Material(color: Theme.of(context).colorScheme.inverseSurface, child: SafeArea(top: false,
@@ -680,6 +683,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         final action = menu.keys.elementAt(index);
         if (action == '区间') {
           setState(() => selectSourceInterval(items, _selected));
+        } else if (page['dbOrder'] != null && (action == '导出' || action == '分享') &&
+            selected.length * 10 >= items.length * 3) {
+          // Android exports sparse selections in display order. At 30% it uses
+          // the active sort without domain headings, preserving database ties.
+          final chosen = {for (final row in selected) row[_id]: row};
+          final rows = <Map>[for (final id in page['dbOrder']) ?chosen[id]];
+          _batch(action, managedSources(rows, rss: false, sort: _sort, reverse: _reverse,
+              query: '', published: page['published']));
         } else {
           _batch(action, selected);
         }
@@ -699,7 +710,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         } else if (action == '分享') {
           await shareJson(context, name, sourceExportJson(items), context.label('share_selected_source', '分享选中源'));
         } else {
-          await Clipboard.setData(ClipboardData(text: jsonEncode(items.map(webSource).toList())));
+          await Clipboard.setData(ClipboardData(text: sourceListText(items)));
           if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');
         }
         return;
@@ -864,8 +875,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           await editLibrarySource(context, db, rss, row: row, debugOnly: true);
         case '复制':
           final items = await db.publishedSources(rss ? 'rssSource' : 'bookSource', [row]);
-          await Clipboard.setData(ClipboardData(text: jsonEncode(webSource(items.single))));
-        case '置顶' || '置底' || '启用' || '禁用' || '开启发现' || '关闭发现' || '分组':
+          if (mounted) await transferSource(context, items.single, rss, SourceTransfer.copy);
+        case '置顶':
+          await _batch(_reverse ? '置底' : '置顶', [row]);
+        case '置底':
+          await _batch(_reverse ? '置顶' : '置底', [row]);
+        case '启用' || '禁用' || '开启发现' || '关闭发现' || '分组':
           await _batch(action, [row]);
         case '删除':
           final confirmed = await showDialog<bool>(
@@ -1140,7 +1155,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           ),
           bottomNavigationBar: snapshot.hasData ? IgnorePointer(
             ignoring: !_checking && snapshot.connectionState != ConnectionState.done,
-            child: _tools(items),
+            child: _tools(snapshot.requireData),
           ) : null,
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
               : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
