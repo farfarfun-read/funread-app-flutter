@@ -1669,6 +1669,16 @@ def original_book_folder():
     locate("^允许$", tap=True)
 
 
+def choose_speech_timer():
+    # The slider also announces "0 分钟". Tap the separate duration shortcut.
+    duration = next(n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                    if "0 分钟" in (n.get("content-desc", "") + n.get("text", ""))
+                    and n.get("class") != "android.widget.SeekBar" and n.get("clickable") == "true")
+    left, top, right, bottom = map(int, re.findall(r"\d+", duration.get("bounds")))
+    shell("input", "tap", (left + right) // 2, (top + bottom) // 2)
+    locate("^设定时间$")
+
+
 def compare_reader():
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
@@ -1720,6 +1730,28 @@ def compare_reader():
             back()
             locate("^目录")
             screen(version + "-reader-menu")
+            # Long-press opens the controls without starting synthesis.
+            locate(labels["read_aloud"], hold=True)
+            locate(labels["read_aloud_speed"])
+            panel = (OUT / "last.xml").read_text()
+            (OUT / (version + "-reader-aloud.xml")).write_text(panel)
+            for key in ("prev_sentence", "next_sentence", "stop", "flow_sys", "main_menu", "to_backstage"):
+                assert labels[key] in panel, key
+            screen(version + "-reader-aloud")
+            choose_speech_timer()
+            locate("^180 分钟$")
+            screen(version + "-reader-aloud-timer")
+            back()
+            locate(labels["flow_sys"], tap=True)
+            locate(r"1\.0$")
+            screen(version + "-reader-aloud-speed")
+            locate(labels["flow_sys"], tap=True)
+            locate(labels["setting"], tap=True)
+            locate(labels["aloud_config"])
+            screen(version + "-reader-aloud-settings")
+            back()
+            locate(labels["main_menu"], tap=True)
+            locate("^目录")
             shell("input", "tap", width // 2, height // 2)
             time.sleep(.6)
             # Both editions show the first line of the second paragraph at this height.
@@ -2404,12 +2436,41 @@ def check_system_tts():
                 moved = locate(r"^([2-9]|[1-9]\d+) / " + page[1] + ", " + re.escape(chapter) + "$")
             assert int(moved[1]) > 1, moved[0]
             screen("tts-range")
+            shell("input", "tap", width // 2, height // 2)
+            locate("^" + labels["pause"] + "$")
+            panel = (OUT / "last.xml").read_text()
+            (OUT / "tts-controls.xml").write_text(panel)
+            for key in ("previous_chapter", "prev_sentence", "next_sentence", "next_chapter", "stop",
+                        "read_aloud_speed", "flow_sys", "main_menu", "to_backstage", "setting"):
+                assert labels[key] in panel, key
+            screen("tts-controls")
+            locate("^" + labels["pause"] + "$", tap=True)
+            state("PAUSED|2")
+            locate("^" + labels["audio_play"] + "$")
+            choose_speech_timer()
+            locate("^90 分钟$", tap=True)
+            locate("^90 分钟$")
+            screen("tts-paused")
+            locate("^" + labels["set_timer"] + "$", tap=True)
+            state("PAUSED|2")
+            locate("^" + labels["audio_play"] + "$", tap=True)
+            wait_for_event("paragraph", 2)
+            state("PLAYING|3")
+            locate("^" + labels["to_backstage"] + "$", tap=True)
+            locate(labels["bookshelf"])
+            state("PLAYING|3")
+            screen("tts-shelf")
+            locate("书籍", tap=True)
+            locate(r"^([2-9]|[1-9]\d+) / " + page[1] + ", " + re.escape(chapter) + "$")
+            state("PLAYING|3")
+            assert events().count("paragraph") == 2, events()
+            screen("tts-reopened")
             shell("input", "keyevent", "HOME")
             state("PLAYING|3")
             shell("cmd", "media_session", "dispatch", "pause")
             state("PAUSED|2")
             shell("cmd", "media_session", "dispatch", "play")
-            wait_for_event("paragraph", 2)
+            wait_for_event("paragraph", 3)
             state("PLAYING|3")
             shell("cmd", "media_session", "dispatch", "next")
             wait_for_event("synthesis-error")
@@ -2422,7 +2483,7 @@ def check_system_tts():
                 time.sleep(.5)
             else:
                 raise AssertionError("TTS is still playing")
-            print("Verified Android TTS range, background pause/resume, skip, error recovery and stop",
+            print("Verified Android TTS range, controls, timer, shelf continuity, background media keys, error recovery and stop",
                   page[0], moved[0], events(), flush=True)
         finally:
             shell("content", "delete", "--uri", uri)
@@ -2977,6 +3038,60 @@ def restore_ignore_choices(version):
     locate(entry)
 
 
+def copy_fixture_url(port, path):
+    # Gboard can turn punctuation into full-width characters in v1.3.1 text fields.
+    assert APP.endswith(".debug") and 0 < port <= 65535 and path in ("/527", "/rules")
+    adb("install", "build/test-voice.apk", timeout=90)
+    result = shell("am", "start", "-n", "org.funread.testvoice/.ReplayClipboard",
+                   "--ei", "port", port, "--es", "path", path)
+    assert "Error" not in result, result
+
+
+def hide_keyboard():
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        back()
+
+
+def cut_source_url(url):
+    # Use the empty first field to seed this disposable emulator's clipboard.
+    fields = [tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+              for node in ElementTree.parse(OUT / "last.xml").iter("node")
+              if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
+    x, y, right, bottom = min(fields, key=lambda box: box[1])
+    assert right > x and bottom > y, fields
+    shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+    time.sleep(.6)
+    shell("input", "text", url)
+    # Use real selection actions. A key combination can be consumed by
+    # the IME, leaving the field unchanged and the clipboard empty.
+    def hold_field():
+        px, py = x + (right - x) // 5, y + (bottom - y) * 2 // 3
+        shell("input", "swipe", px, py, px, py, 1000)
+        time.sleep(.5)
+
+    locate(re.escape(url), focused=True)
+    hold_field()
+    select = r"^(?:全选|选择全部|Select all)$"
+    cut = r"^(?:剪切|剪下|Cut)$"
+    locate(select + "|" + cut)
+    screen("flutter-source-editor-select")
+    # Android can select a complete web address on long press.
+    if re.search(select, "\n".join(
+            n.get(attr, "") for n in ElementTree.parse(OUT / "last.xml").iter("node")
+            for attr in ("text", "content-desc")), re.I | re.M):
+        locate(select, tap=True)
+    locate(cut, tap=True)
+    # Cutting and pasting back must reproduce the full URL from an empty field.
+    locate(".*", focused=True)
+    remaining = [n.get("text", "").strip() for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                 if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"]
+    assert len(remaining) == 1 and remaining[0] in ("", labels["source_url"]), remaining
+    hold_field()
+    locate(r"^(?:粘贴|貼上|Paste)$", tap=True)
+    locate(re.escape(url), focused=True)
+    screen("flutter-source-editor-clipboard")
+
+
 def legacy_editor(version):
     # Only the old editor's paste/scan route converts flat book-source rules.
     with ZipFile(FIXTURES / "backup.zip") as archive:
@@ -3001,48 +3116,12 @@ def legacy_editor(version):
         try:
             url = f"http://10.0.2.2:{server.server_port}/527"
             locate("^" + labels["action_save"] + "$")
-            # Use the empty first field to seed this disposable emulator's clipboard.
-            fields = [tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
-                      for node in ElementTree.parse(OUT / "last.xml").iter("node")
-                      if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
-            x, y, right, bottom = min(fields, key=lambda box: box[1])
-            assert right > x and bottom > y, fields
-            shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
-            time.sleep(.6)
-            shell("input", "text", url)
-            # Use real selection actions. A key combination can be consumed by
-            # the IME, leaving the field unchanged and the clipboard empty.
-            def hold_field():
-                px, py = x + (right - x) // 5, y + (bottom - y) * 2 // 3
-                shell("input", "swipe", px, py, px, py, 1000)
-                time.sleep(.5)
-
-            def hide_keyboard():
-                if "mInputShown=true" in shell("dumpsys", "input_method"):
-                    back()
-
-            locate(re.escape(url), focused=True)
-            hold_field()
-            select = r"^(?:全选|选择全部|Select all)$"
-            cut = r"^(?:剪切|剪下|Cut)$"
-            locate(select + "|" + cut)
-            screen(version + "-source-editor-select")
-            # Android can select a complete web address on long press.
-            if re.search(select, "\n".join(
-                    n.get(attr, "") for n in ElementTree.parse(OUT / "last.xml").iter("node")
-                    for attr in ("text", "content-desc")), re.I | re.M):
-                locate(select, tap=True)
-            locate(cut, tap=True)
-            # Cutting and pasting back must reproduce the full URL from an empty field.
-            locate(".*", focused=True)
-            remaining = [n.get("text", "").strip() for n in ElementTree.parse(OUT / "last.xml").iter("node")
-                         if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"]
-            assert len(remaining) == 1 and remaining[0] in ("", labels["source_url"]), remaining
-            hold_field()
-            locate(r"^(?:粘贴|貼上|Paste)$", tap=True)
-            locate(re.escape(url), focused=True)
-            screen(version + "-source-editor-clipboard")
+            if version == "flutter":
+                cut_source_url(url)
+            else:
+                copy_fixture_url(server.server_port, "/527")
             hide_keyboard()
+            assert not hits, hits
             locate("^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["paste_source"] + "$", tap=True)
             if version == "flutter":
@@ -3678,6 +3757,8 @@ def compare_rule_subscriptions(version):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             url = f"http://10.0.2.2:{server.server_port}/rules"
+            if version == "original":
+                copy_fixture_url(server.server_port, "/rules")
             for i, value in enumerate((name, url)):
                 locate("^" + labels["dialog_confirm"] + "$")
                 fields = sorted((tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
@@ -3688,10 +3769,12 @@ def compare_rule_subscriptions(version):
                 x, y, right, bottom = fields[i]
                 shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
                 time.sleep(.5)
-                shell("input", "text", value)
-                locate(re.escape(value), focused=True)
-                if "mInputShown=true" in shell("dumpsys", "input_method"):
-                    back()
+                if version == "original" and value == url:
+                    shell("input", "keyevent", "KEYCODE_PASTE")
+                else:
+                    shell("input", "text", value)
+                locate(r"(?:^|\n)" + re.escape(value) + "$", focused=True)
+                hide_keyboard()
             screen(version + "-rule-subscription-edit")
             locate("^" + labels["dialog_confirm"] + "$", tap=True)
             locate(name)

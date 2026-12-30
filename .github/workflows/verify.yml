@@ -365,8 +365,8 @@ jobs:
           sudo chmod a+rw /dev/kvm
           python3 -m pip install Pillow
           python3 .github/scripts/archives.py
-      - name: Build the offline Android test voice outside the production app
-        if: env.BUILD_MODE == 'debug' && inputs.tts_check
+      - name: Build the offline voice and clipboard fixtures outside the production app
+        if: env.BUILD_MODE == 'debug' && (inputs.tts_check || inputs.profile_compare || inputs.import_compare)
         run: bash .github/scripts/tts/build.sh
       - name: Run all device checks against the same installation
         uses: reactivecircus/android-emulator-runner@v2

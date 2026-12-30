@@ -8,8 +8,8 @@ temporary=$(mktemp -d)
 trap 'rm -rf -- "$temporary"' EXIT
 mkdir -p build
 output=build/test-voice.apk
-javac --release 17 -encoding UTF-8 -classpath "$platform" -d "$temporary" "$source_dir/ReplayVoice.java"
-"$tools/d8" --min-api 26 --lib "$platform" --output "$temporary" "$temporary/org/funread/testvoice/ReplayVoice.class"
+javac --release 17 -encoding UTF-8 -classpath "$platform" -d "$temporary" "$source_dir"/Replay*.java
+"$tools/d8" --min-api 26 --lib "$platform" --output "$temporary" "$temporary/org/funread/testvoice"/Replay*.class
 "$tools/aapt2" link -I "$platform" --manifest "$source_dir/AndroidManifest.xml" -o "$output"
 zip -q -j "$output" "$temporary/classes.dex"
 keytool -genkeypair -alias voice -keystore "$temporary/voice.p12" -storepass ephemeral \
