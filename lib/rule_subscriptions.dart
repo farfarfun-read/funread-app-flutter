@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'api.dart' show importKind, importRoute;
 import 'app_labels.dart';
+import 'book_info.dart' show bookSecondary;
 import 'library_sources.dart' show sourceImportAddress;
 import 'reader_theme.dart';
 import 'selection_bar.dart' show managementMenuButton;
@@ -142,11 +143,16 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     'empty' => 'rule_sub_empty_msg',
     _ => key,
   }, _labels[key]!);
-  Color color(String key) => Color(widget.colors[key]);
+  Color color(String key) => switch ((key, widget.colors[key])) {
+    ('text', 0xff212121) => const Color(0xde000000),
+    ('text', 0xffeeeeee) => Colors.white,
+    ('secondary', _) => bookSecondary(widget.colors),
+    _ => Color(widget.colors[key]),
+  };
   List<String> get types => [
-    context.label('book_source', '书源'),
-    context.label('rss_source', '订阅源'),
-    context.label('replace_rule', '替换规则'),
+    context.label('rule_type_0', '书源'),
+    context.label('rule_type_1', '订阅源'),
+    context.label('rule_type_2', '替换规则'),
   ];
 
   @override
@@ -214,6 +220,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     final accent = color('accent');
     final choices = types;
     final style = TextStyle(fontSize: 16, letterSpacing: 0, color: color('text'));
+    final dark = readerBrightness(color('background')) == Brightness.dark;
     final width = choices.map((name) => TextPainter.computeWidth(
       text: TextSpan(text: name, style: style), textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -237,23 +244,25 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                   position: PopupMenuPosition.over,
                   tooltip: label('type'),
                   menuPadding: EdgeInsets.zero,
+                  color: dark ? const Color(0xff303030) : const Color(0xfffafafa),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
                   constraints: BoxConstraints.tightFor(width: width + 16),
                   onSelected: (value) => update(() => type = value),
                   itemBuilder: (_) => [
                     for (final (index, name) in choices.indexed)
                       PopupMenuItem(value: index, padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(name, style: style)),
+                          child: Text(name, style: style.copyWith(color: dark ? Colors.white : Colors.black))),
                   ],
                   child: SizedBox(width: width + 52, child: Row(children: [
                     const SizedBox(width: 8),
                     Expanded(child: Text(choices[type], maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
-                    const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                    Icon(Icons.arrow_drop_down, color: dark ? Colors.white70 : Colors.black54),
                   ])),
                 )),
               ]),
               for (final address in [false, true])
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: EdgeInsets.fromLTRB(4, address ? 0 : 2, 4, 0),
                   child: TextFormField(
                     initialValue: address ? url : name,
                     maxLines: null,
@@ -261,11 +270,17 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                     enableSuggestions: !address,
                     smartDashesType: address ? SmartDashesType.disabled : null,
                     smartQuotesType: address ? SmartQuotesType.disabled : null,
-                    style: TextStyle(fontSize: 18, color: color('text')),
+                    style: TextStyle(fontSize: 18, height: 1.5, letterSpacing: 0, color: color('text')),
                     textAlignVertical: TextAlignVertical.bottom,
                     cursorColor: accent,
                     onChanged: (value) => address ? url = value : name = value,
-                    decoration: ruleInput(address ? 'Url' : label('name'), accent),
+                    decoration: ruleInput(address ? 'Url' : label('name'), accent).copyWith(
+                      alignLabelWithHint: true,
+                      contentPadding: const EdgeInsets.only(top: 1, bottom: 4),
+                      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(
+                        color: (dark ? Colors.white : Colors.black).withValues(alpha: .47),
+                      )),
+                    ),
                   ),
                 ),
               if (failure != null)
@@ -300,7 +315,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
             child: Text(label('ok')),
           ),
         ],
-        contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
+        contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
       )),
     );
   }
@@ -322,13 +337,14 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     final row = _rows[index];
     final type = row['type'] as int;
     final accent = color('accent');
+    final pending = _opening == row['id'] && ModalRoute.isCurrentOf(context) == true;
     return ReorderableDelayedDragStartListener(
       key: ValueKey(row['id']),
       index: index,
       child: InkWell(
         onTap: _opening == null ? () => _open(row) : null,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 13),
           child: Row(
             children: [
               Expanded(
@@ -336,8 +352,8 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Text(row['name'], style: TextStyle(fontSize: 16, height: 1.5, color: color('text'))),
+                      padding: const EdgeInsets.fromLTRB(3, 1, 3, 3),
+                      child: Text(row['name'], style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: color('text'))),
                     ),
                     Row(
                       children: [
@@ -348,28 +364,30 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                             types[type >= 0 && type < types.length ? type : 0],
                             style: TextStyle(
                               fontSize: 12,
-                              height: 17 / 12,
+                              height: 1.5,
+                              letterSpacing: 0,
                               color: accent.computeLuminance() > .22 ? Colors.black : Colors.white,
                             ),
                           ),
                         ),
                         Expanded(
-                          child: Padding(padding: const EdgeInsets.all(3), child: _url(row['url'])),
+                          child: Padding(padding: const EdgeInsets.all(3), child: _url(context, row['url'])),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              if (_opening == row['id']) const SizedBox.square(dimension: 20, child: CircularProgressIndicator()),
               SizedBox.square(
                 dimension: 36,
-                child: IconButton(
-                  tooltip: label('edit'),
-                  padding: EdgeInsets.zero,
-                  icon: ImageIcon(const AssetImage('assets/navigation/edit.png'), color: color('text')),
-                  onPressed: () => _edit(context, row),
-                ),
+                child: pending
+                    ? Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(color: accent)))
+                    : IconButton(
+                        tooltip: label('edit'),
+                        padding: EdgeInsets.zero,
+                        icon: ImageIcon(const AssetImage('assets/navigation/edit.png'), color: color('text')),
+                        onPressed: () => _edit(context, row),
+                      ),
               ),
               SizedBox.square(
                 dimension: 36,
@@ -385,10 +403,10 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     );
   }
 
-  Widget _url(String url) => middleEllipsis(
+  Widget _url(BuildContext context, String url) => middleEllipsis(
     url.replaceAll('\n', ' '),
     DefaultTextStyle.of(context).style.copyWith(
-      fontSize: 12, height: 17 / 12, letterSpacing: 0, color: color('secondary'),
+      fontSize: 12, height: 1.5, letterSpacing: 0, color: color('secondary'),
     ),
   );
 

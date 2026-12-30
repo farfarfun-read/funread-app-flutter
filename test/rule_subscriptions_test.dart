@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/rule_subscriptions.dart';
 
 import 'store.dart';
@@ -106,6 +107,102 @@ void main() {
     await db.deleteSubscription(renamed);
     expect(await db.rules('ruleSubs'), isEmpty);
     expect((await db.source(false, row['bookSourceUrl']!))['bookSourceName'], '书库');
+  });
+
+  testWidgets('订阅的标签和编辑菜单沿用八种语言的 rule_type 数组', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (locale, labels) in [
+      ('en', ['BookSource', 'RssSource', 'ReplaceRule']),
+      ('ja', ['BookSource', 'RssSource', 'ReplaceRule']),
+      ('es', ['FuenteLibro', 'FuenteRSS', 'SustituirRegla']),
+      ('pt', ['FonteLivro', 'FonteRSS', 'SubstituirRegra']),
+      ('vi', ['Nguồn sách', 'Nguồn RSS', 'Quy tắc thay thế']),
+      ('zh', ['书源', '订阅源', '替换规则']),
+      ('zh_TW', ['書源', '訂閱源', '取代規則']),
+      ('zh_HK', ['書源', '訂閲源', '替換規則']),
+    ]) {
+      final strings = jsonDecode(File('assets/strings/$locale.json').readAsStringSync());
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(locale),
+        home: AppLabels(labels: strings, child: RuleSubscriptionsScreen(
+          colors: const {'background': 0xffffffff, 'primary': 0xff283593, 'accent': 0xff222222,
+            'text': 0xff212121, 'secondary': 0xff737373},
+          load: () async => [
+            for (var i = 0; i < 3; i++) {'id': i, 'type': i, 'name': 'name$i', 'url': 'https://site.invalid/$i'},
+          ],
+          changes: const Stream.empty(),
+          open: (_) async {}, delete: (_) async {}, move: (_, _, _) async {}, save: (_, _, _, _) async {},
+        )),
+      ));
+      await tester.pumpAndSettle();
+      for (final label in labels) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip(strings['add']));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<int>));
+      await tester.pumpAndSettle();
+      for (final label in labels) {
+        expect(find.widgetWithText(PopupMenuItem<int>, label), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('订阅行使用页面内的正文字体和主题色，等待和预览不挤压网址', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const url = 'http://10.0.2.2:12345/rules';
+    for (final night in [false, true]) {
+      final pending = Completer<void>();
+      final colors = {
+        'background': night ? 0xff191919 : 0xfff6f7fb, 'primary': 0xff283593,
+        'accent': night ? 0xffffdd00 : 0xff105ffa, 'text': night ? 0xffeeeeee : 0xff212121,
+        'secondary': night ? 0xffbdbdbd : 0xff737373,
+      };
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(night),
+        home: RuleSubscriptionsScreen(
+          colors: colors, changes: const Stream.empty(),
+          load: () async => [{'id': 731526, 'type': 2, 'name': '731526', 'url': url}],
+          open: (_) async {
+            await pending.future;
+            await showDialog<void>(
+              context: tester.element(find.byType(ReorderableListView)),
+              builder: (_) => const AlertDialog(title: Text('预览')),
+            );
+          },
+          delete: (_) async {}, move: (_, _, _) async {}, save: (_, _, _, _) async {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final address = find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == url);
+      final text = tester.widget<Text>(address);
+      final style = text.style!;
+      final normal = DefaultTextStyle.of(tester.element(address)).style;
+      expect(style.fontSize, 12);
+      expect(style.fontFamily, normal.fontFamily);
+      expect(style.fontWeight, normal.fontWeight);
+      expect(style.decoration?.contains(TextDecoration.underline), isNot(true));
+      expect(style.color, Color(night ? 0xb3ffffff : 0xa6000000));
+      expect(tester.widget<Text>(find.text('731526')).style!.color, Color(night ? 0xffffffff : 0xde000000));
+      expect(tester.widget<Text>(find.text('替换规则')).style!.color, night ? Colors.black : Colors.white);
+      final bounds = tester.getRect(address);
+      await tester.tap(find.text('731526'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.getRect(address), bounds);
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('预览'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(tester.getRect(address), bounds);
+      expect(tester.widget<Text>(address).data, text.data);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(address), bounds);
+    }
   });
 
   testWidgets('subscription import, edit, add, reorder and delete use stable ids', (tester) async {
