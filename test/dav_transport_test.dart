@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app_flutter/local_backups.dart';
 
 class _TestTrust extends HttpOverrides {
   _TestTrust(this.cert);
@@ -344,5 +346,97 @@ void main() {
     await dav.downloadCheckedBackup(candidate(), target);
     expect(await target.readAsString(), '备份');
     expect(requests.last, 'GET /dav/funread/backup.zip');
+  });
+
+  test('每日自动备份保留手动 ZIP，授权只对保存的账号生效，同名远程副本不覆盖', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final root = await Directory.systemTemp.createTemp('funread-daily-');
+    addTearDown(() => root.delete(recursive: true));
+    const provider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(provider, (_) async => root.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(provider, null));
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final (server, cert) = await _localDav(root);
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    final file = await File('${root.path}/books/one/book.txt').create(recursive: true);
+    await file.writeAsString('第一章\n水\n第二章\n月');
+    final url = await db.importLocal(file.path, '春天.txt');
+    await db.progress((await db.book(url))!, (await db.directory(url)).last, 1, DateTime.now().millisecondsSinceEpoch);
+    final manual = await File('${(await backupDirectory()).path}/backup.zip').writeAsString('手动备份');
+    final account = ['https://127.0.0.1:${server.port}/dav/', 'ci', 'secret', true, 'funread', '甲/乙', true, true];
+    void authorize(bool allow) => FlutterSecureStorage.setMockInitialValues({
+      'funread.webdav': jsonEncode([...account, if (allow) true]),
+    });
+    final requests = <String>[];
+    final uploaded = <int>[];
+    var exists = false, revoke = false;
+    const name = 'backup2026-12-30-甲_乙.zip';
+    server.listen((request) async {
+      requests.add('${request.method} ${Uri.decodeComponent(request.uri.path)}');
+      final response = request.response;
+      if (request.method == 'PROPFIND') {
+        await request.drain<void>();
+        if (revoke) authorize(false);
+        final row = exists ? '<response><href>/dav/funread/$name</href></response>' : '';
+        response.statusCode = 207;
+        response.add(utf8.encode('<multistatus xmlns="DAV:">$row</multistatus>'));
+      } else {
+        expect(request.method, 'PUT');
+        expect(request.headers.value('if-none-match'), '*');
+        await request.forEach(uploaded.addAll);
+        response.statusCode = 201;
+      }
+      await response.close();
+    });
+    final at = DateTime(2026, 12, 30, 16);
+    final now = at.millisecondsSinceEpoch;
+    Future<int?> run([Map options = const {}]) => HttpOverrides.runWithHttpOverrides(
+      () => automaticBackup(db, options, at), _TestTrust(cert),
+    );
+    authorize(false);
+    expect(await run({'lastBackup': now - Duration.millisecondsPerDay}), isNull);
+    expect((await localBackupFiles()).length, 1);
+    expect(await run({'lastBackup': now - Duration.millisecondsPerDay - 1}), now);
+    expect(requests, isEmpty);
+    final automatic = (await localBackupFiles()).singleWhere((f) => f.path != manual.path);
+    expect(automatic.path, endsWith('/automatic/backup.zip'));
+    authorize(true);
+    expect(await run({'onlyLatestBackup': false}), now);
+    expect(requests, ['PROPFIND /dav/funread/', 'PUT /dav/funread/$name']);
+    final history = (await localBackupFiles()).singleWhere((f) => f.path.endsWith(name));
+    expect(uploaded, await history.readAsBytes());
+    final copy = await File('${root.path}/backups/check/copy.zip').create(recursive: true);
+    await copy.writeAsBytes(uploaded);
+    expect(await db.backupAccounts(copy.path, 'unused'), isEmpty);
+    final target = await Directory('${root.path}/reader').create();
+    final other = await Library.open(target.path, 'zh_CN');
+    addTearDown(other.close);
+    final restored = await File('${target.path}/backups/check/copy.zip').create(recursive: true);
+    await copy.copy(restored.path);
+    final result = await other.restore(restored.path);
+    expect(result['settings'], isNotEmpty);
+    expect(result['androidLocalPending'], 1);
+    final pending = (await other.books()).single;
+    expect(pending['bookUrl'], startsWith('pending-local:'));
+    expect(pending['originName'], '春天.txt');
+    expect(pending['durChapterIndex'], 1);
+    expect(pending['durChapterPos'], 1);
+    expect(jsonEncode(pending), isNot(contains(root.path)));
+    expect(await manual.readAsString(), '手动备份');
+    await automatic.delete();
+    requests.clear();
+    exists = true;
+    expect(await run(), now);
+    expect(await automatic.exists(), isFalse);
+    expect(requests, ['PROPFIND /dav/funread/']);
+    requests.clear();
+    exists = false;
+    revoke = true;
+    expect(await run(), now);
+    expect(await automatic.exists(), isTrue);
+    expect(requests, ['PROPFIND /dav/funread/']);
+    expect(await manual.readAsString(), '手动备份');
   });
 }

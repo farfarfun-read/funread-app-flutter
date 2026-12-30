@@ -6,6 +6,7 @@ import 'dart:ffi' show Abi;
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart' hide Intent;
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart' show WebViewController, WebViewCookieManager;
@@ -187,6 +188,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   List? _items;
   String? _error;
   bool _importing = false, _reading = false;
+  Future<void>? _dailyBackup;
   bool _mediaOpening = false;
   late final _mediaButtons = ReaderMediaButtons(_readFromMedia);
 
@@ -207,6 +209,13 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   @override
   void didChangeLocales(List<Locale>? locales) {
     if (appLanguages[_options['language']] == null) unawaited(_language());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!kDebugMode && state == AppLifecycleState.paused && (_reading || ModalRoute.of(context)?.isCurrent == true)) {
+      unawaited(_autoBackup());
+    }
   }
 
   @override
@@ -772,6 +781,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             library: db,
             url: url,
             inBookshelf: !preview,
+            onIdleBackup: preview ? null : _autoBackup,
             onInfo: details,
             chapter: chapter,
             position: position,
@@ -843,8 +853,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       }
       await reading;
       await route.completed;
+      final saveBackup = !kDebugMode && !preview && media.value != 1;
       media.dispose();
       if (mounted && !preview && await db.book(url) != null) await _syncBook(url, opening: false);
+      if (mounted && saveBackup) unawaited(_autoBackup());
     } catch (error) {
       _report(error);
     } finally {
@@ -1461,6 +1473,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _autoBackup() => _dailyBackup ??= _saveDailyBackup().whenComplete(() => _dailyBackup = null);
+
+  Future<void> _saveDailyBackup() async {
+    if (!mounted || !Platform.isAndroid || _library == null || _importing || _web != null) return;
+    try {
+      final saved = await automaticBackup(db, _options, DateTime.now());
+      if (mounted && saved != null && saved > (_options['lastBackup'] as int? ?? 0)) {
+        await _save('lastBackup', saved, report: false);
+      }
+    } catch (error, stack) {
+      diagnostics.record('自动备份', error, stack);
+    }
+  }
+
   Future<void> _checkBackups() async {
     try {
       final newer = await pendingBackup(_options['lastBackup'] as int? ?? 0,
@@ -1480,6 +1506,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   }
 
   Future<void> _backup({bool remote = false, BackupCandidate? checkedBackup}) async {
+    await _dailyBackup;
+    if (!mounted) return;
     if (_web != null) {
       _report('请先关闭局域网 Web 服务，再备份或恢复');
       return;
@@ -1806,7 +1834,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           option('folder_outline', _label('file_manage', '文件管理'),
               _label('file_manage_summary', '管理应用专属目录中的文件'), _files),
         option('cfg_about', "${_label('about', '关于')} FunRead", '', _about),
-        option('exit', _label('exit', '退出'), '', SystemNavigator.pop),
+        option('exit', _label('exit', '退出'), '', () async {
+          if (!kDebugMode) await _autoBackup();
+          if (mounted) await SystemNavigator.pop();
+        }),
         ListTile(leading: const Icon(Icons.qr_code_scanner), title: Text(_label('camera_scan', '扫一扫')), onTap: _scan),
         ListTile(leading: const Icon(Icons.subscriptions_outlined),
             title: Text(_label('rule_subscription', '规则订阅')), onTap: _subscriptions),

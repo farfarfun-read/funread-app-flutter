@@ -1909,6 +1909,29 @@ def compare_reader():
         shell("content", "delete", "--uri", uri)
 
 
+def daily_pdf_backup():
+    # Page changes restart the real five-minute idle timer on both builds.
+    print("Waiting for the reader's first daily backup", flush=True)
+    end = time.monotonic() + 360
+    while time.monotonic() < end:
+        prefs = json.loads(adb("exec-out", "run-as", APP, "cat", "files/preferences.json"))
+        if prefs.get("lastBackup", 0) > 0:
+            break
+        time.sleep(5)
+    else:
+        raise AssertionError("Missing reader idle backup")
+    path = f"/sdcard/Android/data/{APP}/files/FunReadBackups/automatic/backup.zip"
+    with ZipFile(BytesIO(adb("exec-out", "cat", path))) as archive:
+        assert archive.testzip() is None
+        assert not any(name.lower().endswith(".pdf") for name in archive.namelist())
+        rows = json.loads(archive.read("bookshelf.json"))
+        book, = [b for b in rows if b.get("originName") == "funread-shared.pdf"]
+        assert book["bookUrl"].startswith("pending-local:/") and "/data/" not in json.dumps(book)
+        assert (book["durChapterIndex"], book["durChapterTitle"], book["durChapterPos"]) == (1, "分段_1", 7)
+        assert book["totalChapterNum"] == 3 and book["charset"] == "UTF-8"
+    print("Verified daily PDF backup at chapter 1 position 7 without the original file or path", flush=True)
+
+
 def compare_pdf(*, fresh=False):
     if fresh:
         adb("install", "build/baseline.apk", timeout=120)
@@ -1961,7 +1984,13 @@ def compare_pdf(*, fresh=False):
                     locate("^UTF-8$", resource=field)
                 else:
                     shell("input", "tap", *editable_field())
+                    locate("^UTF-8$")
+                    screen("flutter-pdf-charset-options")
                     locate("^UTF-8$", tap=True)
+                    locate("^确定$")
+                    field, = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                              if n.get("class") == "android.widget.EditText"]
+                    assert field.get("text") == "UTF-8", field.attrib
                 locate("^确定$", tap=True)
                 if version == "flutter":
                     pdf_page(1)
@@ -1980,6 +2009,8 @@ def compare_pdf(*, fresh=False):
             if version == "flutter":
                 pdf_page(12)
             pdf_painted(version + "-pdf-twelve", (255, 0, 0))
+            if fresh and version == "flutter":
+                daily_pdf_backup()
             back()
             time.sleep(2)
             original = version == "original"
@@ -2275,21 +2306,27 @@ def compare_audio():
                 # Seeking and changing chapters may close the previous HTTP range.
                 pass
 
-    def pause(track):
-        # A moving progress slider prevents UIAutomator from becoming idle.
+    def wait_for_state(state, chapter, track=None):
+        # Match the player, state and current chapter in the same session.
+        # A cached replay need not issue another HTTP range request.
         for _ in range(40):
-            session = shell("dumpsys", "media_session")
-            if played and played[-1] == track and package in session and re.search(
-                    r"state=PlaybackState .*?state=(?:PLAYING|3\b)", session):
-                break
+            sessions = shell("dumpsys", "media_session")
+            for session in re.split(r"(?m)^\s*package=", sessions)[1:]:
+                if (session.splitlines()[0].strip() == package
+                        and (track is None or played and played[-1] == track)
+                        and re.search(r"state=PlaybackState .*?state=(?:" + state + r")\b", session)
+                        and re.search(r"metadata: .*description=.*" + re.escape(chapter), session)):
+                    return
             time.sleep(.5)
-        else:
-            raise AssertionError((track, played, session[:3000]))
+        raise AssertionError((package, state, chapter, played, sessions[:3500]))
+
+    def pause(track, chapter, *, replay=False):
+        # A moving progress slider prevents UIAutomator from becoming idle.
+        wait_for_state("PLAYING|3", chapter, None if replay else track)
+        assert track in played, (track, played)
         time.sleep(1)
         shell("cmd", "media_session", "dispatch", "pause")
-        time.sleep(1)
-        session = shell("dumpsys", "media_session")
-        assert re.search(r"state=PlaybackState .*?state=(?:PAUSED|2\b)", session), session[:3000]
+        wait_for_state("PAUSED|2", chapter)
         # BaseService also offers a battery exemption on Android 12+. Decline
         # only that specific prompt and verify the paused controls afterwards.
         if version == "original" and locate("^播放$|^阅读需要请求后台权限以保持服务正常运行$")[0] != "播放":
@@ -2298,6 +2335,7 @@ def compare_audio():
         elif version == "flutter":
             locate("^播放$")
         locate("^02:00$")
+        locate("^" + re.escape(chapter) + "$")
 
     def scrub():
         sliders = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
@@ -2325,8 +2363,12 @@ def compare_audio():
         pages.update({
             "/search?q=526": '<div class="novel"><a href="/book">夜航526</a><b>舟舟</b></div>',
             "/book": '<h1>夜航526</h1><b>舟舟</b><a href="/toc">目录</a>',
-            "/toc": (f'<li><a href="{base}/1.wav">第一回 海上</a></li>'
-                     f'<li><a href="{base}/2.wav">第二回 港湾</a></li>'),
+            # Resolve each chapter through the source rule. A direct URL may
+            # finish before v1.3.1 has saved the newly selected chapter index.
+            "/toc": ('<li><a href="/chapter/1">第一回 海上</a></li>'
+                     '<li><a href="/chapter/2">第二回 港湾</a></li>'),
+            "/chapter/1": f'<audio src="{base}/1.wav"></audio>',
+            "/chapter/2": f'<audio src="{base}/2.wav"></audio>',
         })
         source = {
             "bookSourceName": "内网音频526", "bookSourceUrl": base, "bookSourceType": 1, "enabled": True,
@@ -2334,7 +2376,7 @@ def compare_audio():
             "ruleSearch": {"bookList": "div.novel", "name": "a@text", "author": "b@text", "bookUrl": "a@href"},
             "ruleBookInfo": {"name": "h1@text", "author": "b@text", "tocUrl": "a@href"},
             "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
-            "ruleContent": {"content": ""},
+            "ruleContent": {"content": "audio@src"},
         }
         link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
         Thread(target=server.serve_forever, daemon=True).start()
@@ -2369,7 +2411,7 @@ def compare_audio():
                 capture("idle")
                 assert not played, f"Unexpected audio transfer on opening {version}: {played}"
                 locate("^播放$", tap=True)
-                pause("/1.wav")
+                pause("/1.wav", "第一回 海上")
                 capture("paused")
                 control("iv_fast_forward", "加速")
                 locate(r"^1\.1X$")
@@ -2400,16 +2442,15 @@ def compare_audio():
                 seek = locate(r"^(00:5[7-9]|01:0[0-3])$")[1]
                 capture("seek")
                 control("iv_skip_next", "下一章")
-                pause("/2.wav")
-                locate("^第二回 港湾$")
+                pause("/2.wav", "第二回 港湾")
                 capture("second")
                 locate("^目录$", tap=True)
                 locate("第一回 海上")
                 locate("第二回 港湾")
                 capture("chapters")
                 locate("第一回 海上", tap=True)
-                pause("/1.wav")
-                locate("^第一回 海上$")
+                pause("/1.wav", "第一回 海上", replay=True)
+                capture("first-again")
                 locate("^播放$", hold=True)
                 locate("^第一回 海上$")
                 capture("stopped")

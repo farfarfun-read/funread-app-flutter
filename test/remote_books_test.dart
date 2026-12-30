@@ -442,7 +442,7 @@ void main() {
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '确认')).onPressed, isNull);
   });
 
-  testWidgets('启动检查需设备授权，取消不写，启停只变更账号第八项', (tester) async {
+  testWidgets('启动检查和自动上传分别在本机授权，取消或关闭不影响其他选项', (tester) async {
     final original = ['https://demo.invalid', 'reader', 'pass', true, 'funread', '平板', true];
     final writes = <Map>[];
     FlutterSecureStorage.setMockInitialValues({_accountKey: jsonEncode(original)});
@@ -473,6 +473,22 @@ void main() {
     await _tap(tester, title);
     expect(jsonDecode((await vault.read(key: _accountKey))!), [...original, false]);
     expect(writes, [{'autoCheckNewBackup': true}, {'autoCheckNewBackup': false}]);
+    final upload = find.text('自动备份到 WebDAV');
+    await tester.ensureVisible(upload);
+    await tester.pumpAndSettle();
+    for (final action in ['取消', '确定']) {
+      await tester.tap(upload);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('https://demo.invalid/funread/'), findsOneWidget);
+      expect(find.textContaining('搜索历史'), findsOneWidget);
+      await _tap(tester, find.text(action));
+      expect(jsonDecode((await vault.read(key: _accountKey))!), [...original, false, if (action == '确定') true]);
+    }
+    await _tap(tester, upload);
+    expect(jsonDecode((await vault.read(key: _accountKey))!), [...original, false, false]);
+    expect(writes, hasLength(2));
+    expect(portableSettings({'autoBackup': true, 'cloudBackup': true}), isEmpty);
   });
 
   test('同一时间的远程书保留服务器顺序，切换方向不颠倒同值项，名称排序按数字分段', () {

@@ -219,12 +219,14 @@ class _CachedSearchBooks extends _OnlineBooks {
 }
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
+    Future<void> Function()? idleBackup,
     Future<String?> Function(Map)? onBookSource, bool inBookshelf = true,
     Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
     library: db,
     url: db.bookInfo['bookUrl'],
     inBookshelf: inBookshelf,
+    onIdleBackup: idleBackup,
     recordTime: false,
     fontSize: 20,
     style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
@@ -250,6 +252,23 @@ Future<void> _menu(WidgetTester tester, String action) async {
 ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
 
 void main() {
+  testWidgets('翻页重置五分钟备份计时，等待进度写完并在退出时取消', (tester) async {
+    final db = _Books();
+    final saved = <(int, int)>[];
+    await tester.pumpWidget(_reader(db, idleBackup: () async => saved.add(db.saved.last)));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 4));
+    await _menu(tester, '下一章');
+    await tester.pump(const Duration(minutes: 4));
+    expect(saved, isEmpty);
+    await tester.pump(const Duration(minutes: 1));
+    expect(saved, [(1, 0)]);
+    await _menu(tester, '下一章');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(minutes: 6));
+    expect(saved, [(1, 0)]);
+  });
+
   testWidgets('本地书直接刷新目录并重读当前章节，不要求手选 TXT 规则', (tester) async {
     for (final ext in ['txt', 'md', 'epub', 'mobi', 'azw', 'azw3', 'umd']) {
       final db = _RefreshingBooks()..bookInfo['bookUrl'] = 'sample.$ext';
@@ -1103,6 +1122,26 @@ void main() {
     await _tap(tester, find.text('是'));
     expect(db.edit, '归来');
     expect(_pages(tester).text, '归来');
+  });
+
+  testWidgets('小屏弹出键盘后可以点击编码候选和确认，取消后不退出阅读菜单', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_reader(_Books()));
+    await tester.pumpAndSettle();
+    await _menu(tester, '设置编码');
+    await _tap(tester, find.byType(TextField));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 259);
+    await tester.pumpAndSettle();
+    final first = find.text('UTF-8');
+    expect(tester.getBottomRight(first).dy, lessThan(381));
+    await _tap(tester, first.hitTestable());
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'UTF-8');
+    expect(find.text('确定').hitTestable(), findsOneWidget);
+    await _tap(tester, find.text('取消'));
+    expect(find.byTooltip('设置编码'), findsOneWidget);
   });
 
   testWidgets('小屏分卷导出弹出键盘后，章节范围仍在操作栏上方', (tester) async {

@@ -706,6 +706,75 @@ const _storage = FlutterSecureStorage();
 const _key = 'funread.webdav';
 const _localPasswordKey = 'funread.localPassword';
 const _serversKey = 'funread.webdav.servers';
+const _uploadNotice = '超过一天未备份时，自动上传书架、书签、阅读记录、搜索历史、规则及设置。规则可能包含私密信息。不会上传本地书文件或已保存的 WebDAV 账号。';
+
+Future<String> _deviceName() async {
+  if (Platform.isAndroid) {
+    try {
+      final model = await Process.run('/system/bin/getprop', ['ro.product.model']);
+      if (model.exitCode == 0) return model.stdout.toString().trim();
+    } on ProcessException {
+      // Device names are optional on restricted systems.
+    }
+  }
+  return '';
+}
+
+Future<Map> _androidSettingsForBackup(Map settings) async {
+  final defaults = await rootBundle.loadString('android/app/src/main/assets/defaultData/readConfig.json');
+  return androidBackupSettings(settings, jsonDecode(defaults))..['localProgress'] = true;
+}
+
+Future<int?> automaticBackup(Library db, Map settings, DateTime at) async {
+  final now = at.millisecondsSinceEpoch;
+  if (now - (settings['lastBackup'] as int? ?? 0) <= Duration.millisecondsPerDay) return null;
+  String? raw;
+  String? device;
+  Dav? dav;
+  try {
+    try {
+      raw = await _storage.read(key: _key);
+      if (raw != null) {
+        final account = Dav._readerAccount(raw);
+        if (account.length > 5 && account[5] is String) device = account[5];
+        // Neither progress sync nor update checks authorize uploading an archive.
+        if (account.length > 8 && account[8] == true) dav = Dav.saved(account);
+      }
+    } catch (_, stack) {
+      diagnostics.record('自动备份', const FormatException('无法读取账号，仅备份到本地'), stack);
+    }
+    final name = dailyBackupName(at, device ?? await _deviceName());
+    if (dav != null) {
+      try {
+        if ((await dav.backups().timeout(const Duration(seconds: 10))).contains(name)) return now;
+      } catch (_, stack) {
+        diagnostics.record('自动备份', const FormatException('云端目录不可用，仅备份到本地'), stack);
+        dav.close();
+        dav = null;
+      }
+    }
+    // The Android archive excludes local book files, chapter caches and saved accounts.
+    final archive = File(await db.backupAndroid(await _androidSettingsForBackup(settings)));
+    try {
+      await saveLocalBackup(await backupDirectory(automatic: true), archive,
+          latest: settings['onlyLatestBackup'] != false, historyName: name);
+      if (dav != null) {
+        try {
+          if (await _storage.read(key: _key) == raw) {
+            await dav._send('PUT', dav.path([name]), upload: archive, create: true);
+          }
+        } catch (_, stack) {
+          diagnostics.record('自动备份', const FormatException('云端上传失败，已保留本地副本'), stack);
+        }
+      }
+    } finally {
+      await archive.parent.delete(recursive: true);
+    }
+    return now;
+  } finally {
+    dav?.close();
+  }
+}
 
 // The export uses saved credentials only. Never merge these transient values into portable settings.
 Future<String> exportAndroidBackup(Library db, Map settings, {bool includeAccounts = false}) async {
@@ -1406,7 +1475,7 @@ class _BackupScreenState extends State<BackupScreen> {
       return null;
     }
   }
-  bool _automatic = true;
+  bool _automatic = true, _cloudBackup = false;
   late bool _latest = widget.settings['onlyLatestBackup'] != false;
   bool _enhanced = false;
   late bool _checkBackups = widget.settings['autoCheckNewBackup'] != false;
@@ -1424,14 +1493,7 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _load() async {
     try {
-      if (Platform.isAndroid) {
-        try {
-          final model = await Process.run('/system/bin/getprop', ['ro.product.model']);
-          if (model.exitCode == 0) _device = model.stdout.toString().trim();
-        } on ProcessException {
-          // Device names are optional on restricted systems.
-        }
-      }
+      _device = await _deviceName();
       try {
         final saved = await _storage.read(key: _serversKey);
         if (saved != null) {
@@ -1457,6 +1519,7 @@ class _BackupScreenState extends State<BackupScreen> {
       if (settings.length > 5) _device = settings[5];
       _enhanced = settings.length > 6 && settings[6] == true;
       _checkBackups = widget.settings['autoCheckNewBackup'] != false && settings.length > 7 && settings[7] == true;
+      _cloudBackup = settings.length > 8 && settings[8] == true;
       if (widget.checkedBackup != null && _checkBackups) {
         final dav = _dav = Dav.saved(settings);
         try {
@@ -1506,7 +1569,7 @@ class _BackupScreenState extends State<BackupScreen> {
             restore
                 ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本、字体和图片，恢复设置会替换对应资源，请仅恢复可信文件。'
                 : legacy
-                ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件和正文修改。账号默认不导出。原版恢复时可能覆盖同名记录。ZIP 文件本身未加密，请妥善保管。'
+                ? '导出供原版恢复的书架、阅读进度、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。本地书保留文件名，恢复时需重新关联。ZIP 不含本地书文件、原路径和正文修改。账号默认不导出。原版恢复时可能覆盖同名记录。ZIP 文件本身未加密，请妥善保管。'
                 : '$destination包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
             ),
             if (includeAccounts != null) option(includeAccounts, '包含已保存的 WebDAV 账号和远程书库',
@@ -1633,7 +1696,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _folder = folder;
       _user = row[1];
       _password = row[2];
-      _automatic = _enhanced = _checkBackups = false;
+      _automatic = _enhanced = _checkBackups = _cloudBackup = false;
       if (mounted) await widget.onSettings({'autoCheckNewBackup': false});
       return '已保存同步账号，自动同步和启动检查已关闭';
     }
@@ -1944,11 +2007,7 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<String> _localCopies() async {
-    final directory = await backupDirectory();
-    final copies = await directory.list(followLinks: false)
-        .where((entry) => entry is File && RegExp(r'^(backup|FunRead-\d+)\.zip$').hasMatch(entry.uri.pathSegments.last))
-        .toList();
-    copies.sort((a, b) => b.path.compareTo(a.path));
+    final copies = await localBackupFiles();
     if (!mounted || copies.isEmpty) return '还没有本地备份';
     final selected = await showModalBottomSheet<FileSystemEntity>(
       context: context,
@@ -1956,6 +2015,7 @@ class _BackupScreenState extends State<BackupScreen> {
       builder: (dialog) => SafeArea(child: ListView.builder(
         itemCount: copies.length,
         itemBuilder: (_, i) => ListTile(title: Text(copies[i].uri.pathSegments.last),
+            subtitle: copies[i].parent.path.endsWith('/automatic') ? const Text('自动备份 · 原版格式') : null,
             onTap: () => Navigator.pop(dialog, copies[i])),
       )),
     );
@@ -1979,14 +2039,16 @@ class _BackupScreenState extends State<BackupScreen> {
           await _browse(dav!);
           _status = '';
         case '保存账号':
-          if ((_automatic || _checkBackups) && await showDialog<bool>(
+          if ((_automatic || _checkBackups || _cloudBackup) && await showDialog<bool>(
             context: context,
             builder: (dialog) => AlertDialog(
               title: const Text('保存 WebDAV 账号？'),
+              scrollable: true,
               content: Text([
                 '服务器 ${dav!.root}',
                 if (_automatic) '进入或退出阅读页时同步阅读进度。',
                 if (_checkBackups) '启动时检查新备份，恢复前会再次询问。',
+                if (_cloudBackup) _uploadNotice,
               ].join('\n')),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('取消')),
@@ -2000,7 +2062,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_folder.isNotEmpty) await dav!._send('MKCOL', '');
           await dav!.backups();
           await _storage.write(key: _key, value: jsonEncode([
-            _address, _user, _password, _automatic, _folder, _device, _enhanced, _checkBackups,
+            _address, _user, _password, _automatic, _folder, _device, _enhanced, _checkBackups, _cloudBackup,
           ]));
           if (mounted) await widget.onSettings({'autoCheckNewBackup': _checkBackups});
           _status = '已连接并安全保存账号';
@@ -2009,7 +2071,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (!mounted) return;
           _user = _password = '';
           _enhanced = false;
-          _automatic = false;
+          _automatic = _cloudBackup = false;
           _checkBackups = false;
           _status = '账号已清除';
         case '同步阅读进度':
@@ -2056,10 +2118,7 @@ class _BackupScreenState extends State<BackupScreen> {
             return;
           }
           final settings = legacy
-              ? androidBackupSettings(
-                  widget.settings,
-                  jsonDecode(await rootBundle.loadString('android/app/src/main/assets/defaultData/readConfig.json')),
-                )
+              ? await _androidSettingsForBackup(widget.settings)
               : (portableSettings(widget.settings)..remove('bitmapCacheSize'));
           if (includeCover && cover != null) settings['coverRule'] = cover;
           if (includeRule && rule != null) settings['directLinkUploadRule'] = rule.toJson();
@@ -2164,11 +2223,15 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
-  Future<void> _autoCheck(bool value) async {
+  Future<void> _automaticDav(bool value, {bool upload = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       final raw = await _storage.read(key: _key);
+      if (upload && raw == null) {
+        _status = '请先保存 WebDAV 账号';
+        return;
+      }
       if (raw != null) {
         final account = List<dynamic>.from(jsonDecode(raw));
         if (value) {
@@ -2178,8 +2241,9 @@ class _BackupScreenState extends State<BackupScreen> {
           if (!mounted || await showDialog<bool>(
             context: context,
             builder: (dialog) => AlertDialog(
-              title: Text(context.label('auto_check_new_backup_t', '自动检查新备份')),
-              content: Text('启动时使用已保存的账号检查 $root 的新备份？恢复前会再次询问。'),
+              scrollable: true,
+              title: Text(upload ? '自动备份到 WebDAV' : context.label('auto_check_new_backup_t', '自动检查新备份')),
+              content: Text(upload ? '上传到已保存的服务器 $root\n$_uploadNotice' : '启动时使用已保存的账号检查 $root 的新备份？恢复前会再次询问。'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
                 TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('ok', '确定'))),
@@ -2191,18 +2255,23 @@ class _BackupScreenState extends State<BackupScreen> {
         }
         // A server restored from an archive has no device-local authorization.
         if (await _storage.read(key: _key) != raw) throw const FormatException('账号已变更');
-        const defaults = [false, '', '', false, false];
-        while (account.length < 8) {
+        final index = upload ? 8 : 7;
+        const defaults = [false, '', '', false, false, false];
+        while (account.length <= index) {
           account.add(defaults[account.length - 3]);
         }
-        account[7] = value;
+        account[index] = value;
         await _storage.write(key: _key, value: jsonEncode(account));
       }
       if (!mounted) return;
-      await widget.onSettings({'autoCheckNewBackup': value});
-      _checkBackups = value;
+      if (upload) {
+        _cloudBackup = value;
+      } else {
+        await widget.onSettings({'autoCheckNewBackup': value});
+        _checkBackups = value;
+      }
     } catch (_) {
-      _status = '保存自动检查设置失败，请检查安全存储';
+      _status = '保存 WebDAV 设置失败，请检查安全存储';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2293,9 +2362,13 @@ class _BackupScreenState extends State<BackupScreen> {
                     onChanged: _busy ? null : _keepLatest)),
             _row(label('auto_check_new_backup_t', '自动检查新备份'),
                 label('auto_check_new_backup_s', '启动时检查 WebDAV 上是否有更新的备份'),
-                () => _autoCheck(!_checkBackups),
+                () => _automaticDav(!_checkBackups),
                 trailing: Switch(value: _checkBackups, activeThumbColor: Color(widget.colors['accent']!),
-                    onChanged: _busy ? null : _autoCheck)),
+                    onChanged: _busy ? null : _automaticDav)),
+            _row('自动备份到 WebDAV', '每天最多一次，仅使用已保存并确认的账号',
+                () => _automaticDav(!_cloudBackup, upload: true),
+                trailing: Switch(value: _cloudBackup, activeThumbColor: Color(widget.colors['accent']!),
+                    onChanged: _busy ? null : (value) => _automaticDav(value, upload: true))),
             for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '远程导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
             ],

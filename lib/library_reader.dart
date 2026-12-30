@@ -112,6 +112,7 @@ class LibraryReader extends StatefulWidget {
     this.onTocRule,
     this.onGridHelp,
     this.onMenuHelp,
+    this.onIdleBackup,
     required this.onFontSize,
   });
 
@@ -130,6 +131,7 @@ class LibraryReader extends StatefulWidget {
   final bool dark, ink;
   final ValueChanged<bool>? onDark;
   final VoidCallback? onGridHelp, onMenuHelp;
+  final Future<void> Function()? onIdleBackup;
   final Future<void> Function()? onRules;
   final ReaderDetails? onInfo;
   final Future<String?> Function(Map)? onBookSource;
@@ -305,6 +307,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   Timer? _screenTimer;
+  Timer? _backupTimer;
   bool _awake = false;
   bool? _barsHidden;
 
@@ -389,6 +392,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _screen(reset: true);
     _auto?.cancel();
     _wheel?.cancel();
+    _backupTimer?.cancel();
     _request++;
     _consent?.$2.complete(false);
     _endSpeech();
@@ -498,6 +502,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final book = _book, chapter = _savedChapter;
     final offset = _savedOffset;
     _queue(() => db.progress(book, chapter, offset, time));
+    if (widget.onIdleBackup != null) {
+      _backupTimer?.cancel();
+      _backupTimer = Timer(const Duration(minutes: 5), () async {
+        await _writes;
+        if (mounted) await widget.onIdleBackup?.call();
+      });
+    }
   }
 
   void _message(String text) {
@@ -2745,6 +2756,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             if (!done) _back();
           },
           child: Scaffold(
+            resizeToAvoidBottomInset: false,
             backgroundColor: _menu ? _menuColor : Color(_paper['background']),
             bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
             body: AnnotatedRegion<SystemUiOverlayStyle>(
