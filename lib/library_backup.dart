@@ -1220,16 +1220,15 @@ class Dav {
     return true;
   }
 
-  Future<void> uploadBook(XFile file, {String? name, bool exported = false}) async {
+  Future<void> uploadBook(XFile file, {String? name}) async {
     final filename = name ?? file.name;
-    final folder = exported ? 'exports' : 'books';
-    final target = path([folder, filename]);
+    final target = path(['books', filename]);
     final ext = filename.split('.').last.toLowerCase();
     if (!filename.contains('.') || !bookExtensions.contains(ext) || !file.name.toLowerCase().endsWith('.$ext')) {
       throw const FormatException('文件名或电子书类型无效');
     }
     if (await file.length() > 8 << 30) throw const FormatException('电子书过大');
-    await _send('MKCOL', '$folder/');
+    await _send('MKCOL', 'books/');
     await _send('PUT', target, selected: file, create: true);
   }
 

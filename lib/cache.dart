@@ -129,7 +129,7 @@ class _CacheState extends State<CacheScreen> {
         if (mode == 'EPUB') assets = await epubDirectoryAssets(folder);
         if (direct && db.exportToWebDav && mounted) {
           try {
-            _upload = await _confirmUpload(context, targets.length, mode, exported: true);
+            _upload = await _confirmUpload(context, targets.length, mode);
           } catch (error) {
             if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('仅导出本地，$error')));
           }
@@ -207,7 +207,7 @@ class _CacheState extends State<CacheScreen> {
               } else if (!upload) {
                 files.add(file);
               }
-              if (!_stop && _upload != null) await _upload!.uploadBook(file, exported: direct);
+              if (!_stop && _upload != null) await _upload!.uploadBook(file);
             }
           }
           _status[url] = _stop ? '已停止' : _upload != null ? '已上传到 WebDAV' : export ? '已生成 $mode' : '下载完成';

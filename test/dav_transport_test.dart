@@ -45,19 +45,16 @@ void main() {
     var tag = '"first"', conflict = false;
     final writes = <String?>[];
     final uploaded = <String, String>{};
-    final exports = <String, String>{};
     server.listen((request) async {
       final response = request.response;
       final body = await utf8.decoder.bind(request).join();
       expect(request.headers.value('authorization'), 'Basic ${base64Encode(utf8.encode('ci:secret'))}');
-      final exported = request.uri.path.startsWith('/dav/exports/');
-      if (exported || request.uri.path.startsWith('/dav/books/')) {
+      if (request.uri.path.startsWith('/dav/books/')) {
         if (request.method == 'PUT') {
-          final destination = exported ? exports : uploaded;
           final name = request.uri.pathSegments.last;
           expect(request.headers.value('if-none-match'), '*');
-          response.statusCode = destination.containsKey(name) ? 412 : 201;
-          destination.putIfAbsent(name, () => body);
+          response.statusCode = uploaded.containsKey(name) ? 412 : 201;
+          uploaded.putIfAbsent(name, () => body);
         } else {
           expect(request.method, 'MKCOL');
           response.statusCode = 405;
@@ -94,10 +91,9 @@ void main() {
     final export = await File('${dir.path}/水 月.txt').writeAsString('水月');
     await dav.uploadBook(XFile(export.path));
     expect(uploaded, {'水 月.txt': '水月'});
-    await dav.uploadBook(XFile(export.path), exported: true);
-    expect(exports, {'水 月.txt': '水月'});
-    await expectLater(dav.uploadBook(XFile(export.path), exported: true), throwsFormatException);
+    await export.writeAsString('不可覆盖已有导出');
     await expectLater(dav.uploadBook(XFile(export.path)), throwsFormatException);
+    expect(uploaded, {'水 月.txt': '水月'});
     await expectLater(dav.uploadBook(XFile(cert)), throwsFormatException);
     for (final name in ['../水月.txt', '水月%2f一.txt', '水月.epub', '水月']) {
       await expectLater(dav.uploadBook(XFile(file.path), name: name), throwsFormatException);

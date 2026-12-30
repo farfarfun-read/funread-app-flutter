@@ -365,13 +365,13 @@ void stopDownloads(Library db) {
   }
 }
 
-Future<Dav?> _confirmUpload(BuildContext context, int count, String format, {bool exported = false}) async {
+Future<Dav?> _confirmUpload(BuildContext context, int count, String format) async {
   final dav = await savedExportDav();
   try {
     if (context.mounted && await showDialog<bool>(
       context: context, builder: (dialog) => AlertDialog(
         title: Text('上传 $count 本 $format 到 WebDAV？'),
-        content: Text('将下载缺失的章节并上传到 ${dav.root.resolve(exported ? "exports/" : "books/")}。同名文件不会覆盖。'),
+        content: Text('将下载缺失的章节并上传到 ${dav.root.resolve("books/")}。同名文件不会覆盖。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('上传')),
