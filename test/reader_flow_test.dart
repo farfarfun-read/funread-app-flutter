@@ -1971,6 +1971,42 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('漫画系统窗口短暂抢焦点时暂停计时但不反复开关全屏，菜单和离页恢复系统栏', (tester) async {
+    final modes = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setEnabledSystemUIMode') modes.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final db = _Books();
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', chapter: 1, flags: 128,
+      settings: const {}, save: (_, _) {}, onFlags: (_) {},
+    )));
+    await tester.pumpAndSettle();
+    final full = SystemUiMode.immersiveSticky.toString(), bars = SystemUiMode.edgeToEdge.toString();
+    expect(modes.last, full);
+    modes.clear();
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MangaPages>(find.byType(MangaPages)).state['visible'], state == AppLifecycleState.resumed);
+      expect(modes, isEmpty);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    expect(modes, [bars]);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(modes, [bars, full]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(modes, [bars, full, bars]);
+  });
+
   testWidgets('漫画按页结算前台阅读时长，暂停与恢复之间不计时，关闭统计仍存进度', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     for (final record in [true, false]) {

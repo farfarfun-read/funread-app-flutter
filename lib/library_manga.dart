@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -240,7 +241,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   void _systemBars(bool immersive) {
-    if (!Platform.isAndroid || _immersive == immersive) return;
+    if (defaultTargetPlatform != TargetPlatform.android || _immersive == immersive) return;
     _immersive = immersive;
     unawaited(SystemChrome.setEnabledSystemUIMode(immersive ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge)
         .catchError((Object error) => _message('$error')));
@@ -708,7 +709,9 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    _systemBars(_visible && !_menu && _error == null && _sections.isNotEmpty && ModalRoute.isCurrentOf(context) == true);
+    // An Android system overlay can take focus without covering the page.
+    // Toggling immersive mode on focus loss can dismiss and reopen that overlay.
+    if (_visible) _systemBars(!_menu && _error == null && _sections.isNotEmpty && ModalRoute.isCurrentOf(context) == true);
     if (_error != null || _sections.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('漫画')),
