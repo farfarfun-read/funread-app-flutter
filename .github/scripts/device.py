@@ -567,6 +567,7 @@ def pdf_reader():
     shell("input", "tap", width // 2, height // 2)
     locate("^" + labels["help"] + "$")
     back()
+    locate("^章节操作$", tap=True)
     locate(labels["bookmark_add"], tap=True)
     locate("^第 23 页$")
     locate("^确认$", tap=True)
@@ -1943,6 +1944,21 @@ def compare_pdf(*, fresh=False):
                 back()
             locate("^目录")
             screen(version + "-pdf-menu")
+            locate("^" + labels["set_charset"] + "$", tap=True)
+            locate("^取消$")
+            screen(version + "-pdf-charset")
+            if fresh:
+                if version == "original":
+                    locate(".*", resource=app + ":id/edit_view", tap=True)
+                else:
+                    shell("input", "tap", *editable_field())
+                locate("^UTF-8$", tap=True)
+                locate("^确定$", tap=True)
+                if version == "flutter":
+                    pdf_page(1)
+                    shell("input", "tap", width // 2, height // 2)
+            else:
+                locate("^取消$", tap=True)
             locate("^目录", tap=True)
             for chapter in range(3):
                 locate(fr"^分段_{chapter}(?:\n|$)")
@@ -1967,6 +1983,8 @@ def compare_pdf(*, fresh=False):
                                       "WHERE lower(originName) LIKE '%.pdf'").fetchall()
                     print(version, "PDF position on page 12", row, flush=True)
                     assert row == ((1, "分段_1", 7) if original else (11, "第 12 页", 0)), row
+                    if fresh:
+                        assert db.execute("SELECT charset FROM books WHERE lower(originName) LIKE '%.pdf'").fetchall() == [("UTF-8",)]
                     if not original:
                         titles = dict(db.execute("SELECT originName,name FROM books"))
                         assert titles["funread-shared.pdf"] == "funread-shared", titles
@@ -2315,6 +2333,8 @@ def compare_audio():
                     first_run(version)
                 else:
                     launch()
+                # Both players post media notifications. Avoid opening the permission dialog over the controls.
+                shell("pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
                 locate("^搜索$")
                 shell("am", "start", "-a", "android.intent.action.VIEW", "-p", package, "-d", link)
                 locate("内网音频526")

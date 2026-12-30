@@ -690,8 +690,8 @@ class Library {
     'book': _identity(book), 'revision': book['lastCheckTime'], 'anchor': [index, key], 'reversed': reversed,
   });
 
-  Future<int> reindexText(Map chapter, String value, {bool charset = false}) async =>
-      await _call(charset ? 'changeCharset' : 'reindexText', [chapter['bookUrl'], chapter['url'], value]);
+  Future<int> reindexText(Map chapter, String value, {bool charset = false, int? pages}) async =>
+      await _call(charset ? 'changeCharset' : 'reindexText', [chapter['bookUrl'], chapter['url'], value, ?pages]);
 
   Future<int> refreshText(Map book, Map? chapter) async =>
       await _call('refreshText', [book['bookUrl'], chapter?['url'] ?? '', book['tocUrl'] ?? '']);

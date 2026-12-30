@@ -257,6 +257,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_pages(tester).text, '😀雪正落');
       await _menu(tester, '章节操作');
+      expect(find.text('添加书签'), findsOneWidget);
       await tester.ensureVisible(find.text('更新目录'));
       await tester.pumpAndSettle();
       await _tap(tester, find.text('更新目录'));
@@ -855,7 +856,7 @@ void main() {
 
   testWidgets('localized reader menu and grid keep the same action indexes', (tester) async {
     await tester.pumpWidget(AppLabels(
-      labels: const {'chapter_list': 'Chapters', 'bookmark_add': 'Add bookmark'},
+      labels: const {'chapter_list': 'Chapters', 'bookmark_add': 'Add bookmark', 'set_charset': 'Encoding'},
       child: _reader(_Books()),
     ));
     await tester.pumpAndSettle();
@@ -865,7 +866,10 @@ void main() {
     expect(actions[15], isEmpty);
     await _tap(tester, find.byType(ReadingPages));
     expect(find.byTooltip('Chapters'), findsOneWidget);
-    expect(find.byTooltip('Add bookmark'), findsOneWidget);
+    expect(find.byTooltip('Encoding'), findsOneWidget);
+    expect(find.byTooltip('Add bookmark'), findsNothing);
+    await _tap(tester, find.byTooltip('章节操作'));
+    expect(find.text('Add bookmark'), findsOneWidget);
   });
 
   testWidgets('per-book Android animation overrides global mode', (tester) async {

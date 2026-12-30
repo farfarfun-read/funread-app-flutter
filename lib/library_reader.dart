@@ -2374,7 +2374,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool get _txtTools => widget.onTocRule != null && _book['origin'] == 'loc_book' && _url.endsWith('.txt');
 
   Future<String?> _charsetDialog() {
-    String value = _book['charset'] ?? 'UTF-8';
+    String value = _book['charset'] ?? '';
     return readerDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -2389,7 +2389,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         content: SizedBox(width: 432, child: Autocomplete<String>(
           initialValue: TextEditingValue(text: value),
           optionsMaxHeight: 168,
-          optionsBuilder: (input) => const [...exportCharsets, 'Unicode', 'UTF-16BE']
+          optionsBuilder: (input) => const ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'Unicode', 'UTF-16', 'UTF-16LE', 'ASCII']
               .where((name) => name.toLowerCase().contains(input.text.trim().toLowerCase())),
           onSelected: (name) => value = name,
           fieldViewBuilder: (_, controller, focus, submit) => TextField(
@@ -2397,15 +2397,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             decoration: InputDecoration(
               isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 5),
               enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _accent)),
-              hintText: context.label('input_charset', '输入编码'),
+              hintText: 'charset',
             ),
             onChanged: (name) => value = name,
             onSubmitted: (_) => submit(),
           ),
         )),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: const Text('确定')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: Text(context.label('dialog_confirm', '确定'))),
         ],
       ),
     );
@@ -2431,7 +2431,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (split != null) {
         await db.splitLongChapter(_chapter, split);
       } else {
-        await db.reindexText(_chapter, value!, charset: charset);
+        final pages = _pdfPages == null ? null
+            : await readPdf(db, _url, (doc) async => doc.pagesCount, openPdf: widget.openPdf);
+        if (!mounted || request != _request) return;
+        await db.reindexText(_savedChapter, value!, charset: charset, pages: pages);
       }
       if (mounted) await _open(resume: true);
     } catch (error) {
@@ -2845,18 +2848,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
                             ),
-                          if (_txtTools) ...[
+                          if (_txtTools)
                             IconButton(
                               tooltip: context.label('txt_toc_rule', 'TXT 目录规则'),
                               icon: const ImageIcon(AssetImage('assets/navigation/exchange.png')),
                               onPressed: _reindex,
                             ),
+                          if (_book['origin'] == 'loc_book')
                             IconButton(
                               tooltip: context.label('set_charset', '设置编码'),
                               icon: const ImageIcon(AssetImage('assets/navigation/translate.png')),
                               onPressed: () => _reindex(charset: true),
-                            ),
-                          ] else if (_book['origin'] != 'loc_book') ...[
+                            )
+                          else ...[
                             if (widget.onBookSource != null || widget.onChapterSource != null && _chapter['isVolume'] != 1)
                               _chapterButton(context.label('change_origin', '换源'), 'exchange',
                                   widget.onBookSource == null ? 23 : 36, [
@@ -2875,11 +2879,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               icon: const ImageIcon(AssetImage('assets/navigation/download_line.png')),
                               onPressed: () => _chapterOptions(simulation: false),
                             ),
-                          ] else IconButton(
-                            tooltip: context.label('bookmark_add', '添加书签'),
-                            icon: const Icon(Icons.bookmark_add_outlined),
-                            onPressed: _mark,
-                          ),
+                          ],
                           SizedBox(width: 40, child: Padding(padding: const EdgeInsets.only(right: 4), child: readerMenuButton<int>(
                             tooltip: '章节操作',
                             icon: Icon(Icons.more_vert, color: _followPaper ? _menuText

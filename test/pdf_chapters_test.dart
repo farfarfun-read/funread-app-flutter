@@ -308,7 +308,11 @@ void main() {
     await page(12);
     expect(tester.getTopLeft(find.byType(PhotoPanel)).dy, tester.getTopLeft(find.byType(ReadingPages)).dy);
     await tap(find.byType(ReadingPages));
-    await tap(find.byTooltip('添加书签'));
+    expect(find.byTooltip('设置编码'), findsOneWidget);
+    expect(find.byTooltip('TXT 目录规则'), findsNothing);
+    expect(find.byTooltip('添加书签'), findsNothing);
+    await tap(find.byTooltip('章节操作'));
+    await tap(find.text('添加书签'));
     expect(find.text('第 12 页'), findsOneWidget);
     await tap(find.text('确认'));
     await until(() => find.byType(TextFormField).evaluate().isEmpty);
@@ -316,6 +320,24 @@ void main() {
     final mark = (await tester.runAsync(() => db.marks(book)))!.single;
     expect(mark['chapterIndex'], 11);
     expect(mark['bookText'], '第 12 页');
+    await tap(find.byTooltip('设置编码'));
+    expect(find.text('charset'), findsOneWidget);
+    await tap(find.byType(TextField));
+    expect(find.text('UTF-8').hitTestable(), findsOneWidget);
+    await tester.ensureVisible(find.text('GBK'));
+    await tester.pumpAndSettle();
+    await tap(find.text('GBK').hitTestable());
+    await tester.tap(find.text('确定'));
+    await tester.pump();
+    await until(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await page(12);
+    expect((await tester.runAsync(() => db.book(path)))!['charset'], 'GBK');
+    expect((await tester.runAsync(() => db.marks(book)))!.single, mark);
+    expect(await tester.runAsync(() => File(path).readAsString()), '%PDF-1.5');
+    await tap(find.byType(ReadingPages));
+    await tap(find.byTooltip('设置编码'));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'GBK');
+    await tap(find.text('取消'));
     for (final hidden in [true, false]) {
       db.preferences({'readingStyle': {'titleMode': hidden ? 2 : 0}});
       final groups = (await tester.runAsync(db.allBookmarks))!;
