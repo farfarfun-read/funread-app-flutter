@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
+import 'android_components.dart' show focusReaderWindow;
 import 'api.dart';
 import 'app_labels.dart';
 import 'chapter_bar.dart';
@@ -789,6 +790,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
             children: [
               Focus(
                 autofocus: true,
+                onFocusChange: focusReaderWindow,
                 onKeyEvent: (_, event) {
                   if (event.logicalKey == LogicalKeyboardKey.contextMenu) {
                     if (event is KeyDownEvent && !_menu) setState(() => _menu = true);

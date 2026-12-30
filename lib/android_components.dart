@@ -1,5 +1,36 @@
+import 'dart:io';
+import 'dart:ui' show PlatformDispatcher, isRunningOnPlatformThread;
+
 import 'package:jni/jni.dart';
 import 'package:jni_flutter/jni_flutter.dart';
+
+import 'diagnostics.dart';
+
+// Android consumes the first navigation key when leaving touch mode without a focused view.
+void focusReaderWindow(bool focused) {
+  if (!focused || !Platform.isAndroid || !isRunningOnPlatformThread) return;
+  final engine = PlatformDispatcher.instance.engineId;
+  if (engine == null) return;
+  try {
+    using((arena) {
+      final activity = androidActivity(engine);
+      if (activity == null) return;
+      activity.releasedBy(arena);
+      final host = JClass.forName('android/app/Activity')..releasedBy(arena);
+      final content = host.instanceMethodId('findViewById', '(I)Landroid/view/View;')
+          .callNullable(activity, JObject.type, [JValueInt(0x01020002)]); // android.R.id.content
+      if (content == null) return;
+      content.releasedBy(arena);
+      final view = JClass.forName('android/view/View')..releasedBy(arena);
+      if (!view.instanceMethodId('hasFocus', '()Z')(content, jboolean.type, [])) {
+        view.instanceMethodId('requestFocus', '()Z')(content, jboolean.type, []);
+      }
+    });
+  } on JThrowable catch (error, stack) {
+    diagnostics.record('阅读按键', error, stack);
+    error.release();
+  }
+}
 
 enum ReaderAlias {
   defaultIcon('DEFAULT', true),

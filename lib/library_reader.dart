@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'aloud_config.dart' show AloudPreferences;
+import 'android_components.dart' show focusReaderWindow;
 import 'app_labels.dart';
 import 'package:flutter/services.dart';
 
@@ -3038,6 +3039,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       },
       child: Focus(
         autofocus: current,
+        onFocusChange: focusReaderWindow,
         child: PopScope(
           canPop: !_speechPanel && _matches == null && _beforeJump == null && !_speaking && _auto == null &&
               (_menu || _style['disableReturnKey'] != true),
