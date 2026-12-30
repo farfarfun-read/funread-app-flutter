@@ -72,6 +72,15 @@ def locate(value, *, resource=None, focused=False, tap=False, trailing=False, ho
         raw = adb("exec-out", "cat", "/sdcard/window.xml")
         (OUT / "last.xml").write_bytes(raw)
         tree = ElementTree.fromstring(raw)
+        # API 35 can still show the system tutorial after switching into immersive mode.
+        if tree.find(".//node[@package='android'][@resource-id='android:id/immersive_cling_title']") is not None:
+            ok = tree.find(".//node[@package='android'][@resource-id='android:id/ok'][@clickable='true']")
+            if ok is not None:
+                left, top, right, bottom = map(int, re.findall(r"\d+", ok.get("bounds")))
+                print("Dismissing Android's immersive mode tutorial", flush=True)
+                shell("input", "tap", (left + right) // 2, (top + bottom) // 2)
+                time.sleep(.5)
+                continue
         # The launcher ANR can appear after the app has already gained focus.
         if value != "^等待$" and any(n.get("package") == "android" and
                                      ("Pixel" in n.get("text", "") and "响应" in n.get("text", "")) for n in tree.iter("node")):
