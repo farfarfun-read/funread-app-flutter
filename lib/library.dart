@@ -538,6 +538,10 @@ class Library {
       await _call('importSources', [rss, replace, DateTime.now().millisecondsSinceEpoch, rows]);
   Future<void> removeSource(bool rss, Map row) => changeSources(rss, [row], '删除');
 
+  Future<void> removeWebSources(bool rss, List<(int, Map)> rows) => _call('removeWebSources', [
+    rss, [for (final (revision, row) in rows) [revision, row]],
+  ]);
+
   Map _sourceSnapshot(bool rss, Map row) => !rss
       ? row
       : {

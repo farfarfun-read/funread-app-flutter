@@ -1363,6 +1363,63 @@ void main() {
       expect(await db.importVersions(kind, [await db.source(rss, 'b')]), [0]);
     });
 
+    test('Web 列表和单条读取返回发布时间，删除校验已读版本和完整内容 rss=$rss', () async {
+      final dir = await root();
+      final db = await open(dir);
+      final web = LibraryWeb(db, dir);
+      final kind = rss ? 'RssSource' : 'BookSource';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
+      const first = 'https://first.invalid', second = 'https://second.invalid';
+      Map source(String url, String rule) => {
+        key: url, name: '测试来源', 'lastUpdateTime': 42,
+        'ruleContent': rss ? rule : {'content': rule, 'nextContentUrl': 'a'},
+      };
+      Future<Map> read() async => await web.handle('/get$kind', {'url': [second]}, '', null, () => true) as Map;
+      Future<List<Map>> list() async =>
+          (await web.handle('/get${kind}s', {}, '', null, () => true) as List).cast<Map>();
+      Future<Object?> remove(List<Map> rows, {LibraryWeb? client, bool live = true}) =>
+          (client ?? web).handle('/delete${kind}s', {}, jsonEncode(rows), null, () => live);
+      await db.reviewSources(rss, [[null, source(first, 'one')], [null, source(second, 'two')]]);
+      final initial = await list();
+      expect(initial.map((item) => item['lastUpdateTime']), [42, 42]);
+      final original = initial.singleWhere((item) => item[key] == first);
+      final previous = await read();
+      expect(previous, initial.singleWhere((item) => item[key] == second));
+      expect(previous['enabled'], isTrue);
+      expect(previous['ruleContent'], source(second, 'two')['ruleContent']);
+      final snapshot = await db.source(rss, second);
+      expect(snapshot['lastUpdateTime'], isNot(42));
+      expect(previous.keys, unorderedEquals(snapshot.keys));
+      await expectLater(remove([previous], client: LibraryWeb(db, dir)), throwsFormatException);
+      await expectLater(remove([previous, previous]), throwsFormatException);
+      await expectLater(remove([{...previous, 'lastUpdateTime': -1}]), throwsFormatException);
+      await expectLater(remove([previous], live: false), throwsFormatException);
+
+      // Both versions have the same public date, address and display name.
+      await db.reviewSources(rss, [[snapshot, source(second, 'updated')]]);
+      await expectLater(remove([original, previous]), throwsFormatException);
+      final latest = await read();
+      expect(latest['lastUpdateTime'], 42);
+      expect(latest['ruleContent'], source(second, 'updated')['ruleContent']);
+      await expectLater(remove([original, previous]), throwsFormatException);
+      expect(await db.allSources(rss), hasLength(2));
+      // An identical reimport can invalidate a session without altering the exported fields.
+      final saved = await db.source(rss, second);
+      await db.reviewSources(rss, [[saved, source(second, 'updated')]]);
+      expect((await db.source(rss, second))['lastUpdateTime'], isNot(saved['lastUpdateTime']));
+      await expectLater(remove([latest]), throwsFormatException);
+      final reread = await read();
+      expect(reread, latest);
+      await db.changeSources(rss, [await db.source(rss, second)], '分组', group: '更新后的分组');
+      await expectLater(remove([original, reread]), throwsFormatException);
+      final current = await read();
+      expect(current[rss ? 'sourceGroup' : 'bookSourceGroup'], '更新后的分组');
+      expect(await remove([current]), '');
+      expect(await db.allSources(rss), hasLength(1));
+      expect(await remove([original]), '');
+      expect(await list(), isEmpty);
+    });
+
     test('group and edit refuse stale source snapshots rss=$rss', () async {
       final db = await open(await root());
       final url = rss ? 'sourceUrl' : 'bookSourceUrl',

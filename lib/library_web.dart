@@ -53,6 +53,9 @@ class LibraryWeb {
   final bool wakeLock;
   final TransferLocks _locks;
   final _active = <int>{};
+  // Keep local revisions inside this service. Browser forms and downloaded
+  // files use the author's publication time and carry no private version keys.
+  final _sourceRevisions = <(bool, String), int>{};
   late final String token = _token();
   static String _token() {
     final random = Random.secure();
@@ -108,6 +111,7 @@ class LibraryWeb {
   Future<void> _stop() async {
     _running = false;
     _active.clear();
+    _sourceRevisions.clear();
     try {
       try {
         foreground(false);
@@ -253,24 +257,40 @@ class LibraryWeb {
         final tmp = await File('${config.path}.${_token()}').writeAsString(body, flush: true);
         await tmp.rename(config.path);
         return '';
-      case '/getBookSource' || '/getRssSource':
-        return webSource(await db.source(rss, url));
-      case '/getBookSources' || '/getRssSources':
-        return (await db.allSources(rss)).map(webSource).toList();
+      case '/getBookSource' || '/getRssSource' || '/getBookSources' || '/getRssSources':
+        final batch = path.endsWith('Sources');
+        final rows = batch ? await db.allSources(rss) : [await db.source(rss, url)];
+        final published = await db.publishedSources(rss ? 'rssSource' : 'bookSource', rows);
+        final result = published.map(webSource).toList();
+        guard();
+        if (batch) _sourceRevisions.removeWhere((key, _) => key.$1 == rss);
+        for (final row in rows) {
+          final String key = row[rss ? 'sourceUrl' : 'bookSourceUrl'];
+          _sourceRevisions[(rss, key)] = row['lastUpdateTime'];
+        }
+        return batch ? result : result.single;
       case '/saveBookSource' || '/saveRssSource' || '/saveBookSources' || '/saveRssSources':
         final batch = path.endsWith('Sources');
         final rows = batch ? (data as List).cast<Map>() : [data as Map];
         await db.importSources(rss, true, rows);
         return batch ? rows : '';
       case '/deleteBookSources' || '/deleteRssSources':
-        final selected = <Map>[];
+        final field = rss ? 'sourceUrl' : 'bookSourceUrl';
+        final selected = <(int, Map)>[];
+        final urls = <String>{};
         for (final row in data as List) {
-          final original = await db.source(rss, row[rss ? 'sourceUrl' : 'bookSourceUrl']);
-          if (original['lastUpdateTime'] != row['lastUpdateTime']) throw const FormatException('来源已变更，请刷新');
-          selected.add(original);
+          final key = row is Map ? row[field] : null;
+          if (key is! String || !urls.add(key)) throw const FormatException('来源地址无效或重复');
+          final revision = _sourceRevisions[(rss, key)];
+          if (revision == null) throw const FormatException('来源已变更，请刷新');
+          selected.add((revision, row));
         }
         guard();
-        await db.changeSources(rss, selected, '删除');
+        await db.removeWebSources(rss, selected);
+        for (final (revision, row) in selected) {
+          final key = (rss, row[field] as String);
+          if (_sourceRevisions[key] == revision) _sourceRevisions.remove(key);
+        }
         return '';
       case '/getReplaceRules':
         return jsonEncode(await db.replacements());
