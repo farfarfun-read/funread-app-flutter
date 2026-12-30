@@ -2702,6 +2702,19 @@ def upgrade_artwork():
     night_path = f"/data/user/0/{APP}/files/covers/{md5(night, usedforsecurity=False).hexdigest()}.png"
     adb("push", "assets/navigation/launcher_blue.png", day_path)
     assert adb("exec-out", "cat", day_path) == day
+    # adb push writes as shell. Android 15 binds the package's own directory
+    # into its process, where a legacy file would belong to the application.
+    uid = shell("run-as", APP, "id", "-u")
+    assert uid.isdecimal() and int(uid) >= 10000
+    backing = day_path.replace("/storage/emulated/0/", "/data/media/0/")
+    switch_adb_user("0")
+    try:
+        folder = str(Path(backing).parent)
+        print("External fixture before", shell("ls", "-ldnZ", folder, backing), flush=True)
+        shell("chown", uid, folder, backing)
+        print("External fixture after", shell("ls", "-ldnZ", folder, backing), flush=True)
+    finally:
+        switch_adb_user("2000")
     write_fixture(night_path, night)
     write_fixture(f"shared_prefs/{APP}_preferences.xml", f"""<map>
         <string name="welcomeImagePath">{day_path}</string>
