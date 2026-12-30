@@ -11,6 +11,8 @@ import 'diagnostics.dart';
 import 'export_files.dart';
 import 'library_offline.dart';
 import 'open_android_file.dart';
+import 'reader_choice.dart';
+import 'reader_theme.dart';
 import 'source_reader.dart';
 import 'wait.dart';
 
@@ -29,11 +31,11 @@ Future<(Map, Map)> savedWebFileDetails(Library db, Map book) async {
 }
 
 Future<String?> importSavedWebFile(BuildContext context, Library db, Map book, {
-  Future<Uri?> Function()? bookFolder,
+  Future<Uri?> Function()? bookFolder, Map? colors,
 }) async {
   final (source, data) = await savedWebFileDetails(db, book);
   if (!context.mounted) return null;
-  return importWebFile(context, db, source, data, previous: book, bookFolder: bookFolder);
+  return importWebFile(context, db, source, data, previous: book, bookFolder: bookFolder, colors: colors);
 }
 
 String _suffix(String name) =>
@@ -124,32 +126,24 @@ class WebFileChoices {
   }
 }
 
-Future<WebFile?> _choose(BuildContext context, WebFileChoices choices) async {
+Future<WebFile?> _choose(BuildContext context, WebFileChoices choices, Map? colors) async {
   if (choices._links.isEmpty) throw const FormatException('下载链接为空');
+  var active = true;
+  final loading = context.label('loading', '加载中…');
   try {
-    return await showDialog<WebFile>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(context.label('download_and_import_file', '导入在线书籍文件')),
-        content: SizedBox(
-          width: 420,
-          child: ListView.builder(
-            shrinkWrap: true, itemCount: choices._links.length,
-            itemBuilder: (_, index) => FutureBuilder<WebFile>(
-              future: choices._name(index),
-              builder: (_, result) {
-                final file = result.data;
-                return ListTile(
-                  title: Text(file?.name ?? (result.hasError ? '下载链接无效' : context.label('loading', '加载中…'))),
-                  onTap: file == null ? null : () => Navigator.pop(dialog, file),
-                );
-              },
-            ),
-          ),
+    final index = await readerChoice(
+      context, context.label('download_and_import_file', '导入在线书籍文件'), choices._links, colors: colors,
+      itemBuilder: (index, option) => FutureBuilder<WebFile>(
+        // A closing route can rebuild during the exit animation. Never restart a cancelled HEAD.
+        future: active ? choices._name(index) : null,
+        builder: (_, result) => option(
+          result.data?.name ?? (result.hasError ? '下载链接无效' : loading), enabled: result.hasData,
         ),
       ),
     );
+    return index == null ? null : await choices._name(index);
   } finally {
+    active = false;
     choices.cancel();
   }
 }
@@ -213,27 +207,35 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
   Map<int, String> groups = const {},
   Future<Uri?> Function()? bookFolder,
   Map? previous,
+  Map? colors,
   WebFileChoices? choices,
 }) async {
   await _checkSource(db, source, book);
   if (!context.mounted) return null;
   final cached = choices != null && identical(choices.source, source) &&
       identical(choices.book['downloadUrls'], book['downloadUrls']);
-  final file = await _choose(context, cached ? choices : WebFileChoices(source, book));
+  final file = await _choose(context, cached ? choices : WebFileChoices(source, book), colors);
   if (!context.mounted || file == null) return null;
   final suffix = _suffix(file.name);
   final archive = archiveExtensions.contains(suffix);
   final external = !archive && !_supported(suffix);
   if (external) {
-    final confirmed = await showDialog<bool>(
+    final scheme = Theme.of(context).colorScheme;
+    final confirmed = await readerDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(context.label('draw', '提醒')),
-        content: Text(context.label('file_not_supported', '文件 %1\$s 不受支持，是否继续打开？').replaceFirst(r'%1$s', file.name)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('open_fun', '打开方式'))),
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
-        ],
+      builder: (dialog) => readerAlert(
+        colors ?? {
+          'text': scheme.onSurface.toARGB32(), 'background': scheme.surface.toARGB32(), 'primary': scheme.primary.toARGB32(),
+        },
+        dialog.label('draw', '提醒'),
+        Text(dialog.label('file_not_supported', '文件 %1\$s 不受支持，是否继续打开？').replaceFirst(r'%1$s', file.name)),
+        [Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Flexible(child: TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(80, 48)),
+            onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('open_fun', '打开方式')),
+          )),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('no', '否'))),
+        ])], fullWidth: true,
       ),
     );
     if (confirmed != true || !context.mounted) return null;
@@ -269,15 +271,11 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
       final entries = (await db.unpack(download.path)).where((row) => _supported(_suffix(row[1]))).toList();
       if (!context.mounted) return null;
       if (entries.isEmpty) throw FormatException(context.label('unsupport_archivefile_entry', '压缩文件内没有支持的文件'));
-      final choice = entries.length == 1 ? entries.single : await showDialog<List>(
-        context: context,
-        builder: (dialog) => SimpleDialog(
-          title: Text(context.label('import_select_book', '导入选择书籍')),
-          children: [for (final row in entries)
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, row), child: Text(row[1]))],
-        ),
+      final index = entries.length == 1 ? 0 : await readerChoice(
+        context, context.label('import_select_book', '导入选择书籍'), [for (final row in entries) row[1]], colors: colors,
       );
-      if (choice == null || !context.mounted) return null;
+      if (index == null || !context.mounted) return null;
+      final choice = entries[index];
       original = File('${stage.path}/entries/${choice[0]}');
       localName = '$base.${_suffix(choice[1])}';
     }

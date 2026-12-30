@@ -649,7 +649,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         final old = await db.book(url);
         if (!mounted) return;
         if (old != null && savedWebFile(old)) {
-          final path = await importSavedWebFile(context, db, old, bookFolder: _webBookFolder);
+          final path = await importSavedWebFile(context, db, old, bookFolder: _webBookFolder, colors: _colors);
           if (path == null || !mounted) return;
           url = path;
           changed?.call(path);

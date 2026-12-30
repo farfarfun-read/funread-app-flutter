@@ -27,11 +27,13 @@ class BookLabels extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
-    child: Row(spacing: 6, children: [
+    child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
       for (final kind in kinds) Container(
         decoration: BoxDecoration(color: accent.withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
+        margin: const EdgeInsets.only(right: 6),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        child: Text(kind, maxLines: 1, style: TextStyle(fontSize: 12, height: 1.16, color: accent)),
+        child: Text(kind, maxLines: 1, style: TextStyle(fontSize: 12, letterSpacing: 0,
+          height: (kind as String).codeUnits.any((unit) => unit >= 0x2e80) ? 17 / 12 : 14 / 12, color: accent)),
       ),
     ]),
   );
@@ -93,7 +95,11 @@ class BookInfoScreen extends StatelessWidget {
       _row(context, 'origin', 'from', book['local'] == true ? null : 'source'),
       _row(context, 'latest', 'latest'),
       _row(context, 'group', 'group', 'group'),
-      if (book['hasToc'] != false) _row(context, 'toc', 'toc', 'toc'),
+      if (book['hasToc'] != false)
+        _row(context, 'toc', 'toc', 'toc')
+      else if (book['webFile'] == true && !landscape)
+        // Android keeps the invisible TOC row's 32 dp button and both 5 dp paddings.
+        const SizedBox(height: 42),
       if (book['error'] case final String error)
         TextButton(onPressed: () => onAction('刷新'), child: Text('$error  ·  重试')),
       const SizedBox(height: 16),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +12,9 @@ import 'book_info.dart';
 import 'change_cover.dart';
 import 'change_source.dart' show SourcePick;
 import 'library_contents.dart';
+import 'library_offline.dart' show privateBookFile;
 import 'library_sources.dart' show editSourceVariable, editVariable;
+import 'local_book_files.dart' show bookFileSize;
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'photo.dart';
@@ -125,7 +128,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   WebFileChoices? _files;
   Future<void>? _loadingFiles;
   late (Map, Map) _match = widget.matches.first;
-  String? _error;
+  String? _error, _fileSize;
   bool _busy = false;
   late bool _deleteAlert = widget.deleteAlert;
   Library get db => widget.library;
@@ -196,8 +199,22 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   }
 
   Future<void> _readSource() async {
-    final origin = _saved?['origin'];
-    if (origin == null || origin == 'loc_book') return;
+    final book = _saved;
+    if (book == null) return;
+    final origin = book['origin'];
+    if (origin == 'loc_book') {
+      String? label;
+      try {
+        final file = await privateBookFile(Directory(db.directoryPath), book['bookUrl']);
+        final size = await file?.length() ?? 0;
+        if (size > 0) label = bookFileSize(size);
+      } on FileSystemException {
+        // Missing or inaccessible copies should not prevent viewing the saved metadata.
+      }
+      if (mounted && identical(_saved, book) && label != _fileSize) setState(() => _fileSize = label);
+      return;
+    }
+    if (origin == null) return;
     try {
       final source = await db.source(false, origin);
       if (mounted && _saved?['origin'] == origin) setState(() => _savedSource = source);
@@ -294,7 +311,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     if (_webFile && action != 'group') {
       final files = _files!;
       final path = await importWebFile(context, db, files.source, data,
-        bookFolder: widget.bookFolder, choices: files, previous: _saved, groups: {
+        bookFolder: widget.bookFolder, choices: files, previous: _saved, colors: widget.colors, groups: {
           if (_saved == null) for (final row in _groups)
             if ((row['groupId'] > 0 || row['groupId'] == -9223372036854775808) &&
                 _mask & (row['groupId'] as int) != 0) row['groupId']: row['groupName'],
@@ -395,6 +412,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       } else if (_saved?['origin'] != book['origin']) {
         _savedSource = null;
       }
+      if (_saved?['bookUrl'] != url) _fileSize = null;
       _saved = book;
       _groups = groups;
       _mask = book['group'] ?? 0;
@@ -526,7 +544,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           'name': book['name'] ?? '', 'author': book['author'] ?? '', 'by': book['author'] ?? '',
           'intro': book['customIntro'] ?? book['intro'] ?? '',
           'shelf': _saved != null, 'from': book['originName'] ?? '',
-          'local': local, 'hasToc': widget.hasToc && !_webFile,
+          'local': local, 'webFile': _webFile, 'hasToc': widget.hasToc && !_webFile,
           '允许更新': book['canUpdate'] == 1, '删除提醒': _deleteAlert,
           '拆分超长章节': _splitLong,
           'latest': _saved == null ? chapters?.last['title'] ?? book['latestChapterTitle'] ?? ''
@@ -535,7 +553,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
             if ((group['groupId'] > 0 || group['groupId'] == -9223372036854775808) &&
                 _mask & (group['groupId'] as int) != 0) group['groupName']].join(' · '),
           'toc': _saved == null ? toc : book['durChapterTitle'] ?? '',
-          'kinds': bookKinds(book),
+          'kinds': [...bookKinds(book), if (local) ?_fileSize],
           'error': _error,
         },
         colors: widget.colors, ink: widget.ink, cover: (_) => widget.cover(book),

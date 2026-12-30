@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_book_info.dart';
 import 'package:funread_app_flutter/library_web.dart';
+import 'package:funread_app_flutter/reader_choice.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/web_file.dart';
 
@@ -265,6 +266,10 @@ void main() {
   });
 
   testWidgets('详情取消未知格式，确认阅读后下载入架，离线章节、元数据与备份可用', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final f = _Fixture();
     await tester.runAsync(f.setup);
     String? opened;
@@ -272,14 +277,26 @@ void main() {
     await f.waitFor(tester, () => f.requests.contains('HEAD /hint'));
     expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/other.unknown',
       'HEAD /folder/book.php?token=temporary', 'HEAD /hint']);
+    final group = tester.getCenter(find.text('设置分组'));
+    expect(tester.getTopLeft(find.byType(SelectableText)).dy - group.dy, 79);
     await f.tap(tester, '阅读');
+    await f.waitFor(tester, () => find.text('other.bin').evaluate().isNotEmpty);
+    expect(tester.getSize(find.byType(ReaderChoiceList)), const Size(320, 256));
+    expect(tester.getTopLeft(find.text('other.bin')).dx, 24);
+    expect(tester.getCenter(find.text('山.txt')).dy - tester.getCenter(find.text('other.bin')).dy, 48);
     await f.tap(tester, 'other.bin');
+    await f.waitFor(tester, () => find.text('打开方式').evaluate().isNotEmpty);
+    expect(tester.getTopLeft(find.text('提醒')).dx, 24);
+    expect(tester.getCenter(find.text('打开方式')).dx, lessThan(80));
+    expect(tester.getCenter(find.text('否')).dx, greaterThan(240));
+    expect(find.textContaining('文件 other.bin 不受支持'), findsOneWidget);
     await f.tap(tester, '否');
     expect(f.requests, isNot(contains('GET /folder/other.bin')));
     expect(await tester.runAsync(f.db.books), isEmpty);
     await f.tap(tester, '阅读');
     await f.tap(tester, '山.txt');
     await f.waitFor(tester, () => opened != null && find.text('查看目录').evaluate().isNotEmpty);
+    await f.waitFor(tester, () => find.text('${utf8.encode(_text).length} b').evaluate().isNotEmpty);
     expect(f.requests.where((row) => row.startsWith('HEAD /folder/book.php')), hasLength(1));
     await tester.runAsync(() async {
       final book = (await f.db.books()).single;
@@ -483,6 +500,8 @@ void main() {
     await f.tap(tester, '下载');
     await f.tap(tester, '书2 作者：李.zip');
     await f.waitFor(tester, () => find.text('选项1.txt').evaluate().isNotEmpty);
+    expect(tester.getSize(find.byType(ReaderChoiceList)), const Size(560, 160));
+    expect(tester.getCenter(find.text('选项1.txt')).dy - tester.getCenter(find.text('选项0.txt')).dy, 48);
     await tester.binding.handlePopRoute();
     await f.waitFor(tester, () => results.isNotEmpty);
     expect(results, [null]);

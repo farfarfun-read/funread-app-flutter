@@ -5,15 +5,21 @@ import 'number_picker.dart';
 import 'app_labels.dart';
 import 'reader_theme.dart';
 
-Future<int?> readerChoice(BuildContext context, String title, List items, {Map? colors, int selected = -2}) {
+typedef ReaderChoiceItemBuilder = Widget Function(int index, Widget Function(String label, {bool enabled}) option);
+
+Future<int?> readerChoice(BuildContext context, String title, List items, {
+  Map? colors, int selected = -2, ReaderChoiceItemBuilder? itemBuilder,
+}) {
   final scheme = Theme.of(context).colorScheme;
+  final selector = selected == -2;
   return readerDialog<int>(
     context: context,
     builder: (dialog) => Dialog(
       insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : 62) + (selected == -2 ? 0 : 48) + 48.0 * items.length,
+      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : selector ? 64 : 62) + (selector ? 0 : 48) + 48.0 * items.length,
         child: ReaderChoiceList(
+          selector: selector, itemBuilder: itemBuilder,
           config: {
             'text': colors?['text'] ?? scheme.onSurface.toARGB32(),
             'secondary': colors?['secondary'] ?? scheme.onSurfaceVariant.toARGB32(),
@@ -117,10 +123,12 @@ class _ChoiceState extends State<ReaderChoicePanel> {
 }
 
 class ReaderChoiceList extends StatelessWidget {
-  const ReaderChoiceList({super.key, required this.config, required this.select});
+  const ReaderChoiceList({super.key, required this.config, required this.select, this.selector = false, this.itemBuilder});
 
   final Map config;
   final ValueChanged<int?> select;
+  final bool selector;
+  final ReaderChoiceItemBuilder? itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -132,13 +140,14 @@ class ReaderChoiceList extends StatelessWidget {
     return Material(color: Color(config['background']), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if ((config['title'] as String).isNotEmpty)
-          Padding(padding: EdgeInsets.fromLTRB(24, radio ? 20 : 21, 24, radio ? 10 : 9),
+          Padding(padding: EdgeInsets.fromLTRB(24, selector ? 18 : radio ? 20 : 21, 24, selector ? 8 : radio ? 10 : 9),
           child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
-            height: 1.2, fontWeight: FontWeight.w500))),
+            height: selector ? 1.5 : 1.2, fontWeight: FontWeight.w500))),
         Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8),
-          itemCount: items.length, itemBuilder: (context, index) => Semantics(
+          itemCount: items.length, itemBuilder: (context, index) {
+          Widget option(String label, {bool enabled = true}) => Semantics(
             checked: radio ? index == selected : null, inMutuallyExclusiveGroup: radio,
-            child: InkWell(onTap: () => select(index),
+            child: InkWell(onTap: enabled ? () => select(index) : null,
               child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(padding: EdgeInsets.symmetric(horizontal: radio ? 16 : 24),
                   child: Row(children: [
@@ -148,9 +157,11 @@ class ReaderChoiceList extends StatelessWidget {
                         color: index == selected ? accent : Color(config['secondary']))),
                       const SizedBox(width: 16),
                     ],
-                    Expanded(child: Text(items[index], style: TextStyle(
+                    Expanded(child: Text(label, style: TextStyle(
                       fontSize: radio ? 18 : 16, color: color, letterSpacing: 0))),
-                  ]))))))),
+                  ])))));
+          return itemBuilder?.call(index, option) ?? option(items[index]);
+        })),
         if (radio) Align(alignment: AlignmentDirectional.centerEnd, child: Padding(
           padding: const EdgeInsetsDirectional.only(end: 16),
           child: TextButton(onPressed: () => select(null),
