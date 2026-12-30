@@ -1,0 +1,154 @@
+import 'package:flutter/material.dart';
+
+import 'app_labels.dart';
+import 'reader_choice.dart';
+import 'reader_theme.dart';
+
+/// Controls for an existing read-aloud session. The timer belongs to the
+/// active session until the user explicitly saves it as the default.
+class NarrationPanel extends StatefulWidget {
+  const NarrationPanel({
+    super.key, required this.playing, required this.minutes, required this.followSystem, required this.speed,
+    required this.background, required this.accent, required this.colors, required this.onToggle,
+    required this.onStop, required this.onParagraph, required this.onChapter, required this.onTimer,
+    required this.onSaveTimer, required this.onRate, required this.onContents, required this.onMenu,
+    required this.onBackground, required this.onSettings,
+  });
+
+  final bool playing, followSystem;
+  final int minutes, speed;
+  final Color background, accent;
+  final Map colors;
+  final VoidCallback onToggle, onStop, onMenu, onContents, onSettings, onBackground;
+  final ValueChanged<int> onParagraph, onChapter, onTimer, onSaveTimer;
+  final Future<void> Function(bool followSystem, int speed) onRate;
+
+  @override
+  State<NarrationPanel> createState() => _NarrationPanelState();
+}
+
+class _NarrationPanelState extends State<NarrationPanel> {
+  int? _minutes, _speed;
+  bool _updating = false;
+
+  String _duration(int value) => context.label('timer_m', '%d 分钟').replaceFirst('%d', '$value');
+
+  Future<void> _chooseTime() async {
+    const times = [0, 5, 10, 15, 30, 60, 90, 180];
+    final index = await readerChoice(context, '设定时间', times.map(_duration).toList(), colors: widget.colors);
+    if (mounted && index != null) widget.onTimer(times[index]);
+  }
+
+  Future<void> _rate(bool followSystem, int speed) async {
+    if (_updating) return;
+    setState(() => _updating = true);
+    try {
+      await widget.onRate(followSystem, speed);
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = ThemeData.estimateBrightnessForColor(widget.background) == Brightness.dark
+        ? Colors.white : Colors.black87;
+    final text = TextStyle(fontSize: 14, height: 22 / 14, letterSpacing: 0, color: ink);
+    final speed = _speed ?? widget.speed;
+    final editable = !widget.followSystem && !_updating;
+    final minutes = _minutes ?? widget.minutes;
+    final follow = context.label('flow_sys', '跟随系统');
+    Widget asset(String name, double size) => ImageIcon(AssetImage('assets/navigation/$name.png'), size: size);
+    Widget button(String label, Widget icon, VoidCallback? tap, {double width = 42}) => IconButton(
+      tooltip: label, onPressed: tap, icon: icon, iconSize: 30, padding: EdgeInsets.zero,
+      color: ink, disabledColor: ink.withValues(alpha: .38),
+      constraints: BoxConstraints.tightFor(width: width, height: 42),
+      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+    );
+    Widget chapter(String label, int step) => Flexible(child: InkWell(
+      onTap: () => widget.onChapter(step),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10), child: Text(
+        label, textAlign: TextAlign.center, style: text, maxLines: 2, overflow: TextOverflow.ellipsis,
+      )),
+    ));
+    Widget entry(String label, Widget icon, VoidCallback action) => Flexible(child: SizedBox(width: 60, child: InkWell(
+      onTap: action,
+      child: Padding(padding: const EdgeInsets.only(bottom: 7), child: Column(mainAxisSize: MainAxisSize.min, children: [
+        IconTheme(data: IconThemeData(color: ink, size: 20), child: icon),
+        const SizedBox(height: 3),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.copyWith(fontSize: 12)),
+      ])),
+    )));
+    return Material(color: widget.background, child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        LayoutBuilder(builder: (context, bounds) {
+          final width = (bounds.maxWidth / 7).clamp(30.0, 46.0);
+          return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            chapter(context.label('previous_chapter', '上一章'), -1),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              button(context.label('prev_sentence', '上一句'), const Icon(Icons.skip_previous),
+                  () => widget.onParagraph(-1), width: width),
+              button(widget.playing ? context.label('pause', '暂停') : context.label('audio_play', '播放'),
+                  Icon(widget.playing ? Icons.pause : Icons.play_arrow), widget.onToggle, width: width),
+              button(context.label('stop', '停止'), const Icon(Icons.stop), widget.onStop, width: width),
+              button(context.label('next_sentence', '下一句'), const Icon(Icons.skip_next),
+                  () => widget.onParagraph(1), width: width),
+            ]),
+            chapter(context.label('next_chapter', '下一章'), 1),
+          ]);
+        }),
+        Row(children: [
+          button(context.label('set_timer', '定时'), asset('time_add_24dp', 30), () => widget.onSaveTimer(minutes)),
+          Expanded(child: readerSeekBar(Slider(
+            value: minutes.toDouble(), max: 180, divisions: 180, activeColor: widget.accent,
+            semanticFormatterCallback: (value) => _duration(value.round()),
+            onChanged: (value) => setState(() => _minutes = value.round()),
+            onChangeEnd: (value) {
+              setState(() => _minutes = null);
+              widget.onTimer(value.round());
+            },
+          ))),
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .38),
+            child: InkWell(onTap: _chooseTime, child: Padding(padding: const EdgeInsets.all(6),
+              child: Text(_duration(minutes), style: text)))),
+        ]),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Wrap(
+          alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text.rich(TextSpan(children: [
+              TextSpan(text: context.label('read_aloud_speed', '朗读语速')),
+              if (!widget.followSystem) TextSpan(text: ' ${((speed + 5) / 10).toStringAsFixed(1)}'),
+            ]), style: text),
+            MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(follow, style: text)),
+              Switch(value: widget.followSystem, activeThumbColor: widget.accent,
+                onChanged: _updating ? null : (value) => _rate(value, widget.speed)),
+            ])),
+          ],
+        )),
+        Row(children: [
+          button(context.label('tts_speech_reduce', '语速减'), asset('reduce', 30),
+              editable && speed > 0 ? () => _rate(false, speed - 1) : null),
+          Expanded(child: readerSeekBar(Slider(
+            value: speed.toDouble(), max: 45, divisions: 45, activeColor: widget.accent,
+            semanticFormatterCallback: (value) => ((value + 5) / 10).toStringAsFixed(1),
+            onChanged: editable ? (value) => setState(() => _speed = value.round()) : null,
+            onChangeEnd: !editable ? null : (value) {
+              setState(() => _speed = null);
+              _rate(false, value.round());
+            },
+          ))),
+          button(context.label('tts_speech_add', '语速加'), asset('add', 30),
+              editable && speed < 45 ? () => _rate(false, speed + 1) : null),
+        ]),
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          entry(context.label('chapter_list', '目录'), asset('toc', 20), widget.onContents),
+          entry(context.label('main_menu', '主菜单'), const Icon(Icons.menu), widget.onMenu),
+          entry(context.label('to_backstage', '后台'), const Icon(Icons.visibility_off), widget.onBackground),
+          entry(context.label('setting', '设置'), asset('settings', 20), widget.onSettings),
+        ]),
+      ]),
+    ));
+  }
+}

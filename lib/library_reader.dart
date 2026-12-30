@@ -44,6 +44,7 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
+import 'narration_panel.dart';
 import 'source_reader.dart';
 import 'speech_stream.dart';
 import 'source_login.dart';
@@ -82,6 +83,64 @@ Iterable<int> narrationParagraphs(String text, {List<int> pages = const []}) syn
 
 typedef ChapterSourceChange = Future<({String url, String? content})?> Function(Map, Map);
 
+/// Keeps the active speech cursor, engine and media session alive while the
+/// user browses the shelf. The detached reader builds no controls or shortcuts.
+class ReaderPlayback {
+  final _visible = ValueNotifier(true);
+  GlobalKey _key = GlobalKey();
+  _LibraryReaderState? _hidden;
+  OverlayEntry? _entry;
+
+  String? get backgroundUrl => _hidden?._url;
+
+  Widget view(LibraryReader reader) => ValueListenableBuilder<bool>(
+    valueListenable: _visible, child: KeyedSubtree(key: _key, child: reader),
+    builder: (_, visible, child) => visible ? child! : const SizedBox.shrink(),
+  );
+
+  void _hide(_LibraryReaderState state) {
+    final overlay = Overlay.of(state.context);
+    final page = KeyedSubtree(key: _key, child: state.widget);
+    _hidden = state;
+    _visible.value = false;
+    overlay.insert(_entry = OverlayEntry(builder: (_) => page, maintainState: true));
+    Navigator.pop(state.context);
+  }
+
+  void _detach() {
+    _entry?.remove();
+    _entry?.dispose();
+    _entry = null;
+    _hidden = null;
+  }
+
+  // Move the global key back into a route within the same frame.
+  void show() {
+    final state = _hidden;
+    _detach();
+    _visible.value = true;
+    state?._returnToReader();
+  }
+
+  void _finished(_LibraryReaderState state) {
+    if (_hidden != state) return;
+    _detach();
+    _key = GlobalKey();
+  }
+
+  Future<void> stop() async {
+    final state = _hidden;
+    if (state == null) return;
+    state._endSpeech();
+    await state._writes;
+  }
+
+  void dispose() {
+    _detach();
+    _visible.dispose();
+  }
+}
+
 class LibraryReader extends StatefulWidget {
   const LibraryReader({
     super.key,
@@ -95,6 +154,7 @@ class LibraryReader extends StatefulWidget {
     this.antiAlias = false,
     this.saveAudio,
     this.mediaButtons,
+    this.playback,
     this.cachedCover,
     this.startReading = false,
     this.replaceEnableDefault = true,
@@ -126,6 +186,7 @@ class LibraryReader extends StatefulWidget {
   final bool inBookshelf;
   final Future<void> Function(String, bool)? saveAudio;
   final ReaderMediaButtons? mediaButtons;
+  final ReaderPlayback? playback;
   final Future<Uint8List>? Function(Map)? cachedCover;
   final bool startReading;
   final double fontSize;
@@ -298,11 +359,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   FlutterTts? _tts;
   int _speech = 0;
   Narration? _narration;
-  bool _speaking = false;
+  bool _speaking = false, _speechPanel = false;
+  int? _pendingTimer;
   bool get _followSystem => _style['ttsFollowSys'] != false;
   int get _rate => _followSystem ? 10 : (_style['ttsSpeechRate'] as int? ?? 5) + 5;
   Map<String, String>? _selectedVoice;
-  bool _active = true;
+  bool _active = true, _backgrounded = false;
   bool _checkingProgress = false;
   bool _showCloudProgress = false;
   StreamSubscription<bool>? _connection;
@@ -391,7 +453,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _connection?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _active = false;
-    _screen(reset: true);
+    if (!_backgrounded) _screen(reset: true);
     _auto?.cancel();
     _wheel?.cancel();
     _backupTimer?.cancel();
@@ -405,6 +467,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_backgrounded) return;
     _active = state == AppLifecycleState.resumed;
     if (_active) {
       _screen();
@@ -845,9 +908,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _endSpeech() {
+    _speechPanel = false;
+    _pendingTimer = null;
     _narration?.close();
     _narration = null;
     _pauseVoice();
+    if (_backgrounded) widget.playback?._finished(this);
   }
 
   void _pauseVoice() {
@@ -1016,6 +1082,35 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _applyRate(bool system, int speed, {Map settings = const {},
+      Future<void> Function()? before, Future<void> Function()? after}) async {
+    final resume = _speaking;
+    if (resume) _pauseSpeech();
+    final request = _speech;
+    bool current() => mounted && request == _speech;
+    try {
+      if (before != null) await before();
+      if (!current()) return;
+      final tts = _tts;
+      if (system && !_followSystem && tts != null) {
+        // Android restores its system rate when the engine is initialized.
+        final package = _systemPackage ?? await tts.getDefaultEngine;
+        if (!current()) return;
+        await tts.setEngine(package);
+        if (!current()) return;
+        if (_selectedVoice case final voice?) await tts.setVoice(voice);
+      }
+      if (!current()) return;
+      setState(() => _style = {..._style, ...settings, 'ttsSpeechRate': speed, 'ttsFollowSys': system});
+      widget.onStyle(_style);
+      if (after != null) await after();
+    } catch (error) {
+      if (current()) _message('语速设置失败  $error');
+    } finally {
+      if (current() && resume && _narration != null) _speak();
+    }
+  }
+
   Future<void> _speechRate() async {
     final saved = speechChoice(_bookSpeech ?? _style['ttsEngine']);
     String engine = _engine?['name'] ?? _selectedVoice?['name'] ?? '';
@@ -1135,47 +1230,36 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       )),
     );
     if (!mounted || action == null) return;
-    final resume = _speaking;
-    if (resume) _pauseSpeech();
-    try {
-      if (saveAudio != null) {
+    await _applyRate(system, speed,
+      before: saveAudio == null ? null : () async {
         if (ignoreFocus != db.ignoreAudioFocus) await saveAudio('ignoreAudioFocus', ignoreFocus);
         if (!mounted) return;
         if (pauseForCalls != db.pauseReadAloudWhilePhoneCalls) await saveAudio('pauseReadAloudWhilePhoneCalls', pauseForCalls);
         if (!mounted) return;
         if (wakeLock != db.readAloudWakeLock) await saveAudio('readAloudWakeLock', wakeLock);
         if (!mounted) return;
-      }
-      final tts = _tts;
-      if (system && !_followSystem && tts != null) {
-        // Android restores its system rate when the engine is initialized.
-        await tts.setEngine(_systemPackage ?? await tts.getDefaultEngine);
-        if (_selectedVoice case final voice?) await tts.setVoice(voice);
-      }
-      if (!mounted) return;
-      setState(() => _style = {
-        ..._style,
-        'ttsSpeechRate': speed,
-        'ttsFollowSys': system,
+      },
+      settings: {
         'readAloudByPage': byPage,
         'streamReadAloudAudio': streaming,
         'mediaButtonPerNext': byChapter,
         'ttsTimer': minutes,
-      });
-      widget.onStyle(_style);
-      if (action == 'engine') await _chooseEngine();
-    } catch (error) {
-      _message('语速设置失败  $error');
-    } finally {
-      if (mounted && resume && _narration != null) _speak();
-    }
+      },
+      after: action == 'engine' ? _chooseEngine : null,
+    );
   }
 
   void _pauseSpeech() => _narration?.pause();
 
-  Future<void> _skipSpeech(int direction) async {
+  Future<void> _skipSpeech(int direction, {bool? byChapter}) async {
     if (!mounted || _loading || _text == null) return;
-    final chapters = _style['mediaButtonPerNext'] == true;
+    final chapters = byChapter ?? _style['mediaButtonPerNext'] == true;
+    if (byChapter == true) {
+      final next = _index + direction;
+      if (next >= 0 && next < _chapters.length) await _speechChapter(next, 0);
+      return;
+    }
+    if (_narration == null) return;
     Iterable<int> paragraphs() => narrationParagraphs(_text!,
         pages: _style['readAloudByPage'] == true && _layout != null ? _starts : const []);
     if (!chapters) {
@@ -1206,7 +1290,89 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _speak();
   }
 
-  void _sleepIn(int minutes) => _narration?.timer.set(minutes);
+  // The dialog's chapter and contents buttons keep a paused session paused.
+  Future<void> _speechChapter(int index, int position) async {
+    final voice = _narration;
+    if (voice == null) return _loadRow(index, position);
+    final resume = _speaking;
+    if (resume) _pauseSpeech();
+    final request = _speech;
+    await _load(index, position: position, speaking: true);
+    if (!mounted || _speech != request || _narration != voice) return;
+    if (_text == null) return setState(_endSpeech);
+    voice.chapter(_book, _chapter);
+    if (resume) _speak();
+  }
+
+  void _sleepIn(int minutes) {
+    final voice = _narration;
+    if (voice == null) {
+      setState(() => _pendingTimer = minutes);
+    } else {
+      voice.timer.set(minutes);
+    }
+  }
+
+  void _toggleSpeech() {
+    if (_speaking && _narration != null) {
+      _pauseSpeech();
+    } else {
+      _speak();
+    }
+  }
+
+  void _openSpeechPanel() {
+    setState(() {
+      _menu = _closingMenu = false;
+      _speechPanel = true;
+    });
+  }
+
+  void _closeSpeechPanel() => setState(() {
+    _speechPanel = false;
+    _pendingTimer = null;
+  });
+
+  void _backgroundSpeech() {
+    final host = widget.playback;
+    if (host == null || !widget.inBookshelf || _narration == null) {
+      _closeSpeechPanel();
+      Navigator.maybePop(context);
+      return;
+    }
+    if (ModalRoute.isCurrentOf(context) != true || !Navigator.canPop(context)) return;
+    _backgrounded = true;
+    _speechPanel = _active = false;
+    _wheel?.cancel();
+    _screen(reset: true);
+    _stop();
+    host._hide(this);
+  }
+
+  void _returnToReader() {
+    _backgrounded = false;
+    _active = !Platform.isAndroid || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (_active) {
+      _screen();
+      _start();
+    }
+  }
+
+  Widget _speechControls() => NarrationPanel(
+    playing: _speaking, minutes: _narration?.timer.minutes ?? _pendingTimer ?? _style['ttsTimer'] ?? 0,
+    followSystem: _followSystem, speed: _style['ttsSpeechRate'] ?? 5,
+    background: _panelColor, accent: _accent, colors: _dialogColors,
+    onToggle: _toggleSpeech, onStop: () => setState(_endSpeech),
+    onMenu: () => _openMenu(main: true), onSettings: _speechRate, onContents: _contents,
+    onBackground: _backgroundSpeech, onRate: _applyRate, onTimer: _sleepIn,
+    onSaveTimer: (minutes) {
+      setState(() => _style = {..._style, 'ttsTimer': minutes});
+      widget.onStyle(_style);
+      _message('保存设定时间成功！');
+    },
+    onParagraph: (direction) => _skipSpeech(direction, byChapter: false),
+    onChapter: (direction) => _skipSpeech(direction, byChapter: true),
+  );
 
   void _speechProgress(int request, int offset) {
     if (!mounted || request != _speech || _layout == null || _page + 1 >= _starts.length) return;
@@ -1253,7 +1419,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         },
         skip: _skipSpeech,
       );
-      if (started && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
+      if (started) {
+        final int? minutes = _pendingTimer ?? _style['ttsTimer'];
+        _pendingTimer = null;
+        if (minutes != null) _sleepIn(minutes);
+      }
       await voice.resume(_book, _chapter, systemVoice: _engine == null);
       if (!mounted || request != _speech) return;
       if (started && Platform.isAndroid) voice.cover(widget.cachedCover?.call(_book));
@@ -1465,7 +1635,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
         Row(children: [
           entry('toc', context.label('chapter_list', '目录'), _contents),
-          entry('read_aloud', _speaking ? '停止朗读' : context.label('read_aloud', '朗读'), _speak, hold: _speechRate),
+          entry('read_aloud', context.label('read_aloud', '朗读'), () {
+            if (_speaking && _narration != null) _closeMenu();
+            _toggleSpeech();
+          }, hold: _openSpeechPanel),
           entry('interface_setting', context.label('interface_setting', '界面'), _settings),
           entry('settings', context.label('setting', '设置'), () => _settings(appearance: false),
               tooltip: context.label('read_config', '阅读设置')),
@@ -1530,6 +1703,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _back() async {
+    if (_speechPanel) return _closeSpeechPanel();
     if (_matches != null || _beforeJump != null) {
       final target = _beforeJump;
       if (target != null) {
@@ -1744,7 +1918,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<void> _contents() async {
     try {
       if (_auto != null) _automatic();
-      if (_narration != null) setState(_endSpeech);
       await _writes;
       if (!mounted) return;
       final jump = await chooseChapter(
@@ -1767,7 +1940,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       );
       if (!mounted) return;
       if (jump != null) {
-        await _loadRow(jump.$1, jump.$2);
+        await _speechChapter(jump.$1, jump.$2);
       } else if (_menu) {
         setState(() => _menu = false);
       }
@@ -2336,8 +2509,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   bool get _animateMenu => !widget.ink && !MediaQuery.disableAnimationsOf(context);
 
-  void _openMenu() {
+  void _openMenu({bool main = false}) {
+    if (!main && _narration != null) return _openSpeechPanel();
     setState(() {
+      _speechPanel = false;
+      _pendingTimer = null;
       _menu = true;
       _closingMenu = false;
     });
@@ -2730,6 +2906,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
+    if (_backgrounded) return const SizedBox.shrink();
     final consent = _consent;
     if (consent != null) return _speechConsent(consent.$1, consent.$2);
     if (_loading || _error != null || _text == null) {
@@ -2784,7 +2961,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final barHeight = kToolbarHeight + (addition?.preferredSize.height ?? 0);
     final repeat = _style['keyPageOnLongPress'] == true;
     return CallbackShortcuts(
-      bindings: _menu ? const {} : {
+      bindings: _menu || _speechPanel ? const {} : {
         for (final (key, delta) in [
           if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] == true)) ...[
             (LogicalKeyboardKey.audioVolumeUp, -1),
@@ -2803,7 +2980,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       child: Focus(
         autofocus: true,
         child: PopScope(
-          canPop: _matches == null && _beforeJump == null && !_speaking && _auto == null &&
+          canPop: !_speechPanel && _matches == null && _beforeJump == null && !_speaking && _auto == null &&
               (_menu || _style['disableReturnKey'] != true),
           onPopInvokedWithResult: (done, _) {
             if (!done) _back();
@@ -2832,15 +3009,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
                     ),
                   Positioned.fill(
-                    child: ExcludeSemantics(excluding: _menu, child: Listener(
+                    child: ExcludeSemantics(excluding: _menu || _speechPanel, child: Listener(
                       onPointerDown: (_) => _keepLight(),
                       onPointerSignal: (event) {
-                        if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
+                        if (event is! PointerScrollEvent || _menu || _speechPanel || _style['mouseWheelPage'] == false) return;
                         if (event.scrollDelta.dy == 0) return;
                         final generation = _request;
                         _wheel?.cancel();
                         _wheel = Timer(const Duration(milliseconds: 200), () {
-                          if (generation == _request && !_menu && ModalRoute.isCurrentOf(context) == true) {
+                          if (generation == _request && !_menu && !_speechPanel && ModalRoute.isCurrentOf(context) == true) {
                             _turn(event.scrollDelta.dy.sign.toInt());
                           }
                         });
@@ -2880,6 +3057,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         label: Text('本章插图 (${_images.length})'),
                       ),
                     ),
+                  if (_speechPanel) ...[
+                    Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _closeSpeechPanel)),
+                    Align(alignment: Alignment.bottomCenter, child: _speechControls()),
+                  ],
                   if (_menu) Positioned.fill(child: LayoutBuilder(builder: (_, bounds) => readerMenuTransition(
                     closing: _closingMenu, animate: _animateMenu,
                     content: context.label('content', '内容'), dismiss: _closeMenu,

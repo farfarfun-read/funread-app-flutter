@@ -192,6 +192,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void>? _dailyBackup;
   bool _mediaOpening = false;
   late final _mediaButtons = ReaderMediaButtons(_readFromMedia);
+  final _readerPlayback = ReaderPlayback();
 
   int get _group => _options['group'] ?? (_folders ? -100 : -1);
   int get _sort => _options['sort'] ?? 0;
@@ -223,6 +224,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_mediaButtons.handleKey);
+    _readerPlayback.dispose();
     _mediaButtons.dispose();
     _request++;
     _intents?.cancel();
@@ -632,6 +634,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _showPlayback() async {
     bool available() => mounted && _library != null && !_reading && !_importing && !_handling;
     if (!available()) return;
+    if (_readerPlayback.backgroundUrl case final url?) return _read(url);
     final session = await activePlayback(db);
     if (session == null || !available()) return;
     await _read(session.url, returnToPlayback: session.active);
@@ -663,7 +666,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     _reading = true;
     try {
       var url = original;
-      if (returnToPlayback == null && !url.startsWith('${_directory.path}/books/')) {
+      final resumeSpeech = _readerPlayback.backgroundUrl == url && chapter == null &&
+          position == null && bookmarkTime == null && !preview && returnToPlayback == null;
+      if (!resumeSpeech && returnToPlayback == null && !url.startsWith('${_directory.path}/books/')) {
         final old = await db.book(url);
         if (!mounted) return;
         if (old != null && savedWebFile(old)) {
@@ -682,7 +687,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           url = await importPrivateBook(db, _directory, file.name, file.saveTo, previous: old);
         }
       }
-      if (returnToPlayback == null && !preview && !startReading && chapter == null && position == null && bookmarkTime == null) {
+      if (!resumeSpeech && returnToPlayback == null && !preview && !startReading &&
+          chapter == null && position == null && bookmarkTime == null) {
         await _syncBook(url, opening: true);
       }
       if (!mounted) return;
@@ -699,6 +705,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (!mounted) return;
       int target(Map row) => readerTarget(row['type'], _options['showMangaUi'] != false);
       if (returnToPlayback != null && (target(book) != 1 || !returnToPlayback())) return;
+      if (!resumeSpeech || target(book) != 0) await _readerPlayback.stop();
+      if (!mounted) return;
       final media = ValueNotifier(target(book));
       late final MaterialPageRoute<void> route;
       void switched(String next) {
@@ -786,9 +794,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           );
         } else {
           final ink = displayMode(_options) == '3';
-          page = LibraryReader(
+          page = _readerPlayback.view(LibraryReader(
             library: db,
             url: url,
+            playback: _readerPlayback,
             inBookshelf: !preview,
             onIdleBackup: preview ? null : _autoBackup,
             onInfo: details,
@@ -842,7 +851,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               await _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md');
               if (mounted) await _save('readMenuHelp', true);
             },
-          );
+          ));
         }
         return page;
       }
@@ -853,6 +862,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           child: ValueListenableBuilder<int>(valueListenable: media, builder: (_, type, _) => reader(type)),
         ),
       );
+      _readerPlayback.show();
       final reading = Navigator.push<void>(context, route);
       if (startReading && WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
         WidgetsBinding.instance.scheduleWarmUpFrame();
@@ -864,7 +874,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       await route.completed;
       final saveBackup = !kDebugMode && !preview && media.value != 1;
       media.dispose();
-      if (mounted && !preview && await db.book(url) != null) await _syncBook(url, opening: false);
+      if (mounted && !preview && _readerPlayback.backgroundUrl == null && await db.book(url) != null) {
+        await _syncBook(url, opening: false);
+      }
       if (mounted && saveBackup) unawaited(_autoBackup());
     } catch (error) {
       _report(error);

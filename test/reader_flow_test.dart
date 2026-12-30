@@ -14,6 +14,7 @@ import 'package:funread_app_flutter/library_manga.dart';
 import 'package:funread_app_flutter/manga_footer.dart';
 import 'package:funread_app_flutter/manga_pages.dart';
 import 'package:funread_app_flutter/manga_settings.dart';
+import 'package:funread_app_flutter/narration_panel.dart';
 import 'package:funread_app_flutter/number_picker.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_reader.dart';
@@ -141,6 +142,8 @@ class _ReaderSpeech {
   final WidgetTester tester;
   final buttons = ReaderMediaButtons(() => fail('应使用打开的阅读器'));
   final spoken = <String>[];
+  final rates = <double>[];
+  final engines = <String>[];
   Completer<int>? active;
   static const tts = MethodChannel('flutter_tts');
 
@@ -154,6 +157,9 @@ class _ReaderSpeech {
     messenger.setMockMethodCallHandler(files, (call) async => root.path);
     messenger.setMockMethodCallHandler(session, (call) async => null);
     messenger.setMockMethodCallHandler(tts, (call) async {
+      if (call.method == 'getDefaultEngine') return 'system.tts';
+      if (call.method == 'setEngine') engines.add(call.arguments as String);
+      if (call.method == 'setSpeechRate') rates.add(call.arguments as double);
       if (call.method == 'speak') {
         expect(active, isNull);
         spoken.add(call.arguments as String);
@@ -952,7 +958,9 @@ void main() {
     voice.buttons.configure({'readAloudByMediaButton': true});
     voice.spoken.clear();
     final chapters = _SpeechBooks()..bodies.first = '开头\n下一段';
-    await tester.pumpWidget(_reader(chapters, mediaButtons: voice.buttons, layout: const {'mediaButtonPerNext': true}));
+    final styles = <Map>[];
+    await tester.pumpWidget(_reader(chapters, mediaButtons: voice.buttons, style: styles.add,
+        layout: const {'mediaButtonPerNext': true}));
     await tester.pumpAndSettle();
     await voice.key(LogicalKeyboardKey.mediaPlayPause, PhysicalKeyboardKey.mediaPlayPause);
     await voice.waitForSpeech();
@@ -965,6 +973,53 @@ void main() {
     expect(voice.spoken.last, '开头');
     expect(chapters.saved.last, (0, 0));
     await voice.key(LogicalKeyboardKey.mediaPlayPause, PhysicalKeyboardKey.mediaPlayPause);
+    expect(voice.active, isNull);
+    // The panel is available even when paused. Chapter controls retain pause,
+    // and paragraph controls ignore the hardware key mode.
+    await _tap(tester, find.byType(ReadingPages));
+    expect(find.byType(NarrationPanel), findsOneWidget);
+    expect(find.byTooltip('播放'), findsOneWidget);
+    await _tap(tester, find.text('下一章'));
+    expect(chapters.saved.last, (1, 0));
+    expect(voice.active, isNull);
+    await _tap(tester, find.text('上一章'));
+    expect(chapters.saved.last, (0, 0));
+    await _tap(tester, find.text('0 分钟'));
+    expect(find.text('设定时间'), findsOneWidget);
+    await _tap(tester, find.text('90 分钟'));
+    expect(styles, isEmpty);
+    expect(find.text('90 分钟'), findsOneWidget);
+    await _tap(tester, find.byTooltip('定时'));
+    expect(styles.single['ttsTimer'], 90);
+    await _tap(tester, find.byType(Switch));
+    await _tap(tester, find.byTooltip('语速加'));
+    expect(styles.last['ttsFollowSys'], isFalse);
+    expect(styles.last['ttsSpeechRate'], 6);
+    expect(voice.active, isNull);
+    await _tap(tester, find.byTooltip('播放'));
+    expect(voice.rates.last, 0.55);
+    await _tap(tester, find.byTooltip('下一句'));
+    expect(voice.spoken.last, '下一段');
+    expect(chapters.saved.last, (0, 3));
+    await _tap(tester, find.byTooltip('上一句'));
+    expect(voice.spoken.last, '开头');
+    await _tap(tester, find.byType(Switch));
+    expect(voice.engines, ['system.tts']);
+    expect(styles.last['ttsFollowSys'], isTrue);
+    expect(voice.active, isNotNull);
+    await _tap(tester, find.byTooltip('暂停'));
+    expect(voice.active, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(NarrationPanel), findsNothing);
+    expect(find.byType(ReadingPages), findsOneWidget);
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.text('主菜单'));
+    await _tap(tester, find.byTooltip('朗读'));
+    expect(voice.active, isNotNull);
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.byTooltip('停止'));
+    expect(find.byType(NarrationPanel), findsNothing);
     expect(voice.active, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
 
@@ -999,6 +1054,61 @@ void main() {
     expect(longBook.saved, saved);
     expect(voice.active, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+
+    final host = ReaderPlayback();
+    final shelf = _SpeechBooks()..bodies.first = '离开阅读器\n继续朗读';
+    final routes = GlobalKey<NavigatorState>();
+    addTearDown(host.dispose);
+    Future<void> open() async {
+      host.show();
+      unawaited(routes.currentState!.push(MaterialPageRoute<void>(builder: (_) => host.view(LibraryReader(
+        library: shelf, url: shelf.bookInfo['bookUrl'], mediaButtons: voice.buttons, playback: host,
+        recordTime: true, fontSize: 20, style: const {}, onStyle: (_) {}, onFontSize: (_) {}, dark: false,
+      )))));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(MaterialApp(navigatorKey: routes, home: const Scaffold(body: Text('书架'))));
+    await open();
+    await voice.play();
+    await voice.waitForSpeech();
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.text('后台'));
+    expect(host.backgroundUrl, shelf.bookInfo['bookUrl']);
+    expect(find.text('书架'), findsOneWidget);
+    expect(find.byType(ReadingPages, skipOffstage: false), findsNothing);
+    expect(voice.active, isNotNull);
+    final hidden = List.of(shelf.saved);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(shelf.saved, hidden);
+    await voice.key(LogicalKeyboardKey.mediaTrackNext, PhysicalKeyboardKey.mediaTrackNext);
+    expect(voice.spoken.last, '继续朗读');
+    expect(shelf.saved.last, (0, 6));
+    final speaking = voice.active;
+    final before = List.of(shelf.saved);
+    await open();
+    expect(host.backgroundUrl, isNull);
+    expect(voice.active, same(speaking));
+    expect(shelf.saved, before);
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.text('后台'));
+    await voice.key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);
+    expect(host.backgroundUrl, isNull);
+    expect(voice.active, isNull);
+    expect(find.byType(LibraryReader, skipOffstage: false), findsNothing);
+    await open();
+    await voice.play();
+    await voice.waitForSpeech();
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.text('后台'));
+    await host.stop();
+    await tester.pumpAndSettle();
+    expect(host.backgroundUrl, isNull);
+    expect(voice.active, isNull);
+    expect(find.byType(LibraryReader, skipOffstage: false), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('restoring a speech rule never grants consent to transmit book text', (tester) async {
@@ -1032,6 +1142,9 @@ void main() {
     await _tap(tester, find.byType(ReadingPages));
     await tester.longPress(find.byTooltip('朗读'));
     await tester.pumpAndSettle();
+    expect(find.byType(NarrationPanel), findsOneWidget);
+    expect(calls, isEmpty);
+    await _tap(tester, find.text('设置'));
     expect(find.text('朗读设置'), findsOneWidget);
     expect(find.text('受限语音'), findsOneWidget);
     expect(calls, isEmpty);
@@ -1957,6 +2070,7 @@ void main() {
     await _tap(tester, find.byType(ReadingPages));
     await tester.longPress(find.byTooltip('朗读'));
     await tester.pumpAndSettle();
+    await _tap(tester, find.text('设置'));
     await _tap(tester, find.text('媒体按钮•上一首|下一首'));
     await _tap(tester, find.text('按页分段朗读'));
     await _tap(tester, find.text('流式播放音频'));
