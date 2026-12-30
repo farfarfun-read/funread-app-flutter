@@ -1391,40 +1391,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _showText(String title, String file, {Route<void>? owner}) async {
     final text = await rootBundle.loadString('$_assets/$file');
     if (!mounted || owner?.isCurrent == false) return;
-    final colors = _colors;
-    final appHelp = file.startsWith('web/help/md/') || file == 'backupHelp.md';
-    await readerDialog<void>(
-      context: context,
-      builder: (dialog) => ReaderTheme(config: colors, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        elevation: appHelp ? 20 : null,
-        shadowColor: appHelp ? Colors.black87 : null,
-        backgroundColor: Color(colors['background']!),
-        shape: const RoundedRectangleBorder(),
-        child: Column(children: [
-          AppBar(
-            primary: false, automaticallyImplyLeading: false,
-            elevation: appHelp ? 0 : null,
-            title: Text(title, style: appHelp
-                ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0) : null),
-            actions: [
-              TextButton(
-                style: TextButton.styleFrom(
-                    minimumSize: const Size(52, 48), padding: const EdgeInsets.symmetric(horizontal: 12),
-                    textStyle: TextStyle(fontSize: 14, fontWeight: appHelp ? FontWeight.w600 : FontWeight.w500, letterSpacing: 0),
-                    foregroundColor: readerBrightness(Color(colors['primary']!)) == Brightness.dark ? Colors.white : Colors.black87),
-                onPressed: () => Navigator.pop(dialog), child: Text(_label('close', '关闭')),
-              ),
-            ],
-          ),
-          Expanded(child: ReaderDocument(
-            content: text, markdown: file.endsWith('.md'),
-            color: readerBrightness(Color(colors['background']!)) == Brightness.dark
-                ? const Color(0xb3ffffff) : const Color(0xa6000000),
-            link: (url) => openWeb(dialog, db, title, url),
-          )),
-        ]),
-      ))),
+    await readerTextDialog(context, _colors, title, text,
+      close: _label('close', '关闭'),
+      help: file.startsWith('web/help/md/') || file == 'backupHelp.md',
+      link: (dialog, url) => openWeb(dialog, db, title, url),
     );
   }
 

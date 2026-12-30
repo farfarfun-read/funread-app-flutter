@@ -9,37 +9,10 @@ import 'reader_theme.dart';
 import 'source_reader.dart' show DebugPage, SourceDebugRun, SourceRequestGroup;
 
 Future<void> showSourceText(BuildContext context, Map config, ValueChanged<String> link, String title, String text,
-    {bool markdown = false}) {
-  final color = Color(config['secondary']);
-  final foreground = readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
-  return readerDialog<void>(
-    context: context,
-    builder: (dialog) => ReaderTheme(config: config, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
-      insetPadding: const EdgeInsets.all(16),
-      backgroundColor: Color(config['background']),
-      shape: const RoundedRectangleBorder(),
-      child: Column(children: [
-        AppBar(
-          primary: false, automaticallyImplyLeading: false, elevation: 0,
-          title: Text(title),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: foreground),
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(context.label('close', '关闭')),
-            ),
-          ],
-        ),
-        Expanded(child: markdown
-            ? ReaderDocument(content: text, markdown: true, color: color, link: (url) async => link(url))
-            : Scrollbar(child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: SizedBox(width: double.infinity, child: SelectableText(text, style: TextStyle(color: color))),
-              ))),
-      ]),
-    ))),
-  );
-}
+    {bool markdown = false}) => readerTextDialog(context, config, title, text,
+      close: context.label('close', '关闭'),
+      link: markdown ? (_, url) async => link(url) : null,
+    );
 
 class SourceDebugScreen extends StatefulWidget {
   const SourceDebugScreen({

@@ -134,6 +134,9 @@ void main() {
       final document = tester.widget<ReaderDocument>(find.byType(ReaderDocument));
       expect(document.markdown, isTrue);
       expect(document.content, guides[guide]);
+      expect(document.color, const Color(0xa6000000));
+      expect(tester.widget<Dialog>(find.byType(Dialog).last).elevation, 20);
+      expect(tester.getSize(find.widgetWithText(TextButton, '关闭')).width, 52);
       await _tap(tester, '关闭');
     }
     await checkGuide(SourceGuide.ruleHelp);

@@ -3,6 +3,50 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:html/dom.dart' as dom;
 import 'package:markdown/markdown.dart' as md;
 
+import 'reader_theme.dart';
+
+Future<void> readerTextDialog(BuildContext context, Map colors, String title, String text, {
+  required String close, required Future<void> Function(BuildContext, String)? link, bool help = true,
+}) {
+  final background = Color(colors['background']);
+  final color = readerBrightness(background) == Brightness.dark ? const Color(0xb3ffffff) : const Color(0xa6000000);
+  final foreground = readerBrightness(Color(colors['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
+  return readerDialog<void>(
+    context: context,
+    builder: (dialog) => ReaderTheme(config: colors, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      elevation: help ? 20 : null,
+      shadowColor: help ? Colors.black87 : null,
+      backgroundColor: background,
+      shape: const RoundedRectangleBorder(),
+      child: Column(children: [
+        AppBar(
+          primary: false, automaticallyImplyLeading: false,
+          elevation: help ? 0 : null,
+          title: Text(title, style: help
+              ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0) : null),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(52, 48), padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: TextStyle(fontSize: 14, fontWeight: help ? FontWeight.w600 : FontWeight.w500, letterSpacing: 0),
+                foregroundColor: foreground),
+              onPressed: () => Navigator.pop(dialog), child: Text(close),
+            ),
+          ],
+        ),
+        // Captured debug pages are untrusted source text, never render their HTML.
+        Expanded(child: link == null
+            ? Scrollbar(child: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: SizedBox(width: double.infinity, child: SelectableText(text, style: TextStyle(color: color))),
+              ))
+            : ReaderDocument(content: text, markdown: true, color: color, link: (url) => link(dialog, url))),
+      ]),
+    ))),
+  );
+}
+
 // Release notes may come from the network. Never resolve file or asset paths.
 class DocumentFactory extends WidgetFactory {
   @override
