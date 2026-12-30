@@ -169,7 +169,7 @@ class _Fixture {
 
   Future<void> open(WidgetTester tester, {
     void Function(String)? read, Map? group, Map? saved, Future<Uri?> Function()? folder,
-    Future<String> Function(String)? findCover, bool landscape = false,
+    Future<String> Function(String)? findCover, Future<void> Function(String)? editOrigin, bool landscape = false,
   }) async {
     if (!landscape && tester.view.physicalSize.aspectRatio > 1) {
       tester.view.physicalSize = tester.view.physicalSize.flipped;
@@ -183,7 +183,7 @@ class _Fixture {
         'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
       },
       cover: (_, {background = false}) => const SizedBox.expand(), findCover: findCover,
-      loadCover: (_) => null, editOrigin: (_) async {}, search: (_) async {},
+      loadCover: (_) => null, editOrigin: editOrigin ?? (_) async {}, search: (_) async {},
       pickGroups: (_) async => group == null ? null : ([group], group['groupId'] as int, false),
       pickSource: (_) async => null, savedAction: (_, _) async => null,
       read: (path, {chapter, position, keepPreview, changed}) async {
@@ -571,6 +571,49 @@ void main() {
     expect(book, isNot(contains('fromExplore')));
     expect(f.requests, ['GET /discover', 'GET /start', 'GET /folder/detail', 'HEAD /folder/book.php', 'GET /folder/book.php']);
     expect(f.headers, everyElement(isNull));
+  });
+
+  testWidgets('未入架详情改书源地址后停止原镜像，隐藏旧登录和变量，原来源恢复后才能重试', (tester) async {
+    final f = _Fixture()..links = '<a href="/wait">等待</a>';
+    await tester.runAsync(f.setup);
+    f.source['loginUrl'] = '${f.origin}/login';
+    final original = (await tester.runAsync(() => f.db.source(false, f.origin)))!;
+    await f.open(tester, editOrigin: (origin) async {
+      expect(origin, f.origin);
+      await f.db.saveSourceDraft(false, original, {...original, 'bookSourceUrl': '$origin/renamed'});
+    });
+    await f.waitFor(tester, () => f.requests.contains('HEAD /wait'));
+    Future<void> checkMenu(Matcher count) async {
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      for (final label in ['登录', '设置源变量', '设置书籍变量']) {
+        expect(find.text(label), count);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    await checkMenu(findsOneWidget);
+    await f.tap(tester, '来源：书站');
+    await f.waitFor(tester, () => f.disconnected && find.textContaining('书源不存在').evaluate().isNotEmpty);
+    expect(find.text('山河'), findsOneWidget);
+    expect(find.text('换源'), findsOneWidget);
+    await checkMenu(findsNothing);
+    await f.tap(tester, '阅读');
+    await tester.pumpAndSettle();
+    expect(find.text('导入在线书籍文件'), findsNothing);
+    expect(find.textContaining('书源不存在'), findsNWidgets(2));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /wait']);
+    expect(await tester.runAsync(f.db.books), isEmpty);
+    await tester.runAsync(() => f.db.saveSourceDraft(false, null, original));
+    f.links = '<a href="/folder/book.php">下载</a>';
+    await tester.tap(find.textContaining('重试'));
+    await f.waitFor(tester, () => f.requests.contains('HEAD /folder/book.php'));
+    await f.tap(tester, '阅读');
+    await f.waitFor(tester, () => find.text('山.txt').evaluate().isNotEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('关闭文件列表中止 HEAD，下载途中来源变更时回滚原书与临时文件', (tester) async {

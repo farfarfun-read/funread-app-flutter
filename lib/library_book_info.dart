@@ -125,18 +125,20 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   int _request = 0, _mask = 0;
   List<Map> _groups = const [];
   List<Map>? _chapters;
-  Map? _saved, _details, _savedSource;
+  Map? _saved, _details, _source;
   WebFileChoices? _files;
-  final _covers = SourceRequestGroup();
+  final _covers = SourceRequestGroup(), _requests = SourceRequestGroup();
   Future<void>? _loadingFiles;
-  late (Map, Map) _match = widget.matches.first;
+  late Map _match = widget.matches.first.$2;
   String? _error, _fileSize;
   bool _busy = false;
   late bool _deleteAlert = widget.deleteAlert;
   Library get db => widget.library;
-  Map get _source => _match.$1;
-  bool get _webFile => _saved == null ? _source['bookSourceType'] == 3 : savedWebFile(_saved!);
-  Map get _book => _saved ?? _details ?? _match.$2;
+  bool get _webFile {
+    if (_saved != null) return savedWebFile(_saved!);
+    return _source?['bookSourceType'] == 3 || _source == null && _details?['downloadUrls'] != null;
+  }
+  Map get _book => _saved ?? _details ?? _match;
   bool get _splitLong {
     try {
       final config = jsonDecode(_book['readConfig'] ?? 'null');
@@ -153,7 +155,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     _groups = widget.groups;
     _mask = _saved?['group'] ?? 0;
     if (_saved == null) {
-      _load();
+      _load(widget.matches.first.$1);
     } else if (_webFile) {
       _loadingFiles = _loadSavedFile(_saved!);
     } else {
@@ -164,9 +166,16 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
 
   @override
   void dispose() {
+    _cancelRequests();
+    super.dispose();
+  }
+
+  void _cancelRequests() {
+    _request++;
+    _requests.cancel();
     _covers.cancel();
     _files?.cancel();
-    super.dispose();
+    _files = null;
   }
 
   Future<void> _fillCover() async {
@@ -197,7 +206,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
 
   void _draftCover(String cover) {
     setState(() {
-      _match = (_source, {..._match.$2, 'customCoverUrl': cover});
+      _match = {..._match, 'customCoverUrl': cover};
       if (_details != null) _details = {..._details!, 'customCoverUrl': cover};
     });
   }
@@ -208,19 +217,18 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   }
 
   Future<void> _loadSavedFile(Map book) async {
-    final request = ++_request;
     final old = _files?.book;
     if (old?['bookUrl'] == book['bookUrl'] && old?['fromExplore'] == true) {
       book = {...book, 'fromExplore': true};
     }
-    _files?.cancel();
-    _files = null;
+    _cancelRequests();
+    final request = _request;
     setState(() { _error = null; _details = null; });
     try {
-      final (source, details) = await savedWebFileDetails(db, book);
+      final (source, details) = await _requests.run(() => savedWebFileDetails(db, book));
       if (!mounted || request != _request) return;
       setState(() {
-        _savedSource = source;
+        _source = source;
         _details = details;
         _saved = {
           ..._saved!,
@@ -255,9 +263,9 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     if (origin == null) return;
     try {
       final source = await db.source(false, origin);
-      if (mounted && _saved?['origin'] == origin) setState(() => _savedSource = source);
+      if (mounted && _saved?['origin'] == origin) setState(() => _source = source);
     } on FormatException {
-      if (mounted && _saved?['origin'] == origin) setState(() => _savedSource = null);
+      if (mounted && _saved?['origin'] == origin) setState(() => _source = null);
     }
   }
 
@@ -267,11 +275,19 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       return;
     }
     if (_saved != null) return _readSource();
-    final raw = await db.source(false, _source['bookSourceUrl']);
-    final source = await db.runtimeSource(raw, session: _source[#session] == true);
+    final raw = await db.findSource(false, _match['origin']);
     if (!mounted) return;
-    _match = (source, _match.$2);
-    await _load();
+    if (raw == null) {
+      _cancelRequests();
+      setState(() {
+        _source = null;
+        _chapters = null;
+        _error = '书源不存在';
+      });
+      return;
+    }
+    final source = await db.runtimeSource(raw, session: _source?[#session] == true);
+    if (mounted) await _load(source);
   }
 
   Future<void> _bookVariable(Map source) async {
@@ -290,37 +306,36 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         }
         final encoded = jsonEncode(values);
         if (utf8.encode(encoded).length > 1024 * 1024) throw const FormatException('书籍变量过大');
-        _match = (_source, {..._match.$2, 'variable': encoded});
+        _match = {..._match, 'variable': encoded};
       },
     );
     if (!mounted || !changed) return;
     if (_saved == null) {
-      await _load();
+      await _load(source);
     } else {
       await _reloadSaved(book['bookUrl']);
       if (mounted && _webFile) await _refreshOrigin();
     }
   }
 
-  Future<void> _load() async {
-    final request = ++_request;
-    final source = _source;
-    _files?.cancel();
-    _files = null;
+  Future<void> _load(Map source) async {
+    _cancelRequests();
+    final request = _request;
     setState(() {
+      _source = source;
       _error = null;
       _chapters = null;
       _details = null;
     });
     try {
-      final data = await onlineDetails(source, _match.$2);
+      final data = await _requests.run(() => onlineDetails(source, _match));
       if (!mounted || request != _request) return;
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
-      if (_match.$2['customCoverUrl'] != null) data['customCoverUrl'] = _match.$2['customCoverUrl'];
+      if (_match['customCoverUrl'] != null) data['customCoverUrl'] = _match['customCoverUrl'];
       setState(() => _details = data);
       unawaited(_fillCover());
       if (_webFile) return _prepareFiles(source, data);
-      final entries = await onlineDirectory(source, data);
+      final entries = await _requests.run(() => onlineDirectory(source, data));
       if (mounted && request == _request) setState(() => _chapters = entries);
     } catch (error) {
       if (mounted && request == _request) setState(() => _error = '$error');
@@ -330,24 +345,23 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   Future<void> _origin() async {
     final selection = await widget.pickSource(_book);
     if (!mounted || selection == null) return;
-    _files?.cancel();
-    _files = null;
+    _cancelRequests();
     setState(() {
-      _request++;
       _error = null;
-      _match = (selection.source, selection.book);
+      _source = selection.source;
+      _match = selection.book;
       _details = selection.book;
       _chapters = _webFile ? null : selection.chapters;
     });
     unawaited(_fillCover());
-    if (_webFile) _prepareFiles(_source, selection.book);
+    if (_webFile) _prepareFiles(selection.source, selection.book);
   }
 
   Future<void> _open(String action) async {
     if (_webFile && _saved != null) await _loadingFiles;
     if (!mounted) return;
-    final data = _details;
-    if (data == null) throw FormatException(_error ?? context.label('loading', '加载中…'));
+    final data = _details, source = _source;
+    if (data == null || source == null) throw FormatException(_error ?? context.label('loading', '加载中…'));
     if (_webFile && action != 'group') {
       final files = _files!;
       final path = await importWebFile(context, db, files.source, data,
@@ -366,7 +380,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       return;
     }
     // Setting a group adds the online record without selecting or downloading a file.
-    final chapters = _webFile ? await shelfDirectory(_source, data) : _chapters;
+    final chapters = _webFile ? await shelfDirectory(source, data) : _chapters;
     if (!mounted) return;
     if (chapters == null) {
       throw FormatException(_error ?? context.label('loading', '加载中…'));
@@ -384,9 +398,9 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     if (!mounted) return;
     if (existing == null) {
       if (preview) {
-        await db.previewOnline(data, chapters, _source['lastUpdateTime']);
+        await db.previewOnline(data, chapters, source['lastUpdateTime']);
       } else {
-        await db.onlineBook(data, chapters, _source['lastUpdateTime']);
+        await db.onlineBook(data, chapters, source['lastUpdateTime']);
       }
     } else if (existing['origin'] != data['origin'] || existing['name'] != data['name'] || existing['author'] != data['author']) {
       throw const FormatException('书籍已变更，请重新打开');
@@ -423,8 +437,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         if (mounted && data['bookUrl'] != url) {
           final source = await db.runtimeSource(await db.source(false, book['origin']));
           if (!mounted) return;
-          _match = (source, book);
-          await _load();
+          _match = book;
+          await _load(source);
         }
         return;
       }
@@ -449,9 +463,9 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final keepFiles = savedWebFile(book) && _files?.book['bookUrl'] == url && _files?.book['origin'] == book['origin'];
     setState(() {
       if (keepFiles) {
-        _savedSource = _files!.source;
+        _source = _files!.source;
       } else if (_saved?['origin'] != book['origin']) {
-        _savedSource = null;
+        _source = null;
       }
       if (changed) _fileSize = null;
       _saved = book;
@@ -463,9 +477,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       await (_loadingFiles = _loadSavedFile(book));
       return;
     }
-    _request++;
-    _files?.cancel();
-    _files = null;
+    _cancelRequests();
     _loadingFiles = null;
     _details = null;
     if (changed) unawaited(_fillCover());
@@ -487,7 +499,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         case '登录':
         case '设置源变量':
         case '设置书籍变量':
-          final source = _saved == null ? _source : _savedSource;
+          final source = _source;
           if (source == null) throw const FormatException('书源不存在');
           if (action == '设置书籍变量') {
             await _bookVariable(source);
@@ -576,7 +588,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final progress = PdfChapters.isPdf(book) && book['totalChapterNum'] is int &&
         (book['latestChapterTitle'] as String? ?? '').startsWith('第 ')
         ? PdfChapters(book['totalChapterNum']).book(book) : book;
-    final source = _saved == null ? _source : _savedSource;
+    final source = _source;
     final String url = book['bookUrl'];
     final int type = book['type'] ?? 0;
     final toc = _error != null ? context.label('error_load_toc', '加载目录失败')
