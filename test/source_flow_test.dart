@@ -497,7 +497,7 @@ void main() {
       final name = requests.single.uri.path;
       expect(name, '/bookProgress/${progressFile(book)}');
       await syncSavedBook(db, url, opening: false);
-      expect(requests.map((r) => r.method), ['GET', 'MKCOL', 'GET', 'PUT']);
+      expect(requests.map((r) => r.method), ['GET', 'GET', 'MKCOL', 'PUT']);
       requests.clear();
       await syncSavedBook(db, url, opening: true, resumed: true);
       expect(requests, isEmpty);

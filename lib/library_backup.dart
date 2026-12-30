@@ -985,7 +985,7 @@ Future<bool> resumeReadingProgress(
   BuildContext context, Library db, String url, bool Function() current,
 ) async {
   var accepted = false;
-  await syncSavedBook(db, url, opening: true, resumed: true, confirm: (chapter, position) async {
+  await syncSavedBook(db, url, opening: true, resumed: true, current: current, confirm: (chapter, position) async {
     if (!context.mounted || !current()) return false;
     final choice = await showDialog<bool>(
       context: context,
@@ -1003,24 +1003,40 @@ Future<bool> resumeReadingProgress(
   return accepted && current();
 }
 
+Future<void> pauseReadingProgress(
+  Library db, String url, Future<void> writes, bool Function() current,
+) async {
+  try {
+    await writes;
+    if (current()) await syncSavedBook(db, url, opening: false, current: current);
+  } catch (_, stack) {
+    diagnostics.record('自动同步', const FormatException('未能上传阅读进度，已保留本地进度'), stack);
+  }
+}
+
 Future<void> syncSavedBook(Library db, String url, {
   required bool opening,
   bool resumed = false,
+  bool Function()? current,
   Future<bool> Function(String, int)? confirm,
 }) async {
   final raw = await _storage.read(key: _key);
   if (raw == null) return;
-  final account = jsonDecode(raw);
-  if (account is! List || account.length < 4 || account[3] != true) return;
-  if (resumed && (account.length < 7 || account[6] != true)) return;
+  final account = Dav._readerAccount(raw);
+  if (account[3] != true || (resumed && (account.length < 7 || account[6] != true))) return;
+  Future<bool> valid() async {
+    if (raw != await _storage.read(key: _key)) throw const FormatException('WebDAV 账号已变更，请重新同步');
+    return current?.call() ?? true;
+  }
   final dav = Dav.saved(account);
   try {
-    final task = dav.sync(db, (_, _) {}, url: url, downloadOnly: opening,
-        confirm: opening && confirm != null ? confirm : (_, _) async => false);
     if (opening) {
-      await task;
+      await dav.sync(db, (_, _) {}, url: url, downloadOnly: true,
+          current: valid, confirm: confirm ?? (_, _) async => false);
     } else {
-      await task.timeout(const Duration(seconds: 6));
+      // Background and exit can only publish a newer local position, never download.
+      await dav.readerProgress(db, url, ProgressDirection.sync, current: valid,
+          confirm: (_, _) async => false).timeout(const Duration(seconds: 6));
     }
   } finally {
     dav.close();
@@ -1073,11 +1089,12 @@ class Dav {
   static List _readerAccount(String raw) {
     try {
       final account = jsonDecode(raw);
-      if (account is! List || account.length < 4 || account.take(3).any((v) => v is! String) ||
+      if (account is! List || account.length < 3 || account.take(3).any((v) => v is! String) ||
           account.length > 4 && account[4] is! String) {
         throw const FormatException();
       }
-      return account;
+      // Accounts saved before the sync switch have no automatic network permission.
+      return account.length == 3 ? [...account, false] : account;
     } on FormatException {
       // Never include the stored credentials from a JSON parse error.
       throw const FormatException('请重新保存 WebDAV 账号');
@@ -1427,6 +1444,7 @@ class Dav {
     void Function(int, int) progress, {
     String? url,
     bool downloadOnly = false,
+    Future<bool> Function()? current,
     Future<bool> Function(String, int)? confirm,
   }) async {
     final books = progressBooks(await db.books(), url);
@@ -1434,12 +1452,19 @@ class Dav {
     if (!downloadOnly) await _send('MKCOL', 'bookProgress/');
     for (final (index, book) in books.indexed) {
       final path = 'bookProgress/${progressFile(book)}';
-      final request = _send('GET', path);
-      final (remote, tag) = await (downloadOnly ? request.timeout(const Duration(seconds: 6)) : request);
+      Future<(String?, String?)> read() => _send('GET', path).timeout(const Duration(seconds: 6));
+      if (current != null && !await current()) return;
+      final (remote, tag) = await (downloadOnly ? read() : _send('GET', path));
       if (downloadOnly && remote == null) return;
       final plan = await db.syncProgress(book, remote, preview: confirm != null, reading: downloadOnly);
       if (confirm != null && plan.first == 'download') {
-        if (await confirm(plan[1], plan[2])) await db.syncProgress(book, remote, reading: downloadOnly);
+        if (current != null && !await current()) return;
+        if (await confirm(plan[1], plan[2])) {
+          if (current != null && !await current()) return;
+          if (await read() != (remote, tag)) throw const FormatException('远程数据已更新，请重新同步');
+          if (current != null && !await current()) return;
+          await db.syncProgress(book, remote, reading: downloadOnly);
+        }
       }
       if (!downloadOnly && plan.first == 'upload') {
         if (remote != null && (tag == null || !_strongTag.hasMatch(tag))) {

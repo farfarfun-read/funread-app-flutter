@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -9,7 +9,7 @@ import 'package:screen_brightness/screen_brightness.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'chapter_bar.dart';
-import 'library_backup.dart' show onReaderReconnect, resumeReadingProgress;
+import 'library_backup.dart' show onReaderReconnect, pauseReadingProgress, resumeReadingProgress;
 import 'library_contents.dart';
 import 'library_offline.dart';
 import 'manga_cache.dart';
@@ -32,6 +32,7 @@ class LibraryManga extends StatefulWidget {
     required this.settings,
     required this.save,
     required this.onFlags,
+    this.inBookshelf = true,
     this.colors,
     this.onInfo,
     this.onBookSource,
@@ -42,6 +43,7 @@ class LibraryManga extends StatefulWidget {
   final Library library;
   final String url;
   final int flags;
+  final bool inBookshelf;
   final Map settings;
   final Map? colors;
   final void Function(String, Object) save;
@@ -214,7 +216,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _connection = onReaderReconnect(_checkProgressOnResume, _message);
+    if (widget.inBookshelf) _connection = onReaderReconnect(_checkProgressOnResume, _message);
     _tick();
     _open();
   }
@@ -258,6 +260,11 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!kDebugMode && state == AppLifecycleState.paused && widget.inBookshelf &&
+        !_checkingProgress && !_switching && _sections.containsKey(_index)) {
+      final generation = _generation;
+      unawaited(pauseReadingProgress(db, _url, _writes, () => mounted && !_visible && generation == _generation));
+    }
     final visible = state == AppLifecycleState.resumed;
     if (_visible == visible) return;
     setState(() => _visible = visible);
@@ -276,7 +283,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     bool current() => mounted && _visible && !_switching && !_menu && _flags & 3 == 0 &&
         _sections.containsKey(_index) && generation == _generation && image == _current &&
         ModalRoute.isCurrentOf(context) == true;
-    if (_checkingProgress || !current()) return;
+    if (!widget.inBookshelf || _checkingProgress || !current()) return;
     _checkingProgress = true;
     try {
       await _writes;

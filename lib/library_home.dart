@@ -780,6 +780,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         } else if (type == 2) {
           page = LibraryManga(
             library: db,
+            inBookshelf: !preview,
             url: url,
             onInfo: details,
             onBookSource: switchBook,

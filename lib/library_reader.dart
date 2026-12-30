@@ -8,7 +8,7 @@ import 'package:screen_brightness/screen_brightness.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 import 'screen_awake.dart';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
@@ -435,8 +435,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     WidgetsBinding.instance.addObserver(this);
     widget.mediaButtons?.reader = _startFromMedia;
     if (Platform.isAndroid) _active = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    _connection = onReaderReconnect(_checkProgressOnResume, _message);
     if (widget.inBookshelf) {
+      _connection = onReaderReconnect(_checkProgressOnResume, _message);
       Dav.hasReaderAccount().then((available) {
         if (mounted && available) setState(() => _showCloudProgress = true);
       });
@@ -482,6 +482,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       // A system prompt takes focus without closing the reader or its immersive window.
       _keepLight();
       _stop();
+      if (!kDebugMode && state == AppLifecycleState.paused && widget.inBookshelf &&
+          !_checkingProgress && !_loading && _text != null) {
+        final request = _request;
+        unawaited(pauseReadingProgress(db, _url, _writes,
+            () => mounted && !_active && !_backgrounded && request == _request));
+      }
     }
   }
 
@@ -489,7 +495,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final request = _request, offset = _position;
     bool current() => mounted && _active && !_loading && !_speaking && _auto == null &&
         _text != null && request == _request && offset == _position && ModalRoute.isCurrentOf(context) == true;
-    if (_checkingProgress || !current()) return;
+    if (!widget.inBookshelf || _checkingProgress || !current()) return;
     _checkingProgress = true;
     try {
       await _writes;

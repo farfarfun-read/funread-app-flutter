@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -32,6 +33,91 @@ Future<(HttpServer, String)> _localDav(Directory dir) async {
 }
 
 void main() {
+  test('切换后台等待读取进度落盘，远端领先、页面失效或账号撤销时不上传', () async {
+    const key = 'funread.webdav';
+    final dir = await Directory.systemTemp.createTemp('funread-dav-pause-');
+    addTearDown(() => dir.delete(recursive: true));
+    final (server, cert) = await _localDav(dir);
+    final db = await Library.open(dir.path, 'zh_CN');
+    addTearDown(db.close);
+    final file = await File('${dir.path}/books/one/book.txt').create(recursive: true);
+    await file.writeAsString('第一章\n风起。\n第二章\n雨落。');
+    await db.importLocal(file.path, '山雨.txt');
+    final book = (await db.books()).single;
+    final String url = book['bookUrl'];
+    final toc = await db.directory(url);
+    final methods = <String>[];
+    final account = ['https://127.0.0.1:${server.port}/', 'reader', 'secret'];
+    void optIn(bool enabled) => FlutterSecureStorage.setMockInitialValues({key: jsonEncode([...account, enabled])});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    String? remote;
+    var revoke = false;
+    server.listen((request) async {
+      methods.add(request.method);
+      final response = request.response;
+      final body = await utf8.decoder.bind(request).join();
+      switch (request.method) {
+        case 'GET':
+          if (revoke) optIn(false);
+          if (remote == null) {
+            response.statusCode = 404;
+          } else {
+            response.headers.set('etag', '"edition"');
+            response.add(utf8.encode(remote!));
+          }
+        case 'MKCOL':
+          response.statusCode = 201;
+        case 'PUT':
+          expect(request.headers.value('if-none-match'), '*');
+          remote = body;
+          response.statusCode = 201;
+        default:
+          fail(request.method);
+      }
+      await response.close();
+    });
+    await HttpOverrides.runWithHttpOverrides(() async {
+      Future<void> pause({bool current = true, Future<void>? writes}) =>
+          pauseReadingProgress(db, url, writes ?? Future.value(), () => current);
+      optIn(false);
+      await pause();
+      optIn(true);
+      await pause(current: false);
+      expect(methods, isEmpty);
+      final writes = Completer<void>();
+      final pending = pause(writes: writes.future);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await db.progress(book, toc.last, 1, now);
+      expect(methods, isEmpty);
+      writes.complete();
+      await pending;
+      expect(methods, ['GET', 'MKCOL', 'PUT']);
+      final saved = jsonDecode(remote!) as Map;
+      expect([saved['durChapterIndex'], saved['durChapterPos']], [1, 1]);
+      await db.progress((await db.book(url))!, toc.first, 0, now + 1);
+      remote = jsonEncode({...saved, 'durChapterTime': now + 2});
+      methods.clear();
+      await pause();
+      expect(methods, ['GET']);
+      expect((await db.book(url))!['durChapterIndex'], 0);
+      await expectLater(syncSavedBook(db, url, opening: true, confirm: (_, _) async {
+        remote = jsonEncode({...saved, 'durChapterPos': 2, 'durChapterTime': now + 3});
+        return true;
+      }), throwsFormatException);
+      expect((await db.book(url))!['durChapterIndex'], 0);
+      expect(methods, ['GET', 'GET', 'GET']);
+      methods.clear();
+      remote = null;
+      revoke = true;
+      await pause();
+      expect(methods, ['GET']);
+      expect(remote, isNull);
+      FlutterSecureStorage.setMockInitialValues({key: '["secret",'});
+      await expectLater(syncSavedBook(db, url, opening: true),
+          throwsA(isA<FormatException>().having((e) => e.toString(), 'error', isNot(contains('secret')))));
+    }, _TestTrust(cert));
+  });
+
   test('HTTPS WebDAV preserves concurrent progress and only writes with a strong ETag', () async {
     final dir = await Directory.systemTemp.createTemp('funread-dav-');
     addTearDown(() => dir.delete(recursive: true));
