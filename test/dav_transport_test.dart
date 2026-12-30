@@ -403,10 +403,13 @@ void main() {
     final automatic = (await localBackupFiles()).singleWhere((f) => f.path != manual.path);
     expect(automatic.path, endsWith('/automatic/backup.zip'));
     authorize(true);
+    final dir = await Directory('${root.path}/chosen').create();
+    await setBackupFolder(dir.uri);
     expect(await run({'onlyLatestBackup': false}), now);
     expect(requests, ['PROPFIND /dav/funread/', 'PUT /dav/funread/$name']);
     final history = (await localBackupFiles()).singleWhere((f) => f.path.endsWith(name));
     expect(uploaded, await history.readAsBytes());
+    expect(await File('${dir.path}/$name').readAsBytes(), uploaded);
     final copy = await File('${root.path}/backups/check/copy.zip').create(recursive: true);
     await copy.writeAsBytes(uploaded);
     expect(await db.backupAccounts(copy.path, 'unused'), isEmpty);

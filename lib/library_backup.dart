@@ -756,8 +756,15 @@ Future<int?> automaticBackup(Library db, Map settings, DateTime at) async {
     // The Android archive excludes local book files, chapter caches and saved accounts.
     final archive = File(await db.backupAndroid(await _androidSettingsForBackup(settings)));
     try {
-      await saveLocalBackup(await backupDirectory(automatic: true), archive,
-          latest: settings['onlyLatestBackup'] != false, historyName: name);
+      final latest = settings['onlyLatestBackup'] != false;
+      final copy = await saveLocalBackup(await backupDirectory(automatic: true), archive, latest: latest, historyName: name);
+      try {
+        if (await selectedBackupFolder() case final folder?) {
+          await copyBackupToFolder(copy, folder, latest: latest, automatic: true);
+        }
+      } catch (_, stack) {
+        diagnostics.record('自动备份', const FileSystemException('所选目录保存失败，已保留应用专属副本'), stack);
+      }
       if (dav != null) {
         try {
           if (await _storage.read(key: _key) == raw) {
@@ -1476,6 +1483,8 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
   bool _automatic = true, _cloudBackup = false;
+  Uri? _backupFolder;
+  String _folderLabel(Uri folder) => folder.scheme == 'file' ? folder.toFilePath() : folder.toString();
   late bool _latest = widget.settings['onlyLatestBackup'] != false;
   bool _enhanced = false;
   late bool _checkBackups = widget.settings['autoCheckNewBackup'] != false;
@@ -1494,6 +1503,7 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<void> _load() async {
     try {
       _device = await _deviceName();
+      _backupFolder = await selectedBackupFolder();
       try {
         final saved = await _storage.read(key: _serversKey);
         if (saved != null) {
@@ -2006,6 +2016,42 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
+  Future<void> _chooseBackupFolder({bool clear = false}) async {
+    if (_busy) return;
+    try {
+      Uri? folder;
+      if (!clear) {
+        final selection = await pickExportDirectory(context, widget.colors, previous: _backupFolder);
+        if (selection == null || !mounted) return;
+        folder = selection.$1;
+        final destination = _folderLabel(folder);
+        final confirmed = await readerDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text(context.label('backup_path', '备份路径')),
+            content: Text('本地手动和自动备份会另存到\n$destination\n\n'
+                'ZIP 未加密。手动备份可包含本地书文件，自动备份含阅读记录、书源和设置。'
+                '仅保留最新时，只清理本机创建且未修改的上一份同类副本。应用专属目录仍保留一份。'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted || _busy) return;
+      }
+      setState(() => _busy = true);
+      await setBackupFolder(folder);
+      _backupFolder = folder;
+      _status = clear ? '已恢复应用专属目录，原文件已保留' : '已保存备份路径';
+    } catch (_) {
+      _status = '无法更改备份路径，请检查目录和授权';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<String> _localCopies() async {
     final copies = await localBackupFiles();
     if (!mounted || copies.isEmpty) return '还没有本地备份';
@@ -2097,8 +2143,10 @@ class _BackupScreenState extends State<BackupScreen> {
         case '远程备份':
           final legacy = action == '本地导出原版 ZIP';
           final keep = action == '本地备份' || combined;
+          final folder = _backupFolder;
           final destination = [
             if (keep) '保存到应用专属目录 files/FunReadBackups，卸载应用时会被删除。${_latest ? '将替换该目录的 backup.zip。' : ''}',
+            if (keep && folder != null) '同时另存到 ${_folderLabel(folder)}。',
             if (combined) '同时上传到当前填写的 WebDAV 地址 $_address，子文件夹 $_folder。'
             else if (dav != null) '上传至 ${dav.root}。',
           ].join();
@@ -2131,6 +2179,14 @@ class _BackupScreenState extends State<BackupScreen> {
             if (keep) {
               final copy = await saveLocalBackup(await backupDirectory(), file, latest: _latest);
               _status = '已保存本地备份 ${copy.uri.pathSegments.last}';
+              if (folder != null) {
+                try {
+                  final name = await copyBackupToFolder(copy, folder, latest: _latest, automatic: false);
+                  _status = '$_status，已另存 $name';
+                } catch (_) {
+                  _status = '$_status，所选目录保存失败，请检查授权和剩余空间';
+                }
+              }
             }
             if (dav != null || combined) {
               try {
@@ -2341,7 +2397,13 @@ class _BackupScreenState extends State<BackupScreen> {
                 label('sync_book_progress_plus_s', '返回阅读页或网络恢复时检查云端进度，同步新进度会询问'),
                 _enhanced, _automatic ? (value) => _enhanced = value : null),
             _category(label('backup_restore', '备份与恢复')),
-            _row(label('backup_path', '备份路径'), 'files/FunReadBackups · 点击恢复本地副本', () => _run('本地副本')),
+            _row(label('backup_path', '备份路径'),
+                _backupFolder == null ? label('select_backup_path', '请选择备份路径') : _folderLabel(_backupFolder!),
+                _chooseBackupFolder, hold: () => _run('本地副本'),
+                trailing: _backupFolder == null ? null : IconButton(
+                  tooltip: '恢复应用专属目录', icon: const Icon(Icons.clear),
+                  onPressed: _busy ? null : () => _chooseBackupFolder(clear: true),
+                )),
             _row(label('backup', '备份'), label('backup_summary', '本地和 WebDav 一起备份'), () async {
               final choice = await showDialog<String>(
                 context: context,
@@ -2369,7 +2431,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 () => _automaticDav(!_cloudBackup, upload: true),
                 trailing: Switch(value: _cloudBackup, activeThumbColor: Color(widget.colors['accent']!),
                     onChanged: _busy ? null : (value) => _automaticDav(value, upload: true))),
-            for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '远程导入原版账号', '本地读取升级前书库'])
+            for (final action in ['本地副本', '保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '远程导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
             ],
             IgnorePointer(

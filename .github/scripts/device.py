@@ -2337,11 +2337,39 @@ def compare_audio():
         locate("^02:00$")
         locate("^" + re.escape(chapter) + "$")
 
+    def check_menu():
+        locate("^更多选项$", tap=True)
+        locate("拷贝播放 URL")
+        capture("menu")
+        expected = ("拷贝播放 URL", "编辑书源", "音频服务唤醒锁", "日志")
+        rows = {}
+        for node in ElementTree.parse(OUT / "last.xml").iter("node"):
+            labels = (node.get("content-desc", "") + "\n" + node.get("text", "")).splitlines()
+            # The fixture has no login URL, so the menu must not offer login.
+            assert "登录" not in labels, labels
+            for title in expected:
+                if title in labels:
+                    assert node.get("enabled") == "true", node.attrib
+                    rows[title] = tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+        assert set(rows) == set(expected), rows
+        # Both toolbars anchor the popup on the right, just below the title.
+        bottom = 0
+        for title in expected:
+            x, y, right, end = rows[title]
+            assert 412 // 3 < x < right <= 412 and bottom <= y < end < 892 // 2, rows
+            bottom = end
+        back()
+        locate("^第一回 海上$")
+        wait_for_state("PAUSED|2", "第一回 海上")
+
     def scrub():
-        sliders = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
-                   if node.get("class") == "android.widget.SeekBar"]
+        tree = ElementTree.parse(OUT / "last.xml")
+        sliders = [node for node in tree.iter("node") if node.get("class") == "android.widget.SeekBar"]
         assert len(sliders) == 1, [node.attrib for node in sliders]
-        left, top, right, bottom = map(int, re.findall(r"\d+", sliders[0].get("bounds")))
+        # Flutter exposes only the thumb's 48 dp accessibility target, Android
+        # the whole bar. Both timer and playback tracks are window-centered.
+        left, _, right, _ = map(int, re.findall(r"\d+", tree.find("node").get("bounds")))
+        _, top, _, bottom = map(int, re.findall(r"\d+", sliders[0].get("bounds")))
         x, y = (left + right) // 2, (top + bottom) // 2
         shell("input", "swipe", x - 48, y, x, y, 500)
         time.sleep(1)
@@ -2413,6 +2441,7 @@ def compare_audio():
                 locate("^播放$", tap=True)
                 pause("/1.wav", "第一回 海上")
                 capture("paused")
+                check_menu()
                 control("iv_fast_forward", "加速")
                 locate(r"^1\.1X$")
                 capture("speed")
@@ -3544,15 +3573,34 @@ def run():
             locate(r"取消全选（")
         return adb("shell", "-T", "cat", "/sdcard/Download/" + name)
 
+    def export_selected_json(name):
+        target = f"/sdcard/Android/data/{APP}/files/{name}"
+        assert not shell(f"if [ -e {target} ]; then echo exists; fi"), f"Existing export {name}"
+        locate("^批量操作$", tap=True)
+        locate("^" + labels["export_selection"] + "$", tap=True, scroll=True)
+        locate("^" + labels["export"] + "$")
+        for key in ("upload_url", "sys_folder_picker", "app_folder_picker", "manual_input"):
+            assert labels[key] in (OUT / "last.xml").read_text(), key
+        screen("export-options-" + Path(name).stem)
+        locate("^" + labels["app_folder_picker"] + "$", tap=True)
+        locate("^root$")
+        try:
+            locate("^" + labels["dialog_confirm"] + "$", tap=True)
+            locate("^" + labels["export_success"] + "$")
+            locate(re.escape(name))
+            screen("export-result-" + Path(name).stem)
+            data = json.loads(adb("exec-out", "cat", target))
+            locate("^" + labels["ok"] + "$", tap=True)
+            return data
+        finally:
+            shell("rm", "-f", target)
+
     def export_rules():
-        assert not shell("find", "/sdcard/Download", "-name", "exportTxtTocRule.json"), "Existing rule export"
         tab("my")
         locate(labels["txt_toc_rule"], tap=True, scroll=True)
         locate(r"全选（0/", tap=True)
         count = int(locate(r"取消全选（(\d+)/").group(1))
-        locate("^批量操作$", tap=True)
-        locate(labels["export_selection"], tap=True)
-        rules = json.loads(save_document("exportTxtTocRule.json", "导出成功"))
+        rules = export_selected_json("exportTxtTocRule.json")
         assert len(rules) == count > 0
         defaults = json.loads(Path("android/app/src/main/assets/defaultData/txtTocRule.json").read_text())
         assert sorted(rules, key=lambda row: row["id"]) == sorted(defaults, key=lambda row: row["id"])
@@ -3560,14 +3608,66 @@ def run():
         back()
         back()
 
+    def export_sources():
+        tab("my")
+        locate(labels["book_source_manage"], tap=True, scroll=True)
+        if locate("书源管理界面帮助|FirstSite").group() == "书源管理界面帮助":
+            back()
+        locate("FirstSite")
+        locate("^" + labels["more_menu"] + "$", tap=True)
+        locate("^" + labels["debug"] + "$")
+        assert labels["search"] in (OUT / "last.xml").read_text()
+        screen("export-source-menu")
+        back()
+        locate("FirstSite", tap=True)
+        locate(r"全选（1/\d+）")
+        book, = export_selected_json("bookSource.json")
+        assert book["bookSourceName"] == "FirstSite" and book["enabled"] is False
+        assert book["bookSourceUrl"].lower() == "https://firstsite.example.invalid"
+        back()
+        tab("rss")
+        locate("^订阅源管理$", tap=True)
+        locate(r"全选（0/\d+）")
+        locate("FunRead 源中心", tap=True, scroll=True)
+        locate(r"全选（1/\d+）")
+        feed, = export_selected_json("exportRssSource.json")
+        defaults = json.loads(Path("android/app/src/main/assets/defaultData/rssSources.json").read_text())
+        expected, = [row for row in defaults if row["sourceName"] == "FunRead 源中心"]
+        assert (feed["sourceName"], feed["sourceUrl"]) == (expected["sourceName"], expected["sourceUrl"])
+        assert feed["enabled"] is True
+        back()
+        locate(labels["bookshelf"])
+        print("Verified selected book and RSS source JSON files", flush=True)
+
     def local_backup():
         tab("my")
         open_backup()
+        base = f"/sdcard/Android/data/{APP}/files"
+        folder = base + "/ci-backup-dir"
+        shell("mkdir", folder)
+        locate("^备份路径", tap=True, scroll=True)
+        for key in ("sys_folder_picker", "app_folder_picker", "manual_input"):
+            locate("^" + labels[key] + "$")
+        screen("backup-folder-options")
+        locate("^" + labels["app_folder_picker"] + "$", tap=True)
+        locate("^ci-backup-dir$", tap=True, scroll=True)
+        locate(r"^\.\.$")
+        locate("^确定$", tap=True)
+        locate("本地手动和自动备份会另存到")
+        assert "ci-backup-dir" in (OUT / "last.xml").read_text()
+        screen("backup-folder-confirm")
+        locate("^确定$", tap=True)
+        locate("已保存备份路径")
         locate(r"^备份(?:\n|$)", tap=True, scroll=True)
         locate("^本地备份$", tap=True)
         locate("^确定$", tap=True)
-        locate("已保存本地备份 backup.zip")
-        locate("^备份路径", tap=True, scroll=True)
+        locate(r"已保存本地备份 backup\.zip，已另存 backup\.zip")
+        archive = adb("exec-out", "cat", folder + "/backup.zip")
+        assert archive == adb("exec-out", "cat", base + "/FunReadBackups/backup.zip")
+        with ZipFile(BytesIO(archive)) as copy:
+            assert copy.namelist() and copy.testzip() is None
+        print("Verified selected backup folder and identical app-private ZIP", flush=True)
+        locate("^备份路径", hold=True, scroll=True)
         locate(r"^backup\.zip$", tap=True)
         locate("合并备份")
         locate("^确定$", tap=True)
@@ -3686,6 +3786,7 @@ def run():
     for action in ("SEND", "PROCESS_TEXT", "VIEW"):
         check(action, shared_link, action)
     check("review-sources", reviewed_sources)
+    check("export-sources", export_sources)
     check("pair-upload", lambda: (tab("my"), paired_session(web_check)))
     if "pair-upload" not in failures:
         back()

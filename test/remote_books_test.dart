@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/local_backups.dart';
 import 'package:funread_app_flutter/local_book_files.dart';
 import 'package:funread_app_flutter/servers.dart';
 
@@ -114,6 +116,55 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets('备份目录只在本机确认后生效，取消或清除不改变已有文件', (tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp()))!;
+    addTearDown(() => root.delete(recursive: true));
+    FlutterSecureStorage.setMockInitialValues({});
+    const channel = MethodChannel('flutter_file_dialog');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'pickDirectory');
+      return root.uri.toString();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final settings = {'backupUri': root.uri.toString(), 'backupFolder': root.uri.toString()};
+    expect(portableSettings(settings), isEmpty);
+    expect(androidConfig(settings), isNot(contains(root.path)));
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      colors: _colors, library: _Shelf(), directory: Directory('unused'),
+      settings: settings, onSettings: (values) async => fail('授权不得写到可移植偏好中'),
+    )));
+    await tester.pumpAndSettle();
+    final path = find.text('备份路径');
+    for (final action in ['取消', '确定']) {
+      await tester.scrollUntilVisible(path, 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(path);
+      await tester.pumpAndSettle();
+      await _tap(tester, path);
+      expect(find.text('手动输入'), findsOneWidget);
+      expect(find.text('自带文件夹选择器'), findsOneWidget);
+      await _tap(tester, find.text('系统文件夹选择器'));
+      expect(find.textContaining(root.path), findsOneWidget);
+      expect(await selectedBackupFolder(), isNull);
+      await tester.tap(find.text(action));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      if (action == '取消') expect(await selectedBackupFolder(), isNull);
+    }
+    for (var i = 0; i < 50 && await selectedBackupFolder() == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(await selectedBackupFolder(), root.uri);
+    await tester.pumpAndSettle();
+    final clear = find.byTooltip('恢复应用专属目录');
+    await tester.ensureVisible(clear);
+    await tester.pumpAndSettle();
+    await _tap(tester, clear);
+    expect(await selectedBackupFolder(), isNull);
+    expect(find.text('请选择备份路径'), findsOneWidget);
+  });
 
   test('Android 与 Flutter 只迁移服务器编号和备份开关，不写出账号', () {
     final xml = androidConfig({
