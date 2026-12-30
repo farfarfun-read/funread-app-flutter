@@ -143,13 +143,34 @@ List<String> _bookTypes(Locale locale) => switch (locale.toString()) {
 const _groups = ['', 'ruleSearch', 'ruleExplore', 'ruleBookInfo', 'ruleToc', 'ruleContent'];
 const _tts = {
   '语音': {
-    'name': '名称',
-    'url': 'HTTPS 语音地址，使用 {{speakText}} 和 {{speakSpeed}}',
-    'contentType': '音频类型',
-    'header': '请求头 JSON',
+    'name': ('name', '名称'),
+    'url': 'url',
+    'contentType': 'Content-Type',
+    'concurrentRate': ('concurrent_rate', '并发率（concurrentRate）'),
+    ..._login,
+    'loginCheckJs': ('login_check_js', '登录检查 JS（loginCheckJs）'),
+    'header': ('source_http_header', '请求头（header）'),
     'jsLib': '脚本库',
   },
 };
+
+Map pastedSpeechEngine(String text) {
+  if (text.length > 8 << 20) throw const FormatException('来源配置过大');
+  try {
+    final data = jsonDecode(text);
+    final item = data is List ? data.firstOrNull : data;
+    if (item is! Map || item['name'] is! String || item['url'] is! String) {
+      throw const FormatException();
+    }
+    return {
+      for (final key in _tts.values.first.keys)
+        if (item[key] case final value?) key: value is String ? value : jsonEncode(value),
+      'enabledCookieJar': [true, 1].contains(item['enabledCookieJar']),
+    };
+  } catch (_) {
+    throw const FormatException('朗读引擎格式不对');
+  }
+}
 
 Map editableSource(Map source, bool rss) {
   final draft = {...source};
@@ -244,7 +265,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   bool flag(String key, bool def) => data[key] == null ? def : data[key] == true || data[key] == 1;
   late bool enabled = flag('enabled', true),
       explore = flag(widget.rss ? 'singleUrl' : 'enabledExplore', !widget.rss),
-      cookies = flag('enabledCookieJar', true);
+      cookies = flag('enabledCookieJar', !widget.speech);
   bool complete = false, busy = false;
   bool _confirming = false;
   late String _saved;
@@ -253,7 +274,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   @override
   void initState() {
     super.initState();
-    if (!widget.speech) _saved = _signature(_draft());
+    _saved = _signature(_draft());
     if (widget.showInitialHelp && widget.help != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ModalRoute.isCurrentOf(context) == true) submit('帮助');
@@ -262,7 +283,10 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   }
 
   Map _draft() => widget.speech
-      ? <String, String>{for (final key in _tts.values.first.keys) key: edits.first[key] ?? data[key] ?? ''}
+      ? <String, dynamic>{
+          for (final key in _tts.values.first.keys) key: edits.first[key] ?? value(0, key),
+          'enabledCookieJar': cookies,
+        }
       : sourceDraft(data, edits, widget.rss, [enabled, explore, cookies, kind], complete);
 
   String _signature(Map row) {
@@ -339,14 +363,14 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         text = next.trim();
       }
     }
-    final row = pastedSource(text, widget.rss);
+    final row = widget.speech ? pastedSpeechEngine(text) : pastedSource(text, widget.rss);
     FocusScope.of(context).unfocus();
     setState(() {
       data = row;
       if (!widget.rss) kind = (row['bookSourceType'] as int? ?? 0).clamp(0, 3);
       enabled = flag('enabled', true);
       explore = flag(widget.rss ? 'singleUrl' : 'enabledExplore', !widget.rss);
-      cookies = flag('enabledCookieJar', true);
+      cookies = flag('enabledCookieJar', !widget.speech);
       for (final edit in edits) {
         edit.clear();
       }
@@ -473,7 +497,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         final changed = _signature(draft) != _saved;
         source = await persist(draft, changed);
         if (!mounted) return;
-        if (changed) draft['lastUpdateTime'] = data['lastUpdateTime'] = source['lastUpdateTime'];
+        if (changed && !widget.speech) draft['lastUpdateTime'] = data['lastUpdateTime'] = source['lastUpdateTime'];
         _saved = _signature(draft);
       }
       switch (command) {
@@ -595,7 +619,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     }
     final input = inputs.putIfAbsent((index, key), () => _CodeController(
       value(index, key),
-      plain: widget.speech && (key == 'name' || key == 'contentType'),
+      plain: widget.speech && const ['name', 'contentType', 'concurrentRate'].contains(key),
+      syntax: widget.speech ? key : null,
     ));
     final decoration = ruleInput(label, _accent);
     final field = TextField(
@@ -612,7 +637,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       maxLines: widget.speech ? null : widget.maxLines,
       style: TextStyle(fontSize: 18, color: _ink),
       cursorColor: _accent,
-      decoration: widget.speech ? decoration.copyWith(helperText: key) : decoration.copyWith(
+      decoration: widget.speech ? decoration : decoration.copyWith(
         alignLabelWithHint: true,
         constraints: const BoxConstraints(minHeight: 49),
         contentPadding: const EdgeInsets.only(top: 3, bottom: 2),
@@ -653,7 +678,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         titleSpacing: widget.rss ? 0 : null,
         title: Text(
           widget.speech
-              ? '在线朗读'
+              ? context.label('speak_engine', '朗读引擎')
               : widget.rss
               ? context.label('rss_source_edit', '编辑订阅源')
               : context.label('edit_book_source', '编辑书源'),
@@ -684,9 +709,12 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               }
             },
             itemBuilder: (_) => [
-              if (widget.speech)
-                const PopupMenuItem(value: '复制', child: Text('复制'))
-              else ...[
+              if (widget.speech) ...[
+                if (widget.login != null) readerMenuOption(menuText, '登录', context.label('login', '登录')),
+                readerMenuOption(menuText, '复制', context.label('copy_source', '拷贝源')),
+                readerMenuOption(menuText, '粘贴', context.label('paste_source', '粘贴源')),
+                if (widget.help != null) readerMenuOption(menuText, '帮助', context.label('help', '帮助')),
+              ] else ...[
                 if (widget.login != null && '${edits.first['loginUrl'] ?? data['loginUrl'] ?? ''}'.trim().isNotEmpty)
                   readerMenuOption(menuText, '登录', context.label('login', '登录')),
                 if (!widget.rss && widget.search != null)
@@ -790,15 +818,18 @@ class _CodeEditorState extends State<CodeEditorPanel> {
 }
 
 class _CodeController extends TextEditingController {
-  _CodeController(String value, {this.plain = false}) : super(text: value);
+  _CodeController(String value, {this.plain = false, this.syntax}) : super(text: value);
 
   // BookSourceEditAdapter, RssSourceEditAdapter and CodeDialog all use CodeViewExtensions.
   static final _syntax = RegExp(
     r'(\|\||&&|%%|@js:|@Json:|@css:|@@|@XPath:|\|::|!=|[:=><%+^&?*-])'
     r'|("[A-Za-z0-9]*":|["{}\[\]])|(\\n)|(var)',
   );
+  static final _json = RegExp(r'("[A-Za-z0-9]*":|["{}\[\]])');
+  static final _js = RegExp(r'(\|::|!=|[:=><%+^&?*-])|(\\n)|(var)');
   static const _colors = [Color(0xffe65100), Color(0xff1565c0), Color(0xff607d8b), Color(0xff039be5)];
   final bool plain;
+  final String? syntax;
   final focus = FocusNode();
 
   @override
@@ -814,12 +845,18 @@ class _CodeController extends TextEditingController {
     }
     var offset = 0;
     final spans = <TextSpan>[];
-    for (final match in _syntax.allMatches(text)) {
-      if (match.start > offset) spans.add(TextSpan(text: text.substring(offset, match.start)));
+    final pattern = switch (syntax) {
+      'loginUi' => _json,
+      'loginCheckJs' => _js,
+      _ => _syntax,
+    };
+    for (final match in pattern.allMatches(text)) {
       var group = 1;
-      while (group < _colors.length && match[group] == null) {
+      while (group < match.groupCount && match[group] == null) {
         group++;
       }
+      if (syntax == 'loginUi' || syntax == 'loginCheckJs' && group > 1) group++;
+      if (match.start > offset) spans.add(TextSpan(text: text.substring(offset, match.start)));
       final color = _colors[group - 1];
       spans.add(
         TextSpan(

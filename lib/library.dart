@@ -503,9 +503,23 @@ class Library {
         options['discover'] == true && (original['exploreUrl'] ?? '').trim().isNotEmpty, issues,
       ])).single;
 
-  Future<void> saveSpeech(Map? old, Map draft) => old == null
-      ? importRules('httpTts', [draft]).then<void>((_) {})
-      : _call('editSpeech', [old['id'], old['lastUpdateTime'], draft, DateTime.now().microsecondsSinceEpoch]);
+  Future<Map> saveSpeech(Map? old, Map draft) async {
+    // Use the same full HttpTTS update and revision check as a reviewed import.
+    // Neither a pasted id nor a published timestamp can replace the editor's base.
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final id = old?['id'] ?? now ~/ 1000;
+    final stored = <String, dynamic>{
+      ...?old, ...draft, 'id': id,
+      'name': (draft['name'] as String).trim(),
+      'enabledCookieJar': [true, 1].contains(draft['enabledCookieJar'] ?? old?['enabledCookieJar']),
+    }..remove('lastUpdateTime');
+    await _call('reviewRules', ['httpTts', [[old, stored]], now]);
+    final revision = old?['lastUpdateTime'] as int? ?? 0;
+    final expected = now > revision ? now : revision + 1;
+    final saved = (await speechEngines()).where((row) => row['id'] == id && row['lastUpdateTime'] == expected).firstOrNull;
+    if (saved == null) throw const FormatException('语音服务已变更，请重新打开');
+    return saved;
+  }
   Future<void> deleteSpeech(Map row) => _call('deleteSpeech', [row['id'], row['lastUpdateTime']]);
   Future<List<Map>> speechEngines() => _read('speechEngines');
 

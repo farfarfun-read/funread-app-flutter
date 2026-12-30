@@ -42,7 +42,7 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
     try {
       switch (action) {
         case 'edit':
-          await editSpeechEngine(context, widget.db, engine);
+          await editSpeechEngine(context, widget.db, engine, widget.colors);
         case 'delete':
           if (!await confirmSelectionDelete(context, widget.colors, name: engine!['name']) || !mounted) return;
           await widget.db.deleteSpeech(engine);

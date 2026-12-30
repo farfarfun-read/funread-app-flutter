@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'document.dart' show readerTextDialog;
+import 'library_sources.dart' show openWeb;
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'selection_bar.dart';
@@ -66,26 +68,52 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
   return changed;
 }
 
-Future<void> editSpeechEngine(BuildContext context, Library db, Map? row) async {
+Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map colors) async {
+  var current = row;
   await Navigator.push<void>(
     context,
     MaterialPageRoute(
-      builder: (_) => SourceFieldsPanel(
+      builder: (route) => SourceFieldsPanel(
         original: row ?? const {},
         rss: false,
         speech: true,
-        save: (draft) async {
+        colors: colors,
+        help: (_) async {
+          final text = await rootBundle.loadString('android/app/src/main/assets/web/help/md/httpTTSHelp.md');
+          if (!route.mounted) return;
+          final title = route.label('help', '帮助');
+          await readerTextDialog(route, colors, title, text, close: route.label('close', '关闭'),
+              link: (dialog, url) => openWeb(dialog, db, title, url));
+        },
+        persist: (draft, changed) async {
+          if (!changed && current != null) {
+            final rows = await db.speechEngines();
+            final old = current!;
+            if (!rows.any((r) => r['id'] == old['id'] && r['lastUpdateTime'] == old['lastUpdateTime'])) {
+              throw const FormatException('语音服务已变更，请重新打开');
+            }
+            return old;
+          }
           if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://')) {
             throw const FormatException('请填写名称和 HTTPS 语音地址');
           }
-          if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map) {
-            throw const FormatException('请求头必须为 JSON 对象');
+          for (final field in ['header', 'loginUi']) {
+            if (draft[field].trim().isEmpty) continue;
+            try {
+              final value = jsonDecode(draft[field]);
+              if (field == 'header' ? value is! Map : value is! List) throw const FormatException();
+            } on FormatException {
+              throw FormatException(field == 'header' ? '请求头必须为 JSON 对象' : '登录 UI 必须为 JSON 数组');
+            }
           }
-          await db.saveSpeech(row, {
+          final saved = await db.saveSpeech(current, {
             ...draft,
             'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
-            'header': draft['header'].isEmpty ? null : draft['header'],
+            for (final field in ['header', 'loginUi', 'loginUrl', 'loginCheckJs', 'jsLib'])
+              if (draft[field].isEmpty) field: null,
           });
+          current = saved;
+          return saved;
         },
       ),
     ),
@@ -239,7 +267,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       return;
     }
     final tab = _tab;
-    if (tab == 4) return editSpeechEngine(context, db, row);
+    if (tab == 4) return editSpeechEngine(context, db, row, widget.colors);
     if (tab == 3) {
       final draft = await _form(_tabs[tab], row, {'key': '按键文字', 'value': '插入内容'});
       if (draft == null) return;
