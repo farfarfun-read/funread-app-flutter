@@ -173,6 +173,23 @@ void main() {
     expect(await transfer(pull, never), 'equal');
     expect(writes.length, 3);
     remote = latest;
+    const tap = ProgressDirection.sync;
+    expect(await transfer(tap, (title, position) async {
+      expect([title, position], ['第二章', 0]);
+      return false;
+    }), isNull);
+    expect((await db.book(url))!['durChapterIndex'], 0);
+    await expectLater(transfer(tap, (_, _) async {
+      tag = '"changed-again"';
+      return true;
+    }), throwsFormatException);
+    expect((await db.book(url))!['durChapterIndex'], 0);
+    expect(await transfer(tap, accept), 'download');
+    expect(await transfer(tap, never), 'equal');
+    expect(writes.length, 3);
+    remote = first;
+    expect(await transfer(pull, accept), 'download');
+    remote = latest;
     expect(await transfer(overwrite, cancel), isNull);
     tag = 'W/"stale"';
     await expectLater(transfer(overwrite, never), throwsFormatException);
@@ -197,6 +214,7 @@ void main() {
     remote = jsonEncode({...jsonDecode(latest!) as Map, 'durChapterTime': DateTime.now().millisecondsSinceEpoch});
     await db.bookSimulation((await db.books()).single, 0, 1, true, DateTime.now());
     expect(await transfer(pull, never), 'hidden');
+    expect(await transfer(tap, never), 'hidden');
     await db.bookSimulation((await db.books()).single, 0, 1, false, DateTime.now());
     expect(await transfer(pull, never), 'download');
     expect((await db.book(url))!['durChapterIndex'], 1);
@@ -220,6 +238,13 @@ void main() {
     await expectLater(saved(never), throwsA(isA<FormatException>().having(
       (e) => e.toString(), 'error', isNot(contains('secret')),
     )));
+    remote = first;
+    expect(await transfer(tap, never), 'upload');
+    expect(jsonDecode(remote!)['durChapterIndex'], 1);
+    expect(writes.last, '"current"');
+    remote = null;
+    expect(await transfer(tap, never), 'upload');
+    expect(writes.last, '*');
   });
 
   test('书库和启动恢复限定 HTTPS 目录，使用强 ETag 并拒绝过期备份', () async {

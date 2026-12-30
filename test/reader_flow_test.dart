@@ -310,6 +310,20 @@ void main() {
     }
   });
 
+  testWidgets('点击区域同步进度也遵守账号的同步开关', (tester) async {
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    FlutterSecureStorage.setMockInitialValues({
+      'funread.webdav': '["https://reader.example/", "ci", "secret", false]',
+    });
+    await tester.pumpWidget(_reader(_Books(), layout: {'taps': [2, 2, 1, 2, 0, 20, 2, 1, 1]}));
+    await tester.pumpAndSettle();
+    final bounds = tester.getRect(find.byType(ReadingPages));
+    await tester.tapAt(bounds.centerRight - const Offset(40, 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('请先开启同步阅读进度'), findsOneWidget);
+    expect(_pages(tester).text, '😀雪正落');
+  });
+
   testWidgets('新账号默认同步并检查备份，取消保存不会写入账号', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(MaterialApp(home: BackupScreen(

@@ -105,7 +105,7 @@ Future<String?> exportFilenameRule(String name, String author, String script, {i
 }
 
 enum ChapterRefresh { current, after, all }
-enum ProgressDirection { pull, overwrite }
+enum ProgressDirection { pull, overwrite, sync }
 
 const _onlineSpace = r'(?:\u00a0|&(?:amp;)?(?:nbsp|#0*160|#x0*a0);)';
 final _onlineSpaces = RegExp('$_onlineSpace(?:[ \\t　]*$_onlineSpace)*', caseSensitive: false);

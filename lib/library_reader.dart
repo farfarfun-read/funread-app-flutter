@@ -418,7 +418,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _cloudProgress(ProgressDirection direction) async {
-    if (_checkingProgress || !widget.inBookshelf || !_showCloudProgress) return;
+    if (_checkingProgress || !widget.inBookshelf) return;
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
     final request = _request, offset = _position, url = _url;
@@ -430,11 +430,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (!mounted || !current()) return;
       final result = await Dav.savedReaderProgress(db, url, direction, current: current, confirm: (chapter, position) async {
         if (!mounted || !current()) return false;
-        final pull = direction == ProgressDirection.pull;
-        final title = pull ? context.label('get_book_progress', '拉取云端进度')
-            : context.label('cover_book_progress', '覆盖云端进度');
-        final message = pull ? context.label('current_progress_exceeds_cloud', '当前进度超过云端进度，是否同步？')
-            : '使用当前阅读进度覆盖云端进度？';
+        final title = direction == ProgressDirection.overwrite
+            ? context.label('cover_book_progress', '覆盖云端进度') : context.label('get_book_progress', '拉取云端进度');
+        final message = switch (direction) {
+          ProgressDirection.pull => context.label('current_progress_exceeds_cloud', '当前进度超过云端进度，是否同步？'),
+          ProgressDirection.overwrite => '使用当前阅读进度覆盖云端进度？',
+          ProgressDirection.sync => context.label('cloud_progress_exceeds_current', '云端进度超过当前进度，是否同步？'),
+        };
         final choice = await readerDialog<bool>(context: context, builder: (dialog) => readerAlert(
           _dialogColors, title, Text('$message\n$chapter  ·  $position'), [
             TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('no', '否'))),
@@ -451,7 +453,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         case 'upload':
           _message(context.label('upload_book_success', '上传成功'));
         case 'equal':
-          _message('阅读进度已一致');
+          _message(context.label('sync_book_progress_success', '进度同步成功'));
         case 'missing':
           _message('未找到云端阅读进度');
         case 'hidden':
@@ -2238,10 +2240,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         await db.bookReplace(_book, !enabled);
         _message(enabled ? '已关闭本书净化' : '已开启本书净化');
       } else {
-        await _writes;
-        if (!mounted || generation != _request) return;
-        await syncSavedBook(db, _url, opening: false, manual: true);
-        _message('已同步阅读进度');
+        return;
       }
       if (mounted && generation == _request) await _open(resume: true, keepMenu: action == 17);
     } catch (error) {
@@ -2291,8 +2290,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _paragraph(action == 15 ? -1 : 1);
       case 17:
       case 18:
-      case 20:
         _chapterAction(action);
+      case 20:
+        _cloudProgress(ProgressDirection.sync);
       case 19:
         _search();
     }

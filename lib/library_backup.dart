@@ -829,22 +829,18 @@ Future<bool> resumeReadingProgress(
 
 Future<void> syncSavedBook(Library db, String url, {
   required bool opening,
-  bool manual = false,
   bool resumed = false,
   Future<bool> Function(String, int)? confirm,
 }) async {
   final raw = await _storage.read(key: _key);
-  if (raw == null) {
-    if (manual) throw const FormatException('请先在备份与恢复中保存 WebDAV 账号');
-    return;
-  }
+  if (raw == null) return;
   final account = jsonDecode(raw);
-  if (!manual && (account is! List || account.length < 4 || account[3] != true)) return;
+  if (account is! List || account.length < 4 || account[3] != true) return;
   if (resumed && (account.length < 7 || account[6] != true)) return;
   final dav = Dav.saved(account);
   try {
     final task = dav.sync(db, (_, _) {}, url: url, downloadOnly: opening,
-        confirm: manual ? null : opening && confirm != null ? confirm : (_, _) async => false);
+        confirm: opening && confirm != null ? confirm : (_, _) async => false);
     if (opening) {
       await task;
     } else {
@@ -954,8 +950,8 @@ class Dav {
     final (remote, tag) = await _send('GET', path);
     final plan = await db.syncProgress(book, remote, preview: true, direction: direction);
     if (!await current()) return null;
-    if (direction == ProgressDirection.pull) {
-      if (plan.first != 'download') return plan.first;
+    if (plan.first == 'download') {
+      if (direction == ProgressDirection.overwrite) throw const FormatException('无法生成本地阅读进度');
       if (plan[3] == true) {
         if (!await confirm(plan[1], plan[2]) || !await current()) return null;
         // A confirmation applies only to the progress shown to the reader.
@@ -965,11 +961,15 @@ class Dav {
       final result = await db.syncProgress(book, remote, direction: direction);
       return result.first;
     }
-    if (plan.first != 'upload') throw const FormatException('无法生成本地阅读进度');
+    if (plan.first != 'upload') return plan.first;
+    if (direction == ProgressDirection.pull) throw const FormatException('无法拉取云端阅读进度');
     if (remote != null && (tag == null || !_strongTag.hasMatch(tag))) {
       throw const FormatException('服务端未返回有效的 ETag，已保留远端进度');
     }
-    if (!await confirm(book['durChapterTitle'] ?? '', book['durChapterPos']) || !await current()) return null;
+    if (direction == ProgressDirection.overwrite &&
+        (!await confirm(book['durChapterTitle'] ?? '', book['durChapterPos']) || !await current())) {
+      return null;
+    }
     final fresh = progressBooks(await db.books(), url).singleOrNull;
     if (fresh == null || const ['origin', 'name', 'author', 'type', 'syncTime', 'durChapterIndex',
         'durChapterTitle', 'durChapterPos', 'durChapterTime'].any((key) => book[key] != fresh[key])) {
