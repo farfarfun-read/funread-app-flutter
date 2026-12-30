@@ -394,6 +394,14 @@ class _Player extends BaseAudioHandler {
   final _artwork = PlaybackArtwork();
   final player = AudioPlayer(
     handleInterruptions: false, handleAudioSessionActivation: false, useProxyForRequestHeaders: false,
+    // ExoPlayerHelper uses one tenth of Media3 1.8.0's start/restart
+    // thresholds while keeping both buffer targets at 50 seconds.
+    audioLoadConfiguration: const AudioLoadConfiguration(
+      androidLoadControl: AndroidLoadControl(
+        bufferForPlaybackDuration: Duration(milliseconds: 100),
+        bufferForPlaybackAfterRebufferDuration: Duration(milliseconds: 200),
+      ),
+    ),
   );
   late final _resources = PlaybackResources(
     pause: (transient) => _pauseAudio(transient),
