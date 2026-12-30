@@ -199,6 +199,25 @@ void main() {
     expect(calls, hasLength(2));
   }));
 
+  test('播放中手动清理立即移除临时文件，正在传输的音频不中断也不重新写入', () => connect(() async {
+    final stream = await open('/slow');
+    final incoming = await load(stream);
+    final chunks = StreamIterator(incoming);
+    expect(await chunks.moveNext(), isTrue);
+    final received = [...chunks.current];
+    await cache.purge();
+    expect(await folder.list().isEmpty, isTrue);
+    release.complete();
+    while (await chunks.moveNext()) {
+      received.addAll(chunks.current);
+    }
+    expect(received, clip);
+    expect(await folder.list().isEmpty, isTrue);
+    expect(calls, hasLength(1));
+    expect(await read(await open('/slow')), clip);
+    expect(calls, hasLength(2));
+  }));
+
   test('同站登录流播按当前会话取音频，登录响应不进缓存，跨站跳转不发送 Cookie', () => connect(() async {
     FlutterSecureStorage.setMockInitialValues({});
     final cert = '${root.path}/cert.pem', key = '${root.path}/key.pem';

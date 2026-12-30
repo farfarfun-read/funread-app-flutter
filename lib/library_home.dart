@@ -2021,6 +2021,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _clearCache() async {
     await db.clearPrefetch();
     await cleanMangaCache(db, all: true);
+    await clearPlaybackCache(db);
     _covers.clear();
     PaintingBinding.instance.imageCache.clear();
   }
@@ -2123,7 +2124,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         _numericPreference('webPort', 'web_port_title', _options['webPort'] ?? 1122, 1024, 60000,
             _label('web_port_summary', '当前端口 %s').replaceAll('%s', '${_options['webPort'] ?? 1122}')),
         _cleanupPreference(_label('clear_cache', '清理缓存'),
-            _label('clear_cache_scope', '清除自动预读章节、漫画图片缓存和内存图片缓存。保留离线下载、本地书籍和手动修改。'), _clearCache),
+            _label('clear_cache_scope', '清除自动预读章节、漫画图片缓存、音频播放缓存和内存图片缓存。保留离线下载、本地书籍和手动修改。'), _clearCache),
         if (Platform.isAndroid)
           _cleanupPreference(_label('clear_webview_data', '清除 WebView 数据'),
               _label('webview_clear_scope', '清除内置浏览器缓存、网站存储和 Cookie，网站可能需要重新登录。'), _clearWebView),

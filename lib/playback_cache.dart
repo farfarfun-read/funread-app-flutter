@@ -88,11 +88,18 @@ class PlaybackCache {
 
   Future<void> invalidate() async {
     _revision++;
-    final expired = _files.values.toList();
+    final expired = [for (final clip in _files.values) clip.file, ?_track?._partial];
     _files.clear();
-    for (final clip in expired) {
-      await _remove(clip.file);
+    for (final file in expired) {
+      await _remove(file);
     }
+  }
+
+  /// Explicit cache cleanup also sweeps files left by a killed process.
+  /// The active track's playback connection is independent of the writes.
+  Future<void> purge() async {
+    await invalidate();
+    await _directoryPath;
   }
 
   Future<void> clear() async {
@@ -132,6 +139,7 @@ class _Track {
     source['bookSourceUrl'], source['lastUpdateTime'], url.toString(), headers,
   ]))).toString();
   bool _writing = false;
+  File? _partial;
   bool get _live => cache._track == this;
 
   Uri start() {
@@ -291,7 +299,7 @@ class _Track {
     List<int>? last;
     try {
       try {
-        file = await cache._reserve(length);
+        file = _partial = await cache._reserve(length);
         sink = await file?.open(mode: FileMode.writeOnly);
       } on FileSystemException {
         // A full cache must not prevent online playback.
@@ -299,6 +307,10 @@ class _Track {
       await for (final chunk in body) {
         if (!_live) return;
         count += chunk.length;
+        if (sink != null && revision != cache._revision) {
+          await sink.close();
+          sink = null;
+        }
         if (sink != null && count <= length) {
           try {
             await sink.writeFrom(chunk);
@@ -328,6 +340,7 @@ class _Track {
       }
       if (last != null) out.add(last);
     } finally {
+      _partial = null;
       await sink?.close();
       if (file != null) await _remove(file);
     }

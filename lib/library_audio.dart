@@ -28,6 +28,12 @@ import 'transfer_locks.dart';
 
 Future<_Player>? _service;
 ReaderMediaButtons? _buttons;
+final _streams = PlaybackCache();
+
+Future<void> clearPlaybackCache(Library db) async {
+  final owner = await _service;
+  if (owner?._db == null || owner?._db == db) await _streams.purge();
+}
 
 Future<({String url, bool Function() active})?> activePlayback(Library db) async {
   final handler = await _service;
@@ -386,7 +392,6 @@ Future<int> reverseAudioToc(Library db, Map book, int index, String key, bool re
 class _Player extends BaseAudioHandler {
   Narration? narration;
   final _artwork = PlaybackArtwork();
-  final _streams = PlaybackCache();
   final player = AudioPlayer(
     handleInterruptions: false, handleAudioSessionActivation: false, useProxyForRequestHeaders: false,
   );
@@ -1088,7 +1093,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
           if (!current()) return;
           if (action == 'login' || handler.source?['lastUpdateTime'] != updated['lastUpdateTime']) {
             handler._resolvedMedia = {};
-            unawaited(handler._streams.invalidate());
+            unawaited(_streams.invalidate());
           }
           handler.source = updated;
         case 'audioPlayWakeLock':
