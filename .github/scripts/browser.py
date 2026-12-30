@@ -288,7 +288,10 @@ def replay(browser, version, checkout):
         page.keyboard.press("NumpadEnter")
         expect(page.get_by_role("tab", name="编辑源", exact=True)).to_have_attribute("aria-selected", "true")
         page.mouse.click(865, 159)
-        generated = page.locator("textarea:focus").first.input_value()
+        # Flutter can select the tab before its focused editing host receives the JSON.
+        editor = page.locator("textarea:focus").first
+        expect(editor).to_have_value(re.compile(r'"bookSourceUrl"\s*:\s*"即刻生成"'))
+        generated = editor.input_value()
         assert json.loads(generated)["bookSourceUrl"] == "即刻生成", generated
         print(version, "shortcut chords and keypad source generation matched")
 
