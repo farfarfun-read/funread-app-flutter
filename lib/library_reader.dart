@@ -33,6 +33,7 @@ import 'pdf_chapters.dart';
 import 'photo.dart';
 import 'reader_actions.dart';
 import 'reader_choice.dart';
+import 'reader_menu_overlay.dart' show readerMenuTransition;
 import 'reader_theme.dart';
 import 'reading_pages.dart';
 import 'reading_settings.dart';
@@ -278,7 +279,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   final _inline = <int, int>{};
   Widget? _heading;
   String? _text, _error;
-  bool _loading = false, _menu = false, _lastPage = false;
+  bool _loading = false, _menu = false, _closingMenu = false, _lastPage = false;
   (Size, TextStyle, TextScaler, TextDirection, double?, double, double)? _layout;
   List<int>? _columns;
   Map<int, double> _leading = {};
@@ -795,7 +796,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         case 1:
           await photo.refresh(() => _loadImage(index, refresh: true));
         case 3:
-          setState(() => _menu = true);
+          _openMenu();
         case 2:
         case 4:
           final save = choice == 2 && _saveImage != null ? _saveImage : await pickExportFolder(context, colors);
@@ -1339,7 +1340,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .16),
   );
 
-  Widget _brightnessBar(double barHeight) {
+  Widget _brightnessBar() {
     final theme = Theme.of(context);
     final right = _style['brightnessVwPos'] == true;
     final automatic = _style['brightnessAuto'] != false;
@@ -1348,45 +1349,46 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (key == 'brightnessAuto') _brightness();
       widget.onStyle(_style);
     }
-    return Positioned(
-      top: barHeight + 16, bottom: 178, left: right ? null : 16, right: right ? 16 : null, width: 44,
-      child: Material(
-        borderRadius: BorderRadius.circular(16),
-        color: _menuColor.withValues(alpha: .8),
-        child: Column(children: [
-          IconButton(
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-            tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
-            icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
-                color: automatic ? _accent : theme.disabledColor),
-            onPressed: () => toggle('brightnessAuto', !automatic),
-          ),
-          Expanded(child: SliderTheme(data: _sliderTheme.copyWith(
-            thumbShape: const _BrightnessThumb(),
-            disabledThumbColor: theme.colorScheme.onSurface.withValues(alpha: .26),
-            disabledActiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
-            disabledInactiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
-          ), child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
-            builder: (_, update) => Slider(
-              max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
-              activeColor: _accent,
-              onChanged: automatic ? null : (value) {
-                update(() => _style = {..._style, _brightnessKey: value.round()});
-                _brightness();
-              },
-              onChangeEnd: (_) => widget.onStyle(_style),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Align(alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+        child: SizedBox(width: 44, child: Material(
+          borderRadius: BorderRadius.circular(16),
+          color: _menuColor.withValues(alpha: .8),
+          child: Column(children: [
+            IconButton(
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
+              icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
+                  color: automatic ? _accent : theme.disabledColor),
+              onPressed: () => toggle('brightnessAuto', !automatic),
             ),
-          )))),
-          IconButton(
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-            tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
-            icon: ImageIcon(const AssetImage('assets/navigation/swap_horiz.png'), color: _menuText),
-            onPressed: () => toggle('brightnessVwPos', !right),
-          ),
-        ]),
-      ),
+            Expanded(child: SliderTheme(data: _sliderTheme.copyWith(
+              thumbShape: const _BrightnessThumb(),
+              disabledThumbColor: theme.colorScheme.onSurface.withValues(alpha: .26),
+              disabledActiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+              disabledInactiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+            ), child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
+              builder: (_, update) => Slider(
+                max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
+                activeColor: _accent,
+                onChanged: automatic ? null : (value) {
+                  update(() => _style = {..._style, _brightnessKey: value.round()});
+                  _brightness();
+                },
+                onChangeEnd: (_) => widget.onStyle(_style),
+              ),
+            )))),
+            IconButton(
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
+              icon: ImageIcon(const AssetImage('assets/navigation/swap_horiz.png'), color: _menuText),
+              onPressed: () => toggle('brightnessVwPos', !right),
+            ),
+          ]),
+        ))),
     );
   }
 
@@ -2319,15 +2321,36 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  bool get _animateMenu => !widget.ink && !MediaQuery.disableAnimationsOf(context);
+
+  void _openMenu() {
+    setState(() {
+      _menu = true;
+      _closingMenu = false;
+    });
+    if (!_animateMenu) _menuShown();
+  }
+
+  void _menuShown() {
+    if (_menu && ModalRoute.isCurrentOf(context) == true) widget.onMenuHelp?.call();
+  }
+
+  void _closeMenu() {
+    if (!_menu || _closingMenu) return;
+    setState(() {
+      if (_animateMenu) {
+        _closingMenu = true;
+      } else {
+        _menu = false;
+      }
+    });
+  }
+
   void _tap(int action) {
-    if (_menu) {
-      setState(() => _menu = false);
-      return;
-    }
+    if (_menu) return _closeMenu();
     switch (action) {
       case 0:
-        setState(() => _menu = true);
-        widget.onMenuHelp?.call();
+        _openMenu();
       case 1:
         _turn(1);
       case 2:
@@ -2844,11 +2867,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         label: Text('本章插图 (${_images.length})'),
                       ),
                     ),
-                  if (_menu) ...[
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
+                  if (_menu) Positioned.fill(child: LayoutBuilder(builder: (_, bounds) => readerMenuTransition(
+                    closing: _closingMenu, animate: _animateMenu,
+                    content: context.label('content', '内容'), dismiss: _closeMenu,
+                    onEnd: _closingMenu ? () => setState(() => _menu = _closingMenu = false)
+                        : _animateMenu ? _menuShown : null,
+                    top: SizedBox(
                       height: barHeight,
                       child: AppBar(
                         primary: false,
@@ -2963,10 +2987,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         ],
                       ),
                     ),
-                    if (_style['showBrightnessView'] != false && MediaQuery.sizeOf(context).height -
-                        MediaQuery.paddingOf(context).vertical >= barHeight + 342) _brightnessBar(barHeight),
-                    Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
-                  ],
+                    middle: _style['showBrightnessView'] != false && bounds.maxHeight >= barHeight + 342
+                        ? _brightnessBar() : null,
+                    bottom: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: (bounds.maxHeight - barHeight).clamp(0, bounds.maxHeight)),
+                      child: SingleChildScrollView(child: _bottomMenu()),
+                    ),
+                  ))),
                 ],
                 )),
               ),

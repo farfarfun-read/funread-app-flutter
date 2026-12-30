@@ -227,7 +227,7 @@ class _CachedSearchBooks extends _OnlineBooks {
 }
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
-    Future<void> Function()? idleBackup,
+    Future<void> Function()? idleBackup, VoidCallback? onMenuHelp,
     Future<String?> Function(Map)? onBookSource, bool inBookshelf = true,
     Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
@@ -235,6 +235,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     url: db.bookInfo['bookUrl'],
     inBookshelf: inBookshelf,
     onIdleBackup: idleBackup,
+    onMenuHelp: onMenuHelp,
     recordTime: false,
     fontSize: 20,
     style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
@@ -1580,6 +1581,78 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pumpAndSettle();
     expect(db.saved.last, (1, 0));
+  });
+
+  testWidgets('正文菜单展开后再显示帮助，动画期间点击正文不穿透、不提前收起', (tester) async {
+    final db = _Books();
+    var help = 0;
+    await tester.pumpWidget(_reader(db, onMenuHelp: () => help++));
+    await tester.pumpAndSettle();
+    final center = tester.getCenter(find.byType(ReadingPages));
+    final bar = find.byType(AppBar);
+    final bottom = find.byTooltip('阅读设置');
+    await tester.tapAt(center);
+    await tester.pump();
+    expect(tester.getBottomLeft(bar).dy, 0);
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(tester.getTopLeft(bar).dy, inExclusiveRange(-78, 0));
+    final midway = tester.getCenter(bottom).dy;
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 109));
+    expect(help, 0);
+    await tester.pump(const Duration(milliseconds: 2));
+    expect(tester.getTopLeft(bar).dy, 0);
+    expect(tester.getCenter(bottom).dy, lessThan(midway));
+    expect(help, 1);
+    await tester.tapAt(center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(tester.getTopLeft(bar).dy, inExclusiveRange(-78, 0));
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 91));
+    expect(bar, findsNothing);
+    expect(help, 1);
+    expect(db.saved.last, (0, 0));
+  });
+
+  testWidgets('系统关闭动效后正文菜单和首次帮助在第一帧显示', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    var help = 0;
+    await tester.pumpWidget(_reader(_Books(), onMenuHelp: () => help++));
+    await tester.pumpAndSettle();
+    final center = tester.getCenter(find.byType(ReadingPages));
+    await tester.tapAt(center);
+    await tester.pump();
+    expect(help, 1);
+    expect(tester.getTopLeft(find.byType(AppBar)).dy, 0);
+    await tester.tapAt(center);
+    await tester.pump();
+    expect(find.byType(AppBar), findsNothing);
+  });
+
+  testWidgets('电子纸的正文菜单和首次帮助立即显示，短屏可以滚动到底栏', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 200);
+    addTearDown(tester.view.reset);
+    var help = 0;
+    await tester.pumpWidget(_reader(_Books(), ink: true, onMenuHelp: () => help++));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ReadingPages));
+    await tester.pump();
+    expect(tester.getTopLeft(find.byType(AppBar)).dy, 0);
+    expect(help, 1);
+    expect(find.byTooltip('关闭自动亮度'), findsNothing);
+    final button = find.byTooltip('阅读设置');
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    expect(help, 1);
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(160, 320));
+    await tester.pump();
+    expect(find.byType(AppBar), findsNothing);
   });
 
   testWidgets('阅读菜单切换亮度位置和自动亮度后保存', (tester) async {
