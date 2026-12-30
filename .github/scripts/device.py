@@ -2318,29 +2318,44 @@ def offline_manga():
     launch()
 
 
+def has_media_session(sessions, package, state, chapter):
+    # Dumpsys includes every player. Match the app, playback state and
+    # current chapter in the same session, even if another app is playing.
+    for session in re.split(r"(?m)^\s*package=", sessions)[1:]:
+        if (session.splitlines()[0].strip() == package
+                and re.search(r"state=PlaybackState .*?state=(?:" + state + r")\b", session)
+                and re.search(r"metadata: .*description=.*" + re.escape(chapter), session)):
+            return True
+    return False
+
+
 def offline_audio():
     url = seed_offline_media(audio=True)
     locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
     locate("^播放$", tap=True)
-    def pause_background(*, sleep=False):
+
+    def wait_for_state(state):
         # The active slider emits accessibility events faster than uiautomator can wait for idle.
         for _ in range(30):
             sessions = shell("dumpsys", "media_session")
-            if APP in sessions and re.search(r"state=PlaybackState .*?state=(?:PLAYING|3\b)", sessions):
-                break
+            if has_media_session(sessions, APP, state, "OfflineTrack"):
+                return
             time.sleep(1)
-        else:
-            raise AssertionError("No playing media session: " + sessions[:3000])
+        raise AssertionError((APP, state, "OfflineTrack", sessions[:3000]))
+
+    def pause_background(*, sleep=False):
+        wait_for_state("PLAYING|3")
         shell("input", "keyevent", "KEYCODE_SLEEP" if sleep else "HOME")
         try:
             time.sleep(2)
             if sleep:
                 assert "mWakefulness=Asleep" in shell("dumpsys", "power")
             sessions = shell("dumpsys", "media_session")
-            assert APP in sessions and re.search(r"state=PlaybackState .*?state=(?:PLAYING|3\b)", sessions)
+            assert has_media_session(sessions, APP, "PLAYING|3", "OfflineTrack"), sessions[:3000]
             shell("cmd", "media_session", "dispatch", "pause")
             time.sleep(1)
+            wait_for_state("PAUSED|2")
         finally:
             if sleep:
                 shell("input", "keyevent", "KEYCODE_WAKEUP")
@@ -2549,16 +2564,12 @@ def compare_media(*, manga=False):
         print(version, "verified manga images, middle page, second chapter and position", played, flush=True)
 
     def wait_for_state(state, chapter, track=None):
-        # Match the player, state and current chapter in the same session.
         # A cached replay need not issue another HTTP range request.
         for _ in range(40):
             sessions = shell("dumpsys", "media_session")
-            for session in re.split(r"(?m)^\s*package=", sessions)[1:]:
-                if (session.splitlines()[0].strip() == package
-                        and (track is None or played and played[-1] == track)
-                        and re.search(r"state=PlaybackState .*?state=(?:" + state + r")\b", session)
-                        and re.search(r"metadata: .*description=.*" + re.escape(chapter), session)):
-                    return
+            if ((track is None or played and played[-1] == track)
+                    and has_media_session(sessions, package, state, chapter)):
+                return
             time.sleep(.5)
         raise AssertionError((package, state, chapter, played, sessions[:3500]))
 
