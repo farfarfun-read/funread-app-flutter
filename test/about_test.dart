@@ -130,6 +130,20 @@ void main() {
     done.complete();
     await tester.pump();
     expect(calls, ['share', 'scoring', 'check_update', 'update_log', 'project_home', 'privacyPolicy']);
+
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: AboutScreen(
+      config: {...config, 'icon': null, 'version': 'v0.0.3'}, invoke: (_) async {},
+    )));
+    await tester.pumpAndSettle();
+    final icon = find.ancestor(of: find.image(const AssetImage('assets/image_funread.png')), matching: find.byType(ClipOval));
+    expect(tester.getRect(icon), const Rect.fromLTWH(126, 92, 68, 68));
+    expect(find.text('v0.0.3'), findsOneWidget);
+    final description = tester.widget<Text>(find.byWidgetPredicate(
+        (w) => w is Text && w.textSpan?.toPlainText() == 'Read in FunRead'));
+    expect(description.style!.height! * description.style!.fontSize!, 26);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('无匹配 APK 时仅可手动前往发布页，离线日志随应用提供', (tester) async {

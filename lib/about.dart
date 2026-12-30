@@ -103,18 +103,20 @@ class _AboutScreenState extends State<AboutScreen> {
       ),
       child: Column(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: widget.config['icon'] == null
-                ? Image.asset('assets/image_funread.png', width: 68, height: 68, fit: BoxFit.cover, excludeFromSemantics: true)
-                : Image.memory(widget.config['icon'], width: 68, height: 68, fit: BoxFit.cover, excludeFromSemantics: true),
-          ),
-          const SizedBox(height: 12),
+          if (widget.config['icon'] == null)
+            ClipOval(child: Image.asset('assets/image_funread.png', width: 68, height: 68,
+                fit: BoxFit.cover, excludeFromSemantics: true))
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.memory(widget.config['icon'], width: 68, height: 68, fit: BoxFit.cover, excludeFromSemantics: true),
+            ),
+          const SizedBox(height: 11),
           Text(
             name,
             style: TextStyle(fontSize: 21, height: 32 / 21, letterSpacing: 0, color: color('text'), fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -142,7 +144,7 @@ class _AboutScreenState extends State<AboutScreen> {
             ),
             textAlign: TextAlign.center,
             textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
-            style: TextStyle(fontSize: 13, height: 1.95, letterSpacing: 0, color: color('secondary')),
+            style: TextStyle(fontSize: 13, height: 2, letterSpacing: -.05, color: color('secondary')),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -161,7 +163,7 @@ class _AboutScreenState extends State<AboutScreen> {
       return Semantics(
         header: true,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 7),
           child: Text(
             row['title'],
             style: TextStyle(fontSize: 13, height: 1.4, fontWeight: FontWeight.bold, color: color('accent')),
