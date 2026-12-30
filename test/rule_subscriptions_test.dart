@@ -109,9 +109,35 @@ void main() {
     expect((await db.source(false, row['bookSourceUrl']!))['bookSourceName'], '书库');
   });
 
-  testWidgets('订阅的标签和编辑菜单沿用八种语言的 rule_type 数组', (tester) async {
+  testWidgets('空订阅说明使用系统次要文字和原版的 14sp 字号、20dp 行距', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    const message = '添加大佬们提供的规则导入地址\n添加后点击可导入规则';
+    for (final night in [false, true]) {
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(night),
+        home: AppLabels(labels: const {'rule_sub_empty_msg': message}, child: RuleSubscriptionsScreen(
+          colors: {'background': night ? 0xff191919 : 0xfff6f7fb, 'primary': 0xff283593,
+            'accent': 0xff105ffa, 'text': night ? 0xffeeeeee : 0xff212121, 'secondary': 0xff737373},
+          load: () async => [], changes: const Stream.empty(),
+          open: (_) async {}, delete: (_) async {}, move: (_, _, _) async {}, save: (_, _, _, _) async {},
+        )),
+      ));
+      await tester.pumpAndSettle();
+      final label = find.text(message);
+      final style = tester.widget<Text>(label).style!;
+      expect(style.fontSize, 14);
+      expect(style.color, night ? Colors.white70 : Colors.black54);
+      expect(tester.getSize(label), const Size(196, 40));
+      expect(tester.getCenter(label).dx, 160);
+    }
+  });
+
+  testWidgets('320dp 放大字体的订阅标签与编辑菜单沿用八种语言的 rule_type 数组，始终保留网址', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     for (final (locale, labels) in [
       ('en', ['BookSource', 'RssSource', 'ReplaceRule']),
       ('ja', ['BookSource', 'RssSource', 'ReplaceRule']),
@@ -136,9 +162,13 @@ void main() {
         )),
       ));
       await tester.pumpAndSettle();
-      for (final label in labels) {
+      for (final (index, label) in labels.indexed) {
         expect(find.text(label), findsOneWidget);
+        final url = find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == 'https://site.invalid/$index');
+        expect(tester.getSize(url).width, greaterThanOrEqualTo(48), reason: locale);
+        expect(tester.getRect(url).left, greaterThan(tester.getRect(find.text(label)).right));
       }
+      expect(tester.takeException(), isNull, reason: locale);
       await tester.tap(find.byTooltip(strings['add']));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(PopupMenuButton<int>));

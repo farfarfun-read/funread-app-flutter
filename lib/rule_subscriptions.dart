@@ -355,9 +355,13 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                       padding: const EdgeInsets.fromLTRB(3, 1, 3, 3),
                       child: Text(row['name'], style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: color('text'))),
                     ),
-                    Row(
+                    LayoutBuilder(builder: (context, bounds) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
+                          // Leave room for the beginning, ellipsis and end of the URL.
+                          constraints: BoxConstraints(maxWidth: (bounds.maxWidth -
+                              6 - 3 * MediaQuery.textScalerOf(context).scale(12)).clamp(0.0, bounds.maxWidth)),
                           padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2)),
                           child: Text(
@@ -374,7 +378,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                           child: Padding(padding: const EdgeInsets.all(3), child: _url(context, row['url'])),
                         ),
                       ],
-                    ),
+                    )),
                   ],
                 ),
               ),
@@ -438,7 +442,8 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                     child: Text(
                       label('empty'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: color('secondary')),
+                      style: TextStyle(fontSize: 14, height: 20 / 14, letterSpacing: 0,
+                        color: readerBrightness(color('background')) == Brightness.dark ? Colors.white70 : Colors.black54),
                     ),
                   ),
                 )

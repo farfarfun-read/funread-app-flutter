@@ -1,11 +1,60 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('替换规则预览只显示名称和分组，空名称不会回显查找表达式，编辑时可沿用默认空名', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
+      kind: 'replaceRule', previous: {}, options: {}, rows: [
+        {'id': 1, 'name': '', 'pattern': 'first-secret', 'group': '古籍'},
+        {'id': 2, 'pattern': 'second-secret'},
+      ],
+    )));
+    expect(find.textContaining('secret'), findsNothing);
+    expect(find.text('(古籍)'), findsOneWidget);
+    expect(find.text('取消全选（2/2）'), findsOneWidget);
+    await tester.tap(find.text('打开').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '{"id":2,"pattern":"second-secret","group":"排版"}');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('(排版)'), findsOneWidget);
+    expect(find.textContaining('secret'), findsNothing);
+  });
+
+  testWidgets('320dp 放大字体时八种语言的导入计数和确认按钮都可操作', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final locale in ['zh', 'zh_TW', 'zh_HK', 'en', 'ja', 'es', 'pt', 'vi']) {
+      final Map<String, dynamic> labels = jsonDecode(File('assets/strings/$locale.json').readAsStringSync());
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(locale),
+        home: AppLabels(labels: labels, child: MediaQuery(
+          data: const MediaQueryData(size: Size(320, 600), textScaler: TextScaler.linear(1.4)),
+          child: const ImportRowsPanel(kind: 'replaceRule', previous: {}, options: {},
+              rows: [{'name': '书籍', 'pattern': '甲'}]),
+        )),
+      ));
+      await tester.pumpAndSettle();
+      final all = (labels['select_cancel_count'] as String).replaceAll(r'%1$d', '1').replaceAll(r'%2$d', '1');
+      expect(tester.takeException(), isNull, reason: locale);
+      expect(find.text(all).hitTestable(), findsOneWidget, reason: locale);
+      expect(find.text(labels['ok']).hitTestable(), findsOneWidget, reason: locale);
+      expect(find.text(labels['cancel']).hitTestable(), findsOneWidget, reason: locale);
+      expect(find.byType(Checkbox).hitTestable(), findsOneWidget, reason: locale);
+      await tester.tap(find.text(all));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+    }
+  });
+
   testWidgets('中文 320dp 导入预览保持原版标题、菜单和分组输入框的位置', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
@@ -14,7 +63,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       locale: const Locale('zh', 'CN'), supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(useMaterial3: false),
+      theme: ThemeData(useMaterial3: false,
+          popupMenuTheme: const PopupMenuThemeData(color: Color(0xfff6f7fb))),
       home: const ImportRowsPanel(
         kind: 'bookSource', options: {}, previous: {},
         rows: [{'bookSourceUrl': 'https://example.test', 'bookSourceName': '书库'}],
@@ -24,6 +74,7 @@ void main() {
     double? size(String label) => tester.widget<RichText>(
         find.descendant(of: find.text(label), matching: find.byType(RichText))).text.style?.fontSize;
     expect(tester.getRect(find.byType(AppBar)), const Rect.fromLTWH(16, 241, 288, 56));
+    expect(tester.widget<Dialog>(find.byType(Dialog)).backgroundColor, const Color(0xfff6f7fb));
     final shape = tester.widget<Dialog>(find.byType(Dialog)).shape as RoundedRectangleBorder;
     expect(shape.borderRadius, BorderRadius.circular(2));
     expect(size('导入书源'), 20);
@@ -110,9 +161,11 @@ void main() {
       kind: 'bookSource', options: {}, previous: {},
       rows: [{'bookSourceUrl': 'http://10.0.0.1/1', 'bookSourceName': '甲书源'}],
     )));
+    final preview = tester.getRect(find.byType(AppBar));
     for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('自定义源分组'));
       await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(AppBar)), preview);
       final field = find.byType(TextFormField);
       expect(tester.widget<TextFormField>(field).controller!.text, isEmpty);
       expect(ModalRoute.of(tester.element(field))!.barrierColor, Colors.transparent);

@@ -56,10 +56,6 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   };
   bool get replacement => widget.kind == 'replaceRule';
   String get group => replacement ? 'group' : rss ? 'sourceGroup' : 'bookSourceGroup';
-  String get detail => switch (widget.kind) {
-    'bookSource' => 'bookSourceUrl', 'rssSource' => 'sourceUrl', 'replaceRule' => 'pattern',
-    'txtRule' => 'rule', 'dictRule' => 'showRule', 'theme' => 'primaryColor', _ => 'url',
-  };
   Map? old(Map row) => widget.previous[importIdentity(widget.kind, row)];
   late final int _opened = DateTime.now().millisecondsSinceEpoch;
   bool newer(Map row) {
@@ -232,6 +228,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           if (!source && importKind(value.keys.cast<String>().toList()) != widget.kind) {
             throw const FormatException('不可更改导入类型');
           }
+          if (replacement) value.putIfAbsent(name, () => '');
           if (value[name] is! String || !replacement && value[name].trim().isEmpty ||
               value[group] != null && value[group] is! String) {
             throw const FormatException('请检查来源名称和分组');
@@ -249,7 +246,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   Widget _row(Map row) {
     final checked = selected.contains(row);
     final item = edits[row] ?? row;
-    final label = (item[name] == '' && replacement ? item[detail] : item[name] ?? item[detail] ?? '').toString();
+    final label = item[name] ?? '';
     final suffix = replacement && (item[group] ?? '').toString().trim().isNotEmpty ? '(${item[group]})' : '';
     // The adapter displays edits, but batch selection uses the initial version comparison.
     final state = old(row) == null ? '新增' : newer(item) ? '更新' : '已有';
@@ -306,10 +303,13 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       'theme' => context.label('import_theme', '导入主题'),
       _ => throw const FormatException('未知配置类型'),
     };
-    final side = widget.rows.length >= 100 ? 10.0 : 12.0;
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 14;
+    final compact = widget.rows.length >= 100 && !largeText;
+    final side = compact ? 10.0 : 12.0;
+    const actionWidth = 48.0;
     final button = TextButton.styleFrom(
       padding: EdgeInsets.fromLTRB(side, 11, side, 9),
-      minimumSize: const Size(48, 44), textStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
+      minimumSize: const Size(actionWidth, 44), textStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
     );
     final panel = Scaffold(
       primary: false,
@@ -356,7 +356,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             ],
           )),
         ]),
-      body: SafeArea(child: Column(children: [
+      body: Column(children: [
         if (warning) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
           '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}',
           style: Theme.of(context).textTheme.bodySmall,
@@ -365,40 +365,49 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           itemCount: widget.rows.length,
           itemBuilder: (_, i) => _row(widget.rows[i]),
         )),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Expanded(child: Align(alignment: Alignment.centerLeft, child: TextButton(
-                style: button, onPressed: () => toggle(widget.rows),
-                child: Text(selectionCount(context, selected.length, widget.rows.length))))),
-              TextButton(style: button, onPressed: () => Navigator.pop(context),
-                child: Text(context.label('cancel', '取消'), style: TextStyle(color: _secondary))),
-              TextButton(style: button, onPressed: selected.isEmpty || _saving ? null : _submit,
-                child: Text(context.label('ok', '确认'))),
-            ],
-          ),
-        ),
-      ])),
+      ]),
     );
+    // Match dialog_recycler_view's wrapping footer. Let it take its natural
+    // height and constrain only the scrolling list on small screens.
+    final footer = Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: LayoutBuilder(builder: (context, bounds) => Wrap(
+        alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: compact && bounds.maxWidth > 3 * actionWidth
+              ? bounds.maxWidth - 2 * actionWidth : bounds.maxWidth), child: TextButton(
+            style: button, onPressed: () => toggle(widget.rows),
+            child: Text(selectionCount(context, selected.length, widget.rows.length)))),
+          Wrap(children: [
+            TextButton(style: button, onPressed: () => Navigator.pop(context),
+              child: Text(context.label('cancel', '取消'), style: TextStyle(color: _secondary))),
+            TextButton(style: button, onPressed: selected.isEmpty || _saving ? null : _submit,
+              child: Text(context.label('ok', '确认'))),
+          ]),
+        ],
+      )));
     final content = PopScope(canPop: !_saving, child: Stack(children: [
-      panel,
+      SafeArea(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(child: SizedBox(height: 56 + 54.0 * widget.rows.length +
+              (warning ? 28 : 0) + (largeText ? 64 : 0), child: panel)),
+          footer,
+        ],
+      )),
       if (_groupOpen && widget.options['themeMode'] != '3')
-        const ModalBarrier(dismissible: false, color: Color(0x99000000)),
+        const Positioned.fill(child: ModalBarrier(dismissible: false, color: Color(0x99000000))),
       if (_saving) ...[
-        const ModalBarrier(dismissible: false, color: Colors.black38),
-        const Center(child: CircularProgressIndicator(semanticsLabel: '正在保存来源')),
+        const Positioned.fill(child: ModalBarrier(dismissible: false, color: Colors.black38)),
+        const Positioned.fill(child: Center(child: CircularProgressIndicator(semanticsLabel: '正在保存来源'))),
       ],
     ]));
     return Dialog(
+      backgroundColor: Theme.of(context).popupMenuTheme.color,
       elevation: 16,
       shadowColor: Colors.black87,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      child: SizedBox(width: double.infinity, height: 104 + 54.0 * widget.rows.length +
-          (warning ? 28 : 0) + (MediaQuery.textScalerOf(context).scale(14) > 14 ? 64 : 0),
-          child: content),
+      child: content,
     );
   }
 }
