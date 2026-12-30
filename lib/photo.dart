@@ -12,12 +12,16 @@ import 'reader_theme.dart';
 
 Future<Uint8List> renderSvg(Uint8List bytes) async {
   final data = await compute(svgPixels, bytes);
+  return rgbaPng(base64Decode(data[2]), data[0], data[1]);
+}
+
+Future<Uint8List> rgbaPng(Uint8List pixels, int width, int height) async {
   final image = Completer<ui.Image>();
-  ui.decodeImageFromPixels(base64Decode(data[2]), data[0], data[1], ui.PixelFormat.rgba8888, image.complete);
+  ui.decodeImageFromPixels(pixels, width, height, ui.PixelFormat.rgba8888, image.complete);
   final result = await image.future;
   try {
     final png = await result.toByteData(format: ui.ImageByteFormat.png);
-    if (png == null) throw const FormatException('无法转换矢量图片');
+    if (png == null) throw const FormatException('无法转换图片');
     return Uint8List.sublistView(png);
   } finally {
     result.dispose();

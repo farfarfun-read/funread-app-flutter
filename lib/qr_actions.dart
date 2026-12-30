@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'file_manager.dart';
+import 'photo.dart' show rgbaPng;
 import 'reader_theme.dart';
 
 typedef _Frame = ({Uint8List data, int width, int height, int stride, bool gallery});
@@ -15,7 +16,23 @@ typedef _Frame = ({Uint8List data, int width, int height, int stride, bool galle
 String? _read(_Frame frame) =>
     scanCode(frame.data, frame.width, frame.height, frame.stride, gallery: frame.gallery);
 
-Future<String?> _fromImage(Uint8List data) async {
+Uint8List _sourcePixels(String text) {
+  final gray = qrPixels(text, source: true);
+  final pixels = Uint8List(gray.length * 4);
+  for (var i = 0; i < gray.length; i++) {
+    final offset = i * 4;
+    pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = gray[i];
+    pixels[offset + 3] = 255;
+  }
+  return pixels;
+}
+
+Future<Uint8List> sourceQrPng(String text) async {
+  if (text.length > 2953) throw const FormatException('二维码内容过长');
+  return rgbaPng(await compute(_sourcePixels, text), 640, 640);
+}
+
+Future<String?> scanImageCode(Uint8List data) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(data);
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
@@ -126,7 +143,7 @@ class _QrActionsState extends State<QrActions> with WidgetsBindingObserver {
       if (!mounted || _finished) return;
       final data = await widget.pickImage();
       if (data != null && mounted && !_finished) {
-        final value = await _fromImage(data);
+        final value = await scanImageCode(data);
         if (value == null) throw const FormatException('图片中未识别到二维码');
         await _finish(value);
       }

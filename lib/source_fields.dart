@@ -9,6 +9,7 @@ import 'keyboard_assists.dart';
 import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'source_guide.dart';
+import 'source_share.dart';
 import 'url_option.dart';
 
 const _common = {
@@ -417,6 +418,13 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       if (command == '粘贴' || command == '扫码') return await _paste(command == '扫码');
       if (command == '帮助') return await widget.help!(SourceGuide.ruleHelp);
       final draft = _draft();
+      if (!widget.speech && const ['复制', '分享文本', '分享二维码'].contains(command)) {
+        return await transferSource(context, draft, widget.rss, switch (command) {
+          '分享文本' => SourceTransfer.text,
+          '分享二维码' => SourceTransfer.qr,
+          _ => SourceTransfer.copy,
+        });
+      }
       if (command == '复制') {
         await Clipboard.setData(ClipboardData(text: jsonEncode(draft)));
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
@@ -449,7 +457,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           if (mounted) Navigator.pop(context);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : '$e')));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -543,6 +551,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
                   PopupMenuItem(value: '变量', child: Text(context.label('set_source_variable', '设置源变量'))),
                 if (widget.scan != null)
                   PopupMenuItem(value: '扫码', child: Text(context.label('import_by_qr_code', '二维码导入'))),
+                PopupMenuItem(value: '分享二维码', child: Text(context.label('qr_share', '二维码分享'))),
+                PopupMenuItem(value: '分享文本', child: Text(context.label('str_share', '字符串分享'))),
                 if (widget.help != null)
                   PopupMenuItem(value: '帮助', child: Text(context.label('help', '帮助'))),
               ],

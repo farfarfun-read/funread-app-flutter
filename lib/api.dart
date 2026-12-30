@@ -415,7 +415,8 @@ Future<Uint8List> sharedJsonArchive(Uint8List data, {String? name}) => Isolate.r
 });
 List svgPixels(Uint8List data)=>_process<List>(37,jsonEncode(base64Encode(data)));
 
-Uint8List qrPixels(String text) => base64Decode(_process<String>(34, jsonEncode(text)));
+Uint8List qrPixels(String text, {bool source = false}) =>
+    base64Decode(_process<String>(34, jsonEncode(source ? {'source': text} : text)));
 
 String importRoute(Uri uri) => _process<String>(41, jsonEncode([uri.path, uri.host]));
 Future<Map> readerPackage(Uint8List data) =>
