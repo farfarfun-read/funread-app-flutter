@@ -750,6 +750,9 @@ void main() {
   testWidgets('a cached manga restores its image, slider and page bookmarks after deleting the source', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
     final db = await _library(tester);
     const origin = 'https://example.org';
     const url = '$origin/book';
@@ -796,6 +799,15 @@ void main() {
     expect(view.rows.length, 2);
     expect(view.rows[view.rows.indexOf(view.state['current'])]['last'], isTrue);
     await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null));
+    await tester.longPressAt(const Offset(160, 120));
+    await _waitFor(tester, find.text('2 / 2'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('上一张'));
+    await tester.pump();
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(pages);
     await tester.pump();
     Future<void> openOptions() async {
@@ -819,13 +831,21 @@ void main() {
       expect(changed.rows[changed.rows.indexOf(changed.state['current'])]['last'], isTrue);
     }
     await openOptions();
-    expect(find.text('查看原图'), findsOneWidget);
-    await tester.ensureVisible(find.text('添加书签'));
+    expect(find.text('查看原图'), findsNothing);
+    expect(find.text('添加书签'), findsNothing);
+    await tester.binding.handlePopRoute();
     await tester.pump();
-    await tester.tap(find.text('添加书签'));
-    await _waitFor(tester, find.text('书签已保存'));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(find.byTooltip('目录'));
+    await _waitFor(tester, find.text('书签'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('书签'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('添加书签'));
+    await _waitFor(tester, find.text('第 2 页'));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     final slider = tester.widget<Slider>(find.byType(Slider));
     expect(slider.value, 1);

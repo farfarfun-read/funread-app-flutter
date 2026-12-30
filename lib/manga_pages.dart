@@ -136,12 +136,12 @@ class MangaRows {
 
 class MangaPages extends StatefulWidget {
   const MangaPages({super.key, required this.rows, required this.state, required this.load,
-    required this.cancel, required this.onCenter, required this.onMenu, required this.onMore, this.onRetry});
+    required this.cancel, required this.onCenter, required this.onMenu, required this.onMore, this.onRetry, this.onImage});
 
   final MangaImage load;
   final ValueChanged<int> cancel;
   final void Function(int id, int jump) onCenter;
-  final ValueChanged<int>? onRetry;
+  final ValueChanged<int>? onRetry, onImage;
   final VoidCallback onMenu, onMore;
 
   final MangaRows rows;
@@ -314,12 +314,15 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
           ? SizedBox(width: size.width, height: row['volume'] ? size.height : 96,
               child: Center(child: Text(row['message'], style: const TextStyle(
                 fontSize: 14, color: Colors.white, fontWeight: FontWeight.bold))))
-          : _PageImage(
-              key: ValueKey(id), tones: _tones,
-              id: id, size: size, horizontal: horizontal, last: row['last'],
-              downloads: _downloads, nextToken: () => ++_token, load: widget.load, cancel: widget.cancel,
-              onRetry: widget.onRetry,
-              matrix: _matrix,
+          : GestureDetector(
+              onLongPress: widget.onImage == null ? null : () => widget.onImage!(id),
+              child: _PageImage(
+                key: ValueKey(id), tones: _tones,
+                id: id, size: size, horizontal: horizontal, last: row['last'],
+                downloads: _downloads, nextToken: () => ++_token, load: widget.load, cancel: widget.cancel,
+                onRetry: widget.onRetry,
+                matrix: _matrix,
+              ),
             ),
     );
   }
