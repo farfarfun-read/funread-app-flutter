@@ -12,6 +12,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'app_labels.dart';
+import 'check_source.dart' show stopSourceChecks;
 import 'diagnostics.dart';
 import 'direct_link.dart';
 import 'link_rule.dart' show coverRuleFields, editCoverRule, restoreDirectLinkRule;
@@ -1758,6 +1759,8 @@ class _BackupScreenState extends State<BackupScreen> {
       if (!mounted) return '';
       if (accounts) return await _accounts(file.path);
       stopDownloads(widget.library);
+      await stopSourceChecks(widget.library);
+      if (!mounted) return '';
       final result = await widget.library.restore(
         file.path,
         exclude: [for (final index in _ignored) ..._groups.values.elementAt(index)],

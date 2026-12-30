@@ -6,7 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/change_source.dart';
-import 'package:funread_app_flutter/check_source.dart' show SourceCheckRun;
+import 'package:funread_app_flutter/check_source.dart' show SourceCheckBatch, SourceCheckRun;
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/manga_cache.dart';
@@ -15,6 +15,7 @@ import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/search_scope.dart';
 import 'package:funread_app_flutter/source_session.dart';
 import 'package:funread_app_flutter/speech_stream.dart';
+import 'package:funread_app_flutter/transfers.dart';
 
 late final String _origin;
 
@@ -1116,6 +1117,36 @@ void main() {
         ['搜索目录失效', '发现目录失效']);
     expect(await checkSource({..._source, 'ruleContent': {'content': 'missing@text'}}, false, options, () => true),
         ['搜索正文失效', '发现正文失效']);
+  }));
+
+  test('通知取消校验立即断开 HTTPS，保留已完成结果，待校验书源没有发出请求或写入', () => connect(() async {
+    final db = await _library();
+    db.threadCount = 1;
+    db.checkOptions = sourceChecks({'seconds': '60', 'discover': false, 'info': false});
+    final urls = ['$_origin/saved', _origin, '$_origin/waiting'];
+    await db.importSources(false, false, [
+      {..._source, 'bookSourceUrl': urls.first, 'searchUrl': ''},
+      {..._source, 'searchUrl': '/speech/cancel?secret=hidden'},
+      {..._source, 'bookSourceUrl': urls.last},
+    ]);
+    final rows = [for (final url in urls) await db.source(false, url)];
+    final tasks = Transfers((_, _) async {});
+    final batch = SourceCheckBatch(db, transfers: tasks);
+    addTearDown(batch.cancel);
+    final pending = batch.start(rows);
+    for (var i = 0; i < 400 && requests.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(requests.single.uri.path, '/speech/cancel');
+    tasks.dispatch(tasks.serviceState['action']!, cancel: true);
+    await pending.timeout(const Duration(seconds: 3));
+    expect(requests, hasLength(1));
+    expect((await db.source(false, urls.first))['bookSourceGroup'], '搜索链接规则为空');
+    for (final row in rows.skip(1)) {
+      expect(batch.message(row), '校验已取消');
+      expect(await db.source(false, row['bookSourceUrl']), row);
+    }
+    expect(tasks.serviceState['locks'], 'none');
   }));
 
   test('停止校验关闭未完成的请求且不写入，超时仅影响对应书源', () => connect(() async {

@@ -226,7 +226,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     _request++;
     _intents?.cancel();
     _changes?.cancel();
-    if (_library != null) stopDownloads(db);
+    if (_library != null) {
+      unawaited(stopSourceChecks(db));
+      stopDownloads(db);
+    }
     unawaited(_web?.stop().catchError((Object error, StackTrace stack) =>
         diagnostics.record('关闭传书服务', error, stack)));
     _library?.close();
@@ -1100,10 +1103,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (mounted) await _search();
   }
 
+  void _showSourceChecks() {
+    if (!mounted || _library == null || _reading || _importing || _handling || ModalRoute.of(context)?.isCurrent != true) return;
+    unawaited(_manageSources());
+  }
+
   Future<void> _manageSources() => _pushWithHelp(MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
       help: _sourceHelp, importLink: _handle, importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
-      configureChecks: _configureSourceChecks, searchSource: _searchInSource,
+      configureChecks: _configureSourceChecks, searchSource: _searchInSource, showChecks: _showSourceChecks,
     )),
   ), 'bookSourceHelpVersion', 'web/help/md/SourceMBookHelp.md');
 
@@ -2277,7 +2285,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             for (final _ in visible.skip(1)) const SizedBox.shrink()
           else ...[
             if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme,
-                exploreKey: _explore,
+                exploreKey: _explore, showChecks: _showSourceChecks,
                 searchSource: _searchInSource,
                 read: _read, openBook: _onlineInfo, cover: _bookCover, configureChecks: _configureSourceChecks),
             if (rss) LibrarySources(

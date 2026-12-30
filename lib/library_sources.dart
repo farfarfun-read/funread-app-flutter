@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
@@ -28,6 +29,7 @@ import 'qr_actions.dart';
 import 'reader_form.dart';
 import 'favorites.dart';
 import 'check_source.dart';
+import 'screen_awake.dart';
 import 'source_login.dart';
 import 'source_session.dart';
 import 'source_fields.dart';
@@ -301,10 +303,11 @@ typedef OpenOnlineBook = Future<void> Function(List<(Map, Map)> matches);
 class LibrarySources extends StatefulWidget {
   const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
     required this.colors, required this.read, this.manage = false, this.openBook, this.cover, this.configureChecks,
-    this.exploreKey, this.searchSource});
+    this.exploreKey, this.searchSource, this.showChecks});
   final GlobalKey<ExploreListState>? exploreKey;
   final Future<void> Function(String url)? searchSource;
   final Future<void> Function()? configureChecks;
+  final VoidCallback? showChecks;
   final Widget Function(Map)? cover;
   final OpenOnlineBook? openBook;
   final Map colors;
@@ -333,12 +336,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   bool _reverse = false, _byHost = false;
 
   final _selected = <String, Map>{};
-  final _checks = <String, String>{};
-  final _pendingChecks = <String>{};
-  SourceCheckRun? _activeChecks;
-  bool get _checking => _activeChecks != null;
-  int _checkCount = 0;
-  String _lastChecked = '';
+  late final _checks = rss ? SourceCheckBatch(db, rss: true) : SourceCheckBatch.forLibrary(db);
+  bool get _checking => widget.manage && _checks.running;
+  bool _onTop = false, _awake = false;
+  Timer? _exploreRefresh;
+  String get _progressFormat => context.label('progress_show', r'%1$s      进度 %2$d/%3$d');
   int _generation = 0;
   String get _id => rss ? 'sourceUrl' : 'bookSourceUrl';
   String get _name => rss ? 'sourceName' : 'bookSourceName';
@@ -349,17 +351,52 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   @override
   void initState() {
     super.initState();
+    if (widget.manage) _checks.addListener(_checkChanged);
     _subscription = db.changes.listen((tables) {
       // Completed checks write one row at a time. Refresh once when the batch ends.
-      if (mounted && !_checking && tables.contains(rss ? 'rssSources' : 'book_sources')) _reload();
+      if (!mounted || _checking || !tables.contains(rss ? 'rssSources' : 'book_sources')) return;
+      if (!widget.manage && !rss && _checks.running) {
+        // Keep Discovery up to date without spawning an isolate per completed check.
+        _exploreRefresh ??= Timer(const Duration(milliseconds: 300), () {
+          _exploreRefresh = null;
+          _reload();
+        });
+      } else {
+        _exploreRefresh?.cancel();
+        _exploreRefresh = null;
+        _reload();
+      }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.manage || rss) return;
+    _onTop = ModalRoute.isCurrentOf(context) == true;
+    _keepScreenOn();
+  }
+
+  void _keepScreenOn() {
+    if (rss) return;
+    final awake = _onTop && _checking;
+    if (_awake == awake) return;
+    _awake = awake;
+    unawaited(ScreenAwake.device.set(this, awake).catchError((Object error, StackTrace stack) =>
+        diagnostics.record('书源校验保持亮屏', error, stack)));
   }
 
   @override
   void dispose() {
     _generation++;
-    _activeChecks?.cancel();
+    if (widget.manage) {
+      _checks.removeListener(_checkChanged);
+      if (rss) _checks.cancel();
+      _onTop = false;
+      _keepScreenOn();
+    }
     _cancelFeed?.call();
+    _exploreRefresh?.cancel();
     _subscription.cancel();
     _query.dispose();
     super.dispose();
@@ -421,7 +458,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '管理':
           await _push(context, LibrarySources(importJson: widget.importJson, library: db,
               rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true,
-              configureChecks: widget.configureChecks));
+              configureChecks: widget.configureChecks, showChecks: widget.showChecks));
         case '分组管理':
           await _push(context, SourceGroupsPanel(db: db, table: rss ? 'rssSources' : 'book_sources'));
           if (!mounted) return;
@@ -492,14 +529,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Widget _tools(List items) {
     if (_checking) {
-      final summary = context.label('progress_show', r'%1$s      进度 %2$d/%3$d')
-          .replaceAll(r'%2$d', '${_checkCount - _pendingChecks.length}')
-          .replaceAll(r'%3$d', '$_checkCount').replaceAll(r'%1$s', _lastChecked);
+      final summary = '${_checks.foregroundOnly ? "仅前台校验  " : ""}${_checks.progress(_progressFormat)}';
       return Material(color: Theme.of(context).colorScheme.inverseSurface, child: SafeArea(top: false,
         child: Padding(padding: const EdgeInsetsDirectional.only(start: 16, end: 8), child: Row(children: [
           Expanded(child: Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: Theme.of(context).colorScheme.onInverseSurface))),
-          TextButton(onPressed: _cancelChecks, child: Text(context.label('cancel', '取消'),
+          TextButton(onPressed: _checks.cancel, child: Text(context.label('cancel', '取消'),
               style: TextStyle(color: Theme.of(context).colorScheme.inversePrimary))),
         ])),
       ));
@@ -639,80 +674,35 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     }
   }
 
-  void _cancelChecks() {
-    _activeChecks?.cancel();
-    setState(() {
-      for (final id in _pendingChecks) {
-        _checks[id] = '校验已取消';
+  void _checkChanged() {
+    if (!mounted) return;
+    _keepScreenOn();
+    if (_checking) {
+      if (_checks.changed case final change?) {
+        final String id = change.before[_id];
+        if (mapEquals(_selected[id], change.before)) _selected[id] = change.after;
       }
-      _pendingChecks.clear();
-      _activeChecks = null;
-      _results = _fetch();
-    });
+      setState(() {});
+    } else if (!rss && _checks.invalid && _filter.isEmpty) {
+      _query.text = '失效';
+      _search('失效');
+      _message(context, '发现有失效书源，已为您自动筛选！');
+    } else {
+      _reload();
+    }
   }
 
   Future<void> _check(List<Map> rows) async {
     if (_checking) return;
     if (!rss) {
       final keyword = await sourceCheckKeyword(context, widget.colors, db.checkKeyword, widget.configureChecks);
-      if (!mounted || keyword == null) return;
+      if (!mounted || keyword == null || _checking) return;
       if (keyword.isNotEmpty) db.checkKeyword = keyword;
     }
-    final options = rss ? const {'seconds': '60'} : {...db.checkOptions, 'keyword': db.checkKeyword};
-    final run = SourceCheckRun();
-    bool active() => mounted && _activeChecks == run;
-    setState(() {
-      _generation++;
-      _activeChecks = run;
-      _lastChecked = '';
-      _checkCount = rows.length;
-      for (final row in rows) {
-        _pendingChecks.add(row[_id]);
-        _checks[row[_id]] = '待校验';
-      }
-    });
-    var index = 0;
-    var invalid = false;
-    Future<void> worker() async {
-      while (active() && index < rows.length) {
-        final row = rows[index++];
-        final String id = row[_id];
-        String status;
-        try {
-          final result = await run.check(db, row, rss, options, (message) {
-            if (active()) setState(() => _checks[id] = message);
-          });
-          if (!active() || result == null) return;
-          if (_selected[id] == row) _selected[id] = result.row;
-          status = result.message;
-          invalid |= result.invalid;
-        } catch (_) {
-          status = '校验结果未保存，请刷新重试';
-        }
-        if (!active()) return;
-        setState(() {
-          _checks[id] = status;
-          _pendingChecks.remove(id);
-          _lastChecked = row[_name];
-        });
-      }
-    }
-
-    try {
-      await Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => worker()));
-    } finally {
-      if (mounted && _activeChecks == run) {
-        _activeChecks = null;
-        _pendingChecks.clear();
-        if (!rss && invalid && _filter.isEmpty) {
-          _query.text = '失效';
-          _search('失效');
-          _message(context, '发现有失效书源，已为您自动筛选！');
-        } else {
-          _reload();
-        }
-      }
-    }
+    _generation++;
+    unawaited(_checks.start(rows, title: context.label('check_book_source', '校验书源'),
+        cancelLabel: context.label('cancel', '取消'), format: _progressFormat, open: widget.showChecks)
+        .catchError((Object error, StackTrace stack) => diagnostics.record('启动书源校验', error, stack)));
   }
 
   Future<void> _searchInSource(Map row) async {
@@ -1153,11 +1143,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                                       : context.label('tag_explore_disabled', '发现已禁用'))),
                             ])),
                           ])),
-                          if (_checks[row['key']] case final message?) Padding(
+                          if (_checks.message(row) case final message?) Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Row(children: [
                               Expanded(child: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                              if (_pendingChecks.contains(row['key']) && message != '待校验')
+                              if (_checks.pending(row['key']) && message != '待校验')
                                 const SizedBox.square(dimension: 25, child: CircularProgressIndicator(strokeWidth: 2)),
                             ]),
                           ),

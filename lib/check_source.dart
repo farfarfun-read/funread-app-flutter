@@ -6,10 +6,15 @@ import 'package:flutter/services.dart';
 
 import 'api.dart' show Library, sourceCheckKeys, sourceCheckSeconds, sourceChecks;
 import 'app_labels.dart';
+import 'diagnostics.dart';
 import 'reader_theme.dart';
 import 'source_reader.dart' show SourceRequestGroup, checkSource, sourceTimeLog;
+import 'transfers.dart';
 
 class SourceCheckRun {
+  SourceCheckRun() : this._({});
+  SourceCheckRun._(this._writes);
+  final Set<Future<Map>> _writes;
   final _requests = SourceRequestGroup();
   bool _cancelled = false;
 
@@ -47,13 +52,166 @@ class SourceCheckRun {
     }
     if (_cancelled) return null;
     final elapsed = watch.elapsedMilliseconds;
-    final saved = rss ? row : await db.recordSourceCheck(row, elapsed, timeout, options, issues);
+    var saved = row;
+    if (!rss) {
+      final write = db.recordSourceCheck(row, elapsed, timeout, options, issues);
+      _writes.add(write);
+      try {
+        saved = await write;
+      } finally {
+        _writes.remove(write);
+      }
+    }
     if (_cancelled) return null;
     final failed = issues.where((label) => label.contains('失效') || label == '校验超时').join(', ');
     return (
       row: saved, invalid: failed.contains('失效'),
       message: sourceTimeLog(elapsed, failed.isEmpty ? '校验成功' : '校验失败:$failed'),
     );
+  }
+}
+
+// Book checks belong to the open library. RSS checks belong to their page.
+class SourceCheckBatch extends ChangeNotifier {
+  SourceCheckBatch(this.db, {this.rss = false, this.transfers});
+  final Library db;
+  final bool rss;
+  final Transfers? transfers;
+  static final _books = Expando<SourceCheckBatch>();
+  static SourceCheckBatch forLibrary(Library db) =>
+      _books[db] ??= SourceCheckBatch(db, transfers: backgroundTransfers);
+
+  SourceCheckRun? _active;
+  StreamSubscription<Set<String>>? _closing;
+  final _writes = <Future<Map>>{};
+  Timer? _progressTimer;
+  final _pending = <String>{};
+  final _messages = <(String, int?), String>{};
+  int _total = 0;
+  String _last = '';
+  bool invalid = false, foregroundOnly = false;
+  ({Map before, Map after})? changed;
+  bool get running => _active != null;
+  String get _key => rss ? 'sourceUrl' : 'bookSourceUrl';
+  (String, int?) _revision(Map row) => (row[_key], row['lastUpdateTime']);
+  String? message(Map row) => _messages[_revision(row)];
+  bool pending(String id) => _pending.contains(id);
+
+  String progress(String format, {bool notification = false}) {
+    // Some imports use the entire private source URL as their display name.
+    final hide = notification && (_last.length > 80 || _last.contains(RegExp(r'[/\\?=&@\r\n]')));
+    return format.replaceAll(r'%2$d', '${_total - _pending.length}')
+        .replaceAll(r'%3$d', '$_total').replaceAll(r'%1$s', hide ? '' : _last);
+  }
+
+  void cancel() => _finish('校验已取消');
+
+  void _finish([String? reason]) {
+    final run = _active;
+    if (run == null) return;
+    _active = null;
+    unawaited(_closing?.cancel());
+    _closing = null;
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    if (reason != null) {
+      run.cancel();
+      invalid = false;
+      _messages.updateAll((key, message) => _pending.contains(key.$1) ? reason : message);
+    }
+    _pending.clear();
+    unawaited(transfers?.set(run, null).catchError((Object error, StackTrace stack) =>
+        diagnostics.record('停止书源校验通知', error, stack)));
+    notifyListeners();
+  }
+
+  Future<void> start(List<Map> rows, {String title = '校验书源', String cancelLabel = '取消',
+      String format = r'%1$s      进度 %2$d/%3$d', VoidCallback? open}) async {
+    if (running || rows.isEmpty) return;
+    final options = rss ? const {'seconds': '60'} : {...db.checkOptions, 'keyword': db.checkKeyword};
+    final workers = db.sourceWorkers(rows.length);
+    final run = _active = SourceCheckRun._(_writes);
+    bool active() => _active == run;
+    invalid = foregroundOnly = false;
+    _last = '';
+    _total = rows.length;
+    _messages.clear();
+    for (final row in rows) {
+      _pending.add(row[_key]);
+      _messages[_revision(row)] = '待校验';
+    }
+    void stop(String message) {
+      if (active()) _finish(message);
+    }
+    if (!rss) _closing = db.changes.listen(null, onDone: () => stop('书库已关闭'));
+    notifyListeners();
+
+    final action = TransferAction(title, cancelLabel, () => stop('校验已取消'), open: () {
+      if (active()) open?.call();
+    });
+    Future<void> notifyService({bool update = false}) async {
+      if (!active() || transfers == null || foregroundOnly) return;
+      try {
+        await transfers!.set(run, progress(format, notification: true), action: action,
+            onTimeout: () => stop('后台校验服务已停止'), update: update);
+      } catch (_) {
+        // A denied permission must not prevent the foreground check.
+        if (!active()) return;
+        foregroundOnly = true;
+        notifyListeners();
+      }
+    }
+    var index = 0;
+    Future<void> worker() async {
+      while (active() && index < rows.length) {
+        final row = rows[index++];
+        final revision = _revision(row);
+        try {
+          final result = await run.check(db, row, rss, options, (message) {
+            if (!active()) return;
+            _messages[revision] = message;
+            notifyListeners();
+          });
+          if (!active() || result == null) return;
+          changed = (before: row, after: result.row);
+          _messages[revision] = result.message;
+          invalid |= result.invalid;
+        } catch (_) {
+          if (!active()) return;
+          _messages[revision] = '校验结果未保存，请刷新重试';
+        }
+        _pending.remove(revision.$1);
+        _last = row[rss ? 'sourceName' : 'bookSourceName'];
+        notifyListeners();
+        changed = null;
+        if (active() && transfers != null && !foregroundOnly && _pending.isNotEmpty) {
+          _progressTimer ??= Timer(const Duration(milliseconds: 300), () async {
+            await notifyService(update: true);
+            if (active()) _progressTimer = null;
+          });
+        }
+      }
+    }
+    try {
+      await notifyService();
+      if (active()) await Future.wait(List.generate(workers, (_) => worker()));
+    } finally {
+      if (active()) _finish();
+    }
+  }
+}
+
+Future<void> stopSourceChecks(Library db) async {
+  final batch = SourceCheckBatch._books[db];
+  if (batch == null) return;
+  batch._messages.clear();
+  batch.cancel();
+  // A transaction submitted before cancellation can still be queued in a
+  // database isolate. Let it finish before replacing the library on restore.
+  try {
+    await Future.wait(batch._writes);
+  } catch (_) {
+    // Individual failures are already handled by the worker that submitted it.
   }
 }
 

@@ -6,6 +6,7 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/check_source.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_sources.dart';
+import 'package:funread_app_flutter/transfers.dart';
 
 class _CheckLibrary extends Fake implements Library {
   final rows = <Map>[
@@ -15,20 +16,24 @@ class _CheckLibrary extends Fake implements Library {
     },
   ];
   final waiting = Completer<void>();
+  final events = StreamController<Set<String>>.broadcast();
+  Completer<void>? writing;
   final saved = <String>[];
+  final requested = <String>[];
 
   @override
   String checkKeyword = '我的';
   @override
   Map<String, dynamic> checkOptions = sourceChecks({'discover': false});
   @override
-  Stream<Set<String>> get changes => const Stream.empty();
+  Stream<Set<String>> get changes => events.stream;
   @override
   int sourceWorkers(int count) => 1;
   @override
   Future<List<Map>> allSources(bool rss) async => rows;
   @override
   Future<Map> source(bool rss, String key) async {
+    requested.add(key);
     if (key == rows.last['bookSourceUrl']) await waiting.future;
     return rows.singleWhere((row) => row['bookSourceUrl'] == key);
   }
@@ -36,7 +41,8 @@ class _CheckLibrary extends Fake implements Library {
   Future<Map> runtimeSource(Map row, {bool session = true}) async => row;
   @override
   Future<Map> recordSourceCheck(Map original, int elapsed, Duration timeout, Map options, List<String> issues) async {
-    expect(issues, ['搜索链接规则为空']);
+    if (issues.single != '搜索链接规则为空') throw StateError('校验分类不一致');
+    await writing?.future;
     final updated = {...original, 'bookSourceGroup': issues.single, 'respondTime': elapsed};
     rows[rows.indexOf(original)] = updated;
     saved.add(original['bookSourceName']);
@@ -45,6 +51,194 @@ class _CheckLibrary extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('校验中退出管理页继续执行，重新进入显示同批进度，关闭页面后完成剩余项', (tester) async {
+    final db = _CheckLibrary();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => LibrarySources(
+        library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {},
+        colors: const {'text': 0xff111111, 'primary': 0xff223344, 'background': 0xffffffff, 'accent': 0xff105ffa},
+      ))), child: const Text('管理'),
+    )))));
+    Future<void> tap(Finder button) async {
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('管理'));
+    await tap(find.text('全选（0/2）'));
+    await tap(find.byTooltip('批量操作'));
+    await tap(find.text('校验所选'));
+    await tap(find.text('确认'));
+    expect(db.saved, ['甲']);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(SourceCheckBatch.forLibrary(db).running, isTrue);
+    await tap(find.text('管理'));
+    expect(find.textContaining('甲      进度 1/2'), findsOneWidget);
+    expect(find.textContaining('校验成功'), findsOneWidget);
+    expect(find.text('待校验'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    db.waiting.complete();
+    await tester.pumpAndSettle();
+    expect(db.saved, ['甲', '乙']);
+    await tap(find.text('管理'));
+    expect(find.textContaining('进度'), findsNothing);
+    expect(find.textContaining('校验成功'), findsNWidgets(2));
+    expect(find.text('全选（0/2）'), findsOneWidget);
+  });
+
+  testWidgets('通知仅显示书源名与进度，过期通知不能取消新校验，服务中止立即停止后续写入', (tester) async {
+    final db = _CheckLibrary()..checkKeyword = 'private-keyword';
+    final notifications = <String?>[];
+    final actions = <TransferAction>[];
+    final transfers = Transfers((label, action) async {
+      notifications.add(label);
+      if (action != null) actions.add(action);
+    });
+    var opened = 0;
+    final batch = SourceCheckBatch(db, transfers: transfers);
+    final old = batch.start(db.rows.toList(), open: () => opened++);
+    await tester.pump();
+    await batch.start(db.rows.toList());
+    expect(notifications.single, '      进度 0/2');
+    final first = actions.single;
+    expect(first.title, '校验书源');
+    expect(first.cancelLabel, '取消');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(notifications.last, '甲      进度 1/2');
+    transfers.dispatch(first.id, cancel: false);
+    expect(opened, 1);
+    transfers.dispatch(first.id, cancel: true);
+    expect(batch.running, isFalse);
+    expect(batch.message(db.rows.last), '校验已取消');
+    await tester.pump();
+    expect(notifications.last, isNull);
+    expect(transfers.serviceState['locks'], 'none');
+
+    final next = batch.start([db.rows.last]);
+    await tester.pump();
+    expect(actions.last.id, isNot(first.id));
+    transfers.dispatch(first.id, cancel: true);
+    first.cancel();
+    first.open!();
+    expect(opened, 1);
+    expect(batch.running, isTrue);
+    await transfers.expire(() async => false);
+    expect(batch.running, isFalse);
+    expect(batch.message(db.rows.last), '后台校验服务已停止');
+    db.waiting.complete();
+    await Future.wait([old, next]);
+    expect(db.saved, ['甲']);
+    await batch.start([db.rows.last]);
+    expect(db.saved, ['甲', '乙']);
+    await tester.pump();
+    expect(notifications.last, isNull);
+  });
+
+  testWidgets('更新通知失败继续完成本批，隐藏含链接的书源名，下一批重新申请后台服务', (tester) async {
+    final db = _CheckLibrary();
+    db.rows.first['bookSourceName'] = 'https://example.invalid/?token=secret';
+    final labels = <String?>[];
+    final transfers = Transfers((label, _) async {
+      labels.add(label);
+      if (label?.contains('1/2') == true) throw const FormatException('通知失败');
+    });
+    final batch = SourceCheckBatch(db, transfers: transfers);
+    final job = batch.start(db.rows.toList());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(labels.last, '      进度 1/2');
+    expect(batch.foregroundOnly, isTrue);
+    db.waiting.complete();
+    await job;
+    await tester.pump();
+    expect(db.saved, hasLength(2));
+    expect(labels.last, isNull);
+    expect(transfers.serviceState['locks'], 'none');
+    await batch.start([db.rows.last]);
+    await tester.pump();
+    expect(batch.foregroundOnly, isFalse);
+    expect(labels, contains('      进度 0/1'));
+  });
+
+  testWidgets('等待通知授权时取消不会发出请求，拒绝授权仍可在前台校验', (tester) async {
+    final db = _CheckLibrary();
+    final permission = Completer<void>();
+    var denied = false;
+    final transfers = Transfers((label, _) async {
+      if (label == null) return;
+      if (denied) throw const FormatException('通知已拒绝');
+      await permission.future;
+    });
+    final batch = SourceCheckBatch(db, transfers: transfers);
+    final first = batch.start(db.rows);
+    await tester.pump();
+    batch.cancel();
+    permission.complete();
+    await first;
+    await tester.pump();
+    expect(db.requested, isEmpty);
+    expect(transfers.serviceState['locks'], 'none');
+    denied = true;
+    final second = batch.start(db.rows.toList());
+    await tester.pump();
+    expect(batch.foregroundOnly, isTrue);
+    expect(db.saved, ['甲']);
+    expect(transfers.serviceState['locks'], 'none');
+    db.waiting.complete();
+    await second;
+    expect(db.saved, ['甲', '乙']);
+  });
+
+  testWidgets('恢复备份或关闭书库丢弃旧进度，未完成的校验不会写入新书库', (tester) async {
+    final db = _CheckLibrary();
+    final batch = SourceCheckBatch.forLibrary(db);
+    final checking = batch.start(db.rows.toList());
+    await tester.pump();
+    expect(batch.message(db.rows.first), contains('校验成功'));
+    expect(batch.message({...db.rows.first, 'lastUpdateTime': 43}), isNull);
+    expect(SourceCheckBatch.forLibrary(_CheckLibrary()).running, isFalse);
+    await stopSourceChecks(db);
+    expect(batch.running, isFalse);
+    expect(batch.message(db.rows.first), isNull);
+    db.waiting.complete();
+    await checking;
+    expect(db.saved, ['甲']);
+  });
+
+  testWidgets('替换书库前等待已送交数据库的写入，取消后不再开始下一项', (tester) async {
+    final db = _CheckLibrary()..writing = Completer<void>();
+    final batch = SourceCheckBatch.forLibrary(db);
+    final job = batch.start(db.rows.toList());
+    await tester.pump();
+    var safeToRestore = false;
+    final stopped = stopSourceChecks(db).then((_) => safeToRestore = true);
+    await tester.pump();
+    expect(batch.running, isFalse);
+    expect(safeToRestore, isFalse);
+    db.writing!.complete();
+    await stopped;
+    await job;
+    expect(safeToRestore, isTrue);
+    expect(db.saved, ['甲']);
+    expect(db.requested, [db.rows.first['bookSourceUrl']]);
+  });
+
+  testWidgets('书库关闭后停止校验和等待中的书源读取', (tester) async {
+    final db = _CheckLibrary();
+    final batch = SourceCheckBatch.forLibrary(db);
+    final job = batch.start(db.rows.toList());
+    await tester.pump();
+    await db.events.close();
+    expect(batch.running, isFalse);
+    expect(batch.message(db.rows.last), '书库已关闭');
+    db.waiting.complete();
+    await job;
+    expect(db.saved, ['甲']);
+  });
+
   testWidgets('管理页校验显示进度，取消后跳过待校验项，保留已保存项并可复查', (tester) async {
     final db = _CheckLibrary();
     await tester.pumpWidget(MaterialApp(home: LibrarySources(

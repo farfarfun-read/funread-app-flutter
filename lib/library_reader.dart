@@ -6,7 +6,7 @@ import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:mime/mime.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
-import 'package:wakelock_plus/wakelock_plus.dart';
+import 'screen_awake.dart';
 
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
@@ -314,7 +314,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void _setAwake(bool value) {
     if (_awake == value) return;
     _awake = value;
-    unawaited(WakelockPlus.toggle(enable: value).catchError((Object error) => _message('$error')));
+    unawaited(ScreenAwake.device.set(this, value).catchError((Object error) => _message('$error')));
   }
 
   void _keepLight() {
