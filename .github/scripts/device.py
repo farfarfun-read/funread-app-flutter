@@ -2461,7 +2461,6 @@ def check_system_tts():
             locate("^90 分钟$", tap=True)
             locate("^90 分钟$")
             screen("tts-paused")
-            locate("^" + labels["set_timer"] + "$", tap=True)
             state("PAUSED|2", chapter_controls=True)
             locate("^" + labels["setting"] + "$", tap=True)
             locate(labels["aloud_config"])
@@ -2470,6 +2469,11 @@ def check_system_tts():
             locate(labels["system_media_control_compatibility_change"], tap=True, scroll=True)
             state("PAUSED|2", chapter_controls=True)
             back()
+            # Saving displays a SnackBar over the bottom settings button.
+            # Verify the timer survived the dialog, then use the top play row.
+            locate("^90 分钟$")
+            locate("^" + labels["set_timer"] + "$", tap=True)
+            state("PAUSED|2", chapter_controls=True)
             locate("^" + labels["audio_play"] + "$", tap=True)
             wait_for_event("paragraph", 2)
             state("PLAYING|3")
