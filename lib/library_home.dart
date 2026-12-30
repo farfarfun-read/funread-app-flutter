@@ -2246,7 +2246,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final rss = visible.contains('rss');
     BottomNavigationBarItem tab(String icon, String label, {bool badge = false}) {
       Widget image(String state) {
-        final glyph = ImageIcon(AssetImage('assets/navigation/${icon}_$state.png'));
+        final glyph = Builder(builder: (context) => Image.asset(
+          'assets/navigation/${icon}_$state.png', width: 24, height: 24,
+          color: IconTheme.of(context).color, excludeFromSemantics: true, filterQuality: FilterQuality.low,
+        ));
         if (icon == 'books' && _options['waitCount'] == true && _refreshing.isNotEmpty) {
           return Badge.count(count: _refreshing.length, child: glyph);
         }

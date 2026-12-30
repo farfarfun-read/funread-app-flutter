@@ -1066,6 +1066,51 @@ def copy_device_database(*, original=False):
     return path
 
 
+def compare_online_spaces(pages, requests, base):
+    lines = ["山里又下起雨。", "木匠撑开了伞。", "小路通往渡口。"]
+    expected = "\n\n".join("　　" + line for line in lines)
+
+    def rendered(name):
+        locate(lines[-1])
+        nodes = ElementTree.parse(OUT / "last.xml").iter("node")
+        body, = [n.get("content-desc") for n in nodes if lines[-1] in n.get("content-desc", "")]
+        assert body == expected, repr(body)
+        screen(name)
+
+    original = pages["/1"]
+    try:
+        pages["/1"] = "<article>" + "<br><br>".join("&amp;nbsp;" * 8 + line for line in lines) + "</article>"
+        locate("^" + labels["refresh"] + "$", tap=True)
+        rendered("flutter-online-spaces")
+        # Reopen a pre-fix cache with the site unavailable. Neither deletion nor a refetch should be required.
+        path = copy_device_database()
+        key = f"text:{len(base + '/book')}:{base}/book:{base}/1"
+        legacy = "\n\n".join("&nbsp;" * 8 + line for line in lines)
+        db = sqlite3.connect(path)
+        try:
+            with db:
+                saved, = db.execute("SELECT value FROM caches WHERE key=?", (key,)).fetchone()
+                assert saved.split() == lines, repr(saved)
+                db.execute("UPDATE caches SET value=? WHERE key=?", (legacy, key))
+            assert db.execute("pragma wal_checkpoint(truncate)").fetchone()[0] == 0
+        finally:
+            db.close()
+        del pages["/1"]
+        reads = requests.count("/1")
+        restore_fixture_database(path)
+        locate("山中来信314", tap=True)
+        rendered("flutter-legacy-spaces")
+        db = sqlite3.connect(copy_device_database())
+        try:
+            assert db.execute("SELECT value FROM caches WHERE key=?", (key,)).fetchone() == (legacy,)
+            assert requests.count("/1") == reads
+        finally:
+            db.close()
+        print("Verified three paragraphs with eight escaped spaces online and offline, preserving the old cache", flush=True)
+    finally:
+        pages["/1"] = original
+
+
 def compare_books():
     def check_order(first, second):
         deadline = time.monotonic() + 20
@@ -1508,6 +1553,7 @@ def compare_books():
                     shell("input", "tap", width // 2, height // 2)
                     locate("^内网书库$")
                     print("Verified replacing a deleted current source from the chapter dialog", flush=True)
+                    compare_online_spaces(pages, requests, base)
                 print("Verified details, preview, discard, save, vote, filter and source change", version, flush=True)
                 shell("am", "force-stop", package)
         finally:
@@ -2150,11 +2196,18 @@ def write_fixture(target, data):
     assert shell("run-as", APP, "toybox", "sha256sum", target).split()[0] == sha256(data).hexdigest()
 
 
+def restore_fixture_database(path):
+    assert APP == "com.farfarfun.funread.flutter.debug"
+    db = "databases/funread.db"
+    shell("run-as", APP, "rm", "-f", db + "-shm", db + "-wal")
+    write_fixture(db, path.read_bytes())
+    launch()
+
+
 def seed_offline_media(*, audio):
     # Only the disposable debug install permits run-as. Seed a book with no live source.
     assert APP == "com.farfarfun.funread.flutter.debug"
     path = copy_device_database()
-    db = "databases/funread.db"
     key = "00000000-0000-4000-8000-00000000000" + ("1" if audio else "2")
     directory = "databases/media/" + key
     shell("run-as", APP, "mkdir", "-p", directory)
@@ -2179,9 +2232,7 @@ def seed_offline_media(*, audio):
         assert conn.execute("pragma wal_checkpoint(truncate)").fetchone()[0] == 0
     finally:
         conn.close()
-    shell("run-as", APP, "rm", "-f", db + "-shm", db + "-wal")
-    write_fixture(db, path.read_bytes())
-    launch()
+    restore_fixture_database(path)
     return url
 
 
@@ -2616,12 +2667,19 @@ def navigation(version):
         locate(home)
 
 
-def network_dialog(name):
+def import_dialogs(name):
     locate("^" + labels["import_on_line"] + "$", tap=True)
     locate("^" + labels["dialog_confirm"] + "$")
     locate("^" + labels["cancel"] + "$")
     screen(name + "-network")
     locate("^" + labels["cancel"] + "$", tap=True)
+    locate("^" + labels["more_options"] + "$", tap=True)
+    locate("^" + labels["import_local"] + "$", tap=True)
+    locate("^" + labels["select_file"] + "$")
+    picker = (OUT / "last.xml").read_text()
+    assert picker.index(labels["sys_file_picker"]) < picker.index(labels["app_file_picker"])
+    screen(name + "-local")
+    back()
 
 
 def profile_screens(version):
@@ -2672,7 +2730,7 @@ def profile_screens(version):
                     locate(labels["import_on_line"])
                 screen(version + "-source-" + button)
                 if button == "more_options":
-                    network_dialog(version + "-source")
+                    import_dialogs(version + "-source")
                 else:
                     back()
         if key == "theme_setting":
@@ -2715,7 +2773,7 @@ def profile_screens(version):
             locate(labels["import_by_qr_code"])
             locate("^" + labels["help"] + "$")
             screen(version + "-" + key + "-menu")
-            network_dialog(version + "-" + key)
+            import_dialogs(version + "-" + key)
             locate("^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["help"] + "$", tap=True)
             locate("^" + labels["close"] + "$")
