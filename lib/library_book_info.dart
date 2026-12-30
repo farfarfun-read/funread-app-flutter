@@ -17,7 +17,6 @@ import 'library_sources.dart' show editSourceVariable, editVariable;
 import 'local_book_files.dart' show bookFileSize;
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
-import 'photo.dart';
 import 'reader_theme.dart';
 import 'source_login.dart';
 import 'source_reader.dart';
@@ -476,7 +475,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           }
         case 'photo':
           final image = widget.loadCover(book);
-          if (image != null) await showPhoto(context, load: () => image, label: '封面预览');
+          if (image != null) await showCoverPhoto(context, widget.colors, image);
         case '分享':
           await SharePlus.instance.share(ShareParams(text: [
             book['name'], book['author'] ?? '',

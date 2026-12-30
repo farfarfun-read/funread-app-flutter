@@ -1,9 +1,16 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/change_cover.dart';
+import 'package:funread_app_flutter/photo.dart' show PhotoPanel;
+
+import 'cover_fixture.dart';
+
+class _Loopback extends HttpOverrides {}
 
 class _Books extends Fake implements Library {
   final pending = Completer<List<Map>>();
@@ -28,6 +35,9 @@ class _Books extends Fake implements Library {
 
   @override
   int sourceWorkers(int count) => count;
+
+  @override
+  Future<Map> runtimeSource(Map row, {bool session = true}) async => row;
 }
 
 void main() {
@@ -50,6 +60,7 @@ void main() {
     }
     await showGrid(288, 1);
     expect(tester.getSize(first), const Size(72, 100));
+    expect(tester.getTopLeft(find.text('默认封面')).dy - tester.getBottomLeft(first).dy, 11);
     expect(tester.getTopLeft(fourth).dy - tester.getTopLeft(first).dy, 152);
     expect(find.text('同名不同作者'), findsNothing);
     expect(find.text('缺图'), findsNothing);
@@ -69,6 +80,76 @@ void main() {
     expect(find.byTooltip('刷新'), findsOneWidget);
     expect(find.text('默认封面'), findsOneWidget);
     expect(db.searched, 1);
+  });
+
+  testWidgets('封面原图预览和封面换源使用相同边距，保留状态栏与导航栏空间', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => Column(children: [
+      TextButton(onPressed: () => showCoverPhoto(context, colors, Future.value(coverFixture()['image'] as Uint8List)),
+          child: const Text('原图')),
+      TextButton(onPressed: () => chooseCover(context, db, book, colors, cover), child: const Text('换封面')),
+    ])))));
+    for (final (button, panel) in [('原图', PhotoPanel), ('换封面', ChangeCoverGrid)]) {
+      await tester.tap(find.text(button));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.getRect(find.byType(panel)), const Rect.fromLTWH(16, 40, 288, 560));
+      await tester.tapAt(const Offset(8, 200));
+      await tester.pumpAndSettle();
+      expect(find.byType(panel), findsNothing);
+    }
+  });
+
+  testWidgets('停止和关闭封面换源会断开等待中的 HTTP 请求', (tester) async {
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = _Loopback();
+    addTearDown(() => HttpOverrides.global = overrides);
+    var opened = 0, closed = 0;
+    final server = (await tester.runAsync(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        opened++;
+        socket.listen((_) {}, onDone: () {
+          closed++;
+          socket.destroy();
+        });
+      });
+      return server;
+    }))!;
+    addTearDown(() => server.close(force: true));
+    final db = _Books()..cached = 0;
+    db.pending.complete([{
+      'bookSourceUrl': 'http://127.0.0.1:${server.port}', 'bookSourceName': '本地', 'enabled': 1,
+      'searchUrl': '/search', 'ruleSearch': {'bookList': 'a', 'name': 'text', 'coverUrl': 'img@src'},
+    }]);
+    Future<void> waitFor(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(done(), isTrue, reason: '已连接 $opened，已断开 $closed');
+    }
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => chooseCover(context, db, book, colors, cover), child: const Text('换封面'),
+    ))));
+    await tester.tap(find.text('换封面'));
+    await waitFor(() => opened == 1);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byTooltip('停止'));
+    await waitFor(() => closed == 1);
+    await tester.tap(find.byTooltip('刷新'));
+    await waitFor(() => opened == 2);
+    await tester.binding.handlePopRoute();
+    await waitFor(() => closed == 2);
+    await tester.pumpAndSettle();
+    expect(find.text('换封面'), findsOneWidget);
   });
 
   testWidgets('选择来源或默认封面只返回对应地址，单条匹配缓存自动重搜', (tester) async {

@@ -1,21 +1,30 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
 import 'diagnostics.dart';
+import 'photo.dart' show PhotoPanel;
 import 'reader_theme.dart';
 import 'search_scope.dart';
 import 'source_reader.dart';
 
-Future<String?> chooseCover(BuildContext context, Library db, Map book, Map colors, Widget Function(Map) cover) =>
-    showDialog<String>(
+Future<T?> _coverDialog<T>(BuildContext context, Map colors, Widget content) =>
+    readerDialog<T>(
       context: context,
-      barrierColor: const Color(0x99000000),
       builder: (_) => Dialog(
         insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(), clipBehavior: Clip.antiAlias,
-        child: ReaderTheme(config: colors, child: ChangeCoverGrid(library: db, book: book, colors: colors, cover: cover)),
+        backgroundColor: Color(colors['background']),
+        child: ReaderTheme(config: colors, child: content),
       ),
     );
+
+Future<String?> chooseCover(BuildContext context, Library db, Map book, Map colors, Widget Function(Map) cover) =>
+    _coverDialog<String>(context, colors, ChangeCoverGrid(library: db, book: book, colors: colors, cover: cover));
+
+Future<void> showCoverPhoto(BuildContext context, Map colors, Future<Uint8List> image) =>
+    _coverDialog<void>(context, colors, SizedBox.expand(child: PhotoPanel(load: () => image, label: '封面预览')));
 
 class ChangeCoverGrid extends StatefulWidget {
   const ChangeCoverGrid({super.key, required this.library, required this.book, required this.colors, required this.cover});
@@ -36,6 +45,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
     'coverUrl': 'use_default_cover', 'originName': '默认封面',
   };
   final _rows = <Map>[];
+  final _requests = <VoidCallback>{};
   int _request = 0;
   bool _loading = true;
   String? _error;
@@ -44,6 +54,49 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
   void initState() {
     super.initState();
     _load(cached: true);
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _stop() {
+    _request++;
+    for (final close in _requests) {
+      close();
+    }
+    _requests.clear();
+    _loading = false;
+  }
+
+  Future<List<Map>> _search(Map source) async {
+    final pending = <VoidCallback>{};
+    var stopped = false;
+    void cancel() {
+      stopped = true;
+      for (final close in pending) {
+        close();
+      }
+      pending.clear();
+    }
+    _requests.add(cancel);
+    try {
+      return await cancellableSourceRequest(
+        () => onlineResults(source, source['searchUrl'], key: _name, firstOnly: true),
+        (close) {
+          if (stopped) {
+            close();
+          } else {
+            pending.add(close);
+          }
+        },
+      ).timeout(const Duration(minutes: 1));
+    } finally {
+      _requests.remove(cancel);
+      cancel();
+    }
   }
 
   bool _matches(Map row) => row['name'] == _name && (row['author'] ?? '') == _author &&
@@ -80,8 +133,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
             if (!hasSearchCover(raw)) continue;
             final source = await db.runtimeSource(raw);
             if (!active()) return;
-            final hits = await onlineResults(source, source['searchUrl'], key: _name, firstOnly: true)
-                .timeout(const Duration(minutes: 1));
+            final hits = await _search(source);
             if (!active() || hits.isEmpty || !_matches(hits.first)) continue;
             final row = hits.first;
             await db.cacheCandidates(raw, _name, [row], coverOnly: true);
@@ -122,7 +174,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
           IconButton(
             tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
             icon: _loading ? const Icon(Icons.stop) : const ImageIcon(AssetImage('assets/navigation/refresh_black_24dp.png')),
-            onPressed: _loading ? () => setState(() { _request++; _loading = false; }) : _load,
+            onPressed: _loading ? () => setState(_stop) : _load,
           ),
         ],
       ),
@@ -144,12 +196,16 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
               final row = index == 0 ? _default : _rows[index - 1];
               return InkWell(
                 key: ValueKey(row['bookUrl']),
-                onTap: () => Navigator.pop(context, row['coverUrl']),
-                child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+                onTap: () {
+                  _stop();
+                  Navigator.pop(context, row['coverUrl']);
+                },
+                // Reserve the source caption's top font padding within the existing row height.
+                child: Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 9), child: Column(children: [
                   SizedBox(width: double.infinity, height: height, child: Semantics(
                     image: true, label: context.label('img_cover', '封面'), child: widget.cover(row),
                   )),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 11),
                   Text(row['originName'], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 16, height: captionHeight, letterSpacing: 0, color: Color(colors['text']))),
                 ])),
