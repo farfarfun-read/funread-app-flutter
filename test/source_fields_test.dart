@@ -119,7 +119,10 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     const colors = {'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8, 'background': 0xfff6f7fb};
     var helped = false;
-    await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: colors, child: SourceFieldsPanel(
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh'), supportedLocales: const [Locale('zh')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: ReaderTheme(config: colors, child: SourceFieldsPanel(
       original: const {}, rss: false, colors: colors, save: (_) async {}, debug: (_) async {},
       search: (_) async {}, variable: (_) async {}, clearCookies: (_) async {}, scan: () async => null,
       login: (_) async {}, help: (_) async { helped = true; },
@@ -128,6 +131,13 @@ void main() {
     expect(tester.getCenter(find.byTooltip('保存')).dx, 208);
     expect(tester.getCenter(find.byTooltip('调试')).dx, 256);
     expect(tester.getCenter(find.byIcon(Icons.more_vert)).dx, 298);
+    final checks = find.byType(Checkbox);
+    expect([for (var i = 0; i < 3; i++) tester.getCenter(checks.at(i)).dx], [162, 222, 282]);
+    expect(tester.getCenter(find.byIcon(Icons.arrow_drop_down)).dx, 122);
+    expect(tester.widget<Text>(find.text('基本')).style!.color, const Color(0xff212121));
+    expect(tester.widget<Text>(find.text('搜索')).style!.color, const Color(0xff212121).withValues(alpha: .7));
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.decoration!.enabledBorder!.borderSide.color, const Color(0xff212121).withValues(alpha: .6));
     Future<void> open() async {
       await tester.tap(find.byTooltip('更多菜单'));
       await tester.pumpAndSettle();

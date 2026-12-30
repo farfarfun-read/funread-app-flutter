@@ -529,20 +529,25 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   Color get _accent => widget.colors?['accent'] == null
       ? Theme.of(context).colorScheme.primary : Color(widget.colors!['accent']);
   Color? get _ink => widget.colors?['text'] == null ? null : Color(widget.colors!['text']);
+  Color _muted(double opacity) =>
+      (_ink ?? Theme.of(context).colorScheme.onSurface).withValues(alpha: opacity);
 
   Widget _flags() => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     padding: const EdgeInsets.symmetric(horizontal: 8),
     child: Row(children: [
       if (!widget.rss) ...[
-        Text(context.label('book_type', '类型：'), style: TextStyle(fontSize: 14, color: _ink)),
+        Text(context.label('book_type', '类型：'), style: TextStyle(fontSize: 14, letterSpacing: 0, color: _muted(.625))),
         DropdownButtonHideUnderline(child: DropdownButton<int>(
           value: kind,
           isDense: true,
-          style: TextStyle(color: _ink ?? Theme.of(context).colorScheme.onSurface, fontSize: 14),
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 12),
+          style: TextStyle(color: _ink ?? Theme.of(context).colorScheme.onSurface, fontSize: 16),
           items: [
             for (final (i, label) in _bookTypes(Localizations.localeOf(context)).indexed)
-              DropdownMenuItem(value: i, child: Text(label)),
+              DropdownMenuItem(value: i, child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 52), child: Text(label),
+              )),
           ],
           onChanged: busy ? null : (v) => setState(() => kind = v!),
         )),
@@ -575,7 +580,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               ),
               child: Text(context.label(_tabLabels[label] ?? label, label),
                 maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: i == tab ? _accent : _ink)),
+                style: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w500,
+                    color: i == tab ? _ink : _muted(.7))),
             ),
           ),
         )),
@@ -615,6 +621,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         alignLabelWithHint: true,
         constraints: const BoxConstraints(minHeight: 49),
         contentPadding: const EdgeInsets.only(top: 3, bottom: 2),
+        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _muted(.6))),
       ),
       onChanged: (v) => edits[index][key] = v,
     );
