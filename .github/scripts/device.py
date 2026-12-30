@@ -2963,6 +2963,68 @@ def restore_ignore_choices(version):
     locate(entry)
 
 
+def legacy_editor(version):
+    # Only the old editor's paste/scan route converts flat book-source rules.
+    source = {"bookSourceName": "旧版回放527", "bookSourceUrl": "https://legacy.example.invalid",
+              "enable": False, "ruleSearchUrl": "/q?k=searchKey&p=searchPage",
+              "ruleSearchList": "li|article", "ruleSearchName": "a@text#旧#新", "ruleBookContent": "$p@text"}
+    data = json.dumps([source], ensure_ascii=False).encode()
+    hits = []
+
+    class Legacy(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/527":
+                self.send_error(404)
+                return
+            hits.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Legacy) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            url = f"http://10.0.2.2:{server.server_port}/527"
+            locate("^" + labels["action_save"] + "$")
+            # Use the empty first field to seed this disposable emulator's clipboard.
+            fields = [tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+                      for node in ElementTree.parse(OUT / "last.xml").iter("node")
+                      if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
+            x, y, right, bottom = min(fields, key=lambda box: box[1])
+            assert right > x and bottom > y, fields
+            shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+            time.sleep(.6)
+            shell("input", "text", url)
+            locate(re.escape(url), focused=True)
+            for key in ("A", "C"):
+                shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_" + key)
+                time.sleep(.3)
+            shell("input", "keyevent", "KEYCODE_MOVE_END")
+            if "mInputShown=true" in shell("dumpsys", "input_method"):
+                back()
+            locate("^" + labels["more_options"] + "$", tap=True)
+            locate("^" + labels["paste_source"] + "$", tap=True)
+            if version == "flutter":
+                locate("请确认来源可信")
+                assert not hits, hits
+                locate("^" + labels["ok"] + "$", tap=True)
+            locate(source["bookSourceName"])
+            assert hits == ["/527"], hits
+            screen(version + "-source-editor-legacy")
+            locate("^" + labels["source_tab_search"] + r"(?:\n|$)", tap=True)
+            for value in ("/q?k={{key}}&p={{page}}", "li||article", "a@text##旧##新"):
+                locate(re.escape(value))
+            screen(version + "-source-editor-legacy-search")
+            locate("^" + labels["source_tab_content"] + r"(?:\n|$)", tap=True)
+            locate(r"(?<!\$)p@text")
+            screen(version + "-source-editor-legacy-content")
+            print("Verified conversion of old book-source rules", version, flush=True)
+        finally:
+            server.shutdown()
+
+
 def profile_screens(version):
     for key in ("book_source_manage", "txt_toc_rule", "replace_purify", "dict_rule",
                 "backup_restore", "theme_setting", "other_setting", "all_bookmark",
@@ -3039,7 +3101,12 @@ def profile_screens(version):
             locate("^" + labels["help"] + "$", tap=True, scroll=True)
             locate("源规则帮助")
             locate("^" + labels["close"] + "$", tap=True)
+            if "--profile-compare" in sys.argv:
+                legacy_editor(version)
             back()
+            if "--profile-compare" in sys.argv:
+                locate(labels["exit_no_save"])
+                locate("^" + labels["no"] + "$", tap=True)
             locate("^" + labels["sort"] + "$")
         if key == "theme_setting":
             locate("^切换图标", tap=True)
