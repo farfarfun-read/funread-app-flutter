@@ -89,11 +89,10 @@ def pause_and_save(path):
 
 def exercise_text():
     path = "/bookProgress/书籍_.json"
-    uri = shared_uri("txt", "text/plain")
     data = ("第一章 山中来信\n" + "清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n" * 35
             + "第二章 渡口\n河边的渡船缓缓靠岸。\n").encode()
+    uri = shared_uri("txt", "text/plain", data)
     try:
-        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
         shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
               "-d", uri, "-t", "text/plain", "-p", APP)
         locate("导入分享文件")

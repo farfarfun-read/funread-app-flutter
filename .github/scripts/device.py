@@ -1035,27 +1035,35 @@ def archive_import(name, title):
     shell("rm", path)
 
 
-def shared_uri(ext, mime):
+def shared_uri(ext, mime, data):
     # MediaStore grants temporary access to a numeric URI without a filename extension.
     downloads = "content://media/external_primary/downloads"
     name = "书籍.txt" if ext == "txt" else "funread-shared." + ext
-    shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:" + name,
-          "--bind", "mime_type:s:" + mime, "--bind", "relative_path:s:Download/")
-    rows = shell("content", "query", "--uri", downloads, "--projection", "_id:_display_name")
-    match = re.search(rf"_id=(\d+),\s*_display_name={re.escape(name)}\b", rows)
-    assert match, rows
-    return downloads + "/" + match[1]
+    for attempt in range(2):
+        shell("content", "insert", "--uri", downloads, "--bind", "_display_name:s:" + name,
+              "--bind", "mime_type:s:" + mime, "--bind", "relative_path:s:Download/")
+        rows = shell("content", "query", "--uri", downloads, "--projection", "_id:_display_name")
+        match = re.search(rf"_id=(\d+),\s*_display_name={re.escape(name)}$", rows, re.M)
+        if match:
+            uri = downloads + "/" + match[1]
+            adb("shell", "-T", "content", "write", "--uri", uri, data=data)
+            if adb("exec-out", "content", "read", "--uri", uri) == data:
+                return uri
+            assert "_id=" not in shell("content", "query", "--uri", uri, "--projection", "_id"), uri
+        # The first media scan after emulator startup can remove an empty row before write.
+        if not attempt:
+            print("Recreating missing MediaStore fixture", name, flush=True)
+            time.sleep(1)
+    raise AssertionError(f"Missing MediaStore fixture: {name}")
 
 
 def shared_document(config=False, source=None):
     ext = "json" if config else "zip"
     mime = "application/" + ext
-    uri = shared_uri(ext, mime)
+    data = json.dumps([source]).encode() if source else (b'[{"bookSourceName":"JsonSite","bookSourceUrl":"https://json.example.invalid","enabled":false}]'
+            if config else (FIXTURES / "shared.zip").read_bytes())
+    uri = shared_uri(ext, mime, data)
     try:
-        data = json.dumps([source]).encode() if source else (b'[{"bookSourceName":"JsonSite","bookSourceUrl":"https://json.example.invalid","enabled":false}]'
-                if config else (FIXTURES / "shared.zip").read_bytes())
-        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
-        assert adb("exec-out", "content", "read", "--uri", uri) == data
         shell("am", "start", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
               "-d", uri, "-t", mime, "-p", APP)
         locate("导入分享文件")
@@ -1846,15 +1854,13 @@ def compare_reader(*, dictionary=False):
     adb("install", "build/baseline.apk", timeout=120)
     data = ("第一章 山中来信\n" + "清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n" * 20
             + "第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n").encode()
-    uri = shared_uri("txt", "text/plain")
+    uri = shared_uri("txt", "text/plain", data)
     font = "/sdcard/Documents/SampleFont.ttf"
     try:
         system_font = next(name for name in shell("ls", "/system/fonts").splitlines()
                            if name.startswith("Roboto") and name.endswith(".ttf"))
         shell("mkdir", "-p", "/sdcard/Documents")
         shell("cp", shlex.quote("/system/fonts/" + system_font), font)
-        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
-        assert adb("exec-out", "content", "read", "--uri", uri) == data
         for version, app in (("flutter", APP), ("original", package)):
             if version == "original":
                 shell("am", "start", "-W", "-n", f"{app}/.ui.welcome.WelcomeActivity")
@@ -2251,12 +2257,9 @@ def compare_pdf(*, fresh=False):
         first_run("original")
         locate("^搜索$")
     mime = "application/pdf"
-    uri = shared_uri("pdf", mime)
+    uri = shared_uri("pdf", mime, (FIXTURES / "pages.pdf").read_bytes())
     width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
     try:
-        data = (FIXTURES / "pages.pdf").read_bytes()
-        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
-        assert adb("exec-out", "content", "read", "--uri", uri) == data
         for version, app in (("original", "com.farfarfun.funread"), ("flutter", APP)):
             shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
                   "-d", uri, "-t", mime, "-p", app)
@@ -2353,11 +2356,8 @@ def compare_pdf(*, fresh=False):
 
 def epub_reader():
     mime = "application/epub+zip"
-    uri = shared_uri("epub", mime)
+    uri = shared_uri("epub", mime, (FIXTURES / "ci.epub").read_bytes())
     try:
-        data = (FIXTURES / "ci.epub").read_bytes()
-        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
-        assert adb("exec-out", "content", "read", "--uri", uri) == data
         shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
               "-d", uri, "-t", mime, "-p", APP)
         locate("导入分享文件")
@@ -2592,10 +2592,8 @@ def check_system_tts():
         shell("settings", "put", "secure", setting, voice)
         assert shell("settings", "get", "secure", setting) == voice
         launch()
-        uri = shared_uri("txt", "text/plain")
+        uri = shared_uri("txt", "text/plain", data)
         try:
-            adb("shell", "-T", "content", "write", "--uri", uri, data=data)
-            assert adb("exec-out", "content", "read", "--uri", uri) == data
             shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
                   "-d", uri, "-t", "text/plain", "-p", APP)
             locate("导入分享文件")
