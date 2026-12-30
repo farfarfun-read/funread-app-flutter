@@ -334,7 +334,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   final _selected = <String, Map>{};
   final _checks = <String, String>{};
-  bool _checking = false;
+  final _pendingChecks = <String>{};
+  SourceCheckRun? _activeChecks;
+  bool get _checking => _activeChecks != null;
+  int _checkCount = 0;
+  String _lastChecked = '';
   int _generation = 0;
   String get _id => rss ? 'sourceUrl' : 'bookSourceUrl';
   String get _name => rss ? 'sourceName' : 'bookSourceName';
@@ -346,13 +350,15 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   void initState() {
     super.initState();
     _subscription = db.changes.listen((tables) {
-      if (mounted && tables.contains(rss ? 'rssSources' : 'book_sources')) _reload();
+      // Completed checks write one row at a time. Refresh once when the batch ends.
+      if (mounted && !_checking && tables.contains(rss ? 'rssSources' : 'book_sources')) _reload();
     });
   }
 
   @override
   void dispose() {
     _generation++;
+    _activeChecks?.cancel();
     _cancelFeed?.call();
     _subscription.cancel();
     _query.dispose();
@@ -486,12 +492,16 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Widget _tools(List items) {
     if (_checking) {
-      return SafeArea(top: false, child: TextButton(
-        onPressed: () => setState(() {
-          _generation++;
-          _checking = false;
-        }),
-        child: const Text('停止校验'),
+      final summary = context.label('progress_show', r'%1$s      进度 %2$d/%3$d')
+          .replaceAll(r'%2$d', '${_checkCount - _pendingChecks.length}')
+          .replaceAll(r'%3$d', '$_checkCount').replaceAll(r'%1$s', _lastChecked);
+      return Material(color: Theme.of(context).colorScheme.inverseSurface, child: SafeArea(top: false,
+        child: Padding(padding: const EdgeInsetsDirectional.only(start: 16, end: 8), child: Row(children: [
+          Expanded(child: Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: Theme.of(context).colorScheme.onInverseSurface))),
+          TextButton(onPressed: _cancelChecks, child: Text(context.label('cancel', '取消'),
+              style: TextStyle(color: Theme.of(context).colorScheme.inversePrimary))),
+        ])),
       ));
     }
     final all = items.isNotEmpty && items.every((r) => _selected.containsKey(r['key']));
@@ -629,45 +639,80 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     }
   }
 
+  void _cancelChecks() {
+    _activeChecks?.cancel();
+    setState(() {
+      for (final id in _pendingChecks) {
+        _checks[id] = '校验已取消';
+      }
+      _pendingChecks.clear();
+      _activeChecks = null;
+      _results = _fetch();
+    });
+  }
+
   Future<void> _check(List<Map> rows) async {
+    if (_checking) return;
     if (!rss) {
       final keyword = await sourceCheckKeyword(context, widget.colors, db.checkKeyword, widget.configureChecks);
       if (!mounted || keyword == null) return;
       if (keyword.isNotEmpty) db.checkKeyword = keyword;
     }
     final options = rss ? const {'seconds': '60'} : {...db.checkOptions, 'keyword': db.checkKeyword};
-    final seconds = int.parse(options['seconds']);
-    final token = ++_generation;
+    final run = SourceCheckRun();
+    bool active() => mounted && _activeChecks == run;
     setState(() {
-      _checking = true;
+      _generation++;
+      _activeChecks = run;
+      _lastChecked = '';
+      _checkCount = rows.length;
       for (final row in rows) {
+        _pendingChecks.add(row[_id]);
         _checks[row[_id]] = '待校验';
       }
     });
     var index = 0;
+    var invalid = false;
     Future<void> worker() async {
-      while (mounted && token == _generation && index < rows.length) {
+      while (active() && index < rows.length) {
         final row = rows[index++];
         final String id = row[_id];
-        final watch = Stopwatch()..start();
-        bool active() => token == _generation && mounted && watch.elapsedMilliseconds < seconds * 1000;
-        setState(() => _checks[id] = '校验中');
         String status;
         try {
-          await checkSource(await db.runtimeSource(row), rss, options, active).timeout(Duration(seconds: seconds));
-          status = '正常  ${watch.elapsedMilliseconds} ms';
-        } on TimeoutException {
-          status = '超时';
-        } catch (e) {
-          status = '$e';
+          final result = await run.check(db, row, rss, options, (message) {
+            if (active()) setState(() => _checks[id] = message);
+          });
+          if (!active() || result == null) return;
+          if (_selected[id] == row) _selected[id] = result.row;
+          status = result.message;
+          invalid |= result.invalid;
+        } catch (_) {
+          status = '校验结果未保存，请刷新重试';
         }
-        if (mounted && token == _generation) setState(() => _checks[id] = status);
+        if (!active()) return;
+        setState(() {
+          _checks[id] = status;
+          _pendingChecks.remove(id);
+          _lastChecked = row[_name];
+        });
       }
     }
 
-    final workers = db.sourceWorkers(rows.length);
-    await Future.wait(List.generate(workers, (_) => worker()));
-    if (mounted && token == _generation) setState(() => _checking = false);
+    try {
+      await Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => worker()));
+    } finally {
+      if (mounted && _activeChecks == run) {
+        _activeChecks = null;
+        _pendingChecks.clear();
+        if (!rss && invalid && _filter.isEmpty) {
+          _query.text = '失效';
+          _search('失效');
+          _message(context, '发现有失效书源，已为您自动筛选！');
+        } else {
+          _reload();
+        }
+      }
+    }
   }
 
   Future<void> _searchInSource(Map row) async {
@@ -1108,7 +1153,14 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                                       : context.label('tag_explore_disabled', '发现已禁用'))),
                             ])),
                           ])),
-                          if (_checks[row['key']] case final message?) Text(message),
+                          if (_checks[row['key']] case final message?) Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Row(children: [
+                              Expanded(child: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              if (_pendingChecks.contains(row['key']) && message != '待校验')
+                                const SizedBox.square(dimension: 25, child: CircularProgressIndicator(strokeWidth: 2)),
+                            ]),
+                          ),
                         ]),
                       ),
                     );

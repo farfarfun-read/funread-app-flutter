@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/change_source.dart';
+import 'package:funread_app_flutter/check_source.dart' show SourceCheckRun;
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/manga_cache.dart';
@@ -1070,6 +1071,83 @@ void main() {
     expect(await db.cachedText(chapters[0]), '旧缓存');
     expect(await db.cachedText(chapters[1]), isNotNull);
     expect(await db.cachedText(chapters[2]), isNull);
+  }));
+
+  test('校验失效分组、失败备注和响应时间随复查更新，保留用户备注与来源发布时间', () => connect(() async {
+    final db = await _library();
+    routes['/check-empty'] = '{"hits":[]}';
+    await db.importSources(false, false, [{
+      ..._source, 'searchUrl': '/check-empty?token=private', 'bookUrlPattern': 'NONE', 'lastUpdateTime': 42,
+      'bookSourceGroup': '自用,校验超时', 'bookSourceComment': '// Error: 过期\n\n用户备注',
+    }]);
+    final run = SourceCheckRun();
+    final base = await db.source(false, _origin);
+    final steps = <String>[];
+    final options = sourceChecks({'seconds': '60', 'info': false});
+    final checked = (await run.check(db, base, false, options, steps.add))!;
+    expect(steps.map((s) => s.split(' ').last), ['开始校验', '校验搜索', '校验发现']);
+    expect(requests.map((r) => r.uri.path), ['/check-empty', '/explore']);
+    expect(checked.invalid, isTrue);
+    expect(checked.message, matches(RegExp(r'^\[\d\d:\d\d\.\d\d\d\] 校验失败:搜索失效$')));
+    expect(checked.row['bookSourceGroup'], '自用,搜索失效');
+    expect(checked.row['bookSourceComment'], '// Error: 搜索失效\n\n用户备注');
+    expect(checked.row['respondTime'], greaterThanOrEqualTo(60000));
+    expect(checked.row['lastUpdateTime'], base['lastUpdateTime']);
+    expect(await db.source(false, _origin), checked.row);
+    await expectLater(run.check(db, base, false, options, steps.add), throwsFormatException);
+    expect(requests, hasLength(2));
+    routes['/check-empty'] = '{"hits":[{"title":"恢复","url":"/book","author":"林"}]}';
+    final recheck = (await run.check(db, checked.row, false, options, steps.add))!;
+    expect(recheck.invalid, isFalse);
+    expect(recheck.message, endsWith('校验成功'));
+    expect(recheck.row['bookSourceGroup'], '自用');
+    expect(recheck.row['bookSourceComment'], '用户备注');
+    expect(recheck.row['respondTime'], lessThan(60000));
+    expect(await db.importVersions('bookSource', [recheck.row]), [42]);
+  }));
+
+  test('缺少搜索和发现链接不发请求，目录、正文为空分别记录对应阶段', () => connect(() async {
+    final options = sourceChecks(null);
+    expect(await checkSource({..._source, 'searchUrl': ' ', 'exploreUrl': '分类'}, false, options, () => true),
+        ['搜索链接规则为空', '发现规则为空']);
+    expect(requests, isEmpty);
+    expect(await checkSource({..._source, 'ruleToc': {'chapterList': 'missing'}}, false, options, () => true),
+        ['搜索目录失效', '发现目录失效']);
+    expect(await checkSource({..._source, 'ruleContent': {'content': 'missing@text'}}, false, options, () => true),
+        ['搜索正文失效', '发现正文失效']);
+  }));
+
+  test('停止校验关闭未完成的请求且不写入，超时仅影响对应书源', () => connect(() async {
+    final db = await _library();
+    final other = '$_origin/other';
+    await db.importSources(false, false, [
+      {..._source, 'searchUrl': '/speech/cancel?secret=hidden'},
+      {..._source, 'bookSourceUrl': other},
+    ]);
+    final slow = await db.source(false, _origin), fast = await db.source(false, other);
+    final run = SourceCheckRun();
+    final options = sourceChecks({'seconds': '60', 'discover': false, 'info': false});
+    final pending = run.check(db, slow, false, options, (_) {});
+    for (var i = 0; i < 200 && requests.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(requests.single.uri.path, '/speech/cancel');
+    run.cancel();
+    expect(await pending.timeout(const Duration(seconds: 3)), isNull);
+    expect(await run.check(db, fast, false, options, (_) {}), isNull);
+    expect(requests, hasLength(1));
+    expect(await db.source(false, _origin), slow);
+    final retry = SourceCheckRun();
+    final both = await Future.wait([
+      retry.check(db, slow, false, {...options, 'seconds': '1'}, (_) {}),
+      retry.check(db, fast, false, options, (_) {}),
+    ]).timeout(const Duration(seconds: 6));
+    expect(both.first!.row['bookSourceGroup'], '校验超时');
+    expect(both.first!.row['bookSourceComment'], '// Error: 校验超时');
+    expect(both.first!.row['respondTime'], greaterThanOrEqualTo(1900));
+    expect(both.first!.invalid, isFalse);
+    expect(both.last!.message, endsWith('校验成功'));
+    expect(both.last!.row['bookSourceComment'], isNull);
   }));
 
   test('书源校验独立检查搜索与发现，按需校验详情，书源内的关键词优先', () => connect(() async {

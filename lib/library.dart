@@ -482,6 +482,12 @@ class Library {
   Future<void> editSource(bool rss, Map original, Map draft) =>
       _call('editSource', [rss, _sourceSnapshot(rss, original), draft, DateTime.now().millisecondsSinceEpoch]);
 
+  Future<Map> recordSourceCheck(Map original, int elapsed, Duration timeout, Map options, List<String> issues) async =>
+      _rows(await _call('recordSourceCheck', [
+        original, elapsed, timeout.inMilliseconds, options['search'] == true,
+        options['discover'] == true && (original['exploreUrl'] ?? '').trim().isNotEmpty, issues,
+      ])).single;
+
   Future<void> saveSpeech(Map? old, Map draft) => old == null
       ? importRules('httpTts', [draft]).then<void>((_) {})
       : _call('editSpeech', [old['id'], old['lastUpdateTime'], draft, DateTime.now().microsecondsSinceEpoch]);

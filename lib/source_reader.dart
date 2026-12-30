@@ -2140,35 +2140,60 @@ String debugKeyword(Map source, [String fallback = '我的']) {
   return fallback;
 }
 
-Future<void> checkSource(Map source, bool rss, Map options, bool Function() active) async {
+String sourceTimeLog(int ms, String text) {
+  String two(int value) => (value % 60).toString().padLeft(2, '0');
+  return '[${two(ms ~/ 60000)}:${two(ms ~/ 1000)}.${(ms % 1000).toString().padLeft(3, '0')}] $text';
+}
+
+Future<List<String>> checkSource(Map source, bool rss, Map options, bool Function() active,
+    {void Function(String)? step}) async {
+  if (!active()) return const [];
   if (rss) {
-    if (!active()) return;
     final first = (await evaluateSource(source, rssCategories)).entries.first;
-    if (!active()) return;
+    if (!active()) return const [];
     if (singleRss(source)) {
       await sourceDocument(first.value, source: source, template: first.value.contains(_rssOptions));
     } else if ((await subscribe(source, first.key, first.value)).isEmpty) {
       throw const FormatException('没有文章');
     }
-    return;
+    return const [];
   }
-  if (!active()) return;
-  if (options['search'] == true) {
-    final String url = source['searchUrl'] ?? '';
-    if (url.isEmpty) throw const FormatException('缺少搜索地址');
-    final hits = await onlineResults(source, url, key: debugKeyword(source, options['keyword'] ?? '我的'));
-    if (hits.isEmpty) throw const FormatException('没有搜索结果');
-    await _checkBook(source, hits.first, options, active);
+  final issues = <String>[];
+  Future<void> probe(String url, {required bool search}) async {
+    final label = search ? '搜索' : '发现';
+    if (url.trim().isEmpty) {
+      issues.add(search ? '搜索链接规则为空' : '发现规则为空');
+      return;
+    }
+    step?.call('校验$label');
+    final hits = search
+        ? await onlineResults(source, url, key: debugKeyword(source, options['keyword'] ?? '我的'))
+        : await onlineResults(source, url, explore: true);
+    if (hits.isEmpty) {
+      issues.add('$label失效');
+      return;
+    }
+    try {
+      await _checkBook(source, hits.first, options, active, step);
+    } on FormatException catch (error) {
+      switch (error.message) {
+        case '未找到章节' || '未找到可读章节':
+          issues.add('$label目录失效');
+        case '未找到正文' || '没有可播放的音频' || '没有可阅读的图片':
+          issues.add('$label正文失效');
+        default:
+          rethrow;
+      }
+    }
   }
+  if (options['search'] == true) await probe(source['searchUrl'] ?? '', search: true);
   final String explore = source['exploreUrl'] ?? '';
   if (options['discover'] == true && explore.trim().isNotEmpty && active()) {
-    final categories = await evaluateSource(source, (input) => sourceCategories(input, false));
-    final String path = categories.values.where((v) => v.isNotEmpty).firstOrNull ?? explore;
-    if (!active()) return;
-    final rows = await onlineResults(source, path, explore: true);
-    if (rows.isEmpty) throw const FormatException('没有发现结果');
-    await _checkBook(source, rows.first, options, active);
+    final rows = await evaluateSource(source, _categoryRows);
+    final path = rows.map((row) => row['url']).whereType<String>().where((v) => v.trim().isNotEmpty).firstOrNull;
+    if (active()) await probe(path ?? '', search: false);
   }
+  return issues;
 }
 
 (Map, String)? _firstChapter(List<Map> chapters) {
@@ -2176,13 +2201,16 @@ Future<void> checkSource(Map source, bool rss, Map options, bool Function() acti
   return readable.isEmpty ? null : (readable.first, readable.last['url'] as String);
 }
 
-Future<void> _checkBook(Map source, Map book, Map options, bool Function() active) async {
+Future<void> _checkBook(Map source, Map book, Map options, bool Function() active, void Function(String)? step) async {
   if (options['info'] != true || !active()) return;
+  step?.call('校验详情');
   final details = (book['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, book) : book;
   if (options['chapters'] != true || source['bookSourceType'] == 3 || !active()) return;
+  step?.call('校验目录');
   final (chapter, next) = _firstChapter(await onlineDirectory(source, details)) ??
       (throw const FormatException('未找到可读章节'));
   if (options['content'] != true || !active()) return;
+  step?.call('校验正文');
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
     await onlineMedia(source, chapter, audio: type == 1, nextChapter: next, book: details);
@@ -2232,11 +2260,7 @@ Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false,
 
 Stream<String> _debugSource(Map source, bool rss, String term, bool raw, SourceDebugRun? run) async* {
   final watch = Stopwatch()..start();
-  String log(String text) {
-    final ms = watch.elapsedMilliseconds;
-    String two(int value) => (value % 60).toString().padLeft(2, '0');
-    return '[${two(ms ~/ 60000)}:${two(ms ~/ 1000)}.${(ms % 1000).toString().padLeft(3, '0')}] $text';
-  }
+  String log(String text) => sourceTimeLog(watch.elapsedMilliseconds, text);
   Future<T> step<T>(DebugPage? page, Future<T> Function() read) =>
       run == null ? read() : run._capture(page, read, log);
   String excerpt(String body) => body.length > 8192 ? '${body.substring(0, 8192)}…' : body;

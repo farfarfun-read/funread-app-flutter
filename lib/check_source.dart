@@ -1,9 +1,61 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'api.dart' show sourceCheckKeys, sourceCheckSeconds, sourceChecks;
+import 'api.dart' show Library, sourceCheckKeys, sourceCheckSeconds, sourceChecks;
 import 'app_labels.dart';
 import 'reader_theme.dart';
+import 'source_reader.dart' show SourceRequestGroup, checkSource, sourceTimeLog;
+
+class SourceCheckRun {
+  final _requests = SourceRequestGroup();
+  bool _cancelled = false;
+
+  void cancel() {
+    _cancelled = true;
+    _requests.cancel();
+  }
+
+  Future<({Map row, String message, bool invalid})?> check(Library db, Map row, bool rss, Map options,
+      ValueChanged<String> progress) async {
+    if (_cancelled) return null;
+    final current = await db.source(rss, row[rss ? 'sourceUrl' : 'bookSourceUrl']);
+    if (_cancelled) return null;
+    if (!mapEquals(current, row)) throw const FormatException('来源已变更，请刷新');
+    final source = await db.runtimeSource(current);
+    if (_cancelled) return null;
+    final timeout = Duration(seconds: sourceCheckSeconds(options['seconds']) ?? 180);
+    final watch = Stopwatch()..start();
+    bool active() => !_cancelled && watch.isRunning && watch.elapsed < timeout;
+    void step(String label) {
+      if (active()) progress(sourceTimeLog(watch.elapsedMilliseconds, label));
+    }
+    step('开始校验');
+    List<String> issues;
+    try {
+      issues = await _requests.run(() => checkSource(source, rss, options, active, step: step), timeout: timeout);
+      if (watch.elapsed >= timeout) issues = ['校验超时'];
+    } on TimeoutException {
+      issues = ['校验超时'];
+    } catch (error) {
+      // Never copy request URLs, credentials or raw script errors to source comments.
+      issues = [error is FormatException && error.message.contains('脚本') ? 'js失效' : '网站失效'];
+    } finally {
+      watch.stop();
+    }
+    if (_cancelled) return null;
+    final elapsed = watch.elapsedMilliseconds;
+    final saved = rss ? row : await db.recordSourceCheck(row, elapsed, timeout, options, issues);
+    if (_cancelled) return null;
+    final failed = issues.where((label) => label.contains('失效') || label == '校验超时').join(', ');
+    return (
+      row: saved, invalid: failed.contains('失效'),
+      message: sourceTimeLog(elapsed, failed.isEmpty ? '校验成功' : '校验失败:$failed'),
+    );
+  }
+}
 
 String checkItemLabel(BuildContext context, String key) => switch (key) {
   'search' => context.label('search', '搜索'),
