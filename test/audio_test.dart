@@ -129,6 +129,7 @@ void main() {
       final iconWidget = tester.widget<ImageIcon>(find.descendant(
           of: find.byTooltip('播放模式'), matching: find.byType(ImageIcon)));
       expect(iconWidget.image, AssetImage('assets/navigation/play_mode_$icon.png'));
+      expect(iconWidget.useOriginalColors, isTrue);
     }
     expect(find.text('1.0X'), findsNothing);
     expect(find.text('11:54:01'), findsOneWidget);
@@ -233,6 +234,10 @@ void main() {
     expect(tester.getTopLeft(find.text('夜航526')), const Offset(72, 37));
     expect(tester.widget<ImageIcon>(find.descendant(of: find.byTooltip('定时'), matching: find.byType(ImageIcon))).image,
         const AssetImage('assets/navigation/timer_black_24dp.png'));
+    for (final label in ['播放模式', '定时', '目录', '换源']) {
+      final image = tester.widget<Image>(find.descendant(of: find.byTooltip(label), matching: find.byType(Image)));
+      expect(image.color, label == '换源' ? Colors.white : null);
+    }
     await tester.tap(find.byTooltip('定时'));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byType(Slider).last), const Rect.fromLTRB(8, 783, 404, 807));

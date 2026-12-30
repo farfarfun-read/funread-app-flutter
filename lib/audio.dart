@@ -100,6 +100,10 @@ class _AudioViewState extends State<AudioView> {
     final int minutes = _values['minutes'] ?? 0;
     Widget icon(String key, [Color color = Colors.white, double size = 24]) => switch (icons[key]) {
       IconData data => Icon(data, color: color, size: size),
+      // The playback assets are already white. A second srcIn pass can
+      // leave bright lines along transparent edges on Android.
+      AssetImage asset when c['icons'] == null && key != 'changeSource' && color == Colors.white =>
+          ImageIcon(asset, useOriginalColors: true, size: size),
       AssetImage asset => ImageIcon(asset, color: color, size: size),
       final bytes => Image.memory(bytes, width: size, height: size, fit: BoxFit.contain,
           color: color, excludeFromSemantics: true),
