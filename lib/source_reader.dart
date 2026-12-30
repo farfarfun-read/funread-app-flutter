@@ -477,8 +477,50 @@ Future<String> submitLogin(Map source, String address) async {
 }
 
 // Keep the cancellation callback out of the rule maps sent to parser isolates.
-Future<T> cancellableSourceRequest<T>(Future<T> Function() action, void Function(void Function()) register) =>
-    runZoned(action, zoneValues: {#cancelSourceRequest: register});
+Future<T> cancellableSourceRequest<T>(
+  Future<T> Function() action,
+  void Function(void Function()) register, {
+  void Function(void Function())? unregister,
+}) => runZoned(action, zoneValues: {#cancelSourceRequest: register, #releaseSourceRequest: unregister});
+
+/// Owns the HTTP requests of concurrent source operations. A timeout closes only
+/// the affected operation. Calling cancel() leaves the group ready for a refresh.
+class SourceRequestGroup {
+  final _operations = <void Function()>{};
+
+  void cancel() {
+    for (final stop in _operations) {
+      stop();
+    }
+    _operations.clear();
+  }
+
+  Future<T> run<T>(Future<T> Function() action, {Duration? timeout}) async {
+    final pending = <void Function()>{};
+    var stopped = false;
+    void stop() {
+      stopped = true;
+      for (final close in pending) {
+        close();
+      }
+      pending.clear();
+    }
+    _operations.add(stop);
+    try {
+      final future = cancellableSourceRequest(action, (close) {
+        if (stopped) {
+          close();
+        } else {
+          pending.add(close);
+        }
+      }, unregister: pending.remove);
+      return await (timeout == null ? future : future.timeout(timeout));
+    } finally {
+      _operations.remove(stop);
+      stop();
+    }
+  }
+}
 
 Future<_Response> _request(
   String path, {
@@ -661,6 +703,10 @@ Future<_Response> _request(
     register?.call(close);
     return await fetch().timeout(Duration(seconds: plan['timeout']));
   } finally {
+    if (cancel == null) {
+      final void Function(void Function())? unregister = Zone.current[#releaseSourceRequest];
+      unregister?.call(close);
+    }
     close();
     if (release) _plan({'action': 'rate', 'key': rateKey});
   }

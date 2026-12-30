@@ -45,7 +45,7 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
     'coverUrl': 'use_default_cover', 'originName': '默认封面',
   };
   final _rows = <Map>[];
-  final _requests = <VoidCallback>{};
+  final _requests = SourceRequestGroup();
   int _request = 0;
   bool _loading = true;
   String? _error;
@@ -64,39 +64,8 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
 
   void _stop() {
     _request++;
-    for (final close in _requests) {
-      close();
-    }
-    _requests.clear();
+    _requests.cancel();
     _loading = false;
-  }
-
-  Future<List<Map>> _search(Map source) async {
-    final pending = <VoidCallback>{};
-    var stopped = false;
-    void cancel() {
-      stopped = true;
-      for (final close in pending) {
-        close();
-      }
-      pending.clear();
-    }
-    _requests.add(cancel);
-    try {
-      return await cancellableSourceRequest(
-        () => onlineResults(source, source['searchUrl'], key: _name, firstOnly: true),
-        (close) {
-          if (stopped) {
-            close();
-          } else {
-            pending.add(close);
-          }
-        },
-      ).timeout(const Duration(minutes: 1));
-    } finally {
-      _requests.remove(cancel);
-      cancel();
-    }
   }
 
   bool _matches(Map row) => row['name'] == _name && (row['author'] ?? '') == _author &&
@@ -133,7 +102,10 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
             if (!hasSearchCover(raw)) continue;
             final source = await db.runtimeSource(raw);
             if (!active()) return;
-            final hits = await _search(source);
+            final hits = await _requests.run(
+              () => onlineResults(source, source['searchUrl'], key: _name, firstOnly: true),
+              timeout: const Duration(minutes: 1),
+            );
             if (!active() || hits.isEmpty || !_matches(hits.first)) continue;
             final row = hits.first;
             await db.cacheCandidates(raw, _name, [row], coverOnly: true);

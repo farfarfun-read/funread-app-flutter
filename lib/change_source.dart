@@ -108,6 +108,7 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
       s['bookSourceUrl'] != previous['origin'] && sourceBookType(s) == kind &&
       const SearchScope().accepts(s)).toList();
   final result = Completer<SourcePick?>();
+  final requests = SourceRequestGroup();
   bool running() => !result.isCompleted && active();
   var cursor = 0;
   Future<void> worker() async {
@@ -138,12 +139,12 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
       }
     }
   }
-  unawaited(Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => worker())).then<void>((_) {
+  unawaited(Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => requests.run(worker))).then<void>((_) {
     if (!result.isCompleted) result.complete(null);
   }, onError: (Object error, StackTrace stack) {
     if (!result.isCompleted) result.completeError(error, stack);
   }));
-  return result.future;
+  return result.future.whenComplete(requests.cancel);
 }
 
 class ChangeSourceResults extends StatefulWidget {
@@ -169,6 +170,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   final _toc = ScrollController();
   final _filterText = TextEditingController();
   final _filterFocus = FocusNode();
+  final _searchRequests = SourceRequestGroup();
+  final _selectionRequests = SourceRequestGroup();
   late final _options = {...widget.settings};
   final _sources = <String, Map>{};
   final _items = <String, Map>{};
@@ -201,7 +204,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   @override
   void dispose() {
-    _generation++;
+    _cancelSearch();
+    _selectionRequests.cancel();
     _controller.dispose();
     _toc.dispose();
     _filterText.dispose();
@@ -210,12 +214,19 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   }
 
   bool _active(int id) => mounted && id == _generation;
+
+  int _cancelSearch() {
+    _generation++;
+    _searchRequests.cancel();
+    return _generation;
+  }
+
   bool _inGroup(Map source) => _group.isEmpty || sourceGroups(source).contains(_group);
   bool _matches(Map row) => row['name'] == _name &&
       (_options['checkAuthor'] != true || bookAuthor(row['author'] ?? '').contains(_author));
 
   Future<void> _load({String? refresh, bool searchIfEmpty = true}) async {
-    final id = ++_generation;
+    final id = _cancelSearch();
     _showWords = _words;
     setState(() {
       _loading = true;
@@ -354,24 +365,26 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _directories[key] = (source: source, book: book, chapters: chapters, content: null);
   }
 
-  Future<Map> _enrich(int id, Map source, Map row) async {
+  Future<Map> _enrich(bool Function() active, Map source, Map row) async {
     final book = await _bookInfo(source, row);
     if (source['bookSourceType'] == 3) return book;
-    if (!_active(id) || (!_words && _options['loadToc'] != true)) return book;
+    if (!active() || (!_words && _options['loadToc'] != true)) return book;
     final chapters = await onlineDirectory(source, book);
-    if (!_active(id)) return book;
+    if (!active()) return book;
     _remember(source, book, chapters);
     book['latestChapterTitle'] = chapters.last['title'];
     if (!_words || (source['bookSourceType'] ?? 0) != 0) return book;
     final i = await _chapterIndex(chapters);
-    if (!_active(id)) return book;
+    if (!active()) return book;
     final String title = chapters[i]['title'].trim();
     final heading = '[${i + 1}] ${title.length > 20 ? '${title.substring(0, 20)}…' : title}';
     final watch = Stopwatch()..start();
     try {
       final next = chapters.elementAtOrNull(i + 1)?['url'];
       final text = await onlineChapter(source, chapters[i], next, book: book);
+      if (!active()) return book;
       final filtered = await db.filteredChapter(widget.book, chapters[i], text, converter: widget.style['converter'] ?? 0);
+      if (!active()) return book;
       final shown = await ReadingText.fromChapter(filtered, {
         'converter': widget.style['converter'], 'indent': widget.style['indent'] ?? 2,
       });
@@ -387,7 +400,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   }
 
   Future<void> _search({String? only, bool refreshList = false, bool missingWords = false}) async {
-    final id = ++_generation;
+    final id = _cancelSearch();
     _showWords = _words;
     final previous = <String, List<Map>>{};
     if (refreshList) {
@@ -420,36 +433,40 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         final origin = origins[cursor++];
         final raw = _sources[origin];
         if (raw == null) continue;
+        // A timed-out parser may finish after this worker moves to the next source.
+        var searching = true;
+        bool active() => searching && _active(id) && _sources.containsKey(origin);
         try {
           final source = await db.runtimeSource(raw);
-          if (!_active(id)) return;
-          if (!_sources.containsKey(origin)) continue;
-          final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
-          final rows = <Map>[];
-          for (final row in results.where((r) => r['name'] == _name)) {
-            if (!_active(id)) return;
-            final detail = refreshList || _words || _options['loadInfo'] == true || _options['loadToc'] == true;
-            final data = detail && _matches(row) ? await _enrich(id, source, row) : row;
-            if (data['name'] == _name) rows.add(data);
-          }
-          if (!_active(id)) return;
+          if (!active()) continue;
+          final rows = await _searchRequests.run(() async {
+            final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
+            final matches = <Map>[];
+            for (final row in results.where((r) => r['name'] == _name)) {
+              if (!active()) break;
+              final detail = refreshList || _words || _options['loadInfo'] == true || _options['loadToc'] == true;
+              final data = detail && _matches(row) ? await _enrich(active, source, row) : row;
+              if (data['name'] == _name) matches.add(data);
+            }
+            return matches;
+          }, timeout: const Duration(minutes: 1));
+          if (!active()) continue;
           if (refreshList) {
             final selected = previous[origin]!.map((row) => row['bookUrl']).toSet();
             rows.addAll(_items.values.where((r) => r['origin'] == origin && !selected.contains(r['bookUrl'])));
           }
           await db.cacheCandidates(raw, _name, rows);
-          if (!_active(id)) return;
-          if (!_sources.containsKey(origin)) continue;
+          if (!active()) continue;
           _items.removeWhere((_, row) => row['origin'] == origin);
           for (final row in rows) {
             _items[row['bookUrl']] = row;
           }
         } catch (error) {
-          if (!_active(id)) return;
-          if (!_sources.containsKey(origin)) continue;
+          if (!active()) continue;
           _error = "${raw['bookSourceName']}  ${_reason(error)}";
           if (!refreshList) _items.removeWhere((_, row) => row['origin'] == origin);
         } finally {
+          searching = false;
           if (_active(id)) {
             _refreshing.removeWhere((url) => _items[url] == null || _items[url]?['origin'] == origin);
             _last = raw['bookSourceName'];
@@ -480,7 +497,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   }
 
   void _stop() {
-    _generation++;
+    _cancelSearch();
     _finish();
   }
 
@@ -688,7 +705,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         }
         final SourcePick? selection;
         try {
-          selection = await _directory(candidate, active);
+          selection = await _selectionRequests.run(() => _directory(candidate, active));
         } on Exception {
           if (row != null) rethrow;
           if (!active()) return;
@@ -724,6 +741,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   void _cancelSelection() {
     ++_selection;
+    _selectionRequests.cancel();
     setState(() {
       _choosing = false;
       _pick = null;
@@ -737,7 +755,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     try {
       final entries = choice.chapters;
       final String next = entries[(index + 1) % entries.length]['url'];
-      final text = await onlineChapter(choice.source, entries[index], next, book: choice.book);
+      final text = await _selectionRequests.run(
+        () => onlineChapter(choice.source, entries[index], next, book: choice.book),
+      );
       if (!mounted || id != _selection) return;
       if (text.trim().isEmpty) throw const FormatException('未找到正文');
       Navigator.pop<SourcePick>(context, (

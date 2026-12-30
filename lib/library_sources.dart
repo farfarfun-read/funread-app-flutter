@@ -1095,7 +1095,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
   final _errors = <String>[];
   final _seen = <(String, String)>{};
   final _scroll = ScrollController();
-  final _active = <VoidCallback>{};
+  final _requests = SourceRequestGroup();
   final _sourceOrder = <String>[];
   Completer<void>? _resume;
   bool _foreground = true, _visible = true;
@@ -1120,10 +1120,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
 
   int _cancel() {
     _request++;
-    for (final cancel in _active) {
-      cancel();
-    }
-    _active.clear();
+    _requests.cancel();
     _resume?.complete();
     _resume = null;
     return _request;
@@ -1154,28 +1151,10 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
     if (position.extentAfter == 0 && (!_grouped || position.pixels > 0)) _search(_term, more: true);
   }
 
-  Future<List<Map>> _load(Map source) async {
-    VoidCallback? close;
-    var cancelled = false;
-    void cancel() {
-      cancelled = true;
-      close?.call();
-    }
-    _active.add(cancel);
-    try {
-      return await cancellableSourceRequest(
-        () => onlineResults(source, widget.path ?? source['searchUrl'],
-            key: _term, page: _page, explore: !_grouped),
-        (abort) {
-          close = abort;
-          if (cancelled) abort();
-        },
-      ).timeout(const Duration(seconds: 30));
-    } finally {
-      _active.remove(cancel);
-      cancel();
-    }
-  }
+  Future<List<Map>> _load(Map source) => _requests.run(
+    () => onlineResults(source, widget.path ?? source['searchUrl'], key: _term, page: _page, explore: !_grouped),
+    timeout: const Duration(seconds: 30),
+  );
 
   Future<void> _setScope(SearchScope scope) async {
     setState(() => _scope = scope);
