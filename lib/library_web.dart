@@ -222,34 +222,6 @@ class LibraryWeb {
     }
   }
 
-  Future<T> _pdf<T>(Map book, Future<T> Function(PdfDocument) action) async {
-    final file = await privateBookFile(Directory(db.directoryPath), book['bookUrl']);
-    if (file == null) throw const FormatException('文件不在本地书库中');
-    final document = await openPdf(file.path);
-    try {
-      return await action(document);
-    } finally {
-      await document.close();
-    }
-  }
-
-  Future<Uint8List> _pdfImage(Map book, String path, int width) => _pdf(book, (document) async {
-    final index = int.tryParse(path, radix: 10);
-    if (index == null || index < 0 || index >= document.pagesCount) throw const FormatException('PDF 页码无效');
-    final page = await document.getPage(index + 1);
-    try {
-      if (page.width <= 0 || page.height <= 0) throw const FormatException('PDF 页面尺寸无效');
-      final scale = min(width.clamp(1, 4096) / page.width, 4096 / page.height);
-      final image = await page.render(
-        width: max(1, page.width * scale), height: max(1, page.height * scale), backgroundColor: '#FFFFFF',
-      );
-      if (image == null) throw const FormatException('PDF 页面生成失败');
-      return image.bytes;
-    } finally {
-      await page.close();
-    }
-  });
-
   Future<Object?> handle(String path, Map fields, String body, String? file, bool Function() live) async {
     String field(String key) => (fields[key] as List?)?.firstOrNull ?? '';
     final url = field('url');
@@ -326,13 +298,18 @@ class LibraryWeb {
         final refresh = path == '/refreshToc' || path == '/getChapterList' && rows.isEmpty;
         if (PdfChapters.isPdf(book)) {
           if (refresh) {
-            final pages = await _pdf(book, (document) async => document.pagesCount);
+            final pages = await readPdf(db, url, (document) async => document.pagesCount, openPdf: openPdf);
             guard();
             await db.refreshPdf(book, rows.firstOrNull, pages);
             rows = await db.directory(url);
           }
-          final pdf = PdfChapters(rows.length);
-          if (path != '/getBookContent') return pdf.directory(rows).map(_webEntry).toList();
+          final pdf = PdfChapters(rows.length, showTitle: db.showChapterTitle);
+          if (path != '/getBookContent') {
+            return [
+              for (final chapter in pdf.directory(rows))
+                {..._webEntry(chapter), 'pdfHeadingLength': pdf.headingLength(chapter['index'])},
+            ];
+          }
           return chapterParagraphs(pdf.content(int.tryParse(field('index')) ?? -1), db.paragraphIndent);
         }
         if (local && canRefreshLocalToc(url) && refresh) {
@@ -394,8 +371,11 @@ class LibraryWeb {
           return Uint8List.sublistView(await rootBundle.load('assets/image_cover_default.jpg'));
         }
         if (book != null && PdfChapters.isPdf(book)) {
-          if (path == '/image') return _pdfImage(book, image, int.tryParse(field('width')) ?? 640);
-          if (link.isEmpty) return _pdfImage(book, '0', 84);
+          if (path == '/image') {
+            final page = int.tryParse(image, radix: 10) ?? -1;
+            return pdfPageImage(db, book['bookUrl'], page, int.tryParse(field('width')) ?? 640, openPdf: openPdf);
+          }
+          if (link.isEmpty) return pdfPageImage(db, book['bookUrl'], 0, 84, openPdf: openPdf);
         }
         if (path == '/cover' &&
             book != null &&

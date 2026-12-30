@@ -337,11 +337,15 @@ extension _ShelfActions on _LibraryHomeState {
   }
 
   Future<Uint8List>? _coverBytes(String? path, String origin, String url) {
-    final embedded = origin == 'loc_book' && url.endsWith('.epub') && (path == null || path.isEmpty);
+    final embedded = origin == 'loc_book' && (url.endsWith('.epub') || url.endsWith('.pdf')) &&
+        (path == null || path.isEmpty);
     if (!embedded && (path == null || path.isEmpty || path == 'use_default_cover')) return null;
     final key = (origin, embedded ? url : path!);
     if (_covers.length >= 16 && !_covers.containsKey(key)) _covers.remove(_covers.keys.first);
-    return _covers.putIfAbsent(key, () => embedded ? epubCover(db, url) : _image(path!, origin));
+    return _covers.putIfAbsent(key, () {
+      if (!embedded) return _image(path!, origin);
+      return url.endsWith('.pdf') ? pdfPageImage(db, url, 0, 240) : epubCover(db, url);
+    });
   }
 
   Widget _artwork(String? path, String name, String author, String origin, String url, {bool background = false}) {

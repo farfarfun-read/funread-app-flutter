@@ -89,6 +89,41 @@ Future<File?> privateBookFile(Directory directory, String path) async {
   return file;
 }
 
+Future<T> readPdf<T>(
+  Library db, String url, Future<T> Function(PdfDocument) action, {
+  Future<PdfDocument> Function(String) openPdf = PdfDocument.openFile,
+}) async {
+  final file = await privateBookFile(Directory(db.directoryPath), url);
+  if (file == null) throw const FormatException('文件不在本地书库中');
+  final document = await openPdf(file.path);
+  try {
+    return await action(document);
+  } finally {
+    await document.close();
+  }
+}
+
+Future<Uint8List> pdfPageImage(
+  Library db, String url, int index, int width, {
+  Future<PdfDocument> Function(String) openPdf = PdfDocument.openFile,
+}) => readPdf(db, url, (document) async {
+  if (index < 0 || index >= document.pagesCount) throw const FormatException('PDF 页码无效');
+  final page = await document.getPage(index + 1);
+  try {
+    if (!page.width.isFinite || page.width <= 0 || !page.height.isFinite || page.height <= 0) {
+      throw const FormatException('PDF 页面尺寸无效');
+    }
+    final scale = min(width.clamp(1, 4096) / page.width, 4096 / page.height);
+    final image = await page.render(
+      width: max(1, page.width * scale), height: max(1, page.height * scale), backgroundColor: '#FFFFFF',
+    );
+    if (image == null) throw const FormatException('PDF 页面生成失败');
+    return image.bytes;
+  } finally {
+    await page.close();
+  }
+}, openPdf: openPdf);
+
 Future<String> importPrivateBook(
   Library db,
   Directory directory,

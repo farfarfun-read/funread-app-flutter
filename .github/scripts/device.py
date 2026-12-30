@@ -469,6 +469,7 @@ def paired_session(check):
         assert (book["totalChapterNum"], book["latestChapterTitle"]) == (3, "分段_2"), book
         for route in ("getChapterList", "refreshToc"):
             rows = api(route + "?" + key)
+            assert [r["pdfHeadingLength"] for r in rows] == [5, 5, 5], rows
             assert [(r["url"], r["title"], r["index"]) for r in rows] == [
                 (f"pdf_{i}", f"分段_{i}", i) for i in range(3)
             ], rows
@@ -488,11 +489,11 @@ def paired_session(check):
                 assert all(abs(a - b) < 20 for a, b in zip(center, expected)), (page, center)
         api(f"image?{key}&path=23", reject=True)
 
-        # The title and newline precede the three images in the final chapter.
+        # Android writes a placeholder and a paragraph break for each image after the heading.
         change = {"name": book["name"], "author": book["author"], "durChapterIndex": 2,
-                  "durChapterTitle": "分段_2", "durChapterPos": len("分段_2\n") + 2,
+                  "durChapterTitle": "分段_2", "durChapterPos": len("分段_2\n") + 4,
                   "durChapterTime": book["durChapterTime"] + 1}
-        api("saveBookProgress", {**change, "durChapterPos": 8}, reject=True)
+        api("saveBookProgress", {**change, "durChapterPos": 11}, reject=True)
         api("saveBookProgress", change)
         saved = next(b for b in api("getBookshelf") if b["bookUrl"] == book["bookUrl"])
         assert all(saved.get(k) == v for k, v in change.items()), saved
@@ -526,21 +527,30 @@ def paired_session(check):
     back()
 
 
+def pdf_painted(name, color, minimum=5000):
+    from PIL import Image
+
+    # The label can appear before the renderer finishes. Check the captured frame itself.
+    until = time.monotonic() + 20
+    while time.monotonic() < until:
+        frame = adb("exec-out", "screencap", "-p")
+        with Image.open(BytesIO(frame)) as image:
+            colors = image.convert("RGB").getcolors(image.width * image.height)
+            if sum(n for n, rgb in colors if all(abs(a - b) < 20 for a, b in zip(rgb, color))) >= minimum:
+                (OUT / f"{name}.png").write_bytes(frame)
+                return
+        time.sleep(.5)
+    raise AssertionError(f"PDF image was not painted: {name}")
+
+
 def pdf_reader():
     def rendered(index, color, name):
         locate(fr"^{index}\s*/\s*23$")
-        # A page label alone appears before the native renderer finishes.
-        until = time.monotonic() + 20
-        while time.monotonic() < until:
-            # API 35 screencap writes a 16-byte header followed by aligned RGBA pixels.
-            frame = adb("exec-out", "screencap")
-            if sum(frame[i:i+4] == color for i in range(16, len(frame), 16)) > 500:
-                screen(f"pdf-{name}")
-                return
-            time.sleep(.5)
-        raise AssertionError(f"PDF page {index} was not painted")
+        pdf_painted(f"pdf-{name}", color)
 
-    red, blue = b"\xff\x00\x00\xff", b"\x00\x00\xff\xff"
+    red, blue = (255, 0, 0), (0, 0, 255)
+    locate(r"\bpages\b")
+    pdf_painted("pdf-cover", red, 300)
     locate(r"\bpages\b", tap=True)
     rendered(23, blue, "web-progress")
     locate(labels["bookmark_add"], tap=True)
@@ -1000,18 +1010,21 @@ def shared_document(config=False, source=None):
         shell("content", "delete", "--uri", uri)
 
 
-def copy_device_database():
-    shell("am", "force-stop", APP)
+def copy_device_database(*, original=False):
+    package = "com.farfarfun.funread" if original else APP
+    shell("am", "force-stop", package)
     path = FIXTURES / "funread.db"
-    files = shell("run-as", APP, "ls", "databases").splitlines()
+    prefix = [] if original else ["run-as", APP]
+    folder = f"/data/user/0/{package}/databases" if original else "databases"
+    files = shell(*prefix, "ls", folder).splitlines()
     for suffix in ("", "-wal", "-shm"):
         dest = Path(str(path) + suffix)
         dest.unlink(missing_ok=True)
         if suffix == "-shm" or dest.name not in files:
             continue
-        remote = "databases/" + dest.name
-        digest = shell("run-as", APP, "toybox", "sha256sum", remote).split()[0]
-        data = adb("shell", "-T", "run-as", APP, "cat", remote)
+        remote = folder + "/" + dest.name
+        digest = shell(*prefix, "toybox", "sha256sum", remote).split()[0]
+        data = adb("shell", "-T", *prefix, "cat", remote)
         assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {dest.name}"
         print("Verified device copy", dest.name, len(data), "bytes", flush=True)
         dest.write_bytes(data)
@@ -1855,6 +1868,61 @@ def compare_reader():
             shell("am", "force-stop", app)
     finally:
         shell("rm", "-f", font)
+        shell("content", "delete", "--uri", uri)
+
+
+def compare_pdf():
+    mime = "application/pdf"
+    uri = shared_uri("pdf", mime)
+    width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+    try:
+        data = (FIXTURES / "pages.pdf").read_bytes()
+        adb("shell", "-T", "content", "write", "--uri", uri, data=data)
+        assert adb("exec-out", "content", "read", "--uri", uri) == data
+        for version, app in (("original", "com.farfarfun.funread"), ("flutter", APP)):
+            shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
+                  "-d", uri, "-t", mime, "-p", app)
+            if version == "flutter":
+                locate("导入分享文件")
+                locate("^导入$", tap=True)
+                locate(r"^1\s*/\s*23$")
+            pdf_painted(version + "-pdf-first", (255, 0, 0))
+            if version == "original":
+                shell("input", "tap", width // 2, height // 2)
+            locate("^目录")
+            screen(version + "-pdf-menu")
+            locate("^目录", tap=True)
+            for chapter in range(3):
+                locate(fr"^分段_{chapter}(?:\n|$)")
+            screen(version + "-pdf-toc")
+            locate(r"^分段_1(?:\n|$)", tap=True)
+            if version == "flutter":
+                locate(r"^11\s*/\s*23$")
+            pdf_painted(version + "-pdf-eleven", (0, 0, 255))
+            if version == "original":
+                shell("input", "tap", width * 9 // 10, height // 2)
+            else:
+                shell("input", "swipe", width // 2, height * 4 // 5, width // 2, height // 5, 600)
+                locate(r"^12\s*/\s*23$")
+            pdf_painted(version + "-pdf-twelve", (255, 0, 0))
+            back()
+            time.sleep(2)
+            original = version == "original"
+            if original:
+                switch_adb_user("0")
+            try:
+                db = sqlite3.connect(copy_device_database(original=original))
+                try:
+                    row, = db.execute("SELECT durChapterIndex,durChapterTitle,durChapterPos FROM books "
+                                      "WHERE lower(originName) LIKE '%.pdf'").fetchall()
+                    print(version, "PDF position on page 12", row, flush=True)
+                    assert row == ((1, "分段_1", 7) if original else (11, "第 12 页", 0)), row
+                finally:
+                    db.close()
+            finally:
+                if original:
+                    switch_adb_user("2000")
+    finally:
         shell("content", "delete", "--uri", uri)
 
 
@@ -3084,6 +3152,7 @@ def run():
     if "--reader-compare" in sys.argv:
         compare_reader()
         epub_reader()
+        compare_pdf()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--search-check" in sys.argv or "--source-center" in sys.argv:

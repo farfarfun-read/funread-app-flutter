@@ -14,18 +14,19 @@ class PdfChapters {
   String title(int chapter) => '分段_$chapter';
   int chapterOf(int page) => page ~/ pagesPerChapter;
 
-  // Each image occupies one character in TextChapterLayout. A visible title
-  // and its newline precede the first image. The chapter start is position 0.
-  int _heading(int chapter) => showTitle ? title(chapter).length + 1 : 0;
+  // TextChapterLayout writes a placeholder and a newline for each image.
+  // The first page starts at the title, before the optional heading.
+  int headingLength(int chapter) => showTitle ? title(chapter).length + 1 : 0;
 
   int positionOf(int page) {
     final offset = page % pagesPerChapter;
-    return offset == 0 ? 0 : _heading(chapterOf(page)) + offset;
+    return offset == 0 ? 0 : headingLength(chapterOf(page)) + 2 * offset;
   }
 
   int pageOf(int chapter, int position) {
     if (chapter < 0 || chapter >= count || position < 0) throw const FormatException('PDF 分段或进度无效');
-    final offset = position > _heading(chapter) ? position - _heading(chapter) : 0;
+    final heading = headingLength(chapter);
+    final offset = position > heading ? (position - heading) ~/ 2 : 0;
     final page = chapter * pagesPerChapter + offset;
     if (offset >= pagesPerChapter || page >= pageCount) throw const FormatException('PDF 进度超出分段范围');
     return page;

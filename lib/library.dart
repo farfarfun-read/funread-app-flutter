@@ -299,7 +299,7 @@ class Library {
   }) async {
     final now = DateTime.now();
     return await _call(preview ? 'previewProgress' : 'syncProgress', [
-      book, remote, now.millisecondsSinceEpoch,
+      {...book, 'pdfTitleHidden': !showChapterTitle}, remote, now.millisecondsSinceEpoch,
       if (reading || direction != null) [now.year, now.month, now.day],
       if (direction != null) direction.name,
     ]);
