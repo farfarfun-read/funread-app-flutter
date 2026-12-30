@@ -4,11 +4,67 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'reader_theme.dart';
+
+Future<void> showSourceGroups(BuildContext context, Library db, String table, Map colors) =>
+    readerDialog<void>(
+      context: context,
+      builder: (_) => FractionallySizedBox(
+        widthFactor: .9,
+        heightFactor: .9,
+        child: Dialog(
+          constraints: const BoxConstraints.expand(),
+          insetPadding: EdgeInsets.zero,
+          shape: const RoundedRectangleBorder(),
+          child: ReaderTheme(config: colors, child: ScaffoldMessenger(
+            child: SourceGroupsPanel(db: db, table: table, colors: colors),
+          )),
+        ),
+      ),
+    );
+
+Future<String?> sourceGroupInput(BuildContext context, Map colors, String title, {
+  String initial = '', List<String>? suggestions,
+}) {
+  var value = initial;
+  final decoration = InputDecoration(hintText: context.label('group_name', '分组名称'));
+  return readerDialog<String>(
+    context: context,
+    builder: (dialog) => readerAlert(
+      colors, title, suggestions == null
+          ? TextFormField(initialValue: initial, autofocus: true, decoration: decoration, onChanged: (v) => value = v)
+          : Autocomplete<String>(
+              optionsMaxHeight: 180,
+              optionsBuilder: (input) {
+                final text = input.text.trim().toLowerCase();
+                return suggestions.where((name) => name.toLowerCase().contains(text));
+              },
+              onSelected: (name) => value = name,
+              fieldViewBuilder: (_, controller, focus, submit) => TextField(
+                controller: controller, focusNode: focus, autofocus: true,
+                decoration: decoration,
+                onChanged: (text) => value = text,
+                onSubmitted: (_) => submit(),
+              ),
+            ),
+      [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
+        TextButton(onPressed: () {
+          FocusScope.of(dialog).unfocus();
+          Navigator.pop(dialog, value.trim());
+        }, child: Text(context.label('dialog_confirm', '确定'))),
+      ],
+      fullWidth: true,
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    ),
+  );
+}
 
 class SourceGroupsPanel extends StatefulWidget {
-  const SourceGroupsPanel({super.key, required this.db, required this.table});
+  const SourceGroupsPanel({super.key, required this.db, required this.table, required this.colors});
   final Library db;
   final String table;
+  final Map colors;
 
   @override
   State<SourceGroupsPanel> createState() => _SourceGroupsState();
@@ -35,34 +91,15 @@ class _SourceGroupsState extends State<SourceGroupsPanel> {
     super.dispose();
   }
 
-
   Future<void> _edit(String old, {bool remove = false}) async {
-    var name = old;
-    final next = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        scrollable: true,
-        title: Text(remove ? '删除分组' : old.isEmpty ? '新增分组' : '重命名'),
-        content: remove ? Text('移除「$old」分组？保留组内项目及其他分组。') :
-          TextFormField(initialValue: old, autofocus: true, onChanged: (value) => name = value,
-            decoration: InputDecoration(labelText: '分组名称',
-              helperText: old.isEmpty ? '所有未分组项目将归入此组' : '同名分组将合并', helperMaxLines: 2)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
-          TextButton(onPressed: () {
-            if (remove || name.trim().isNotEmpty) Navigator.pop(dialog, remove ? '' : name.trim());
-          }, child: Text(context.label('ok', '确定'))),
-        ],
-      ),
-    );
+    if (_busy) return;
+    final next = remove ? '' : await sourceGroupInput(context, widget.colors, old.isEmpty
+        ? context.label('add_group', '添加分组') : context.label('group_edit', '编辑分组'), initial: old);
     if (!mounted || next == null || next == old) return;
     setState(() => _busy = true);
     try {
-      final count = await widget.db.renameSourceGroup(widget.table, old, next);
-      if (!mounted) return;
-      if (count == 0) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('没有符合条件的项目')));
-      }
+      // Removing a label leaves the source or replacement rule and its other labels intact.
+      await widget.db.renameSourceGroup(widget.table, old, next);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
@@ -76,28 +113,53 @@ class _SourceGroupsState extends State<SourceGroupsPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(context.label('change_group', '分组管理')), actions: [
-      IconButton(tooltip: context.label('add_group', '新增分组'), icon: const Icon(Icons.add),
-        onPressed: _busy ? null : () => _edit('')),
-    ]),
-    body: FutureBuilder<List<String>>(
-      future: _names,
-      builder: (_, snapshot) {
-        if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final names = snapshot.requireData;
-        if (names.isEmpty) return const Center(child: Text('暂无分组'));
-        return ListView.builder(itemCount: names.length, itemBuilder: (_, i) => ListTile(
-          title: Text(names[i]),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            IconButton(tooltip: context.label('edit', '编辑'), icon: const Icon(Icons.edit),
-              onPressed: _busy ? null : () => _edit(names[i])),
-            IconButton(tooltip: context.label('delete', '删除'), icon: const Icon(Icons.delete_outline),
-              onPressed: _busy ? null : () => _edit(names[i], remove: true)),
-          ]),
-        ));
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final text = TextStyle(color: Color(colors['text']), fontSize: 14);
+    Widget action(String label, VoidCallback onTap) => Semantics(
+      button: true,
+      child: InkWell(onTap: _busy ? null : onTap,
+        child: Padding(padding: const EdgeInsets.all(8), child: Text(label, style: text))),
+    );
+    return Scaffold(
+      backgroundColor: Color(colors['background']),
+      appBar: AppBar(
+        primary: false,
+        automaticallyImplyLeading: false,
+        title: Text(context.label('group_manage', '分组管理')),
+        actions: [
+          IconButton(tooltip: context.label('add_group', '添加分组'), icon: const Icon(Icons.add),
+            onPressed: _busy ? null : () => _edit('')),
+        ],
+      ),
+      body: FutureBuilder<List<String>>(
+        future: _names,
+        builder: (_, snapshot) {
+          if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+          if (!snapshot.hasData) return const SizedBox.shrink();
+          final names = snapshot.requireData;
+          return ListView.separated(
+            itemCount: names.length,
+            padding: EdgeInsets.zero,
+            separatorBuilder: (_, _) => const ReaderDivider(),
+            itemBuilder: (context, i) => Padding(
+              key: ValueKey(names[i]),
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 20, 8),
+              child: Row(children: [
+                Expanded(child: Text(names[i], style: text)),
+                action(context.label('edit', '编辑'), () => _edit(names[i])),
+                action(context.label('delete', '删除'), () => _edit(names[i], remove: true)),
+              ]),
+            ),
+          );
+        },
+      ),
+      bottomNavigationBar: widget.table != 'rssSources' ? null : Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(context.label('ok', '确认'))),
+        ]),
+      ),
+    );
+  }
 }

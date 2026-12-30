@@ -314,9 +314,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         case 'file' || 'url' || 'scan' || 'defaults':
           await widget.importRules(method, tab);
         case 'groups':
-          await Navigator.push<void>(context, MaterialPageRoute(
-            builder: (_) => SourceGroupsPanel(db: db, table: 'replace_rules'),
-          ));
+          await showSourceGroups(context, db, 'replace_rules', widget.colors);
         case 'edit':
           await _edit(row, index);
         case 'test':

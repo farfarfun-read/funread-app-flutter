@@ -258,6 +258,25 @@ void main() {
         tester.getCenter(find.text('丙 (正文)')).dy < tester.getCenter(find.text('甲 (正文)')).dy);
     final rows = await tester.runAsync(db.replacements);
     expect(rows!.map((r) => r['name']), ['丙', '乙', '甲']);
+    await tester.tap(find.byTooltip('分组'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分组管理'));
+    await waitUntil(tester, () => find.byKey(const ValueKey('正文')).evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('确认'), findsNothing);
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('正文')), matching: find.text('编辑')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '段落');
+    await tester.tap(find.text('确定'));
+    await waitUntil(tester, () => find.byKey(const ValueKey('段落')).evaluate().isNotEmpty);
+    await tester.binding.handlePopRoute();
+    await waitUntil(tester, () => find.text('全选（0/0）').evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('group:正文'), findsOneWidget);
+    await group('段落', '全选（0/2）');
+    expect(find.text('丙 (段落)'), findsOneWidget);
+    expect(find.text('甲 (段落)'), findsOneWidget);
+    expect((await tester.runAsync(db.replacements))!.map((r) => r['name']), ['丙', '乙', '甲']);
   });
 
   testWidgets('书源管理按发布时间和同域名排序，切换后操作仍校验本地修订，输入状态名称可筛选', (tester) async {
@@ -452,7 +471,12 @@ void main() {
       await tester.runAsync(() => db.importSources(rss, false, [
         {key: 'a', name: 'A', group: '旧组，雪😀'}, {key: 'b', name: 'B'},
       ]));
-      await tester.pumpWidget(MaterialApp(home: SourceGroupsPanel(db: db, table: table)));
+      const colors = {'text': 0xff212121, 'accent': 0xff015cff, 'primary': 0xff2438cf, 'background': 0xfff6f7fb};
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => showSourceGroups(context, db, table, colors), child: const Text('管理'),
+      )))));
+      await tester.tap(find.text('管理'));
+      await tester.pumpAndSettle();
       Future<void> wait(String label) async {
         for (var i = 0; i < 100 && find.text(label).evaluate().isEmpty; i++) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -469,14 +493,15 @@ void main() {
         await wait(value);
       }
       await wait('雪😀');
-      Finder action(String label, String tooltip) => find.descendant(
-        of: find.widgetWithText(ListTile, label), matching: find.byTooltip(tooltip),
+      expect(find.text('分组管理'), findsOneWidget);
+      expect(find.text('确认'), rss ? findsOneWidget : findsNothing);
+      expect(tester.getSize(find.byType(SourceGroupsPanel)), const Size(720, 540));
+      Finder action(String label, String caption) => find.descendant(
+        of: find.byKey(ValueKey(label)), matching: find.text(caption),
       );
       await edit(action('旧组', '编辑'), '新组');
-      await edit(find.byTooltip('新增分组'), '未分组项目');
+      await edit(find.byTooltip('添加分组'), '未分组项目');
       await tester.tap(action('雪😀', '删除'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('确定'));
       await tester.pumpAndSettle();
       for (var i = 0; i < 100 && find.text('雪😀').evaluate().isNotEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -485,6 +510,19 @@ void main() {
       expect(find.text('雪😀'), findsNothing);
       expect((await tester.runAsync(() => db.source(rss, 'a')))![group], '新组');
       expect((await tester.runAsync(() => db.source(rss, 'b')))![group], '未分组项目');
+      await tester.tap(action('未分组项目', '编辑'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '');
+      await tester.tap(find.text('确定'));
+      await waitUntil(tester, () => find.text('未分组项目').evaluate().isEmpty);
+      expect((await tester.runAsync(() => db.source(rss, 'b')))![group], '');
+      if (rss) {
+        await tester.tap(find.text('确认'));
+      } else {
+        await tester.binding.handlePopRoute();
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(SourceGroupsPanel), findsNothing);
     });
   }
 }

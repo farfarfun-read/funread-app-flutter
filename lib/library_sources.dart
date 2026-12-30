@@ -534,11 +534,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true,
               configureChecks: widget.configureChecks, showChecks: widget.showChecks));
         case '分组管理':
-          await _push(context, SourceGroupsPanel(db: db, table: rss ? 'rssSources' : 'book_sources'));
-          if (!mounted) return;
-          _selected.clear();
-          _query.clear();
-          _search('');
+          await showSourceGroups(context, db, rss ? 'rssSources' : 'book_sources', widget.colors);
         case '帮助':
           await widget.help!(rss);
         case '默认规则':
@@ -696,31 +692,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (action == '添加分组' || action == '移除分组') {
         final names = await db.sourceGroups(rss ? 'rssSources' : 'book_sources');
         if (!mounted) return;
-        var value = '';
-        group = await showDialog<String>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text(action),
-            content: SizedBox(width: 320, child: Autocomplete<String>(
-              optionsMaxHeight: 180,
-              optionsBuilder: (input) => names.where((name) => name.contains(input.text.trim())),
-              onSelected: (name) => value = name,
-              fieldViewBuilder: (_, controller, focus, submit) => TextField(
-                controller: controller, focusNode: focus, autofocus: true,
-                decoration: const InputDecoration(hintText: '分组名称', helperText: '多个分组用逗号分隔'),
-                onChanged: (text) => value = text,
-                onSubmitted: (_) => submit(),
-              ),
-            )),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () {
-                FocusScope.of(dialog).unfocus();
-                Navigator.pop(dialog, value.trim());
-              }, child: const Text('确定')),
-            ],
-          ),
-        );
+        group = await sourceGroupInput(context, widget.colors,
+            context.label(action == '添加分组' ? 'add_group' : 'remove_group', action), suggestions: names);
         if (!mounted || group == null || group.isEmpty) return;
       }
       if (action == '分组') {
