@@ -25,6 +25,7 @@ class PlaybackResources {
   bool _requested = false, _ignoreFocus = false, _resumeOnGain = false;
   bool _pauseForCalls = false;
   Timer? _modeTimer;
+  Completer<bool>? _starting;
   int _generation = 0;
   bool playing = false;
 
@@ -95,7 +96,14 @@ class PlaybackResources {
     });
   }
 
-  Future<bool> activate({required bool ignoreFocus, required bool wakeLock, bool pauseForCalls = false}) async {
+  Future<bool> activate({required bool ignoreFocus, required bool wakeLock, bool pauseForCalls = false}) {
+    _starting?.complete(false);
+    final started = _starting = Completer<bool>();
+    unawaited(_applyFocus(started, ignoreFocus, wakeLock, pauseForCalls));
+    return started.future;
+  }
+
+  Future<void> _applyFocus(Completer<bool> started, bool ignoreFocus, bool wakeLock, bool pauseForCalls) async {
     final generation = ++_generation;
     _modeTimer?.cancel();
     _pauseForCalls = ignoreFocus && pauseForCalls;
@@ -107,22 +115,32 @@ class PlaybackResources {
       } else {
         _requested = true;
         final granted = await setActive!(true);
-        if (_generation != generation) return false;
+        if (_generation != generation) return;
         if (!granted) throw const FormatException('暂时无法获取音频焦点');
       }
       updateLocks(wakeLock);
       playing = true;
       _watchMode(generation);
-      return true;
-    } catch (_) {
-      if (_generation != generation) return false;
+      _starting = null;
+      started.complete(true);
+    } catch (error, stack) {
+      if (_generation != generation) return;
+      _starting = null;
       release();
-      rethrow;
+      started.completeError(error, stack);
     }
   }
 
   Future<void> changeFocus({required bool ignoreFocus, required bool wakeLock, bool pauseForCalls = false}) async {
     if (_ignoreFocus == ignoreFocus && _pauseForCalls == (ignoreFocus && pauseForCalls)) return;
+    // Keep the original play request alive when opting out before the
+    // platform responds. Its old grant or denial no longer owns the session.
+    final starting = _starting;
+    if (starting != null) {
+      unawaited(_applyFocus(starting, ignoreFocus, wakeLock, pauseForCalls));
+      await starting.future;
+      return;
+    }
     if (!playing) {
       // An old focus gain must not resume a session the user has opted out of.
       if (_resumeOnGain) release();
@@ -148,6 +166,8 @@ class PlaybackResources {
 
   void release({bool transient = false}) {
     _generation++;
+    _starting?.complete(false);
+    _starting = null;
     _modeTimer?.cancel();
     _resumeOnGain = transient && playing;
     playing = false;

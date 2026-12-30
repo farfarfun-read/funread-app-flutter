@@ -319,6 +319,49 @@ void main() {
     expect(audio.playing, false);
   });
 
+  testWidgets('等待授权时改为忽略焦点，无需等旧请求，锁和来电暂停使用新设置', (tester) async {
+    final grant = Completer<bool>();
+    audio.setActive = (active) {
+      calls.add(active ? 'request' : 'abandon');
+      return active ? grant.future : Future.value(true);
+    };
+    audio.readMode = () async => AndroidAudioHardwareMode.inCall;
+    bool? started;
+    final opening = audio.activate(ignoreFocus: false, wakeLock: false).then((ok) => started = ok);
+    expect(calls, ['request']);
+    await audio.changeFocus(ignoreFocus: true, wakeLock: true, pauseForCalls: true);
+    await tester.pump();
+    expect(calls, ['request', 'abandon']);
+    expect(started, true);
+    expect(held, {false, true});
+    grant.complete(false);
+    await opening;
+    await tester.pump();
+    expect(audio.playing, true);
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(calls, ['request', 'abandon', 'pause']);
+    expect(audio.playing, false);
+    expect(held, isEmpty);
+    audio.release();
+  });
+
+  testWidgets('关闭后立即结束未决播放，旧授权和异常都不会影响下一次播放', (tester) async {
+    final grant = Completer<bool>();
+    audio.setActive = (active) => active ? grant.future : Future.value(true);
+    bool? started;
+    final opening = audio.activate(ignoreFocus: false, wakeLock: true).then((ok) => started = ok);
+    audio.close();
+    await tester.pump();
+    expect(started, false);
+    await opening;
+    await audio.activate(ignoreFocus: true, wakeLock: false);
+    grant.completeError(StateError('旧请求已关闭'));
+    await tester.pump();
+    expect(audio.playing, true);
+    expect(held, isEmpty);
+    expect(calls, isEmpty);
+  });
+
   test('后台播放时即时切换焦点策略，拒绝焦点则暂停且释放唤醒锁', () async {
     await audio.activate(ignoreFocus: false, wakeLock: true);
     await audio.changeFocus(ignoreFocus: true, wakeLock: true);
