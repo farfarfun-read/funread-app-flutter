@@ -137,6 +137,31 @@ void main() {
     expect(await localText.readAsString(), endsWith('　　$literal'));
   });
 
+  test('Web 刷新 TXT 复用原版规则，保留 BOM、空白起始和已编辑的标题', () async {
+    final root = await Directory.systemTemp.createTemp('fr-web-local-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    await db.seedToc();
+    final web = LibraryWeb(db, root);
+    for (final (name, prefix, title) in [('utf8', '\ufeff', '前言'), ('prefixed', '\n', '第一章 开篇')]) {
+      final text = '$prefix第一章 开篇\r\n起点😀\r\n第二章 雪\r\n终点';
+      final path = await importPrivateBook(db, root, '$name.txt', (path) async {
+        await File(path).writeAsString(text);
+      });
+      Future<List> request(String route) async => await web.handle(route, {
+        'url': [path],
+      }, '', null, () => true) as List;
+      final rows = await request('/getChapterList');
+      expect(rows.map((r) => r['title']), [title, '第二章 雪']);
+      expect(await request('/refreshToc'), rows);
+      await db.editChapter(rows.last, null, '手改雪景', null);
+      await expectLater(request('/refreshToc'), throwsFormatException);
+      expect((await request('/getChapterList')).last['title'], '手改雪景');
+      expect(await File(path).readAsBytes(), utf8.encode(text));
+    }
+  });
+
   test('删除书源后 Web 保留本地目录、已缓存及手改正文，刷新和读取缺失章节明确失败', () async {
     final root = await Directory.systemTemp.createTemp('fr-deleted-source-');
     addTearDown(() => root.delete(recursive: true));
@@ -1135,6 +1160,20 @@ void main() {
     expect(pages(0), [0]);
     expect(pages(15).length, greaterThan(1));
     expect(readingSettings({'paragraphSpacing': 21}), isNot(contains('paragraphSpacing')));
+  });
+
+  testWidgets('长 UMD 分页保留每个短段落、空行与跨页 UTF-16 位置', (_) async {
+    const style = TextStyle(fontSize: 22, height: 1.4);
+    final text = '${'　　行\n' * 8191}　　甲😀乙';
+    final lines = measureReadingLines(text, style, TextDirection.ltr, TextScaler.noScaling, 285);
+    expect(lines.map((line) => line.start), List.generate(8192, (i) => 4 * i));
+    final pages = pageOffsets(text, const Size(285, 540), style, TextScaler.noScaling, TextDirection.ltr, spacing: 8);
+    expect(pages, List.generate(745, (i) => i * 44));
+    expect(text.substring(pages.last), endsWith('　　甲😀乙'));
+    for (final direction in TextDirection.values) {
+      final rows = measureReadingLines('甲😀\r\n\n乙\u2029　 \n丙', style, direction, TextScaler.noScaling, 285);
+      expect(rows.map((line) => line.start), [0, 5, 6, 8, 11]);
+    }
   });
 
   testWidgets('reflow preserves full text and surrogate pairs', (_) async {

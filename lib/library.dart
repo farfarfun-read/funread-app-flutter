@@ -652,6 +652,9 @@ class Library {
   Future<int> reindexText(Map chapter, String value, {bool charset = false}) async =>
       await _call(charset ? 'changeCharset' : 'reindexText', [chapter['bookUrl'], chapter['url'], value]);
 
+  Future<int> refreshText(Map book, Map chapter) async =>
+      await _call('refreshText', [book['bookUrl'], chapter['url'], book['tocUrl'] ?? '']);
+
   Future<int> seedToc() async => await _call('seedToc');
 
   Future<void> saveRule(bool toc, Map? base, Map row) => toc

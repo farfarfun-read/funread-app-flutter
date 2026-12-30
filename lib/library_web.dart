@@ -289,6 +289,11 @@ class LibraryWeb {
           throw const FormatException('请在客户端的书籍详情中选择要导入的文件');
         }
         var rows = !local && path == '/refreshToc' ? <Map>[] : await db.directory(book['bookUrl']);
+        if (local && path == '/refreshToc' && url.endsWith('.txt') && rows.isNotEmpty) {
+          guard();
+          await db.refreshText(book, rows.first);
+          rows = await db.directory(url);
+        }
         if (!local && rows.isEmpty && path != '/getBookContent') {
           if (source == null) throw const FormatException('未找到对应书源,请换源');
           // Web requests use the saved rules without the app's private login session.

@@ -829,7 +829,7 @@ void main() {
     await File(path).writeAsString('第一章\n雪\n第二章\n风');
     await source.importLocal(path, '冬.txt');
     final original = (await source.directory(path)).last;
-    await source.editChapter(original, null, '第二章', '雪后😀');
+    await source.editChapter(original, null, '风雪', '雪后😀');
     final archive = await source.backup({'layout': 2});
     final copy = '${targetDir.path}/backups/one/copy.zip';
     await File(copy).create(recursive: true);
@@ -845,8 +845,12 @@ void main() {
     expect(book['bookUrl'], startsWith(targetDir.path));
     final chapters = await target.directory(book['bookUrl']);
     expect(await target.localChapter(chapters.last), '雪后😀');
-    await target.editChapter(chapters.last, '雪后😀', '第二章', null);
+    expect(chapters.last['title'], '风雪');
+    await target.editChapter(chapters.last, '雪后😀', '风雪', null);
     expect(await target.localChapter(chapters.last), '第二章\n风');
+    expect(await target.hasChapterEdits(book['bookUrl']), isTrue);
+    await target.editChapter(chapters.last, null, original['title'], null);
+    expect(await target.hasChapterEdits(book['bookUrl']), isFalse);
     final time = DateTime.now().millisecondsSinceEpoch;
     await target.progress(book, chapters.last, 2, time);
     expect((await target.restore(copy))['books'], 0);
