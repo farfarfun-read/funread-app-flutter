@@ -411,9 +411,8 @@ class _FileManagerState extends State<FileManagerScreen> {
     }).toList();
     final primary = Color(config['primary']);
     final fg = readerBrightness(primary) == Brightness.dark ? Colors.white : Colors.black87;
-    final shade = readerBrightness(Color(config['background'])) == Brightness.dark
-        ? const Color(0x10ffffff)
-        : const Color(0x10000000);
+    final dark = readerBrightness(Color(config['background'])) == Brightness.dark;
+    final shade = dark ? const Color(0x10ffffff) : const Color(0x10000000);
     final text = Color(config['text']);
     final secondary = Color(config['secondary'] ?? config['text']);
     final style = TextStyle(color: widget.picker ? text : secondary, fontSize: 14, letterSpacing: 0);
@@ -453,7 +452,8 @@ class _FileManagerState extends State<FileManagerScreen> {
                   ],
                 )
               : AppBar(
-                  leading: BackButton(onPressed: _busy ? null : back),
+                  elevation: 0,
+                  leading: BackButton(onPressed: _busy ? null : back, color: fg.withValues(alpha: .7)),
                   titleSpacing: 0,
                   actions: [
                     if (config['upload'] == true)
@@ -524,7 +524,7 @@ class _FileManagerState extends State<FileManagerScreen> {
                 Material(
                   elevation: 5,
                   shadowColor: const Color(0x55000000),
-                  color: Color(config['card']),
+                  color: widget.picker ? Color(config['card']) : Color(dark ? 0xff1c2233 : 0xffffffff),
                   child: SizedBox(
                     height: 24,
                     child: ListView(

@@ -241,12 +241,36 @@ class ReaderSearchHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
     const SizedBox(width: 3),
-    const ImageIcon(AssetImage('assets/navigation/search_hint.png'), size: 14, color: Color(0xffc0c0c0)),
+    Padding(padding: const EdgeInsets.only(top: 2), child: CustomPaint(
+      size: Size.square(MediaQuery.textScalerOf(context).scale(14)), painter: const _SearchHintPainter())),
     const SizedBox(width: 3),
     Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: 14, color: foreground.withValues(alpha: .55)))),
     const SizedBox(width: 4),
   ]);
+}
+
+// Draw ic_search_hint at the text size. Filtering the 14 px bitmap at a fractional
+// position can stretch the nontransparent edge pixels into a visible square.
+class _SearchHintPainter extends CustomPainter {
+  const _SearchHintPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xffc0c0c0)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 46.55
+      ..strokeCap = StrokeCap.round;
+    canvas.save();
+    canvas.scale(size.shortestSide / 1024);
+    canvas.drawCircle(const Offset(462.43, 455.05), 416.025, paint);
+    canvas.drawLine(const Offset(766.4, 757.5), const Offset(977.64, 968.71), paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SearchHintPainter oldDelegate) => false;
 }
 
 class ReaderListBar extends StatelessWidget {
