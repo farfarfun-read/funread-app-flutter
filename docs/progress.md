@@ -1,5 +1,16 @@
 # 迁移记录
 
+## 2026-12-30 在线缩进、阅读与媒体
+
+| 版本和验证入口 | 设备操作与结果 |
+| --- | --- |
+| `7cab7ebc` [在线正文和换源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52716859202/job/163152587561) | 测试站点三段正文各以八个转义空格开头。刷新、断网重开旧缓存的正文逐段相同，库中的旧文字保留，未重新请求该章。[两张截图](https://github.com/farfarfun-read/funread-dev/tree/ca1799a/docs/testing/funread-flutter/zh-CN/books#在线正文和旧缓存中的空格)仅状态栏有差别。另验证单章换源、编辑和冷启动。未获取真实站点响应。 |
+| `7cab7ebc` [文件书源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52716868336)、[配置导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52716873014)和[个人设置](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52716864127) | 双版检查下载选择、文件夹授权、压缩包选书、七类导入、管理页及设置。首页底栏图标多出的横线已消失，边缘像素仍有差别。 |
+| `4c97b221` [PDF](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52715511872)和[阅读器](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52715519199) | 第 12 页按分段索引 1、偏移 7 保存。自动备份等待五分钟后检查 ZIP 中的进度，排除原始 PDF 和私有路径。另对照 TXT、EPUB 和 PDF 阅读操作。 |
+| `5b3ec1d7` [漫画](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52718780405)、[有声书](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52719542667) | 漫画对照页脚、进度栏、选章保留菜单、收起后全屏与进度。两章各请求一次，该次仍有重复下载图片。有声书核对菜单、定时、播放模式、拖动、切章和停止。 |
+
+该次[分析和 754 项 Flutter 测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52718780405/job/163159009084)通过。浏览器宽窄屏切换后的 JSON 点击位置在[第一次](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52718781997/job/163161602947)和[第二次](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52718780405/job/163161440709)检查均正确。[Rust API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52718348241)核对书源校验分组、响应时间、失败备注和并发修改保护。专项通过只说明列出的路径已验证。
+
 ## 2026-12-30 独立版书源正文、文件与设置复验
 
 以下记录来自简体中文 Android 15 模拟器。每项只覆盖列出的操作，界面仍有字体、间距、遮罩及部分操作差异。
