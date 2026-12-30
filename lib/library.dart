@@ -354,8 +354,9 @@ class Library {
   Future<void> saveVariable(String url, String old, String value) => _call('saveVariable', [url, old, value]);
   Future<void> saveBookVariable(Map book, String value) =>
       _call('saveBookVariable', [..._identity(book), book['variable'], value]);
-  Future<void> saveBookCover(Map book, String cover) =>
-      _call('saveBookCover', [..._identity(book), book['customCoverUrl'], cover]);
+  Future<void> saveBookCover(Map book, String cover, {bool automatic = false}) => _call('saveBookCover', [
+    ..._identity(book), book['customCoverUrl'], cover, if (automatic) book['lastCheckTime'] as int,
+  ]);
   Future<Map> runtimeSource(Map row, {bool session = true}) async {
     final String? url = row['bookSourceUrl'] ?? row['sourceUrl'];
     if (url == null || url.isEmpty) return row;

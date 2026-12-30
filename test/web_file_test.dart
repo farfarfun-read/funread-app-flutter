@@ -59,6 +59,7 @@ class _Fixture {
   final headers = <String?>[];
   bool disconnected = false;
   bool exploreOnly = false;
+  String artwork = '<img src="/art.jpg">';
   String links = '''
     <a href="other.unknown">未知文件</a>
     <a href="other.bin">其他</a>
@@ -89,7 +90,7 @@ class _Fixture {
           return response.redirect(Uri.parse('/folder/detail'));
         case '/folder/detail':
           response.headers.contentType = ContentType.html;
-          response.write('<main><h1>山河</h1><b>作者：林</b><p>简介正文</p><img src="/art.jpg">$links</main>');
+          response.write('<main><h1>山河</h1><b>作者：林</b><p>简介正文</p>$artwork$links</main>');
         case '/folder/book.php':
           response.headers.set('content-disposition', "attachment; filename*=UTF-8''%E5%B1%B1.txt");
           response.headers.contentType = ContentType.text;
@@ -160,6 +161,7 @@ class _Fixture {
 
   Future<void> open(WidgetTester tester, {
     void Function(String)? read, Map? group, Map? saved, Future<Uri?> Function()? folder,
+    Future<String> Function(String)? findCover,
   }) async {
     final before = requests.length;
     await tester.pumpWidget(MaterialApp(home: LibraryBookInfo(
@@ -168,7 +170,7 @@ class _Fixture {
         'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
         'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
       },
-      cover: (_, {background = false}) => const SizedBox.expand(),
+      cover: (_, {background = false}) => const SizedBox.expand(), findCover: findCover,
       loadCover: (_) => null, editOrigin: (_) async {}, search: (_) async {},
       pickGroups: (_) async => group == null ? null : ([group], group['groupId'] as int, false),
       pickSource: (_) async => null, savedAction: (_, _) async => null,
@@ -325,6 +327,24 @@ void main() {
       expect(restored['coverUrl'], book['coverUrl']);
       expect(await target.localChapter((await target.directory(restored['bookUrl'])).last), contains('晨光初照'));
     });
+  });
+
+  testWidgets('文件书源详情异步补全封面，入架前不写书库，下载后保留结果', (tester) async {
+    final f = _Fixture()..artwork = ''..links = '<a href="book.php">山河</a>';
+    await tester.runAsync(f.setup);
+    final queries = <String>[];
+    final cover = '${f.origin}/found.jpg';
+    await f.open(tester, findCover: (name) async { queries.add(name); return cover; });
+    expect(queries, ['山河']);
+    expect(await tester.runAsync(f.db.books), isEmpty);
+    await f.tap(tester, '放入书架');
+    await f.tap(tester, '山.txt');
+    await f.waitFor(tester, () => find.text('删除书籍').evaluate().isNotEmpty);
+    await tester.runAsync(() async {
+      final row = (await f.db.books()).single;
+      expect((await f.db.book(row['bookUrl']))!['customCoverUrl'], cover);
+    });
+    expect(queries, ['山河']);
   });
 
   testWidgets('停止下载及时断开，继续放入书架不会打开阅读，也不会覆盖目录已有文件', (tester) async {

@@ -12,9 +12,11 @@ class _Books extends Fake implements Library {
   @override
   Future<List<Map>> allSources(bool rss) async => [];
   @override
-  Future<void> saveBookCover(Map book, String cover) async {
+  Future<void> saveBookCover(Map book, String cover, {bool automatic = false}) async {
+    writes.add((cover, automatic));
     row = {...book, 'customCoverUrl': cover};
   }
+  final writes = <(String, bool)>[];
   @override
   Future<Map> source(bool rss, String key) async => {
     'bookSourceUrl': key, 'loginUrl': 'https://book.test/login', 'variableComment': '自定义说明',
@@ -38,6 +40,48 @@ void main() {
     'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
     'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
   };
+  testWidgets('补封面不阻塞详情，已有图片、用户选择和关闭页面均优先于后台查询', (tester) async {
+    final books = _Books();
+    final initial = books.row!;
+    final calls = <String>[];
+    Future<Completer<String>> open({String? image}) async {
+      final pending = Completer<String>();
+      books.row = {...initial, 'coverUrl': image};
+      await tester.pumpWidget(MaterialApp(home: LibraryBookInfo(
+        key: UniqueKey(), library: books, saved: books.row, matches: const [], colors: colors,
+        loadCover: (_) => null, findCover: (name) { calls.add(name); return pending.future; },
+        cover: (row, {background = false}) => ExcludeSemantics(child: Text(row['customCoverUrl'] ?? '默认图')),
+        search: (_) async {}, editOrigin: (_) async {}, read: (_, {chapter, position, keepPreview, changed}) async {},
+        pickGroups: (_) async => null, pickSource: (_) async => null, savedAction: (_, _) async => null,
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('阅读'), findsOneWidget);
+      return pending;
+    }
+    await open(image: '原图');
+    expect(calls, isEmpty);
+    final complete = await open();
+    expect(calls, ['山中来信']);
+    expect(find.text('默认图'), findsWidgets);
+    complete.complete('规则图');
+    await tester.pumpAndSettle();
+    expect(find.text('规则图'), findsWidgets);
+    expect(books.writes, [('规则图', true)]);
+    final delayed = await open();
+    await tester.tap(find.bySemanticsLabel('封面').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('默认封面'));
+    await tester.pumpAndSettle();
+    delayed.complete('迟到的图');
+    await tester.pumpAndSettle();
+    expect(books.row!['customCoverUrl'], 'use_default_cover');
+    final closed = await open();
+    await tester.pumpWidget(const SizedBox());
+    closed.complete('已关闭');
+    await tester.pumpAndSettle();
+    expect(books.writes, [('规则图', true), ('use_default_cover', false)]);
+  });
+
   testWidgets('已入架书籍修改分组和阅读后保留详情，删除后退出', (tester) async {
     final books = _Books();
     String? lastAction;

@@ -870,24 +870,6 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Future<void> _info(String url) async {
     final book = await db.book(url);
     if (!mounted || book == null) return;
-    final rule = _options['coverRule'];
-    if (rule is Map && rule['enable'] == true && _options['useDefaultCover'] != true &&
-        (bookCoverPath(book) ?? '').isEmpty) {
-      try {
-        if (await canLoadCover(db.coverOnlyWifi)) {
-          final cover = await lookupCover(rule['searchUrl'], rule['coverRule'], book['name'])
-              .timeout(const Duration(seconds: 6));
-          if (!mounted) return;
-          if (cover.isNotEmpty) {
-            await db.saveBookCover(book, cover);
-            book['customCoverUrl'] = cover;
-          }
-        }
-      } catch (_) {
-        _report('封面规则未能获取图片，继续显示默认封面');
-      }
-      if (!mounted) return;
-    }
     return _showInfo(saved: book);
   }
 
@@ -1108,7 +1090,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final saved = await db.book(row['bookUrl']) ??
         (row['name'].isEmpty ? null : await db.named(row['name'], row['author'] ?? ''));
     if (!mounted) return;
-    if (saved != null && (saved['type'] as int) & 1024 == 0) return _info(saved['bookUrl']);
+    if (saved != null && (saved['type'] as int) & 1024 == 0) return _showInfo(saved: saved);
     await _showInfo(matches: matches);
   }
 
@@ -1127,9 +1109,14 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       Future<String?> Function(Map, String)? savedAction}) async {
     final groups = saved == null ? const <Map>[] : await db.groups(all: true);
     if (!mounted) return;
+    final rule = coverRuleFields(_options['coverRule']);
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => ReaderTheme(config: _colors, child: LibraryBookInfo(
         library: db, matches: matches, saved: saved, groups: groups,
+        findCover: rule == null || !rule['enable'] || _options['useDefaultCover'] == true ? null : (name) async {
+          if (!await canLoadCover(db.coverOnlyWifi)) return '';
+          return lookupCover(rule['searchUrl'], rule['coverRule'], name);
+        },
         bookFolder: _webBookFolder,
         deleteAlert: _options['bookInfoDeleteAlert'] != false,
         hasToc: saved == null || saved['origin'] != 'loc_book' || saved['bookUrl'].startsWith('${_directory.path}/books/'),

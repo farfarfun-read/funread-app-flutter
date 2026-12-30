@@ -95,7 +95,7 @@ class LibraryBookInfo extends StatefulWidget {
     super.key, required this.library, required this.matches, required this.colors, required this.cover,
     required this.search, required this.read, required this.savedAction, required this.editOrigin,
     required this.pickGroups, required this.pickSource, required this.loadCover, this.ink = false,
-    this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true, this.bookFolder,
+    this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true, this.bookFolder, this.findCover,
   }) : assert(saved != null || matches.isNotEmpty);
 
   final Map? saved;
@@ -107,6 +107,7 @@ class LibraryBookInfo extends StatefulWidget {
   final Map colors;
   final Widget Function(Map, {bool background}) cover;
   final Future<Uint8List>? Function(Map) loadCover;
+  final Future<String> Function(String)? findCover;
   final Future<void> Function(String) search, editOrigin;
   final Future<void> Function(String, {int? chapter, int? position, Future<void> Function()? keepPreview,
       ValueChanged<String>? changed}) read;
@@ -125,6 +126,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   List<Map>? _chapters;
   Map? _saved, _details, _savedSource;
   WebFileChoices? _files;
+  final _covers = SourceRequestGroup();
   Future<void>? _loadingFiles;
   late (Map, Map) _match = widget.matches.first;
   String? _error, _fileSize;
@@ -154,14 +156,49 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     } else if (_webFile) {
       _loadingFiles = _loadSavedFile(_saved!);
     } else {
+      unawaited(_fillCover());
       _readSource();
     }
   }
 
   @override
   void dispose() {
+    _covers.cancel();
     _files?.cancel();
     super.dispose();
+  }
+
+  Future<void> _fillCover() async {
+    _covers.cancel();
+    final lookup = widget.findCover, book = _book;
+    if (lookup == null || (book['name'] ?? '').trim().isEmpty ||
+        (book['coverUrl'] ?? '').trim().isNotEmpty || (book['customCoverUrl'] ?? '').trim().isNotEmpty) {
+      return;
+    }
+    final request = _request;
+    bool current() => mounted && request == _request && identical(book, _book) && ModalRoute.of(context)?.isActive == true;
+    try {
+      final cover = (await _covers.run(() => lookup(book['name']), timeout: const Duration(seconds: 6))).trim();
+      if (cover.isEmpty || !current() || _busy) return;
+      if (_saved != null) {
+        await db.saveBookCover(book, cover, automatic: true);
+        if (!current()) return;
+        setState(() => _saved = {...book, 'customCoverUrl': cover});
+      } else {
+        _draftCover(cover);
+      }
+    } catch (_) {
+      if (mounted && current() && !_busy) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('封面规则未能获取图片，继续显示默认封面')));
+      }
+    }
+  }
+
+  void _draftCover(String cover) {
+    setState(() {
+      _match = (_source, {..._match.$2, 'customCoverUrl': cover});
+      if (_details != null) _details = {..._details!, 'customCoverUrl': cover};
+    });
   }
 
   void _prepareFiles(Map source, Map book) {
@@ -189,6 +226,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           for (final key in ['intro', 'coverUrl', 'kind', 'wordCount']) key: ?details[key],
         };
       });
+      unawaited(_fillCover());
       _prepareFiles(source, details);
     } catch (error) {
       if (!mounted || request != _request) return;
@@ -210,7 +248,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       } on FileSystemException {
         // Missing or inaccessible copies should not prevent viewing the saved metadata.
       }
-      if (mounted && identical(_saved, book) && label != _fileSize) setState(() => _fileSize = label);
+      if (mounted && _saved?['bookUrl'] == book['bookUrl'] && label != _fileSize) setState(() => _fileSize = label);
       return;
     }
     if (origin == null) return;
@@ -279,6 +317,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
       if (_match.$2['customCoverUrl'] != null) data['customCoverUrl'] = _match.$2['customCoverUrl'];
       setState(() => _details = data);
+      unawaited(_fillCover());
       if (_webFile) return _prepareFiles(source, data);
       final entries = await onlineDirectory(source, data);
       if (mounted && request == _request) setState(() => _chapters = entries);
@@ -299,6 +338,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _details = selection.book;
       _chapters = _webFile ? null : selection.chapters;
     });
+    unawaited(_fillCover());
     if (_webFile) _prepareFiles(_source, selection.book);
   }
 
@@ -404,6 +444,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     }
     final groups = await db.groups(all: true);
     if (!mounted) return;
+    final changed = _saved?['bookUrl'] != url;
     final keepFiles = savedWebFile(book) && _files?.book['bookUrl'] == url && _files?.book['origin'] == book['origin'];
     setState(() {
       if (keepFiles) {
@@ -411,7 +452,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       } else if (_saved?['origin'] != book['origin']) {
         _savedSource = null;
       }
-      if (_saved?['bookUrl'] != url) _fileSize = null;
+      if (changed) _fileSize = null;
       _saved = book;
       _groups = groups;
       _mask = book['group'] ?? 0;
@@ -426,6 +467,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     _files = null;
     _loadingFiles = null;
     _details = null;
+    if (changed) unawaited(_fillCover());
     await _readSource();
   }
 
@@ -468,10 +510,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
             await db.saveBookCover(book, cover);
             await _reloadSaved(book['bookUrl']);
           } else {
-            setState(() {
-              _match = (_source, {..._match.$2, 'customCoverUrl': cover});
-              if (_details != null) _details = {..._details!, 'customCoverUrl': cover};
-            });
+            _draftCover(cover);
           }
         case 'photo':
           final image = widget.loadCover(book);
