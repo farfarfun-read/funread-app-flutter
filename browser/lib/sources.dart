@@ -12,6 +12,7 @@ import 'package:web/web.dart' as web;
 import 'empty.dart';
 import 'notice.dart';
 import 'service.dart';
+import 'source_choice.dart';
 import 'system_text.dart';
 import 'web_icon.dart';
 
@@ -362,8 +363,6 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     // The original web form uses Boolean(value). Non-empty strings and nonzero numbers are on.
     final enabled = value != null && value != false && value != 0 && value != '';
     late final number = _numberValue(value);
-    late final option = number != null && number >= 0 && number < choices!.length && number == number.truncate()
-        ? number.toInt() : null;
     final input = switch (spec['type']) {
       'Boolean' => Semantics(toggled: enabled,
         child: InkWell(onTap: () => setState(() => change(!enabled)), borderRadius: BorderRadius.circular(16),
@@ -374,14 +373,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             decoration: BoxDecoration(color: enabled ? blue : line, borderRadius: BorderRadius.circular(10)),
             child: const DecoratedBox(decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
               child: SizedBox.square(dimension: 16)))))),
-      'Array' => DropdownButtonFormField<int>(
-        initialValue: option,
-        hint: Text('Select', style: TextStyle(fontSize: 14, color: placeholder)),
-        decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 11)),
-        icon: Padding(padding: const EdgeInsets.only(right: 11), child: Icon(WebIcons.arrowDown, size: 14, color: placeholder)),
-        style: TextStyle(fontSize: 14, color: subtle), dropdownColor: overlay, isExpanded: true,
-        items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
-        onChanged: change),
+      'Array' => SourceChoice(items: choices!.cast<String>(), initial: number, onChanged: change,
+        decoration: decoration(null), color: subtle, night: night,
+        menuColor: overlay, menuBorder: lightLine, highlight: lightFill),
       'Number' => _SourceNumber(
         title: spec['title'], initial: number, changed: change, decoration: decoration(null),
         color: subtle, fill: lightFill),

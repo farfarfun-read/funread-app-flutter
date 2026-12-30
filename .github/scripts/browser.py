@@ -128,6 +128,76 @@ def replay(browser, version, checkout):
             page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
 
+    def check_source_controls():
+        editor = page.locator("textarea:focus").first
+
+        def resize_selection(value):
+            page.keyboard.press("Control+a")
+            for width in (900, 1366):
+                page.set_viewport_size({"width": width, "height": 900})
+                # Wait for the source column to move above or beside the JSON editor.
+                page.wait_for_function("""width => {
+                    const field = document.activeElement;
+                    return field.tagName === "TEXTAREA" &&
+                        (field.getBoundingClientRect().width > width / 2) === (width <= 900);
+                }""", arg=width)
+                expect(editor).to_have_value(value)
+                expect(editor).to_have_js_property("selectionStart", 0)
+                expect(editor).to_have_js_property("selectionEnd", len(value))
+
+        def generated_source(name, key, index):
+            page.get_by_role("button", name="生成源", exact=True).click()
+            expect(page.get_by_role("tab", name="编辑源", exact=True)).to_have_attribute("aria-selected", "true")
+            page.mouse.click(860, 175)
+            expect(editor).to_have_value(re.compile(f'"{key}": {index}'))
+            generated = editor.input_value()
+            source = json.loads(generated)
+            assert source[key] == index, generated
+            assert source["bookSourceUrl" if name == "bookSource" else "sourceUrl"] == "跨屏编辑", generated
+            return generated
+
+        for name, title, key in [("bookSource", "书源管理", "bookSourceType"),
+                                 ("rssSource", "订阅源管理", "articleStyle")]:
+            page.goto("about:blank")
+            page.goto(base + ("/flutter/#/" if flutter else "/vue/index.html#/") + name)
+            expect(page).to_have_title(title)
+            page.locator("flt-semantics textarea" if flutter else "#source-edit textarea:visible").first.click()
+            type_field("跨屏编辑", replace=True)
+            resize_selection("跨屏编辑")
+            if name == "rssSource":
+                page.get_by_role("tab", name="其他", exact=True).click()
+            control = (page.get_by_role("button", name=re.compile(r"^(源类型|列表样式) "))
+                       if flutter else page.locator("#source-edit .el-select__wrapper:visible"))
+            role = "menuitemradio" if flutter else "option"
+            option = page.get_by_role(role, name="音频" if name == "bookSource" else "大图", exact=True)
+            # An unselected menu starts before the first option. Escape cancels a pending change.
+            for keys in [("ArrowDown", "ArrowDown", "Enter"), ("ArrowUp", "Escape")]:
+                control.click()
+                expect(option).to_be_visible()
+                for keypress in keys:
+                    page.keyboard.press(keypress)
+                expect(option).to_be_hidden()
+            resize_selection(generated_source(name, key, 1))
+            control.click()
+            expect(option).to_be_visible()
+            expect(option).to_have_attribute("aria-checked" if flutter else "aria-selected", "true")
+            third = page.get_by_role(role, name="图片" if name == "bookSource" else "双列", exact=True)
+            third.click(trial=True)
+            box = third.bounding_box()
+            assert box and abs(box["y"] - 222) <= 1 and abs(box["height"] - 34) <= 1, box
+            page.mouse.click(220, 235)
+            expect(option).to_be_hidden()
+            generated_source(name, key, 2)
+            page.set_viewport_size({"width": 1366, "height": 235})
+            control.click()
+            option.click(trial=True)
+            box = option.bounding_box()
+            assert box and abs(box["x"] - 627) <= 1, box
+            page.keyboard.press("Escape")
+            expect(option).to_be_hidden()
+            page.set_viewport_size({"width": 1366, "height": 900})
+            print(version, name, "source layout, selection and dropdown matched")
+
     def wait_for_card(title):
         # InkWell merges all four book lines into one accessible name.
         page.wait_for_function(r"""title => [...document.querySelectorAll('flt-semantics')]
@@ -1059,6 +1129,7 @@ def replay(browser, version, checkout):
                     page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
                         .some(n => n.textContent.includes('书架空空如也'))""")
                     assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
+            check_source_controls()
             assert not errors, errors
             return snapshots
         if version == "original":
@@ -1155,6 +1226,7 @@ def replay(browser, version, checkout):
                 page.goto(base + "/vue/index.html#/" + route)
                 expect(page.locator(locator)).to_contain_text(expected)
                 page.screenshot(path=out / f"{version}-{route}-direct.png")
+        check_source_controls()
         assert not errors, errors
         return snapshots
     finally:
