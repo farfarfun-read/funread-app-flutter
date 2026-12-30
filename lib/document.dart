@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show GestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:html/dom.dart' as dom;
@@ -41,7 +42,8 @@ Future<void> readerTextDialog(BuildContext context, Map colors, String title, St
                 padding: const EdgeInsets.all(12),
                 child: SizedBox(width: double.infinity, child: SelectableText(text, style: TextStyle(color: color))),
               ))
-            : ReaderDocument(content: text, markdown: true, color: color, link: (url) => link(dialog, url))),
+            : ReaderDocument(content: text, markdown: true, color: color,
+                linkColor: Color(colors['accent'] ?? colors['primary']), link: (url) => link(dialog, url))),
       ]),
     ))),
   );
@@ -66,6 +68,17 @@ class DocumentFactory extends WidgetFactory {
 }
 
 class _HelpFactory extends DocumentFactory {
+  // Android's monospace advance is 7 dp at the default 14 sp help size.
+  @override
+  InlineSpan? buildTextSpan({
+    List<InlineSpan>? children, GestureRecognizer? recognizer, TextStyle? style, String? text,
+  }) {
+    if (style?.fontFamily == 'monospace' && style?.fontSize != null) {
+      style = style!.copyWith(letterSpacing: style.fontSize! * (7 / (14 * .87) - .6));
+    }
+    return super.buildTextSpan(children: children, recognizer: recognizer, style: style, text: text);
+  }
+
   // Markwon lays out code and tables within the TextView. Keep indentation
   // and explicit line breaks while allowing long examples to wrap.
   @override
@@ -83,7 +96,7 @@ class _HelpFactory extends DocumentFactory {
     return label.isNotEmpty && label.codeUnits.every((unit) => unit < 128);
   }
 
-  static CustomStylesBuilder styles(Color color) {
+  static CustomStylesBuilder styles(Color color, Color? linkColor) {
     // Markwon applies the foreground RGB with alpha 75 for rules, 25 for
     // code and quotes, and 22 for alternating table rows.
     final rgb = (color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0');
@@ -114,6 +127,7 @@ class _HelpFactory extends DocumentFactory {
     }
 
     return (element) => switch (element.localName) {
+      'a' when linkColor != null => {'color': '#${(linkColor.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}'},
       'h1' || 'h2' => {
         'border-bottom': rule, 'font-weight': '600',
         if (element.localName == 'h2') 'margin-top': '18px',
@@ -130,6 +144,7 @@ class _HelpFactory extends DocumentFactory {
       'hr' => {'border-top': '4px solid $shade', 'margin': '22px 0'},
       'pre' => {
         'font-size': '0.87em', 'font-family': codeFont, 'background-color': shade,
+        'line-height': '${16 / (14 * .87)}',
         'padding': '1.2em 0 ${element.text.endsWith('\n') ? '0' : '1.2em'} 8px', 'margin': '16px 0',
       },
       'code' when element.parent?.localName == 'pre' => {'font-family': codeFont},
@@ -182,6 +197,7 @@ class ReaderDocument extends StatefulWidget {
     required this.content,
     required this.markdown,
     required this.color,
+    this.linkColor,
     this.notes = false,
   });
 
@@ -190,6 +206,7 @@ class ReaderDocument extends StatefulWidget {
   final String content;
   final bool markdown;
   final Color color;
+  final Color? linkColor;
   final bool notes;
 
   @override
@@ -249,7 +266,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                   child: HtmlWidget(
                     _html,
                     factoryBuilder: help ? _HelpFactory.new : DocumentFactory.new,
-                    customStylesBuilder: help ? _HelpFactory.styles(widget.color) : null,
+                    customStylesBuilder: help ? _HelpFactory.styles(widget.color, widget.linkColor) : null,
                     textStyle: TextStyle(
                       fontSize: 14, color: widget.color, letterSpacing: 0,
                       height: widget.notes ? 1.35 : 20 / 14,

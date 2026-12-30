@@ -112,11 +112,33 @@ void main() {
     final box = tester.getRect(url);
     expect(style.fontSize, closeTo(14 * .87, .001));
     expect(style.fontFamily, 'monospace');
+    expect(style.height! * style.fontSize!, closeTo(16, .001));
+    expect(.6 * style.fontSize! + style.letterSpacing!, closeTo(7, .001));
     expect(box.left, viewport.left + 8);
     expect(box.right, viewport.right);
     expect(box.height, greaterThan(tester.getSize(rich('系统\n')).height));
     expect(rich(lines), findsOneWidget);
     expect(tester.widget<Scrollable>(find.byType(Scrollable)).axisDirection, AxisDirection.down);
+  });
+
+  testWidgets('帮助链接使用主题强调色，普通正文和跳转地址保持不变', (tester) async {
+    final urls = <String>[];
+    const accent = Color(0xff0567ab);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => readerTextDialog(context, const {
+        'primary': 0xff2435c8, 'accent': 0xff0567ab, 'background': 0xfff6f7fb,
+      }, '帮助', '[帮助文档](https://example.org/docs)\n\n阅读正文', close: '关闭', link: (_, url) async => urls.add(url)),
+      child: const Text('打开'),
+    )))));
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    Finder rich(String text) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == text);
+    final link = rich('帮助文档');
+    expect(tester.widget<RichText>(link).text.getSpanForPosition(const TextPosition(offset: 0))!.style!.color, accent);
+    expect(tester.widget<RichText>(rich('阅读正文')).text.style!.color, const Color(0xa6000000));
+    await tester.tapAt(tester.getTopLeft(link) + const Offset(6, 6));
+    await tester.pumpAndSettle();
+    expect(urls, ['https://example.org/docs']);
   });
 
   testWidgets('五列表格等宽并靠上排版，夜间底色隔行显示且链接可点', (tester) async {
