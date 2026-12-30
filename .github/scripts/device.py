@@ -50,37 +50,45 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def read_window():
+    # A splash window can hold focus before Android exposes an accessibility root.
+    # A failed dump leaves either no XML or the previous screen on disk.
+    try:
+        report = shell("uiautomator", "dump", "/sdcard/window.xml")
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 137:
+            raise
+        print("Retrying killed UIAutomator dump", flush=True)
+        time.sleep(1)
+        return None
+    if "dumped to" not in report:
+        time.sleep(.5)
+        return None
+    raw = adb("exec-out", "cat", "/sdcard/window.xml")
+    (OUT / "last.xml").write_bytes(raw)
+    tree = ElementTree.fromstring(raw)
+    # API 35 can still show the system tutorial after switching into immersive mode.
+    if tree.find(".//node[@package='android'][@resource-id='android:id/immersive_cling_title']") is not None:
+        ok = tree.find(".//node[@package='android'][@resource-id='android:id/ok'][@clickable='true']")
+        if ok is not None:
+            left, top, right, bottom = map(int, re.findall(r"\d+", ok.get("bounds")))
+            print("Dismissing Android's immersive mode tutorial", flush=True)
+            shell("input", "tap", (left + right) // 2, (top + bottom) // 2)
+            time.sleep(.5)
+            return None
+    return tree, raw
+
+
 def locate(value, *, resource=None, focused=False, tap=False, trailing=False, hold=False, scroll=False, slide=False, timeout=30):
     until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
     previous = None
     reverse = False
     while time.monotonic() < until:
-        # A splash window can hold focus before Android exposes an accessibility root.
-        # A failed dump leaves either no XML or the previous screen on disk.
-        try:
-            report = shell("uiautomator", "dump", "/sdcard/window.xml")
-        except subprocess.CalledProcessError as error:
-            if error.returncode != 137:
-                raise
-            print("Retrying killed UIAutomator dump", flush=True)
-            time.sleep(1)
+        screen_data = read_window()
+        if screen_data is None:
             continue
-        if "dumped to" not in report:
-            time.sleep(.5)
-            continue
-        raw = adb("exec-out", "cat", "/sdcard/window.xml")
-        (OUT / "last.xml").write_bytes(raw)
-        tree = ElementTree.fromstring(raw)
-        # API 35 can still show the system tutorial after switching into immersive mode.
-        if tree.find(".//node[@package='android'][@resource-id='android:id/immersive_cling_title']") is not None:
-            ok = tree.find(".//node[@package='android'][@resource-id='android:id/ok'][@clickable='true']")
-            if ok is not None:
-                left, top, right, bottom = map(int, re.findall(r"\d+", ok.get("bounds")))
-                print("Dismissing Android's immersive mode tutorial", flush=True)
-                shell("input", "tap", (left + right) // 2, (top + bottom) // 2)
-                time.sleep(.5)
-                continue
+        tree, raw = screen_data
         # The launcher ANR can appear after the app has already gained focus.
         if value != "^等待$" and any(n.get("package") == "android" and
                                      ("Pixel" in n.get("text", "") and "响应" in n.get("text", "")) for n in tree.iter("node")):
@@ -552,6 +560,9 @@ def painted(name, color, minimum=5000):
             if sum(n for n, rgb in colors if all(abs(a - b) < 20 for a, b in zip(rgb, color))) >= minimum:
                 (OUT / f"{name}.png").write_bytes(frame)
                 return
+        if "-manga-" in name:
+            # The tutorial may cover the very first frame, before any label is queried.
+            read_window()
         time.sleep(.5)
     raise AssertionError(f"Image was not painted: {name}")
 
@@ -3547,6 +3558,8 @@ def chinese_device():
         config = shell("am", "get-config")
         if "zh-rCN" in config or "zh-CN" in config:
             print(config.splitlines()[0], flush=True)
+            if shell("settings", "get", "secure", "immersive_mode_confirmations") != "confirmed":
+                shell("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
             switch_adb_user("2000")
             shell("wm", "dismiss-keyguard")
             return
