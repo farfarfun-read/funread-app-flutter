@@ -188,7 +188,11 @@ class PlaybackNotice {
     final key = jsonEncode([speech, book['bookUrl'], row['url']]);
     return update(MediaItem(
       id: sha256.convert(utf8.encode(key)).toString(),
-      title: row['title'] ?? '', album: book['name'], artist: book['author'], artUri: artwork,
+      // AudioPlayService publishes the book as ARTIST and its author as ALBUM.
+      title: row['title'] ?? '',
+      artist: speech ? book['author'] : book['name'],
+      album: speech ? book['name'] : book['author'],
+      artUri: artwork,
     ));
   }
 
@@ -204,7 +208,7 @@ class PlaybackNotice {
     } else {
       status = speech ? _text('read_aloud_t', '正在朗读') : _text('audio_play_t', '正在播放');
     }
-    final title = '$status: ${item.album ?? ''}';
+    final title = '$status: ${(speech ? item.album : item.artist) ?? ''}';
     final subtitle = item.title.trim().isNotEmpty
         ? item.title
         : speech ? _text('read_aloud_s', '点击打开阅读界面') : _text('audio_play_s', '点击打开播放界面');

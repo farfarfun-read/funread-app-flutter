@@ -156,6 +156,7 @@ void main() {
     expect(voice.displayTitle, '正在朗读（还剩 180 分钟）: 雪山');
     expect(voice.displaySubtitle, '冬至');
     expect(voice.displayDescription, '朗读');
+    expect((voice.title, voice.artist, voice.album), ('冬至', '读者', '雪山'));
     expect(voice.id, matches(r'^[a-f0-9]{64}$'));
     expect(identical(speech.update(voice), voice), true);
     expect(paused.update(voice).displayTitle, '朗读暂停: 雪山');
@@ -164,6 +165,11 @@ void main() {
     ]);
     expect(paused.controls[1].action, MediaAction.play);
     expect(speech.controls.last.customAction?.name, 'ACTION_ADD_TIMER');
+    final chapter = audio.chapter(book, row);
+    expect((chapter.title, chapter.artist, chapter.album), ('冬至', '雪山', '读者'));
+    expect(chapter.displaySubtitle, '冬至');
+    expect(chapter.displayDescription, '音频');
+    expect(const PlaybackNotice(speech: false, playing: false, minutes: 30).update(chapter).displayTitle, '播放暂停: 雪山');
     final item = audio.chapter(book, {...row, 'title': ''}).copyWith(duration: const Duration(minutes: 7));
     expect(item.id, isNot(voice.id));
     expect(item.displayTitle, '正在播放: 雪山');
@@ -176,7 +182,7 @@ void main() {
     final next = timed.update(item);
     expect(next.displayTitle, 'Playing (60 min left): 雪山');
     expect(next.duration, item.duration);
-    expect(next.artist, '读者');
+    expect((next.artist, next.album), ('雪山', '读者'));
     expect(timed.controls.last.label, 'Timer · 60 min');
   });
 
