@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
@@ -6,6 +7,7 @@ import 'package:pdfx/pdfx.dart';
 
 import 'api.dart';
 import 'library_contents.dart';
+import 'library_offline.dart' show privateBookFile;
 
 class LibraryPdf extends StatefulWidget {
   const LibraryPdf({super.key, required this.db, required this.book, this.chapter});
@@ -18,7 +20,7 @@ class LibraryPdf extends StatefulWidget {
 
 class _LibraryPdfState extends State<LibraryPdf> {
   late final PdfControllerPinch _controller;
-  late final _pages = widget.db.directory(widget.book['bookUrl']);
+  List<Map> _pages = const [];
   late int _page = widget.chapter ?? widget.book['durChapterIndex'];
   Future<void> _saving = Future.value();
 
@@ -26,10 +28,33 @@ class _LibraryPdfState extends State<LibraryPdf> {
   void initState() {
     super.initState();
     _controller = PdfControllerPinch(
-      document: PdfDocument.openFile(widget.book['bookUrl']),
+      document: _open(),
       initialPage: _page + 1,
     )..addListener(_pageChanged);
-    if (widget.chapter != null) _save(_page);
+  }
+
+  Future<PdfDocument> _open() async {
+    final db = widget.db, book = widget.book;
+    final String url = book['bookUrl'];
+    final file = await privateBookFile(Directory(db.directoryPath), url);
+    if (file == null) throw const FormatException('文件不在本地书库中');
+    final document = await PdfDocument.openFile(file.path);
+    try {
+      var rows = await db.directory(url);
+      final latest = book['latestChapterTime'] as int? ?? 0;
+      if (rows.length != document.pagesCount || (await file.lastModified()).millisecondsSinceEpoch > latest) {
+        await db.refreshPdf(book, rows.firstOrNull, document.pagesCount);
+        rows = await db.directory(url);
+      }
+      if (_page < 0 || _page >= rows.length) throw const FormatException('PDF 进度超出页数');
+      if (!mounted) throw const FormatException('阅读器已关闭');
+      setState(() => _pages = rows);
+      if (widget.chapter != null) _save(_page);
+      return document;
+    } catch (_) {
+      await document.close();
+      rethrow;
+    }
   }
 
   @override
@@ -56,18 +81,16 @@ class _LibraryPdfState extends State<LibraryPdf> {
 
   void _save(int index) {
     final time = DateTime.now().millisecondsSinceEpoch;
+    final db = widget.db, book = widget.book, row = _pages[index];
     _saving = _saving
-        .then((_) async {
-          final pages = await _pages;
-          await widget.db.progress(widget.book, pages[index], 0, time);
-        })
+        .then((_) => db.progress(book, row, 0, time))
         .catchError(_report);
   }
 
   Future<void> _action(bool mark) async {
     try {
-      final pages = await _pages;
-      if (!mounted) return;
+      final pages = _pages;
+      if (pages.isEmpty) return;
       if (mark) {
         await widget.db.bookmark(pages[_page], 0, pages[_page]['title'], '');
         _report('已添加书签');
@@ -98,7 +121,7 @@ class _LibraryPdfState extends State<LibraryPdf> {
               onDocumentError: _report,
             ),
           ),
-          Text('${_page + 1} / ${widget.book['totalChapterNum']}'),
+          Text('${_page + 1} / ${_pages.isEmpty ? widget.book['totalChapterNum'] : _pages.length}'),
         ],
       ),
     ),

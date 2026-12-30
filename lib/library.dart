@@ -171,6 +171,7 @@ class Library {
   String exportCharset = 'UTF-8', bookExportFileName = '', episodeExportFileName = '';
   String exportType = 'TXT';
   String paragraphIndent = '　　';
+  bool showChapterTitle = true;
   Map exportLabels = const {};
   Uri? exportBookPath;
   bool exportToWebDav = false, parallelExportBook = false;
@@ -192,6 +193,7 @@ class Library {
     audioPlayWakeLock = values['audioPlayWakeLock'] == true;
     _tocCountWords = values['readingStyle']?['tocCountWords'] != false;
     tocUiUseReplace = values['readingStyle']?['tocUiUseReplace'] == true;
+    showChapterTitle = values['readingStyle']?['titleMode'] != 2;
     chineseConverter = switch (values['readingStyle']?['converter']) { 1 => 1, 2 => 2, _ => 0 };
     exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
     exportType = values['exportType'] == 1 ? 'EPUB' : 'TXT';
@@ -674,6 +676,9 @@ class Library {
   Future<int> refreshText(Map book, Map? chapter) async =>
       await _call('refreshText', [book['bookUrl'], chapter?['url'] ?? '', book['tocUrl'] ?? '']);
 
+  Future<int> refreshPdf(Map book, Map? chapter, int pages) async =>
+      await _call('refreshText', [book['bookUrl'], chapter?['url'] ?? '', book['tocUrl'] ?? '', pages]);
+
   Future<int> seedToc() async => await _call('seedToc');
 
   Future<void> saveRule(bool toc, Map? base, Map row) => toc
@@ -750,6 +755,7 @@ class Library {
       'remoteRevision': ?remoteRevision,
       'archiveName': ?archiveName,
       'webFile': ?webFile,
+      if (pages != null && !showChapterTitle) 'pdfTitleHidden': true,
       if (groups.isNotEmpty) 'groups': {for (final group in groups.entries) group.key.toString(): group.value},
     };
     return await _call(previous == null ? 'importLocal' : 'attachLocal', [

@@ -1,0 +1,71 @@
+// Android groups ten page images under one PDF chapter. Keep the physical
+// page rows in the library so older Flutter progress and bookmarks still work.
+class PdfChapters {
+  const PdfChapters(this.pageCount, {this.showTitle = true});
+
+  final int pageCount;
+  final bool showTitle;
+  static const pagesPerChapter = 10;
+
+  static bool isPdf(Map book) => book['origin'] == 'loc_book' &&
+      (book['bookUrl'] as String? ?? '').toLowerCase().endsWith('.pdf');
+
+  int get count => (pageCount + pagesPerChapter - 1) ~/ pagesPerChapter;
+  String title(int chapter) => '分段_$chapter';
+  int chapterOf(int page) => page ~/ pagesPerChapter;
+
+  // Each image occupies one character in TextChapterLayout. A visible title
+  // and its newline precede the first image. The chapter start is position 0.
+  int _heading(int chapter) => showTitle ? title(chapter).length + 1 : 0;
+
+  int positionOf(int page) {
+    final offset = page % pagesPerChapter;
+    return offset == 0 ? 0 : _heading(chapterOf(page)) + offset;
+  }
+
+  int pageOf(int chapter, int position) {
+    if (chapter < 0 || chapter >= count || position < 0) throw const FormatException('PDF 分段或进度无效');
+    final offset = position > _heading(chapter) ? position - _heading(chapter) : 0;
+    final page = chapter * pagesPerChapter + offset;
+    if (offset >= pagesPerChapter || page >= pageCount) throw const FormatException('PDF 进度超出分段范围');
+    return page;
+  }
+
+  List<Map> directory(List<Map> pages) {
+    if (pages.length != pageCount) throw const FormatException('PDF 页数已变更');
+    return [
+      for (var i = 0; i < count; i++)
+        {...Map<String, dynamic>.from(pages[i * pagesPerChapter]), 'index': i, 'url': 'pdf_$i', 'title': title(i)}
+          ..remove('rawTitle')..remove('convertedTitle'),
+    ];
+  }
+
+  String content(int chapter) {
+    final start = pageOf(chapter, 0);
+    return [
+      for (var i = start; i < start + pagesPerChapter && i < pageCount; i++) '<img src="$i" >',
+    ].join('\n');
+  }
+
+  Map<String, dynamic> bookmark(Map row) {
+    final int page = row['chapterIndex'];
+    return {
+      ...Map<String, dynamic>.from(row),
+      'chapterName': title(chapterOf(page)),
+      'chapterIndex': chapterOf(page),
+      'chapterPos': positionOf(page),
+    };
+  }
+
+  Map book(Map row) {
+    final int page = row['durChapterIndex'];
+    return {
+      ...row,
+      'totalChapterNum': count,
+      'latestChapterTitle': count == 0 ? null : title(count - 1),
+      'durChapterTitle': title(chapterOf(page)),
+      'durChapterIndex': chapterOf(page),
+      'durChapterPos': positionOf(page),
+    };
+  }
+}

@@ -6,6 +6,7 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'library_audio.dart' show reverseAudioToc;
 import 'library_offline.dart' show savedMedia;
+import 'pdf_chapters.dart';
 import 'reader_theme.dart';
 import 'toc.dart';
 
@@ -55,9 +56,12 @@ Future<(int, int)?> chooseChapter(
     final words = {for (final row in fresh) if (row['wordCount'] != null) row['url']: row['wordCount']};
     chapters = [for (final row in chapters) words.containsKey(row['url']) ? {...row, 'wordCount': words[row['url']]} : row];
   }
-  final pdf = book['origin'] == 'loc_book' && (book['bookUrl'] as String).endsWith('.pdf');
-  final replace = useReplace ?? (!pdf && db.tocUiUseReplace);
-  if (!pdf && chapters.isNotEmpty && !chapters.first.containsKey('rawTitle')) {
+  final pdf = PdfChapters.isPdf(book) ? PdfChapters(chapters.length, showTitle: db.showChapterTitle) : null;
+  final replace = useReplace ?? (pdf == null && db.tocUiUseReplace);
+  if (pdf != null) {
+    chapters = pdf.directory(chapters);
+    index = pdf.chapterOf(index);
+  } else if (chapters.isNotEmpty && !chapters.first.containsKey('rawTitle')) {
     // Audio, manga and preview queues still need their original titles for
     // source requests, saving a book and resuming playback.
     chapters = [for (final chapter in chapters) {...chapter}];
@@ -65,7 +69,7 @@ Future<(int, int)?> chooseChapter(
   }
   if (!context.mounted) return null;
   Future<void> Function()? afterClose;
-  final saved = persistOrder && chapters.isNotEmpty && book['lastCheckTime'] is int && !pdf;
+  final saved = persistOrder && chapters.isNotEmpty && book['lastCheckTime'] is int && pdf == null;
   var changed = false;
   Future<int> reorder(bool flipped) async {
     final config = jsonDecode(book['readConfig'] ?? 'null');
@@ -101,7 +105,10 @@ Future<(int, int)?> chooseChapter(
           Navigator.pop(page);
         },
         index: index,
-        load: () => db.marks(book),
+        load: () async {
+          final rows = await db.marks(book);
+          return pdf == null ? rows : rows.map(pdf.bookmark).toList();
+        },
         write: bookmarkWriter(db),
         export: (rows, format) => exportBookmarks(page, rows, format, book: book),
       ),
@@ -109,6 +116,7 @@ Future<(int, int)?> chooseChapter(
   );
   var choice = await Navigator.push(context, route);
   await route.completed;
+  if (choice != null && pdf != null) return (pdf.pageOf(choice.$1, choice.$2), 0);
   // TocActivity returns the opening index at offset zero on back after a successful reversal.
   if (changed && afterClose == null) choice ??= (index, 0);
   if (changed && context.mounted && onReordered != null) await onReordered(choice);

@@ -6,11 +6,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:pdfx/pdfx.dart' show PdfDocument;
 import 'package:quick_settings_with_flutter_plugins/quick_settings.dart';
 
 import 'api.dart';
 import 'diagnostics.dart';
 import 'library_offline.dart';
+import 'pdf_chapters.dart';
 import 'photo.dart';
 import 'reading_settings.dart' show chapterParagraphs;
 import 'source_reader.dart';
@@ -41,8 +43,9 @@ Map webSource(Map row) {
 }
 
 class LibraryWeb {
-  LibraryWeb(this.db, this.directory, {this.wakeLock = false, TransferLocks? locks})
+  LibraryWeb(this.db, this.directory, {this.wakeLock = false, TransferLocks? locks, this.openPdf = PdfDocument.openFile})
       : _locks = locks ?? TransferLocks();
+  final Future<PdfDocument> Function(String) openPdf;
   final Library db;
   final Directory directory;
   final bool wakeLock;
@@ -219,6 +222,34 @@ class LibraryWeb {
     }
   }
 
+  Future<T> _pdf<T>(Map book, Future<T> Function(PdfDocument) action) async {
+    final file = await privateBookFile(Directory(db.directoryPath), book['bookUrl']);
+    if (file == null) throw const FormatException('文件不在本地书库中');
+    final document = await openPdf(file.path);
+    try {
+      return await action(document);
+    } finally {
+      await document.close();
+    }
+  }
+
+  Future<Uint8List> _pdfImage(Map book, String path, int width) => _pdf(book, (document) async {
+    final index = int.tryParse(path, radix: 10);
+    if (index == null || index < 0 || index >= document.pagesCount) throw const FormatException('PDF 页码无效');
+    final page = await document.getPage(index + 1);
+    try {
+      if (page.width <= 0 || page.height <= 0) throw const FormatException('PDF 页面尺寸无效');
+      final scale = min(width.clamp(1, 4096) / page.width, 4096 / page.height);
+      final image = await page.render(
+        width: max(1, page.width * scale), height: max(1, page.height * scale), backgroundColor: '#FFFFFF',
+      );
+      if (image == null) throw const FormatException('PDF 页面生成失败');
+      return image.bytes;
+    } finally {
+      await page.close();
+    }
+  });
+
   Future<Object?> handle(String path, Map fields, String body, String? file, bool Function() live) async {
     String field(String key) => (fields[key] as List?)?.firstOrNull ?? '';
     final url = field('url');
@@ -232,7 +263,10 @@ class LibraryWeb {
     guard();
     switch (path) {
       case '/getBookshelf':
-        return (await db.books()).map(_webEntry).toList();
+        return (await db.books()).map((row) {
+          if (!PdfChapters.isPdf(row)) return _webEntry(row);
+          return _webEntry(PdfChapters(row['totalChapterNum'], showTitle: db.showChapterTitle).book(row));
+        }).toList();
       case '/getReadConfig':
         if (!await config.exists()) throw const FormatException('没有配置');
         return config.readAsString();
@@ -289,8 +323,19 @@ class LibraryWeb {
           throw const FormatException('请在客户端的书籍详情中选择要导入的文件');
         }
         var rows = !local && path == '/refreshToc' ? <Map>[] : await db.directory(book['bookUrl']);
-        if (local && canRefreshLocalToc(url) &&
-            (path == '/refreshToc' || path == '/getChapterList' && rows.isEmpty)) {
+        final refresh = path == '/refreshToc' || path == '/getChapterList' && rows.isEmpty;
+        if (PdfChapters.isPdf(book)) {
+          if (refresh) {
+            final pages = await _pdf(book, (document) async => document.pagesCount);
+            guard();
+            await db.refreshPdf(book, rows.firstOrNull, pages);
+            rows = await db.directory(url);
+          }
+          final pdf = PdfChapters(rows.length);
+          if (path != '/getBookContent') return pdf.directory(rows).map(_webEntry).toList();
+          return chapterParagraphs(pdf.content(int.tryParse(field('index')) ?? -1), db.paragraphIndent);
+        }
+        if (local && canRefreshLocalToc(url) && refresh) {
           guard();
           await db.refreshText(book, rows.firstOrNull);
           rows = await db.directory(url);
@@ -310,12 +355,18 @@ class LibraryWeb {
         final book = await db.named(data['name'], data['author']);
         if (book == null) throw const FormatException('未找到书籍');
         final rows = await db.directory(book['bookUrl']);
-        final row = rows.where((r) => r['index'] == data['durChapterIndex']).firstOrNull;
-        if (row == null || row['title'] != data['durChapterTitle']) throw const FormatException('目录已变更，请刷新');
+        final index = data['durChapterIndex'], position = data['durChapterPos'];
+        if (index is! int || position is! int || position < 0) throw const FormatException('阅读进度无效');
+        final pdf = PdfChapters.isPdf(book) ? PdfChapters(rows.length, showTitle: db.showChapterTitle) : null;
+        final target = pdf?.pageOf(index, position) ?? index;
+        final row = rows.where((r) => r['index'] == target).firstOrNull;
+        if (row == null || (pdf?.title(index) ?? row['title']) != data['durChapterTitle']) {
+          throw const FormatException('目录已变更，请刷新');
+        }
         final int time = data['durChapterTime'];
         if (time > DateTime.now().millisecondsSinceEpoch + 300000) throw const FormatException('请检查设备时间');
         guard();
-        await db.progress(book, row, data['durChapterPos'], time);
+        await db.progress(book, row, pdf == null ? position : 0, time);
         return '';
       case '/saveBook':
         final source = await db.source(false, data['origin']);
@@ -341,6 +392,10 @@ class LibraryWeb {
         final link = path == '/cover' && book != null ? bookCoverPath(book) ?? '' : image;
         if (path == '/cover' && link == 'use_default_cover') {
           return Uint8List.sublistView(await rootBundle.load('assets/image_cover_default.jpg'));
+        }
+        if (book != null && PdfChapters.isPdf(book)) {
+          if (path == '/image') return _pdfImage(book, image, int.tryParse(field('width')) ?? 640);
+          if (link.isEmpty) return _pdfImage(book, '0', 84);
         }
         if (path == '/cover' &&
             book != null &&
