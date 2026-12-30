@@ -132,10 +132,20 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     });
   }
 
-  void normalize(Json item) {
-    item.removeWhere((_, value) => value == null || value is String && value.trim().isEmpty);
-    for (final value in item.values.whereType<Json>()) {
-      normalize(value);
+  void normalize(Object? item) {
+    bool blank(Object? value) => value == null || value is String && value.trim().isEmpty;
+    if (item is Json) {
+      item.removeWhere((_, value) => blank(value));
+      item.values.forEach(normalize);
+    } else if (item is List) {
+      // Deleting a JavaScript array property leaves a hole that serializes as null.
+      for (var i = 0; i < item.length; i++) {
+        if (blank(item[i])) {
+          item[i] = null;
+        } else {
+          normalize(item[i]);
+        }
+      }
     }
   }
 
@@ -269,7 +279,27 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
     focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: blue)));
 
-  Widget field(Json spec) {
+  TextSpan fieldLabel(Json spec) => TextSpan(
+    style: TextStyle(color: subtle, fontSize: 14),
+    children: [
+      if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Color(0xfff56c6c))),
+      TextSpan(text: spec['title']),
+    ]);
+
+  // All labels in a tab share a column, including mixed Latin and Chinese names.
+  double labelWidth(List<Json> fields) {
+    final painter = TextPainter(textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context));
+    double width = 0;
+    for (final spec in fields) {
+      painter.text = fieldLabel(spec);
+      painter.layout();
+      if (painter.width > width) width = painter.width;
+    }
+    painter.dispose();
+    return width.ceilToDouble();
+  }
+
+  Widget field(Json spec, double width) {
     final id = spec['id'] as String;
     final group = spec['namespace'] as String?;
     final nested = group == null ? current : current[group];
@@ -283,12 +313,18 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       }
     }
     final hint = spec['hint'] as String?;
-    final multiline = (value == null || value == '' ? hint : value.toString())?.contains('\n') == true;
     final choices = spec['array'] as List?;
     final option = value is int ? value : value is String ? int.tryParse(value) : null;
     final input = switch (spec['type']) {
-      'Boolean' => Align(alignment: Alignment.centerLeft, child: Switch(
-        value: value == true, onChanged: (v) => setState(() => change(v)))),
+      'Boolean' => Semantics(toggled: value == true,
+        child: InkWell(onTap: () => setState(() => change(value != true)), borderRadius: BorderRadius.circular(16),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200), curve: Curves.ease,
+            width: 40, height: 20, padding: const EdgeInsets.all(2),
+            alignment: value == true ? Alignment.centerRight : Alignment.centerLeft,
+            decoration: BoxDecoration(color: value == true ? blue : line, borderRadius: BorderRadius.circular(10)),
+            child: const DecoratedBox(decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              child: SizedBox.square(dimension: 16)))))),
       'Array' => DropdownButtonFormField<int>(
         initialValue: option != null && option >= 0 && option < choices!.length ? option : null,
         hint: const Text('Select', style: TextStyle(fontSize: 14, color: Color(0xffa8abb2))),
@@ -297,25 +333,20 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         style: TextStyle(fontSize: 14, color: subtle), dropdownColor: surface, isExpanded: true,
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
         onChanged: change),
-      'Number' => Align(alignment: Alignment.centerLeft, child: _SourceNumber(
+      'Number' => _SourceNumber(
         title: spec['title'], initial: option, changed: change, decoration: decoration(null),
-        color: subtle, fill: night ? line : const Color(0xfff5f7fa))),
-      _ => TextFormField(initialValue: value?.toString() ?? '', maxLines: null,
-        keyboardType: TextInputType.multiline,
-        decoration: decoration(hint).copyWith(
-          contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10)),
-        style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
-        onChanged: change),
+        color: subtle, fill: night ? line : const Color(0xfff5f7fa)),
+      _ => _SourceText(value: value?.toString() ?? '', color: subtle, changed: change,
+        decoration: decoration(hint).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(width: 56, height: 32, child: Align(alignment: Alignment.centerRight, child: Text.rich(TextSpan(children: [
-          if (spec['required'] == true) const TextSpan(text: '* ', style: TextStyle(color: Color(0xfff56c6c))),
-          TextSpan(text: spec['title']),
-        ]), textAlign: TextAlign.end, style: TextStyle(color: subtle, fontSize: 14)))),
+        SizedBox(width: width, height: 32, child: Align(alignment: Alignment.centerRight,
+          child: Text.rich(fieldLabel(spec), textAlign: TextAlign.end))),
         const SizedBox(width: 12),
-        Expanded(child: Semantics(container: true, label: spec['title'], child: spec['type'] == 'String' && !multiline
-          ? Padding(padding: const EdgeInsets.only(top: 1), child: input) : input)),
+        Expanded(child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 32),
+          child: Align(alignment: Alignment.bottomLeft, heightFactor: 1,
+            child: Semantics(container: true, label: spec['title'], child: input)))),
       ]));
   }
 
@@ -767,11 +798,12 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final groups = snap.requireData;
           final fields = (groups[section]['children'] as List).cast<Json>();
+          final width = labelWidth(fields);
           final left = Column(children: [
             strip({for (final g in groups.entries) g.key: g.value['name']}, section,
               (key) => setState(() => section = key)),
             Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
-              children: fields.map(field).toList())),
+              children: [for (final spec in fields) field(spec, width)])),
           ]);
           final right = Column(children: [
             strip(tabs, tab, select),
@@ -797,6 +829,58 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       ]))));
 }
 
+// The source form uses multiline textareas with a vertical resize grip. Editing
+// after a manual resize returns the field to its content-driven height.
+class _SourceText extends StatefulWidget {
+  const _SourceText({required this.value, required this.color, required this.changed, required this.decoration});
+  final String value;
+  final Color color;
+  final ValueChanged<String> changed;
+  final InputDecoration decoration;
+  @override
+  State<_SourceText> createState() => _SourceTextState();
+}
+
+class _SourceTextState extends State<_SourceText> {
+  double? height;
+  double origin = 0;
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.passthrough, children: [
+    SizedBox(height: height, child: TextFormField(initialValue: widget.value, maxLines: null,
+      expands: height != null, textAlignVertical: TextAlignVertical.top,
+      keyboardType: TextInputType.multiline, decoration: widget.decoration,
+      style: TextStyle(fontSize: 14, height: 1.5, color: widget.color),
+      onChanged: (value) {
+        if (height != null) setState(() => height = null);
+        widget.changed(value);
+      })),
+    Positioned(right: 0, bottom: 0, child: MouseRegion(cursor: SystemMouseCursors.resizeUpDown,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
+        onVerticalDragDown: (event) => origin = context.size!.height - event.globalPosition.dy,
+        onVerticalDragUpdate: (event) => setState(() {
+          height = (origin + event.globalPosition.dy).clamp(31.0, double.infinity).toDouble();
+        }),
+        child: const CustomPaint(size: Size.square(12), painter: _ResizeGrip())))),
+  ]);
+}
+
+class _ResizeGrip extends CustomPainter {
+  const _ResizeGrip();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xff808080)..strokeWidth = 1;
+    for (final inset in [5.0, 8.0]) {
+      canvas.drawLine(Offset(size.width - inset, size.height - 2),
+        Offset(size.width - 2, size.height - inset), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ResizeGrip oldDelegate) => false;
+}
+
 class _SourceNumber extends StatefulWidget {
   const _SourceNumber({required this.title, required this.initial, required this.changed,
     required this.decoration, required this.color, required this.fill});
@@ -813,6 +897,7 @@ class _SourceNumber extends StatefulWidget {
 class _SourceNumberState extends State<_SourceNumber> {
   late final input = TextEditingController(text: widget.initial?.toString());
   int get value => int.tryParse(input.text) ?? 0;
+  bool get canDecrease => input.text.isEmpty || value > 0;
 
   @override
   void dispose() {
@@ -821,21 +906,29 @@ class _SourceNumberState extends State<_SourceNumber> {
   }
 
   void step(int delta) {
-    if (value <= 0 && delta < 0) return;
-    setState(() => input.text = '${value + delta}');
+    if (delta < 0 && !canDecrease) return;
+    final next = value + delta;
+    setState(() => input.text = next < 0 ? '0' : next.toString());
     widget.changed(value);
   }
 
   @override
   Widget build(BuildContext context) {
-    const bounds = BoxConstraints.tightFor(width: 32, height: 30);
+    const bounds = BoxConstraints.tightFor(width: 34, height: 32);
+    final edge = widget.decoration.enabledBorder!.borderSide;
     Widget button(int delta) {
       final label = '${delta < 0 ? '减小' : '增大'}${widget.title}';
-      final tap = delta < 0 && value <= 0 ? null : () => step(delta);
+      final tap = delta < 0 && !canDecrease ? null : () => step(delta);
+      final decrease = delta < 0;
+      const corner = Radius.circular(3);
       return Semantics(button: true, container: true, enabled: tap != null, label: label,
-        excludeSemantics: true, onTap: tap, child: IconButton(tooltip: label, onPressed: tap,
-          style: IconButton.styleFrom(backgroundColor: widget.fill, foregroundColor: widget.color),
-          icon: Icon(delta < 0 ? Icons.remove : Icons.add, size: 14)));
+        excludeSemantics: true, onTap: tap, child: Padding(
+          padding: EdgeInsets.fromLTRB(decrease ? 1 : 0, 1, decrease ? 0 : 1, 1),
+          child: Material(color: widget.fill, clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.horizontal(left: decrease ? corner : Radius.zero, right: decrease ? Radius.zero : corner),
+            child: InkWell(onTap: tap, child: DecoratedBox(
+              decoration: BoxDecoration(border: decrease ? Border(right: edge) : Border(left: edge)),
+              child: Icon(decrease ? Icons.remove : Icons.add, size: 14, color: tap == null ? edge.color : widget.color))))));
     }
     return SizedBox(width: 150, height: 32, child: CallbackShortcuts(bindings: {
       const SingleActivator(LogicalKeyboardKey.arrowUp): () => step(1),
