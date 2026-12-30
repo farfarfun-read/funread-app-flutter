@@ -3975,9 +3975,7 @@ def compare_rule_subscriptions(version):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             url = f"http://10.0.2.2:{server.server_port}/rules"
-            capture_after = 0
-            if version == "original":
-                copy_fixture_url(server.server_port, "/rules")
+            copy_fixture_url(server.server_port, "/rules")
             for i, value in enumerate((name, url)):
                 locate("^" + labels["dialog_confirm"] + "$")
                 fields = sorted((tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
@@ -3988,17 +3986,21 @@ def compare_rule_subscriptions(version):
                 x, y, right, bottom = fields[i]
                 shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
                 time.sleep(.5)
-                if version == "original" and value == url:
-                    shell("input", "keyevent", "KEYCODE_PASTE")
+                if value == url:
+                    if version == "original":
+                        shell("input", "keyevent", "KEYCODE_PASTE")
+                    else:
+                        # Opening the keyboard moves Flutter's dialog. Long-press the new bounds.
+                        locate(".*", focused=True, hold=True)
+                        locate(r"^(?:粘贴|貼上|Paste)$", tap=True)
                     # Android briefly overlays its clipboard notice on the editor.
                     capture_after = time.monotonic() + 3
                 else:
                     shell("input", "text", value)
                 locate(r"(?:^|\n)" + re.escape(value) + "$", focused=True)
                 hide_keyboard()
-            if capture_after:
-                time.sleep(max(0, capture_after - time.monotonic()))
-                locate(r"(?:^|\n)" + re.escape(url) + "$", focused=True)
+            time.sleep(max(0, capture_after - time.monotonic()))
+            locate(r"(?:^|\n)" + re.escape(url) + "$")
             screen(version + "-rule-subscription-edit")
             locate("^" + labels["dialog_confirm"] + "$", tap=True)
             locate(name)
