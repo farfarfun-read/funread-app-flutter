@@ -142,7 +142,8 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
                 decoration: BoxDecoration(color: badge, borderRadius: BorderRadius.circular(24)),
                 child: SystemLabel('FunRead Web Service', 13, accent, badge, weight: 600)),
               const SizedBox(height: 14),
-              SystemLabel('趣读 · 书香随行', font, ink, background, weight: 700, serif: true, center: true, width: heroWidth),
+              SystemLabel('趣读 · 书香随行', font, ink, background, weight: 700, serif: true, letterSpacing: .04,
+                headingLevel: 1, center: true, width: heroWidth),
               const SizedBox(height: 10),
               SystemLabel('局域网书架同步、在线阅读、书源与订阅源编辑及 WiFi 传书一站式入口',
                 15, secondary, background, height: 1.6, center: true, width: heroWidth),
@@ -173,7 +174,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
                   } else {
                     web.window.location.assign(url);
                   }
-                }, child: SystemLabel(label, 13, hover == url ? accent : secondary, background, fadeColor: true))),
+                }, child: SystemLabel(label, 13, hover == url ? accent : secondary, background, transition: 'color .15s ease'))),
               ]),
             ]),
           )),

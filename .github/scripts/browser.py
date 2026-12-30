@@ -1756,6 +1756,16 @@ def upload(browser, flutter):
         visible("等待选择文件")
         page.wait_for_timeout(350)
         page.screenshot(path=out / f"{version}-upload.png")
+        for level, title in enumerate(("WiFi 传书", "拖拽电子书文件到此处，或点击选择文件", "传输列表"), start=1):
+            expect(page.get_by_role("heading", name=title, level=level, exact=True)).to_be_visible()
+        # Decorative panels and the drop zone description must not introduce Tab stops.
+        for role, name in [
+            ("button" if flutter else "link", "返回导航"),
+            ("button", "选择或拖拽电子书文件上传"),
+            ("button", "选择书籍文件"),
+        ]:
+            page.keyboard.press("Tab")
+            expect(page.get_by_role(role, name=name, exact=True)).to_be_focused()
         # The disabled clear button is inside the clickable drop zone.
         page.mouse.click(750, 320)
         assert page.evaluate("window.fileClicks") == 0
@@ -1827,11 +1837,36 @@ def upload(browser, flutter):
             page.get_by_role("button", name="选择书籍文件", exact=True).click()
         again.value.set_files(files[:1])
         visible("共 4 项 · 成功 1 · 失败 1 · 进行中/等待 2")
+        # A busy queue must still keep its summary to the right of the heading
+        # when both lines wrap on narrow displays.
+        page.set_viewport_size({"width": 320, "height": 900})
+        page.wait_for_function("""() => {
+            const title = document.querySelector('h3')
+            const summary = Array.from(document.querySelectorAll('.queue-summary, flt-semantics'))
+                .find(e => e.textContent.startsWith('共 4 项 · '))
+            if (!title || !summary) return false
+            const a = title.getBoundingClientRect(), b = summary.getBoundingClientRect()
+            return b.right <= 280 && a.right <= b.left + 1 && Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < 1
+        }""")
+        page.set_viewport_size({"width": 1366, "height": 900})
+
         assert page.evaluate("window.forms.length") == 7
         assert requests == ["POST"] * 6
         page.evaluate("window.releaseUpload()")
         visible("共 4 项 · 成功 3 · 失败 1")
         forms = page.evaluate("window.forms")
+        # Return from the picker to the drop zone. Cancelling either keyboard
+        # action must leave the upload queue and keyboard focus intact.
+        zone = page.get_by_role("button", name="选择或拖拽电子书文件上传", exact=True)
+        page.keyboard.press("Shift+Tab")
+        expect(zone).to_be_focused()
+        page.on("filechooser", lambda chooser: chooser.set_files([]))
+        for key in ("Enter", "Space"):
+            clicks = page.evaluate("window.fileClicks")
+            page.keyboard.press(key)
+            assert page.evaluate("window.fileClicks") == clicks + 1
+            expect(zone).to_be_focused()
+        assert page.evaluate("window.forms") == forms
         if flutter:
             page.get_by_role("button", name="返回导航", exact=True).click()
         else:

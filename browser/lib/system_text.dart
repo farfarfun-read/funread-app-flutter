@@ -6,17 +6,24 @@ const _sans = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
   '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
 
 // The system font stack gives Latin-only names shorter line boxes than mixed CJK names.
-double systemLineHeight(String text, int size, int weight) {
+double systemLineHeight(String text, int size, int weight) =>
+  systemTextMetrics(text, size, weight).height / size;
+
+({double width, double height, double baseline}) systemTextMetrics(String text, int size, int weight,
+    {bool serif = false}) {
   final probe = web.HTMLSpanElement()
     // The Flutter engine can change the document language to the app locale.
     ..lang = 'zh-CN'
     ..style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;'
-        'font:$weight ${size}px $_sans'
+        'font:$weight ${size}px ${serif ? _serif : _sans}'
     ..textContent = text;
+  final marker = web.HTMLSpanElement()..style.display = 'inline-block';
+  probe.appendChild(marker);
   web.document.body!.appendChild(probe);
-  final height = probe.offsetHeight;
+  final bounds = probe.getBoundingClientRect();
+  final baseline = marker.getBoundingClientRect().top - bounds.top;
   probe.remove();
-  return height > 0 ? height / size : 1.4;
+  return (width: bounds.width, height: bounds.height > 0 ? bounds.height : size * 1.4, baseline: baseline);
 }
 
 final smallLabelHeight = systemLineHeight('共 1 项', 12, 400);
@@ -108,14 +115,18 @@ class _BrowserTitleState extends State<BrowserTitle> {
 // Flutter keeps layout, link semantics and hit testing.
 class SystemLabel extends StatefulWidget {
   const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
-    this.width, this.center = false, this.serif = false, this.fadeColor = false});
+    this.width, this.center = false, this.serif = false, this.letterSpacing = 0,
+    this.transition, this.headingLevel, this.snapHeight = false});
 
   final String text;
   final double size;
   final Color color, background;
   final int weight;
   final double? height, width;
-  final bool center, serif, fadeColor;
+  final bool center, serif, snapHeight;
+  final String? transition;
+  final int? headingLevel;
+  final double letterSpacing;
 
   @override
   State<SystemLabel> createState() => _SystemLabelState();
@@ -127,7 +138,7 @@ class _SystemLabelState extends State<SystemLabel> {
   late String font;
   double? baselineOffset;
 
-  String hex(Color color) => '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
+  String hex(Color color) => color.a == 0 ? 'transparent' : '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
 
   void apply(web.HTMLElement label) {
     baselineOffset = null;
@@ -136,14 +147,14 @@ class _SystemLabelState extends State<SystemLabel> {
       ..setAttribute('aria-hidden', 'true')
       ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
       ..setAttribute('data-system-label', widget.text);
-    if (widget.fadeColor) label.style.transition = 'color .15s ease';
+    if (widget.transition != null) label.style.transition = widget.transition!;
   }
 
   void measure() {
     font = 'font:${widget.weight} ${widget.size}px/${widget.height ?? 'normal'} '
       '${widget.serif ? _serif : _sans};'
       'text-align:${widget.center ? 'center' : 'left'};'
-      'letter-spacing:${widget.serif ? '0.04em' : 'normal'};'
+      'letter-spacing:${widget.letterSpacing}em;'
       'width:${widget.width == null ? 'max-content' : '${widget.width}px'}';
     final probe = web.HTMLDivElement();
     apply(probe);
@@ -151,7 +162,8 @@ class _SystemLabelState extends State<SystemLabel> {
     probe.style.visibility = 'hidden';
     web.document.body!.appendChild(probe);
     final bounds = probe.getBoundingClientRect();
-    size = Size(bounds.width, bounds.height);
+    // Keep the downstream Flutter borders on whole pixels for fractional CSS line heights.
+    size = Size(bounds.width, widget.snapHeight ? bounds.height.roundToDouble() : bounds.height);
     probe.remove();
   }
 
@@ -166,13 +178,15 @@ class _SystemLabelState extends State<SystemLabel> {
     super.didUpdateWidget(oldWidget);
     final changed = widget.text != oldWidget.text || widget.width != oldWidget.width ||
       widget.size != oldWidget.size || widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
-      widget.center != oldWidget.center || widget.serif != oldWidget.serif;
+      widget.center != oldWidget.center || widget.serif != oldWidget.serif ||
+      widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight;
     if (changed) measure();
     if (element == null) return;
-    if (changed || widget.fadeColor != oldWidget.fadeColor || widget.background != oldWidget.background) {
+    if (changed || widget.transition != oldWidget.transition) {
       apply(element!);
-    } else if (widget.color != oldWidget.color) {
-      element!.style.color = hex(widget.color);
+    } else {
+      if (widget.color != oldWidget.color) element!.style.color = hex(widget.color);
+      if (widget.background != oldWidget.background) element!.style.backgroundColor = hex(widget.background);
     }
   }
 
@@ -204,7 +218,7 @@ class _SystemLabelState extends State<SystemLabel> {
   @override
   Widget build(BuildContext context) {
     if (element != null) scheduleAlignment();
-    return Semantics(label: widget.text, excludeSemantics: true,
+    return Semantics(label: widget.text, headingLevel: widget.headingLevel, excludeSemantics: true,
       child: SizedBox.fromSize(size: size, child: ExcludeFocus(child: IgnorePointer(
         child: HtmlElementView.fromTagName(tagName: 'div', onElementCreated: (view) {
           if (!mounted) return;
