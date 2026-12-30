@@ -109,11 +109,11 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
       backgroundColor: Color(colors['background']),
       insetPadding: EdgeInsets.symmetric(horizontal: opening || fullWidth ? 0 : 8, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+      titlePadding: EdgeInsets.fromLTRB(24, opening ? 19 : 18, 24, 0),
       title: Text(title),
       titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
       contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
-      contentPadding: EdgeInsets.fromLTRB(24, fullWidth ? 8 : 10, 24, opening ? 24 : fullWidth ? 4 : 2),
+      contentPadding: EdgeInsets.fromLTRB(24, opening || fullWidth ? 8 : 10, 24, opening ? 24 : fullWidth ? 4 : 2),
       content: SizedBox(width: 480, child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: opening ? 0 : 48), child: content)),
       actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),

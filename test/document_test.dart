@@ -4,6 +4,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/document.dart';
 
 void main() {
+  testWidgets('帮助列表圆点在缩进中居中，保留嵌套空心圆、编号与发布说明的独立格式', (tester) async {
+    const text = '* 第一层\n    * 第二层\n\n1. 有序标题';
+    Future<void> show({bool notes = false}) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReaderDocument(
+        key: ValueKey(notes), content: text, markdown: true, notes: notes,
+        color: const Color(0xa6000000), link: (_) async {},
+      ))));
+      await tester.pumpAndSettle();
+    }
+    final circles = find.byWidgetPredicate((w) =>
+        w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).shape == BoxShape.circle);
+    Finder rich(String text) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == text);
+    await show();
+    expect(circles, findsNWidgets(2));
+    for (final (i, title) in ['第一层', '第二层'].indexed) {
+      // Nested markers are built before their parent's marker.
+      final circle = find.byWidgetPredicate((w) =>
+          w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).shape == BoxShape.circle &&
+          ((w.decoration as BoxDecoration).border != null) == (i == 1));
+      expect(tester.getCenter(circle).dx, tester.getTopLeft(rich(title)).dx - 12);
+      expect(tester.getSize(circle), Size.square(i == 0 ? 8 : 9));
+    }
+    expect(rich('1.'), findsOneWidget);
+    await show(notes: true);
+    expect(circles, findsNothing);
+    expect(rich('1.'), findsOneWidget);
+  });
+
   testWidgets('窄屏帮助引文只在左边缩进，温馨提示的“我的”保持在首行', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 288, height: 444, child: ReaderDocument(
       content: '> 【温馨提示】本帮助可随时在「**我的**」页面右上角帮助按钮重新打开。\n\n### 新手问题',

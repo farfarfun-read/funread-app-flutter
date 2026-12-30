@@ -1164,8 +1164,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           : '',
       'position': _groups.indexWhere((row) => row['groupId'] == _group).clamp(0, _groups.length),
       'tabs': [
-        if (_items == null) {'id': -1, 'name': _label('all', '全部')},
-        if (!_folders)
+        if (_items != null && !_folders)
           for (final row in _groups) {'id': row['groupId'], 'name': row['groupName']},
       ],
     },
@@ -1184,8 +1183,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         7: 'groups', 3: 'view_quilt', 11: 'export', 10: 'import', 5: 'cfg_about',
       },
       'labels': {
-        'empty': _label('bookshelf_empty', '书架还空着，先去搜索书籍或从发现里添加吧！'),
-        'title': _label('bookshelf', '书架'),
+        'empty': _items == null ? '' : _label('bookshelf_empty', '书架还空着，先去搜索书籍或从发现里添加吧！'),
+        'title': _items == null ? '' : _label('bookshelf', '书架'),
         'search': _label('search', '搜索'),
         'more': _label('more_options', '更多选项'),
         'cover': _label('img_cover', '封面'),

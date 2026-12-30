@@ -20,6 +20,30 @@ class DocumentFactory extends WidgetFactory {
   }
 }
 
+// Markwon centers bullets in the 24 dp list indent. The HTML renderer
+// reserves a 5 dp gap, so a 14 dp marker box shares the same center.
+class _HelpFactory extends DocumentFactory {
+  @override
+  Widget? buildListMarker(BuildTree tree, InheritedProperties resolved, String listStyleType, int index) {
+    if (listStyleType != 'disc' && listStyleType != 'circle') {
+      return super.buildListMarker(tree, resolved, listStyleType, index);
+    }
+    final color = resolved.prepareTextStyle().color ?? Colors.black;
+    final hollow = listStyleType == 'circle';
+    return SizedBox(
+      width: 14, height: 10,
+      child: Center(child: SizedBox.square(
+        dimension: hollow ? 9 : 8,
+        child: DecoratedBox(decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: hollow ? null : color,
+          border: hollow ? Border.all(color: color) : null,
+        )),
+      )),
+    );
+  }
+}
+
 class ReaderDocument extends StatefulWidget {
   const ReaderDocument({
     super.key,
@@ -75,6 +99,7 @@ class _ReaderDocumentState extends State<ReaderDocument> {
   @override
   Widget build(BuildContext context) {
     _resize();
+    final help = widget.markdown && !widget.notes;
     final scroll = Scrollbar(
       child: SingleChildScrollView(
         child: NotificationListener<SizeChangedLayoutNotification>(
@@ -93,17 +118,18 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                 child: SelectionArea(
                   child: HtmlWidget(
                     _html,
-                    factoryBuilder: DocumentFactory.new,
-                    customStylesBuilder: !widget.markdown || widget.notes ? null : (element) => switch (element.localName) {
+                    factoryBuilder: help ? _HelpFactory.new : DocumentFactory.new,
+                    customStylesBuilder: !help ? null : (element) => switch (element.localName) {
                       'h1' || 'h2' => {
-                        'border-bottom': '1px solid #aaa', 'font-weight': 'bold', 'margin-bottom': '14px',
-                        if (element.localName == 'h2') 'line-height': '1.38',
+                        'border-bottom': '1px solid #aaa', 'font-weight': '600',
+                        'margin-bottom': element.localName == 'h2' ? '15px' : '14px',
+                        if (element.localName == 'h2') 'line-height': '1.33',
                       },
                       'ul' || 'ol' => {'padding-left': '24px'},
                       'h3' => {
-                        'font-size': '16px', 'line-height': '1.5', 'font-weight': 'bold', 'margin-bottom': '14px',
+                        'font-size': '16px', 'line-height': '1.5', 'font-weight': '600', 'margin-bottom': '15px',
                       },
-                      'strong' => {'font-weight': 'bold'},
+                      'strong' => {'font-weight': '600'},
                       'p' when element.parent?.localName == 'blockquote' => {'margin': '0'},
                       // Android's quote span indents only the leading edge of the text.
                       'blockquote' => {
