@@ -14,6 +14,50 @@ class _Loopback extends HttpOverrides {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('一键书籍只取干净网址和指定书源，拒绝请求参数、凭据、重复目标和其他导入类型', () {
+    const url = 'https://book.invalid/a,b?p=1%2B2&k=2';
+    Uri link(String target) => Uri(scheme: 'funread', host: 'import', path: '/addToBookshelf',
+        queryParameters: {'src': target});
+    expect(sharedBookAddress(link(url)), (target: Uri.parse(url), preferred: null));
+    expect(sharedBookAddress(link('$url, {"origin": "https://book.invalid/list"}')),
+        (target: Uri.parse(url), preferred: 'https://book.invalid/list'));
+    for (final address in [
+      link('$url, {"origin":"file:///private"}'), link('https://private@book.invalid/'),
+      link('$url, {"origin":"https://private@book.invalid"}'), link('$url, {"origin":2}'),
+      link('$url, {"origin":"https://book.invalid","method":"POST"}'),
+      link('$url, {"headers":{"Cookie":"private"}}'), link('$url, {"js":"private"'),
+      link(url).replace(userInfo: 'private'), link(url).replace(path: '/bookSource'),
+      link(url).replace(queryParameters: {'src': [url, url]}),
+    ]) {
+      expect(() => sharedBookAddress(address),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', isNot(contains('private')))));
+    }
+  });
+
+  test('一键书籍优先使用可用的指定来源，其次是根站和按顺序匹配的规则；普通分享保持同站', () async {
+    final url = Uri.parse('https://book.invalid/item/6');
+    const pattern = r'https://book\.invalid/item/\d+';
+    Map source(String address, {String? rule, bool enabled = true}) => {
+      'bookSourceUrl': address, 'ruleBookInfo': '{}', 'enabled': enabled, 'bookUrlPattern': rule,
+    };
+    final root = source(url.origin), current = source('${url.origin}/group');
+    final a = source('https://a.invalid', rule: pattern), b = source('https://b.invalid', rule: pattern);
+    final rows = [
+      source('https://bad.invalid', rule: '['), source('https://disabled.invalid', rule: pattern, enabled: false),
+      source('https://private@book.invalid', rule: pattern),
+      source('https://unknown.invalid'), source('https://none.invalid', rule: ' NONE '),
+      a, current, root, b, {...a},
+    ];
+    expect(await sharedBookSources(url, rows), [root, a, b, current]);
+    expect(await sharedBookSources(url, rows, preferred: b['bookSourceUrl']), [b, root, a, current]);
+    expect(await sharedBookSources(url, rows, preferred: current['bookSourceUrl']), [current, root, a, b]);
+    for (final key in ['https://disabled.invalid', 'https://unknown.invalid']) {
+      expect(await sharedBookSources(url, rows, preferred: key), [root, a, b, current]);
+    }
+    expect(rows.where((row) => matchesBookLink(row, url)), [current, root]);
+    expect(await sharedBookSources(Uri.parse('https://book.invalid/item/6/extra'), rows), [root, current]);
+  });
+
   test('书单可逐级读取网址，先确认站点，取消、循环、过深、无效凭据均不继续访问', () async {
     final steps = <String>[];
     const first = 'https://first.invalid/path?private=one';
@@ -53,6 +97,8 @@ void main() {
     late Completer<void> ready;
     var waiting = false;
     var brokenDirectory = false;
+    var missingDetails = 0;
+    Completer<void>? releaseDetails;
     setUp(() async {
       opened.clear();
       closed.clear();
@@ -60,6 +106,8 @@ void main() {
       ready = Completer<void>();
       waiting = false;
       brokenDirectory = false;
+      missingDetails = 0;
+      releaseDetails = null;
       FlutterSecureStorage.setMockInitialValues({});
       final overrides = HttpOverrides.current;
       HttpOverrides.global = _Loopback();
@@ -92,7 +140,13 @@ void main() {
                 '<li><a href="/book/$name">$name</a><b>$author</b><i>第二章</i></li>');
           }
         } else if (path.startsWith('/book/')) {
-          response.write('<h1>风雨</h1><b>林舟</b><p>详情简介</p><em>小说</em><a href="/toc">目录</a>');
+          await releaseDetails?.future;
+          if (missingDetails > 0) {
+            missingDetails--;
+            response.write('<p>没有书籍资料</p>');
+          } else {
+            response.write('<h1>风雨</h1><b>林舟</b><p>详情简介</p><em>小说</em><a href="/toc">目录</a>');
+          }
         } else if (path == '/toc') {
           if (brokenDirectory) {
             response.statusCode = 503;
@@ -213,9 +267,14 @@ void main() {
       return (await db.book(url))!;
     }
 
-    Future<void> showInfo(WidgetTester tester, Map book) async {
+    Future<void> showInfo(WidgetTester tester, Map book, {List<Map>? links}) async {
       await tester.pumpWidget(MaterialApp(home: LibraryBookInfo(
-        library: db, saved: book, matches: const [], loadCover: (_) => null,
+        library: db, saved: links == null ? book : null, linkPreview: links != null, loadCover: (_) => null,
+        matches: [
+          for (final source in links ?? const <Map>[])
+            (source, {...book, 'name': '', 'author': '', 'origin': source['bookSourceUrl'],
+                'originName': source['bookSourceName']}),
+        ],
         colors: const {
           'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
           'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
@@ -233,6 +292,58 @@ void main() {
       }
       expect(done(), isTrue, reason: '$opened $closed ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data)}');
     }
+
+    testWidgets('一键书籍首条详情无书名时继续尝试，匹配即停止，跨站不发送自定义头且用户确认前不入架', (tester) async {
+      final site = origin.replaceFirst('127.0.0.1', 'localhost');
+      final target = Uri.parse('$site/book/51');
+      final links = (await tester.runAsync(() => sharedBookSources(target, sources)))!;
+      expect(links, hasLength(2));
+      missingDetails = 1;
+      await showInfo(tester, {'bookUrl': target.toString()}, links: links);
+      await waitFor(tester, () => find.textContaining('第一章').evaluate().isNotEmpty);
+      expect(opened, ['/book/51', '/book/51', '/toc']);
+      expect(headers, [null, null, null]);
+      expect(find.textContaining('详情简介'), findsOneWidget);
+      expect(await tester.runAsync(() => db.books()), isEmpty);
+      await tester.tap(find.text('放入书架'));
+      await waitFor(tester, () => find.text('删除书籍').evaluate().isNotEmpty);
+      final saved = (await tester.runAsync(() => db.book(target.toString())))!;
+      expect(saved['origin'], links.last['bookSourceUrl']);
+      expect(saved['totalChapterNum'], 2);
+      expect(opened, hasLength(3));
+    });
+
+    testWidgets('一键书籍跳过确认后已更改的来源，目录失败不再换用其他书源', (tester) async {
+      final link = {'bookUrl': '$origin/book/52'};
+      final stale = {...sources.first, 'lastUpdateTime': -1};
+      brokenDirectory = true;
+      await showInfo(tester, link, links: [stale, sources.last, sources.first]);
+      await waitFor(tester, () => find.textContaining('重试').evaluate().isNotEmpty);
+      expect(opened, ['/book/52', '/toc']);
+      expect(headers, ['local-test', 'local-test']);
+      expect(await tester.runAsync(() => db.books()), isEmpty);
+    });
+
+    testWidgets('关闭一键书籍详情会中止当前下载，不再尝试备用书源', (tester) async {
+      waiting = true;
+      await showInfo(tester, {'bookUrl': '$origin/book/53'}, links: sources);
+      await waitFor(tester, () => opened.isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await waitFor(tester, () => closed.isNotEmpty);
+      expect(opened, ['/book/53']);
+      expect(await tester.runAsync(() => db.books()), isEmpty);
+    });
+
+    testWidgets('在外部链接下载详情时删除唯一获准书源，不获取目录或擅自尝试其他来源', (tester) async {
+      final gate = releaseDetails = Completer<void>();
+      await showInfo(tester, {'bookUrl': '$origin/book/54'}, links: [sources.first]);
+      await waitFor(tester, () => opened.isNotEmpty);
+      await tester.runAsync(() => db.removeSource(false, sources.first));
+      gate.complete();
+      await waitFor(tester, () => find.textContaining('重试').evaluate().isNotEmpty);
+      expect(opened, ['/book/54']);
+      expect(await tester.runAsync(() => db.books()), isEmpty);
+    });
 
     testWidgets('书架详情补全失败保留搜索资料，重试成功显示新简介和章节', (tester) async {
       final book = (await tester.runAsync(seed))!;

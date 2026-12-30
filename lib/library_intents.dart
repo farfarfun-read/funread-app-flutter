@@ -12,16 +12,42 @@ String? sharedValue(Intent? intent) {
   return value.trim();
 }
 
-String importTarget(Uri uri) {
+String _importSource(Uri uri) {
   try {
     if (uri.scheme != 'funread' || uri.userInfo.isNotEmpty || uri.hasPort) throw const FormatException();
     final values = uri.queryParametersAll['src'];
     if (values == null || values.length != 1) throw const FormatException();
-    final src = values.single.trim();
+    return values.single.trim();
+  } on FormatException {
+    throw const FormatException('无效的导入链接');
+  }
+}
+
+String importTarget(Uri uri) {
+  try {
+    final src = _importSource(uri);
     if (src.startsWith('[') || src.startsWith('{')) return src;
     return sourceUri(src).toString();
   } on FormatException {
     throw const FormatException('无效的导入链接');
+  }
+}
+
+// AddToBookshelfDialog reads UrlOption.origin as a source preference. The
+// incoming link must never supply request headers, scripts or a request body.
+({Uri target, String? preferred}) sharedBookAddress(Uri uri) {
+  try {
+    if (importRoute(uri) != 'addToBookshelf') throw const FormatException();
+    final raw = _importSource(uri);
+    final separator = raw.indexOf(RegExp(r',\s*\{'));
+    if (separator < 0) return (target: sourceUri(raw), preferred: null);
+    final options = jsonDecode(raw.substring(separator + 1));
+    if (options is! Map || options.length != 1 || options['origin'] is! String) throw const FormatException();
+    final String preferred = options['origin'].trim();
+    sourceUri(preferred);
+    return (target: sourceUri(raw.substring(0, separator)), preferred: preferred);
+  } on FormatException {
+    throw const FormatException('无效的书籍链接');
   }
 }
 
@@ -166,6 +192,27 @@ bool matchesBookLink(Map source, Uri link) {
   return root != null && root.host.isNotEmpty && root.userInfo.isEmpty &&
       root.scheme == link.scheme && root.host == link.host && root.port == link.port &&
       link.userInfo.isEmpty && const {'http', 'https'}.contains(link.scheme) && source['ruleBookInfo'] != null;
+}
+
+Future<List<Map>> sharedBookSources(Uri target, List<Map> rows, {String? preferred}) async {
+  sourceUri(target.toString());
+  final enabled = rows.where((row) => (row['enabled'] == 1 || row['enabled'] == true) &&
+      row['ruleBookInfo'] != null && row['bookSourceUrl'] is String &&
+      Uri.tryParse(row['bookSourceUrl'])?.userInfo.isEmpty == true);
+  final candidates = <String, Map>{};
+  void add(Map source) => candidates.putIfAbsent(source['bookSourceUrl'], () => source);
+  final sameSite = enabled.where((row) => matchesBookLink(row, target));
+  for (final row in sameSite) {
+    if (row['bookSourceUrl'] == target.origin) add(row);
+  }
+  for (final row in await _patternSources(target, enabled)) {
+    add(row);
+  }
+  // An origin hint can prioritize an eligible source, never authorize an
+  // unrelated origin or an inactive rule to handle an external link.
+  sameSite.forEach(add);
+  final first = candidates.remove(preferred);
+  return [?first, ...candidates.values];
 }
 
 extension _Incoming on _LibraryHomeState {
@@ -356,32 +403,40 @@ extension _Incoming on _LibraryHomeState {
     }
   }
 
-  Future<void> _addLink(Uri target) async {
+  Future<void> _addLink(Uri target, {bool useRules = false, String? preferred}) async {
     final url = target.toString();
     final existing = await db.book(url);
     if (!mounted) return;
     if (existing != null && (existing['type'] as int) & 1024 == 0) return _info(url);
-    final sources = (await db.allSources(false)).where((s) => matchesBookLink(s, target)).toList();
+    final rows = await db.allSources(false);
+    final sources = useRules ? await sharedBookSources(target, rows, preferred: preferred)
+        : rows.where((s) => matchesBookLink(s, target)).toList();
     if (!mounted) return;
     if (sources.isEmpty) throw const FormatException('没有匹配该地址的已启用书源');
-    final selected = await showDialog<Map>(
+    final selected = await showDialog<List<Map>>(
       context: context,
       builder: (dialog) => SimpleDialog(
         title: const Text('选择书源预览详情'),
         children: [
-          Padding(padding: const EdgeInsets.all(16), child: Text('将使用所选书源访问 $url')),
+          Padding(padding: const EdgeInsets.all(16), child: Text('将使用所选书源访问 ${target.origin}')),
+          if (useRules && sources.length > 1)
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, sources), child: const Text('依次尝试下列书源')),
           for (final source in sources)
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, source), child: Text(source['bookSourceName'])),
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, [source]), child: Text(source['bookSourceName'])),
         ],
       ),
     );
     if (selected == null || !mounted) return;
-    final source = await db.runtimeSource(selected, session: false);
+    final current = await db.book(url);
     if (!mounted) return;
-    await _onlineInfo([(source, {
-      'bookUrl': url, 'name': '', 'author': '',
-      'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'],
-    })]);
+    if (current != null && (current['type'] as int) & 1024 == 0) return _info(url);
+    await _showInfo(linkPreview: true, matches: [
+      for (final source in selected)
+        (source, {
+          'bookUrl': url, 'name': '', 'author': '',
+          'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'],
+        }),
+    ]);
   }
 
   Future<void> _handle(String text, {bool document = false}) async {
@@ -399,13 +454,14 @@ extension _Incoming on _LibraryHomeState {
         return;
       }
       if (uri?.scheme == 'funread') {
-        final target = importTarget(uri!);
-        final route = importRoute(uri);
+        final route = importRoute(uri!);
         final expected = route == 'detect' ? null : route;
         if (route == 'addToBookshelf') {
-          await _addLink(sourceUri(target));
+          final address = sharedBookAddress(uri);
+          await _addLink(address.target, useRules: true, preferred: address.preferred);
           return;
         }
+        final target = importTarget(uri);
         if (route == 'readConfig') {
           final origin = sourceUri(target).origin;
           if (!await _confirm('从 $origin 下载排版？请确认来源可信。') || !mounted) return;

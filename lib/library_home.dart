@@ -1163,13 +1163,13 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   }
 
   Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const [],
-      Future<String?> Function(Map, String)? savedAction}) async {
+      bool linkPreview = false, Future<String?> Function(Map, String)? savedAction}) async {
     final groups = saved == null ? const <Map>[] : await db.groups(all: true);
     if (!mounted) return;
     final rule = coverRuleFields(_options['coverRule']);
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => ReaderTheme(config: _colors, child: LibraryBookInfo(
-        library: db, matches: matches, saved: saved, groups: groups,
+        library: db, matches: matches, saved: saved, groups: groups, linkPreview: linkPreview,
         findCover: rule == null || !rule['enable'] || _options['useDefaultCover'] == true ? null : (name) async {
           if (!await canLoadCover(db.coverOnlyWifi)) return '';
           return lookupCover(rule['searchUrl'], rule['coverRule'], name);

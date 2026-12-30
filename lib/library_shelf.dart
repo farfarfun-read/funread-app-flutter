@@ -171,21 +171,28 @@ Future<Map?> bookSourceForUrl(Uri target, List<Map> sources) async {
   for (final row in enabled) {
     if (row['bookSourceUrl'] == target.origin) return row;
   }
+  return (await _patternSources(target, enabled, firstOnly: true)).firstOrNull;
+}
+
+Future<List<Map>> _patternSources(Uri target, Iterable<Map> enabled, {bool firstOnly = false}) async {
   final patterns = [
     for (final row in enabled)
-      if (row['bookUrlPattern'] case final String pattern when pattern.trim().isNotEmpty && pattern != 'NONE') row,
+      if (row['bookUrlPattern'] case final String pattern when pattern.trim().isNotEmpty && pattern.trim() != 'NONE') row,
   ];
-  if (patterns.isEmpty) return null;
+  if (patterns.isEmpty) return [];
   final url = target.toString();
-  return evaluateSource<Map?>(const {}, (_) {
+  return evaluateSource<List<Map>>(const {}, (_) {
+    final matches = <Map>[];
     for (final row in patterns) {
       try {
-        if (matchesBookUrl(row['bookUrlPattern'], url)) return row;
+        if (!matchesBookUrl(row['bookUrlPattern'], url)) continue;
+        matches.add(row);
+        if (firstOnly) break;
       } on FormatException {
         continue;
       }
     }
-    return null;
+    return matches;
   });
 }
 

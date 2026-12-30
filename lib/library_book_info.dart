@@ -97,12 +97,13 @@ class LibraryBookInfo extends StatefulWidget {
     required this.search, required this.read, required this.savedAction, required this.editOrigin,
     required this.pickGroups, required this.pickSource, required this.loadCover, this.ink = false,
     this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true, this.bookFolder, this.findCover,
+    this.linkPreview = false,
   }) : assert(saved != null || matches.isNotEmpty);
 
   final Map? saved;
   final Future<Uri?> Function()? bookFolder;
   final List<Map> groups;
-  final bool hasToc, deleteAlert;
+  final bool hasToc, deleteAlert, linkPreview;
   final Library library;
   final List<(Map, Map)> matches;
   final Map colors;
@@ -157,7 +158,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     _groups = widget.groups;
     _mask = _saved?['group'] ?? 0;
     if (_saved == null) {
-      _load(widget.matches.first.$1);
+      _load(widget.matches.first.$1, linkPreview: widget.linkPreview);
     } else if (_webFile) {
       _loadingFiles = _loadSavedFile(_saved!);
     } else if (_needsDirectory) {
@@ -314,6 +315,9 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       return;
     }
     if (_saved != null) return _readSource();
+    if (widget.linkPreview && _details == null && identical(_match, widget.matches.first.$2)) {
+      return _load(widget.matches.first.$1, linkPreview: true);
+    }
     final raw = await db.findSource(false, _match['origin']);
     if (!mounted) return;
     if (raw == null) {
@@ -357,7 +361,37 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     }
   }
 
-  Future<void> _load(Map source) async {
+  Future<({Map source, Map match, Map details})?> _linkedDetails(int request) async {
+    // Try only confirmed candidates. Keep the first valid book even when its
+    // directory later fails to load.
+    for (final (candidate, match) in widget.matches) {
+      if (!mounted || request != _request) return null;
+      try {
+        Future<Map?> current() => db.findSource(false, candidate['bookSourceUrl']);
+        final row = await current();
+        if (row == null || row['enabled'] != 1 || row['lastUpdateTime'] != candidate['lastUpdateTime']) continue;
+        final source = await db.runtimeSource(row, session: false);
+        if (!mounted || request != _request) return null;
+        final root = Uri.tryParse(row['bookSourceUrl']);
+        if (root == null || root.host.isEmpty || root.userInfo.isNotEmpty ||
+            !const {'http', 'https'}.contains(root.scheme) || root.origin != sourceUri(match['bookUrl']).origin) {
+          source.remove('header');
+        }
+        final details = await _requests.run(() => onlineDetails(source, match));
+        if (!mounted || request != _request) return null;
+        if ((details['name'] ?? '').trim().isEmpty) continue;
+        final latest = await current();
+        if (latest != null && latest['enabled'] == 1 && latest['lastUpdateTime'] == candidate['lastUpdateTime']) {
+          return (source: source, match: match, details: details);
+        }
+      } on Exception {
+        continue;
+      }
+    }
+    throw const FormatException('未找到匹配书源');
+  }
+
+  Future<void> _load(Map source, {bool linkPreview = false}) async {
     _cancelRequests();
     final request = _request;
     setState(() {
@@ -367,7 +401,16 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _details = null;
     });
     try {
-      final data = await _requests.run(() => onlineDetails(source, _match));
+      final Map data;
+      if (linkPreview) {
+        final link = await _linkedDetails(request);
+        if (!mounted || request != _request || link == null) return;
+        _source = source = link.source;
+        _match = link.match;
+        data = link.details;
+      } else {
+        data = await _requests.run(() => onlineDetails(source, _match));
+      }
       if (!mounted || request != _request) return;
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
       if (_match['customCoverUrl'] != null) data['customCoverUrl'] = _match['customCoverUrl'];
