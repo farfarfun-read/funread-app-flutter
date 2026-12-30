@@ -1958,13 +1958,17 @@ def compare_reader(*, dictionary=False):
             locate(re.escape(labels["login_source"].replace("%s", "2.阿里云语音")))
             # UIAutomator omits Android hintText on empty Flutter fields. Check
             # the controls here and their exact loginUi schema in the DB copy.
+            kind = "EditText" if version == "flutter" else "MultiAutoCompleteTextView"
             fields = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
-                      if n.get("class") == "android.widget.EditText" and n.get("enabled") == "true"]
+                      if n.get("class") == "android.widget." + kind and n.get("enabled") == "true"]
             assert len(fields) == 3, len(fields)
-            for field, name in zip(fields, ("AppKey", "AccessKeyId", "AccessKeySecret")):
-                assert field.get("text", "") in ("", name), name
+            names = ["AppKey", "AccessKeyId", "AccessKeySecret"]
             if version == "flutter":
+                for field, name in zip(fields, names):
+                    assert field.get("text", "") in ("", name), name
                 assert [field.get("password") for field in fields] == ["false", "false", "true"]
+            else:
+                assert [field.get("text") for field in fields] == names
             screen(version + "-reader-aloud-login")
             back()
             locate("^系统默认$")
