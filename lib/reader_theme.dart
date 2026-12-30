@@ -126,7 +126,7 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
         ),
         content: SizedBox(width: 480, child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: opening ? 0 : 48), child: content)),
-        actionsPadding: opening ? const EdgeInsets.fromLTRB(8, 1, 12, 3) : const EdgeInsets.fromLTRB(8, 0, 12, 4),
+        actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
         buttonPadding: EdgeInsets.zero,
         actions: actions,
       ),

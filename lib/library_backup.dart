@@ -770,7 +770,7 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
         TextButton(onPressed: () {
           Navigator.pop(dialog, password.isNotEmpty ? true : null);
         }, child: Text(MaterialLocalizations.of(dialog).okButtonLabel)),
-      ], opening: true, contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 15),
+      ], opening: true, contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
     ),
   );
   if (save == null) return;
