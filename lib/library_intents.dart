@@ -19,6 +19,20 @@ String importTarget(Uri uri) {
   return sourceUri(src).toString();
 }
 
+String sharedFilename(Uri uri, String? displayName) {
+  final segment = uri.pathSegments.lastOrNull?.split('/').last;
+  for (final candidate in [displayName, if (segment?.contains('.') == true) segment]) {
+    final name = candidate?.trim() ?? '';
+    if (name.isEmpty || name.length > 512 || name.startsWith('.') ||
+        name.contains(RegExp(r'[/\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'))) {
+      continue;
+    }
+    const extensions = [...bookExtensions, ...archiveExtensions, 'json'];
+    if (!name.contains('.') || extensions.contains(name.split('.').last.toLowerCase())) return name;
+  }
+  return '书籍';
+}
+
 String sharedExtension(List<int> bytes) {
   final header = String.fromCharCodes(bytes);
   if (header.startsWith('PK\x03\x04')) {
@@ -154,8 +168,8 @@ extension _Incoming on _LibraryHomeState {
         uri.host.startsWith('com.farfarfun.funread.flutter')) {
       throw const FormatException('只允许打开系统分享的外部文件');
     }
-    var name = uri.pathSegments.lastOrNull?.split('/').last ?? '';
-    if (!name.contains('.')) name = '书籍';
+    var name = sharedFilename(uri, await documentDisplayName(uri));
+    if (!mounted) return;
     bool isJson() => RegExp(r'\.json(?:\.zip)?$', caseSensitive: false).hasMatch(name);
     var folder = _bookFolder;
     final accepted = await showDialog<bool>(

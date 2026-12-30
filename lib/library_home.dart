@@ -19,6 +19,7 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 import 'about.dart';
 import 'android_components.dart';
 import 'document.dart';
+import 'document_tree.dart' show documentDisplayName;
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'api.dart';

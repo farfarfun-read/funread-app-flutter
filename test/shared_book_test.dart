@@ -3,8 +3,23 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/export_files.dart';
 import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app_flutter/library_home.dart';
 
 void main() {
+  test('用提供方显示名区分数字 URI，保留无扩展名识别并拒绝路径和伪装扩展名', () {
+    final file = Uri.parse('content://media/external_primary/downloads/42');
+    expect(sharedFilename(file, '书籍.txt'), '书籍.txt');
+    expect(sharedFilename(file, 'funread-shared.pdf'), 'funread-shared.pdf');
+    expect(sharedFilename(file, '  画册.PDF  '), '画册.PDF');
+    expect(sharedFilename(file, '画册'), '画册');
+    expect(sharedFilename(file, '书源.json.zip'), '书源.json.zip');
+    expect(sharedFilename(Uri.parse('content://provider/document/primary%3ABooks%2F书.epub'), null), '书.epub');
+    for (final untrusted in [null, '', '.', '..', '../其他.pdf', r'文件\其他.txt', '换\n行.txt',
+             'a\u0000.txt', 'a\u202e.exe.pdf', 'exe.apk', 'a' * 513]) {
+      expect(sharedFilename(file, untrusted), '书籍');
+    }
+  });
+
   test('从其它应用打开书籍的保存目录只在本机迁移，忽略文件和无效授权', () {
     const key = 'defaultBookTreeUri';
     for (final path in ['content://provider/tree/primary%3ABooks%2Fbooks', 'file:///sdcard/Books/']) {

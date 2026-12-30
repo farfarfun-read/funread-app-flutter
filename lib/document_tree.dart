@@ -6,6 +6,48 @@ import 'package:jni_flutter/jni_flutter.dart';
 
 typedef StorageDocument = ({Uri parent, Uri uri, String name, bool folder, int size, int modified});
 
+// MediaStore and SAF often expose only a numeric ID in the URI. Ask for
+// OpenableColumns.DISPLAY_NAME without opening the shared file or retaining access.
+Future<String?> documentDisplayName(Uri uri) async {
+  if (uri.scheme != 'content' || !Platform.isAndroid) return null;
+  return Isolate.run(() {
+    try {
+      return using((arena) {
+        JClass type(String name) => JClass.forName(name)..releasedBy(arena);
+        JString string(String value) => value.toJString()..releasedBy(arena);
+        final context = androidApplicationContext..releasedBy(arena);
+        final resolver = type('android/content/Context').instanceMethodId(
+          'getContentResolver', '()Landroid/content/ContentResolver;',
+        )(context, JObject.type, [])..releasedBy(arena);
+        final uris = type('android/net/Uri');
+        final file = uris.staticMethodId('parse', '(Ljava/lang/String;)Landroid/net/Uri;')(
+          uris, JObject.type, [string(uri.toString())])..releasedBy(arena);
+        final name = string('_display_name');
+        final columns = JArray.of(JString.type, [name])..releasedBy(arena);
+        final cursors = type('android/database/Cursor');
+        final cursor = type('android/content/ContentResolver').instanceMethodId(
+          'query',
+          '(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;',
+        )(resolver, JObject.type, [file, columns, null, null, null])..releasedBy(arena);
+        try {
+          if (!cursors.instanceMethodId('moveToFirst', '()Z')(cursor, jboolean.type, [])) return null;
+          final index = cursors.instanceMethodId('getColumnIndex', '(Ljava/lang/String;)I')(cursor, jint.type, [name]);
+          if (index < 0) return null;
+          return cursors.instanceMethodId('getString', '(I)Ljava/lang/String;')(
+              cursor, JString.type, [JValueInt(index)]).toDartString(releaseOriginal: true);
+        } finally {
+          cursors.instanceMethodId('close', '()V')(cursor, jvoid.type, []);
+        }
+      });
+    } on JThrowable catch (error) {
+      error.release();
+      return null;
+    } on JNullError {
+      return null;
+    }
+  });
+}
+
 Future<List<StorageDocument>> documentChildren(Uri folder, {bool persist = false, bool writable = false}) async {
   if (folder.scheme == 'content' && folder.pathSegments.firstOrNull == 'tree') {
     return Isolate.run(() => _treeFiles(folder, persist, writable));
