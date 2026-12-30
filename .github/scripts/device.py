@@ -1274,9 +1274,9 @@ def compare_books():
                     locate("小船在渡口停靠")
                     screen("flutter-single-chapter-editor")
                     back()
-                    # The unchanged editor returns to the reading menu, which hides the text semantics.
+                    # Back exits the reader from this menu. Tap the page to dismiss it.
                     locate("^章节操作$")
-                    back()
+                    shell("input", "tap", width // 2, height // 2)
                     locate("小船在渡口停靠")
                     shell("input", "tap", width // 2, height // 2)
                 else:

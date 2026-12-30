@@ -6,38 +6,42 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import 'navigation.dart';
+import 'system_text.dart';
 
-class _DropBorder extends CustomPainter {
-  const _DropBorder(this.color);
-  final Color color;
+// Keep the browser's shadow blur and dashed outline in the same CSS coordinate space.
+class _Panel extends StatefulWidget {
+  const _Panel(this.style, this.child);
+  final String style;
+  final Widget child;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()..addRRect(RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(1), const Radius.circular(13)));
-    final outline = path.computeMetrics().first;
-    final step = outline.length / (outline.length / 10).round();
-    final paint = Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2;
-    for (double offset = 0; offset < outline.length; offset += step) {
-      canvas.drawPath(outline.extractPath(offset, offset + step * .6), paint);
-    }
+  State<_Panel> createState() => _PanelState();
+}
+
+class _PanelState extends State<_Panel> {
+  web.HTMLDivElement? element;
+
+  void applyStyle() {
+    element?.style.cssText = 'pointer-events:none;box-sizing:border-box;width:100%;height:100%;${widget.style}';
   }
 
   @override
-  bool shouldRepaint(_DropBorder oldDelegate) => color != oldDelegate.color;
-}
+  void didUpdateWidget(_Panel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.style != widget.style) applyStyle();
+  }
 
-// The system font stack gives Latin-only names shorter line boxes than mixed CJK names.
-double _lineHeight(String text, int size, int weight) {
-  final probe = web.HTMLSpanElement()
-    ..style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;'
-        'font:$weight ${size}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
-        '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif'
-    ..textContent = text;
-  web.document.body!.appendChild(probe);
-  final height = probe.offsetHeight;
-  probe.remove();
-  return height > 0 ? height / size : 1.4;
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
+    Positioned.fill(child: IgnorePointer(child: HtmlElementView.fromTagName(
+      tagName: 'div', onElementCreated: (view) {
+        element = view as web.HTMLDivElement;
+        element!.setAttribute('aria-hidden', 'true');
+        applyStyle();
+      },
+    ))),
+    widget.child,
+  ]);
 }
 
 class _Transfer {
@@ -45,8 +49,9 @@ class _Transfer {
 
   web.File? file;
   final String name;
-  late final nameHeight = _lineHeight(name, 14, 500);
-  static final sizeHeight = _lineHeight('1.00 MB', 12, 400);
+  // A compact Latin fallback must still leave room for the bundled CJK glyphs.
+  late final nameHeight = math.max(1.35, systemLineHeight(name, 14, 500));
+  static final sizeHeight = systemLineHeight('1.00 MB', 12, 400);
   final int bytes;
   String message = '等待上传…';
   int progress = 0;
@@ -174,7 +179,7 @@ class _UploadBooksState extends State<UploadBooks> {
   Widget build(BuildContext context) {
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     Color tone(int light, int night) => Color(dark ? night : light);
-    final surface = tone(0xffffffff, 0xff1a1f2b);
+    final surface = dark ? '#1a1f2b' : '#ffffff';
     final subtle = tone(0xfff1f3f9, 0xff222838);
     final border = tone(0xffe5e7eb, 0xff2a3142);
     final ink = tone(0xff1f2329, 0xffe5e7eb);
@@ -188,13 +193,15 @@ class _UploadBooksState extends State<UploadBooks> {
     final summary = tasks.isEmpty ? '等待选择文件' : [
       '共 ${tasks.length} 项', '成功 $done', if (failed > 0) '失败 $failed', if (pending > 0) '进行中/等待 $pending',
     ].join(' · ');
-    Widget card(Widget child) => Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(
-      color: surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: border),
-      boxShadow: [BoxShadow(color: tone(0x140f172a, 0x73000000), blurRadius: dark ? 23.4 : 19.9,
-        offset: Offset(0, dark ? 10 : 8))]), child: child);
+    String css(Color color) => '#${color.toARGB32().toRadixString(16).substring(2)}';
+    final shadow = dark ? '0 10px 28px rgba(0,0,0,.45)' : '0 8px 24px rgba(15,23,42,.08)';
+    final highlight = dark ? 'rgba(94,139,255,.14)' : 'rgba(16,95,250,.1)';
+    Widget card(Widget child) => _Panel(
+      'border:1px solid ${css(border)};border-radius:16px;background:$surface;box-shadow:$shadow',
+      Padding(padding: const EdgeInsets.all(25), child: child));
     Widget label(String text, double size, {Color? color, bool bold = false, double? height}) =>
       Text(text, style: TextStyle(fontSize: size, color: color ?? secondary,
-        height: height, fontWeight: bold ? FontWeight.w600 : FontWeight.normal));
+        height: height ?? (size == 12 ? smallLabelHeight : null), fontWeight: bold ? FontWeight.w600 : FontWeight.normal));
     Widget row(_Transfer task) {
       final color = switch (task.success) {
         true => tone(0xff16a34a, 0xff4ade80), false => tone(0xffdc2626, 0xfff87171), null => accent,
@@ -243,9 +250,11 @@ class _UploadBooksState extends State<UploadBooks> {
             ]),
             card(Semantics(label: '选择或拖拽电子书文件上传', button: true, child: InkWell(
               key: zone, onTap: () => input.click(), onHover: (value) => setState(() => hovering = value),
-              child: CustomPaint(foregroundPainter: _DropBorder(hovering ? accent : border),
-                child: Container(padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 22),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: hovering ? soft : null),
+              child: _Panel(
+                'border:2px dashed ${css(hovering ? accent : border)};border-radius:14px;'
+                'transition:border-color .2s ease,background-color .2s ease;'
+                'background:${hovering ? highlight : "transparent"}',
+                Padding(padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 22),
                 child: DefaultTextStyle.merge(textAlign: TextAlign.center, child: Column(children: [
                   Container(width: 52, height: 52, decoration: BoxDecoration(
                     color: soft, borderRadius: BorderRadius.circular(14)), alignment: Alignment.center,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
+import 'system_text.dart';
+
 class ServiceIcon extends CustomPainter {
   const ServiceIcon(this.route, this.color);
   final String route;
@@ -42,6 +44,7 @@ class ServiceNavigation extends StatefulWidget {
 
 class _ServiceNavigationState extends State<ServiceNavigation> {
   String? hover, focus;
+  static final badgeHeight = systemLineHeight('FunRead Web Service', 13, 600);
   static const entries = [
     ('/', '网页书架', '浏览同步书架、搜索在线书籍，在电脑或平板浏览器中沉浸阅读'),
     ('/bookSource', '书源管理', '可视化编辑、导入导出与实时调试书源规则，支持快捷键高效操作'),
@@ -53,6 +56,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
   Widget build(BuildContext context) {
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     Color tone(int light, int night) => Color(dark ? night : light);
+    final background = tone(0xfff6f7fb, 0xff12151d);
     final ink = tone(0xff1f2329, 0xffe5e7eb);
     final secondary = tone(0xff5a606c, 0xffa3aab8);
     final accent = tone(0xff105ffa, 0xff5e8bff);
@@ -64,11 +68,18 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
       final active = hover == route;
       final focused = focus == route;
       return Semantics(link: true, child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200), transform: Matrix4.translationValues(0, active ? -3 : 0, 0),
+        duration: const Duration(milliseconds: 200), curve: Curves.ease, transform: Matrix4.translationValues(0, active ? -3 : 0, 0),
         decoration: BoxDecoration(color: tone(0xffffffff, 0xff1a1f2b),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: active || focused ? accent : tone(0xffe5e7eb, 0xff2a3142)),
-          boxShadow: [if (active) BoxShadow(color: tone(0x140f172a, 0x66000000), blurRadius: 24, offset: const Offset(0, 8))]),
+          border: Border.all(color: active ? accent : tone(0xffe5e7eb, 0xff2a3142)),
+          boxShadow: [
+            if (active) BoxShadow(color: tone(0x140f172a, 0x66000000), blurRadius: dark ? 23.4 : 19.9,
+              offset: Offset(0, dark ? 10 : 8)),
+            if (focused) ...[
+              BoxShadow(color: accent, spreadRadius: 4),
+              BoxShadow(color: background, spreadRadius: 2),
+            ],
+          ]),
         child: Material(type: MaterialType.transparency, child: InkWell(
           onHover: (value) => setState(() => hover = value ? route : null),
           onFocusChange: (value) => setState(() => focus = value ? route : null),
@@ -76,7 +87,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
             await Navigator.pushNamed(context, route);
             if (mounted) web.document.title = '趣读 · FunRead Web 服务';
           },
-          borderRadius: BorderRadius.circular(16), hoverColor: Colors.transparent,
+          borderRadius: BorderRadius.circular(16), hoverColor: Colors.transparent, focusColor: Colors.transparent,
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 22),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
               Container(width: 44, height: 44, decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12)),
@@ -88,7 +99,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
       ));
     }
     return Title(title: '趣读 · FunRead Web 服务', color: ink, child: Scaffold(
-      backgroundColor: tone(0xfff6f7fb, 0xff12151d),
+      backgroundColor: background,
       body: LayoutBuilder(builder: (_, viewport) => SingleChildScrollView(
         padding: EdgeInsets.all(pad), child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: (viewport.maxHeight - pad * 2).clamp(0.0, double.infinity).toDouble()),
@@ -96,7 +107,8 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
                 decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(24)),
-                child: Text('FunRead Web Service', style: TextStyle(color: accent, fontWeight: FontWeight.w600, fontSize: 13))),
+                child: Text('FunRead Web Service', style: TextStyle(color: accent, fontWeight: FontWeight.w600,
+                  fontSize: 13, height: badgeHeight))),
               const SizedBox(height: 14),
               Text('趣读 · 书香随行', textAlign: TextAlign.center, style: TextStyle(fontSize: font, letterSpacing: font * .04,
                 color: ink, fontFamily: 'Noto Serif CJK SC', fontWeight: FontWeight.bold)),
@@ -107,24 +119,30 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
               LayoutBuilder(builder: (_, size) {
                 final columns = ((size.maxWidth + 16) ~/ 236).clamp(1, 3);
                 final itemWidth = (size.maxWidth - 16 * (columns - 1)) / columns;
-                return SizedBox(width: size.maxWidth, child: Wrap(spacing: 16, runSpacing: 16, children: [
-                  for (final (route, title, description) in entries)
-                    SizedBox(width: itemWidth, child: tile(route, title, description)),
-                ]));
+                // Each row stretches to its longest description, like the service page's CSS grid.
+                return Column(spacing: 16, children: [
+                  for (var row = 0; row < entries.length; row += columns)
+                    IntrinsicHeight(child: Row(spacing: 16, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      for (final (route, title, description) in entries.skip(row).take(columns))
+                        SizedBox(width: itemWidth, child: tile(route, title, description)),
+                    ])),
+                ]);
               }),
               const SizedBox(height: 32),
-              Wrap(alignment: WrapAlignment.center, spacing: 18, children: [
+              Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 18, children: [
                 for (final (label, url) in [
                   ('帮助文档', 'help/index.html'),
                   ('FunRead GitHub', 'https://github.com/farfarfun-read/funread-app'),
                   ('farfarfun', 'https://github.com/farfarfun'),
-                ]) Semantics(link: true, child: InkWell(onTap: () {
+                ]) Semantics(link: true, child: InkWell(hoverColor: Colors.transparent,
+                  onHover: (value) => setState(() => hover = value ? url : null), onTap: () {
                   if (url.startsWith('https:')) {
                     web.window.open(url, '_blank', 'noopener,noreferrer');
                   } else {
                     web.window.location.assign(url);
                   }
-                }, child: Text(label, style: TextStyle(color: secondary, fontSize: 13)))),
+                }, child: AnimatedDefaultTextStyle(duration: const Duration(milliseconds: 150), curve: Curves.ease,
+                  style: TextStyle(color: hover == url ? accent : secondary, fontSize: 13), child: Text(label)))),
               ]),
             ]),
           )),

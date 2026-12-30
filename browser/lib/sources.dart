@@ -7,6 +7,7 @@ import 'package:web/web.dart' as web;
 
 import 'notice.dart';
 import 'service.dart';
+import 'system_text.dart';
 import 'web_icon.dart';
 
 class Sources extends StatefulWidget {
@@ -604,7 +605,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         ]),
         const SizedBox(height: 4),
         Text(['共 ${sources.length} 条源', if (filter.isNotEmpty) '匹配 ${rows.length} 条',
-          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: const TextStyle(color: Color(0xff909399), fontSize: 12, height: 1.4)),
+          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: const Color(0xff909399), fontSize: 12, height: smallLabelHeight)),
         if (rows.isEmpty) Text(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源',
           style: TextStyle(color: ink)),
         const SizedBox(height: 4),

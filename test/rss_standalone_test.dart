@@ -268,8 +268,9 @@ void main() {
     }
 
     Future<void> tap(Finder target) async {
-      await waitFor(target);
-      await tester.tap(target.first);
+      final button = target.hitTestable();
+      await waitFor(button);
+      await tester.tap(button.first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
     }
