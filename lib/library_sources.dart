@@ -380,11 +380,13 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Future<void> _importInput(String text) async {
     final uri = Uri.tryParse(text);
-    if (uri?.scheme == 'funread' && sourceImportLink(text)) {
-      if (!rss && importRoute(uri!) != 'bookSource') throw const FormatException('请选择书源链接');
+    if (uri != null && const {'funread', 'legado', 'yuedu'}.contains(uri.scheme)) {
+      final address = sourceImportAddress(text);
+      if (address == null) throw const FormatException('无效的来源导入链接');
+      if (!rss && importRoute(uri) != 'bookSource') throw const FormatException('请选择书源链接');
       final handler = widget.rssHome?.importLink ?? widget.importLink;
       if (handler == null) throw const FormatException('无法处理此导入链接');
-      await handler(text);
+      await handler(address);
     } else if (uri?.scheme == 'https' || uri?.scheme == 'http') {
       final data = await sourceJson(text);
       await _import(data);
@@ -2342,9 +2344,9 @@ bool sourceImportLink(String value) {
       {'bookSource', 'rssSource'}.contains(importRoute(uri));
 }
 
-// Legacy links are recognized only inside the RSS reader, then sent through
+// Legacy links in RSS articles and source import inputs go through
 // the same source-only confirmation flow as the current app scheme.
-String? _rssImportAddress(String value) {
+String? sourceImportAddress(String value) {
   try {
     final uri = Uri.parse(value);
     if (!{'funread', 'legado', 'yuedu'}.contains(uri.scheme) || uri.hasPort) return null;
@@ -2666,7 +2668,7 @@ class _WebPageState extends State<_WebPage> {
           onNavigationRequest: (request) async {
             if (!active()) return NavigationDecision.prevent;
             if (request.isMainFrame && widget.onImport != null) {
-              final address = _rssImportAddress(request.url);
+              final address = sourceImportAddress(request.url);
               if (address != null) {
                 unawaited(_import(address));
                 return NavigationDecision.prevent;
@@ -2868,7 +2870,7 @@ class _WebPageState extends State<_WebPage> {
                       factoryBuilder: () => RssDocumentFactory(_webSource, style: widget.source?['style'] ?? ''),
                       onTapUrl: (url) async {
                         try {
-                          final address = widget.onImport == null ? null : _rssImportAddress(url);
+                          final address = widget.onImport == null ? null : sourceImportAddress(url);
                           if (address != null) {
                             await _import(address);
                           } else {

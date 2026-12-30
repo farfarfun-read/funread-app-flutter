@@ -35,6 +35,7 @@ String sharedExtension(List<int> bytes) {
 bool sharedConfig(String text) {
   try {
     final value = jsonDecode(text);
+    if (value is Map && value['sourceUrls'] is List && value['sourceUrls'].isNotEmpty) return true;
     final rows = value is List ? value : [value];
     if (rows.isEmpty || rows.first is! Map) return false;
     final Map first = rows.first;
@@ -43,6 +44,39 @@ bool sharedConfig(String text) {
   } on FormatException {
     return false;
   }
+}
+
+Future<List<Map>?> downloadSourceList(List urls, {
+  String? expected, required Future<bool> Function(List<String>) confirm,
+}) async {
+  if (expected != null && !const {'bookSource', 'rssSource', 'sources'}.contains(expected)) {
+    throw const FormatException('下载内容与所选订阅类型不一致');
+  }
+  if (urls.isEmpty || urls.any((url) => url is! String)) throw const FormatException('来源地址列表无效');
+  final addresses = [for (final url in urls) sourceUri(url).toString()];
+  if (!await confirm(addresses)) return null;
+  final rows = <Map>[];
+  var kind = expected == 'sources' ? null : expected;
+  var bytes = 0;
+  for (final address in addresses) {
+    final text = await sourceJson(address);
+    bytes += utf8.encode(text).length;
+    if (bytes > 32 << 20) throw const FormatException('来源文件过大');
+    // Only the confirmed addresses may trigger requests. Each response must be a source array.
+    final items = jsonDecode(text);
+    if (items is! List) throw const FormatException('来源格式无效');
+    for (final item in items) {
+      if (item is! Map) throw const FormatException('来源格式无效');
+      final type = importKind(item.keys.cast<String>().toList());
+      kind ??= type;
+      if (type != kind || type != 'bookSource' && type != 'rssSource') {
+        throw const FormatException('下载内容与所选订阅类型不一致');
+      }
+      rows.add(item);
+    }
+  }
+  if (rows.isEmpty) throw const FormatException('配置为空');
+  return rows;
 }
 
 bool matchesBookLink(Map source, Uri link) {
@@ -273,7 +307,7 @@ extension _Incoming on _LibraryHomeState {
         }
         if (!await _confirm('从以下地址下载配置？请确认来源可信。\n\n$target')) return;
         if (route == 'readConfig') {
-          await _importLayout(await sourceImage(target, const {}));
+          await _importLayout(await sourceConfigBytes(target));
           return;
         }
         final json = await sourceJson(target);
@@ -365,7 +399,26 @@ extension _Incoming on _LibraryHomeState {
   Future<void> _importJson(String text, {String? expected}) async {
     if (!mounted) return;
     final data = jsonDecode(text);
-    final rows = (data is List ? data : [data]).cast<Map>();
+    final List<Map> rows;
+    if (data is Map && data['sourceUrls'] is List && importKind(data.keys.cast<String>().toList()).isEmpty) {
+      final batch = await downloadSourceList(data['sourceUrls'], expected: expected,
+        confirm: (urls) async => await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('确认在线导入'),
+            content: SingleChildScrollView(child: Text('从以下 ${urls.length} 个地址下载配置？请确认来源可信。\n\n${urls.join('\n\n')}')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
+            ],
+          ),
+        ) == true,
+      );
+      if (!mounted || batch == null) return;
+      rows = batch;
+    } else {
+      rows = (data is List ? data : [data]).cast<Map>();
+    }
     if (rows.isEmpty) throw const FormatException('配置为空');
     if (expected == null && data is List && rows.every((row) =>
         row.containsKey('name') && row.keys.every(const {'name', 'author', 'intro'}.contains))) {

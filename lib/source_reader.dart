@@ -330,8 +330,17 @@ Future<String> sharedJsonDocument(Uint8List data, {String charset = ''}) async {
   return _decode(data, charset);
 }
 
+Future<_Response> _importResponse(String path) {
+  const marker = '#requestWithoutUA';
+  final omit = path.endsWith(marker);
+  return _request(omit ? path.substring(0, path.length - marker.length) : path,
+      source: const {}, withoutUserAgent: omit);
+}
+
+Future<Uint8List> sourceConfigBytes(String path) async => (await _importResponse(path)).data;
+
 Future<String> sourceJson(String path) async {
-  final reply = await _request(path, source: const {});
+  final reply = await _importResponse(path);
   return sharedJsonDocument(reply.data, charset: reply.charset);
 }
 
@@ -525,6 +534,7 @@ class SourceRequestGroup {
 Future<_Response> _request(
   String path, {
   required Map source,
+  bool withoutUserAgent = false,
   File? output,
   bool audio = false,
   bool bookFile = false,
@@ -556,13 +566,14 @@ Future<_Response> _request(
     'kind': kind,
     'method': metadata != null ? 'HEAD' : (options['method'] ?? 'GET').toString(),
     'headers': [
-      ['User-Agent', sourceUserAgent],
+      if (!withoutUserAgent) ['User-Agent', sourceUserAgent],
       for (final headers in [_map(source['header']), _map(options['headers'])])
         for (final entry in headers.entries) [entry.key.toString(), entry.value.toString()],
     ],
   });
   final int limit = plan['limit'];
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  if (withoutUserAgent) client.userAgent = null;
   client.findProxy = (_) => 'DIRECT';
   var closed = false, release = false;
   final rateKey = base ?? url.origin;
