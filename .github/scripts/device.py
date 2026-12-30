@@ -1558,6 +1558,15 @@ def import_private_preset():
     print("Verified private ZIP selection, layout import, exported readConfig and reset", flush=True)
 
 
+def original_book_folder():
+    # A temporary VIEW grant expires when FileAssociationActivity finishes.
+    locate(labels["select_book_folder"])
+    locate(labels["sys_folder_picker"], tap=True)
+    locate("^Documents$", tap=True, scroll=True)
+    locate("使用[此该]文件夹", tap=True)
+    locate("^允许$", tap=True)
+
+
 def compare_reader():
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
@@ -1590,12 +1599,7 @@ def compare_reader():
                 locate("山中来信|清晨")
                 (OUT / "flutter-reader.xml").write_bytes((OUT / "last.xml").read_bytes())
             else:
-                # A temporary VIEW grant expires when FileAssociationActivity finishes.
-                locate(labels["select_book_folder"])
-                locate(labels["sys_folder_picker"], tap=True)
-                locate("^Documents$", tap=True, scroll=True)
-                locate("使用[此该]文件夹", tap=True)
-                locate("^允许$", tap=True)
+                original_book_folder()
                 locate(labels["click_regional_config"])
                 screen(version + "-reader-grid")
                 back()
@@ -1890,7 +1894,12 @@ def compare_reader():
         shell("content", "delete", "--uri", uri)
 
 
-def compare_pdf():
+def compare_pdf(*, fresh=False):
+    if fresh:
+        adb("install", "build/baseline.apk", timeout=120)
+        shell("am", "start", "-W", "-n", "com.farfarfun.funread/.ui.welcome.WelcomeActivity")
+        first_run("original")
+        locate("^搜索$")
     mime = "application/pdf"
     uri = shared_uri("pdf", mime)
     width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
@@ -1903,10 +1912,21 @@ def compare_pdf():
                   "-d", uri, "-t", mime, "-p", app)
             if version == "flutter":
                 locate("导入分享文件")
+                locate(r"funread-shared\.pdf")
+                screen("flutter-pdf-import")
                 locate("^导入$", tap=True)
+            elif fresh:
+                original_book_folder()
+            if fresh:
+                locate(labels["click_regional_config"])
+                back()
+            if version == "flutter":
                 locate("^第 1 页$")
             pdf_painted(version + "-pdf-first", (255, 0, 0))
             shell("input", "tap", width // 2, height // 2)
+            if fresh:
+                locate("^" + labels["help"] + "$")
+                back()
             locate("^目录")
             screen(version + "-pdf-menu")
             locate("^目录", tap=True)
@@ -1933,6 +1953,11 @@ def compare_pdf():
                                       "WHERE lower(originName) LIKE '%.pdf'").fetchall()
                     print(version, "PDF position on page 12", row, flush=True)
                     assert row == ((1, "分段_1", 7) if original else (11, "第 12 页", 0)), row
+                    if not original:
+                        titles = dict(db.execute("SELECT originName,name FROM books"))
+                        assert titles["funread-shared.pdf"] == "funread-shared", titles
+                        if not fresh:
+                            assert titles["书籍.txt"] == "书籍" and titles["funread-shared.epub"] == "雪 & 书", titles
                 finally:
                     db.close()
             finally:
@@ -3165,10 +3190,11 @@ def run():
             compare_books()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
-    if "--reader-compare" in sys.argv:
-        compare_reader()
-        epub_reader()
-        compare_pdf()
+    if "--reader-compare" in sys.argv or "--pdf-compare" in sys.argv:
+        if "--reader-compare" in sys.argv:
+            compare_reader()
+            epub_reader()
+        compare_pdf(fresh="--pdf-compare" in sys.argv)
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--search-check" in sys.argv or "--source-center" in sys.argv:
