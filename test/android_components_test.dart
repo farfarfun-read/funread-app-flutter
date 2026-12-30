@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/android_components.dart';
+import 'package:funread_app_flutter/library_home.dart' show dispatchLibraryIntent;
+import 'package:funread_app_flutter/library_web.dart' show webPanelRoute;
+import 'package:receive_intent/receive_intent.dart';
 import 'package:xml/xml.dart';
 
 class _Components extends AndroidComponents {
@@ -34,6 +37,13 @@ void main() {
         [for (final child in entry.findAllElements(tag)) child.getAttribute('android:name')!];
     expect(values(main, 'action'), containsAll(['android.intent.action.VIEW', 'android.intent.action.SEND']));
     expect(values(main, 'action'), isNot(contains('android.intent.action.PROCESS_TEXT')));
+    expect(main.getAttribute('android:launchMode'), 'singleTask');
+    for (final entry in [main, ...aliases]) {
+      final metadata = {for (final tag in entry.findElements('meta-data'))
+        tag.getAttribute('android:name'): tag.getAttribute('android:value')};
+      expect(metadata['io.flutter.InitialRoute'], '/', reason: entry.getAttribute('android:name'));
+      expect(metadata['flutter_deeplinking_enabled'], 'false', reason: entry.getAttribute('android:name'));
+    }
     for (final alias in ReaderAlias.values) {
       final element = aliases.singleWhere((a) => a.getAttribute('android:name') == '.${alias.name}');
       expect(element.getAttribute('android:targetActivity'), activityName);
@@ -48,6 +58,29 @@ void main() {
         expect(values(element, 'category'), ['android.intent.category.LAUNCHER']);
       }
     }
+  });
+
+  test('打开文件、规则链接与通知分别只交给一个入口，普通分享文本不授予文件访问', () async {
+    const file = 'content://documents.invalid/shared/example.txt';
+    const source = 'funread://source/bookSource?src=https%3A%2F%2Fexample.invalid%2Ftest.json';
+    final received = <(String, bool)>[];
+    var transfers = 0;
+    Future<bool> receive(String action, {String? data, Map<String, dynamic>? extra}) =>
+        dispatchLibraryIntent(Intent(action: 'android.intent.action.$action', data: data, extra: extra),
+          webPanel: () async { transfers++; },
+          handle: (value, {required document}) async { received.add((value, document)); },
+        );
+    expect(await receive('MAIN'), isFalse);
+    expect(await receive('VIEW', data: file, extra: {'route': webPanelRoute}), isTrue);
+    expect(await receive('VIEW', data: source, extra: {'android.intent.extra.TEXT': file}), isTrue);
+    expect(await receive('VIEW', extra: {'android.intent.extra.STREAM': file}), isFalse);
+    expect(await receive('SEND', extra: {'android.intent.extra.TEXT': source, 'android.intent.extra.STREAM': file}), isTrue);
+    expect(await receive('SEND', extra: {'android.intent.extra.TEXT': file}), isTrue);
+    expect(await receive('PROCESS_TEXT', extra: {'android.intent.extra.PROCESS_TEXT': file}), isTrue);
+    expect(transfers, 0);
+    expect(await receive('MAIN', data: source, extra: {'route': webPanelRoute}), isTrue);
+    expect(transfers, 1);
+    expect(received, [(file, true), (source, true), (file, true), (file, false), (file, false)]);
   });
 
   test('切换图标先启后禁，保留系统选中文字搜索开关', () {

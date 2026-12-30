@@ -12,6 +12,24 @@ String? sharedValue(Intent? intent) {
   return value.trim();
 }
 
+// Cold starts and singleTask deliveries both arrive via receive_intent.
+// Leave all document and source validation to the same reader entry point.
+Future<bool> dispatchLibraryIntent(Intent? event, {
+  required Future<void> Function() webPanel,
+  required Future<void> Function(String value, {required bool document}) handle,
+}) async {
+  if (event?.action == 'android.intent.action.MAIN' && event?.extra?['route'] == webPanelRoute) {
+    await webPanel();
+    return true;
+  }
+  final text = sharedValue(event);
+  if (text == null) return false;
+  final document = event?.action == 'android.intent.action.VIEW' ||
+      (event?.action == 'android.intent.action.SEND' && event?.extra?['android.intent.extra.STREAM'] is String);
+  await handle(text, document: document);
+  return true;
+}
+
 String _importSource(Uri uri) {
   try {
     if (uri.scheme != 'funread' || uri.userInfo.isNotEmpty || uri.hasPort) throw const FormatException();
@@ -240,39 +258,18 @@ extension _Incoming on _LibraryHomeState {
     await _importJson(result.json!);
   }
 
-  bool _transferIntent(Intent? event) =>
-      event?.action == 'android.intent.action.MAIN' && event?.extra?['route'] == webPanelRoute;
-
   Future<bool> _listen() async {
     if (!Platform.isAndroid) return false;
+    Future<bool> receive(Intent? event) async =>
+        mounted && await dispatchLibraryIntent(event, webPanel: _webPanel, handle: _handle);
     try {
-      _intents = ReceiveIntent.receivedIntentStream.listen((event) {
-        if (_transferIntent(event)) {
-          _webPanel();
-          return;
-        }
-        final text = sharedValue(event);
-        if (text != null) _handle(text, document: _isDocument(event));
-      }, onError: _report);
-      final initial = await ReceiveIntent.getInitialIntent();
-      if (_transferIntent(initial)) {
-        await _webPanel();
-        return true;
-      }
-      final value = sharedValue(initial);
-      if (mounted && value != null) {
-        await _handle(value, document: _isDocument(initial));
-        return true;
-      }
+      _intents = ReceiveIntent.receivedIntentStream.listen(receive, onError: _report);
+      return await receive(await ReceiveIntent.getInitialIntent());
     } catch (error) {
       _report(error);
     }
     return false;
   }
-
-  bool _isDocument(Intent? event) =>
-      event?.action == 'android.intent.action.VIEW' ||
-      (event?.action == 'android.intent.action.SEND' && event?.extra?['android.intent.extra.STREAM'] is String);
 
   Future<void> _scan() async {
     final value = await scanText(context, _colors);
