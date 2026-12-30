@@ -220,12 +220,6 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
   Future<void> debug(Map row) async {
     row = await db.runtimeSource(row, session: false);
     final isFeed = rss;
-    Map<String, String> choices = {};
-    try {
-      if (!isFeed) choices = await evaluateSource(row, (input) => sourceCategories(input, false));
-    } catch (error) {
-      if (context.mounted) _message(context, error);
-    }
     if (!context.mounted) return;
     final theme = Theme.of(context);
     await _push(
@@ -233,8 +227,8 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
       SourceDebugScreen(
         book: !rss,
         keyword: debugKeyword(row),
-        choices: choices,
-        run: (term, raw) => debugSource(row, isFeed, term, raw: raw),
+        refresh: isFeed ? null : () => evaluateSource(row, (input) => sourceCategories(input, false)),
+        run: (term, raw, capture) => debugSource(row, isFeed, term, raw: raw, run: capture),
         scan: () => scanText(context, {
           'primary': theme.primaryColor.toARGB32(),
           'background': theme.colorScheme.surface.toARGB32(),

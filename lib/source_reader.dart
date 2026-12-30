@@ -320,6 +320,8 @@ Future<(Uri, String)> sourceDocument(
     final (:base, :status, :message, :contentType, data: _, charset: _) = reply;
     await Isolate.run(() => checkSourceLogin(source, base, body, status, message, contentType));
   }
+  final void Function(String)? capture = Zone.current[#debugDocument];
+  capture?.call(body);
   return (reply.base, body);
 }
 
@@ -498,10 +500,13 @@ class SourceRequestGroup {
   final _operations = <void Function()>{};
 
   void cancel() {
-    for (final stop in _operations) {
+    // Closing a live HttpClient can synchronously release the request and its
+    // operation. Detach the current batch before invoking any callbacks.
+    final operations = _operations.toList();
+    _operations.clear();
+    for (final stop in operations) {
       stop();
     }
-    _operations.clear();
   }
 
   Future<T> run<T>(Future<T> Function() action, {Duration? timeout}) async {
@@ -509,10 +514,11 @@ class SourceRequestGroup {
     var stopped = false;
     void stop() {
       stopped = true;
-      for (final close in pending) {
+      final requests = pending.toList();
+      pending.clear();
+      for (final close in requests) {
         close();
       }
-      pending.clear();
     }
     _operations.add(stop);
     try {
@@ -2180,9 +2186,37 @@ Future<void> _checkBook(Map source, Map book, Map options, bool Function() activ
   }
 }
 
-Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}) async* {
+enum DebugPage { search, book, toc, content, list }
+
+// Keep only the first document of each stage, before parsing and pagination.
+// The callback stays in the request zone, outside rule isolates and persistent logs.
+class SourceDebugRun {
+  final _requests = SourceRequestGroup();
+  final pages = <DebugPage, String>{};
+  bool _cancelled = false;
+
+  void cancel() {
+    _cancelled = true;
+    _requests.cancel();
+    pages.clear();
+  }
+
+  Future<T> _capture<T>(DebugPage? page, Future<T> Function() read, String Function(String) log) {
+    if (_cancelled) throw const HttpException('请求已取消');
+    if (page == null) return _requests.run(read);
+    void record(String body) {
+      if (_cancelled || pages.containsKey(page)) return;
+      const limit = 32 * 1024;
+      final text = log(body.length > limit ? body.substring(0, limit) : body);
+      pages[page] = text.length < limit ? text : '${text.substring(0, limit)}\n\n数据太大，无法全部显示…';
+    }
+    return _requests.run(() => runZoned(read, zoneValues: {#debugDocument: record}));
+  }
+}
+
+Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false, SourceDebugRun? run}) async* {
   final logs = <String>[];
-  await for (final line in _debugSource({...source, #debugLog: logs}, rss, term, raw)) {
+  await for (final line in _debugSource({...source, #debugLog: logs}, rss, term, raw, run)) {
     for (final message in logs) {
       yield message;
     }
@@ -2191,28 +2225,47 @@ Stream<String> debugSource(Map source, bool rss, String term, {bool raw = false}
   }
 }
 
-Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* {
+Stream<String> _debugSource(Map source, bool rss, String term, bool raw, SourceDebugRun? run) async* {
   final watch = Stopwatch()..start();
-  String log(String text) => '[${watch.elapsedMilliseconds} ms] $text';
+  String log(String text) {
+    final ms = watch.elapsedMilliseconds;
+    String two(int value) => (value % 60).toString().padLeft(2, '0');
+    return '[${two(ms ~/ 60000)}:${two(ms ~/ 1000)}.${(ms % 1000).toString().padLeft(3, '0')}] $text';
+  }
+  Future<T> step<T>(DebugPage? page, Future<T> Function() read) =>
+      run == null ? read() : run._capture(page, read, log);
   String excerpt(String body) => body.length > 8192 ? '${body.substring(0, 8192)}…' : body;
   final key = term.trim();
   if (rss) {
-    final first = (await evaluateSource(source, rssCategories)).entries.first;
+    final first = (await step(null, () => evaluateSource(source, rssCategories))).entries.first;
     final url = first.value;
     final single = singleRss(source);
     final address = url.split(_rssOptions).first;
     yield log(single ? '读取订阅网页 $address' : '读取订阅列表 $address');
     if (single && !raw && (source['ruleContent'] ?? '').trim().isNotEmpty) {
       final (input, link) = rssSinglePage(source, url);
-      yield excerpt(await articleText(input, {'origin': source['sourceUrl'], 'title': source['sourceName'], 'link': link}));
+      final article = {'origin': source['sourceUrl'], 'title': source['sourceName'], 'link': link};
+      yield excerpt(await step(DebugPage.content, () => articleText(input, article)));
     } else if (raw || single) {
-      final (_, body) = await sourceDocument(url, source: source, template: !single || url.contains(_rssOptions));
+      final (_, body) = await step(single ? DebugPage.content : DebugPage.list,
+          () => sourceDocument(url, source: source, template: !single || url.contains(_rssOptions)));
       yield excerpt(body);
     } else {
-      final rows = await subscribe(source, first.key, url);
+      final rows = await step(DebugPage.list, () => subscribe(source, first.key, url));
       yield log('共 ${rows.length} 篇文章');
       for (final row in rows.take(20)) {
         yield "${row['title']}\n${row['link']}";
+      }
+      if (rows.isEmpty) {
+        yield log('⇒列表页解析成功，为空');
+      } else if ((source['ruleArticles'] ?? '').trim().isEmpty || (source['ruleDescription'] ?? '').trim().isNotEmpty) {
+        yield log('⇒存在描述规则，不解析内容页');
+      } else if ((source['ruleContent'] ?? '').isEmpty) {
+        yield log('⇒内容规则为空，默认获取整个网页');
+      } else {
+        yield log('︾开始解析内容页');
+        yield excerpt(await step(DebugPage.content, () => articleText(source, rows.first)));
+        yield log('︽内容页解析完成');
       }
     }
     return;
@@ -2229,7 +2282,9 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* 
       : source['searchUrl'] ?? '';
   if (url.isEmpty) throw const FormatException('未设置搜索地址');
   if (raw) {
-    final (base, data) = await sourceDocument(url, source: source, key: key, template: !direct);
+    final stage = body ? DebugPage.content : toc ? DebugPage.toc : direct ? DebugPage.book : DebugPage.search;
+    final (base, data) = await step(stage,
+        () => sourceDocument(url, source: source, key: split > 0 ? '' : key, template: !direct));
     yield log('网页源码 $base');
     yield excerpt(data);
     return;
@@ -2241,7 +2296,8 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* 
     book = {'bookUrl': url, 'tocUrl': url, 'name': '', 'author': '', 'origin': source['bookSourceUrl']};
     if (!direct) {
       yield log(split > 0 ? '发现 ${key.substring(0, split)}' : '搜索 $key');
-      final rows = await onlineResults(source, url, explore: split > 0, key: split > 0 ? '' : key);
+      final rows = await step(DebugPage.search,
+          () => onlineResults(source, url, explore: split > 0, key: split > 0 ? '' : key));
       yield log('找到 ${rows.length} 本书');
       for (final row in rows.take(10)) {
         yield "${row['name']}  ${row['author']}\n${row['bookUrl']}";
@@ -2249,9 +2305,14 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* 
       if (rows.isEmpty) return;
       book = rows.first;
     }
-    if (!toc) {
+    if (!direct && (book['tocUrl'] ?? '').trim().isNotEmpty) {
+      yield log('≡已获取目录链接,跳过详情页');
+      final pages = run?.pages;
+      if (pages != null && pages.containsKey(DebugPage.search)) pages[DebugPage.book] = pages[DebugPage.search]!;
+    } else if (!toc) {
       yield log("详情 ${book['bookUrl']}");
-      book = await onlineDetails(source, book);
+      final hit = book;
+      book = await step(DebugPage.book, () => onlineDetails(source, hit));
       yield "${book['name']}  ${book['author']}";
     }
     if (source['bookSourceType'] == 3) {
@@ -2259,7 +2320,8 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* 
       return;
     }
     yield log("目录 ${book['tocUrl']}");
-    final entries = await onlineDirectory(source, book);
+    final details = book;
+    final entries = await step(DebugPage.toc, () => onlineDirectory(source, details));
     yield log('共 ${entries.length} 章');
     for (final entry in entries.take(5)) {
       yield "${entry['title']}\n${entry['url']}";
@@ -2271,11 +2333,12 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* 
   yield log("正文 ${row['url']}");
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
-    final links = await onlineMedia(source, row, audio: type == 1, nextChapter: next, book: book);
+    final links = await step(DebugPage.content,
+        () => onlineMedia(source, row, audio: type == 1, nextChapter: next, book: book));
     yield log('共 ${links.length} 个媒体地址');
     yield links.take(10).join('\n');
   } else {
-    final content = await onlineChapter(source, row, next, book: book);
+    final content = await step(DebugPage.content, () => onlineChapter(source, row, next, book: book));
     yield log('正文长度 ${content.length}');
     yield excerpt(content);
   }

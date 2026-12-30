@@ -777,6 +777,74 @@ void main() {
     expect(logs.last, '广告起');
   }));
 
+  test('书源调试只保留各阶段首个响应，详情重定向和多页解析不重复请求', () => connect(() async {
+    final run = SourceDebugRun();
+    final log = await debugSource(_source, false, '雪&月', run: run).toList();
+    expect(log.last, '甲起\n甲终');
+    expect(log.first, matches(RegExp(r'^\[\d\d:\d\d\.\d{3}\] 搜索 雪&月')));
+    expect(run.pages.keys, [DebugPage.search, DebugPage.book, DebugPage.toc, DebugPage.content]);
+    expect(run.pages[DebugPage.search], contains('"title":"雪&月"'));
+    expect(run.pages[DebugPage.book], endsWith(routes['/novel/index']!));
+    expect(run.pages[DebugPage.toc], endsWith(routes['/novel/toc']!));
+    expect(run.pages[DebugPage.content], endsWith(routes['/one']!));
+    expect(requests.map((r) => r.uri.path),
+        ['/search', '/book', '/novel/index', '/novel/toc', '/novel/page2', '/one', '/part2']);
+    run.cancel();
+    expect(run.pages, isEmpty);
+  }));
+
+  test('搜索命中详情时共用源码，正文解析失败仍可查看原文，跳过脚本内部请求', () => connect(() async {
+    final run = SourceDebugRun();
+    final source = {
+      ..._source,
+      'searchUrl': '/novel/index',
+      'bookUrlPattern': r'.*/novel/index',
+      'ruleBookInfo': {'init': 'main', 'name': 'a@text', 'tocUrl': 'a@href'},
+      'ruleContent': {'content': 'p@text@js:java.ajax("/script");throw Error("bad rule")'},
+    };
+    await expectLater(debugSource(source, false, '春', run: run).toList(), throwsFormatException);
+    expect(run.pages[DebugPage.search], endsWith(routes['/novel/index']!));
+    expect(run.pages[DebugPage.book], run.pages[DebugPage.search]);
+    expect(run.pages[DebugPage.content], endsWith(routes['/one']!));
+    expect(requests.map((r) => r.uri.path), ['/novel/index', '/novel/toc', '/novel/page2', '/one', '/script']);
+  }));
+
+  test('订阅调试仅在无摘要且有正文规则时加载首篇，两段原文分开保存', () => connect(() async {
+    final source = {
+      'sourceName': '订阅', 'sourceUrl': '$_origin/feed', 'sortUrl': '分类::/feed',
+      'ruleArticles': 'li', 'ruleTitle': 'a@text', 'ruleLink': 'a@href', 'ruleContent': 'main@text',
+    };
+    final run = SourceDebugRun();
+    expect(await debugSource(source, true, '', run: run).toList(), contains('新闻正文'));
+    expect(run.pages[DebugPage.list], endsWith(routes['/feed']!));
+    expect(run.pages[DebugPage.content], endsWith(routes['/article']!));
+    for (final extra in [{'ruleDescription': 'em@text'}, {'ruleContent': ''}]) {
+      final skipped = SourceDebugRun();
+      await debugSource({...source, ...extra}, true, '', run: skipped).drain<void>();
+      expect(skipped.pages.keys, [DebugPage.list]);
+    }
+    expect(requests.map((r) => r.uri.path), ['/feed', '/article', '/feed', '/feed']);
+  }));
+
+  test('正文源码限制 32K，取消能打断当前读取并清空响应', () => connect(() async {
+    routes['/large'] = '<main>${'大' * 33000}</main>';
+    final run = SourceDebugRun();
+    await debugSource(_source, false, '--$_origin/large', run: run, raw: true).drain<void>();
+    const suffix = '\n\n数据太大，无法全部显示…';
+    expect(run.pages[DebugPage.content], endsWith(suffix));
+    expect(run.pages[DebugPage.content]!.length, 32 * 1024 + suffix.length);
+    final slow = SourceDebugRun();
+    final pending = expectLater(debugSource(_source, false, '--$_origin/speech/cancel', run: slow).toList(),
+        throwsA(isA<IOException>()));
+    for (var i = 0; i < 200 && requests.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(requests.last.uri.path, '/speech/cancel');
+    slow.cancel();
+    await pending.timeout(const Duration(seconds: 3));
+    expect(slow.pages, isEmpty);
+  }));
+
   test('只恢复 Android 书架时，Web 首次取目录补载章节，再次读取复用本地目录', () => connect(() async {
     final db = await _library();
     await db.importSources(false, false, [_source]);

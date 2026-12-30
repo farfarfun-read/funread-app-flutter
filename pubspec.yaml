@@ -85,6 +85,7 @@ flutter:
     - android/app/src/main/assets/epub/
     - android/app/src/main/assets/updateLog.md
     - android/app/src/main/assets/web/help/md/appHelp.md
+    - android/app/src/main/assets/web/help/md/debugHelp.md
     - android/app/src/main/assets/web/help/md/webDavBookHelp.md
     - android/app/src/main/assets/web/help/md/txtTocRuleHelp.md
     - android/app/src/main/assets/web/help/md/dictRuleHelp.md
