@@ -2147,6 +2147,7 @@ def offline_audio():
     seed_offline_media(audio=True)
     locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
+    locate("^播放$", tap=True)
     def pause_background(*, sleep=False):
         # The active slider emits accessibility events faster than uiautomator can wait for idle.
         for _ in range(30):
@@ -2185,6 +2186,7 @@ def offline_audio():
     launch()
     locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
+    locate("^播放$", tap=True)
     resumed = pause_background(sleep=True)
     assert resumed >= paused, (paused, resumed)
     screen("offline-audio-resumed")
@@ -2193,7 +2195,194 @@ def offline_audio():
     back()
     # AudioPlayActivity also stops on a long press of the play/pause control.
     locate("^" + re.escape(labels["audio_play"]) + "$", hold=True)
+    locate("OfflineTrack")
+    assert not re.search(r"state=PlaybackState .*?state=(?:PLAYING|3\b)", shell("dumpsys", "media_session"))
+    back()
     locate("OfflineAudio")
+
+
+def compare_audio():
+    # The original 364 dp controls row clips its last button on a 320 dp screen.
+    # A wider device lets both versions open their own chapter pickers.
+    from PIL import Image
+
+    sound = (FIXTURES / "ci.wav").read_bytes()
+    played = []
+    pages = {}
+
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path in pages:
+                body = pages[self.path].encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path not in ("/1.wav", "/2.wav"):
+                self.send_error(404)
+                return
+            played.append(self.path)
+            requested = self.headers.get("Range")
+            start, end = 0, len(sound) - 1
+            if requested:
+                match = re.fullmatch(r"bytes=(\d+)-(\d*)", requested)
+                if not match or int(match[1]) > end or match[2] and int(match[2]) < int(match[1]):
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{len(sound)}")
+                    self.end_headers()
+                    return
+                start = int(match[1])
+                end = min(end, int(match[2] or end))
+            self.send_response(206 if requested else 200)
+            if requested:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(sound)}")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.end_headers()
+            try:
+                self.wfile.write(sound[start:end + 1])
+            except ConnectionError:
+                # Seeking and changing chapters may close the previous HTTP range.
+                pass
+
+    def pause(track):
+        # A moving progress slider prevents UIAutomator from becoming idle.
+        for _ in range(40):
+            session = shell("dumpsys", "media_session")
+            if played and played[-1] == track and package in session and re.search(
+                    r"state=PlaybackState .*?state=(?:PLAYING|3\b)", session):
+                break
+            time.sleep(.5)
+        else:
+            raise AssertionError((track, played, session[:3000]))
+        time.sleep(1)
+        shell("cmd", "media_session", "dispatch", "pause")
+        time.sleep(1)
+        session = shell("dumpsys", "media_session")
+        assert re.search(r"state=PlaybackState .*?state=(?:PAUSED|2\b)", session), session[:3000]
+        locate("^播放$")
+        locate("^02:00$")
+
+    def scrub():
+        sliders = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
+                   if node.get("class") == "android.widget.SeekBar"]
+        assert len(sliders) == 1, [node.attrib for node in sliders]
+        left, top, right, bottom = map(int, re.findall(r"\d+", sliders[0].get("bounds")))
+        x, y = (left + right) // 2, (top + bottom) // 2
+        shell("input", "swipe", x - 48, y, x, y, 500)
+        time.sleep(1)
+
+    def control(original_id, flutter_label):
+        if version == "original":
+            locate(".*", resource=f"{package}:id/{original_id}", tap=True)
+        else:
+            locate("^" + flutter_label + "$", tap=True)
+
+    def capture(name):
+        path = f"{version}-audio-{name}"
+        screen(path)
+        (OUT / (path + ".xml")).write_bytes((OUT / "last.xml").read_bytes())
+        return OUT / (path + ".png")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server:
+        base = f"http://10.0.2.2:{server.server_port}"
+        pages.update({
+            "/search?q=526": '<div class="novel"><a href="/book">夜航526</a><b>舟舟</b></div>',
+            "/book": '<h1>夜航526</h1><b>舟舟</b><a href="/toc">目录</a>',
+            "/toc": (f'<li><a href="{base}/1.wav">第一回 海上</a></li>'
+                     f'<li><a href="{base}/2.wav">第二回 港湾</a></li>'),
+        })
+        source = {
+            "bookSourceName": "内网音频526", "bookSourceUrl": base, "bookSourceType": 1, "enabled": True,
+            "searchUrl": base + "/search?q={{key}}",
+            "ruleSearch": {"bookList": "div.novel", "name": "a@text", "author": "b@text", "bookUrl": "a@href"},
+            "ruleBookInfo": {"name": "h1@text", "author": "b@text", "tocUrl": "a@href"},
+            "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
+            "ruleContent": {"content": ""},
+        }
+        link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            shell("wm", "size", "412x892")
+            for version, package in (("original", "com.farfarfun.funread"), ("flutter", APP)):
+                played.clear()
+                if version == "original":
+                    adb("install", "build/baseline.apk", timeout=120)
+                    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+                    first_run(version)
+                else:
+                    launch()
+                locate("^搜索$")
+                shell("am", "start", "-a", "android.intent.action.VIEW", "-p", package, "-d", link)
+                locate("内网音频526")
+                locate("^确认$", tap=True)
+                locate("^搜索$", tap=True)
+                locate("搜索历史")
+                shell("input", "tap", *editable_field())
+                shell("input", "text", "526")
+                locate("^搜索$" if version == "flutter" else "^提交查询$", tap=True)
+                locate("夜航526", tap=True)
+                locate("目录：第一回", scroll=True)
+                locate("^放入书架$", tap=True)
+                locate("^删除书籍$")
+                locate("^阅读$", tap=True)
+                locate("^第一回 海上$")
+                locate("^播放$")
+                capture("idle")
+                assert not played, f"Unexpected audio transfer on opening {version}: {played}"
+                locate("^播放$", tap=True)
+                pause("/1.wav")
+                capture("paused")
+                control("iv_fast_forward", "加速")
+                locate(r"^1\.1X$")
+                capture("speed")
+                control("iv_fast_rewind", "减速")
+                locate(r"^1\.0X$")
+                locate("^定时$", tap=True)
+                locate(r"^0\s*分钟$")
+                scrub()
+                minutes = int(locate(r"^(\d+)\s*分钟$")[1])
+                assert 88 <= minutes <= 92, minutes
+                capture("timer")
+                back()
+                locate(rf"{minutes}m")
+                icons = []
+                for mode in ("order", "one", "random", "repeat", "order-again"):
+                    locate("^播放模式$")
+                    node = next(n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                                if "播放模式" in n.get("content-desc", ""))
+                    bounds = tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+                    with Image.open(capture(mode)) as frame:
+                        icons.append(frame.crop(bounds).tobytes())
+                    if mode != "order-again":
+                        locate("^播放模式$", tap=True)
+                assert len(set(icons)) == 4 and icons[0] == icons[-1], "Playback order did not cycle"
+                locate("^02:00$")
+                scrub()
+                seek = locate(r"^(00:5[7-9]|01:0[0-3])$")[1]
+                capture("seek")
+                control("iv_skip_next", "下一章")
+                pause("/2.wav")
+                locate("^第二回 港湾$")
+                capture("second")
+                locate("^目录$", tap=True)
+                locate("第一回 海上")
+                locate("第二回 港湾")
+                capture("chapters")
+                locate("第一回 海上", tap=True)
+                pause("/1.wav")
+                locate("^第一回 海上$")
+                locate("^播放$", hold=True)
+                locate("^第一回 海上$")
+                capture("stopped")
+                shell("am", "force-stop", package)
+                print(version, "verified audio playback, timer", minutes, "seek", seek, "tracks", played, flush=True)
+        finally:
+            server.shutdown()
+            shell("wm", "size", "reset")
 
 
 def navigation(version):
@@ -3208,6 +3397,10 @@ def run():
             compare_imports()
         else:
             compare_books()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
+    if "--audio-compare" in sys.argv:
+        compare_audio()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--reader-compare" in sys.argv or "--pdf-compare" in sys.argv:

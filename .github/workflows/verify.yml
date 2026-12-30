@@ -47,6 +47,11 @@ on:
         type: boolean
         default: false
 
+      audio_compare:
+        description: 对照双版有声书初始状态、调速、定时、循环、拖动和选章
+        type: boolean
+        default: false
+
       pdf_compare:
         description: 仅核对双版首次分享 PDF、翻页、分段、目录和保存的阅读位置
         type: boolean
@@ -359,7 +364,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.audio_compare && '--audio-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
