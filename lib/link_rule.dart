@@ -8,6 +8,42 @@ import 'direct_link.dart';
 import 'reader_theme.dart';
 import 'share_json.dart';
 
+Map<String, dynamic>? coverRuleFields(Object? value) {
+  if (value case {'searchUrl': String url, 'coverRule': String rule, 'enable': bool enabled}) {
+    if (url.trim().isNotEmpty && rule.trim().isNotEmpty && url.length + rule.length <= 256 << 10) {
+      return {'searchUrl': url.trim(), 'coverRule': rule.trim(), 'enable': enabled};
+    }
+  }
+  return null;
+}
+
+Future<Map<String, dynamic>?> editCoverRule(BuildContext context, Map colors, Map rule, {bool restore = false}) {
+  final config = {
+    ...colors,
+    'current': {'url': rule['searchUrl'], 'rule': rule['coverRule'], 'enable': rule['enable']},
+    'warning': restore
+        ? '备份中包含封面规则。确认后替换当前规则，请核对网址和脚本。启用后会把缺少封面的书名发给该网站。'
+        : '启用后，进入没有封面的书籍详情时会将书名发给指定网站。',
+    'labels': {
+      'title': context.label('cover_config', '封面设置'),
+      'enable': context.label('enable', '启用'),
+      'url': context.label('r_search_url', '搜索地址'),
+      'rule': context.label('rule_cover_url', '封面规则'),
+      if (!restore) 'reset': context.label('btn_default_s', '默认'),
+      'cancel': context.label('cancel', '取消'),
+      'ok': context.label('ok', '确认'),
+    },
+  };
+  return readerDialog<Map<String, dynamic>>(
+    context: context,
+    builder: (dialog) => Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(width: 560, child: LinkRulePanel(cover: true, config: config)),
+    ),
+  );
+}
+
 /// A backup can contain a script and a new upload destination. Restoring
 /// other settings never grants permission to replace this one silently.
 Future<String> restoreDirectLinkRule(BuildContext context, Object? value) async {
@@ -104,7 +140,7 @@ class _LinkRuleState extends State<LinkRulePanel> {
   late final _config = _load();
   Future<Map?> _load() async {
     final config = widget.config ?? await _channel.invokeMapMethod('config');
-    final row = widget.cover ? await _channel.invokeMapMethod('load') : config?['current'];
+    final row = widget.cover && widget.config == null ? await _channel.invokeMapMethod('load') : config?['current'];
     if (mounted && row != null) _fill(row);
     return config;
   }
@@ -171,6 +207,14 @@ class _LinkRuleState extends State<LinkRulePanel> {
 
   Future<void> _save() async {
     if (widget.config == null) return _channel.invokeMethod('save', _values);
+    if (widget.cover) {
+      final rule = coverRuleFields({
+        'enable': _checked, 'searchUrl': _fields['url']!.text, 'coverRule': _fields['rule']!.text,
+      });
+      if (rule == null) return _error('搜索地址和封面规则不能为空或过长');
+      Navigator.pop(context, rule);
+      return;
+    }
     if (_testing) return;
     setState(() => _testing = true);
     try {
@@ -259,7 +303,11 @@ class _LinkRuleState extends State<LinkRulePanel> {
             ])))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: OverflowBar(
             alignment: MainAxisAlignment.spaceBetween, overflowAlignment: OverflowBarAlignment.end, children: [
-            if (widget.cover) button('reset', () => _channel.invokeMethod('reset'))
+            if (widget.cover) ...[
+              if (labels['reset'] != null)
+                button('reset', () => widget.config == null
+                    ? _channel.invokeMethod('reset') : Navigator.pop(context, <String, dynamic>{})),
+            ]
             else button('test', _testing ? null : () => _test(labels)),
             button('cancel', () => widget.config == null ? _channel.invokeMethod('cancel') : Navigator.pop(context)),
             button('ok', _testing ? null : _save),

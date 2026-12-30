@@ -32,6 +32,7 @@ DirectLinkRule sample(String base, {bool compressed = false, String pattern = r'
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  const cover = {'enable': false, 'searchUrl': 'https://example.invalid/?q={{key}}', 'coverRule': 'img@src'};
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     rootBundle.evict('android/app/src/main/assets/defaultData/directLinkUpload.json');
@@ -63,37 +64,42 @@ void main() {
     expect((await DirectLinkRule.load()).toJson(), rule.toJson());
   });
 
-  test('两种 ZIP 备份只传递显式选中的直链规则，忽略设置时不恢复，普通偏好不携带地址', () async {
+  test('两种 ZIP 备份只传递显式选中的直链和封面规则，忽略设置时不恢复，普通偏好不携带地址', () async {
     final root = await Directory.systemTemp.createTemp('direct-link-backup-');
     addTearDown(() => root.delete(recursive: true));
     final db = await Library.open(root.path, 'zh_CN');
     addTearDown(db.close);
     final rule = sample('https://example.invalid/share', compressed: true);
-    final selected = {'directLinkUploadRule': rule.toJson()};
+    final selected = {'directLinkUploadRule': rule.toJson(), 'coverRule': cover};
+    expect(await db.legacyCoverRule(), isNull);
     expect(portableSettings(selected), isEmpty);
     final defaults = androidBackupSettings({...selected, 'bitmapCacheSize': 32}, [{}]);
     expect(defaults, isNot(contains('directLinkUploadRule')));
+    expect(defaults, isNot(contains('coverRule')));
     expect(defaults['xml'], isNot(contains('bitmapCacheSize')));
     for (final legacy in [false, true]) {
       final path = legacy ? await db.backupAndroid({'xml': '<map/>', ...selected}) : await db.backup(selected);
       final skipped = await db.restore(path, exclude: ['settings']);
       expect(skipped['settings'], isNot(contains('directLinkUploadRule')));
+      expect(skipped['settings'], isNot(contains('coverRule')));
       final result = await db.restore(path);
       expect(result['settings']['directLinkUploadRule'], rule.toJson());
+      expect(result['settings']['coverRule'], cover);
       expect(await DirectLinkRule.configured(), isNull);
     }
   });
 
-  testWidgets('直链规则默认不参与未加密备份，只有明确选择才包含，下一次仍默认关闭', (tester) async {
+  testWidgets('直链和封面规则独立勾选，下一次备份仍默认关闭', (tester) async {
     final rule = sample('https://example.invalid/share');
     await rule.save();
     final db = _CaptureBackup();
     await tester.pumpWidget(MaterialApp(home: BackupScreen(
       colors: const {'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa},
-      library: db, directory: Directory('unused'), settings: const {'bitmapCacheSize': 32}, onSettings: (_) async {},
+      library: db, directory: Directory('unused'),
+      settings: const {'bitmapCacheSize': 32, 'coverRule': {...cover, 'header': 'private'}}, onSettings: (_) async {},
     )));
     await tester.pumpAndSettle();
-    for (final include in [false, true, false]) {
+    for (final (include, includeCover) in [(false, false), (true, false), (false, true), (false, false)]) {
       await tester.dragUntilVisible(find.text('备份'), find.byType(ListView).first, const Offset(0, -150));
       await tester.pumpAndSettle();
       await tester.tap(find.text('备份'));
@@ -103,20 +109,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
       final option = find.widgetWithText(CheckboxListTile, '包含自定义直链上传规则');
+      final imageOption = find.widgetWithText(CheckboxListTile, '包含自定义封面规则');
       expect(tester.widget<CheckboxListTile>(option).value, false);
+      expect(tester.widget<CheckboxListTile>(imageOption).value, false);
       expect(find.textContaining('明文写入 ZIP'), findsOneWidget);
-      if (include) {
-        await tester.ensureVisible(option);
+      if (include || includeCover) {
+        final requested = include ? option : imageOption;
+        await tester.ensureVisible(requested);
         await tester.pump(const Duration(milliseconds: 500));
-        await tester.tap(option);
+        await tester.tap(requested);
         await tester.pump();
       }
       await tester.tap(find.text('确定'));
       await tester.pumpAndSettle();
       expect(db.entries.last['directLinkUploadRule'], include ? rule.toJson() : null);
+      expect(db.entries.last['coverRule'], includeCover ? cover : null);
       expect(db.entries.last, isNot(contains('bitmapCacheSize')));
     }
-    expect(db.entries.length, 3);
+    expect(db.entries.length, 4);
   });
 
   testWidgets('恢复直链配置先展示规则，保留或取消不覆盖，确认保存后才替换', (tester) async {

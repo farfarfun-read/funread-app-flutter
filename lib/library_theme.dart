@@ -194,33 +194,7 @@ extension _Appearance on _LibraryHomeState {
   ];
 
   Future<void> _coverRule() async {
-    final Map rule = _options['coverRule'] ?? const {};
-    bool enabled = rule['enable'] == true;
-    String url = rule['searchUrl'] ?? '', selector = rule['coverRule'] ?? '';
-    final result = await showDialog<Map>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(builder: (_, change) => AlertDialog(
-        title: Text(_label('cover_rule', '封面规则')),
-        scrollable: true,
-        content: Column(children: [
-          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('启用'),
-              value: enabled, onChanged: (value) => change(() => enabled = value)),
-          TextFormField(initialValue: url, maxLines: null,
-              decoration: InputDecoration(labelText: _label('r_search_url', '搜索地址'), hintText: 'https://…?q={{key}}'),
-              onChanged: (text) => change(() => url = text.trim())),
-          TextFormField(initialValue: selector, maxLines: null,
-              decoration: InputDecoration(labelText: _label('rule_cover_url', '封面规则'), hintText: 'img@src'),
-              onChanged: (text) => change(() => selector = text.trim())),
-          const Text('启用后，进入没有封面的书籍详情时会将书名发给指定网站。'),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, const {}), child: const Text('删除')),
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: url.isEmpty || selector.isEmpty ? null : () => Navigator.pop(dialog,
-              {'enable': enabled, 'searchUrl': url, 'coverRule': selector}), child: const Text('确定')),
-        ],
-      )),
-    );
+    final result = await editCoverRule(context, _colors, _options['coverRule'] ?? const {});
     if (mounted && result != null) await _save('coverRule', result);
   }
 

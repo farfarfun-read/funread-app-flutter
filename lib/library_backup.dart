@@ -14,7 +14,7 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 import 'app_labels.dart';
 import 'diagnostics.dart';
 import 'direct_link.dart';
-import 'link_rule.dart' show restoreDirectLinkRule;
+import 'link_rule.dart' show coverRuleFields, editCoverRule, restoreDirectLinkRule;
 import 'logs.dart' show DiagnosticLog;
 import 'file_manager.dart';
 import 'export_files.dart' show savedBookFolder, saveSharedBook;
@@ -1375,9 +1375,20 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<bool> _confirm(bool restore, {
-    bool legacy = false, String destination = '', ValueChanged<bool>? includeRule, ValueChanged<bool>? includeAccounts,
+    bool legacy = false, String destination = '',
+    ValueChanged<bool>? includeRule, ValueChanged<bool>? includeCover, ValueChanged<bool>? includeAccounts,
   }) async {
-    var include = false, accounts = false;
+    final selected = <ValueChanged<bool>>{};
+    Widget option(ValueChanged<bool> change, String label, String hint) => StatefulBuilder(
+      builder: (context, update) => CheckboxListTile(
+        contentPadding: EdgeInsets.zero, value: selected.contains(change),
+        onChanged: (value) {
+          update(() => value == true ? selected.add(change) : selected.remove(change));
+          change(value == true);
+        },
+        title: Text(label), subtitle: Text(hint),
+      ),
+    );
     return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -1391,27 +1402,13 @@ class _BackupScreenState extends State<BackupScreen> {
                 ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件和正文修改。账号默认不导出。原版恢复时可能覆盖同名记录。ZIP 文件本身未加密，请妥善保管。'
                 : '$destination包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
             ),
-            if (includeAccounts != null)
-              StatefulBuilder(builder: (context, update) => CheckboxListTile(
-                contentPadding: EdgeInsets.zero, value: accounts,
-                onChanged: (value) {
-                  update(() => accounts = value == true);
-                  includeAccounts(accounts);
-                },
-                title: const Text('包含已保存的 WebDAV 账号和远程书库'),
-                subtitle: const Text('本地密码会加密同步密码和远程书库列表。同步服务器地址、目录和用户名按原版格式明文保存。'),
-              )),
-            if (includeRule != null)
-              StatefulBuilder(builder: (context, update) => CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: include,
-                onChanged: (value) {
-                  update(() => include = value == true);
-                  includeRule(include);
-                },
-                title: Text(context.label('upload_backup_include', '包含自定义直链上传规则')),
-                subtitle: Text(context.label('upload_backup_plain', '规则中的私有地址、密钥和脚本将以明文写入 ZIP 文件。')),
-              )),
+            if (includeAccounts != null) option(includeAccounts, '包含已保存的 WebDAV 账号和远程书库',
+                '本地密码会加密同步密码和远程书库列表。同步服务器地址、目录和用户名按原版格式明文保存。'),
+            if (includeRule != null) option(includeRule,
+                context.label('upload_backup_include', '包含自定义直链上传规则'),
+                context.label('upload_backup_plain', '规则中的私有地址、密钥和脚本将以明文写入 ZIP 文件。')),
+            if (includeCover != null) option(includeCover, '包含自定义封面规则',
+                '搜索地址和封面规则可能包含密钥或脚本，将以明文保存。'),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
@@ -1635,9 +1632,20 @@ class _BackupScreenState extends State<BackupScreen> {
           }
         }
       }
+      var coverStatus = '';
+      if (mounted && settings.containsKey('coverRule')) {
+        final cover = coverRuleFields(settings['coverRule']);
+        if (cover == null) {
+          coverStatus = ' 已跳过无效的封面规则。';
+        } else {
+          final updated = await editCoverRule(context, widget.colors, cover, restore: true);
+          if (updated != null) options['coverRule'] = updated;
+          coverStatus = updated == null ? ' 已保留当前封面规则。' : ' 已恢复封面规则。';
+        }
+      }
       final now = DateTime.now().millisecondsSinceEpoch;
       if (mounted) await widget.onSettings({...options, 'lastBackup': checked != null && checked.modified > now ? checked.modified : now});
-      final ruleStatus = mounted && hasRule ? await restoreDirectLinkRule(context, rule) : '';
+      final ruleStatus = coverStatus + (mounted && hasRule ? await restoreDirectLinkRule(context, rule) : '');
       if (pending != null) {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
             '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和外部背景图片。$ruleStatus';
@@ -1931,8 +1939,10 @@ class _BackupScreenState extends State<BackupScreen> {
           } catch (error, stack) {
             diagnostics.record('读取备份直链规则', error, stack);
           }
-          var includeRule = false, includeAccounts = false;
+          final cover = coverRuleFields(widget.settings['coverRule']);
+          var includeRule = false, includeCover = false, includeAccounts = false;
           if (!mounted || !await _confirm(false, legacy: legacy, destination: destination,
+              includeCover: cover == null ? null : (value) => includeCover = value,
               includeAccounts: legacy ? (value) => includeAccounts = value : null,
               includeRule: rule == null ? null : (value) => includeRule = value) || !mounted) {
             _status = '';
@@ -1944,6 +1954,7 @@ class _BackupScreenState extends State<BackupScreen> {
                   jsonDecode(await rootBundle.loadString('android/app/src/main/assets/defaultData/readConfig.json')),
                 )
               : (portableSettings(widget.settings)..remove('bitmapCacheSize'));
+          if (includeCover && cover != null) settings['coverRule'] = cover;
           if (includeRule && rule != null) settings['directLinkUploadRule'] = rule.toJson();
           final path = legacy
               ? await exportAndroidBackup(widget.library, settings, includeAccounts: includeAccounts)

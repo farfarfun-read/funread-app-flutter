@@ -419,6 +419,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ahead: _options['readingStyle']?['preDownloadNum'] ?? 10).catchError(_report));
       unawaited(store.clearExpired(DateTime.now(), search: _options['autoClearExpired'] != false).catchError(_report));
       _library = store;
+      if (!_options.containsKey('coverRule')) {
+        final rule = coverRuleFields(await store.legacyCoverRule());
+        if (!mounted) return;
+        if (rule != null) await _save('coverRule', rule);
+        if (!mounted) return;
+      }
       _applyPreferences();
       if (_options['defaultFeeds'] != true) {
         final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');

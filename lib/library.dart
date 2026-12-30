@@ -567,6 +567,7 @@ class Library {
   Future<List<Map>> rssSources() => _read('rssSources');
   Future<Map?> article(String origin, String link) async => (await _read('article', [origin, link])).firstOrNull;
   Future<List<Map>> servers() => _read('servers');
+  Future<Map?> legacyCoverRule() async => await _call('legacyCoverRule');
   Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
   Future<List> _filter(String action, List args, int mode) async {
     final result = await _call(action, args);
