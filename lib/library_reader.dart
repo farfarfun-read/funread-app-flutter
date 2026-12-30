@@ -2362,29 +2362,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _grid() async {
-    await Navigator.push<void>(
-      context,
-      PageRouteBuilder<void>(
-        opaque: false,
-        barrierColor: const Color(0x99000000),
-        pageBuilder: (_, _, _) => Scaffold(
-          backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: TapGridScreen(
-              actions: localizedTaps(context),
-              cells: _taps,
-              save: (values) {
-                _taps = values;
-                _style = {..._style, 'taps': values};
-                widget.onStyle(_style);
-              },
-            ),
-          ),
-        ),
+  Future<void> _grid() => readerDialog<void>(
+    context: context,
+    builder: (_) => Scaffold(
+      backgroundColor: Colors.transparent,
+      body: TapGridScreen(
+        actions: localizedTaps(context),
+        colors: _colors,
+        cells: _taps,
+        save: (values) {
+          _taps = values;
+          _style = {..._style, 'taps': values};
+          widget.onStyle(_style);
+        },
       ),
-    );
-  }
+    ),
+  );
 
   bool get _txtTools => widget.onTocRule != null && _book['origin'] == 'loc_book' && _url.endsWith('.txt');
 

@@ -1656,16 +1656,21 @@ def compare_reader():
             if version == "flutter":
                 locate("导入分享文件")
                 locate("^导入$", tap=True)
-                locate(labels["click_regional_config"])
-                screen(version + "-reader-grid")
-                back()
+            else:
+                original_book_folder()
+            locate(labels["click_regional_config"])
+            screen(version + "-reader-grid")
+            locate("^" + labels["menu"] + "$", tap=True)
+            locate(labels["select_action"])
+            locate(labels["read_aloud_prev_paragraph"])
+            screen(version + "-reader-grid-actions")
+            back()
+            locate(labels["click_regional_config"])
+            back()
+            if version == "flutter":
                 locate("山中来信|清晨")
                 (OUT / "flutter-reader.xml").write_bytes((OUT / "last.xml").read_bytes())
             else:
-                original_book_folder()
-                locate(labels["click_regional_config"])
-                screen(version + "-reader-grid")
-                back()
                 assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
             time.sleep(4)
             screen(version + "-reader")

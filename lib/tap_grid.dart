@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'reader_choice.dart';
 
 class TapGridScreen extends StatefulWidget {
-  const TapGridScreen({super.key, required this.cells, required this.actions, required this.save});
+  const TapGridScreen({super.key, required this.cells, required this.actions, required this.save, this.colors});
   final List<int> cells;
   final List<String> actions;
   final ValueChanged<List<int>> save;
+  final Map? colors;
 
   @override
   State<TapGridScreen> createState() => _TapGridScreenState();
@@ -18,18 +20,11 @@ class _TapGridScreenState extends State<TapGridScreen> {
   static const _translucent = Color(0x99343434);
 
   Future<void> _select(int index) async {
-    final choice = await showDialog<int>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(context.label('select_action', '选择操作')),
-        children: [
-          for (final action in androidTapActions.values)
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, action), child: Text(_title(action))),
-        ],
-      ),
-    );
+    final actions = androidTapActions.values;
+    final choice = await readerChoice(context, context.label('select_action', '选择操作'),
+        actions.map(_title).toList(), colors: widget.colors);
     if (!mounted || choice == null) return;
-    setState(() => _cells[index] = choice);
+    setState(() => _cells[index] = actions.elementAt(choice));
     // Keep the saved layout usable while moving the menu between cells.
     if (_cells.contains(0)) widget.save([..._cells]);
   }
