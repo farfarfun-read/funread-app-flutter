@@ -113,11 +113,7 @@ Future<Map<String, bool>> migrateLegacyArtwork(
     if (path == null) continue;
     final name = path.split('/').last;
     if (!RegExp(r'^[0-9a-f]{32}\.[^./\\\x00-\x1f]*$').hasMatch(name)) continue;
-    final root = [support, ?external].where((dir) => path == '${dir.path}/covers/$name').firstOrNull;
-    if (root == null) {
-      debugPrint('旧版图片 $slot 不在当前应用目录，外部目录可用 ${external != null}');
-      continue;
-    }
+    if (![support, ?external].any((dir) => path == '${dir.path}/covers/$name')) continue;
     try {
       final source = File(path);
       // Scoped storage may hide ancestors of the platform-provided root.
@@ -125,7 +121,6 @@ Future<Map<String, bool>> migrateLegacyArtwork(
       final folder = await FileSystemEntity.type(source.parent.path, followLinks: false);
       if (folder != FileSystemEntityType.directory ||
           await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.file) {
-        debugPrint('旧版图片 $slot 无法访问普通文件，目录类型 $folder');
         continue;
       }
       final cover = slot.endsWith('Cover');
@@ -143,7 +138,6 @@ Future<Map<String, bool>> migrateLegacyArtwork(
       if (cover) covers[slot] = true;
     } on Exception catch (error, stack) {
       diagnostics.record('导入旧版图片 $slot', error, stack);
-      debugPrint('旧版图片 $slot 导入失败 ${error.runtimeType} ${error is FileSystemException ? error.osError?.errorCode : ""}');
     }
   }
   return covers;
