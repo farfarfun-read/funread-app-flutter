@@ -460,11 +460,18 @@ Widget readerMenuButton<T>({
   },
 ));
 
+// At 16sp Android's single-line labels occupy 22dp in Roboto and 24dp
+// when a CJK fallback font contributes to the line metrics.
+TextStyle readerOptionTextStyle(String label, Color color) => TextStyle(
+  fontSize: 16, letterSpacing: 0, color: color,
+  height: label.codeUnits.every((unit) => unit < 128) ? 22 / 16 : 1.5,
+);
+
 PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {
   String? asset, bool? checked, bool radio = false, Color? checkColor,
 }) {
   return PopupMenuItem(value: value,
-    textStyle: TextStyle(fontSize: 16, letterSpacing: 0, color: color),
+    textStyle: readerOptionTextStyle(label, color),
     padding: EdgeInsets.only(left: asset == null ? 16 : 8, right: checked == null ? 16 : 20),
     child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
       if (asset != null) ...[

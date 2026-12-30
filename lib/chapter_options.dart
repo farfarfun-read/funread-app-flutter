@@ -57,7 +57,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     final c = widget.colors;
     final simulation = widget.enabled != null;
     final accent = Color(c['accent']);
-    final text = TextStyle(color: Color(c['text']), fontSize: 16, letterSpacing: 0);
+    final text = TextStyle(color: Color(c['text']), fontSize: 16, height: 22 / 16, letterSpacing: 0);
     Widget number(bool first) => SizedBox(width: simulation ? (first ? 47 : 42) : 60,
       child: TextFormField(
         initialValue: (first ? widget.first : widget.value).toString(),
@@ -107,7 +107,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
       insetPadding: const EdgeInsets.symmetric(vertical: 24),
       backgroundColor: Color(c['background']),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+      titlePadding: const EdgeInsets.fromLTRB(24, 23, 24, 1),
       title: Text(simulation ? context.label('simulated_reading', '模拟追读') : context.label('offline_cache', '离线缓存'),
           style: text.copyWith(fontSize: 20, height: 1.2, fontWeight: FontWeight.w500)),
       contentPadding: EdgeInsets.zero,
@@ -120,7 +120,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
               runAlignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
               SizedBox(width: 100, child: Text(context.label('start_from', '开始日期'), style: text)),
               InkWell(onTap: _pickDate, child: Container(
-                width: 140, margin: const EdgeInsets.symmetric(horizontal: 4), padding: const EdgeInsets.symmetric(vertical: 5),
+                width: 140, margin: const EdgeInsets.symmetric(horizontal: 4), padding: const EdgeInsets.only(top: 6, bottom: 5),
                 decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(c['secondary'] ?? 0x80000000)))),
                 child: Text(_date.toIso8601String().split('T').first, style: text),
               )),

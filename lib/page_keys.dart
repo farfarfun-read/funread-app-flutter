@@ -54,20 +54,27 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
       onKeyEvent: (_, event) => _record(controller, event),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: TextField(
-          controller: controller,
-          inputFormatters: [LengthLimitingTextInputFormatter(1024)],
-          style: TextStyle(color: fg, fontSize: 18, height: 28 / 18, letterSpacing: 0),
-          cursorColor: accent,
-          decoration: InputDecoration(
-            // TextInputLayout puts the floating label at the top of the field.
-            isDense: true, contentPadding: const EdgeInsets.only(bottom: 3.5),
-            labelText: labels[key], alignLabelWithHint: true,
-            labelStyle: TextStyle(color: accent, letterSpacing: 0),
-            floatingLabelStyle: TextStyle(fontSize: 16, color: accent, letterSpacing: 0),
-            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
+        // The idle line occupies the first pixel of the 2dp focus indicator.
+        // Keep the input bounds fixed when the keyboard focus changes.
+        child: Stack(children: [
+          Positioned(left: 0, right: 0, bottom: 1,
+            child: SizedBox(height: 1, child: ColoredBox(color: fg.withValues(alpha: .54)))),
+          TextField(
+            controller: controller,
+            inputFormatters: [LengthLimitingTextInputFormatter(1024)],
+            style: TextStyle(color: fg, fontSize: 18, height: 28 / 18, letterSpacing: 0),
+            cursorColor: accent,
+            decoration: InputDecoration(
+              // TextInputLayout puts the floating label at the top of the field.
+              isDense: true, contentPadding: const EdgeInsets.only(bottom: 3.5),
+              labelText: labels[key], alignLabelWithHint: true,
+              labelStyle: TextStyle(color: accent, letterSpacing: 0),
+              floatingLabelStyle: TextStyle(fontSize: 16, color: accent, letterSpacing: 0),
+              enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.transparent)),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
+            ),
           ),
-        ),
+        ]),
       ),
     );
     Widget button(String key, VoidCallback action) => Expanded(child: TextButton(
@@ -84,7 +91,7 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
     return Material(
       color: Color(config['background']),
       child: SingleChildScrollView(child: Padding(
-        padding: const EdgeInsets.all(21),
+        padding: const EdgeInsets.fromLTRB(21, 21, 21, 22),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Text(labels['title'], style: TextStyle(color: secondary,
             fontSize: 18, letterSpacing: 0, fontWeight: FontWeight.bold)),
@@ -94,7 +101,7 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
           field('next', _next),
           const SizedBox(height: 17),
           Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, letterSpacing: 0, height: 1.4)),
-          const SizedBox(height: 11),
+          const SizedBox(height: 10),
           Row(children: [
             button('reset', () {
               _prev.clear();

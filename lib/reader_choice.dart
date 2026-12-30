@@ -175,8 +175,9 @@ class ReaderChoiceList extends StatelessWidget {
                         color: index == selected ? accent : Color(config['secondary']))),
                       const SizedBox(width: 16),
                     ],
-                    Expanded(child: Text(label, style: TextStyle(
-                      fontSize: radio ? 18 : 16, height: radio ? 24 / 18 : 1.5, color: color, letterSpacing: 0))),
+                    Expanded(child: Text(label, style: radio
+                        ? TextStyle(fontSize: 18, height: 24 / 18, color: color, letterSpacing: 0)
+                        : readerOptionTextStyle(label, color))),
                   ])))));
           return itemBuilder?.call(index, option) ?? option(items[index]);
         })),

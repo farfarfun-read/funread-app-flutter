@@ -93,6 +93,31 @@ void main() {
     expect(await choose, 2);
   });
 
+  testWidgets('菜单和图片样式按字体保留文字行高，复选框和 48dp 点击范围不移动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false), home: const Scaffold()));
+    final context = tester.element(find.byType(Scaffold));
+    final menu = readerToolbarMenu<int>(context: context, anchor: const Offset(320, 52), items: [
+      readerMenuOption(Colors.black, 1, '添加书签'),
+      readerMenuOption(Colors.black, 2, '替换净化', checked: true),
+    ]);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.text('添加书签')).height, 24);
+    expect(tester.getSize(find.byType(PopupMenuItem<int>).first).height, 48);
+    expect(tester.getCenter(find.text('替换净化')).dy, tester.getCenter(find.byIcon(Icons.check_box)).dy);
+    await tester.tap(find.text('替换净化'));
+    await tester.pumpAndSettle();
+    expect(await menu, 2);
+    final style = readerChoice(context, '图片样式', ['DEFAULT', 'FULL', 'TEXT', 'SINGLE'], colors: colors);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('DEFAULT')), const Rect.fromLTWH(24, 261, 272, 22));
+    expect(tester.getCenter(find.text('SINGLE')).dy, 416);
+    await tester.tap(find.text('SINGLE'));
+    await tester.pumpAndSettle();
+    expect(await style, 3);
+  });
+
   testWidgets('两倍字号的长标题可随选项滚动，取消和最后一项仍可操作', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
