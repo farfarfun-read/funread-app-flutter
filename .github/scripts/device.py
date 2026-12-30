@@ -2260,7 +2260,10 @@ def offline_manga():
     try:
         locate(r"OfflinePages.*页数2/2.*总进度100[.]0%")
     except AssertionError:
-        print(shell("timeout 4 uiautomator events | cut -c1-150 | head -12"), flush=True)
+        print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|ImmersiveModeConfirmation' | head -10"), flush=True)
+        events = shell("timeout 4 uiautomator events | head -20")
+        for event in events.splitlines():
+            print(" ".join(re.findall(r"(?:EventType|PackageName|ClassName): [^;]+", event)), flush=True)
         raise
     screen("offline-manga-page")
     shell("input", "tap", width // 2, height // 2)
@@ -2729,6 +2732,7 @@ def compare_media(*, manga=False):
                 locate("第一回 海上", tap=True)
                 pause("/1.wav", "第一回 海上", replay=True)
                 capture("first-again")
+                assert played == ["/1.wav", "/2.wav"], played
                 locate("^播放$", hold=True)
                 locate("^第一回 海上$")
                 # A manual service stop retains the timer and speed badges.
@@ -2865,6 +2869,23 @@ def profile_screens(version):
                     import_dialogs(version + "-source")
                 else:
                     back()
+            locate("^" + labels["more_options"] + "$", tap=True)
+            locate("^" + labels["add_book_source"] + "$", tap=True)
+            locate("源规则帮助")
+            screen(version + "-source-editor-help")
+            locate("^" + labels["close"] + "$", tap=True)
+            locate("^" + labels["debug_source"] + "$")
+            locate("^" + labels["action_save"] + "$")
+            screen(version + "-source-editor")
+            locate("^" + labels["more_options"] + "$", tap=True)
+            locate("^" + labels["copy_source"] + "$")
+            locate("^" + labels["paste_source"] + "$")
+            screen(version + "-source-editor-menu")
+            locate("^" + labels["help"] + "$", tap=True, scroll=True)
+            locate("源规则帮助")
+            locate("^" + labels["close"] + "$", tap=True)
+            back()
+            locate("^" + labels["sort"] + "$")
         if key == "theme_setting":
             locate("^切换图标", tap=True)
             locate("趣读蓝")
