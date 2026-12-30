@@ -89,17 +89,13 @@ Future<String?> readRuleInput(String text, String? expected, Future<bool> Functi
 }
 
 Future<String> defaultRuleInput(String kind) async {
+  if (kind == 'httpTts') return defaultSpeechInput();
   final path = switch (kind) {
     'txtRule' => '$_assets/defaultData/txtTocRule.json',
     'dictRule' => _dictRules,
-    'httpTts' => '$_assets/defaultData/httpTTS.json',
     _ => throw const FormatException('没有此类型的默认规则'),
   };
-  final text = await rootBundle.loadString(path);
-  // Only upgrade the bundled legacy endpoint. User imports still require HTTPS.
-  return kind == 'httpTts'
-      ? text.replaceFirst('http://tts.baidu.com/text2audio,', 'https://tts.baidu.com/text2audio,')
-      : text;
+  return rootBundle.loadString(path);
 }
 
 String sharedFilename(Uri uri, String? displayName) {
@@ -588,6 +584,9 @@ extension _Incoming on _LibraryHomeState {
       rows = await replacementImportRows(data);
       if (rows.isEmpty) throw const FormatException('没有有效的替换规则');
       if (!mounted) return;
+    } else if (kind == 'httpTts') {
+      final defaults = await speechDefaults();
+      rows = [for (final row in rows) compatibleSpeechEngine(row, defaults)];
     }
     final rss = kind == 'rssSource';
     final source = kind == 'bookSource' || rss;
@@ -628,10 +627,12 @@ extension _Incoming on _LibraryHomeState {
     }
     if (!mounted) return;
     late ({int saved, List<String> blocked}) imported;
+    late ({int saved, bool cleared}) speech;
     final panel = ReaderTheme(config: _colors, child: ImportRowsPanel(
       kind: kind, rows: rows, options: _options, previous: previous, versions: versions,
       onOptionChanged: source ? (key, value) => unawaited(_save(key, value)) : null,
-      saveSources: source ? (pairs) async { imported = await saveImportedSources(db, rss, pairs); } : null,
+      saveSources: source ? (pairs) async { imported = await saveImportedSources(db, rss, pairs); }
+          : kind == 'httpTts' ? (pairs) async { speech = await saveImportedSpeech(db, pairs); } : null,
     ));
     // OnLineImportActivity and FileAssociationActivity place activity_translucence behind the dialog.
     final dim = displayMode(_options) == '3' ? Colors.transparent : const Color(0x99000000);
@@ -651,7 +652,9 @@ extension _Incoming on _LibraryHomeState {
       if (saved != 0) _report(rss ? '已保存 $saved 个订阅源' : '已保存 $saved 个书源，可在我的 → 书源管理中查看');
       return;
     }
-    if (kind == 'theme') {
+    if (kind == 'httpTts') {
+      _report('已导入 ${speech.saved} 条规则${speech.cleared ? '' : '，旧登录已失效，但未能清除本机记录'}');
+    } else if (kind == 'theme') {
       final selected = [for (final pair in result.$1) pair.last!];
       final themes = mergeThemes(previous, selected);
       await _save('themeConfig', themes);

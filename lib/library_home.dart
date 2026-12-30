@@ -70,6 +70,7 @@ import 'shelf_settings.dart';
 import 'search_scope.dart';
 import 'source_reader.dart';
 import 'source_share.dart' show sensitiveSourceText;
+import 'speech_defaults.dart';
 import 'wait.dart' show waitMessage;
 import 'web_file.dart';
 import 'welcome.dart';
@@ -83,33 +84,6 @@ const _cover = 'assets/image_cover_default.jpg';
 const _project = 'https://github.com/farfarfun-read/funread-app-flutter';
 const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.3');
 const _dictRules = '$_assets/defaultData/dictRules.json';
-
-const _speechDefaultsVersion = 6;
-
-/// Older Flutter installs had no version marker. Never replace an edited
-/// engine, and keep a partially deleted built-in collection as the user left it.
-List<List<Map?>> speechDefaultChanges(List<Map> installed, List<Map> defaults) {
-  final builtins = installed.where((row) => row['id'] is int && row['id'] < 0);
-  if (builtins.isEmpty) return [for (final row in defaults) [null, row]];
-  final baidu = defaults.where((row) => row['id'] == -100).firstOrNull;
-  final old = builtins.where((row) => row['id'] == -100).firstOrNull;
-  if (old == null || baidu == null || old['name'] != baidu['name'] ||
-      old['contentType'] != baidu['contentType'] ||
-      old['url'] != (baidu['url'] as String).replaceFirst('https://', 'http://') ||
-      ![null, 0, false].contains(old['enabledCookieJar']) || ![null, '', '0'].contains(old['concurrentRate']) ||
-      ['jsLib', 'header', 'loginUrl', 'loginUi', 'loginCheckJs'].any((key) => (old[key] ?? '') != '')) {
-    return const [];
-  }
-  return [[old, {...old, 'url': baidu['url']}..remove('lastUpdateTime')]];
-}
-
-Future<int?> installSpeechDefaults(Library db, Object? version) async {
-  if (version is int && version >= _speechDefaultsVersion) return null;
-  final defaults = (jsonDecode(await defaultRuleInput('httpTts')) as List).cast<Map>();
-  final changes = speechDefaultChanges(await db.speechEngines(), defaults);
-  if (changes.isNotEmpty) await db.reviewRules('httpTts', changes);
-  return _speechDefaultsVersion;
-}
 
 int releaseApk(List assets, Abi platform) {
   final abi = switch (platform) {

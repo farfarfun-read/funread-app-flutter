@@ -29,6 +29,7 @@ import 'manga_settings.dart';
 import 'restore_ignore.dart';
 import 'reading_settings.dart';
 import 'reader_theme.dart';
+import 'speech_defaults.dart' show upgradeRestoredSpeech;
 import 'api.dart';
 
 part 'remote_books.dart';
@@ -1871,6 +1872,7 @@ class _BackupScreenState extends State<BackupScreen> {
       if (!mounted) return '';
       final excluded = restoreExclusions(widget.settings);
       final result = await widget.library.restore(file.path, exclude: excluded.toList());
+      final speechStatus = await upgradeRestoredSpeech(widget.library, excluded);
       final settings = {...result['settings'] as Map};
       final hasRule = settings.containsKey('directLinkUploadRule');
       final rule = settings.remove('directLinkUploadRule');
@@ -1933,7 +1935,7 @@ class _BackupScreenState extends State<BackupScreen> {
       }
       final now = DateTime.now().millisecondsSinceEpoch;
       if (mounted) await widget.onSettings({...options, 'lastBackup': checked != null && checked.modified > now ? checked.modified : now});
-      final ruleStatus = coverStatus + (mounted && hasRule ? await restoreDirectLinkRule(context, rule) : '');
+      final ruleStatus = speechStatus + coverStatus + (mounted && hasRule ? await restoreDirectLinkRule(context, rule) : '');
       if (pending != null) {
         return '原版备份已合并，新增 ${result['books']} 本书。网络书籍首次打开时加载目录。'
             '备份中有 $pending 本本地书籍，打开时请选择对应的原文件。未导入账号、字体文件和外部背景图片。$ruleStatus';

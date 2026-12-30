@@ -12,6 +12,7 @@ import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 import 'package:funread_app_flutter/source_login.dart';
 import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app_flutter/speech_defaults.dart';
 
 const _colors = {
   'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8,
@@ -63,13 +64,89 @@ void main() {
     final old = {...baidu, 'url': baidu['url'].replaceFirst('https://', 'http://'), 'lastUpdateTime': 3};
     final changes = speechDefaultChanges([old], defaults).single;
     expect(changes.first, same(old));
-    expect(changes.last, baidu);
+    expect(changes.last, {...baidu, 'lastUpdateTime': 3});
+    expect(old['url'], startsWith('http://'));
     for (final change in [
       {'name': '自定义'}, {'header': '{}'}, {'jsLib': 'var test;'}, {'enabledCookieJar': true},
       {'loginCheckJs': 'result'}, {'url': 'http://example.invalid'}, {'id': -11},
     ]) {
-      expect(speechDefaultChanges([{...old, ...change}], defaults), isEmpty);
+      final custom = {...old, ...change};
+      expect(speechDefaultChanges([custom], defaults), isEmpty);
+      expect(compatibleSpeechEngine(custom, defaults), same(custom));
     }
+  });
+
+  test('恢复 v1.3.1 备份只升级原版百度，遵守忽略项、删除记录和已发布版本', () async {
+    final root = await Directory.systemTemp.createTemp('speech-restore-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    final installed = await installSpeechDefaults(db, null);
+    for (final row in await db.speechEngines()) {
+      await db.deleteSpeech(row);
+    }
+    // Android bookshelf.json = [] and httpTTS.json containing the stock
+    // Baidu engine and a user copy (id 9), both with lastUpdateTime 719.
+    final backup = await File('${root.path}/backups/android/backup.zip').create(recursive: true);
+    await backup.writeAsBytes(base64Decode(
+        'UEsDBBQAAAAIAAAAIQApu0wNBAAAAAIAAAAOAAAAYm9va3NoZWxmLmpzb26LjgUAUEsDBBQAAAAIAAAAIQAsVFXeSQEAABMDAAAM'
+        'AAAAaHR0cFRUUy5qc29u7VG7TsMwFP2VyINFRcij0KJG8sQEC6gNE0GRG19IaGJbiVNaosyIT4APYGBgh4GvoYLP4DYVDHwAE56O'
+        'z8OPe84akgkS7PieZxPJCyAB8Z2P+7fV6yOxSV3mSKTG6MB1jamcKc9E7SSqcA0sTJ/XIlN2E0kLV0QKMKkSEQkQnxxPwojY39JU'
+        'ieVGwCBrmis+5w7IRAk4HR9u/dpWGvgsxBt6vballRaY2JATDSCsbWvQs1zL9xDtoUNDyXZpUmeCdS+M0QtJGgsoFM3EgvkUj2Z9'
+        'mnPJblKaGI2UFob5Q4/OVc4GlNfAhlRnBnFcQhUbfhmz7ocRiWSL40iUNCBNuNTrOXWSe83nqOS8MqdacANhth7ivj/q7EldlpgY'
+        'o4AJD50g+TQHcaDULIMjXpLggucVtPamidFPDZ+3T6vnh/eXu/8e/rKH8y9QSwECFAMUAAAACAAAACEAKbtMDQQAAAACAAAADgAA'
+        'AAAAAAAAAAAAgAEAAAAAYm9va3NoZWxmLmpzb25QSwECFAMUAAAACAAAACEALFRV3kkBAAATAwAADAAAAAAAAAAAAAAAgAEwAAAA'
+        'aHR0cFRUUy5qc29uUEsFBgAAAAACAAIAdgAAAKMBAAAAAA=='));
+    await db.restore(backup.path, exclude: ['httpTTS']);
+    expect(await upgradeRestoredSpeech(db, {'httpTTS'}), '');
+    expect(await db.speechEngines(), isEmpty);
+    expect(await upgradeRestoredSpeech(db, {}), '');
+    expect(await db.speechEngines(), isEmpty);
+    expect((await db.restore(backup.path))['androidLocalPending'], 0);
+    expect(await installSpeechDefaults(db, installed), isNull);
+    expect(await upgradeRestoredSpeech(db, {'httpTTS'}), '');
+    final before = await db.speechEngines();
+    expect(before.map((row) => row['id']), [-100, 9]);
+    expect(before.first['url'], startsWith('http://'));
+    expect(await upgradeRestoredSpeech(db, {}), '');
+    final after = await db.speechEngines();
+    expect(after.first['url'], startsWith('https://tts.baidu.com/'));
+    expect(after.first['lastUpdateTime'], greaterThan(before.first['lastUpdateTime']));
+    expect(await db.importVersions('httpTts', after), [719, 719]);
+    expect(after.last, before.last);
+    expect(await upgradeRestoredSpeech(db, {}), '');
+    expect(await db.speechEngines(), after);
+  });
+
+  test('批量导入失败保留登录，成功后仅清理被覆盖引擎的旧会话', () async {
+    final root = await Directory.systemTemp.createTemp('speech-replace-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    await db.importRules('httpTts', [_engine, {..._engine, 'id': 55, 'name': '保留'}]);
+    final rows = await db.speechEngines();
+    final original = rows.singleWhere((engine) => engine['id'] == _engine['id']);
+    final login = speechLoginSource(original)!;
+    final other = speechLoginSource(rows.singleWhere((engine) => engine['id'] == 55))!;
+    final target = Uri.parse('https://example.invalid/tts');
+    await saveSession(login, 'sid=original');
+    await saveSession(other, 'sid=other');
+    final replacement = {..._engine, 'name': '已更新', 'lastUpdateTime': 203};
+    await expectLater(saveImportedSpeech(db, [
+      [original, replacement],
+      [null, {..._engine, 'id': 26, 'url': 'http://example.invalid'}],
+    ]), throwsFormatException);
+    expect(await db.speechEngines(), rows);
+    expect(await sourceCookie(login, target), 'sid=original');
+    expect(await saveImportedSpeech(db, [[original, replacement]]), (saved: 1, cleared: true));
+    expect(await sourceCookie(login, target), isNull);
+    expect(await sourceCookie(other, target), 'sid=other');
+    final current = (await db.speechEngines()).singleWhere((engine) => engine['id'] == _engine['id']);
+    expect(await db.importVersions('httpTts', [current]), [203]);
+    final updated = speechLoginSource(current)!;
+    await saveSession(updated, 'sid=new');
+    await expectLater(saveImportedSpeech(db, [[original, replacement]]), throwsFormatException);
+    expect(await sourceCookie(updated, target), 'sid=new');
   });
 
   test('登录表单使用原版 Map.get 读取字段，删除旧引擎不能删除同编号的新登录', () async {
