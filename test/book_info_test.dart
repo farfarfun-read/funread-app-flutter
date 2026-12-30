@@ -213,6 +213,8 @@ void main() {
       ));
       await tester.pumpWidget(page(false));
       expect(find.byTooltip('编辑'), findsNothing);
+      expect(tester.getCenter(find.byTooltip('分享')).dx, tester.view.physicalSize.width - 64);
+      expect(tester.widget<Text>(find.text('雪国')).style!.letterSpacing, 0);
       expect(find.text('查看目录'), findsNothing);
       await tester.tap(find.text('放入书架'));
       await tester.pumpWidget(page(true));
@@ -225,6 +227,7 @@ void main() {
       await tester.longPress(coverButton);
       expect(find.text('3KB'), findsOneWidget);
       expect(find.text('目录：第一章'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('作者：林')).style!.color, const Color(0xff666666));
       for (final text in ['雪国', '作者：林', '来源：来源', '换源', '设置分组', '查看目录', '删除书籍', '阅读']) {
         expect(find.text(text), findsOneWidget);
         await tester.ensureVisible(find.text(text));

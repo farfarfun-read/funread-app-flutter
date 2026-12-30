@@ -243,6 +243,54 @@ void main() {
     }
   });
 
+  testWidgets('窄屏换源保留已载入的字数，筛选输入框始终在工具栏内', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(288, 560);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final db = _Books();
+    Map settings = {'loadWords': true};
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false), home: ChangeSourceResults(
+      library: db, settings: settings, save: (options) async => settings = options,
+      manage: () async {}, edit: (_) async {},
+      colors: const {'primary': 0xff2534c5, 'background': 0xfff6f7fb, 'text': 0xff212121, 'secondary': 0xff737373},
+      book: const {'name': '山中来信314', 'author': '林舟', 'bookUrl': 'book0'},
+    )));
+    await tester.pumpAndSettle();
+    Finder vote(String url, int score) => find.byKey(ValueKey<(dynamic, int)>((url, score)));
+    Finder icon(String url, int score) => find.descendant(of: vote(url, score), matching: find.byType(Image));
+    expect(tester.getSize(icon('book0', 1)).height, 20);
+    expect(tester.getSize(icon('book1', -1)).height, 15);
+    await tester.tap(vote('book0', 1));
+    await tester.pumpAndSettle();
+    expect(vote('book0', -1), findsNothing);
+    expect(tester.getSize(icon('book0', 1)), const Size.square(20));
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    final checked = find.byIcon(Icons.check_box);
+    expect(tester.getSize(checked), const Size.square(24));
+    expect(tester.getCenter(checked).dx, 288 - 32);
+    await tester.tap(find.text('加载字数'));
+    await tester.pumpAndSettle();
+    expect(settings['loadWords'], isFalse);
+    expect(find.textContaining('字数：300'), findsOneWidget);
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.getTopLeft(find.byType(EditableText)).dx, 32);
+    expect(tester.getCenter(find.byType(EditableText)).dy, closeTo(kToolbarHeight / 2, 1));
+    expect(tester.widget<TextField>(find.byType(TextField)).cursorColor, Colors.white);
+    await tester.enterText(find.byType(TextField), '秋雨');
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byType(EditableText)).dy, closeTo(kToolbarHeight / 2, 1));
+    expect(find.text('书源0'), findsNothing);
+    await tester.tap(find.byTooltip('清除查询'));
+    await tester.pumpAndSettle();
+    expect(find.text('书源0'), findsOneWidget);
+    expect(find.textContaining('字数：300'), findsNothing);
+    expect(db.requests, isEmpty);
+  });
+
   testWidgets('赞、取消和踩立即更新候选顺序', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
       library: _Books(), settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},

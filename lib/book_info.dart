@@ -7,6 +7,12 @@ import 'api.dart' show bookAuthor;
 import 'reader_theme.dart';
 import 'app_labels.dart';
 
+Color bookSecondary(Map colors) => switch (colors['secondary']) {
+  0xff737373 => const Color(0xa6000000),
+  0xffbdbdbd => const Color(0xb3ffffff),
+  _ => Color(colors['secondary'] ?? colors['summary']),
+};
+
 List<String> bookKinds(Map book) => [
   if ((book['wordCount'] ?? '').toString().trim().isNotEmpty) book['wordCount'].toString(),
   for (final tag in (book['kind'] ?? '').toString().split(RegExp('[,\n]')))
@@ -53,17 +59,18 @@ class BookInfoScreen extends StatelessWidget {
       backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Colors.white,
       systemOverlayStyle: SystemUiOverlayStyle.light,
       iconTheme: const IconThemeData(color: Colors.white70),
-      title: Text(context.label('book_info', '书籍信息'), maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(context.label('book_info', '书籍信息'), maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, letterSpacing: 0)),
       actions: [
         if (edit) IconButton(
           tooltip: context.label('edit', '编辑'), onPressed: () => onAction('编辑书籍'),
-          icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
+          icon: const ImageIcon(AssetImage('assets/navigation/edit.png'), color: Colors.white),
         ),
         if (share) IconButton(
           tooltip: context.label('share', '分享'), onPressed: () => onAction('分享'),
-          icon: const ImageIcon(AssetImage('assets/navigation/share.png'), size: 20),
+          icon: const ImageIcon(AssetImage('assets/navigation/share.png'), size: 20, color: Colors.white),
         ),
-        if (!share || actions.isNotEmpty) readerMenuButton<String>(
+        if (!share || actions.isNotEmpty) SizedBox(width: 40, child: readerMenuButton<String>(
           tooltip: context.label('more_options', '更多'),
           color: color('background'),
           onSelected: onAction,
@@ -72,7 +79,7 @@ class BookInfoScreen extends StatelessWidget {
               readerMenuOption(color('text'), key, key, asset: key == '分享' ? 'share' : null,
                   checked: book[key] is bool ? book[key] : null),
           ],
-        ),
+        )),
       ],
     );
   }
@@ -90,8 +97,11 @@ class BookInfoScreen extends StatelessWidget {
       if (book['error'] case final String error)
         TextButton(onPressed: () => onAction('刷新'), child: Text('$error  ·  重试')),
       const SizedBox(height: 16),
-      SelectableText(book['intro'], style: TextStyle(color: color('secondary'), fontSize: 14, height: 1.45)),
-      const SizedBox(height: 20),
+      ConstrainedBox(constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(padding: const EdgeInsets.only(bottom: 12),
+          child: SelectableText(book['intro'], style: TextStyle(
+            color: bookSecondary(colors), fontSize: 14, height: 1.45, letterSpacing: 0)))),
+      const SizedBox(height: 8),
     ];
     return Theme(
       data: ThemeData(brightness: readerBrightness(background), useMaterial3: false),
@@ -147,8 +157,7 @@ class BookInfoScreen extends StatelessWidget {
       SizedBox(
         width: double.infinity, height: landscape ? 206 : 168,
         child: Stack(alignment: Alignment.topCenter, children: [
-          Positioned.fill(top: landscape ? 128 : 90, child: ClipPath(
-            clipper: const _Arc(), clipBehavior: Clip.antiAlias, child: ColoredBox(color: background))),
+          Positioned.fill(top: landscape ? 128 : 90, child: CustomPaint(painter: _Arc(background))),
           Card(
             margin: const EdgeInsets.all(3), elevation: 8,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(landscape ? 5 : 8)),
@@ -170,7 +179,7 @@ class BookInfoScreen extends StatelessWidget {
             onTap: () => onAction('name'),
             child: SizedBox(width: double.infinity, child: Text(book['name'],
               textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, maxLines: 2,
-              style: TextStyle(color: color('text'), fontSize: 20, fontWeight: FontWeight.bold))),
+              style: TextStyle(color: color('text'), fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 0))),
           ),
           const SizedBox(height: 8),
           if (kinds.isNotEmpty) BookLabels(kinds, color('accent')),
@@ -199,16 +208,18 @@ class BookInfoScreen extends StatelessWidget {
       value = book['local'] == true ? context.label('local_no_group', '本地未分组') : context.label('no_group', '未分组');
     }
     final text = Text(format.replaceFirst('%s', value), maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 13, color: color(icon == 'author' ? 'secondary' : 'summary')));
+        style: TextStyle(fontSize: 13, letterSpacing: 0,
+          color: icon == 'author' ? bookSecondary(colors) : color('summary')));
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 36),
+      constraints: BoxConstraints(minHeight: icon == 'author' || icon == 'latest' ? 36 : 40),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
           ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: 16, color: color('summary')),
           const SizedBox(width: 6),
-          Expanded(child: icon == 'author' && book['author'] != '' || icon == 'origin' && book['local'] != true
-              ? InkWell(onTap: () => onAction(icon), child: text) : text),
+          Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(end: 6),
+            child: icon == 'author' && book['author'] != '' || icon == 'origin' && book['local'] != true
+                ? InkWell(onTap: () => onAction(icon), child: text) : text)),
           if (action != null) ...[
             const SizedBox(width: 8),
             ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
@@ -239,7 +250,7 @@ class BookInfoScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           alignment: large ? Alignment.center : null,
           child: Center(widthFactor: 1, child: Text(title, textAlign: TextAlign.center,
-            style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: large ? 15 : 12,
+            style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: large ? 15 : 12, letterSpacing: 0,
                 fontWeight: large ? FontWeight.bold : FontWeight.normal))),
       )),
     );
@@ -247,7 +258,9 @@ class BookInfoScreen extends StatelessWidget {
 
   Widget _actions(BuildContext context) => ColoredBox(color: color('bottom'), child: SafeArea(top: false, child: Column(
     mainAxisSize: MainAxisSize.min, children: [
-      ReaderDivider(color: Color(colors['divider'] ?? 0x8fe0e0e0)),
+      ReaderDivider(color: Color(switch (colors['divider']) {
+        0xffe3e3e3 => 0x8fe0e0e0, 0xff444444 => 0xff363636, _ => colors['divider'] ?? 0x8fe0e0e0,
+      })),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Row(children: [
         Expanded(child: _button('shelf', book['shelf']
             ? context.label('remove_from_bookshelf', '删除书籍')
@@ -260,16 +273,21 @@ class BookInfoScreen extends StatelessWidget {
   )));
 }
 
-class _Arc extends CustomClipper<Path> {
-  const _Arc();
-  @override
-  Path getClip(Size size) => Path()
-    ..moveTo(0, 36)
-    ..quadraticBezierTo(size.width / 2, 0, size.width, 36)
-    ..lineTo(size.width, size.height)
-    ..lineTo(0, size.height)
-    ..close();
+class _Arc extends CustomPainter {
+  const _Arc(this.color);
+  final Color color;
 
   @override
-  bool shouldReclip(_Arc oldClipper) => false;
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 36)
+      ..quadraticBezierTo(size.width / 2, 0, size.width, 36)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_Arc old) => color != old.color;
 }

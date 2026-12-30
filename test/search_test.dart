@@ -8,6 +8,24 @@ import 'package:funread_app_flutter/search.dart';
 import 'cover_fixture.dart';
 
 void main() {
+  testWidgets('搜索与发现结果徽标从封面顶部对齐，保留书架标记和分类', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const cover = Key('cover');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SearchResultTile(
+      config: const {'accent': 0xff1762ff, 'text': 0xff212121, 'secondary': 0xff737373, 'summary': 0xff616670},
+      book: const {'name': '山中来信314', 'by': '作者：林舟', 'latest': '最新：第二章 渡口',
+        'kinds': ['小说'], 'intro': '简介：一封寄往山里的信。', 'count': 1, 'inShelf': true},
+      cover: const SizedBox.expand(key: cover), onTap: () {},
+    ))));
+    final badge = find.ancestor(of: find.text('1'), matching: find.byType(Container)).first;
+    expect(tester.getTopRight(badge).dx, 312);
+    expect(tester.getTopRight(badge).dy, tester.getTopLeft(find.byKey(cover)).dy);
+    expect(tester.getCenter(find.byIcon(Icons.circle)).dy, tester.getCenter(find.text('山中来信314')).dy);
+    expect(tester.widget<Text>(find.text('作者：林舟')).style!.color, const Color(0xa6000000));
+    expect(find.text('小说'), findsOneWidget);
+  });
+
   testWidgets('history shows local matches before searching and respects manual stop', (tester) async {
     const channel = MethodChannel('funread/search');
     final messenger = tester.binding.defaultBinaryMessenger;

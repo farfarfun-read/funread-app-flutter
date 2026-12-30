@@ -7,6 +7,30 @@ import 'api.dart';
 
 Brightness readerBrightness(Color color) => colorLight(color.toARGB32()) ? Brightness.light : Brightness.dark;
 
+// Android dims the screen once, even when a second dialog opens above the first.
+// Keep the route's hit barrier and the dialog state, and paint only the top scrim.
+Future<T?> readerDialog<T>({
+  required BuildContext context, required WidgetBuilder builder,
+  Color barrierColor = const Color(0x99000000), AnimationStyle? animationStyle,
+}) => showDialog<T>(
+  context: context, barrierColor: Colors.transparent, useSafeArea: false, animationStyle: animationStyle,
+  builder: (context) {
+    final content = SafeArea(child: Builder(builder: builder));
+    if (barrierColor.a == 0) return content;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Stack(fit: StackFit.expand, children: [
+        IgnorePointer(child: ColoredBox(color: ModalRoute.isCurrentOf(context) == true ? barrierColor : Colors.transparent)),
+        content,
+      ]),
+    );
+  },
+);
+
 class ReaderTheme extends StatelessWidget {
   const ReaderTheme({super.key, required this.config, required this.child, this.brightness = readerBrightness});
 
@@ -169,7 +193,8 @@ class ReaderSearchField extends StatelessWidget {
           Expanded(child: TextField(
             controller: controller, onChanged: onChanged, textInputAction: TextInputAction.search,
             focusNode: focusNode, onSubmitted: onSubmitted ?? (_) => FocusScope.of(context).unfocus(),
-            style: TextStyle(fontSize: 14, color: fg),
+            style: TextStyle(fontSize: 14, color: fg, letterSpacing: 0),
+            cursorColor: fg,
             decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
               hint: ReaderSearchHint(label: hint ?? config['hint'], foreground: fg)),
           )),
@@ -182,7 +207,7 @@ class ReaderSearchField extends StatelessWidget {
                 FocusScope.of(context).unfocus();
               }, tooltip: config['labels']['clear'],
               constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,
-              icon: Icon(Icons.close, color: fg, size: 18)),
+              icon: Icon(Icons.close, color: fg, size: 24)),
             if (onSubmitted != null && config['labels']['search'] != null) IconButton(
               onPressed: () => onSubmitted!(value.text), tooltip: config['labels']['search'],
               constraints: const BoxConstraints.tightFor(width: 28), padding: EdgeInsets.zero,
@@ -331,14 +356,18 @@ Future<T?> readerToolbarMenu<T>({
             role: SemanticsRole.menu,
             scopesRoute: true, namesRoute: true, explicitChildNodes: true,
             label: MaterialLocalizations.of(dialog).popupMenuLabel,
-            child: Material(
-              elevation: 8, color: color ?? menu.color ?? theme.colorScheme.surface,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(boxShadow: [
+                BoxShadow(color: Color(0x0e000000), blurRadius: 4, offset: Offset(0, 4)),
+                BoxShadow(color: Color(0x27000000), blurRadius: 20, offset: Offset(0, 16)),
+              ]),
+              child: Material(color: color ?? menu.color ?? theme.colorScheme.surface,
               child: PopupMenuTheme(data: menu.copyWith(textStyle: text), child: SizedBox(
                 width: 196, child: SingleChildScrollView(
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: items),
                 ),
-              )),
+              ))),
             ),
           ),
         ));
@@ -370,7 +399,7 @@ PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {
 }) {
   return PopupMenuItem(value: value,
     textStyle: TextStyle(fontSize: 16, letterSpacing: 0, color: color),
-    padding: EdgeInsets.symmetric(horizontal: asset == null ? 16 : 8),
+    padding: EdgeInsets.only(left: asset == null ? 16 : 8, right: checked == null ? 16 : 20),
     child: Semantics(checked: checked, inMutuallyExclusiveGroup: radio, child: Row(children: [
       if (asset != null) ...[
         ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color),
@@ -379,7 +408,7 @@ PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {
       Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
       if (checked != null)
         Icon(radio ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
-            : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: checkColor ?? color, size: 22),
+            : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: checkColor ?? color, size: 24),
     ])),
   );
 }

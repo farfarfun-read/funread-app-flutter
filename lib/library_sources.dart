@@ -1523,25 +1523,21 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
       final single = _scope.url == null ? null :
           rows.where((row) => row['bookSourceUrl'] == _scope.url).firstOrNull;
       final selected = _scope.groups.where(groups.contains).toList();
-      PopupMenuItem<(String, String?)> item(String key, String title, [IconData? icon, String? group]) =>
-          PopupMenuItem(value: (key, group), child: Row(children: [
-            Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            if (icon != null) Icon(icon, size: 22, color: Color(widget.colors!['text'])),
-          ]));
+      PopupMenuItem<(String, String?)> item(String key, String title, {bool? checked, bool radio = false, String? group}) =>
+          readerMenuOption(Color(widget.colors!['text']), (key, group), title, checked: checked, radio: radio);
       final size = MediaQuery.sizeOf(context);
       final action = await readerToolbarMenu<(String, String?)>(
         context: context, requestFocus: false,
         anchor: Offset(size.width, MediaQuery.paddingOf(context).top + kToolbarHeight / 2),
         items: [
-          item('precision', context.label('precision_search', '精准搜索'),
-              widget.library.precisionSearch ? Icons.check_box : Icons.check_box_outline_blank),
+          item('precision', context.label('precision_search', '精准搜索'), checked: widget.library.precisionSearch),
           item('manage', context.label('book_source_manage', '书源管理')),
           item('scope', context.label('groups_or_source', '多分组/书源')),
-          if (single != null) item('all', single['bookSourceName'], Icons.check_box),
-          for (final name in selected) item('remove', name, Icons.check_box, name),
+          if (single != null) item('all', single['bookSourceName'], checked: true),
+          for (final name in selected) item('remove', name, checked: true, group: name),
           item('all', context.label('all_source', '全部书源'),
-              selected.isEmpty && single == null ? Icons.radio_button_checked : Icons.radio_button_off),
-          for (final name in groups.difference(selected.toSet())) item('group', name, Icons.radio_button_off, name),
+              checked: selected.isEmpty && single == null, radio: true),
+          for (final name in groups.difference(selected.toSet())) item('group', name, checked: false, radio: true, group: name),
           item('log', context.label('log', '日志')),
         ],
       );
@@ -1604,6 +1600,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
     backgroundColor: widget.colors == null ? null : Color(widget.colors!['background']),
     floatingActionButton: !_grouped || (!_loading && !_more) ? null : FloatingActionButton(
       mini: true, tooltip: _loading ? context.label('stop', '停止') : context.label('next_page', '下一页'),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       backgroundColor: widget.colors?['accent'] == null ? null : Color(widget.colors!['accent']),
       onPressed: !_loading ? () => _search(_term, more: true) : () => setState(() {
         _cancel();
@@ -1614,6 +1611,9 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
     ),
     appBar: AppBar(
       titleSpacing: _grouped ? 0 : null,
+      iconTheme: _grouped && widget.colors != null ? IconThemeData(
+        color: readerBrightness(Color(widget.colors!['primary'])) == Brightness.dark ? Colors.white70 : Colors.black54,
+      ) : null,
       title: _grouped && widget.colors != null
           ? ReaderSearchField(
               config: {...widget.colors!, 'labels': {

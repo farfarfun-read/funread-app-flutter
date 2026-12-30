@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'book_info.dart' show bookSecondary;
 import 'reader_theme.dart';
 import 'reading_settings.dart' show ReadingText;
 import 'search_scope.dart';
@@ -180,6 +181,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   String _query = '', _last = '';
   int _generation = 0, _done = 0, _total = 0;
   bool _filtering = false, _loading = true, _choosing = false;
+  // Turning off loading leaves counts on the current Android rows until the next query.
+  late bool _showWords = _words;
   Library get db => widget.library;
   String get _name => widget.book['name'];
   String get _author => bookAuthor(widget.book['author'] ?? '');
@@ -211,6 +214,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   Future<void> _load({String? refresh, bool searchIfEmpty = true}) async {
     final id = ++_generation;
+    _showWords = _words;
     setState(() {
       _loading = true;
       _error = null;
@@ -310,7 +314,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       if (score != 0) return score;
       final site = weight(b).compareTo(weight(a));
       if (site != 0) return site;
-      if (_words) {
+      if (_showWords) {
         final int first = a['chapterWordCount'] ?? -1, second = b['chapterWordCount'] ?? -1;
         if ((first > 1000) != (second > 1000)) return first > 1000 ? -1 : 1;
         final chapter = index(b).compareTo(index(a));
@@ -382,6 +386,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   Future<void> _search({String? only, bool refreshList = false, bool missingWords = false}) async {
     final id = ++_generation;
+    _showWords = _words;
     final previous = <String, List<Map>>{};
     if (refreshList) {
       for (final row in _rows) {
@@ -497,12 +502,15 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       return;
     }
     if (!await _saveOption(key, group ?? (_options[key] != true))) return;
+    if (key == 'loadWords') {
+      if (_words) await _search(refreshList: true, missingWords: true);
+      return;
+    }
+    if (key == 'group' || key == 'checkAuthor') _showWords = _words;
     _update();
     if (key == 'group') {
       _stop();
       if (_rows.isEmpty) await _search();
-    } else if (key == 'loadWords' && _words) {
-      await _search(refreshList: true, missingWords: true);
     }
   }
 
@@ -518,15 +526,17 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       'close': context.label('close', '关闭'),
     };
     final box = context.findRenderObject() as RenderBox;
+    PopupMenuItem<String> toggle(String key, String title, bool checked, {bool radio = false}) =>
+        readerMenuOption(_text, key, title, checked: checked, radio: radio,
+          checkColor: checked ? (radio ? _text : _accent) : bookSecondary(widget.colors));
     final choice = await readerToolbarMenu<String>(
       context: context,
       anchor: box.localToGlobal(Offset(box.size.width, kToolbarHeight / 2)),
       items: groups ? [
         PopupMenuItem(enabled: false, child: Text(context.label('group', '分组'),
-            style: TextStyle(fontSize: 14, color: Color(widget.colors['secondary'] ?? widget.colors['summary'])))),
+            style: TextStyle(fontSize: 14, color: bookSecondary(widget.colors)))),
         for (final name in ['', ..._groups])
-          readerMenuOption(_text, name, name.isEmpty ? context.label('all_source', '全部书源') : name,
-              checked: _group == name, radio: true, checkColor: _group == name ? _text : _text.withValues(alpha: .65)),
+          toggle(name, name.isEmpty ? context.label('all_source', '全部书源') : name, _group == name, radio: true),
       ] : [
         for (final entry in labels.entries)
           if (entry.key == 'group')
@@ -534,10 +544,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               Expanded(child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
               Icon(Icons.arrow_right, color: _text.withValues(alpha: .65)),
             ]))
-          else readerMenuOption(_text, entry.key, entry.value,
-              checked: ['checkAuthor', 'loadWords', 'loadInfo', 'loadToc'].contains(entry.key)
-                  ? _options[entry.key] == true : null,
-              checkColor: _options[entry.key] == true ? _accent : _text.withValues(alpha: .65)),
+          else if (const {'checkAuthor', 'loadWords', 'loadInfo', 'loadToc'}.contains(entry.key))
+            toggle(entry.key, entry.value, _options[entry.key] == true)
+          else readerMenuOption(_text, entry.key, entry.value),
       ],
     );
     if (!mounted || choice == null) return;
@@ -764,8 +773,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   );
 
   double _height(Map row) {
-    final lines = 2 + (_words && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
-        + (_words && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
+    final lines = 2 + (_showWords && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
+        + (_showWords && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
     final line = (MediaQuery.textScalerOf(context).scale(14) * 20 / 14).roundToDouble();
     return (lines > 2 ? 26 : 20) + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
   }
@@ -788,6 +797,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   }
 
   void _filter(String text) {
+    _showWords = _words;
     _query = text.trim().toLowerCase();
     _update();
   }
@@ -804,30 +814,33 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget _toolbar() {
     final primary = Color(widget.colors['primary']);
     final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
+    final secondary = color.withValues(alpha: .7);
     final search = context.label('search', '搜索');
     Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: color, fontSize: size, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
-    return Material(color: primary, elevation: 5, shadowColor: Colors.black54,
+      style: TextStyle(color: size == 20 ? color : secondary, fontSize: size, letterSpacing: 0,
+        height: 1.5, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
+    return Material(color: primary, elevation: 5, shadowColor: Colors.black26,
       child: SizedBox(height: kToolbarHeight, child: Row(children: [
         if (_filtering) ...[
           const SizedBox(width: 24),
-          Expanded(child: TextField(
-            controller: _filterText, autofocus: true, textInputAction: TextInputAction.search,
-            style: TextStyle(color: color, fontSize: 18),
-            decoration: InputDecoration(
-              hint: Align(alignment: AlignmentDirectional.centerStart,
-                child: ImageIcon(const AssetImage('assets/navigation/search.png'),
-                  size: 20, color: color.withValues(alpha: .25))),
-              contentPadding: const EdgeInsetsDirectional.only(start: 12),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: color.withValues(alpha: .12))),
-              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: color.withValues(alpha: .25))),
-            ),
-            onChanged: _filter,
-          )),
-          IconButton(tooltip: context.label('abc_searchview_description_clear', '清除查询'),
-              icon: Icon(Icons.close, color: color.withValues(alpha: _filterText.text.isEmpty ? .25 : 1)),
-              onPressed: _clearFilter),
-          const SizedBox(width: 4),
+          Expanded(child: Container(height: 48,
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: color.withValues(alpha: .12)))),
+            child: Row(children: [
+              const SizedBox(width: 8),
+              Expanded(child: TextField(
+                controller: _filterText, autofocus: true, textInputAction: TextInputAction.search,
+                cursorColor: color, style: TextStyle(color: color, fontSize: 18, height: 1.5, letterSpacing: 0),
+                decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
+                  hint: Align(alignment: AlignmentDirectional.centerStart, heightFactor: 1,
+                    child: Padding(padding: const EdgeInsetsDirectional.only(start: 4),
+                      child: Icon(Icons.search, size: 22, color: color.withValues(alpha: .25))))),
+                onChanged: _filter,
+              )),
+              SizedBox(width: 40, child: IconButton(tooltip: context.label('abc_searchview_description_clear', '清除查询'),
+                icon: Icon(Icons.close, color: color.withValues(alpha: _filterText.text.isEmpty ? .25 : 1)),
+                onPressed: _clearFilter)),
+            ]))),
+          const SizedBox(width: 8),
         ] else ...[
           if (!_single) ...[
             SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context))),
@@ -835,17 +848,17 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           ] else const SizedBox(width: 16),
           Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              title(widget.chapter?['title'] ?? _name, 20),
-              if (!_single && _author.isNotEmpty) title(_author, 14),
+              Flexible(flex: 5, child: title(widget.chapter?['title'] ?? _name, 20)),
+              if (!_single && _author.isNotEmpty) Flexible(flex: 4, child: title(_author, 16)),
             ])),
-          IconButton(tooltip: search, icon: ImageIcon(const AssetImage('assets/navigation/search.png'), color: color),
+          IconButton(tooltip: search, icon: Icon(Icons.search, color: secondary),
               onPressed: () => setState(() => _filtering = true)),
           IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
               icon: _loading ? Icon(Icons.stop, color: color)
                   : ImageIcon(const AssetImage('assets/navigation/refresh_black_24dp.png'), color: color),
               onPressed: _loading ? _stop : () => _search()),
           SizedBox(width: 40, child: IconButton(tooltip: context.label('more_options', '更多'),
-              icon: Icon(Icons.more_vert, color: color), onPressed: () => _optionsMenu())),
+              icon: Icon(Icons.more_vert, color: secondary), onPressed: () => _optionsMenu())),
         ],
       ])));
   }
@@ -855,7 +868,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final background = Color(widget.colors['background']);
     final String progress = _total == 0 || _single ? widget.book['originName'] ?? ''
         : '结果 ${_rows.length}, 当前进度 $_done / $_total: $_last';
-    final caption = TextStyle(color: _text, fontSize: 12);
+    final caption = TextStyle(color: _text, fontSize: 12, letterSpacing: 0);
     Widget arrow(String label, IconData icon, String target) => SizedBox.square(dimension: 36,
       child: IconButton(padding: EdgeInsets.zero, tooltip: label,
         icon: Icon(icon, color: _text, size: 36), onPressed: () => _scroll(target)));
@@ -914,19 +927,16 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget _item(BuildContext context, Map row) {
     final score = _score(row);
     final current = row['bookUrl'] == widget.book['bookUrl'];
-    final secondary = switch (widget.colors['secondary']) {
-      0xff737373 => const Color(0xa6000000),
-      0xffbdbdbd => const Color(0xb3ffffff),
-      _ => Color(widget.colors['secondary'] ?? widget.colors['summary']),
-    };
+    final secondary = bookSecondary(widget.colors);
     Widget line(String text, {bool primary = false, int lines = 1}) => Text(text,
       maxLines: lines, softWrap: false, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 20 / 14, letterSpacing: 0));
     Widget rate(int value, String label, int light, int active) => Expanded(child: Semantics(
       key: ValueKey((row['bookUrl'], value)), container: true, button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
-        child: Center(child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
-          color: Color(score == 0 ? light : active), width: 20, height: score == 0 ? 15 : 20)))),
+        child: Padding(padding: const EdgeInsets.all(5), child: Center(
+          child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
+            color: Color(score == 0 ? light : active), width: 20, height: 20, fit: BoxFit.contain))))),
     ));
     final String latest = row['latestChapterTitle'] ?? '';
     return InkWell(
@@ -934,7 +944,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       onLongPress: () => _menu(context, row),
       child: Column(children: [
         Expanded(child: Row(children: [
-          SizedBox(width: 30, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5),
+          SizedBox(width: 30, child: Padding(padding: EdgeInsets.only(top: score >= 0 ? 5 : 0, bottom: score <= 0 ? 5 : 0),
             child: Column(children: [
               if (score >= 0) rate(1, context.label('like_source', '赞'), 0xffffcdd2, 0xffff5252),
               if (score <= 0) rate(-1, context.label('not_like_source', '踩'), 0xffbbdefb, 0xff448aff),
@@ -948,9 +958,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               ]),
               const SizedBox(height: 2),
               line(latest.isEmpty ? '无最新章节' : latest),
-              if (_words) const SizedBox(height: 2),
-              if (_words && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
-              if (_words && (row['respondTime'] ?? -1) >= 0) line("响应时间：${row['respondTime']} ms"),
+              if (_showWords) const SizedBox(height: 2),
+              if (_showWords && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
+              if (_showWords && (row['respondTime'] ?? -1) >= 0) line("响应时间：${row['respondTime']} ms"),
             ])),
           SizedBox(width: 40, child: current ? Center(child: Icon(Icons.check, size: 24, color: _text)) : null),
         ])),
