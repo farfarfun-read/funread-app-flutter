@@ -1820,6 +1820,60 @@ void main() {
     expect(find.byType(Slider), findsOneWidget);
   });
 
+  testWidgets('漫画滤镜和墨水屏可逐级调整，拖动结束再应用，退出后保留设置', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 892);
+    addTearDown(tester.view.reset);
+    final db = _Books();
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    final saves = <String, Object>{'mangaThreshold': 254};
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', flags: defaultMangaFlags | 4,
+      settings: saves, save: (k, v) => saves[k] = v, onFlags: (_) {},
+    )));
+    await tester.pumpAndSettle();
+    final pages = find.byType(MangaPages);
+    Future<void> open(String label) async {
+      if (find.byTooltip('更多选项').evaluate().isEmpty) await _tap(tester, pages);
+      await _tap(tester, find.byTooltip('更多选项'));
+      await tester.ensureVisible(find.text(label));
+      await _tap(tester, find.text(label));
+    }
+    Future<void> close() async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    await open('墨水屏设置');
+    expect(tester.getCenter(find.text('254')).dy, closeTo(463.5, 1));
+    await _tap(tester, find.byTooltip('加'));
+    await _tap(tester, find.byTooltip('加'));
+    expect(find.text('255'), findsOneWidget);
+    await close();
+    expect(saves['mangaThreshold'], 255);
+    await open('墨水屏设置');
+    await close();
+    expect(saves['mangaThreshold'], 255);
+    await open('滤镜');
+    expect(find.byType(Slider), findsNWidgets(5));
+    final red = find.byType(Slider).at(1);
+    tester.widget<Slider>(red).onChanged!(43);
+    await tester.pump();
+    expect(find.text('43'), findsOneWidget);
+    expect(tester.widget<MangaPages>(pages).state['color'], '');
+    tester.widget<Slider>(red).onChangeEnd!(43);
+    await tester.pump();
+    await _tap(tester, find.byTooltip('减').at(1));
+    await close();
+    expect(mangaColors(saves['mangaColor'] as String), [0, 42, 0, 0, 0]);
+    await open('滤镜');
+    expect(find.text('42'), findsOneWidget);
+    await _tap(tester, find.text('重置'));
+    await close();
+    expect(saves['mangaColor'], '');
+  });
+
   testWidgets('manga settings limit automatic motion to one session and keep the current volume', (tester) async {
     final db = _Books();
     for (final row in db.entries) {

@@ -17,6 +17,7 @@ import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'number_picker.dart';
 import 'photo.dart';
+import 'read_style.dart' show readingSlider;
 import 'reader_theme.dart';
 import 'source_reader.dart';
 
@@ -117,69 +118,74 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     if (!speed) _warmImages();
   }
 
-  void _adjust(bool ink) {
-    final colors = mangaColors(_color);
-    showModalBottomSheet<void>(
-      context: context,
-      barrierColor: Colors.transparent,
-      useSafeArea: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) {
-          Widget slider(String label, int current, ValueChanged<int> change) => Row(
-            children: [
-              Text(label),
-              Expanded(
-                child: Slider(
-                  max: 255, value: current.toDouble(), divisions: 255,
-                  onChanged: (value) {
-                    setState(() => change(value.round()));
-                    update(() {});
-                  },
-                ),
+  Future<void> _panel(Widget child, {bool dim = false}) => readerDialog<void>(
+    context: context,
+    barrierColor: dim ? const Color(0x99000000) : Colors.transparent,
+    builder: (_) => Dialog(
+      backgroundColor: widget.colors == null ? null : Color(widget.colors!['background']),
+      insetPadding: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+      clipBehavior: Clip.antiAlias,
+      elevation: 20,
+      child: child,
+    ),
+  );
+
+  Future<void> _adjust(bool ink) async {
+    final scheme = Theme.of(context).colorScheme;
+    final controls = {
+      'accent': widget.colors?['accent'] ?? scheme.primary.toARGB32(),
+      'text': widget.colors?['text'] ?? scheme.onSurface.toARGB32(),
+      'labels': {'minus': context.label('reduce', '减'), 'plus': context.label('plus', '加')},
+    };
+    final names = ink ? [context.label('manga_epaper_value', '阈值')] : [context.label('brightness', '亮度'), 'R', 'G', 'B', 'A'];
+    final values = ink ? [_threshold] : mangaColors(_color);
+    final title = ink ? context.label('manga_epaper_stting', '墨水屏设置') : context.label('manga_color_filter', '滤镜');
+    await _panel(StatefulBuilder(builder: (dialog, update) {
+      void commit(int index, int value) {
+        if (!mounted) return;
+        values[index] = value;
+        setState(() {
+          if (ink) {
+            _threshold = value;
+          } else {
+            _color = mangaColorJson(values);
+            if (index == 0) {
+              _sessionBrightness = value;
+              if (_visible) _brightness(value);
+            }
+          }
+        });
+        update(() {});
+      }
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [
+            Expanded(child: Text(title, style: TextStyle(
+              color: Color(controls['accent'] as int), fontSize: 18, height: 1.5, letterSpacing: 0,
+            ))),
+            if (!ink && (_color.isNotEmpty || _sessionBrightness != null))
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: Size.zero, padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                onPressed: () {
+                  values.fillRange(0, values.length, 0);
+                  setState(() => _color = '');
+                  if (_sessionBrightness != null) _brightness(null);
+                  _sessionBrightness = null;
+                  update(() {});
+                },
+                child: Text(dialog.label('reset', '重置')),
               ),
-              Text('$current'),
-            ],
-          );
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(ink ? context.label('manga_epaper_stting', '墨水屏设置') : context.label('manga_color_filter', '滤镜'),
-                    style: Theme.of(context).textTheme.titleMedium),
-                  if (ink)
-                    slider(context.label('manga_epaper_value', '阈值'), _threshold, (v) => _threshold = v)
-                  else ...[
-                    for (final (i, name) in [context.label('brightness', '亮度'), 'R', 'G', 'B', 'A'].indexed)
-                      slider(name, colors[i], (v) {
-                        colors[i] = v;
-                        _color = mangaColorJson(colors);
-                        if (i == 0) {
-                          _sessionBrightness = v;
-                          if (_visible) _brightness(v);
-                        }
-                      }),
-                    TextButton(
-                      onPressed: () {
-                        colors.fillRange(0, colors.length, 0);
-                        setState(() => _color = '');
-                        update(() {});
-                        if (_sessionBrightness != null) _brightness(null);
-                        _sessionBrightness = null;
-                      },
-                      child: Text(context.label('reset', '重置')),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() {
-      if (mounted) widget.save(ink ? 'mangaThreshold' : 'mangaColor', ink ? _threshold : _color);
-    });
+          ])),
+          for (final (i, name) in names.indexed)
+            readingSlider(controls, name, values[i], 255, (value) => commit(i, value),
+              drag: (value) => update(() => values[i] = value)),
+        ]),
+      );
+    }));
+    if (mounted) widget.save(ink ? 'mangaThreshold' : 'mangaColor', ink ? _threshold : _color);
   }
 
   bool _menu = false, _visible = true;
@@ -572,23 +578,14 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
         _number(true);
         return;
       case -3:
-        readerDialog<void>(
-          context: context,
-          builder: (_) => Dialog(
-            insetPadding: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
-            clipBehavior: Clip.antiAlias,
-            elevation: 20,
-            child: MangaFooterPanel(
-              saved: _footer,
-              colors: widget.colors,
-              changed: (value) {
-                setState(() => _footer = value);
-                widget.save('mangaFooter', value);
-              },
-            ),
-          ),
-        );
+        _panel(MangaFooterPanel(
+          saved: _footer,
+          colors: widget.colors,
+          changed: (value) {
+            setState(() => _footer = value);
+            widget.save('mangaFooter', value);
+          },
+        ), dim: true);
         return;
       case -4:
       case -5:
