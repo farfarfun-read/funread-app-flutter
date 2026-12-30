@@ -36,6 +36,9 @@ void main() {
       const Color(0xff0000ff));
     await tap('Custom');
     expect(tester.widgetList<TextField>(find.byType(TextField)).every((field) => field.enabled!), isTrue);
+    final scope = tester.widget<TextField>(find.byType(TextField).last).decoration!;
+    expect(scope.labelText, 'Range');
+    expect(scope.hintText, '1-5,8,10-18');
     await tester.tap(find.byTooltip('Execute script'));
     await tester.pumpAndSettle();
     expect(calls.single.$2, 'name + epubIndex');

@@ -246,18 +246,21 @@ def replacement_rules(api, book, query):
     api("saveReplaceRule", draft)
     try:
         api("saveReplaceRule", {**draft, "pattern": "("}, reject=True)
-        assert "雪花" in api("getChapterList?" + query)[0]["title"]
+        # Android BookController exposes the stored title but filters the chapter body.
+        assert api("getChapterList?" + query)[0]["title"] == "第一章 雪😀"
         assert "雪花" in api("getBookContent?" + query + "&index=2")
     finally:
         rules = json.loads(api("getReplaceRules"))
         api("deleteReplaceRule", next(r for r in rules if r["id"] == draft["id"]))
-    assert "雪花" not in api("getChapterList?" + query)[0]["title"]
+    assert api("getChapterList?" + query)[0]["title"] == "第一章 雪😀"
+    original = api("getBookContent?" + query + "&index=2")
+    assert "雪" in original and "雪花" not in original, original
     assert not any(r["id"] == draft["id"] for r in json.loads(api("getReplaceRules")))
 
 
-def progress(api, book, query):
+def progress(api, book, query, first):
     rows = api("refreshToc?" + query)
-    assert [r["title"] for r in rows] == ["第一章 开篇", "第二章 雪"], rows
+    assert [r["title"] for r in rows] == [first, "第二章 雪"], rows
     change = {"name": book["name"], "author": book["author"], "durChapterIndex": 1,
               "durChapterTitle": rows[1]["title"], "durChapterPos": 4,
               "durChapterTime": book["durChapterTime"] + 1}
@@ -447,8 +450,11 @@ def paired_session(check):
                 assert [c["title"] for c in chapters] == ["初雪", "晴天"]
                 status, _, image = web(address, "cover?" + key, token)
                 assert status == 200 and image == (FIXTURES / "cover.png").read_bytes()
-            if name == "utf8.txt":
-                progress(api, book, key)
+            # The first matching default rule requires whitespace before 第. A BOM is not whitespace.
+            if name in ("utf8.txt", "prefixed.txt"):
+                first = "前言" if name == "utf8.txt" else "第一章 开篇"
+                assert chapters[0]["title"] == first, chapters
+                progress(api, book, key, first)
         finally:
             latest = next(b for b in api("getBookshelf") if b["bookUrl"] == book["bookUrl"])
             api("deleteBook", latest)
@@ -469,6 +475,7 @@ def paired_session(check):
     text = "第一章 开篇\r\n起点😀\r\n第二章 雪\r\n终点"
     for name, encoding in (("utf8.txt", "utf-8"), ("little.txt", "utf-16le"), ("big.md", "utf-16be")):
         check(name, local_book, name, ("\ufeff" + text).encode(encoding), ["起点😀", "终点"])
+    check("prefixed.txt", local_book, "prefixed.txt", ("\n" + text).encode(), ["起点😀", "终点"])
     for name, fixture, expected in (
         ("ci.epub", "ci.epub", ["落雪😀", "春光明媚"]),
         ("ci.mobi", "ci.mobi", ["起点😀", "终点"]),
@@ -778,6 +785,33 @@ def open_backup():
         locate("^WebDav 服务器地址")
 
 
+def set_backup_password():
+    locate("^" + labels["set_local_password"] + "$")
+    field, = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+              if n.get("class") == "android.widget.EditText" or n.get("resource-id", "").endswith(":id/edit_view")]
+    x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
+    shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+    time.sleep(.5)
+    shell("input", "text", "84260431")
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        back()
+    locate("^(确定|确认|OK)$", tap=True)
+
+
+def remote_book_folder(version):
+    folder = "FunReadRemote" + version
+    shell("mkdir", "-p", "/sdcard/Documents/" + folder)
+    locate(labels["select_book_folder"])
+    locate("公共目录")
+    screen(version + "-storage-help")
+    locate("^(确定|确认|OK)$", tap=True)
+    locate(labels["sys_folder_picker"], tap=True)
+    locate("^Documents$", tap=True, scroll=True)
+    locate("^" + folder + "$", tap=True, scroll=True)
+    locate("使用[此该]文件夹", tap=True)
+    locate("^允许$", tap=True)
+
+
 def legacy_restore():
     # Keep the Downloads provider's newly exported backup.zip intact.
     for name in ("backup.zip", "legacy.txt"):
@@ -809,6 +843,14 @@ def legacy_restore():
     locate("^保存到其他远程书库$", tap=True)
     locate("已保存 1 个远程书库")
     back()
+    if APP.endswith(".debug") and Path("build/baseline.apk").exists():
+        locate(labels["other_setting"], tap=True, scroll=True)
+        locate("^" + labels["set_local_password"], tap=True, scroll=True)
+        set_backup_password()
+        back()
+        open_backup()
+        export_android_copy("reverse-protected.zip", protected=True)
+        back()
     open_backup()
     locate("^WebDav 密码", scroll=True)
     locate("CIWebDAV", scroll=True)
@@ -817,6 +859,7 @@ def legacy_restore():
     back()
     locate(labels["more_options"], tap=True)
     locate("^" + labels["add_remote_book"] + "$", tap=True, scroll=True)
+    remote_book_folder("flutter")
     locate(labels["server_config"])
     # Choosing a row must not connect to the fixture server until confirmed.
     locate("CIWebDAV", tap=True)
@@ -2122,7 +2165,7 @@ def profile_screens(version):
         locate("^" + labels["bookshelf"] + "$")
 
 
-def first_run(version):
+def first_run(version, *, password=False):
     locate(labels["privacy_policy"], timeout=60)
     screen(version + "-privacy")
     locate("^" + labels["agree"] + "$", tap=True)
@@ -2131,14 +2174,17 @@ def first_run(version):
     back()
     locate(labels["set_local_password"])
     screen(version + "-local-password")
-    locate("^" + labels["cancel"] + "$", tap=True)
+    if password:
+        set_backup_password()
+    else:
+        locate("^" + labels["cancel"] + "$", tap=True)
 
 
-def original():
+def original(*, password=False):
     package = "com.farfarfun.funread"
     adb("install", "build/baseline.apk", timeout=120)
     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
-    first_run("original")
+    first_run("original", password=password)
     navigation("original")
     locate("^" + labels["discovery"] + "$", tap=True)
     time.sleep(1)
@@ -2155,48 +2201,86 @@ def original():
     return package
 
 
+def export_android_copy(name, *, protected=False):
+    locate("^本地导出原版 ZIP$", tap=True, scroll=True)
+    if protected:
+        locate("包含已保存的 WebDAV 账号和远程书库", tap=True, scroll=True)
+    locate("^确定$", tap=True)
+    # Read the real export while Android's share sheet holds it open.
+    for _ in range(30):
+        files = shell("run-as", APP, "find", "databases/backups", "-name", "FunRead.zip").splitlines()
+        if files and any("mCurrentFocus=" in line and "ChooserActivity" in line
+                         for line in shell("dumpsys", "window", "displays").splitlines()):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Android chooser never received the backup")
+    source, = files
+    exported = FIXTURES / name
+    exported.write_bytes(adb("exec-out", "run-as", APP, "cat", source))
+    with ZipFile(exported) as archive:
+        assert any(row["groupName"] == FLUTTER_GROUP for row in json.loads(archive.read("bookGroup.json")))
+        if protected:
+            assert archive.read("servers.json").startswith(b"v2:")
+            for member in archive.namelist():
+                contents = archive.read(member)
+                assert b"ciSecret" not in contents and b"84260431" not in contents
+        else:
+            assert "servers.json" not in archive.namelist()
+        assert b"web_dav_password" not in archive.read("config.xml")
+    back()
+    time.sleep(1)
+    if any("mCurrentFocus=" in line and "ChooserActivity" in line
+           for line in shell("dumpsys", "window", "displays").splitlines()):
+        back()
+    locate("^本地导出原版 ZIP$", scroll=True)
+
+
+def restore_android_copy(package, name, *, first=False):
+    exported = FIXTURES / name
+    path = "/sdcard/Download/" + name
+    adb("push", exported, path)
+    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    locate("^" + labels["my"] + "$", tap=True)
+    locate(labels["backup_restore"], tap=True, scroll=True)
+    if first:
+        locate("^" + labels["help"] + "$")
+        back()
+    locate("^" + labels["restore"] + "$", hold=True, scroll=True)
+    locate(labels["sys_file_picker"], tap=True)
+    pick_document(name, labels["backup_restore"])
+    time.sleep(3)
+    shell("am", "force-stop", package)
+    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+    shell("rm", path)
+
+
 def reverse_restore():
     assert APP == "com.farfarfun.funread.flutter.debug"
     shell("am", "force-stop", APP)
     launch()
     tab("my")
     open_backup()
-    locate("^本地导出原版 ZIP$", tap=True, scroll=True)
-    locate("^确定$", tap=True)
-    # Read the real export while Android's share sheet holds it open.
-    for _ in range(30):
-        files = shell("run-as", APP, "find", "databases/backups", "-name", "FunRead.zip").splitlines()
-        if files and "ChooserActivity" in shell("dumpsys", "activity", "activities"):
-            break
-        time.sleep(1)
-    else:
-        raise AssertionError("Android chooser never received the backup")
-    source, = files
-    exported = FIXTURES / "reverse.zip"
-    exported.write_bytes(adb("exec-out", "run-as", APP, "cat", source))
-    with ZipFile(exported) as archive:
-        assert any(row["groupName"] == FLUTTER_GROUP for row in json.loads(archive.read("bookGroup.json")))
-        assert "servers.json" not in archive.namelist()
-    back()
-    path = "/sdcard/Download/reverse.zip"
-    adb("push", exported, path)
-    shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
-    package = original()
-    locate("^" + labels["my"] + "$", tap=True)
-    locate(labels["backup_restore"], tap=True, scroll=True)
-    locate("^" + labels["help"] + "$")
-    back()
-    locate("^" + labels["restore"] + "$", hold=True, scroll=True)
-    locate(labels["sys_file_picker"], tap=True)
-    pick_document("reverse.zip", labels["backup_restore"])
-    time.sleep(3)
-    shell("am", "force-stop", package)
-    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+    export_android_copy("reverse.zip")
+    package = original(password=True)
+    restore_android_copy(package, "reverse.zip", first=True)
     locate(labels["more_options"], tap=True)
     locate(labels["group_manage"], tap=True, scroll=True)
     locate(FLUTTER_GROUP, scroll=True)
     screen("original-restored-flutter-group")
-    shell("rm", path)
+    back()
+    restore_android_copy(package, "reverse-protected.zip")
+    locate(labels["more_options"], tap=True)
+    locate("^" + labels["add_remote_book"] + "$", tap=True, scroll=True)
+    remote_book_folder("original")
+    locate("^" + labels["help"] + "$")
+    back()
+    locate(labels["more_options"], tap=True)
+    locate("^" + labels["server_config"] + "$", tap=True)
+    locate("CIWebDAV")
+    assert "ciSecret" not in (OUT / "last.xml").read_text()
+    screen("original-restored-server")
+    print("Verified v1.3.1 restored an opt-in encrypted WebDAV server without connecting", flush=True)
 
 
 def coexist():
@@ -2688,7 +2772,15 @@ def web_file_scene(version, package):
             shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-p", package, "-d", uri)
             locate(site)
             locate("取消全选（1/1）")
+            capture("import")
             locate("^确认$", tap=True)
+            # On v1.3.1 the first tap can leave this same, fully selected dialog open.
+            if version == "original" and locate(r"^搜索$|^取消全选（1/1）$").group() != "搜索":
+                tree = ElementTree.parse(OUT / "last.xml")
+                assert any(n.get("resource-id") == package + ":id/cb_source_name" and n.get("text") == site
+                           and n.get("checked") == "true" for n in tree.iter("node"))
+                capture("import-retry")
+                locate("^确认$", resource=package + ":id/tv_ok", tap=True)
             locate("^搜索$", tap=True)
             locate("搜索历史")
             shell("input", "tap", *editable_field())
@@ -2773,6 +2865,10 @@ def web_file_scene(version, package):
                 finally:
                     conn.close()
             print("Verified file source, download selection, SAF and chosen ZIP entry", version, paths, flush=True)
+        except Exception:
+            # The cleanup below stops the app before the outer failure screenshot.
+            capture("failure")
+            raise
         finally:
             server.shutdown()
             (OUT / (version + "-file-requests.json")).write_text(json.dumps(paths, ensure_ascii=False))
