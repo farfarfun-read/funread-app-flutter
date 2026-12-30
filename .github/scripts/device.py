@@ -1127,7 +1127,9 @@ def compare_online_spaces(pages, requests, base):
 
     original = pages["/1"]
     try:
-        pages["/1"] = "<article>" + "<br><br>".join("&amp;nbsp;" * 8 + line for line in lines) + "</article>"
+        tokens = ("&amp;nbsp;", "&amp;amp;amp;nbsp;", "&amp;amp;#xA0;")
+        paragraphs = [token * 8 + line for token, line in zip(tokens, lines)]
+        pages["/1"] = "<article>" + "<br><br>".join(paragraphs) + "</article>"
         locate("^" + labels["refresh"] + "$", tap=True)
         online = rendered("flutter-online-spaces")
         # Reopen a pre-fix cache with the site unavailable. Neither deletion nor a refetch should be required.
@@ -1153,9 +1155,30 @@ def compare_online_spaces(pages, requests, base):
         try:
             assert db.execute("SELECT value FROM caches WHERE key=?", (key,)).fetchone() == (legacy,)
             assert requests.count("/1") == reads
+            with db:
+                db.execute("UPDATE caches SET value=? WHERE key=?", ("\n\n".join(paragraphs * 12), key))
+            assert db.execute("pragma wal_checkpoint(truncate)").fetchone()[0] == 0
         finally:
             db.close()
         print("Verified three paragraphs with eight escaped spaces online and offline, preserving the old cache", flush=True)
+        shell("cmd", "uimode", "night", "yes")
+        try:
+            restore_fixture_database(path)
+            locate("山中来信314", tap=True)
+            locate(r"^1 / \d+, 第一章 山中来信$")
+            shell("input", "keyevent", "PAGE_DOWN")
+            locate(r"^2 / \d+, 第一章 山中来信$")
+            locate(lines[-1])
+            xml = (OUT / "last.xml").read_text().lower()
+            assert "nbsp;" not in xml and "#xa0;" not in xml and all("　　" + line in xml for line in lines)
+            assert requests.count("/1") == reads
+            screen("flutter-night-legacy-spaces")
+            with Image.open(OUT / "flutter-night-legacy-spaces.png") as image:
+                assert max(image.convert("RGB").getpixel((5, image.height // 2))) < 100
+            print("Verified night reading on page 2 with nested escapes and no network reload", flush=True)
+        finally:
+            shell("am", "force-stop", APP)
+            shell("cmd", "uimode", "night", "no")
     finally:
         pages["/1"] = original
 

@@ -1391,7 +1391,9 @@ String _field(dynamic row, String? rule, Uri base, String key, [_Rules? scope]) 
   final link = const {'bookUrl', 'coverUrl', 'tocUrl', 'url', 'link', 'image'}.contains(key);
   final value = _value(row, rule, scope ?? _Rules(const {}, base), first: link);
   if (key == 'author') return bookAuthor(value);
-  if (key == 'intro' && value.contains('<')) return _text(html.parse(value).body!);
+  if (key == 'intro') {
+    return normalizeOnlineSpaces(value.contains('<') ? _text(html.parse(value).body!) : value).trim();
+  }
   if (value.isEmpty || !link) return value;
   return sourceUri(value, base).toString();
 }

@@ -1516,6 +1516,21 @@ void main() {
     expect(page.anchors, [7]);
   }));
 
+  test('在线简介清理转义空格，保留引号内的示例和链接参数', () => connect(() async {
+    for (final intro in ['&nbsp;&nbsp;雪&amp;amp;nbsp;山“&nbsp;”',
+        '<p>&amp;nbsp;雪&amp;nbsp;山“&amp;nbsp;”</p>']) {
+      final source = {
+        ..._source, 'ruleBookInfo': {
+          'intro': '@js:${jsonEncode(intro)}',
+          'coverUrl': '@js:"/cover?x=1&amp;nbsp;y=2"',
+        },
+      };
+      final details = await onlineDetails(source, {'bookUrl': '$_origin/novel/index', 'name': '山'});
+      expect(details['intro'], '雪 山“&nbsp;”');
+      expect(details['coverUrl'], '$_origin/cover?x=1&amp;nbsp;y=2');
+    }
+  }));
+
   test('正文清理重复转义的段首空格，保留插图、示例文字和全文替换后的 UTF-16 位置', () => connect(() async {
     const escaped = '&amp;nbsp;';
     final html = '<article>上段<br><br>${escaped * 8}有一门手艺😀'

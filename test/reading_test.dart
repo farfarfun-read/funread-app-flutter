@@ -58,12 +58,12 @@ void main() {
   });
 
   test('网页空格实体按连续段合并，保留单个带引号的示例和其他字面 HTML', () {
-    for (final token in ['&nbsp;', '&amp;nbsp;', '&#160;', '&#xA0;', '&#xa0;', '\u00a0']) {
+    for (final token in ['&nbsp;', '&amp;nbsp;', '&amp;amp;nbsp;', '&AMP;amp;#x0a0;', '&#160;', '&#xA0;', '&#xa0;', '\u00a0']) {
       expect(normalizeOnlineSpaces('甲${token * 8}乙'), '甲 乙');
       expect(normalizeOnlineSpaces('甲$token乙'), '甲 乙');
       expect(chapterParagraphs(normalizeOnlineSpaces('甲\n$token\n乙'), ''), '甲\n乙');
     }
-    const examples = '“&nbsp;” 和 `&amp;nbsp;`、&#169;、&lt;img&gt;、甲&amp;乙';
+    const examples = '“&nbsp;” 和 `&amp;nbsp;`、&#169;、&lt;img&gt;、甲&amp;乙、‘&amp;amp;nbsp;’、&amp;amp;lt;';
     expect(normalizeOnlineSpaces(examples), examples);
     final offsets = <List<int>>[];
     expect(normalizeOnlineSpaces('😀&nbsp;甲&#160;&#xa0;雪', offsets: offsets), '😀 甲 雪');
@@ -89,7 +89,7 @@ void main() {
     final book = (await db.book(url))!;
     final chapters = await db.readingDirectory(book);
     final row = chapters.single;
-    final raw = '第一章\n${'&nbsp;' * 8}㓆😀甲&nbsp;乙\n\n&nbsp;\n&amp;nbsp;&#xA0;&#160;雪';
+    final raw = '第一章\n${'&nbsp;' * 8}㓆😀甲&nbsp;乙\n\n&nbsp;\n&amp;nbsp;&amp;amp;nbsp;&#xA0;&#160;雪';
     final mark = raw.indexOf('雪');
     await db.cacheText(source, row, ChapterContent(raw, ['$origin/figure'], [mark]));
     final page = await chapterSource(db, book, null, chapters, 0);
