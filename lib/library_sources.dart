@@ -224,7 +224,9 @@ void selectSourceInterval(List items, Map<String, Map> selected) {
   }
 }
 
-Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map? row, bool debugOnly = false}) async {
+Future<String?> editLibrarySource(BuildContext context, Library db, bool rss, {
+  Map? row, bool debugOnly = false, Future<void> Function(Map)? search,
+}) async {
   final theme = Theme.of(context);
   final colors = {
     'primary': theme.primaryColor.toARGB32(),
@@ -275,8 +277,35 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
     );
   }
 
-  if (debugOnly && row != null) return debug(row);
-  final original = editableSource(row ?? const {}, rss);
+  if (debugOnly) {
+    if (row != null) await debug(row);
+    return null;
+  }
+  final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+  final name = rss ? 'sourceName' : 'bookSourceName';
+  final required = context.label('non_null_name_url', '名称和 URL 不能为空');
+  final original = row == null ? const {} :
+      webSource((await db.publishedSources(rss ? 'rssSource' : 'bookSource', [row])).single);
+  if (!context.mounted) return null;
+  var current = row;
+  String? savedUrl;
+
+  Future<Map> persist(Map draft, bool changed) async {
+    if ((draft[key] ?? '').trim().isEmpty || (draft[name] ?? '').trim().isEmpty) {
+      throw FormatException(required);
+    }
+    final before = current;
+    if (!changed && before != null) {
+      // Opening login or debug without edits must not invalidate the source session.
+      if (!mapEquals(before, await db.source(rss, before[key]))) throw const FormatException('来源已变更，请重新打开');
+      return before;
+    }
+    final saved = await db.saveSourceDraft(rss, before, draft);
+    current = saved;
+    savedUrl = saved[key];
+    return saved;
+  }
+
   await _push(
     context,
     SourceFieldsPanel(
@@ -284,18 +313,21 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
       original: original,
       rss: rss,
       debug: debug,
+      persist: persist,
+      search: rss ? null : search,
+      login: (source) => showSourceLogin(context, source),
+      variable: (source) => editSourceVariable(context, colors, db, source),
+      clearCookies: (draft) async {
+        final saved = current;
+        if (saved == null || saved[key] != draft[key]) throw const FormatException('请先保存来源地址');
+        await saveSession(saved, null);
+      },
       scan: scan,
       download: rss ? null : download,
       keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
-      save: (draft) async {
-        if (row == null) {
-          if (await db.importSources(rss, false, [draft]) == 0) throw const FormatException('该地址已存在');
-        } else {
-          await db.editSource(rss, row, draft);
-        }
-      },
     ),
   );
+  return savedUrl;
 }
 
 Future<bool> editVariable(BuildContext context, Map colors, String title, String value,
@@ -484,7 +516,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     try {
       switch (action) {
         case '新建':
-          await editLibrarySource(context, db, rss);
+          await editLibrarySource(context, db, rss, search: _searchInSource);
         case '管理':
           await _push(context, LibrarySources(importJson: widget.importJson, library: db,
               rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true,
@@ -811,7 +843,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (!mounted || action == null) return;
       switch (action) {
         case '编辑':
-          await editLibrarySource(context, db, rss, row: row);
+          await editLibrarySource(context, db, rss, row: row, search: _searchInSource);
         case '登录':
           await showSourceLogin(context, row);
         case '搜索':
@@ -884,7 +916,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (!mounted || action == null) return;
       switch (action) {
         case 'edit':
-          await editLibrarySource(context, db, rss, row: row);
+          await editLibrarySource(context, db, rss, row: row, search: _searchInSource);
         case 'login':
           await showSourceLogin(context, row);
           _categories.remove(item['key']);

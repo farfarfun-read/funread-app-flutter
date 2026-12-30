@@ -175,16 +175,23 @@ class SourceFieldsPanel extends StatefulWidget {
     required this.rss,
     this.speech = false,
     this.maxLines,
-    required this.save,
+    this.save,
+    this.persist,
+    this.login,
+    this.search,
+    this.variable,
+    this.clearCookies,
     this.debug,
     this.keys,
     this.scan,
     this.download,
-  });
+  }) : assert(save != null || persist != null);
   final Map original;
   final bool rss, speech;
   final int? maxLines;
-  final Future<void> Function(Map draft) save;
+  final Future<void> Function(Map draft)? save;
+  final Future<Map> Function(Map draft, bool changed)? persist;
+  final Future<void> Function(Map source)? login, search, variable, clearCookies;
   final Future<void> Function(Map draft)? debug;
   final Future<List<Map>>? keys;
   final Future<String?> Function()? scan;
@@ -223,18 +230,19 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       : sourceDraft(data, edits, widget.rss, [enabled, explore, cookies, kind], complete);
 
   String _signature(Map row) {
-    // SQLite stores the two RSS flags as integers. A checkbox edit emits booleans.
-    if (widget.rss) {
-      for (final key in ['enableJs', 'loadWithBaseUrl']) {
-        if (row[key] is int) row[key] = row[key] == 1;
+    Map normalize(Map fields) {
+      final normalized = {};
+      for (final entry in fields.entries) {
+        var value = entry.value;
+        if (value is Map) value = normalize(value);
+        if (value == null || value == '' || value is Map && value.isEmpty) continue;
+        // SQLite stores the two RSS flags as integers. A checkbox edit emits booleans.
+        if (widget.rss && value is int && ['enableJs', 'loadWithBaseUrl'].contains(entry.key)) value = value == 1;
+        normalized[entry.key] = value;
       }
+      return normalized;
     }
-    void normalize(Map fields) {
-      fields.values.whereType<Map>().forEach(normalize);
-      fields.removeWhere((_, value) => value == null || value == '' || value is Map && value.isEmpty);
-    }
-    normalize(row);
-    return jsonEncode(row);
+    return jsonEncode(normalize(row));
   }
 
   Future<void> _exit() async {
@@ -283,10 +291,6 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       if (text == null || !mounted) return;
     }
     final row = pastedSource(text, widget.rss);
-    final key = widget.rss ? 'sourceUrl' : 'bookSourceUrl';
-    if (widget.original.isNotEmpty && row[key] != widget.original[key]) {
-      throw const FormatException('来源地址不同，请通过新建导入');
-    }
     FocusScope.of(context).unfocus();
     setState(() {
       data = row;
@@ -328,11 +332,33 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       if (command == '复制') {
         await Clipboard.setData(ClipboardData(text: jsonEncode(draft)));
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
-      } else if (command == '调试') {
-        await widget.debug!(draft);
-      } else {
-        await widget.save(draft);
-        if (mounted) Navigator.pop(context);
+        return;
+      }
+      if (command == '清除 Cookie') {
+        await widget.clearCookies!(draft);
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已清除当前来源的 Cookie')));
+        return;
+      }
+      var source = draft;
+      if (widget.persist case final persist?) {
+        final changed = _signature(draft) != _saved;
+        source = await persist(draft, changed);
+        if (!mounted) return;
+        if (changed) draft['lastUpdateTime'] = data['lastUpdateTime'] = source['lastUpdateTime'];
+        _saved = _signature(draft);
+      }
+      switch (command) {
+        case '调试':
+          await widget.debug!(source);
+        case '登录':
+          await widget.login!(source);
+        case '搜索':
+          await widget.search!(source);
+        case '变量':
+          await widget.variable!(source);
+        case '保存':
+          if (widget.persist == null) await widget.save!(draft);
+          if (mounted) Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
@@ -351,12 +377,11 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       );
     }
     final input = inputs.putIfAbsent((index, key), () => _controller(key, value(index, key)));
-    final locked = widget.original.isNotEmpty && key == (widget.rss ? 'sourceUrl' : 'bookSourceUrl');
     return TextField(
       key: ValueKey((index, key)),
       controller: input,
       focusNode: input.focus,
-      readOnly: locked,
+      readOnly: busy,
       autocorrect: false,
       enableSuggestions: false,
       smartDashesType: SmartDashesType.disabled,
@@ -417,9 +442,17 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               if (widget.speech)
                 const PopupMenuItem(value: '复制', child: Text('复制'))
               else ...[
+                if (widget.login != null && '${edits.first['loginUrl'] ?? data['loginUrl'] ?? ''}'.trim().isNotEmpty)
+                  PopupMenuItem(value: '登录', child: Text(context.label('login', '登录'))),
+                if (!widget.rss && widget.search != null)
+                  PopupMenuItem(value: '搜索', child: Text(context.label('search', '搜索'))),
+                if (widget.clearCookies != null)
+                  PopupMenuItem(value: '清除 Cookie', child: Text(context.label('cookie', '清除 Cookie'))),
                 CheckedPopupMenuItem(value: '自动补全', checked: complete, child: Text(context.label('auto_complete', '自动补全'))),
                 PopupMenuItem(value: '复制', child: Text(context.label('copy_source', '拷贝源'))),
                 PopupMenuItem(value: '粘贴', child: Text(context.label('paste_source', '粘贴源'))),
+                if (widget.variable != null)
+                  PopupMenuItem(value: '变量', child: Text(context.label('set_source_variable', '设置源变量'))),
                 if (widget.scan != null)
                   PopupMenuItem(value: '扫码', child: Text(context.label('import_by_qr_code', '二维码导入'))),
               ],

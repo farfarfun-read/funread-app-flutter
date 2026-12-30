@@ -482,6 +482,11 @@ class Library {
   Future<void> editSource(bool rss, Map original, Map draft) =>
       _call('editSource', [rss, _sourceSnapshot(rss, original), draft, DateTime.now().millisecondsSinceEpoch]);
 
+  Future<Map> saveSourceDraft(bool rss, Map? original, Map draft) async =>
+      _rows(await _call('saveSourceDraft', [
+        rss, original == null ? null : _sourceSnapshot(rss, original), draft, DateTime.now().millisecondsSinceEpoch,
+      ])).single;
+
   Future<Map> recordSourceCheck(Map original, int elapsed, Duration timeout, Map options, List<String> issues) async =>
       _rows(await _call('recordSourceCheck', [
         original, elapsed, timeout.inMilliseconds, options['search'] == true,
