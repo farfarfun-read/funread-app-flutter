@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/document.dart';
 
@@ -95,6 +96,81 @@ void main() {
     final paragraph = tester.renderObject<RenderParagraph>(quote);
     final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 2));
     expect(boxes.single.top, lessThan(20));
+  });
+
+  testWidgets('调试帮助示例保留缩进和换行，长链接按可见宽度折行', (tester) async {
+    final help = await rootBundle.loadString('android/app/src/main/assets/web/help/md/debugHelp.md');
+    const lines = '    line one\n  line two\n';
+    await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 288, child: ReaderDocument(
+      content: '$help\n\n~~~\n$lines~~~', markdown: true, color: Colors.black, link: (_) async {},
+    )))));
+    await tester.pumpAndSettle();
+    final viewport = tester.getRect(find.byType(SingleChildScrollView));
+    Finder rich(String text) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == text);
+    final url = rich('月票榜::https://www.qidian.com/rank/yuepiao?page={{page}}\n');
+    final style = tester.widget<RichText>(url).text.style!;
+    final box = tester.getRect(url);
+    expect(style.fontSize, closeTo(14 * .87, .001));
+    expect(style.fontFamily, 'monospace');
+    expect(box.left, viewport.left + 8);
+    expect(box.right, viewport.right);
+    expect(box.height, greaterThan(tester.getSize(rich('系统\n')).height));
+    expect(rich(lines), findsOneWidget);
+    expect(tester.widget<Scrollable>(find.byType(Scrollable)).axisDirection, AxisDirection.down);
+  });
+
+  testWidgets('五列表格等宽并靠上排版，夜间底色隔行显示且链接可点', (tester) async {
+    const table = '|甲|乙|丙|丁|戊|\n|---|---|---|---|---|\n'
+        '|甲一|乙一|[链接](https://example.com/help)|丁一|多行文字内容|\n|甲二|乙二|丙二|丁二|戊二|';
+    final links = <String>[];
+    await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 288, child: ReaderDocument(
+      content: table, markdown: true, color: const Color(0xb3ffffff), link: (url) async => links.add(url),
+    )))));
+    await tester.pumpAndSettle();
+    Finder rich(String text) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == text);
+    Rect rect(String text) => tester.getRect(rich(text));
+    final view = tester.getRect(find.byType(SingleChildScrollView));
+    for (final (index, name) in ['甲', '乙', '丙', '丁', '戊'].indexed) {
+      final bounds = rect(name);
+      expect(bounds.left, closeTo(view.left + 4 + index * view.width / 5, .001));
+      expect(bounds.width, closeTo(view.width / 5 - 8, .001));
+      expect(tester.widget<RichText>(rich(name)).text.style?.fontWeight, FontWeight.w600);
+    }
+    expect(rect('甲一').top - rect('甲').bottom, 8);
+    expect(rect('甲一').top, rect('多行文字内容').top);
+    expect(rect('甲二').top - rect('多行文字内容').bottom, 8);
+    final alternate = find.byWidgetPredicate((w) => w is DecoratedBox &&
+        w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color == const Color(0x16ffffff));
+    expect(find.ancestor(of: rich('甲一'), matching: alternate), findsNothing);
+    expect(find.ancestor(of: rich('甲二'), matching: alternate), findsOneWidget);
+    await tester.tap(rich('链接'));
+    await tester.pumpAndSettle();
+    expect(links, ['https://example.com/help']);
+  });
+
+  testWidgets('放大帮助正文时嵌套列表依次使用实心圆、空心圆和方块并保持缩进', (tester) async {
+    const ink = Color(0xa6023456);
+    for (final scale in [1.0, 1.4, 2.0]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: ReaderDocument(
+          content: '* 一层\n    * 二层\n        * 三层', markdown: true, color: ink, link: (_) async {},
+        ),
+      ))));
+      await tester.pumpAndSettle();
+      final side = (scale * 8).floor().clamp(1, 12).toDouble();
+      for (final (index, title) in ['一层', '二层', '三层'].indexed) {
+        final label = find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == title);
+        final marker = find.byWidgetPredicate((w) {
+          if (w is! DecoratedBox || w.decoration is! BoxDecoration) return false;
+          final d = w.decoration as BoxDecoration;
+          return d.shape == (index == 2 ? BoxShape.rectangle : BoxShape.circle) &&
+              (index == 1 ? d.border?.top.color == ink : d.color == ink);
+        });
+        expect(tester.getSize(marker), Size.square(side + (index == 1 ? 1 : 0)));
+        expect(tester.getCenter(marker).dx, tester.getTopLeft(label).dx - 12);
+      }
+    }
   });
 
   testWidgets('滚动帮助文档时保留上下左右的阅读边距', (tester) async {
