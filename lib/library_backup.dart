@@ -85,7 +85,8 @@ Future<Map<String, dynamic>> legacyLocalPreferences(Directory data) async {
         case ('long', 'lastBackup'):
           final date = int.tryParse(value);
           if (date != null && date > 0 && date <= DateTime.now().millisecondsSinceEpoch) local['lastBackup'] = date;
-        case ('int', 'backupHelpVersion') || ('int', 'bookSourceHelpVersion') || ('int', 'webDavBookHelpVersion'):
+        case ('int', 'backupHelpVersion') || ('int', 'bookSourceHelpVersion') ||
+            ('int', 'webDavBookHelpVersion') || ('int', 'ruleHelpVersion'):
           if ((int.tryParse(value) ?? 0) >= 1) local[key!] = 1;
         case ('boolean', 'firstBackup') || ('boolean', 'firstOpenBookSources') || ('boolean', 'firstOpenWebDavBook'):
           if (value == 'false') {

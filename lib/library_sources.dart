@@ -16,7 +16,7 @@ import 'open_android_file.dart' show openAndroidPage;
 import 'api.dart';
 import 'app_labels.dart';
 import 'book_info.dart' show bookKinds, bookSecondary;
-import 'file_manager.dart' show pickJsonFile;
+import 'file_manager.dart' show pickJsonFile, pickFileReference;
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'rss_grid.dart';
@@ -324,6 +324,16 @@ Future<String?> editLibrarySource(BuildContext context, Library db, bool rss, {
       },
       scan: scan,
       download: rss ? null : download,
+      groups: rss ? null : () => db.sourceGroups('book_sources'),
+      pickFile: () => pickFileReference(context, colors),
+      showInitialHelp: db.onRuleHelpRead != null,
+      help: (guide) async {
+        final text = await guide.load();
+        if (!context.mounted) return;
+        final title = context.label('help', '帮助');
+        await showSourceText(context, colors, (url) => openWeb(context, db, title, url), title, text, markdown: true);
+        if (context.mounted) await db.onRuleHelpRead?.call();
+      },
       keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
     ),
   );

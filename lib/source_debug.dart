@@ -8,6 +8,39 @@ import 'document.dart';
 import 'reader_theme.dart';
 import 'source_reader.dart' show DebugPage, SourceDebugRun, SourceRequestGroup;
 
+Future<void> showSourceText(BuildContext context, Map config, ValueChanged<String> link, String title, String text,
+    {bool markdown = false}) {
+  final color = Color(config['secondary']);
+  final foreground = readerBrightness(Color(config['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
+  return readerDialog<void>(
+    context: context,
+    builder: (dialog) => ReaderTheme(config: config, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      backgroundColor: Color(config['background']),
+      shape: const RoundedRectangleBorder(),
+      child: Column(children: [
+        AppBar(
+          primary: false, automaticallyImplyLeading: false, elevation: 0,
+          title: Text(title),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: foreground),
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(context.label('close', '关闭')),
+            ),
+          ],
+        ),
+        Expanded(child: markdown
+            ? ReaderDocument(content: text, markdown: true, color: color, link: (url) async => link(url))
+            : Scrollbar(child: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: SizedBox(width: double.infinity, child: SelectableText(text, style: TextStyle(color: color))),
+              ))),
+      ]),
+    ))),
+  );
+}
+
 class SourceDebugScreen extends StatefulWidget {
   const SourceDebugScreen({
     super.key,
@@ -141,46 +174,14 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
         );
   }
 
-  Future<void> _display(String title, String text, {bool markdown = false}) {
-    final color = Color(_config['secondary']);
-    final foreground = readerBrightness(Color(_config['primary'])) == Brightness.dark ? Colors.white : Colors.black87;
-    return readerDialog<void>(
-      context: context,
-      builder: (dialog) => ReaderTheme(config: _config, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        backgroundColor: Color(_config['background']),
-        shape: const RoundedRectangleBorder(),
-        child: Column(children: [
-          AppBar(
-            primary: false, automaticallyImplyLeading: false, elevation: 0,
-            title: Text(title),
-            actions: [
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: foreground),
-                onPressed: () => Navigator.pop(dialog),
-                child: Text(context.label('close', '关闭')),
-              ),
-            ],
-          ),
-          Expanded(child: markdown
-              ? ReaderDocument(content: text, markdown: true, color: color, link: (url) async => widget.link(url))
-              : Scrollbar(child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(12),
-                  child: SizedBox(width: double.infinity, child: SelectableText(text, style: TextStyle(color: color))),
-                ))),
-        ]),
-      ))),
-    );
-  }
-
   Future<void> _action(Object name) async {
     if (name is DebugPage) {
-      await _display(widget.book ? 'html' : 'Html', _capture?.pages[name] ?? '');
+      await showSourceText(context, _config, widget.link, widget.book ? 'html' : 'Html', _capture?.pages[name] ?? '');
     } else if (name == 'refresh') {
       await _refresh();
     } else if (name == 'help') {
       final text = await rootBundle.loadString('android/app/src/main/assets/web/help/md/debugHelp.md');
-      if (mounted) await _display(context.label('help', '帮助'), text, markdown: true);
+      if (mounted) await showSourceText(context, _config, widget.link, context.label('help', '帮助'), text, markdown: true);
     } else if (name == 'scan') {
       final text = await widget.scan();
       if (text != null && mounted) _submit(text);

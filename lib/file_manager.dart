@@ -42,6 +42,22 @@ Future<XFile?> pickJsonFile(BuildContext context, Map colors) async {
   return pickLocalFile(context, colors, extensions, system: false);
 }
 
+// The editor inserts a reference. Do not turn a document URI into a temporary copy.
+Future<String?> pickFileReference(BuildContext context, Map colors) async {
+  final choice = await fileActions(context, colors, context.label('select_file', '选择文件'),
+      filePickerOptions(context), picker: true);
+  if (choice == null || !context.mounted) return null;
+  if (choice == 0) {
+    final result = await FlutterFileDialog.pickFile(params: const OpenFileDialogParams(copyFileToCacheDir: false));
+    if (result == null) return null;
+    final uri = Uri.parse(result);
+    if (uri.scheme == 'content' && uri.hasAuthority) return result;
+    if (uri.scheme == 'file' || uri.scheme.isEmpty && result.startsWith('/')) return uri.toFilePath();
+    throw const FormatException('文件地址无效');
+  }
+  return (await pickAppPath(context, colors, extensions: const []))?.path;
+}
+
 Future<XFile?> pickArtwork(BuildContext context, Map colors) async {
   final choice = await fileActions(context, colors, context.label('select_image', '选择图片'), [
     context.label('sys_image_picker', '系统图片选择器'), ...filePickerOptions(context),
@@ -206,8 +222,8 @@ Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<St
         data['items'] = entries;
         for (final entry in entries) {
           if (entry['icon'] == 'file') {
-            entry['enabled'] = extensions != null && entry['name'].contains('.') &&
-                extensions.contains(entry['name'].split('.').last.toLowerCase());
+            entry['enabled'] = extensions != null && (extensions.isEmpty || entry['name'].contains('.') &&
+                extensions.contains(entry['name'].split('.').last.toLowerCase()));
           }
         }
         return data;

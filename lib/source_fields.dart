@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'keyboard_assists.dart';
+import 'reader_choice.dart';
 import 'reader_theme.dart';
+import 'source_guide.dart';
+import 'url_option.dart';
 
 const _common = {
   'header': '请求头 JSON',
@@ -183,6 +186,10 @@ class SourceFieldsPanel extends StatefulWidget {
     this.clearCookies,
     this.debug,
     this.keys,
+    this.groups,
+    this.pickFile,
+    this.help,
+    this.showInitialHelp = false,
     this.scan,
     this.download,
   }) : assert(save != null || persist != null);
@@ -194,6 +201,10 @@ class SourceFieldsPanel extends StatefulWidget {
   final Future<void> Function(Map source)? login, search, variable, clearCookies;
   final Future<void> Function(Map draft)? debug;
   final Future<List<Map>>? keys;
+  final Future<List<String>> Function()? groups;
+  final Future<String?> Function()? pickFile;
+  final Future<void> Function(SourceGuide guide)? help;
+  final bool showInitialHelp;
   final Future<String?> Function()? scan;
   final Future<String?> Function(String url)? download;
   @override
@@ -223,6 +234,11 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   void initState() {
     super.initState();
     if (!widget.speech) _saved = _signature(_draft());
+    if (widget.showInitialHelp && widget.help != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.isCurrentOf(context) == true) submit('帮助');
+      });
+    }
   }
 
   Map _draft() => widget.speech
@@ -308,18 +324,89 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     });
   }
 
-  void insert(String text) {
+  ((int, String), TextEditingValue)? _selection() {
     for (final item in inputs.entries) {
-      final input = item.value;
-      if (item.key.$1 != tab || !input.focus.hasFocus) continue;
-      final selection = input.selection;
-      final start = selection.isValid ? selection.start : input.text.length;
-      input.value = TextEditingValue(
-        text: input.text.replaceRange(start, selection.isValid ? selection.end : start, text),
-        selection: TextSelection.collapsed(offset: start + text.length),
-      );
-      edits[tab][item.key.$2] = input.text;
+      if (item.key.$1 == tab && item.value.focus.hasFocus) return (item.key, item.value.value);
+    }
+    return null;
+  }
+
+  void _insert(((int, String), TextEditingValue)? target, String? text) {
+    if (!mounted || busy || target == null || text == null || text.trim().isEmpty) return;
+    final (key, previous) = target;
+    final input = inputs[key];
+    if (key.$1 != tab || input == null || input.text != previous.text) return;
+    final selection = previous.selection;
+    final start = selection.isValid ? selection.start : previous.text.length;
+    input.value = TextEditingValue(
+      text: previous.text.replaceRange(start, selection.isValid ? selection.end : start, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
+    edits[tab][key.$2] = input.text;
+    input.focus.requestFocus();
+  }
+
+  Future<String?> _options() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return readerDialog<String>(
+      context: context,
+      builder: (dialog) => UrlOptionPanel(
+        config: {
+          'primary': theme.primaryColor.toARGB32(),
+          'background': scheme.surface.toARGB32(),
+          'card': theme.cardColor.toARGB32(),
+          'text': scheme.onSurface.toARGB32(),
+          'secondary': scheme.onSurfaceVariant.toARGB32(),
+          'accent': scheme.primary.toARGB32(),
+          'charsets': const ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'Unicode', 'UTF-16', 'UTF-16LE', 'ASCII'],
+          'labels': {'title': context.label('url_option', 'URL 参数'), 'ok': context.label('dialog_confirm', '确定')},
+        },
+        submit: (text) => Navigator.pop(dialog, text),
+      ),
+    );
+  }
+
+  Future<void> _assist() async {
+    if (busy) return;
+    if (widget.speech) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('在规则管理的辅助按键页设置常用符号，点击符号可替换选区。')));
       return;
+    }
+    // Dialogs take focus. Keep the active tab, field and UTF-16 range together
+    // and apply the result only if the same draft is still on screen.
+    final target = _selection();
+    final actions = {
+      'url': '插入URL参数',
+      if (widget.help != null) ...{
+        SourceGuide.ruleHelp: widget.rss ? '订阅源教程' : '书源教程',
+        SourceGuide.jsHelp: 'js教程',
+        SourceGuide.regexHelp: '正则教程',
+      },
+      if (target?.$1.$2 == 'bookSourceGroup' && widget.groups != null)
+        'group': '插入分组'
+      else if (widget.pickFile != null && (target != null || widget.rss))
+        'file': context.label('select_file', '选择文件'),
+    };
+    final choice = await readerChoice(context, context.label('help', '帮助'), actions.values.toList());
+    if (!mounted || choice == null) return;
+    try {
+      switch (actions.keys.elementAt(choice)) {
+        case SourceGuide guide:
+          await widget.help!(guide);
+        case 'url':
+          _insert(target, await _options());
+        case 'group':
+          final names = await widget.groups!();
+          if (!mounted) return;
+          if (names.isEmpty) throw const FormatException('暂无分组');
+          final index = await readerChoice(context, '', names);
+          if (index != null) _insert(target, names[index]);
+        case 'file':
+          _insert(target, await widget.pickFile!());
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('无法打开所选项目')));
     }
   }
 
@@ -328,6 +415,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     setState(() => busy = true);
     try {
       if (command == '粘贴' || command == '扫码') return await _paste(command == '扫码');
+      if (command == '帮助') return await widget.help!(SourceGuide.ruleHelp);
       final draft = _draft();
       if (command == '复制') {
         await Clipboard.setData(ClipboardData(text: jsonEncode(draft)));
@@ -417,20 +505,20 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               : '书源',
         ),
         actions: [
-          if (widget.debug != null)
-            IconButton(
-              tooltip: '调试',
-              onPressed: busy ? null : () => submit('调试'),
-              icon: const Icon(Icons.bug_report_outlined),
-            ),
           IconButton(
-            tooltip: '保存',
+            tooltip: context.label('action_save', '保存'),
             onPressed: busy ? null : () => submit('保存'),
             icon: const Icon(Icons.save_outlined),
           ),
+          if (widget.debug != null)
+            IconButton(
+              tooltip: context.label('debug_source', '调试'),
+              onPressed: busy ? null : () => submit('调试'),
+              icon: const Icon(Icons.bug_report_outlined),
+            ),
           PopupMenuButton<String>(
             enabled: !busy,
-            tooltip: context.label('more_menu', '更多菜单'),
+            tooltip: context.label('more_options', '更多菜单'),
             onSelected: (s) {
               if (s == '自动补全') {
                 setState(() => complete = !complete);
@@ -455,6 +543,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
                   PopupMenuItem(value: '变量', child: Text(context.label('set_source_variable', '设置源变量'))),
                 if (widget.scan != null)
                   PopupMenuItem(value: '扫码', child: Text(context.label('import_by_qr_code', '二维码导入'))),
+                if (widget.help != null)
+                  PopupMenuItem(value: '帮助', child: Text(context.label('help', '帮助'))),
               ],
             ],
           ),
@@ -532,10 +622,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
             ),
             KeyboardBar(
               rows: widget.keys,
-              insert: insert,
-              help: () => ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('在规则管理的辅助按键页设置常用符号，点击符号可替换选区。'))),
+              insert: (text) => _insert(_selection(), text),
+              help: _assist,
             ),
           ],
         ),

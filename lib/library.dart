@@ -158,6 +158,7 @@ class Library {
   final int _handle;
   int threadCount = 16;
   int? sourceEditMaxLine;
+  Future<void> Function()? onRuleHelpRead;
   Map<String, dynamic> checkOptions = sourceChecks(null);
   String checkKeyword = '我的';
   bool coverOnlyWifi = false;
