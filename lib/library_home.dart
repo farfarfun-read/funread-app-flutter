@@ -274,6 +274,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (library != null) {
       final focus = (library.ignoreAudioFocus, library.pauseReadAloudWhilePhoneCalls);
       library.preferences(_options);
+      library.onRuleHelpRead = _options['ruleHelpVersion'] == 1 ? null : () => _save('ruleHelpVersion', 1);
       _mediaButtons.configure(_options);
       library.exportLabels = _labels;
       if (focus != (library.ignoreAudioFocus, library.pauseReadAloudWhilePhoneCalls)) {
