@@ -169,28 +169,32 @@ Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     child: Row(children: [
       if (leading != null) ...[
-        SizedBox.square(dimension: 24, child: Padding(padding: const EdgeInsets.only(top: 1), child: leading)),
+        SizedBox.square(dimension: 24, child: leading),
         const SizedBox(width: 16),
       ],
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Builder(builder: (context) {
+      Expanded(child: Builder(builder: (context) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final titleSize = scaler.scale(16);
+        final summarySize = scaler.scale(13);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Keep the 4 dp font padding outside the scaled title line.
-          final size = MediaQuery.textScalerOf(context).scale(16);
-          return Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, height: size > 0 ? 1.25 + 4 / size : null,
-                  letterSpacing: 0, color: titleColor ?? Color(colors['text'])));
-        }),
-        if (summary.isNotEmpty) ...[
-          const SizedBox(height: 3),
-          Text(summary, style: TextStyle(fontSize: 13, letterSpacing: 0,
-              height: summary.codeUnits.every((unit) => unit < 128) ? 1.38 : 1.5,
-              color: switch (colors['background']) {
-                0xfff6f7fb => const Color(0xff616670),
-                0xff161b29 => const Color(0xffb3b3b3),
-                _ => Color(colors['secondary']),
-              })),
-        ],
-      ])),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 16, height: titleSize > 0 ? 1.25 + 4 / titleSize : null,
+                  letterSpacing: 0, color: titleColor ?? Color(colors['text']))),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            // Round once so Latin runs in a CJK summary don't add an extra pixel.
+            Text(summary, style: TextStyle(fontSize: 13, letterSpacing: 0,
+                height: summary.codeUnits.every((unit) => unit < 128) ? 1.38
+                    : summarySize > 0 ? (summarySize * 1.5).roundToDouble() / summarySize : 1.5,
+                color: switch (colors['background']) {
+                  0xfff6f7fb => const Color(0xff616670),
+                  0xff161b29 => const Color(0xffb3b3b3),
+                  _ => Color(colors['secondary']),
+                })),
+          ],
+        ]);
+      })),
       if (trailing != null) ...[
         const SizedBox(width: 8),
         if (trailing is Switch) SizedBox(width: 46, height: 43, child: trailing) else trailing,

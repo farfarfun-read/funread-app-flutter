@@ -58,12 +58,20 @@ void main() {
             const {'text': 0xff222222, 'background': 0xfff6f7fb},
             '书源管理', '新建、导入、编辑或管理书源', () => taps++, leading: const Icon(Icons.book),
           ),
+          preferenceRow(
+            const {'text': 0xff222222, 'background': 0xfff6f7fb},
+            'TXT 目录规则', '配置 TXT 目录规则', () {}, leading: const Icon(Icons.list),
+          ),
         ]))),
       ))));
       final title = tester.getRect(find.text('书源管理'));
       expect(title.left, 56);
       expect(tester.getTopLeft(find.text('新建、导入、编辑或管理书源')).dy - title.bottom, 3);
-      final next = tester.getSize(find.byType(InkWell)).height;
+      final summary = tester.getSize(find.text('新建、导入、编辑或管理书源')).height;
+      expect(tester.getSize(find.text('配置 TXT 目录规则')).height, summary);
+      expect(summary, (scale * 13 * 1.5).roundToDouble());
+      final next = tester.getSize(find.byType(InkWell).first).height;
+      expect(tester.getSize(find.byType(InkWell).last).height, next);
       expect(next, greaterThan(height));
       height = next;
       await tester.tap(find.text('书源管理'));
