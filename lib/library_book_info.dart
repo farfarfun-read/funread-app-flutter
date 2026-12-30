@@ -15,6 +15,7 @@ import 'library_contents.dart';
 import 'library_offline.dart' show privateBookFile;
 import 'library_sources.dart' show editSourceVariable, editVariable;
 import 'local_book_files.dart' show bookFileSize;
+import 'pdf_chapters.dart';
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'reader_theme.dart';
@@ -572,6 +573,9 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     final book = _book;
     final chapters = _chapters;
     final local = book['origin'] == 'loc_book';
+    final progress = PdfChapters.isPdf(book) && book['totalChapterNum'] is int &&
+        (book['latestChapterTitle'] as String? ?? '').startsWith('第 ')
+        ? PdfChapters(book['totalChapterNum']).book(book) : book;
     final source = _saved == null ? _source : _savedSource;
     final String url = book['bookUrl'];
     final int type = book['type'] ?? 0;
@@ -588,11 +592,11 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           '允许更新': book['canUpdate'] == 1, '删除提醒': _deleteAlert,
           '拆分超长章节': _splitLong,
           'latest': _saved == null ? chapters?.last['title'] ?? book['latestChapterTitle'] ?? ''
-              : book['latestChapterTitle'] ?? '',
+              : progress['latestChapterTitle'] ?? '',
           'group': [for (final group in _groups)
             if ((group['groupId'] > 0 || group['groupId'] == -9223372036854775808) &&
                 _mask & (group['groupId'] as int) != 0) group['groupName']].join(','),
-          'toc': _saved == null || _webFile ? toc : book['durChapterTitle'] ?? '',
+          'toc': _saved == null || _webFile ? toc : progress['durChapterTitle'] ?? '',
           'kinds': [...bookKinds(book), if (local) ?_fileSize],
           'error': _error,
         },

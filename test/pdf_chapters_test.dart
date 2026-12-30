@@ -3,15 +3,24 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_contents.dart';
+import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/pdf_chapters.dart';
+import 'package:funread_app_flutter/photo.dart';
+import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:pdfx/pdfx.dart';
 
+import 'cover_fixture.dart';
+
 class _Document extends Fake implements PdfDocument {
-  _Document(this.pagesCount);
+  _Document(this.pagesCount, {this.pixels, this.width = 400});
+  final Uint8List? pixels;
+  final double width;
   @override
   final int pagesCount;
   @override
@@ -22,18 +31,19 @@ class _Document extends Fake implements PdfDocument {
   @override
   Future<PdfPage> getPage(int pageNumber, {bool autoCloseAndroid = false}) async {
     expect(pageNumber, inInclusiveRange(1, pagesCount));
-    final page = _Page(pageNumber);
+    final page = _Page(pageNumber, pixels, width);
     opened.add(page);
     return page;
   }
 }
 
 class _Page extends Fake implements PdfPage {
-  _Page(this.pageNumber);
+  _Page(this.pageNumber, this.pixels, this.width);
+  final Uint8List? pixels;
   @override
   final int pageNumber;
   @override
-  double get width => 400;
+  final double width;
   @override
   double get height => 800;
   @override
@@ -49,12 +59,12 @@ class _Page extends Fake implements PdfPage {
     expect(width, inInclusiveRange(1, 4096));
     expect(height, inInclusiveRange(1, 4096));
     expect(height, width * 2);
-    return _Image(pageNumber);
+    return _Image(pixels ?? Uint8List.fromList([pageNumber]));
   }
 }
 
 class _Image extends Fake implements PdfPageImage {
-  _Image(int page) : bytes = Uint8List.fromList([page]);
+  _Image(this.bytes);
   @override
   final Uint8List bytes;
 }
@@ -73,6 +83,16 @@ Future<(Library, Directory, Map, List<Map>)> _book(int pages) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('排版和渲染拒绝非法 PDF 尺寸，异常时释放页面', () async {
+    for (final width in [0.0, -1.0, double.infinity, double.nan]) {
+      final doc = _Document(1, width: width);
+      await expectLater(readPdfPage(doc, 0, (page) => page.width), throwsFormatException);
+      expect(doc.opened.single.isClosed, isTrue);
+      await expectLater(readPdfPage(doc, 1, (page) => page.width), throwsFormatException);
+      expect(doc.opened, hasLength(1));
+    }
+  });
 
   test('PDF 分段覆盖每个物理页，隐藏标题和显示标题时均可恢复原页码', () {
     for (final total in [1, 9, 10, 11, 20, 23, 103]) {
@@ -235,5 +255,100 @@ void main() {
     await tester.tap(find.text('末页书签'));
     await tester.pumpAndSettle();
     expect(selected, (22, 0));
+  });
+
+  testWidgets('PDF 在图文阅读器中翻页、跨分段、添加书签和重开都保持物理页与分段一致', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 820);
+    addTearDown(tester.view.reset);
+    final (db, _, book, pages) = (await tester.runAsync(() => _book(23)))!;
+    final String path = book['bookUrl'];
+    await tester.runAsync(() => db.progress(book, pages[9], 0, DateTime.now().millisecondsSinceEpoch));
+    final docs = <_Document>[];
+    final pixels = coverFixture()['image'] as Uint8List;
+    Future<void> open({Map style = const {}}) => tester.pumpWidget(MaterialApp(
+      key: UniqueKey(), home: LibraryReader(
+        library: db, url: path, recordTime: false, fontSize: 20, dark: false, style: {'animation': 0, ...style},
+        onStyle: (_) {}, onFontSize: (_) {}, openPdf: (file) async {
+          expect(file, path);
+          docs.add(_Document(23, pixels: pixels));
+          return docs.last;
+        },
+      ),
+    ));
+    Future<void> until(bool Function() ready) async {
+      for (var i = 0; i < 160 && !ready(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(ready(), isTrue);
+      await tester.pumpAndSettle();
+    }
+    Future<void> page(int n, {int heading = 0, bool spread = false}) async {
+      await until(() => find.byWidgetPredicate((w) => w is PhotoPanel && w.label == '第 $n 页').evaluate().isNotEmpty);
+      final pages = tester.widget<ReadingPages>(find.byType(ReadingPages));
+      final columns = spread ? 2 : 1;
+      expect(pages.page, ((n - 1) % 10 + heading) ~/ columns);
+      expect(pages.starts.length, (((n > 20 ? 3 : 10) + heading) / columns).ceil());
+      final saved = await tester.runAsync(() => db.book(path));
+      expect(saved!['durChapterIndex'], n - 1);
+      expect(saved['durChapterPos'], 0);
+    }
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    await page(10);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await page(11);
+    expect(find.text('分段_1', findRichText: true), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await page(12);
+    await tap(find.byType(ReadingPages));
+    await tap(find.byTooltip('添加书签'));
+    expect(find.text('第 12 页'), findsOneWidget);
+    await tap(find.text('确认'));
+    await until(() => find.byType(TextFormField).evaluate().isEmpty);
+    final mark = (await tester.runAsync(() => db.marks(book)))!.single;
+    expect(mark['chapterIndex'], 11);
+    expect(mark['bookText'], '第 12 页');
+    await open();
+    await page(12);
+    await tap(find.byType(ReadingPages));
+    await tap(find.text('目录'));
+    await until(() => find.text('分段_2').evaluate().isNotEmpty);
+    await tester.tap(find.text('分段_2'));
+    await page(21);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await page(20);
+    await tap(find.byType(ReadingPages));
+    await tap(find.text('目录'));
+    await until(() => find.text('书签').evaluate().isNotEmpty);
+    await tester.tap(find.text('书签'));
+    await until(() => find.text('第 12 页').evaluate().isNotEmpty);
+    await tester.tap(find.text('第 12 页'));
+    await page(12);
+    await tester.runAsync(() => db.bookImageStyle(book, 'SINGLE'));
+    await open();
+    await page(12, heading: 1);
+    await open(style: const {'titleMode': 2, 'previewImageByClick': true});
+    await page(12);
+    await until(() => find.byType(Image).evaluate().isNotEmpty);
+    await tester.tap(find.byType(PhotoPanel));
+    await until(() => find.byWidgetPredicate((w) => w is PhotoPanel && w.label == '插图预览').evaluate().isNotEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await page(12);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await page(13);
+    tester.view.physicalSize = const Size(820, 400);
+    await open(style: const {'titleMode': 2, 'doubleHorizontalPage': '2'});
+    await page(13, spread: true);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await page(15, spread: true);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(docs.every((doc) => doc.isClosed && doc.opened.every((page) => page.isClosed)), isTrue);
   });
 }

@@ -17,6 +17,7 @@ import 'export_section.dart';
 import 'file_manager.dart' show exportColors, pickExportDirectory;
 import 'library_backup.dart' show Dav, savedExportDav;
 import 'logs.dart' show DiagnosticLog;
+import 'pdf_chapters.dart';
 import 'reading_settings.dart' show ReadingText;
 import 'source_reader.dart';
 import 'transfers.dart';
@@ -44,11 +45,20 @@ Future<void> updateOnlineDirectory(Library db, Map book, {Map? source, VoidCallb
 }
 
 // A restored book may have no directory yet. Keep failures inside the reader so it can offer 换源.
-Future<Map> openReader(Library db, String mode, String url, {int? active, Future<String?> Function(Map)? recover}) async {
+Future<Map> openReader(Library db, String mode, String url, {
+  int? active, Future<String?> Function(Map)? recover, Future<PdfDocument> Function(String) openPdf = PdfDocument.openFile,
+}) async {
   final state = await db.reader(mode, url, active: active);
   final Map book = state['book'];
   if (book['origin'] == 'loc_book') {
     final String path = book['bookUrl'];
+    if (mode == 'text' && PdfChapters.isPdf(book)) {
+      final count = await readPdf(db, path, (document) async => document.pagesCount, openPdf: openPdf);
+      final modified = (await File(path).lastModified()).millisecondsSinceEpoch;
+      if (count == state['count'] && modified <= (book['latestChapterTime'] ?? 0)) return state;
+      await db.refreshPdf(book, state['chapter'], count);
+      return db.reader(mode, path);
+    }
     if (mode != 'text' || !canRefreshLocalToc(path)) return state;
     if (state['count'] == 0) {
       await db.refreshText(book, null);
@@ -103,26 +113,30 @@ Future<T> readPdf<T>(
   }
 }
 
-Future<Uint8List> pdfPageImage(
-  Library db, String url, int index, int width, {
-  Future<PdfDocument> Function(String) openPdf = PdfDocument.openFile,
-}) => readPdf(db, url, (document) async {
+Future<T> readPdfPage<T>(PdfDocument document, int index, FutureOr<T> Function(PdfPage) action) async {
   if (index < 0 || index >= document.pagesCount) throw const FormatException('PDF 页码无效');
   final page = await document.getPage(index + 1);
   try {
     if (!page.width.isFinite || page.width <= 0 || !page.height.isFinite || page.height <= 0) {
       throw const FormatException('PDF 页面尺寸无效');
     }
+    return await action(page);
+  } finally {
+    await page.close();
+  }
+}
+
+Future<Uint8List> pdfPageImage(
+  Library db, String url, int index, int width, {
+  Future<PdfDocument> Function(String) openPdf = PdfDocument.openFile,
+}) => readPdf(db, url, (document) => readPdfPage(document, index, (page) async {
     final scale = min(width.clamp(1, 4096) / page.width, 4096 / page.height);
     final image = await page.render(
       width: max(1, page.width * scale), height: max(1, page.height * scale), backgroundColor: '#FFFFFF',
     );
     if (image == null) throw const FormatException('PDF 页面生成失败');
     return image.bytes;
-  } finally {
-    await page.close();
-  }
-}, openPdf: openPdf);
+}), openPdf: openPdf);
 
 Future<String> importPrivateBook(
   Library db,

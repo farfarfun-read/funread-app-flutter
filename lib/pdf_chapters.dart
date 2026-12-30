@@ -41,12 +41,14 @@ class PdfChapters {
     ];
   }
 
-  String content(int chapter) {
+  List<String> images(int chapter) {
     final start = pageOf(chapter, 0);
     return [
-      for (var i = start; i < start + pagesPerChapter && i < pageCount; i++) '<img src="$i" >',
-    ].join('\n');
+      for (var i = start; i < start + pagesPerChapter && i < pageCount; i++) '$i',
+    ];
   }
+
+  String content(int chapter) => images(chapter).map((i) => '<img src="$i" >').join('\n');
 
   Map<String, dynamic> bookmark(Map row) {
     final int page = row['chapterIndex'];

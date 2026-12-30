@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:pdfx/pdfx.dart' show PdfDocument;
 
 import 'chapter_bar.dart';
 import 'chapter_editor.dart';
@@ -28,6 +29,7 @@ import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
 import 'open_android_file.dart';
 import 'page_keys.dart';
+import 'pdf_chapters.dart';
 import 'photo.dart';
 import 'reader_actions.dart';
 import 'reader_choice.dart';
@@ -83,6 +85,7 @@ class LibraryReader extends StatefulWidget {
     super.key,
     required this.library,
     required this.url,
+    this.openPdf = PdfDocument.openFile,
     this.inBookshelf = true,
     this.chapter,
     this.position,
@@ -113,6 +116,7 @@ class LibraryReader extends StatefulWidget {
   });
 
   final Library library;
+  final Future<PdfDocument> Function(String) openPdf;
   final String url;
   final int? chapter, position;
   final bool recordTime, antiAlias, replaceEnableDefault;
@@ -254,6 +258,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   bool _reflow = false;
   bool _splitLong = true;
   List<Map> _chapters = [];
+  // Navigation uses Android chapter groups. The database keeps its original page rows.
+  List<Map>? _pdfPages;
+  PdfChapters? get _pdf => _pdfPages == null ? null : PdfChapters(_pdfPages!.length);
+  Map get _savedChapter => _pdfPages?[_index * PdfChapters.pagesPerChapter + _position] ?? _chapter;
+  int get _savedOffset => _pdfPages == null ? _position : 0;
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
   List<String> _images = const [];
@@ -261,7 +270,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   SaveDocument? _saveImage;
   bool _imagesOnly = false;
   List<int> get _anchors => _filtered.anchors;
-  String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? 'DEFAULT';
+  String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? (_pdfPages == null ? 'DEFAULT' : 'FULL');
   final _imageSizes = <int, Size>{};
   final _figures = <int, (int, double)>{};
   final _inline = <int, int>{};
@@ -486,9 +495,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   void _save() {
     final time = _now;
-    final chapter = _chapter;
-    final offset = _position;
-    _queue(() => db.progress(_book, chapter, offset, time));
+    final book = _book, chapter = _savedChapter;
+    final offset = _savedOffset;
+    _queue(() => db.progress(book, chapter, offset, time));
   }
 
   void _message(String text) {
@@ -509,8 +518,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _fontFamily = systemFamilies[systemTypeface(_style)];
         _message('字体载入失败，使用系统字体  $error');
       }
-      final state = await openReader(db, 'text', _url, recover: widget.onMissingSource);
-      final entries = await db.readingDirectory(state['book'], converter: _style['converter'] ?? 0);
+      final state = await openReader(db, 'text', _url, recover: widget.onMissingSource, openPdf: widget.openPdf);
+      final isPdf = PdfChapters.isPdf(state['book']);
+      final entries = isPdf ? await db.directory(state['book']['bookUrl'])
+          : await db.readingDirectory(state['book'], converter: _style['converter'] ?? 0);
       if (!mounted || request != _request) return;
       _beforeJump = null;
       _previousSearch = null;
@@ -533,17 +544,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       } on FormatException {
         // Invalid legacy options should not block opening the book.
       }
-      _chapters = entries.take(state['visible']).toList();
+      final visible = entries.take(state['visible']).toList();
+      _pdfPages = isPdf ? visible : null;
+      _chapters = _pdf?.directory(visible) ?? visible;
       if (_chapters.isEmpty && _config['readSimulating'] == true) {
         throw const FormatException('模拟追读暂未解锁章节');
       }
       if (_chapters.isEmpty) throw const FormatException('没有可阅读的章节');
       final int requested = jump?.$1 ?? (resume ? null : widget.chapter) ?? state['index'];
-      final index = _chapters.indexWhere((row) => row['index'] == requested);
+      final index = visible.indexWhere((row) => row['index'] == requested);
       if (index < 0) throw const FormatException('章节已变更');
-      final same = state['chapter']?['url'] == _chapters[index]['url'];
-      await _load(index, keepMenu: keepMenu,
-          position: jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0));
+      final same = state['chapter']?['url'] == visible[index]['url'];
+      final int position = jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0);
+      await _loadRow(index, position, keepMenu: keepMenu);
       if (!resume && mounted && _text != null && widget.startReading) {
         _startFromMedia();
       } else if (!resume && mounted && _text != null && widget.onGridHelp != null) {
@@ -601,6 +614,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _loadRow(int index, int position, {bool keepMenu = false}) {
+    final pdf = _pdf;
+    return _load(pdf?.chapterOf(index) ?? index, keepMenu: keepMenu,
+        position: pdf == null ? position : index % PdfChapters.pagesPerChapter);
+  }
+
   Future<void> _load(
     int index, {
     int position = 0,
@@ -628,13 +647,29 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
     try {
       final row = _chapters[index], book = _book;
-      final epub = _epub, source = _source, url = _url;
-      final page = epub ? await db.chapterPage(row) : await chapterSource(
-          db, book, source, _chapters, index, live: () => mounted && request == _request);
+      final epub = _epub, source = _source, url = _url, pdf = _pdf;
+      final sizes = <int, Size>{};
+      final ChapterContent page;
+      if (pdf != null) {
+        final images = pdf.images(index);
+        // Lay out the chapter before painting. An unknown first image can incorrectly push the title onto its own page.
+        await readPdf(db, url, (doc) async {
+          for (final (i, src) in images.indexed) {
+            if (!mounted || request != _request) return;
+            sizes[i] = await readPdfPage(doc, int.parse(src), (page) => Size(page.width, page.height));
+          }
+        }, openPdf: widget.openPdf);
+        page = ChapterContent('', images, List.filled(images.length, 0));
+      } else {
+        page = epub ? await db.chapterPage(row) : await chapterSource(
+            db, book, source, _chapters, index, live: () => mounted && request == _request);
+      }
       if (!mounted || request != _request) return;
       final images = page.images;
-      final files = epub || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
+      final viewWidth = View.of(context).physicalSize.width.round();
+      final files = epub || pdf != null || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
       Future<Uint8List> image(int i, {bool refresh = false}) async {
+        if (pdf != null) return pdfPageImage(db, url, int.parse(images[i]), viewWidth, openPdf: widget.openPdf);
         if (epub) return db.epubImage(url, images[i]);
         if (!refresh && files != null && files.chapter == row['url'] && !files.audio && files.count == images.length) {
           final file = files.file(i);
@@ -647,7 +682,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         return sourceImage(images[i], source);
       }
       final int converter = _style['converter'] ?? 0;
-      var filtered = await db.filteredChapter(book, row, page.text, anchors: page.anchors, converter: converter);
+      FilteredChapter filtered = pdf == null
+          ? await db.filteredChapter(book, row, page.text, anchors: page.anchors, converter: converter)
+          : (text: '', titleOffset: null, effective: [], anchors: page.anchors, prefix: 0,
+              onlineSpaces: false, conversion: []);
       if (!mounted || request != _request) return;
       TextRange? range, heading;
       var rawSearch = false;
@@ -691,7 +729,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _loadImage = image;
         _imagesOnly = filtered.anchors.isNotEmpty && display.text.length == display.images.length;
         _filtered = filtered;
-        _imageSizes.clear();
+        _imageSizes..clear()..addAll(sizes);
         _figures.clear();
         _rawSearch = rawSearch;
         _headingRange = heading;
@@ -776,9 +814,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       previewOnTap: _style['previewImageByClick'] == true,
       antiAlias: widget.antiAlias,
       onHold: (point, photo) => _pictureAction(index, point, photo),
-      label: '本章插图 ${index + 1} / ${_images.length}',
+      label: _pdfPages == null ? '本章插图 ${index + 1} / ${_images.length}' : '第 ${int.parse(name) + 1} 页',
       fill: _imageStyle != 'DEFAULT',
-      onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
+      onSize: _pdfPages != null || _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
         if (!mounted || _request != request || _imageSizes[index] == size) return;
         setState(() {
           _imageSizes[index] = size;
@@ -1150,6 +1188,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<void> _speak() async {
     if (_loading || _text == null) return;
+    if (_pdfPages != null) return _message('当前 PDF 没有可朗读的文字');
     if (_speaking) {
       setState(_endSpeech);
       return;
@@ -1481,6 +1520,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  int _imageOffset(int page) {
+    if (_pdfPages == null) return page;
+    if (_inline.isNotEmpty) return _starts[page].clamp(0, _images.length - 1);
+    final column = page * (_columns == null ? 1 : 2);
+    return _figures[column]?.$1 ?? 0;
+  }
+
   void _turn(int delta) {
     _keepLight();
     if (_text == null || _layout == null) return;
@@ -1491,7 +1537,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     } else {
       setState(() {
         _page = next;
-        _position = _imagesOnly ? next : _display.original(_starts[next]);
+        _position = _imagesOnly ? _imageOffset(next) : _display.original(_starts[next]);
         _menu = false;
       });
       _save();
@@ -1502,13 +1548,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text!.substring(_starts[_page], _page + 1 < _starts.length ? _starts[_page + 1] : _text!.length);
 
   Future<void> _mark([int? selection, String? quote]) async {
-    final chapter = _chapter;
-    final position = _imagesOnly ? _page : _display.original(selection ?? _starts[_page]);
-    final text = quote ?? _pageText.replaceAll('\ufffc', ' ').trim();
+    final chapter = _savedChapter;
+    final position = _pdfPages != null ? 0 : _imagesOnly ? _page : _display.original(selection ?? _starts[_page]);
+    final text = _pdfPages != null ? chapter['title'] : quote ?? _pageText.replaceAll('\ufffc', ' ').trim();
     await showDialog<void>(
       context: context,
       builder: (_) => BookmarkEditorPanel(
-        item: {'chapterName': chapter['title'], 'content': '', 'bookText': text, 'canDelete': false},
+        item: {'chapterName': _chapter['title'], 'content': '', 'bookText': text, 'canDelete': false},
         write: (_, row) async {
           await db.bookmark(chapter, position, row['bookText'], row['content']);
           if (mounted) _message('书签已保存');
@@ -1576,6 +1622,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _search([String query = '']) async {
+    if (_pdfPages != null) return _contents();
     if (_narration != null) setState(_endSpeech);
     if (_auto != null) _automatic();
     BookMatches? matches;
@@ -1671,7 +1718,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await _writes;
       if (!mounted) return;
       final jump = await chooseChapter(
-        context, db, _book, _chapters, _index,
+        context, db, _book, _pdfPages ?? _chapters, _pdfPages == null ? _index : _savedChapter['index'],
         persistOrder: _chapters.length == _book['totalChapterNum'],
         onReordered: (jump) => _open(resume: true, jump: jump),
         onRule: _txtTools ? _reindex : null,
@@ -1690,7 +1737,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       );
       if (!mounted) return;
       if (jump != null) {
-        await _load(jump.$1, position: jump.$2);
+        await _loadRow(jump.$1, jump.$2);
       } else if (_menu) {
         setState(() => _menu = false);
       }
@@ -1800,7 +1847,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (changed && !convert) _prefetch();
       widget.onStyle(next);
       widget.onFontSize(_font);
-      if (convert) await _open(resume: true, jump: (_chapter['index'], _position));
+      if (convert) await _open(resume: true, jump: (_savedChapter['index'], _savedOffset));
       if (!mounted) return;
       if (action is int) _tap(action);
     } catch (e) {
@@ -1908,7 +1955,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      if (_book['origin'] == 'loc_book') {
+      if (_pdfPages != null) {
+        final count = await readPdf(db, _url, (doc) async => doc.pagesCount, openPdf: widget.openPdf);
+        if (!mounted || request != _request) return;
+        await db.refreshPdf(_book, _savedChapter, count);
+      } else if (_book['origin'] == 'loc_book') {
         await db.refreshText(_book, _chapter);
       } else {
         await widget.onUpdateDirectory!(_book);
@@ -1933,7 +1984,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await db.progress(_book, _chapter, _position, _now);
+      await db.progress(_book, _savedChapter, _savedOffset, _now);
       if (!mounted || request != _request) return;
       final next = await widget.onInfo!();
       if (!mounted || request != _request) return;
@@ -2074,6 +2125,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _chapterAction(int action) async {
+    if (action == 17 && _pdfPages != null) return _message('PDF 图片不能编辑为正文');
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
     final generation = _request;
@@ -2470,7 +2522,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final inlineTitle = _display.hidden == 0 && (_titleOffset == null
           ? original.startsWith('$title\n') || original.startsWith('$title\r')
           : _titleOffset! > 0);
-      if (selectedHeading != null || (!_imagesOnly || separate) && title.isNotEmpty && original != title && !inlineTitle &&
+      if (selectedHeading != null || (!_imagesOnly || separate || _pdfPages != null) && title.isNotEmpty && original != title && !inlineTitle &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
@@ -2512,11 +2564,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _columns = gap == null ? null : offsets;
       _starts = spreadOffsets(offsets, gap != null);
       final renderedOffset = _display.rendered(_position);
-      final imageColumn = active == null ? null : _figures.entries.where((e) => e.value.$1 == active).firstOrNull?.key;
+      final target = active ?? (_pdfPages != null && _position > 0 ? _position : null);
+      final imageColumn = target == null ? null : _figures.entries.where((e) => e.value.$1 == target).firstOrNull?.key;
       if (_lastPage) {
         _page = _starts.length - 1;
       } else if (imageColumn != null) {
         _page = imageColumn ~/ (gap == null ? 1 : 2);
+      } else if (_pdfPages != null && _inline.isNotEmpty) {
+        _page = _starts.lastIndexWhere((start) => start <= _position).clamp(0, _starts.length - 1);
       } else if (_imagesOnly) {
         _page = _position.clamp(0, _starts.length - 1);
       } else if (_position == 0 && _matches == null) {
@@ -2525,7 +2580,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _page = _starts.lastIndexWhere((start) => start <= renderedOffset).clamp(0, _starts.length - 1);
       }
       if (_imagesOnly) {
-        _position = _page;
+        _position = _imageOffset(_page);
       } else if (_lastPage || _position > _display.original(_text!.length)) {
         _position = _display.original(_starts[_page]);
       }
@@ -2853,7 +2908,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   readerMenuOption(color, id, context.label(key, label), checked: checked);
                               return [
                                 option(29, 'bookmark_add', '添加书签'),
-                                option(17, 'edit_content', '编辑内容'),
+                                if (_pdfPages == null) option(17, 'edit_content', '编辑内容'),
                                 option(24, 'book_page_anim', '翻页动画（本书）'),
                                 if (_showCloudProgress && widget.inBookshelf) ...[
                                   option(45, 'get_book_progress', '拉取云端进度'),
@@ -2870,7 +2925,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   option(44, 'del_h_tag', '删除h标签', checked: _tags & 2 != 0),
                                 ],
                                 option(40, 'image_style', '图片样式'),
-                                if (_book['origin'] == 'loc_book' ? canRefreshLocalToc(_url) : widget.onUpdateDirectory != null)
+                                if (_book['origin'] == 'loc_book' ? _pdfPages != null || canRefreshLocalToc(_url) : widget.onUpdateDirectory != null)
                                   option(28, 'update_toc', '更新目录'),
                                 option(26, 'effective_replaces', '起效的替换'),
                                 option(37, 'log', '日志'),

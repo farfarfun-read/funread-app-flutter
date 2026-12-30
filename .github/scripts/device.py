@@ -50,7 +50,7 @@ def screen(name):
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def locate(value, *, resource=None, tap=False, trailing=False, hold=False, scroll=False, slide=False, timeout=30):
+def locate(value, *, resource=None, focused=False, tap=False, trailing=False, hold=False, scroll=False, slide=False, timeout=30):
     until = time.monotonic() + timeout
     pattern = re.compile(value, re.I)
     previous = None
@@ -80,6 +80,8 @@ def locate(value, *, resource=None, tap=False, trailing=False, hold=False, scrol
             continue
         for node in tree.iter("node"):
             if resource and node.get("resource-id") != resource:
+                continue
+            if focused and (node.get("class") != "android.widget.EditText" or node.get("focused") != "true"):
                 continue
             label = "\n".join(node.get(attr, "") for attr in ["content-desc", "text"])
             found = pattern.search(label.strip())
@@ -544,21 +546,31 @@ def pdf_painted(name, color, minimum=5000):
 
 
 def pdf_reader():
+    width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+
     def rendered(index, color, name):
-        locate(fr"^{index}\s*/\s*23$")
+        locate(fr"^第 {index} 页$")
         pdf_painted(f"pdf-{name}", color)
 
     red, blue = (255, 0, 0), (0, 0, 255)
     locate(r"\bpages\b")
     pdf_painted("pdf-cover", red, 300)
     locate(r"\bpages\b", tap=True)
+    locate(labels["click_regional_config"])
+    back()
     rendered(23, blue, "web-progress")
+    shell("input", "tap", width // 2, height // 2)
+    locate("^" + labels["help"] + "$")
+    back()
     locate(labels["bookmark_add"], tap=True)
+    locate("^第 23 页$")
+    locate("^确认$", tap=True)
     for chapter, page, color in ((0, 1, red), (1, 11, blue), (2, 21, red)):
-        locate(labels["chapter_list"], tap=True)
+        locate("^目录", tap=True)
         locate(fr"^分段_{chapter}(?:\n|$)", tap=True)
         rendered(page, color, page)
-    locate(labels["chapter_list"], tap=True)
+        shell("input", "tap", width // 2, height // 2)
+    locate("^目录", tap=True)
     locate("^书签", tap=True)
     locate("第 23 页", tap=True)
     rendered(23, blue, "bookmark")
@@ -659,9 +671,11 @@ def offline_book():
     locate(labels["select_section_export"])
     screen("offline-epub-sections")
     shell("input", "tap", *epub_scope_field(ElementTree.parse(OUT / "last.xml")))
-    time.sleep(.5)
-    shell("input", "text", "1-3")
-    locate("^1-3$")
+    # Wait for the IME to commit each edit. A single input text can arrive as -13.
+    locate(".*", focused=True)
+    for key, expected in (("1", "1"), ("MINUS", "1-"), ("3", "1-3")):
+        shell("input", "keyevent", "KEYCODE_" + key)
+        locate("^" + expected + "$", focused=True)
     assert any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
                and n.get("text") == "1-3" for n in ElementTree.parse(OUT / "last.xml").iter("node"))
     (OUT / "offline-epub-range.xml").write_bytes((OUT / "last.xml").read_bytes())
@@ -755,9 +769,7 @@ def shelf_menu():
 
 def reopen_reader():
     locate("UMD", tap=True)
-    locate(labels["click_regional_config"])
-    back()
-    locate("第一章")
+    read_imported_text("第一章")
     screen("read")
     back()
     shell("am", "force-stop", APP)
@@ -951,8 +963,15 @@ def archive_import(name, title):
     screen(name)
     if title:
         locate("确定", tap=True)
-        locate("添加书架成功")
-        back()
+        try:
+            locate("添加书架成功", timeout=10)
+            back()
+        except AssertionError:
+            # A slow UIAutomator dump can miss a four-second Snackbar. Require
+            # the imported book and its text to survive a full restart instead.
+            print("Checking persisted archive after the import notification expired", name, flush=True)
+            shell("am", "force-stop", APP)
+            launch()
         locate(title, tap=True, scroll=True)
         read_imported_text("offline book")
         screen(title)
@@ -1885,10 +1904,9 @@ def compare_pdf():
             if version == "flutter":
                 locate("导入分享文件")
                 locate("^导入$", tap=True)
-                locate(r"^1\s*/\s*23$")
+                locate("^第 1 页$")
             pdf_painted(version + "-pdf-first", (255, 0, 0))
-            if version == "original":
-                shell("input", "tap", width // 2, height // 2)
+            shell("input", "tap", width // 2, height // 2)
             locate("^目录")
             screen(version + "-pdf-menu")
             locate("^目录", tap=True)
@@ -1897,13 +1915,11 @@ def compare_pdf():
             screen(version + "-pdf-toc")
             locate(r"^分段_1(?:\n|$)", tap=True)
             if version == "flutter":
-                locate(r"^11\s*/\s*23$")
+                locate("^第 11 页$")
             pdf_painted(version + "-pdf-eleven", (0, 0, 255))
-            if version == "original":
-                shell("input", "tap", width * 9 // 10, height // 2)
-            else:
-                shell("input", "swipe", width // 2, height * 4 // 5, width // 2, height // 5, 600)
-                locate(r"^12\s*/\s*23$")
+            shell("input", "tap", width * 9 // 10, height // 2)
+            if version == "flutter":
+                locate("^第 12 页$")
             pdf_painted(version + "-pdf-twelve", (255, 0, 0))
             back()
             time.sleep(2)

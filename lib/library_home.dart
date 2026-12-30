@@ -47,7 +47,6 @@ import 'library_manga.dart';
 import 'manga_cache.dart';
 import 'manga_settings.dart';
 import 'library_offline.dart';
-import 'library_pdf.dart';
 import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
@@ -739,9 +738,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       };
       Widget reader(int type) {
         final Widget page;
-        if (book['origin'] == 'loc_book' && url.endsWith('.pdf')) {
-          page = LibraryPdf(db: db, book: book, chapter: chapter);
-        } else if (type == 1) {
+        if (type == 1) {
           page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors,
               onBookSource: switchBook, saveAudio: _save, returnToPlayback: returnToPlayback,
               useDefaultCover: _options['useDefaultCover'] == true);
@@ -1343,7 +1340,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final text = await rootBundle.loadString('$_assets/$file');
     if (!mounted) return;
     final colors = _colors;
-    final appHelp = file == 'web/help/md/appHelp.md' || file == 'web/help/md/readMenuHelp.md';
+    final appHelp = file.startsWith('web/help/md/');
     await readerDialog<void>(
       context: context,
       builder: (dialog) => ReaderTheme(config: colors, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
