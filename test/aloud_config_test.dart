@@ -126,6 +126,7 @@ void main() {
     expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thickness, 4);
     expect(find.text(''), findsNothing);
     expect(tester.getSize(find.text('来电暂停')).height, 22);
+    expect(tester.getTopLeft(find.text('来电暂停')).dy - tester.getTopLeft(find.text('忽略焦点')).dy, 67);
     expect(find.ancestor(of: find.text('来电暂停'), matching: find.byType(Opacity)), findsNothing);
     await tester.tap(find.text('来电暂停'));
     expect(calls, isEmpty);

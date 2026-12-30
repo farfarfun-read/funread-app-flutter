@@ -49,6 +49,14 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(voice.panel());
     await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(NarrationPanel)).height, 225);
+    expect(tester.getSize(find.text('上一章')).height, 22);
+    expect(tester.getSize(find.text('下一章')).height, 22);
+    for (final (name, x) in [('上一句', 91), ('暂停', 137), ('停止', 183), ('下一句', 229)]) {
+      expect(tester.getCenter(find.byTooltip(name)), Offset(x.toDouble(), 442));
+    }
+    expect(tester.getCenter(find.byTooltip('定时')), const Offset(37, 484));
+    expect(tester.getCenter(find.byTooltip('语速加')), const Offset(283, 563));
     final timer = find.byType(Slider).first;
     await tap(tester, timer);
     expect(voice.minutes, 90);

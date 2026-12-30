@@ -58,16 +58,18 @@ class _NarrationPanelState extends State<NarrationPanel> {
     final editable = !widget.followSystem && !_updating;
     final minutes = _minutes ?? widget.minutes;
     final follow = context.label('flow_sys', '跟随系统');
-    Widget asset(String name, double size) => ImageIcon(AssetImage('assets/navigation/$name.png'), size: size);
-    Widget button(String label, Widget icon, VoidCallback? tap, {double width = 42}) => IconButton(
+    final track = ink.withAlpha(40);
+    Widget asset(String name, double size) => Image.asset('assets/navigation/$name.png',
+        width: size, height: size, color: ink, fit: BoxFit.fill, excludeFromSemantics: true);
+    Widget button(String label, Widget icon, VoidCallback? tap, {double width = 30}) => IconButton(
       tooltip: label, onPressed: tap, icon: icon, iconSize: 30, padding: EdgeInsets.zero,
-      color: ink, disabledColor: ink.withValues(alpha: .38),
-      constraints: BoxConstraints.tightFor(width: width, height: 42),
+      color: ink, disabledColor: ink,
+      constraints: BoxConstraints.tightFor(width: width, height: 30),
       style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
     );
     Widget chapter(String label, int step) => Flexible(child: InkWell(
       onTap: () => widget.onChapter(step),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10), child: Text(
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(
         label, textAlign: TextAlign.center, style: text, maxLines: 2, overflow: TextOverflow.ellipsis,
       )),
     ));
@@ -76,14 +78,16 @@ class _NarrationPanelState extends State<NarrationPanel> {
       child: Padding(padding: const EdgeInsets.only(bottom: 7), child: Column(mainAxisSize: MainAxisSize.min, children: [
         IconTheme(data: IconThemeData(color: ink, size: 20), child: icon),
         const SizedBox(height: 3),
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.copyWith(fontSize: 12)),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.copyWith(fontSize: 12, height: 1.5)),
       ])),
     )));
     return Material(color: widget.background, child: SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         LayoutBuilder(builder: (context, bounds) {
-          final width = (bounds.maxWidth / 7).clamp(30.0, 46.0);
+          // Four 30 dp controls with 8 dp margins, split between the chapter
+          // labels. Reduce their margins first on narrow displays.
+          final width = ((bounds.maxWidth - 104) / 4).clamp(30.0, 46.0);
           return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             chapter(context.label('previous_chapter', '上一章'), -1),
             Row(mainAxisSize: MainAxisSize.min, children: [
@@ -98,10 +102,10 @@ class _NarrationPanelState extends State<NarrationPanel> {
             chapter(context.label('next_chapter', '下一章'), 1),
           ]);
         }),
-        Row(children: [
+        Padding(padding: const EdgeInsets.all(6), child: Row(children: [
           button(context.label('set_timer', '定时'), asset('time_add_24dp', 30), () => widget.onSaveTimer(minutes)),
           Expanded(child: readerSeekBar(Slider(
-            value: minutes.toDouble(), max: 180, divisions: 180, activeColor: widget.accent,
+            value: minutes.toDouble(), max: 180, divisions: 180, activeColor: widget.accent, inactiveColor: track,
             semanticFormatterCallback: (value) => _duration(value.round()),
             onChanged: (value) => setState(() => _minutes = value.round()),
             onChangeEnd: (value) {
@@ -110,9 +114,8 @@ class _NarrationPanelState extends State<NarrationPanel> {
             },
           ))),
           ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .38),
-            child: InkWell(onTap: _chooseTime, child: Padding(padding: const EdgeInsets.all(6),
-              child: Text(_duration(minutes), style: text)))),
-        ]),
+            child: InkWell(onTap: _chooseTime, child: Text(_duration(minutes), style: text))),
+        ])),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Wrap(
           alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Text.rich(TextSpan(children: [
@@ -123,27 +126,28 @@ class _NarrationPanelState extends State<NarrationPanel> {
               onTap: _updating ? null : () => _rate(!widget.followSystem, widget.speed),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(child: Text(follow, style: text)),
-                Switch(value: widget.followSystem, activeThumbColor: widget.accent,
-                  onChanged: _updating ? null : (value) => _rate(value, widget.speed)),
+                SizedBox(width: 46, height: 43, child: Switch(value: widget.followSystem, activeThumbColor: widget.accent,
+                  onChanged: _updating ? null : (value) => _rate(value, widget.speed))),
               ]),
             )),
           ],
         )),
-        Row(children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Row(children: [
           button(context.label('tts_speech_reduce', '语速减'), asset('reduce', 30),
               editable && speed > 0 ? () => _rate(false, speed - 1) : null),
           Expanded(child: readerSeekBar(Slider(
-            value: speed.toDouble(), max: 45, divisions: 45, activeColor: widget.accent,
+            value: speed.toDouble(), max: 45, divisions: 45,
+            activeColor: editable ? widget.accent : ink.withAlpha(67), inactiveColor: editable ? track : ink.withAlpha(17),
             semanticFormatterCallback: (value) => ((value + 5) / 10).toStringAsFixed(1),
             onChanged: editable ? (value) => setState(() => _speed = value.round()) : null,
             onChangeEnd: !editable ? null : (value) {
               setState(() => _speed = null);
               _rate(false, value.round());
             },
-          ))),
+          ), disabledThumbRadius: 4)),
           button(context.label('tts_speech_add', '语速加'), asset('add', 30),
               editable && speed < 45 ? () => _rate(false, speed + 1) : null),
-        ]),
+        ])),
         const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           entry(context.label('chapter_list', '目录'), asset('toc', 20), widget.onContents),

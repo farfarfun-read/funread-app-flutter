@@ -185,22 +185,22 @@ class AloudPreferences extends StatelessWidget {
         onTap: enabled ? () => activate(item) : null,
         child: Container(
           constraints: const BoxConstraints(minHeight: 60),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          padding: const EdgeInsets.fromLTRB(16, 11, 16, 10),
           child: Row(children: [
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(item['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 16, height: 22 / 16, letterSpacing: 0, color: Color(config['text']))),
                 if ((item['summary'] as String).isNotEmpty) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 6),
                   Text(item['summary'], style: TextStyle(fontSize: 13, letterSpacing: 0,
-                    height: 15 / 13, color: Color(config['summary']))),
+                    height: 18 / 13, color: Color(config['summary']))),
                 ],
               ],
             )),
             if (value != null) ...[
               const SizedBox(width: 8),
-              SizedBox(width: 48, child: Switch(value: value,
+              SizedBox(width: 46, child: Switch(value: value,
                 thumbColor: switches.thumbColor, trackColor: switches.trackColor,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onChanged: enabled ? (_) => activate(item) : null)),
@@ -215,7 +215,7 @@ class AloudPreferences extends StatelessWidget {
       child: Material(color: background, child: Scrollbar(thickness: 4, radius: Radius.zero,
         child: SingleChildScrollView(
           child: Column(key: contentKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 17, 16, 7),
               child: Text(config['labels']['title'], style: TextStyle(
                 color: accent, fontSize: 13, letterSpacing: 0, height: 16 / 13, fontWeight: FontWeight.w500))),
             for (final item in items) preference(item),
