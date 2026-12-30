@@ -270,12 +270,14 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       cookies = flag('enabledCookieJar', !widget.speech);
   bool complete = false, busy = false;
   bool _confirming = false;
+  int? _speechId;
   late String _saved;
   int tab = 0;
 
   @override
   void initState() {
     super.initState();
+    if (widget.speech) _speechId = widget.original['id'];
     _saved = _signature(_draft());
     if (widget.showInitialHelp && widget.help != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -491,9 +493,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         });
       }
       if (command == '复制') {
-        await Clipboard.setData(ClipboardData(text: jsonEncode(draft)));
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
-        return;
+        return await copySpeechSource(context, draft, _speechId);
       }
       if (command == '清除 Cookie') {
         await widget.clearCookies!(draft);
@@ -505,6 +505,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         final changed = _signature(draft) != _saved;
         source = await persist(draft, changed);
         if (!mounted) return;
+        if (widget.speech) _speechId = source['id'];
         if (changed && !widget.speech) draft['lastUpdateTime'] = data['lastUpdateTime'] = source['lastUpdateTime'];
         _saved = _signature(draft);
       }
@@ -519,7 +520,15 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           await widget.variable!(source);
         case '保存':
           if (widget.persist == null) await widget.save!(draft);
-          if (mounted) Navigator.pop(context);
+          if (!mounted) return;
+          if (widget.speech) {
+            // HttpTtsEditDialog stays open for another edit or a login.
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(const SnackBar(content: Text('保存成功'), duration: Duration(seconds: 2)));
+          } else {
+            Navigator.pop(context);
+          }
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is FormatException ? e.message : '$e')));

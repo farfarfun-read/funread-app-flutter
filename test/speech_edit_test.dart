@@ -182,7 +182,7 @@ void main() {
     }
   });
 
-  testWidgets('朗读编辑器读写完整配置，保存后旧版本不可覆盖，同一记录保留编号', (tester) async {
+  testWidgets('朗读编辑器保存后留在原页，连续编辑及拷贝沿用本机编号，旧版本不可覆盖', (tester) async {
     final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('speech-edit-')))!;
     addTearDown(() => root.delete(recursive: true));
     final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
@@ -194,9 +194,10 @@ void main() {
     final login = speechLoginSource(original)!;
     final target = Uri.parse('https://example.invalid/tts');
     await saveSession(login, 'sid=fixture');
+    final revisions = <Map>[];
     await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: Builder(
       builder: (context) => TextButton(
-        onPressed: () => editSpeechEngine(context, db, original, _colors), child: const Text('编辑')),
+        onPressed: () => editSpeechEngine(context, db, original, _colors, onSaved: revisions.add), child: const Text('编辑')),
     ))));
     await tester.tap(find.text('编辑'));
     await tester.pumpAndSettle();
@@ -208,7 +209,9 @@ void main() {
     expect(jsonDecode(text('loginUi')), _engine['loginUi']);
     expect(text('loginCheckJs'), _engine['loginCheckJs']);
     final platform = tester.binding.defaultBinaryMessenger;
+    String? copied;
     platform.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
       if (call.method == 'Clipboard.getData') {
         return {'text': jsonEncode([{
           ..._engine, 'id': 77, 'lastUpdateTime': 888, 'name': '新引擎',
@@ -231,13 +234,21 @@ void main() {
     expect(text('name'), '新引擎');
     expect(text('concurrentRate'), '500');
     await tester.enterText(field('loginCheckJs'), 'var check = result; check');
-    await tester.tap(find.byTooltip('保存'));
-    for (var i = 0; i < 100 && page.evaluate().isNotEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 50));
+    Future<void> save() async {
+      await tester.tap(find.byTooltip('保存'));
+      for (var i = 0; i < 100 && find.text('保存成功').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('保存成功'), findsOneWidget);
+      expect(page, findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
     }
-    expect(page, findsNothing);
+    await save();
     final saved = (await tester.runAsync(db.speechEngines))!.single;
+    expect(revisions, [saved]);
     expect(await sourceCookie(login, target), isNull);
     expect(saved['id'], -29);
     expect(saved['lastUpdateTime'], greaterThan(original['lastUpdateTime']));
@@ -253,5 +264,34 @@ void main() {
       await expectLater(db.saveSpeech(original, _engine), throwsFormatException);
       expect((await db.speechEngines()).single, saved);
     });
+    await save();
+    expect(revisions, [saved], reason: '未修改时不应重写版本或清除登录');
+    await tester.enterText(field('name'), '待拷贝');
+    for (final confirm in [false, true]) {
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('拷贝源'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('登录凭据'), findsOneWidget);
+      await tester.tap(find.text(confirm ? '复制' : '取消'));
+      await tester.pumpAndSettle();
+      if (!confirm) expect(copied, isNull);
+    }
+    final copy = jsonDecode(copied!);
+    expect(copy['id'], -29);
+    expect(copy['name'], '待拷贝');
+    expect(copy['lastUpdateTime'], inInclusiveRange(1000000000000, 9999999999999));
+    expect(copy['loginInfo'], isNull);
+    expect(copied, isNot(contains('sid=fixture')));
+    expect((await tester.runAsync(db.speechEngines))!.single, saved, reason: '拷贝草稿不触发保存');
+    await save();
+    final changed = (await tester.runAsync(db.speechEngines))!.single;
+    expect(changed['name'], '待拷贝');
+    expect(changed['id'], saved['id']);
+    expect(changed['lastUpdateTime'], greaterThan(saved['lastUpdateTime']));
+    expect(revisions, [saved, changed]);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
   });
 }

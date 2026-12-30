@@ -70,7 +70,8 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
   return changed;
 }
 
-Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map colors) async {
+Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map colors,
+    {ValueChanged<Map>? onSaved}) async {
   var current = row;
   await Navigator.push<void>(
     context,
@@ -118,6 +119,7 @@ Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map co
           });
           final previous = current;
           current = saved;
+          onSaved?.call(saved);
           if (previous != null && (previous['loginUrl'] as String?)?.trim().isNotEmpty == true) {
             await clearSpeechLogin(previous);
           }

@@ -1930,6 +1930,15 @@ def compare_reader(*, dictionary=False):
                 assert labels[key] in engine_menu, key
             screen(version + "-reader-aloud-engines-menu")
             back()
+            # Open the bundled form offline. Never type or submit credentials.
+            locate(r"^2\.阿里云语音$", tap=True)
+            locate("AccessKeySecret")
+            form = (OUT / "last.xml").read_text()
+            for field in ("AppKey", "AccessKeyId", "AccessKeySecret"):
+                assert field in form, field
+            screen(version + "-reader-aloud-login")
+            back()
+            locate("^系统默认$")
             # A provisional selection is discarded without synthesizing text.
             locate(r"^1\.百度$", tap=True)
             locate("^" + labels["cancel"] + "$", tap=True)

@@ -46,7 +46,13 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
         case 'login':
           await showSpeechLogin(context, engine!, ifNeeded: true);
         case 'edit':
-          await editSpeechEngine(context, widget.db, engine, widget.colors);
+          await editSpeechEngine(context, widget.db, engine, widget.colors, onSaved: (saved) {
+            if (!mounted) return;
+            // The editor stays open. Revoke the previous playback permission
+            // now, without waiting for the user to close it.
+            _engines = [for (final row in _engines) if (row['id'] != saved['id']) row, saved];
+            widget.changed(_engines);
+          });
         case 'delete':
           if (!await confirmSelectionDelete(context, widget.colors, name: engine!['name']) || !mounted) return;
           await widget.db.deleteSpeech(engine);

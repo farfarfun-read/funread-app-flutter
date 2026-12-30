@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'app_labels.dart';
 import 'qr_actions.dart';
+import 'share_json.dart' show speechEngineRecord;
 
 // These are the fields and declaration order of the Android source entities.
 // Runtime attachments, cookie stores and editor metadata are never exported.
@@ -101,11 +102,23 @@ final _sensitive = RegExp(
 
 bool sensitiveSourceText(String text) => _sensitive.hasMatch(text);
 
-Future<void> transferSource(BuildContext context, Map draft, bool rss, SourceTransfer transfer) async {
+Future<void> copySpeechSource(BuildContext context, Map draft, int? id) {
+  // Android copies the current draft as an HttpTTS entity, with a millisecond
+  // timestamp and the editor's id. Never reuse a pasted id or a local revision.
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final record = speechEngineRecord({...draft, 'id': id ?? now, 'lastUpdateTime': now});
+  record.removeWhere((key, value) => key != 'name' && key != 'url' && value == '');
+  return _transfer(context, context.label('speak_engine', '朗读引擎'), _sourceText(record), SourceTransfer.copy);
+}
+
+Future<void> transferSource(BuildContext context, Map draft, bool rss, SourceTransfer transfer) {
   final title = rss ? context.label('share_rss_source', '分享 RSS 源') : context.label('share_book_source', '分享书源');
+  return _transfer(context, title, sourceEditorText(draft, rss), transfer);
+}
+
+Future<void> _transfer(BuildContext context, String title, String json, SourceTransfer transfer) async {
   final share = context.label('share', '分享');
   final copy = transfer == SourceTransfer.copy;
-  final json = sourceEditorText(draft, rss);
   if (sensitiveSourceText(json)) {
     final confirmed = await showDialog<bool>(
       context: context,
