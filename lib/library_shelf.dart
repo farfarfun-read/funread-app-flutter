@@ -256,7 +256,9 @@ extension _ShelfActions on _LibraryHomeState {
     context: context,
     barrierColor: const Color(0x99000000),
     builder: (_) => Dialog(
-      insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(), clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.all(16),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+      clipBehavior: Clip.antiAlias,
       child: ReaderTheme(config: _colors, child: ChangeSourceResults(
         library: db, book: book, chapter: chapter, reading: reading, colors: _colors,
         style: _options['readingStyle'] ?? const {},
@@ -386,6 +388,10 @@ extension _ShelfActions on _LibraryHomeState {
     var groups = selectable();
     if (!mounted) return null;
     final size = MediaQuery.viewPaddingOf(context).deflateSize(MediaQuery.sizeOf(context));
+    final actionStyle = TextButton.styleFrom(
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: Size.zero, padding: const EdgeInsets.all(12),
+      textStyle: const TextStyle(fontSize: 14, height: 20 / 14, letterSpacing: 0, fontWeight: FontWeight.normal),
+    );
     bool busy = false;
     final append = await showDialog<bool>(
       context: context,
@@ -408,13 +414,14 @@ extension _ShelfActions on _LibraryHomeState {
         return Dialog(
           insetPadding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
-          shape: const RoundedRectangleBorder(),
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+          clipBehavior: Clip.antiAlias,
           child: SizedBox(width: (size.width * .9).floorToDouble() - 32, height: (size.height * .9).floorToDouble() - 32,
             child: ReaderTheme(config: _colors, child: Scaffold(
               primary: false,
               backgroundColor: Color(_colors['background']!),
               appBar: AppBar(
-                primary: false, automaticallyImplyLeading: false,
+                primary: false, automaticallyImplyLeading: false, elevation: 0,
                 title: Text(_label('group_select', '分组选择')),
                 actions: [IconButton(tooltip: _label('add', '添加'), icon: const Icon(Icons.add),
                     onPressed: busy ? null : () => change(_editGroup))],
@@ -447,12 +454,12 @@ extension _ShelfActions on _LibraryHomeState {
                     ]));
                   },
                 )),
-                Padding(padding: const EdgeInsets.only(right: 16), child: Wrap(children: [
-                  TextButton(onPressed: busy ? null : () => Navigator.pop(page),
+                Padding(padding: const EdgeInsets.only(right: 16), child: Wrap(spacing: 16, children: [
+                  TextButton(style: actionStyle, onPressed: busy ? null : () => Navigator.pop(page),
                     child: Text(_label('cancel', '取消'), style: TextStyle(color: Color(_colors['secondary']!)))),
-                  if (multi) TextButton(onPressed: busy || mask == 0 ? null : () => Navigator.pop(page, true),
+                  if (multi) TextButton(style: actionStyle, onPressed: busy || mask == 0 ? null : () => Navigator.pop(page, true),
                     child: const Text('追加')),
-                  TextButton(onPressed: busy ? null : () => Navigator.pop(page, false),
+                  TextButton(style: actionStyle, onPressed: busy ? null : () => Navigator.pop(page, false),
                     child: Text(multi ? '替换分组' : _label('ok', '确认'))),
                 ])),
               ]),

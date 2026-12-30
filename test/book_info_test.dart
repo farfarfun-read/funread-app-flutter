@@ -350,6 +350,7 @@ void main() {
       expect(find.byType(ImageFiltered), landscape ? findsNothing : findsOneWidget);
       final card = find.descendant(of: find.byType(Card), matching: find.byKey(cover));
       expect(tester.getSize(card), landscape ? const Size(130, 182) : const Size(110, 154));
+      expect(tester.widget<Card>(find.byType(Card)).shadowColor, Colors.black45);
       final coverButton = find.ancestor(of: card, matching: find.byType(InkWell)).first;
       await tester.tap(coverButton);
       await tester.longPress(coverButton);

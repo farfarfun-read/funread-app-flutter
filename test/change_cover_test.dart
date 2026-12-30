@@ -60,6 +60,10 @@ void main() {
     }
     await showGrid(288, 1);
     expect(tester.getSize(first), const Size(72, 100));
+    for (final image in [first, fourth]) {
+      final clip = find.ancestor(of: image, matching: find.byType(ClipRRect)).first;
+      expect(tester.widget<ClipRRect>(clip).borderRadius, BorderRadius.circular(8));
+    }
     expect(tester.getTopLeft(find.text('默认封面')).dy - tester.getBottomLeft(first).dy, 11);
     expect(tester.getTopLeft(fourth).dy - tester.getTopLeft(first).dy, 152);
     expect(find.text('同名不同作者'), findsNothing);
@@ -100,6 +104,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(tester.getRect(find.byType(panel)), const Rect.fromLTWH(16, 40, 288, 560));
+      final shape = tester.widget<Dialog>(find.byType(Dialog)).shape as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.circular(2));
       await tester.tapAt(const Offset(8, 200));
       await tester.pumpAndSettle();
       expect(find.byType(panel), findsNothing);

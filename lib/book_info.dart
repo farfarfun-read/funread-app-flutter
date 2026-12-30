@@ -185,7 +185,7 @@ class BookInfoScreen extends StatelessWidget {
           Positioned.fill(top: landscape ? 128 : 90,
             child: CustomPaint(painter: _Arc(background, MediaQuery.devicePixelRatioOf(context)))),
           Card(
-            margin: const EdgeInsets.all(3), elevation: 8,
+            margin: const EdgeInsets.all(3), elevation: 8, shadowColor: Colors.black45,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(landscape ? 5 : 8)),
             clipBehavior: Clip.antiAlias,
             child: InkWell(

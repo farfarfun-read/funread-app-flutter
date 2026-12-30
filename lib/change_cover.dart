@@ -14,7 +14,9 @@ Future<T?> _coverDialog<T>(BuildContext context, Map colors, Widget content) =>
     readerDialog<T>(
       context: context,
       builder: (_) => Dialog(
-        insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(), clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.all(16),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+        clipBehavior: Clip.antiAlias,
         backgroundColor: Color(colors['background']),
         child: ReaderTheme(config: colors, child: content),
       ),
@@ -174,8 +176,9 @@ class _ChangeCoverGridState extends State<ChangeCoverGrid> {
                 },
                 // Reserve the source caption's top font padding within the existing row height.
                 child: Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 9), child: Column(children: [
-                  SizedBox(width: double.infinity, height: height, child: Semantics(
-                    image: true, label: context.label('img_cover', '封面'), child: widget.cover(row),
+                  SizedBox(width: double.infinity, height: height, child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Semantics(image: true, label: context.label('img_cover', '封面'), child: widget.cover(row)),
                   )),
                   const SizedBox(height: 11),
                   Text(row['originName'], textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
