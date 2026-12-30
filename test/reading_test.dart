@@ -162,6 +162,44 @@ void main() {
     }
   });
 
+  test('Web 重读受管 EPUB 和 Markdown，保留逆序、书签、正文和已编辑的章名', () async {
+    final root = await Directory.systemTemp.createTemp('fr-refresh-local-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    final md = await importPrivateBook(db, root, '山川.md', (path) async {
+      await File(path).writeAsString('第一章 开篇\n山中有雪😀\n第二章 落日\n夕阳西下');
+    });
+    final source = (await db.book(md))!;
+    final epub = await exportBook(db, source, await db.directory(md), true);
+    final otherRoot = await root.createTemp('other-');
+    final other = await Library.open(otherRoot.path, 'zh_CN');
+    addTearDown(other.close);
+    final exported = await importPrivateBook(other, otherRoot, epub.name, epub.saveTo);
+    for (final (library, directory, path) in [(db, root, md), (other, otherRoot, exported)]) {
+      final web = LibraryWeb(library, directory);
+      Future<List> request(String route) async => await web.handle(route, {
+        'url': [path],
+      }, '', null, () => true) as List;
+      final book = (await library.book(path))!;
+      final original = await library.directory(path);
+      await library.reverseToc(book, 0, original.first['url'], true);
+      final rows = await request('/getChapterList');
+      expect(rows.first['title'], original.last['title']);
+      final body = await library.localChapter(rows.first);
+      await library.bookmark(rows.first, 2, '夕阳', '手记');
+      expect(await request('/refreshToc'), rows);
+      expect(await library.localChapter(rows.first), body);
+      final mark = (await library.marks(book)).single;
+      expect(mark['chapterIndex'], 0);
+      expect(mark['chapterPos'], 2);
+      await library.editChapter(rows.first, null, '手改落日', '手写正文');
+      await expectLater(request('/refreshToc'), throwsFormatException);
+      expect((await request('/getChapterList')).first['title'], '手改落日');
+      expect(await library.localChapter(rows.first), '手写正文');
+    }
+  });
+
   test('删除书源后 Web 保留本地目录、已缓存及手改正文，刷新和读取缺失章节明确失败', () async {
     final root = await Directory.systemTemp.createTemp('fr-deleted-source-');
     addTearDown(() => root.delete(recursive: true));

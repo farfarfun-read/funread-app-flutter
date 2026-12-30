@@ -28,6 +28,11 @@ part 'cache.dart';
 const bookExtensions = ['txt', 'md', 'epub', 'umd', 'mobi', 'azw', 'azw3', 'pdf'];
 const archiveExtensions = ['zip', 'rar', '7z'];
 
+bool canRefreshLocalToc(String url) {
+  final filename = url.toLowerCase();
+  return bookExtensions.any((ext) => ext != 'pdf' && filename.endsWith('.$ext'));
+}
+
 Future<void> updateOnlineDirectory(Library db, Map book, {Map? source, VoidCallback? guard}) async {
   final current = source ?? await db.runtimeSource(await db.source(false, book['origin']));
   guard?.call();

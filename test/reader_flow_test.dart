@@ -16,6 +16,7 @@ import 'package:funread_app_flutter/manga_settings.dart';
 import 'package:funread_app_flutter/number_picker.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_reader.dart';
+import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
 
@@ -114,6 +115,22 @@ class _Books extends Fake implements Library {
       'bookText': text,
       'content': note,
     });
+  }
+}
+
+class _RefreshingBooks extends _Books {
+  final refreshes = <String?>[];
+
+  @override
+  Future<ChapterContent> chapterPage(Map entry) async => ChapterContent(await localChapter(entry));
+
+  @override
+  Future<int> refreshText(Map book, Map? chapter) async {
+    expect(book['bookUrl'], bookInfo['bookUrl']);
+    refreshes.add(chapter?['url']);
+    if (entries.isEmpty) entries.add({'index': 0, 'title': '序章', 'url': 'recovered'});
+    bodies[0] = '新版正文';
+    return entries.length;
   }
 }
 
@@ -230,6 +247,40 @@ Future<void> _menu(WidgetTester tester, String action) async {
 ReadingPages _pages(WidgetTester tester) => tester.widget<ReadingPages>(find.byType(ReadingPages));
 
 void main() {
+  testWidgets('本地书直接刷新目录并重读当前章节，不要求手选 TXT 规则', (tester) async {
+    for (final ext in ['txt', 'md', 'epub', 'mobi', 'azw', 'azw3', 'umd']) {
+      final db = _RefreshingBooks()..bookInfo['bookUrl'] = 'sample.$ext';
+      await tester.pumpWidget(_reader(db));
+      await tester.pumpAndSettle();
+      expect(_pages(tester).text, '😀雪正落');
+      await _menu(tester, '章节操作');
+      await tester.ensureVisible(find.text('更新目录'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('更新目录'));
+      expect(db.refreshes, ['a']);
+      expect(_pages(tester).text, '新版正文');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
+    expect(canRefreshLocalToc('book.pdf'), isFalse);
+  });
+
+  test('Web 仅在目录为空或显式刷新时重新扫描本地书，断开连接不写库', () async {
+    final db = _RefreshingBooks()..bookInfo['bookUrl'] = 'sample.umd'..entries.clear();
+    final web = LibraryWeb(db, Directory('unused'));
+    Future<dynamic> request(String route, [bool Function()? live]) =>
+        web.handle(route, {'url': ['sample.umd']}, '', null, live ?? () => true);
+    final recovered = await request('/getChapterList') as List;
+    expect(recovered.single['title'], '序章');
+    expect(await request('/getChapterList'), recovered);
+    expect(db.refreshes, [null]);
+    var calls = 0;
+    await expectLater(request('/refreshToc', () => ++calls == 1), throwsFormatException);
+    expect(db.refreshes, [null]);
+    expect(await request('/refreshToc'), recovered);
+    expect(db.refreshes, [null, 'recovered']);
+  });
+
   testWidgets('阅读页只向已入架且保存 WebDAV 账号的书籍显示两个手动进度菜单', (tester) async {
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     for (final (shelved, saved) in [(true, false), (false, true), (true, true)]) {

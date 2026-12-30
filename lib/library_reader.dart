@@ -1896,14 +1896,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _updateToc() async {
-    if (_book['origin'] == 'loc_book') {
-      if ((_book['tocUrl'] ?? '').isEmpty) {
-        await _reindex();
-      } else {
-        await _reindex(rule: _book['tocUrl']);
-      }
-      return;
-    }
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
     final request = ++_request;
@@ -1914,7 +1906,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await widget.onUpdateDirectory!(_book);
+      if (_book['origin'] == 'loc_book') {
+        await db.refreshText(_book, _chapter);
+      } else {
+        await widget.onUpdateDirectory!(_book);
+      }
       if (mounted && request == _request) await _open(resume: true);
     } catch (error) {
       if (mounted && request == _request) {
@@ -2366,13 +2362,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  Future<void> _reindex({bool charset = false, bool? split, String? rule}) async {
+  Future<void> _reindex({bool charset = false, bool? split}) async {
     final request = _request;
     _auto?.cancel();
     _auto = null;
     _endSpeech();
-    String? value = rule;
-    if (split == null && value == null) {
+    String? value;
+    if (split == null) {
       value = await (charset ? _charsetDialog() : widget.onTocRule!(_book['tocUrl'] ?? ''));
       if (!mounted || request != _request || value == null || value.isEmpty) return;
     }
@@ -2874,7 +2870,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   option(44, 'del_h_tag', '删除h标签', checked: _tags & 2 != 0),
                                 ],
                                 option(40, 'image_style', '图片样式'),
-                                if (_txtTools || _book['origin'] != 'loc_book' && widget.onUpdateDirectory != null)
+                                if (_book['origin'] == 'loc_book' ? canRefreshLocalToc(_url) : widget.onUpdateDirectory != null)
                                   option(28, 'update_toc', '更新目录'),
                                 option(26, 'effective_replaces', '起效的替换'),
                                 option(37, 'log', '日志'),
