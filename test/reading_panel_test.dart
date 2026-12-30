@@ -69,6 +69,54 @@ void main() {
     }
   });
 
+  testWidgets('阅读选项共用 56dp 标题和 48dp 行，超时单选按钮与取消栏按原版对齐', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false), home: const Scaffold()));
+    final context = tester.element(find.byType(Scaffold));
+    final dialog = find.byType(ReaderChoiceList);
+    final options = readerChoice(context, '屏幕超时', screenTimeouts.values.toList(), colors: colors, selected: 0);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(dialog), const Rect.fromLTWH(0, 144, 320, 352));
+    expect(tester.getCenter(find.byIcon(Icons.radio_button_checked)), const Offset(36, 224));
+    expect(tester.getCenter(find.text('常亮')).dy, 416);
+    expect(tester.getCenter(find.text('取消')).dx, 276);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(await options, isNull);
+    final choose = readerChoice(context, '缩进', ['无缩进', '一字符缩进', '二字符缩进', '三字符缩进', '四字符缩进'], colors: colors);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(dialog), const Rect.fromLTWH(0, 168, 320, 304));
+    expect(tester.getRect(find.text('无缩进')), const Rect.fromLTWH(24, 236, 272, 24));
+    await tester.tap(find.text('二字符缩进'));
+    await tester.pumpAndSettle();
+    expect(await choose, 2);
+  });
+
+  testWidgets('两倍字号的长标题可随选项滚动，取消和最后一项仍可操作', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)), child: child!,
+      ), home: const Scaffold(),
+    ));
+    final options = readerChoice(tester.element(find.byType(Scaffold)),
+        'Trang kép trên máy tính bảng/màn hình ngang',
+        ['Toàn cục một trang', 'Toàn cục hai trang', 'Hai trang khi xoay ngang', 'Máy tính bảng/Xoay ngang hai trang'],
+        selected: 2);
+    await tester.pumpAndSettle();
+    final list = find.descendant(of: find.byType(ReaderChoiceList), matching: find.byType(Scrollable));
+    final cancel = tester.getRect(find.text('取消'));
+    final last = find.text('Máy tính bảng/Xoay ngang hai trang');
+    await tester.scrollUntilVisible(last, 120, scrollable: list);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('取消')), cancel);
+    await tester.tapAt(tester.getRect(last).intersect(tester.getRect(list)).center);
+    await tester.pumpAndSettle();
+    expect(await options, 3);
+  });
+
   testWidgets('八种语言按原版顺序显示超时和双页选项，窄屏长文本不挡标题，保存值不随翻译变化', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));

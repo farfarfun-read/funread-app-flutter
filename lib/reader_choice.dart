@@ -17,7 +17,7 @@ Future<int?> readerChoice(BuildContext context, String title, List items, {
     builder: (dialog) => Dialog(
       insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : selector ? 64 : 62) + (selector ? 0 : 48) + 48.0 * items.length,
+      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : 64) + (selector ? 0 : 48) + 48.0 * items.length,
         child: ReaderChoiceList(
           selector: selector, itemBuilder: itemBuilder,
           config: {
@@ -137,14 +137,24 @@ class ReaderChoiceList extends StatelessWidget {
     final selected = config['selected'] as int;
     final radio = selected != -2;
     final items = config['items'] as List;
-    return Material(color: Color(config['background']), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if ((config['title'] as String).isNotEmpty)
-          Padding(padding: EdgeInsets.fromLTRB(24, selector ? 18 : radio ? 20 : 21, 24, selector ? 8 : radio ? 10 : 9),
-          child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
-            height: selector ? 1.5 : 1.2, fontWeight: FontWeight.w500))),
-        Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8),
-          itemCount: items.length, itemBuilder: (context, index) {
+    final title = config['title'] as String;
+    final heading = TextStyle(fontSize: 20, color: color, letterSpacing: 0, height: 1.5, fontWeight: FontWeight.w500);
+    final header = Padding(padding: const EdgeInsets.fromLTRB(24, 18, 24, 8), child: Text(title, style: heading));
+    return Material(color: Color(config['background']), child: LayoutBuilder(builder: (context, bounds) {
+      // A long translated title at accessibility sizes must not push all rows
+      // out of the viewport. Keep normal headers pinned like AlertDialog.
+      final metrics = TextPainter(
+        text: TextSpan(text: title, style: DefaultTextStyle.of(context).style.merge(heading)),
+        textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: (bounds.maxWidth - 48).clamp(0, double.infinity));
+      final scrollTitle = title.isNotEmpty && metrics.height + 26 + (radio ? 104 : 48) > bounds.maxHeight;
+      metrics.dispose();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (title.isNotEmpty && !scrollTitle) header,
+        Expanded(child: ListView.builder(padding: EdgeInsets.only(bottom: radio ? 0 : 8),
+          itemCount: items.length + (scrollTitle ? 1 : 0), itemBuilder: (context, row) {
+          if (scrollTitle && row == 0) return header;
+          final index = scrollTitle ? row - 1 : row;
           Widget option(String label, {bool enabled = true}) => Semantics(
             checked: radio ? index == selected : null, inMutuallyExclusiveGroup: radio,
             child: InkWell(onTap: enabled ? () => select(index) : null,
@@ -158,16 +168,17 @@ class ReaderChoiceList extends StatelessWidget {
                       const SizedBox(width: 16),
                     ],
                     Expanded(child: Text(label, style: TextStyle(
-                      fontSize: radio ? 18 : 16, color: color, letterSpacing: 0))),
+                      fontSize: radio ? 18 : 16, height: radio ? 24 / 18 : 1.5, color: color, letterSpacing: 0))),
                   ])))));
           return itemBuilder?.call(index, option) ?? option(items[index]);
         })),
         if (radio) Align(alignment: AlignmentDirectional.centerEnd, child: Padding(
-          padding: const EdgeInsetsDirectional.only(end: 16),
+          padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 12, 4),
           child: TextButton(onPressed: () => select(null),
-            child: Text((config['labels']['cancel'] as String).toUpperCase(), style: TextStyle(color: accent))),
+            child: Text((config['labels']['cancel'] as String).toUpperCase(),
+                style: TextStyle(fontSize: 14, color: accent, letterSpacing: 0))),
         )),
-      ],
-    ));
+      ]);
+    }));
   }
 }
