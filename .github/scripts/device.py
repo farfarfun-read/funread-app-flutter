@@ -1949,10 +1949,19 @@ def compare_pdf(*, fresh=False):
             screen(version + "-pdf-charset")
             if fresh:
                 if version == "original":
-                    locate(".*", resource=app + ":id/edit_view", tap=True)
+                    field = app + ":id/edit_view"
+                    locate(".*", resource=field, tap=True)
+                    # The original AutoCompleteTextView popup is absent from the accessibility tree.
+                    locate(".*", resource=field)
+                    node, = [n for n in ElementTree.parse(OUT / "last.xml").iter("node") if n.get("resource-id") == field]
+                    assert node.get("focused") == "true"
+                    x, _, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                    screen("original-pdf-charset-options")
+                    shell("input", "tap", (x + right) // 2, bottom + 10)
+                    locate("^UTF-8$", resource=field)
                 else:
                     shell("input", "tap", *editable_field())
-                locate("^UTF-8$", tap=True)
+                    locate("^UTF-8$", tap=True)
                 locate("^确定$", tap=True)
                 if version == "flutter":
                     pdf_page(1)
@@ -2281,7 +2290,13 @@ def compare_audio():
         time.sleep(1)
         session = shell("dumpsys", "media_session")
         assert re.search(r"state=PlaybackState .*?state=(?:PAUSED|2\b)", session), session[:3000]
-        locate("^播放$")
+        # BaseService also offers a battery exemption on Android 12+. Decline
+        # only that specific prompt and verify the paused controls afterwards.
+        if version == "original" and locate("^播放$|^阅读需要请求后台权限以保持服务正常运行$")[0] != "播放":
+            locate("^取消$", resource="android:id/button2", tap=True)
+            locate("^播放$")
+        elif version == "flutter":
+            locate("^播放$")
         locate("^02:00$")
 
     def scrub():
