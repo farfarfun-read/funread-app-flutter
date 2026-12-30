@@ -265,6 +265,14 @@ void main() {
     expect(canRefreshLocalToc('book.pdf'), isFalse);
   });
 
+  testWidgets('打开本地书自动恢复空目录，重新加载可见章节', (tester) async {
+    final db = _RefreshingBooks()..bookInfo['bookUrl'] = 'restored.epub'..entries.clear();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(db.refreshes, [null]);
+    expect(_pages(tester).text, '新版正文');
+  });
+
   test('Web 仅在目录为空或显式刷新时重新扫描本地书，断开连接不写库', () async {
     final db = _RefreshingBooks()..bookInfo['bookUrl'] = 'sample.umd'..entries.clear();
     final web = LibraryWeb(db, Directory('unused'));

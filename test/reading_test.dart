@@ -162,6 +162,34 @@ void main() {
     }
   });
 
+  test('文件变更后打开本地书自动按章名恢复进度与书签，已有手动编辑时保留原目录', () async {
+    final root = await Directory.systemTemp.createTemp('fr-replaced-local-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const text = '第一章 开篇\n山中有雪😀\n第二章 落日\n夕阳西下';
+    final path = await importPrivateBook(db, root, '山川.txt', (path) async {
+      await File(path).writeAsString(text);
+    });
+    final file = File(path), book = (await db.book(path))!, chapters = await db.directory(path);
+    await db.progress(book, chapters.last, 4, DateTime.now().millisecondsSinceEpoch);
+    await db.bookmark(chapters.first, 2, '开篇', '手记');
+    final changed = DateTime.now().add(const Duration(minutes: 1));
+    await file.writeAsString('序章\n序言\n$text');
+    await file.setLastModified(changed);
+    final state = await openReader(db, 'text', path);
+    expect(state['book']['latestChapterTime'], greaterThanOrEqualTo((await file.lastModified()).millisecondsSinceEpoch));
+    expect(state['index'], 2);
+    expect(state['position'], 4);
+    expect(state['chapter']['url'], chapters.last['url']);
+    expect((await db.marks(book)).single['chapterIndex'], 1);
+    await db.editChapter(state['chapter'], null, '手改章名', '手写正文');
+    await file.setLastModified(changed.add(const Duration(minutes: 1)));
+    final edited = await openReader(db, 'text', path);
+    expect(edited['chapter']['title'], '手改章名');
+    expect(await db.localChapter(edited['chapter']), '手写正文');
+  });
+
   test('Web 重读受管 EPUB 和 Markdown，保留逆序、书签、正文和已编辑的章名', () async {
     final root = await Directory.systemTemp.createTemp('fr-refresh-local-');
     addTearDown(() => root.delete(recursive: true));

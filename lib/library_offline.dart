@@ -46,7 +46,24 @@ Future<void> updateOnlineDirectory(Library db, Map book, {Map? source, VoidCallb
 // A restored book may have no directory yet. Keep failures inside the reader so it can offer 换源.
 Future<Map> openReader(Library db, String mode, String url, {int? active, Future<String?> Function(Map)? recover}) async {
   final state = await db.reader(mode, url, active: active);
-  if (state['book']['origin'] == 'loc_book') return state;
+  final Map book = state['book'];
+  if (book['origin'] == 'loc_book') {
+    final String path = book['bookUrl'];
+    if (mode != 'text' || !canRefreshLocalToc(path)) return state;
+    if (state['count'] == 0) {
+      await db.refreshText(book, null);
+    } else {
+      final saved = book['latestChapterTime'];
+      if (saved is! int) return state;
+      final file = await privateBookFile(Directory(db.directoryPath), path);
+      if (file == null || (await file.lastModified()).millisecondsSinceEpoch <= saved ||
+          await db.hasChapterEdits(path)) {
+        return state;
+      }
+      await db.refreshText(book, state['chapter']);
+    }
+    return db.reader(mode, path, active: active);
+  }
   if (state['source'] == null && recover != null) {
     final next = await recover(state['book']);
     if (next != null) return db.reader(mode, next);
