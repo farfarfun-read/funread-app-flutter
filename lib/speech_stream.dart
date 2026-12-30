@@ -7,6 +7,15 @@ import 'package:just_audio/just_audio.dart';
 
 import 'source_reader.dart';
 
+/// HttpReadAloudService estimates a UTF-16 position from the decoded duration
+/// when the provider has no word timing. Do not guess for live streams.
+int? onlineSpeechOffset(int length, Duration position, Duration? duration) {
+  final total = duration?.inMilliseconds ?? 0;
+  if (total <= 0 || length <= 0) return null;
+  final elapsed = position.inMilliseconds.clamp(0, total);
+  return length * elapsed ~/ total;
+}
+
 /// One approved utterance, one request. Seeking or a decoder retry must never
 /// send a second copy of the text to the remote speech provider.
 final class OnlineSpeechStream extends StreamAudioSource {

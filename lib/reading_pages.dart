@@ -30,7 +30,7 @@ class _Indent extends TextSpan {
 
 // Keep paragraph spacing in the line metrics without inserting characters into selections.
 TextSpan readingSpan(String text, TextStyle style, double spacing, {
-  TextRange? hit, TextStyle? indentStyle, Widget? Function(int)? inlineAt, int offset = 0,
+  TextRange? hit, TextStyle? hitStyle, TextStyle? indentStyle, Widget? Function(int)? inlineAt, int offset = 0,
 }) {
   TextSpan plain(int start, int end, [TextStyle? extra]) {
     final value = text.substring(start, end);
@@ -39,7 +39,7 @@ TextSpan readingSpan(String text, TextStyle style, double spacing, {
     return TextSpan(style: extra, children: [
       TextSpan(text: text.substring(start, left)),
       TextSpan(text: text.substring(left, right),
-          style: const TextStyle(color: Colors.black, backgroundColor: Color(0xffffdc72))),
+          style: hitStyle ?? const TextStyle(color: Colors.black, backgroundColor: Color(0xffffdc72))),
       TextSpan(text: text.substring(right, end)),
     ]);
   }
@@ -184,7 +184,8 @@ extension on PositionedLine {
 List<PositionedLine> readingLines(
   String text, TextStyle style, TextDirection direction, TextScaler scaler, double width, {
   required double fontHeight, required double spacing, required double extra, required bool heading,
-  required bool justify, required bool continues, TextRange? hit, Widget? Function(int)? inlineAt, int offset = 0,
+  required bool justify, required bool continues, TextRange? hit, TextStyle? hitStyle,
+  Widget? Function(int)? inlineAt, int offset = 0,
   double? fontAscent, bool useZhLayout = false,
 }) {
   final base = style.copyWith(height: fontHeight);
@@ -221,8 +222,8 @@ List<PositionedLine> readingLines(
     );
     // TextLine.upTopBottom uses the main font's baseline even when a glyph uses a fallback font.
     final correction = fontAscent == null ? 0.0 : fontAscent * em - measured.ascent.roundToDouble();
-    result.add((origin: Offset(x, y + correction), span: readingSpan(raw, line, 0, hit: selection, indentStyle: base,
-        inlineAt: inlineAt, offset: offset + start)));
+    result.add((origin: Offset(x, y + correction), span: readingSpan(raw, line, 0,
+        hit: selection, hitStyle: hitStyle, indentStyle: base, inlineAt: inlineAt, offset: offset + start)));
     y += em * ((style.height ?? 1) + extra + (hard ? spacing / 10 : 0));
   }
   return result;
@@ -285,6 +286,7 @@ class ReadingPages extends StatefulWidget {
     this.expandTextMenu = false,
     this.useZhLayout = false,
     this.highlight,
+    this.highlightStyle,
     this.columns,
     this.leading = const {},
     this.illustration,
@@ -302,6 +304,7 @@ class ReadingPages extends StatefulWidget {
   });
   final String text;
   final TextRange? highlight;
+  final TextStyle? highlightStyle;
   final List<int> starts;
   final List<int>? columns;
   final Map<int, double> leading;
@@ -393,13 +396,14 @@ class _ReadingPagesState extends State<ReadingPages> {
         end: (hit.end - offset).clamp(0, widget.text.length));
     final width = widget.columnWidth;
     if (width == null || width <= 0) {
-      return [(origin: Offset.zero, span: readingSpan(_body(index), widget.style, widget.spacing, hit: selected))];
+      return [(origin: Offset.zero, span: readingSpan(_body(index), widget.style, widget.spacing,
+          hit: selected, hitStyle: widget.highlightStyle))];
     }
     return readingLines(_body(index), widget.style, Directionality.of(context), MediaQuery.textScalerOf(context), width,
         fontHeight: widget.fontHeight, spacing: widget.spacing, extra: widget.leading[offset] ?? 0,
         heading: index == 0 && widget.heading != null, justify: widget.align == TextAlign.justify,
         continues: index + 1 < _offsets.length && widget.illustration?.call(index + 1) == null,
-        hit: selected, inlineAt: widget.inlineAt, offset: offset, fontAscent: widget.fontAscent,
+        hit: selected, hitStyle: widget.highlightStyle, inlineAt: widget.inlineAt, offset: offset, fontAscent: widget.fontAscent,
         useZhLayout: widget.useZhLayout);
   }
 

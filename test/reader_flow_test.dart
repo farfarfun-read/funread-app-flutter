@@ -927,6 +927,9 @@ void main() {
     await voice.play();
     await voice.waitForSpeech();
     expect(voice.spoken, ['第一段']);
+    await tester.pumpAndSettle();
+    expect(_pages(tester).highlight, const TextRange(start: 0, end: 3));
+    expect(_pages(tester).highlightStyle!.color, _pages(tester).accent);
     await voice.play();
     expect(voice.active, isNotNull);
     expect(voice.spoken, hasLength(1));
@@ -940,10 +943,13 @@ void main() {
     await voice.play();
     expect(voice.spoken, ['第一段', '第二段', '第二段']);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(_pages(tester).highlight, const TextRange(start: 4, end: 7));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(ReadingPages), findsOneWidget);
     expect(voice.active, isNull);
+    expect(_pages(tester).highlight, isNull);
     await voice.play();
     expect(voice.active, isNotNull);
     voice.buttons.configure({});
@@ -1026,7 +1032,7 @@ void main() {
     voice.spoken.clear();
     final paragraph = '清晨窗外细雨' * 500;
     final longBook = _SpeechBooks()..bodies.first = '$paragraph\n下一段';
-    await tester.pumpWidget(_reader(longBook, mediaButtons: voice.buttons));
+    await tester.pumpWidget(_reader(longBook, mediaButtons: voice.buttons, ink: true));
     await tester.pumpAndSettle();
     await voice.play();
     await voice.waitForSpeech();
@@ -1041,12 +1047,15 @@ void main() {
     expect(_pages(tester).page, 0);
     await progress(paragraph, next + 1);
     expect(_pages(tester).page, 1);
+    expect(_pages(tester).highlight, TextRange(start: next, end: _pages(tester).starts[2]));
+    expect(_pages(tester).highlightStyle!.decoration, TextDecoration.underline);
     expect(longBook.saved.last, (0, next));
     await progress(paragraph, 2);
     expect(_pages(tester).page, 1);
     await voice.event('onError', 'Error from TextToSpeech (speak) - 3');
     expect(voice.spoken, [paragraph, '下一段']);
     expect(longBook.saved.last, (0, paragraph.length + 1));
+    expect(_pages(tester).highlight!.textInside(_pages(tester).text), '下一段');
     await voice.key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);
     final saved = List.of(longBook.saved);
     await progress(paragraph, next + 1);
@@ -1056,7 +1065,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
 
     final host = ReaderPlayback();
-    final shelf = _SpeechBooks()..bodies.first = '离开阅读器\n继续朗读';
+    final shelf = _SpeechBooks()
+      ..bodies.first = '离开阅读器\n继续朗读'
+      ..bodies[1] = paragraph;
     final routes = GlobalKey<NavigatorState>();
     addTearDown(host.dispose);
     Future<void> open() async {
@@ -1092,6 +1103,23 @@ void main() {
     expect(host.backgroundUrl, isNull);
     expect(voice.active, same(speaking));
     expect(shelf.saved, before);
+    await _tap(tester, find.byType(ReadingPages));
+    await _tap(tester, find.text('后台'));
+    // A chapter can load with no foreground layout pass. The new page starts
+    // must include its heading, and the first range must persist immediately.
+    await voice.key(LogicalKeyboardKey.mediaTrackNext, PhysicalKeyboardKey.mediaTrackNext);
+    expect(voice.spoken.last, paragraph);
+    expect(shelf.saved.last, (1, 0));
+    await progress(paragraph, paragraph.length ~/ 2);
+    expect(shelf.saved.last.$1, 1);
+    expect(shelf.saved.last.$2, greaterThan(0));
+    final current = shelf.saved.last;
+    await open();
+    final page = _pages(tester);
+    expect(page.page, greaterThan(0));
+    expect(current, (1, page.starts[page.page]));
+    expect(page.highlight!.start, current.$2);
+    expect(shelf.saved.last, current);
     await _tap(tester, find.byType(ReadingPages));
     await _tap(tester, find.text('后台'));
     await voice.key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);

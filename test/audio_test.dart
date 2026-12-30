@@ -8,6 +8,7 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/audio.dart';
 import 'package:funread_app_flutter/library_audio.dart';
+import 'package:funread_app_flutter/speech_stream.dart' show onlineSpeechOffset;
 import 'package:funread_app_flutter/source_reader.dart' show audioStreamHeaders, defaultUserAgent, sourceUserAgent;
 
 class _AudioShelf extends Fake implements Library {
@@ -65,6 +66,18 @@ class _AudioShelf extends Fake implements Library {
 }
 
 void main() {
+  test('在线朗读按音频时长换算段内 UTF-16 位置，未知时长的流保持当前位置', () {
+    const duration = Duration(seconds: 6);
+    const time = Duration(milliseconds: 1500);
+    final length = '😀清晨窗外细雨'.length;
+    expect(onlineSpeechOffset(length, time, duration), 2);
+    expect(onlineSpeechOffset(length, -time, duration), 0);
+    expect(onlineSpeechOffset(length, duration * 2, duration), length);
+    expect(onlineSpeechOffset(length, time, Duration.zero), isNull);
+    expect(onlineSpeechOffset(length, time, null), isNull);
+    expect(onlineSpeechOffset(0, time, duration), isNull);
+  });
+
   final pixel = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   );

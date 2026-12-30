@@ -296,6 +296,8 @@ List<int> illustratedPages(
   return pages.isEmpty ? [0] : pages;
 }
 
+typedef _ReaderLayout = (Size, TextStyle, TextScaler, TextDirection, double?, double, double, double);
+
 class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserver {
   late final Library db = widget.library;
   late bool _dark = widget.dark;
@@ -308,7 +310,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   );
   int? get _titleOffset => _filtered.titleOffset;
   BookMatches? _matches, _previousSearch;
-  TextRange? _searchRange, _headingRange;
+  TextRange? _searchRange, _headingRange, _spoken;
   bool _rawSearch = false;
   Timer? _auto, _wheel;
   bool _confirmedSeek = false;
@@ -342,7 +344,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Widget? _heading;
   String? _text, _error;
   bool _loading = false, _menu = false, _closingMenu = false, _lastPage = false;
-  (Size, TextStyle, TextScaler, TextDirection, double?, double, double)? _layout;
+  _ReaderLayout? _layout;
   List<int>? _columns;
   Map<int, double> _leading = {};
   List<int> _starts = [0];
@@ -351,6 +353,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late String _url = widget.url;
   Future<void> _writes = Future.value();
   AudioPlayer? _voice;
+  StreamSubscription<Duration>? _voiceProgress;
+  (int, int, int)? _onlineSegment;
   void Function()? _cancelVoice;
   Map? _engine;
   String? _bookSpeech, _systemPackage;
@@ -460,6 +464,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _request++;
     _consent?.$2.complete(false);
     _endSpeech();
+    _voiceProgress?.cancel();
     _voice?.dispose();
     _stop();
     super.dispose();
@@ -721,6 +726,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _position = position;
       _lastPage = last;
       _matches = matches;
+      _spoken = null;
       _text = null;
     });
     try {
@@ -805,6 +811,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       // A search hit in the hidden title still needs a visible highlight.
       final display = await _render(filtered, _style, reveal: range != null && position < offset);
       if (!mounted || request != _request) return;
+      final previousLayout = speaking && _narration != null ? _layout : null;
       setState(() {
         _images = images;
         _loadImage = image;
@@ -820,6 +827,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _layout = null;
         _loading = false;
       });
+      if (previousLayout != null) _paginate(previousLayout, saveOnFrame: false);
       _start();
       _prefetch();
     } catch (error) {
@@ -919,6 +927,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void _pauseVoice() {
     _speech++;
     _speaking = false;
+    _spoken = null;
+    _onlineSegment = null;
     _cancelVoice?.call();
     _cancelVoice = null;
     _voice?.stop();
@@ -1301,7 +1311,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (!mounted || _speech != request || _narration != voice) return;
     if (_text == null) return setState(_endSpeech);
     voice.chapter(_book, _chapter);
-    if (resume) _speak();
+    if (resume) {
+      _speak();
+    } else {
+      _save();
+    }
   }
 
   void _sleepIn(int minutes) {
@@ -1337,7 +1351,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final host = widget.playback;
     if (host == null || !widget.inBookshelf || _narration == null) {
       _closeSpeechPanel();
-      Navigator.maybePop(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.maybePop(context);
+      });
       return;
     }
     if (ModalRoute.isCurrentOf(context) != true || !Navigator.canPop(context)) return;
@@ -1385,6 +1401,18 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _save();
   }
 
+  AudioPlayer _onlinePlayer() {
+    final player = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+    _voiceProgress = player.positionStream.listen((elapsed) {
+      final segment = _onlineSegment;
+      if (segment == null || !player.playing) return;
+      final (request, start, length) = segment;
+      final offset = onlineSpeechOffset(length, elapsed, player.duration);
+      if (offset != null) _speechProgress(request, start + offset);
+    });
+    return player;
+  }
+
   Future<void> _speak() async {
     if (_loading || _text == null) return;
     if (_pdfPages != null) return _message('当前 PDF 没有可朗读的文字');
@@ -1430,23 +1458,18 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final engine = _engine;
       final tts = engine == null ? (_tts ??= FlutterTts()) : null;
       await tts?.awaitSpeakCompletion(true);
-      var layout = _layout;
       while (mounted && request == _speech && _text != null) {
         if (!_followSystem) await tts?.setSpeechRate(_rate / 20);
         if (!mounted || request != _speech || _text == null) return;
         final body = _display.images.isEmpty ? _text! : _text!.replaceAll('\ufffc', ' ');
-        layout = _layout ?? layout;
-        // Screen-off playback can enter a new chapter before Flutter draws another frame.
-        final pages = _style['readAloudByPage'] != true || layout == null
-            ? const <int>[]
-            : _layout != null
-            ? _starts
-            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6, glyphHeight: layout.$7,
-                useZhLayout: _style['useZhLayout'] == true),
-                layout.$5 != null);
+        final pages = _style['readAloudByPage'] == true && _layout != null ? _starts : const <int>[];
         for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
           setState(() {
+            // An engine may split a paragraph into shorter utterances. Android
+            // colors the entire visible paragraph, including the lines above.
+            final end = body.indexOf('\n', start);
+            _spoken = TextRange(start: body.lastIndexOf('\n', start) + 1, end: end < 0 ? body.length : end);
             _position = _display.original(start);
             if (_layout != null) _page = _starts.lastIndexWhere((p) => p <= start).clamp(0, _starts.length - 1);
           });
@@ -1469,15 +1492,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 await onlineSpeech(engine, text, _rate, register), mimeType: engine['contentType'] ?? 'audio/mpeg',
               ));
               if (!mounted || request != _speech) return;
-              final player = _voice ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+              final player = _voice ??= _onlinePlayer();
               await player.setAudioSource(audio);
               if (!mounted || request != _speech) return;
+              _onlineSegment = (request, start, text.length);
               await player.play();
               if (mounted && request == _speech) await player.pause();
               if (streaming?.failure case final error?) throw error;
             } finally {
               streaming?.cancel();
-              if (request == _speech) _cancelVoice = null;
+              if (request == _speech) {
+                _onlineSegment = null;
+                _cancelVoice = null;
+              }
             }
           }
         }
@@ -1860,6 +1887,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   TextRange? _highlight() {
+    if (_spoken case final spoken?) {
+      final start = _starts[_page];
+      final end = _page + 1 < _starts.length ? _starts[_page + 1] : _text!.length;
+      if (spoken.end <= start || end <= spoken.start) return null;
+      return TextRange(start: spoken.start.clamp(start, end), end: spoken.end.clamp(start, end));
+    }
     final range = _searchRange;
     if (_matches == null || range == null) return null;
     return TextRange(start: _display.rendered(range.start), end: _display.rendered(range.end));
@@ -2088,7 +2121,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         setState(() => _auto = null);
         return;
       }
-      if (_active && !_loading && !_menu && ModalRoute.of(context)?.isCurrent == true) _turn(1);
+      if (_active && !_loading && !_menu && !_speechPanel && ModalRoute.of(context)?.isCurrent == true) _turn(1);
       _schedule();
     });
   }
@@ -2704,32 +2737,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return metrics;
   }
 
-  Widget _pageView(BuildContext context, BoxConstraints outer) {
-    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context),
-        scaler: MediaQuery.textScalerOf(context));
-    final constraints = outer.deflate(insets);
-    final metrics = _fontMetrics;
-    final ratio = metrics.height;
-    // TextChapterLayout keeps fractional font metrics until the line is positioned.
-    final spacing = (_style['paragraphSpacing'] as int? ?? 0) * ratio;
-    final scaler = MediaQuery.textScalerOf(context);
-    final glyphHeight = scaler.scale(_font) * ratio;
-    final lines = _style['lines'] as int?;
-    final style = DefaultTextStyle.of(context).style.copyWith(
-      color: Color(_paper['color']),
-      fontSize: _font,
-      decoration: _style['underline'] == true ? TextDecoration.underline : TextDecoration.none,
-      fontFamily: _fontFamily,
-      fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
-      // Android multiplies the font metrics height, Flutter multiplies the em size.
-      height: lines == null ? 1.6 : lines.clamp(1, 25) / 10 * ratio,
-      letterSpacing: letterSpacingEm(_style, _font) * scaler.scale(_font),
-    );
-    final direction = Directionality.of(context);
-    final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
-    final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
-    final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
-    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing, glyphHeight);
+  TextStyle? get _highlightStyle => _spoken == null ? null : TextStyle(
+    color: _accent, decoration: widget.ink ? TextDecoration.underline : null,
+  );
+
+  // Use the last visible layout across chapter changes while there is no
+  // frame to measure (screen off, or the user is browsing the shelf).
+  void _paginate(_ReaderLayout layout, {bool saveOnFrame = true}) {
+    final (size, style, scaler, direction, gap, spacing, glyphHeight, density) = layout;
+    final width = size.width;
     if (_layout != layout) {
       final initial = _layout == null;
       final active = _figures[_page * (_columns == null ? 1 : 2)]?.$1;
@@ -2750,7 +2766,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       double imageHeight(int index) {
         final pixels = _imageSizes[index];
         if (separate || pixels == null || pixels.isEmpty) return layout.$1.height;
-        final natural = pixels.width / MediaQuery.devicePixelRatioOf(context);
+        final natural = pixels.width / density;
         final w = _imageStyle == 'DEFAULT' && natural < width ? natural : width;
         return w * pixels.height / pixels.width;
       }
@@ -2775,7 +2791,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ), 0, hit: selectedHeading);
         final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')
           ..layout(maxWidth: width);
-        final available = constraints.maxHeight - (separate ? 0 : scaler.scale(_font) * style.height!);
+        final available = size.height - (separate ? 0 : scaler.scale(_font) * style.height!);
         final single = painter.computeLineMetrics().length == 1;
         final titleHeight = single ? scaler.scale(titleSize) * style.height! : painter.height;
         headingHeight = (titleHeight + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
@@ -2826,13 +2842,42 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       _lastPage = false;
       _layout = layout;
-      if (initial) {
+      if (initial && saveOnFrame) {
         final request = _request;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && request == _request) _save();
         });
       }
     }
+  }
+
+  Widget _pageView(BuildContext context, BoxConstraints outer) {
+    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context),
+        scaler: MediaQuery.textScalerOf(context));
+    final constraints = outer.deflate(insets);
+    final metrics = _fontMetrics;
+    final ratio = metrics.height;
+    // TextChapterLayout keeps fractional font metrics until the line is positioned.
+    final spacing = (_style['paragraphSpacing'] as int? ?? 0) * ratio;
+    final scaler = MediaQuery.textScalerOf(context);
+    final glyphHeight = scaler.scale(_font) * ratio;
+    final lines = _style['lines'] as int?;
+    final style = DefaultTextStyle.of(context).style.copyWith(
+      color: Color(_paper['color']),
+      fontSize: _font,
+      decoration: _style['underline'] == true ? TextDecoration.underline : TextDecoration.none,
+      fontFamily: _fontFamily,
+      fontWeight: [FontWeight.normal, FontWeight.w600, FontWeight.w300][_style['weight'] ?? 0],
+      // Android multiplies the font metrics height, Flutter multiplies the em size.
+      height: lines == null ? 1.6 : lines.clamp(1, 25) / 10 * ratio,
+      letterSpacing: letterSpacingEm(_style, _font) * scaler.scale(_font),
+    );
+    final direction = Directionality.of(context);
+    final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
+    final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
+    final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
+    _paginate((Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing, glyphHeight,
+        MediaQuery.devicePixelRatioOf(context)));
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
@@ -2850,6 +2895,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               key: ValueKey((_index, _layout, animation)),
               text: _text!,
               highlight: _highlight(),
+              highlightStyle: _highlightStyle,
               spacing: spacing,
               starts: _starts,
               selectText: _style['selectText'] != false,
