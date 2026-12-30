@@ -122,7 +122,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => SourceFieldsPanel(
       original: const {'sourceName': '示例', 'sourceUrl': 'https://rss.invalid'},
       rss: true, showInitialHelp: true, pickFile: () => pickFileReference(context, _colors),
-      help: (guide) => showSourceText(context, _colors, (_) {}, '帮助', guides[guide]!, markdown: true),
+      help: (guide) async {
+        final content = await guide.load();
+        if (context.mounted) await showSourceText(context, _colors, (_) {}, '帮助', content, markdown: true);
+      },
       save: (_) async => fail('帮助和插入不能自动保存'),
     ))));
     Future<void> checkGuide(SourceGuide guide) async {
