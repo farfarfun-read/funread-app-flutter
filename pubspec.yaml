@@ -76,6 +76,7 @@ flutter:
     - assets/chinese/
     - assets/bg/
     - assets/strings/
+    - android/app/src/main/assets/18PlusList.txt
     - android/app/src/main/assets/privacyPolicy.md
     - android/app/src/main/assets/storageHelp.md
     - android/app/src/main/assets/LICENSE.md

@@ -93,6 +93,34 @@ Future<List<Map>?> downloadSourceList(List urls, {
   return rows;
 }
 
+Future<({int saved, List<String> blocked})> saveImportedSources(
+    Library db, bool rss, List<List<Map?>> pairs, {AssetBundle? assets}) async {
+  final text = await (assets ?? rootBundle).loadString('$_assets/18PlusList.txt');
+  final restricted = {
+    for (final line in const LineSplitter().convert(text))
+      if (line.trim().isNotEmpty) utf8.decode(base64Decode(line.trim())),
+  };
+  final accepted = <List<Map?>>[], blocked = <String>[];
+  final web = RegExp(r'^https?://', caseSensitive: false);
+  final separator = RegExp(r'//|\.');
+  for (final pair in pairs) {
+    final row = pair.last!;
+    final String url = row[rss ? 'sourceUrl' : 'bookSourceUrl'];
+    // SourceHelp compares the final two components of NetworkUtils.getBaseUrl.
+    if (url.length >= 9 && web.hasMatch(url)) {
+      final end = url.indexOf('/', 9);
+      final parts = (end < 0 ? url : url.substring(0, end)).split(separator);
+      if (parts.length > 2 && restricted.contains('${parts[parts.length - 2]}.${parts.last}')) {
+        blocked.add(row[rss ? 'sourceName' : 'bookSourceName']);
+        continue;
+      }
+    }
+    accepted.add(pair);
+  }
+  final saved = accepted.isEmpty ? 0 : await db.reviewSources(rss, accepted);
+  return (saved: saved, blocked: blocked);
+}
+
 bool matchesBookLink(Map source, Uri link) {
   if (source['enabled'] != 1 && source['enabled'] != true) return false;
   final root = Uri.tryParse(source['bookSourceUrl'] ?? '');
@@ -483,11 +511,11 @@ extension _Incoming on _LibraryHomeState {
       versions.addAll(Map.fromIterables(keys, times));
     }
     if (!mounted) return;
-    late int saved;
+    late ({int saved, List<String> blocked}) imported;
     final panel = ReaderTheme(config: _colors, child: ImportRowsPanel(
       kind: kind, rows: rows, options: _options, previous: previous, versions: versions,
       onOptionChanged: source ? (key, value) => unawaited(_save(key, value)) : null,
-      saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null,
+      saveSources: source ? (pairs) async { imported = await saveImportedSources(db, rss, pairs); } : null,
     ));
     // OnLineImportActivity and FileAssociationActivity place activity_translucence behind the dialog.
     final dim = displayMode(_options) == '3' ? Colors.transparent : const Color(0x99000000);
@@ -499,7 +527,12 @@ extension _Incoming on _LibraryHomeState {
     );
     if (result == null || !mounted) return;
     if (source) {
-      _report(rss ? '已保存 $saved 个订阅源' : '已保存 $saved 个书源，可在我的 → 书源管理中查看');
+      final (:saved, :blocked) = imported;
+      if (blocked.isNotEmpty) {
+        final names = blocked.length == 1 ? blocked.first : '${blocked.first}等${blocked.length}个来源';
+        _report('$names是18+网址,禁止导入.');
+      }
+      if (saved != 0) _report(rss ? '已保存 $saved 个订阅源' : '已保存 $saved 个书源，可在我的 → 书源管理中查看');
       return;
     }
     if (kind == 'theme') {

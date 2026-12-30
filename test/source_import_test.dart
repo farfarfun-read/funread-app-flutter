@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
@@ -11,8 +12,53 @@ import 'package:funread_app_flutter/source_session.dart';
 
 final class _RealHttp extends HttpOverrides {}
 
+final class _SourceAssets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    expect(key, 'android/app/src/main/assets/18PlusList.txt');
+    final line = base64Encode(utf8.encode('restricted.test'));
+    return ByteData.sublistView(utf8.encode('$line\r\n\n$line\n'));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final rss in [false, true]) {
+    test('确认导入只跳过限制名单的来源，保留原有记录和其余来源顺序 rss=$rss', () async {
+      final directory = await Directory.systemTemp.createTemp('fr-source-review-');
+      addTearDown(() => directory.delete(recursive: true));
+      final db = await Library.open(directory.path, 'zh_CN');
+      addTearDown(db.close);
+      final assets = _SourceAssets();
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
+      const original = 'https://sub.restricted.test/path';
+      final saved = await saveImportedSources(db, rss, [
+        [null, {key: 'https://public.test', name: '正常', 'customOrder': -1}],
+      ]);
+      expect(saved.saved, 1);
+      expect(saved.blocked, isEmpty);
+      await db.importSources(rss, false, [{key: original, name: '旧来源', 'lastUpdateTime': 24, 'customOrder': 5}]);
+      final old = await db.source(rss, original);
+      final imported = await saveImportedSources(db, rss, [
+        [old, {key: original, name: '覆盖'}],
+        [null, {key: 'https://example.test/restricted.test', name: '甲'}],
+        [null, {key: 'HTTP://restricted.test', name: '受限'}],
+        [null, {key: 'https://unrestricted.test', name: '乙', 'customOrder': 2}],
+      ], assets: assets);
+      expect(imported.saved, 2);
+      expect(imported.blocked, ['覆盖', '受限']);
+      expect(await db.source(rss, original), old);
+      expect(await db.importVersions(rss ? 'rssSource' : 'bookSource', [old]), [24]);
+      expect((await db.allSources(rss)).map((row) => row[name]), ['正常', '甲', '乙', '旧来源']);
+      final blocked = await saveImportedSources(db, rss, [
+        [null, {key: 'http://restricted.test/path', name: '丙'}],
+      ], assets: assets);
+      expect(blocked.saved, 0);
+      expect(blocked.blocked, ['丙']);
+      expect(await db.allSources(rss), hasLength(4));
+    });
+  }
 
   test('导入的发布时间即使恰好等于旧本机版本，也不能把旧登录态带到新来源', () async {
     FlutterSecureStorage.setMockInitialValues({});
