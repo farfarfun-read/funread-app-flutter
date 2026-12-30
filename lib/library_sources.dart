@@ -165,32 +165,35 @@ String sourceHost(Map row) {
 }
 
 List<Map> managedSources(List<Map> entries, {required bool rss, required String sort,
-    required bool reverse, required String query, String? filter, bool byHost = false, Map<String, String>? domains}) {
+    required bool reverse, required String query, String? filter, bool byHost = false, Map<String, String>? domains,
+    Map<String, int> published = const {}}) {
   final name = rss ? 'sourceName' : 'bookSourceName';
   final url = rss ? 'sourceUrl' : 'bookSourceUrl';
   final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+  final comment = rss ? 'sourceComment' : 'bookSourceComment';
   final needle = query.toLowerCase();
   final rows = entries.where((row) => switch (filter) {
     'enabled' => row['enabled'] == 1,
     'disabled' => row['enabled'] == 0,
-    'need_login' => (row['loginUrl'] ?? '').trim().isNotEmpty,
-    'no_group' => (row[group] ?? '').trim().isEmpty,
+    'need_login' => rss ? (row['loginUrl'] ?? '').isNotEmpty : (row['loginUrl'] ?? '').trim().isNotEmpty,
+    'no_group' => (row[group] ?? '').isEmpty || row[group].contains('未分组'),
     'enabled_explore' => row['enabledExplore'] == 1,
     'disabled_explore' => row['enabledExplore'] == 0,
     _ => query.startsWith('group:')
         ? sourceGroups({'bookSourceGroup': row[group]}).contains(query.substring(6))
-        : query.isEmpty || [row[name], row[url], row[group]].join(' ').toLowerCase().contains(needle),
+        : query.isEmpty || [row[name], row[url], row[group], row[comment]]
+            .whereType<String>().any((value) => value.toLowerCase().contains(needle)),
   }).toList();
   if (!byHost && sort == 'manual') return reverse ? rows.reversed.toList() : rows;
   const modes = ['manual', 'name', 'url', 'weight', 'updated', 'enabled', 'response'];
   final mode = byHost ? 7 : modes.indexOf(sort);
-  final field = switch (mode) {
-    4 || 7 => 'lastUpdateTime',
-    5 => 'enabled',
-    6 => 'respondTime',
-    _ => 'weight',
+  int value(Map row) => switch (mode) {
+    4 || 7 => published[row[url]] ?? row['lastUpdateTime'] ?? 0,
+    5 => row['enabled'] ?? 0,
+    6 => row['respondTime'] ?? 0,
+    _ => row['weight'] ?? 0,
   };
-  final result = sourceManagementOrder(mode, !reverse, [for (final row in rows) row[field] ?? 0], [
+  final result = sourceManagementOrder(mode, !reverse, rows.map(value).toList(), [
     if (byHost) for (final row in rows) sourceHost(row)
     else if (mode == 1 || mode == 2 || mode == 5)
       for (final row in rows) row[mode == 2 ? url : name] ?? '',
@@ -360,8 +363,17 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     if (!widget.manage) return db.sources(rss ? 'rss' : 'explore', _filter);
     final rows = await db.allSources(rss);
     final domains = <String, String>{};
-    final visible = managedSources(rows, rss: rss, sort: _sort, reverse: _reverse, query: _filter,
-        filter: _statusFilter, byHost: _byHost, domains: domains);
+    final sort = _sort, byHost = _byHost;
+    final published = <String, int>{};
+    if (sort == 'updated' || byHost) {
+      // Only the sort key uses publication time. Actions must keep each row's local revision.
+      final times = await db.importVersions(rss ? 'rssSource' : 'bookSource', rows);
+      for (final (i, row) in rows.indexed) {
+        published[row[_id]] = times[i];
+      }
+    }
+    final visible = managedSources(rows, rss: rss, sort: sort, reverse: _reverse, query: _filter,
+        filter: _statusFilter, byHost: byHost, domains: domains, published: published);
     return {
       'groups': orderedSourceGroups(rss ? rows.map((row) => {'bookSourceGroup': row[_group]}) : rows),
       'items': [
@@ -831,8 +843,15 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     return db.runtimeSource(source);
   }
 
+  List<(String, String)> get _filters => [
+    ('enabled', '已启用'), ('disabled', '已禁用'), ('need_login', '需要登录'), ('no_group', '未分组'),
+    if (!rss) ...[('enabled_explore', '已启用发现'), ('disabled_explore', '已禁用发现')],
+  ];
+
   void _search(String value, [String? status]) {
-    _statusFilter = status;
+    _statusFilter = status ?? (widget.manage
+        ? _filters.where((item) => context.label(item.$1, item.$2) == value).firstOrNull?.$1
+        : null);
     _selected.clear();
     _filter = value;
     _reload();
@@ -851,10 +870,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     itemBuilder: (_) => [
       if (widget.manage) ...[
         PopupMenuItem(value: ('manage', null), child: Text(context.label('group_manage', '分组管理'))),
-        for (final (key, fallback) in [
-          ('enabled', '已启用'), ('disabled', '已禁用'), ('need_login', '需要登录'), ('no_group', '未分组'),
-          if (!rss) ...[('enabled_explore', '已启用发现'), ('disabled_explore', '已禁用发现')],
-        ])
+        for (final (key, fallback) in _filters)
           PopupMenuItem(value: (context.label(key, fallback), key), child: Text(context.label(key, fallback))),
       ],
       for (final group in groups) PopupMenuItem(value: ('group:$group', null), child: Text(group)),
@@ -923,6 +939,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     super.build(context);
     if (!widget.manage) return _sourcesPage(widget.colors);
     final menuColor = Color(widget.colors['text']);
+    final toolbarIcon = Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7);
     return FutureBuilder<Map>(
       future: _results,
       builder: (context, snapshot) {
@@ -931,6 +948,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         return Scaffold(
           backgroundColor: Color(widget.colors['background']),
           appBar: AppBar(
+            leading: Navigator.canPop(context) ? BackButton(color: toolbarIcon) : null,
             titleSpacing: 0,
             title: ReaderSearchField(
               config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
@@ -946,7 +964,6 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   } else {
                     _sort = key;
                   }
-                  _byHost = false;
                   _reload();
                 },
                 itemBuilder: (_) => [
@@ -961,8 +978,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 ],
               ),
               _groups(snapshot.data?['groups'] ?? const []),
-              readerMenuButton<String>(
+              SizedBox(width: 40, child: readerMenuButton<String>(
                 tooltip: context.label('more_options', '更多选项'),
+                icon: Transform.translate(offset: const Offset(-2, 0), child: Icon(Icons.more_vert, color: toolbarIcon)),
                 onSelected: _menu,
                 itemBuilder: (_) => [
                   for (final entry in {
@@ -978,7 +996,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   if (rss) for (final label in ['粘贴导入', '添加订阅', '收藏夹', '浏览记录'])
                     PopupMenuItem(value: label, child: Text(label)),
                 ],
-              ),
+              )),
             ],
           ),
           bottomNavigationBar: snapshot.hasData ? _tools(items) : null,

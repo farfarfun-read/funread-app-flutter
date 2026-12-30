@@ -8,6 +8,7 @@ import 'package:funread_app_flutter/source_groups.dart';
 import 'package:funread_app_flutter/source_reader.dart' show ExploreCategoriesCache;
 import 'package:funread_app_flutter/explore.dart' show ExploreListState;
 import 'package:funread_app_flutter/library_rules.dart';
+import 'package:funread_app_flutter/reader_theme.dart' show ReaderSearchField, ReaderTheme;
 import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, networkImportDialog, selectSourceInterval;
 
 void main() {
@@ -99,6 +100,26 @@ void main() {
     expect(rows.first['bookSourceUrl'], 'https://b.org');
   });
 
+
+  for (final rss in [false, true]) {
+    test('管理筛选同时查备注和未分组标签，不把空字段或字段拼接当成可检索文字 rss=$rss', () {
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      final comment = rss ? 'sourceComment' : 'bookSourceComment';
+      final url = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+      final rows = [
+        {name: 'A', url: 'url', comment: '测试Review', group: '北,未分组'},
+        {name: 'B', url: 'b', group: '北'},
+        {name: 'C', url: 'c'},
+      ];
+      List<Map> pick(String query, {String? filter}) =>
+          managedSources(rows, rss: rss, sort: 'manual', reverse: false, query: query, filter: filter);
+      expect(pick('review'), [rows.first]);
+      expect(pick('', filter: 'no_group'), [rows.first, rows.last]);
+      expect(pick('null'), isEmpty);
+      expect(pick('A url'), isEmpty);
+    });
+  }
 
   Future<void> waitUntil(WidgetTester tester, bool Function() ready) async {
     for (var i = 0; i < 100 && !ready(); i++) {
@@ -237,6 +258,63 @@ void main() {
         tester.getCenter(find.text('丙 (正文)')).dy < tester.getCenter(find.text('甲 (正文)')).dy);
     final rows = await tester.runAsync(db.replacements);
     expect(rows!.map((r) => r['name']), ['丙', '乙', '甲']);
+  });
+
+  testWidgets('书源管理按发布时间和同域名排序，切换后操作仍校验本地修订，输入状态名称可筛选', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('manage-time-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    const first = 'https://a.example.org', second = 'https://b.example.org';
+    await tester.runAsync(() => db.reviewSources(false, [
+      [null, {'bookSourceUrl': first, 'bookSourceName': '旧版', 'lastUpdateTime': 40}],
+      [null, {'bookSourceUrl': second, 'bookSourceName': '新版', 'lastUpdateTime': 70}],
+    ]));
+    const colors = {'text': 0xff000000, 'accent': 0xff0000ff, 'primary': 0xff2435c8, 'background': 0xfff6f7fb};
+    await tester.pumpWidget(MaterialApp(initialRoute: '/sources', routes: {
+      '/': (_) => const SizedBox.shrink(),
+      '/sources': (_) => ReaderTheme(config: colors, child: LibrarySources(
+        library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {}, colors: colors,
+      )),
+    }));
+    await waitUntil(tester, () => find.text('旧版').evaluate().isNotEmpty);
+    final search = tester.getRect(find.byType(ReaderSearchField));
+    expect([search.left, search.width], [56, 128]);
+    expect(tester.getCenter(find.byTooltip('排序')).dx, 208);
+    expect(tester.getCenter(find.byTooltip('分组')).dx, 256);
+    expect(tester.getCenter(find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.more_vert))).dx, 298);
+    bool newerFirst() => tester.getCenter(find.text('新版')).dy < tester.getCenter(find.text('旧版')).dy;
+    Future<void> menu(String tip, String option) async {
+      await tester.tap(find.byTooltip(tip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(newerFirst(), isFalse);
+    await menu('排序', '更新时间排序');
+    await waitUntil(tester, newerFirst);
+    await menu('排序', '反序');
+    await waitUntil(tester, () => !newerFirst());
+    await menu('更多选项', '按域名分组显示');
+    await waitUntil(tester, newerFirst);
+    expect(find.text('example.org'), findsOneWidget);
+    await menu('排序', '手动排序');
+    await waitUntil(tester, () => find.text('example.org').evaluate().isNotEmpty && newerFirst());
+    await tester.tap(find.byType(Switch).first);
+    await waitUntil(tester, () => !tester.widget<Switch>(find.byType(Switch).first).value);
+    await tester.enterText(find.byType(TextField), '已禁用');
+    await waitUntil(tester, () => find.text('旧版').evaluate().isEmpty);
+    expect(find.text('新版'), findsOneWidget);
+    await tester.runAsync(() async {
+      final raw = await db.source(false, second);
+      expect(raw['enabled'], 0);
+      expect(raw['lastUpdateTime'], isNot(70));
+      expect(await db.importVersions('bookSource', [raw]), [70]);
+      expect((await db.source(false, first))['enabled'], 1);
+    });
   });
 
   testWidgets('书源管理支持全选、反选和长按拖动，切换名称排序后禁用拖动', (tester) async {
