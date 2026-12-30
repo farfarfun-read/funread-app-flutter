@@ -1083,10 +1083,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (options != null && mounted) await _save('checkSource', options);
   }
 
+  Future<void> _searchInSource(String url) async {
+    await _save('changeSource', SearchScope(url: url).save(_options['changeSource'] ?? const {}), report: false);
+    if (mounted) await _search();
+  }
+
   Future<void> _manageSources() => _pushWithHelp(MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
       help: _sourceHelp, importLink: _handle, importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
-      configureChecks: _configureSourceChecks,
+      configureChecks: _configureSourceChecks, searchSource: _searchInSource,
     )),
   ), 'bookSourceHelpVersion', 'web/help/md/SourceMBookHelp.md');
 
@@ -2241,10 +2246,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           else ...[
             if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme,
                 exploreKey: _explore,
-                searchSource: (url) async {
-                  await _save('changeSource', SearchScope(url: url).save(_options['changeSource'] ?? const {}), report: false);
-                  if (mounted) await _search();
-                },
+                searchSource: _searchInSource,
                 read: _read, openBook: _onlineInfo, cover: _bookCover, configureChecks: _configureSourceChecks),
             if (rss) LibrarySources(
               help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,

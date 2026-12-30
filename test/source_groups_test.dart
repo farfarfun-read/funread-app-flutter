@@ -317,6 +317,90 @@ void main() {
     });
   });
 
+  for (final rss in [false, true]) {
+    testWidgets('管理行菜单按来源、配置和排序显示，书源可限定搜索，返回先清筛选 rss=$rss', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('source-menu-')))!;
+      addTearDown(() => root.delete(recursive: true));
+      final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+      addTearDown(db.close);
+      const first = 'https://first.invalid', second = 'https://second.invalid';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
+      await tester.runAsync(() => db.importSources(rss, false, [
+        {key: first, name: '甲源'},
+        {key: second, name: '乙源', 'loginUrl': '/login', 'searchUrl': '/query',
+          'exploreUrl': '推荐::/books', 'enabledExplore': true},
+      ]));
+      const colors = {'text': 0xff212121, 'accent': 0xff015cff, 'primary': 0xff2438cf, 'background': 0xfff6f7fb};
+      String? scope;
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+        onPressed: () => Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ReaderTheme(
+          config: colors, child: LibrarySources(
+            library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {},
+            searchSource: (url) async => scope = url, colors: colors,
+            rssHome: rss ? (rules: () {}, importLink: (String _) async {}) : null,
+          ),
+        ))), child: const Text('管理'),
+      )))));
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      Finder more(String url) => find.descendant(of: find.byKey(ValueKey(url)), matching: find.byTooltip('更多菜单'));
+      List<String> options() => tester.widgetList<Text>(
+          find.descendant(of: find.byType(PopupMenuItem<String>), matching: find.byType(Text)))
+          .map((e) => e.data!).toList();
+      await tester.tap(find.text('管理'));
+      await waitUntil(tester, () => more(second).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tap(more(first));
+      expect(options(), rss ? ['置顶', '置底', '删除'] : ['置顶', '置底', '搜索', '调试', '删除']);
+      await back();
+      await tap(more(second));
+      expect(options(), rss ? ['置顶', '置底', '删除'] : ['置顶', '置底', '登录', '搜索', '调试', '删除', '禁用发现']);
+      if (rss) {
+        await back();
+      } else {
+        await tap(find.text('搜索'));
+        await waitUntil(tester, () => scope != null);
+        expect(scope, second);
+        await tap(more(second));
+        await tap(find.text('禁用发现'));
+        await waitUntil(tester, () => find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == '发现已禁用').evaluate().isNotEmpty);
+        await tap(find.byTooltip('排序'));
+        await tap(find.text('名称排序'));
+        await waitUntil(tester, () => !tester.widget<ReorderableDelayedDragStartListener>(find.byKey(const ValueKey(second))).enabled);
+        await tap(more(second));
+        expect(options(), ['登录', '搜索', '调试', '删除', '启用发现']);
+        await back();
+      }
+      await tester.longPress(more(first));
+      await waitUntil(tester, () => find.text('编辑 JSON').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await back();
+      await tester.enterText(find.byType(TextField), '甲源');
+      await waitUntil(tester, () => more(second).evaluate().isEmpty);
+      await back();
+      if (!rss) {
+        await waitUntil(tester, () => more(second).evaluate().isNotEmpty);
+        expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+        await tester.enterText(find.byType(TextField), '乙源');
+        await waitUntil(tester, () => more(first).evaluate().isEmpty);
+        await tap(find.byType(BackButton));
+        await waitUntil(tester, () => more(first).evaluate().isNotEmpty);
+        await back();
+      }
+      expect(find.text('管理'), findsOneWidget);
+    });
+  }
+
   testWidgets('书源管理支持全选、反选和长按拖动，切换名称排序后禁用拖动', (tester) async {
     final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('drag-')))!;
     addTearDown(() => root.delete(recursive: true));

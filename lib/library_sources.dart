@@ -660,12 +660,52 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     if (mounted && token == _generation) setState(() => _checking = false);
   }
 
-  Future<void> _edit(Map item, {bool direct = false}) async {
+  Future<void> _searchInSource(Map row) async {
+    if (!const SearchScope().accepts(row)) throw const FormatException('请先启用此书源并设置搜索规则');
+    final String url = row['bookSourceUrl'];
+    if (widget.searchSource != null) return widget.searchSource!(url);
+    await _push(context, OnlineSearch(
+      library: db, read: widget.read, scope: SearchScope(url: url),
+      colors: widget.colors, openBook: widget.openBook, cover: widget.cover,
+    ));
+  }
+
+  Future<void> _rowMenu(BuildContext anchor, Map row) async {
+    final box = anchor.findRenderObject() as RenderBox;
+    final color = Color(widget.colors['text']);
+    final explore = row['enabledExplore'] == 1;
+    final choice = await readerToolbarMenu<String>(
+      context: anchor, rowHeight: box.size.height,
+      anchor: box.localToGlobal(Offset(0, box.size.height)),
+      items: [
+        if (_sort == 'manual') ...[
+          readerMenuOption(color, '置顶', context.label('to_top', '置顶')),
+          readerMenuOption(color, '置底', context.label('to_bottom', '置底')),
+        ],
+        if (!rss) ...[
+          if ((row['loginUrl'] ?? '').trim().isNotEmpty)
+            readerMenuOption(color, '登录', context.label('login', '登录')),
+          readerMenuOption(color, '搜索', context.label('search', '搜索')),
+          readerMenuOption(color, '调试', context.label('debug', '调试')),
+        ],
+        readerMenuOption(color, '删除', context.label('delete', '删除')),
+        if (!rss && (row['exploreUrl'] ?? '').trim().isNotEmpty)
+          readerMenuOption(color, explore ? '关闭发现' : '开启发现',
+              explore ? context.label('disable_explore', '禁用发现') : context.label('enable_explore', '启用发现')),
+      ],
+    );
+    if (choice != null && mounted && anchor.mounted) await _edit(row, action: choice);
+  }
+
+  Future<void> _edit(Map item, {String? action}) async {
     try {
       final row = await db.source(rss, item['key']);
       if (!mounted) return;
-      if (direct) return await editLibrarySource(context, db, rss, row: row);
-      final action = await showModalBottomSheet<String>(
+      if (row[_name] != item['name'] || row['lastUpdateTime'] != item['lastUpdateTime']) {
+        throw FormatException('$_kind已变更');
+      }
+      // Long-press retains the extra editing, clipboard, and session actions.
+      action ??= await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
         builder: (context) => SafeArea(
@@ -680,12 +720,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 '清除登录',
                 '设置变量',
                 '分组',
-                '置顶',
-                '置底',
+                if (_sort == 'manual') ...['置顶', '置底'],
                 '调试',
                 '复制',
                 row['enabled'] == 1 ? '禁用' : '启用',
-                if (!rss) row['enabledExplore'] == 1 ? '关闭发现' : '开启发现',
+                if (!rss && (row['exploreUrl'] ?? '').trim().isNotEmpty)
+                  row['enabledExplore'] == 1 ? '关闭发现' : '开启发现',
                 '删除',
               ])
                 ListTile(title: Text(text), onTap: () => Navigator.pop(context, text)),
@@ -699,6 +739,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           await editLibrarySource(context, db, rss, row: row);
         case '登录':
           await showSourceLogin(context, row);
+        case '搜索':
+          await _searchInSource(row);
         case '清除登录':
           await saveSession(row, null);
           if (mounted) _message(context, '已清除当前来源的登录凭据');
@@ -731,7 +773,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               ],
             ),
           );
-          if (confirmed == true) await db.removeSource(rss, row);
+          if (confirmed == true) {
+            await db.removeSource(rss, row);
+            if (mounted) setState(() => _selected.remove(item['key']));
+          }
       }
     } catch (error) {
       if (mounted) _message(context, error);
@@ -769,12 +814,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           await showSourceLogin(context, row);
           _categories.remove(item['key']);
         case 'search':
-          if (!const SearchScope().accepts(row)) throw const FormatException('请先启用此书源并设置搜索规则');
-          if (widget.searchSource != null) {
-            await widget.searchSource!(item['key']);
-          } else {
-            await _push(context, OnlineSearch(library: db, read: widget.read, scope: SearchScope(url: item['key'])));
-          }
+          await _searchInSource(row);
         case 'refresh':
           _categories.remove(item['key']);
           if (explore != null && explore.mounted) await explore.refresh(item['key']);
@@ -939,7 +979,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       builder: (context, snapshot) {
         final List items = snapshot.data?['items'] ?? const [];
         final manual = _sort == 'manual' && !_byHost && snapshot.connectionState == ConnectionState.done;
-        return Scaffold(
+        final page = Scaffold(
           backgroundColor: Color(widget.colors['background']),
           appBar: AppBar(
             leading: Navigator.canPop(context) ? BackButton(color: toolbarIcon) : null,
@@ -1038,11 +1078,15 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                             SizedBox.square(dimension: 36, child: IconButton(
                               tooltip: context.label('edit', '编辑'), padding: const EdgeInsets.all(6),
                               icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
-                              onPressed: () => _edit(row, direct: true),
+                              onPressed: () => _edit(row, action: '编辑'),
+                              onLongPress: () => _edit(row),
                             )),
                             SizedBox.square(dimension: 36, child: Stack(children: [
-                              IconButton(tooltip: context.label('more_menu', '更多菜单'), padding: const EdgeInsets.all(6),
-                                  icon: const Icon(Icons.more_vert), onPressed: () => _edit(row)),
+                              Builder(builder: (anchor) => IconButton(
+                                tooltip: context.label('more_menu', '更多菜单'), padding: const EdgeInsets.all(6),
+                                icon: const Icon(Icons.more_vert), onPressed: () => _rowMenu(anchor, row),
+                                onLongPress: () => _edit(row),
+                              )),
                               if (!rss && (row['exploreUrl'] ?? '').trim().isNotEmpty)
                                 Positioned(right: 0, top: 0, child: Icon(Icons.circle, size: 8,
                                   color: explore ? const Color(0xff00ff00) : const Color(0xffff0000),
@@ -1059,6 +1103,15 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     );
                   },
                 ),
+        );
+        return PopScope(
+          canPop: rss || _filter.isEmpty,
+          onPopInvokedWithResult: (popped, _) {
+            if (popped || rss || _filter.isEmpty) return;
+            _query.clear();
+            _search('');
+          },
+          child: page,
         );
       },
     );
