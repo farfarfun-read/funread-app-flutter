@@ -798,12 +798,15 @@ void main() {
     await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null));
     await tester.tap(pages);
     await tester.pump();
-    for (final size in [4, 2]) {
+    Future<void> openOptions() async {
       await tester.tap(find.byTooltip('更多选项'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
+    }
+    for (final size in [4, 2]) {
+      await openOptions();
       final toggle = find.ancestor(
-        of: find.text('隐藏漫画列表标题'), matching: find.byType(CheckedPopupMenuItem<int>),
+        of: find.text('隐藏漫画列表标题'), matching: find.byType(PopupMenuItem<int>),
       );
       await tester.ensureVisible(toggle);
       await tester.pump();
@@ -815,7 +818,11 @@ void main() {
       expect(changed.state['current'], view.state['current']);
       expect(changed.rows[changed.rows.indexOf(changed.state['current'])]['last'], isTrue);
     }
-    await tester.tap(find.byTooltip('添加书签'));
+    await openOptions();
+    expect(find.text('查看原图'), findsOneWidget);
+    await tester.ensureVisible(find.text('添加书签'));
+    await tester.pump();
+    await tester.tap(find.text('添加书签'));
     await _waitFor(tester, find.text('书签已保存'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(seconds: 5));

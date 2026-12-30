@@ -17,6 +17,7 @@ import 'manga_settings.dart';
 import 'manga_pages.dart';
 import 'number_picker.dart';
 import 'photo.dart';
+import 'reader_theme.dart';
 import 'source_reader.dart';
 
 class LibraryManga extends StatefulWidget {
@@ -182,6 +183,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   bool _menu = false, _visible = true;
+  bool _immersive = false;
   String? _error;
   Future<void> _writes = Future.value();
   int? _started;
@@ -205,6 +207,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _systemBars(false);
     _recordTime(reading: false);
     _generation++;
     _connection?.cancel();
@@ -213,6 +216,13 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     _cancelDownloads();
     super.dispose();
+  }
+
+  void _systemBars(bool immersive) {
+    if (!Platform.isAndroid || _immersive == immersive) return;
+    _immersive = immersive;
+    unawaited(SystemChrome.setEnabledSystemUIMode(immersive ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge)
+        .catchError((Object error) => _message('$error')));
   }
 
   void _cancelDownloads() {
@@ -485,6 +495,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   Future<void> _switchBook() async {
     if (_switching) return;
+    if (_menu) setState(() => _menu = false);
     _switching = true;
     try {
       await _writes;
@@ -532,6 +543,21 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   void _option(int option) {
     switch (option) {
+      case -6:
+        _bookmark();
+        return;
+      case -7:
+        final section = _sections[_index]!;
+        showPhotos(
+          context,
+          count: section['count'],
+          initial: _page,
+          load: (i) {
+            final String link = section['images'][i];
+            return section['offline'] == true ? File(link).readAsBytes() : sourceImage(link, _source);
+          },
+        );
+        return;
       case -1:
         _number(false);
         return;
@@ -552,6 +578,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
         return;
       case -4:
       case -5:
+        if (option == -4) setState(() => _menu = false);
         _adjust(option == -5);
         return;
     }
@@ -573,12 +600,11 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   List<PopupMenuEntry<int>> _options(BuildContext context) {
+    final color = widget.colors == null ? Theme.of(context).colorScheme.onSurface : Color(widget.colors!['text']);
     PopupMenuEntry<int> item(int option, String key, String label, [int? value]) {
       var title = context.label(key, label);
       if (value != null) title = title.replaceAll(RegExp(r'%(?:1\$)?[sd]'), '$value');
-      return option < 0
-          ? PopupMenuItem(value: option, child: Text(title))
-          : CheckedPopupMenuItem(value: option, checked: _flags & (1 << option) != 0, child: Text(title));
+      return readerMenuOption(color, option, title, checked: option < 0 ? null : _flags & (1 << option) != 0);
     }
     return [
       item(-1, 'pre_download_m', '预下载%s页', _preload),
@@ -596,11 +622,63 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       item(2, 'manga_epaper', '墨水屏'),
       if (_flags & 4 != 0) item(-5, 'manga_epaper_stting', '墨水屏设置'),
       item(3, 'enable_manga_gray', '开启图片灰色'),
+      if (_sections[_index]!['count'] > 0) ...[
+        item(-6, 'bookmark_add', '添加书签'),
+        item(-7, '', '查看原图'),
+      ],
     ];
+  }
+
+  Widget _progress(int count) {
+    final theme = Theme.of(context);
+    final text = theme.brightness == Brightness.dark ? Colors.white : Colors.black87;
+    final accent = widget.colors == null ? theme.colorScheme.primary : Color(widget.colors!['accent']);
+    Widget chapter(String label, int delta) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .32),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: text, disabledForegroundColor: text, padding: const EdgeInsets.symmetric(horizontal: 10),
+          minimumSize: const Size(0, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, letterSpacing: 0),
+        ),
+        onPressed: _index + delta < 0 || _index + delta >= _chapters.length ? null : () => _go(_index + delta, 0),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    );
+    return Material(
+      color: widget.colors?['bottom'] == null ? theme.scaffoldBackgroundColor : Color(widget.colors!['bottom']),
+      child: SafeArea(top: false, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: Row(children: [
+          chapter(context.label('previous_chapter', '上一章'), -1),
+          Expanded(child: readerSeekBar(Slider(
+            activeColor: accent, inactiveColor: text.withValues(alpha: .2),
+            value: count == 0 ? 0 : _page.toDouble(),
+            max: count > 1 ? count - 1.0 : 0,
+            semanticFormatterCallback: (v) => count > 0 ? '${v.round() + 1} / $count' : _chapters[_index]['title'],
+            onChanged: count <= 1 ? null : (value) {
+              if (value.round() == _page) return;
+              setState(() {
+                _previous = _currentImage;
+                _page = value.round();
+                _current = _currentImage;
+                _jump++;
+              });
+            },
+            onChangeEnd: (_) {
+              _save();
+              _warmImages();
+            },
+          ))),
+          chapter(context.label('next_chapter', '下一章'), 1),
+        ]),
+      )),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    _systemBars(_visible && !_menu && _error == null && _sections.isNotEmpty && ModalRoute.isCurrentOf(context) == true);
     if (_error != null || _sections.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('漫画')),
@@ -665,12 +743,17 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
+          top: false, bottom: false,
           child: Stack(
             fit: StackFit.expand,
             children: [
               Focus(
                 autofocus: true,
                 onKeyEvent: (_, event) {
+                  if (event.logicalKey == LogicalKeyboardKey.contextMenu) {
+                    if (event is KeyDownEvent && !_menu) setState(() => _menu = true);
+                    return KeyEventResult.handled;
+                  }
                   if (_menu) return KeyEventResult.ignored;
                   final step = switch (event.logicalKey) {
                     LogicalKeyboardKey.audioVolumeUp => -1,
@@ -713,14 +796,16 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   ),
                 ),
               if (_menu) ...[
-                GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _menu = false)),
+                Semantics(button: true, label: context.label('content', '内容'),
+                  child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _menu = false))),
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: kToolbarHeight + (addition?.preferredSize.height ?? 0),
+                  height: MediaQuery.paddingOf(context).top + kToolbarHeight + (addition?.preferredSize.height ?? 0),
                   child: AppBar(
-                    primary: false,
+                    leading: BackButton(color: Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7),
+                        onPressed: () => Navigator.pop(context)),
                     title: InkWell(onTap: widget.onInfo == null ? null : _bookInfo,
                       child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis)),
                     bottom: addition,
@@ -728,25 +813,6 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                       if (widget.onBookSource != null)
                         IconButton(tooltip: context.label('change_origin', '换源'),
                           icon: const ImageIcon(AssetImage('assets/navigation/exchange.png')), onPressed: _switchBook),
-                      if (count > 0)
-                        IconButton(
-                          tooltip: '查看原图',
-                          icon: const Icon(Icons.fullscreen),
-                          onPressed: () {
-                            final section = _sections[_index]!;
-                            showPhotos(
-                              context,
-                              count: count,
-                              initial: _page,
-                              load: (i) {
-                                final String link = section['images'][i];
-                                return section['offline'] == true
-                                    ? File(link).readAsBytes()
-                                    : sourceImage(link, _source);
-                              },
-                            );
-                          },
-                        ),
                       if (_source.isNotEmpty)
                         IconButton(
                           tooltip: context.label('refresh', '刷新'),
@@ -757,71 +823,17 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                         tooltip: context.label('chapter_list', '目录'), onPressed: _contents,
                         icon: const ImageIcon(AssetImage('assets/navigation/toc.png')),
                       ),
-                      PopupMenuButton<int>(
-                        tooltip: context.label('more_options', '更多选项'),
-                        onSelected: _option, itemBuilder: _options,
-                      ),
+                      SizedBox(width: 40, child: Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: readerMenuButton<int>(
+                          tooltip: context.label('more_options', '更多选项'),
+                          onSelected: _option, itemBuilder: _options,
+                        ),
+                      )),
                     ],
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Material(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (count > 1)
-                          Slider(
-                            value: _page.toDouble(),
-                            max: (count - 1).toDouble(),
-                            divisions: count - 1,
-                            label: '${_page + 1}/$count',
-                            onChanged: (value) {
-                              setState(() {
-                                _previous = _currentImage;
-                                _page = value.round();
-                                _current = _currentImage;
-                                _jump++;
-                              });
-                            },
-                            onChangeEnd: (_) {
-                              _save();
-                              _warmImages();
-                            },
-                          ),
-                        Row(
-                          children: [
-                            if (count > 0)
-                              IconButton(
-                                tooltip: '添加书签',
-                                onPressed: _bookmark,
-                                icon: const Icon(Icons.bookmark_add_outlined),
-                              ),
-                            IconButton(
-                              tooltip: '上一章',
-                              onPressed: _index > 0 ? () => _go(_index - 1, 0) : null,
-                              icon: const Icon(Icons.skip_previous),
-                            ),
-                            Expanded(
-                              child: Text(
-                                _chapters[_index]['title'],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '下一章',
-                              onPressed: _index + 1 < _chapters.length ? () => _go(_index + 1, 0) : null,
-                              icon: const Icon(Icons.skip_next),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                Positioned(left: 0, right: 0, bottom: 0, child: _progress(count)),
               ],
             ],
           ),

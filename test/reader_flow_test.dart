@@ -1715,6 +1715,36 @@ void main() {
     expect(mangaPreload(10, 21, [[30, 2], [10, 2], [20, 2]], 2), [31, 30]);
   });
 
+  testWidgets('窄屏漫画菜单键打开单行翻章栏，空分卷不允许拖页', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.reset);
+    final db = _Books();
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', chapter: 1, flags: 128,
+      settings: const {}, save: (_, _) {}, onFlags: (_) {},
+    )));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(MangaPages)), const Size(320, 640));
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider);
+    expect(tester.widget<Slider>(slider).onChanged, isNull);
+    final center = tester.getCenter(slider);
+    expect(center.dx, closeTo(160, 1));
+    expect(center.dy, closeTo(586, 2));
+    for (final title in ['上一章', '下一章']) {
+      expect(tester.getCenter(find.text(title)).dy, closeTo(center.dy, 1));
+    }
+    await _tap(tester, find.text('下一章'));
+    expect(db.saved.last, (2, 0));
+    expect(find.text('第三章'), findsOneWidget);
+  });
+
   testWidgets('manga settings limit automatic motion to one session and keep the current volume', (tester) async {
     final db = _Books();
     for (final row in db.entries) {
@@ -1729,7 +1759,7 @@ void main() {
     await tester.pumpAndSettle();
     MangaPages pages() => tester.widget<MangaPages>(find.byType(MangaPages));
     Finder toggle(String label) => find.ancestor(
-      of: find.text(label), matching: find.byType(CheckedPopupMenuItem<int>),
+      of: find.text(label), matching: find.byType(PopupMenuItem<int>),
     );
     expect(pages().state['flags'], 128);
     expect(pages().state['threshold'], 150);
