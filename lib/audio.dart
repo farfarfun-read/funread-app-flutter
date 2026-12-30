@@ -94,6 +94,8 @@ class _AudioViewState extends State<AudioView> {
     final max = duration > 0 ? duration.toDouble() : 0.0;
     double position(int? ms) => (ms ?? 0).clamp(0, max).toDouble();
     final accent = Color(c['accent']);
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    final seekPixels = (25 * scale).round();
     final night = Theme.of(context).brightness == Brightness.dark;
     final playing = _values['playing'] == true;
     final play = playing ? 'pause' : 'play';
@@ -143,22 +145,30 @@ class _AudioViewState extends State<AudioView> {
           ])),
           Expanded(child: Stack(children: [
             if (cover != null)
-              Positioned.fill(bottom: 101, child: Center(child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 260, maxHeight: 260),
-                child: AspectRatio(aspectRatio: 1, child: Container(
+              Positioned.fill(bottom: 101, child: LayoutBuilder(builder: (_, bounds) {
+                // ConstraintLayout rounds the centered artwork to whole pixels.
+                final side = math.min(260.0, bounds.biggest.shortestSide);
+                double inset(double size) => ((size - side) * scale / 2).round() / scale;
+                return Align(alignment: Alignment.topLeft, child: Container(
+                  width: side, height: side,
+                  margin: EdgeInsets.only(left: inset(bounds.maxWidth), top: inset(bounds.maxHeight)),
                   foregroundDecoration: BoxDecoration(shape: BoxShape.circle,
                     border: Border.all(color: accent, width: 2)),
                   // CircleImageView lets the artwork underlap the ring by one physical pixel.
-                  padding: EdgeInsets.all(math.max(0, 2 - 1 / MediaQuery.devicePixelRatioOf(context))),
+                  padding: EdgeInsets.all(math.max(0, 2 - 1 / scale)),
                   child: ClipOval(child: Image.memory(cover, gaplessPlayback: true,
                       fit: BoxFit.cover, semanticLabel: labels['cover'])),
-                )),
-              ))),
-            Positioned(top: 16, left: 16, right: 16, child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              if (minutes > 0) badge(Row(mainAxisSize: MainAxisSize.min, children: [icon('timer'), Text('${minutes}m')])),
-              const SizedBox(width: 8),
-              if (_values['speed'] case final num speed) badge(Text("${speed.toStringAsFixed(1)}X")),
-            ])),
+                ));
+              })),
+            Positioned(top: 16, left: 16, right: 16, child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (minutes > 0) badge(Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [icon('timer'), Text('${minutes}m')])),
+                const SizedBox(width: 8),
+                if (_values['speed'] case final num speed) badge(Text("${speed.toStringAsFixed(1)}X")),
+              ],
+            )),
             Align(alignment: Alignment.bottomCenter, child: SingleChildScrollView(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Padding(padding: const EdgeInsetsDirectional.only(start: 16), child: button('mode')),
@@ -172,21 +182,25 @@ class _AudioViewState extends State<AudioView> {
                   );
                   return Row(children: [
                     timestamp(_drag ?? _values['position'] ?? 0),
-                    Expanded(child: readerSeekBar(Slider(
-                      key: ValueKey(track), max: max, activeColor: accent, inactiveColor: const Color(0x30ffffff),
-                      secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: accent.withAlpha(70),
-                      value: position(_drag ?? _values['position']),
-                      semanticFormatterCallback: (value) => _time(value.round()),
-                      onChanged: (v) {
-                        if (mounted && track == _values['track']) setState(() => _drag = v.round());
-                      },
-                      onChangeEnd: (v) {
-                        if (!mounted || track != _values['track']) return;
-                        final ms = v.round();
-                        setState(() => _drag = null);
-                        _send('seek', {'track': track, 'position': ms});
-                      },
-                    ))),
+                    // A 25 dp Android SeekBar uses integer division for its center.
+                    Expanded(child: Transform.translate(
+                      offset: Offset(0, seekPixels.isOdd ? -0.5 / scale : 0),
+                      child: readerSeekBar(Slider(
+                        key: ValueKey(track), max: max, activeColor: accent, inactiveColor: const Color(0x30ffffff),
+                        secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: accent.withAlpha(70),
+                        value: position(_drag ?? _values['position']),
+                        semanticFormatterCallback: (value) => _time(value.round()),
+                        onChanged: (v) {
+                          if (mounted && track == _values['track']) setState(() => _drag = v.round());
+                        },
+                        onChangeEnd: (v) {
+                          if (!mounted || track != _values['track']) return;
+                          final ms = v.round();
+                          setState(() => _drag = null);
+                          _send('seek', {'track': track, 'position': ms});
+                        },
+                      ), height: seekPixels / scale),
+                    )),
                     timestamp(duration),
                   ]);
                 })),

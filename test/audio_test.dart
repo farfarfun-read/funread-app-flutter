@@ -44,6 +44,10 @@ class _AudioShelf extends Fake implements Library {
 }
 
 void main() {
+  final pixel = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  );
+
   testWidgets('有声书恢复与书签保留毫秒定位，长按停止留在原页，目录停止返回上一页，主动播放才取音频', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final root = Directory.systemTemp.createTempSync('funread-audio-');
@@ -278,7 +282,7 @@ void main() {
                 'mode': '播放模式', 'prev': '上一章', 'next': '下一章', 'chapters': '目录', 'slower': '减速', 'faster': '加速'},
               'background': 0xfff6f7fb, 'accent': 0xff105ffa,
             },
-            values: const {'book': '夜航526', 'title': '第一回 海上', 'speed': 1.1, 'minutes': 180},
+            values: {'book': '夜航526', 'title': '第一回 海上', 'speed': 1.1, 'minutes': 180, 'cover': pixel},
             menu: () {}, send: (key, [value]) async => key == 'timer' ? 90 : null,
           ),
         ),
@@ -290,6 +294,10 @@ void main() {
     expect(tester.getCenter(find.byTooltip('换源')), const Offset(348, 52));
     expect(tester.getCenter(find.byTooltip('播放模式')), const Offset(39, 710));
     expect(tester.getTopLeft(find.text('夜航526')), const Offset(72, 37));
+    expect(tester.getTopLeft(find.text('180m')).dy, 96);
+    expect(tester.getTopLeft(find.text('1.1X')).dy, 96);
+    expect(tester.getCenter(find.byType(ClipOval)), const Offset(206, 424));
+    expect(tester.getCenter(find.byType(Slider)).dy, 779);
     expect(tester.widget<ImageIcon>(find.descendant(of: find.byTooltip('定时'), matching: find.byType(ImageIcon))).image,
         const AssetImage('assets/navigation/timer_black_24dp.png'));
     for (final label in ['播放模式', '定时', '目录', '换源']) {
@@ -305,14 +313,22 @@ void main() {
     tester.view.physicalSize = const Size(240, 560);
     await show(night: true, scale: 2);
     expect(tester.getRect(find.text('180m')).right, lessThan(tester.getRect(find.text('1.1X')).left));
+    tester.view.devicePixelRatio = 2;
+    tester.view.physicalSize = const Size(824, 1784);
+    tester.view.padding = const FakeViewPadding(top: 48, bottom: 48);
+    await show();
+    expect(tester.getCenter(find.byType(ClipOval)), const Offset(206, 423.5));
+    expect(tester.getCenter(find.byType(Slider)).dy, 779.5);
+    tester.view.devicePixelRatio = 1.5;
+    tester.view.physicalSize = const Size(618, 1338);
+    tester.view.padding = const FakeViewPadding(top: 36, bottom: 36);
+    await show();
+    expect(tester.getCenter(find.byType(Slider)).dy * 1.5, closeTo(1169, 0.001));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {
     final calls = <MethodCall>[];
-    final pixel = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-    );
     const actions = [
       'changeSource',
       'more',
