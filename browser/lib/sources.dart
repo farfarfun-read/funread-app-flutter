@@ -44,6 +44,18 @@ class _EditorSession {
   final sections = <bool, String>{};
 }
 
+// A resize can stack the focused JSON editor below the form. Tell Flutter
+// to leave the outer scroll offset in the user's control while the panes move.
+class _SourceScrollPhysics extends ScrollPhysics {
+  const _SourceScrollPhysics({super.parent});
+
+  @override
+  _SourceScrollPhysics applyTo(ScrollPhysics? ancestor) => _SourceScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  bool get allowImplicitScrolling => false;
+}
+
 class Sources extends StatefulWidget {
   const Sources({super.key, required this.book});
   final bool book;
@@ -982,7 +994,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         ])),
       Expanded(flex: flex, child: form),
     ]);
-    return SingleChildScrollView(child: SizedBox(height: narrow ? null : size.height, child: page));
+    return SingleChildScrollView(physics: const _SourceScrollPhysics(),
+      child: SizedBox(height: narrow ? null : size.height, child: page));
   }
 
   @override

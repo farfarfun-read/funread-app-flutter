@@ -150,6 +150,12 @@ def replay(browser, version, checkout):
         def generated_source(name, key, index):
             page.get_by_role("button", name="生成源", exact=True).click()
             expect(page.get_by_role("tab", name="编辑源", exact=True)).to_have_attribute("aria-selected", "true")
+            # Returning from a stacked editor must clear its vertical scroll
+            # offset in the browser's hit-test layer as well as on the canvas.
+            output = page.locator("flt-semantics textarea").last if flutter else page.locator("#source-json")
+            box = output.bounding_box()
+            assert box and abs(box["x"] - 747) <= 1 and abs(box["y"] - 93) <= 1, box
+            assert output.evaluate("field => document.elementFromPoint(860, 175) === field")
             page.mouse.click(860, 175)
             expect(editor).to_have_value(re.compile(f'"{key}": {index}'))
             generated = editor.input_value()
