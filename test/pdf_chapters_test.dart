@@ -315,6 +315,15 @@ void main() {
     final mark = (await tester.runAsync(() => db.marks(book)))!.single;
     expect(mark['chapterIndex'], 11);
     expect(mark['bookText'], '第 12 页');
+    for (final hidden in [true, false]) {
+      db.preferences({'readingStyle': {'titleMode': hidden ? 2 : 0}});
+      final groups = (await tester.runAsync(db.allBookmarks))!;
+      final row = groups.single['entries'].single;
+      expect(row['chapterName'], '分段_1');
+      expect(row['chapterIndex'], 1);
+      expect(row['chapterPos'], hidden ? 2 : 7);
+      expect(row['time'], mark['time']);
+    }
     await open();
     await page(12);
     await tap(find.byType(ReadingPages));

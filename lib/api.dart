@@ -132,7 +132,8 @@ List<dynamic> shelfRows((int, Map) request) {
   }]));
 }
 
-List<dynamic> bookmarkSections(int store) => _process(14, jsonEncode([store, 'bookmarks']));
+List<dynamic> bookmarkSections(int store, {bool showTitle = true}) =>
+    _process(14, jsonEncode([store, showTitle ? 'bookmarks' : 'bookmarksNoTitle']));
 String bookmarkMarkdown(String json) => _process(2, json);
 String bookMarkdown(String name, String author, List rows) => _process(5, jsonEncode([name, author, rows]));
 Map<String, dynamic> favoriteGroups(int store) => _process(14, jsonEncode([store, 'favorites']));

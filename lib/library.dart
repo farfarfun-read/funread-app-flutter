@@ -275,8 +275,8 @@ class Library {
   }
 
   Future<List> allBookmarks() {
-    final id = _handle;
-    return Isolate.run(() => bookmarkSections(id));
+    final id = _handle, title = showChapterTitle;
+    return Isolate.run(() => bookmarkSections(id, showTitle: title));
   }
 
   Future<Map> favorites() {

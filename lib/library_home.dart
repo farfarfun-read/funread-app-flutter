@@ -637,7 +637,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _read(String original, {int? chapter, int? position, Future<void> Function()? keepPreview,
+  Future<void> _read(String original, {int? chapter, int? position, int? bookmarkTime, Future<void> Function()? keepPreview,
       ValueChanged<String>? changed, bool startReading = false, bool Function()? returnToPlayback}) async {
     if (!mounted) return;
     if (_reading) return;
@@ -664,12 +664,20 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           url = await importPrivateBook(db, _directory, file.name, file.saveTo, previous: old);
         }
       }
-      if (returnToPlayback == null && !preview && !startReading && chapter == null && position == null) {
+      if (returnToPlayback == null && !preview && !startReading && chapter == null && position == null && bookmarkTime == null) {
         await _syncBook(url, opening: true);
       }
       if (!mounted) return;
       final book = await db.book(url);
       if (book == null) throw const FormatException('书籍已删除');
+      // The list shows Android PDF chapters. Relinking a file may also move a
+      // bookmark, so read its current database position after resolving the book.
+      if (bookmarkTime != null) {
+        final mark = (await db.marks(book)).where((row) => row['time'] == bookmarkTime).firstOrNull;
+        if (mark == null) throw const FormatException('书签已变更，请重新选择');
+        chapter = mark['chapterIndex'];
+        position = mark['chapterPos'];
+      }
       if (!mounted) return;
       int target(Map row) => readerTarget(row['type'], _options['showMangaUi'] != false);
       if (returnToPlayback != null && (target(book) != 1 || !returnToPlayback())) return;
@@ -1383,7 +1391,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (!mounted) return;
       if (book == null && mark == null) return _search(title);
       if (book == null) throw FormatException('书架中未找到《$title》');
-      await _read(book['bookUrl'], chapter: mark?['chapterIndex'], position: mark?['chapterPos']);
+      await _read(book['bookUrl'], bookmarkTime: mark?['time']);
     }
 
     final page = bookmarks
