@@ -122,19 +122,20 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                     customStylesBuilder: !help ? null : (element) => switch (element.localName) {
                       'h1' || 'h2' => {
                         'border-bottom': '1px solid #aaa', 'font-weight': '600',
-                        'margin-bottom': element.localName == 'h2' ? '15px' : '14px',
-                        if (element.localName == 'h2') 'line-height': '1.33',
+                        if (element.localName == 'h2') 'margin-top': '18px',
+                        'margin-bottom': element.localName == 'h2' ? '16px' : '14px',
+                        'line-height': element.localName == 'h2' ? '1.28' : '1.41',
                       },
                       'ul' || 'ol' => {'padding-left': '24px'},
                       'h3' => {
-                        'font-size': '16px', 'line-height': '1.5', 'font-weight': '600', 'margin-bottom': '15px',
+                        'font-size': '16px', 'line-height': '1.5', 'font-weight': '600', 'margin-bottom': '16px',
                       },
                       'strong' => {'font-weight': '600'},
                       'p' when element.parent?.localName == 'blockquote' => {'margin': '0'},
                       // Android's quote span indents only the leading edge of the text.
                       'blockquote' => {
                         'border-left': '4px solid #ddd', 'margin-left': '4px', 'margin-right': '0',
-                        'margin-top': '15px', 'padding-left': '16px',
+                        'margin-top': '16px', 'padding-left': '16px',
                       },
                       _ => null,
                     },

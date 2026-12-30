@@ -1,9 +1,38 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/document.dart';
 
 void main() {
+  testWidgets('帮助各级标题和正文保持原版行高、分隔线与段间距，支持放大字体', (tester) async {
+    Finder rich(String text) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == text);
+    Rect rect(String text) => tester.getRect(rich(text));
+    for (final scale in [1.0, 1.4]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: ReaderDocument(
+          content: '# 阅读帮助\n\n> 提示\n\n## 主菜单\n\n正文\n\n### 新手问题\n\n解答',
+          markdown: true, color: Colors.black, link: (_) async {},
+        ),
+      ))));
+      await tester.pumpAndSettle();
+      for (final (title, size, line) in [('阅读帮助', 28, 1.41), ('主菜单', 21, 1.28), ('新手问题', 16, 1.5)]) {
+        final heading = tester.widget<RichText>(rich(title));
+        expect(heading.text.style?.height, closeTo(line, .001));
+        expect(heading.text.style?.fontSize, closeTo(size * scale, .001));
+      }
+      // The 1 dp rule sits above the gap. Adjacent paragraph margins
+      // collapse with heading margins and can grow beyond them at 1.4x.
+      final paragraph = 14 * scale;
+      expect(rect('提示').top - rect('阅读帮助').bottom, 17);
+      expect(rect('主菜单').top - rect('提示').bottom, closeTo(max(18, paragraph), .001));
+      expect(rect('正文').top - rect('主菜单').bottom, closeTo(1 + max(16, paragraph), .001));
+      expect(rect('解答').top - rect('新手问题').bottom, closeTo(max(16, paragraph), .001));
+    }
+  });
+
   testWidgets('帮助列表圆点在缩进中居中，保留嵌套空心圆、编号与发布说明的独立格式', (tester) async {
     const text = '* 第一层\n    * 第二层\n\n1. 有序标题';
     Future<void> show({bool notes = false}) async {
