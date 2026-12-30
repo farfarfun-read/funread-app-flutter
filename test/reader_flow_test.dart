@@ -93,6 +93,13 @@ class _Books extends Fake implements Library {
   @override
   Future<List<Map>> speechEngines() async => [{'id': 123, 'name': '受限语音'}];
   @override
+  Future<int> reindexText(Map chapter, String value, {bool charset = false, int? pages}) async {
+    expect(charset, isTrue);
+    expect(chapter['url'], entries[saved.lastOrNull?.$1 ?? 0]['url']);
+    bookInfo['charset'] = value;
+    return chapter['index'];
+  }
+  @override
   Future<List> mediaList(String url) async => [];
   @override
   Future<void> progress(Map book, Map chapter, int offset, int time, {int? audioDuration}) async {
@@ -1124,12 +1131,38 @@ void main() {
     expect(_pages(tester).text, '归来');
   });
 
+  testWidgets('设置编码按前缀忽略大小写筛选，选中后确认才重建目录并保留当前章节', (tester) async {
+    final db = _Books()..bookInfo['charset'] = 'UTF-8';
+    db.saved.add((1, 0));
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await _menu(tester, '设置编码');
+    final field = find.byType(TextField);
+    expect(tester.widget<TextField>(field).controller!.text, 'UTF-8');
+    expect(tester.widget<TextField>(field).style?.fontSize, 18);
+    await tester.enterText(field, '16');
+    await tester.pumpAndSettle();
+    expect(find.text('UTF-16'), findsNothing);
+    expect(find.text('UTF-16LE'), findsNothing);
+    await tester.enterText(field, 'uTf-16');
+    await tester.pumpAndSettle();
+    expect(find.text('UTF-16'), findsOneWidget);
+    expect(find.text('UTF-8'), findsNothing);
+    await _tap(tester, find.text('UTF-16LE'));
+    expect(tester.widget<TextField>(field).controller!.text, 'UTF-16LE');
+    expect(db.bookInfo['charset'], 'UTF-8');
+    await _tap(tester, find.text('确定'));
+    expect(db.bookInfo['charset'], 'UTF-16LE');
+    expect(_pages(tester).text, db.bodies[1]);
+  });
+
   testWidgets('小屏弹出键盘后可以点击编码候选和确认，取消后不退出阅读菜单', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
     tester.view.padding = const FakeViewPadding(top: 24);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_reader(_Books()));
+    final db = _Books();
+    await tester.pumpWidget(_reader(db));
     await tester.pumpAndSettle();
     await _menu(tester, '设置编码');
     await _tap(tester, find.byType(TextField));
@@ -1142,6 +1175,7 @@ void main() {
     expect(find.text('确定').hitTestable(), findsOneWidget);
     await _tap(tester, find.text('取消'));
     expect(find.byTooltip('设置编码'), findsOneWidget);
+    expect(db.bookInfo['charset'], isNull);
   });
 
   testWidgets('小屏分卷导出弹出键盘后，章节范围仍在操作栏上方', (tester) async {

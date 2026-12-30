@@ -2390,13 +2390,19 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<String?> _charsetDialog() {
     String value = _book['charset'] ?? '';
+    const charsets = ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'Unicode', 'UTF-16', 'UTF-16LE', 'ASCII'];
+    const button = TextStyle(fontSize: 14, letterSpacing: 0);
+    final accent = _accent;
+    final colors = _colors;
     return readerDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: _colors == null ? null : Color(_colors!['background']),
+        backgroundColor: colors == null ? null : Color(colors['background']),
+        scrollable: true,
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text(context.label('set_charset', '设置编码')),
+        title: Text(dialog.label('set_charset', '设置编码'),
+            style: const TextStyle(fontSize: 20, height: 1.5, letterSpacing: 0)),
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
         contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
         actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
@@ -2404,14 +2410,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         content: SizedBox(width: 432, child: Autocomplete<String>(
           initialValue: TextEditingValue(text: value),
           optionsMaxHeight: 168,
-          optionsBuilder: (input) => const ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'Unicode', 'UTF-16', 'UTF-16LE', 'ASCII']
-              .where((name) => name.toLowerCase().contains(input.text.trim().toLowerCase())),
+          optionsBuilder: (input) {
+            final prefix = input.text.toLowerCase();
+            return charsets.where((name) => name.toLowerCase().startsWith(prefix));
+          },
           onSelected: (name) => value = name,
           fieldViewBuilder: (_, controller, focus, submit) => TextField(
             controller: controller, focusNode: focus,
+            style: const TextStyle(fontSize: 18, height: 22 / 18, letterSpacing: 0),
+            cursorColor: accent,
+            autocorrect: false,
             decoration: InputDecoration(
-              isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 5),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _accent)),
+              isDense: true, contentPadding: const EdgeInsets.only(top: 9, bottom: 3),
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
               hintText: 'charset',
             ),
             onChanged: (name) => value = name,
@@ -2419,8 +2431,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           ),
         )),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
-          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: Text(context.label('dialog_confirm', '确定'))),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('dialog_cancel', '取消'), style: button)),
+          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()),
+              child: Text(dialog.label('dialog_confirm', '确定'), style: button)),
         ],
       ),
     );
