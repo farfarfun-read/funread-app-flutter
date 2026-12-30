@@ -523,6 +523,8 @@ Future<List<List<int>>?> _chooseEpub(BuildContext context, Library db, Map book,
   return showDialog<List<List<int>>>(
     context: context, barrierColor: const Color(0x99000000),
     builder: (dialog) => Dialog(
+      // Resize before the focused field scrolls into view on keyboard changes.
+      insetAnimationDuration: Duration.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),

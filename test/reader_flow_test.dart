@@ -149,6 +149,9 @@ class _SearchBooks extends _Books {
 }
 
 class _OnlineBooks extends _Books {
+  @override
+  String get episodeExportFileName => '';
+
   String? edit;
   Map? activeSource;
   final disabled = <String>[];
@@ -1091,6 +1094,23 @@ void main() {
     await _tap(tester, find.text('是'));
     expect(db.edit, '归来');
     expect(_pages(tester).text, '归来');
+  });
+
+  testWidgets('小屏分卷导出弹出键盘后，章节范围仍在操作栏上方', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+    final db = _OnlineBooks();
+    await tester.pumpWidget(MaterialApp(home: OfflineBook(library: db, book: db.bookInfo)));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('EPUB 分卷'));
+    final range = find.byType(TextFormField).last;
+    await _tap(tester, range);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 259);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(range).dy, lessThanOrEqualTo(tester.getTopLeft(find.widgetWithText(TextButton, '确定')).dy));
+    expect(range.hitTestable(), findsOneWidget);
   });
 
   testWidgets('interrupted downloads restore the chapter range without starting a request', (tester) async {
