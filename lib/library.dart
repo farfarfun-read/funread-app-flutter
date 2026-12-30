@@ -694,7 +694,7 @@ class Library {
   Future<void> deleteServer(int id) => _call('deleteServer', [id]);
   Future<void> elapsed(String name, int start, int end) => _call('elapsed', [name, start, end]);
   Future<void> moveTop(String url) => _call('moveTop', [url, DateTime.now().millisecondsSinceEpoch]);
-  Future<void> progress(Map book, Map chapter, int offset, int time) => _call('progress', [
+  Future<void> progress(Map book, Map chapter, int offset, int time, {int? audioDuration}) => _call('progress', [
     book['bookUrl'],
     book['origin'],
     book['type'],
@@ -702,6 +702,7 @@ class Library {
     chapter['index'],
     offset,
     time,
+    ?audioDuration,
   ]);
 
   Future<List> unpack(String url) async => await _call('unpack', [url]);

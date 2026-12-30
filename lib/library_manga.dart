@@ -184,6 +184,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   bool _menu = false, _visible = true;
   String? _error;
   Future<void> _writes = Future.value();
+  int? _started;
 
   @override
   void initState() {
@@ -204,6 +205,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _recordTime(reading: false);
     _generation++;
     _connection?.cancel();
     _clock?.cancel();
@@ -227,6 +229,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final visible = state == AppLifecycleState.resumed;
     if (_visible == visible) return;
     setState(() => _visible = visible);
+    _recordTime(reading: visible);
     if (_sessionBrightness != null) _brightness(visible ? _sessionBrightness : null);
     _warmImages();
     if (_visible) _checkProgressOnResume();
@@ -255,13 +258,22 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   Future<void> _open({bool resume = false, (int, int)? jump}) async {
+    _resetPages();
+    final generation = _generation;
+    setState(() {
+      _error = null;
+      _chapters = [];
+    });
     try {
       final state = await openReader(db, 'manga', _url, recover: widget.onMissingSource);
+      if (!mounted || generation != _generation) return;
       _url = state['book']['bookUrl'];
-      _cache = await savedMedia(db, _url);
+      final cache = await savedMedia(db, _url);
+      if (!mounted || generation != _generation) return;
       final chapters = await db.directory(_url);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       if (chapters.isEmpty) throw const FormatException('漫画目录为空');
+      _cache = cache;
       _book = state['book'];
       _source = state['source'] ?? const {};
       _chapters = chapters.take(state['visible']).toList();
@@ -271,16 +283,21 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       if (at < 0) throw const FormatException('章节已变更');
       _go(at, jump?.$2 ?? (resume ? null : widget.position) ?? (requested == _book['durChapterIndex'] ? state['position'] : 0));
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted && generation == _generation) setState(() => _error = '$error');
     }
   }
 
-  void _go(int index, int position, {bool refresh = false}) {
+  void _resetPages() {
+    _recordTime(reading: false);
     _generation++;
     _cancelDownloads();
     _pending.clear();
     _failed.clear();
     _sections.clear();
+  }
+
+  void _go(int index, int position, {bool refresh = false}) {
+    _resetPages();
     setState(() {
       _menu = false;
       _error = null;
@@ -432,20 +449,38 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     _warmImages();
   }
 
-  void _save() {
-    final chapter = _chapters[_index], position = _page;
-    final time = DateTime.now().millisecondsSinceEpoch;
-    _writes = _writes.then((_) => db.progress(_book, chapter, position, time)).catchError((Object error) {
+  void _queue(Future<void> Function() operation) {
+    _writes = _writes.then((_) => operation()).catchError((Object error) {
       _message('保存失败  $error');
     });
   }
 
+  void _recordTime({required bool reading}) {
+    final start = _started, end = DateTime.now().millisecondsSinceEpoch;
+    _started = reading && _visible && _sections.containsKey(_index) && widget.settings['record'] != false
+        ? end : null;
+    if (start == null || end <= start) return;
+    final String name = _book['name'];
+    _queue(() => db.elapsed(name, start, end));
+  }
+
+  void _save() {
+    final book = _book, chapter = _chapters[_index], position = _page;
+    final time = DateTime.now().millisecondsSinceEpoch;
+    _queue(() => db.progress(book, chapter, position, time));
+    _recordTime(reading: true);
+  }
+
   Future<void> _contents() async {
+    final generation = _generation;
     await _writes;
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     final choice = await chooseChapter(context, db, _book, _chapters, _index,
-        onReordered: (jump) => _open(resume: true, jump: jump));
-    if (mounted && choice != null) _go(choice.$1, choice.$2);
+        persistOrder: _chapters.length == _book['totalChapterNum'],
+        onReordered: (jump) async {
+          if (mounted && generation == _generation) await _open(resume: true, jump: jump);
+        });
+    if (mounted && generation == _generation && choice != null) _go(choice.$1, choice.$2);
   }
 
   Future<void> _switchBook() async {

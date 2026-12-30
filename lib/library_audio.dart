@@ -314,7 +314,11 @@ class Narration {
 
 ({List<Map> chapters, int index, int offset}) audioQueue(List<Map> rows, Map state, int? position) {
   if (rows.isEmpty) throw const FormatException('音频目录为空');
-  final chapters = rows.where((row) => row['isVolume'] != 1).toList();
+  if (state['count'] != null && state['count'] != rows.length) throw const FormatException('音频目录已变更');
+  // The daily limit counts directory rows, including headings that are not playable.
+  final int visible = state['visible'] ?? rows.length;
+  if (visible <= 0) throw const FormatException('模拟追读暂未解锁章节');
+  final chapters = rows.take(visible).where((row) => row['isVolume'] != 1).toList();
   if (chapters.isEmpty) throw const FormatException('当前目录没有音频章节');
   final first = chapters.indexWhere((row) => row['index'] >= state['index']);
   final index = first < 0 ? chapters.length - 1 : first;
@@ -323,7 +327,9 @@ class Narration {
   if (selected && state['chapter']?['url'] != chapter['url']) throw const FormatException('音频章节已变更');
   final resume = chapter['index'] == state['book']['durChapterIndex'];
   final int offset = selected ? position ?? (resume ? state['position'] : 0) : 0;
-  return (chapters: chapters, index: index, offset: max(0, offset));
+  final length = chapter['end'];
+  final finished = position == null && index == chapters.length - 1 && length is int && length > 0 && offset >= length;
+  return (chapters: chapters, index: index, offset: finished ? 0 : max(0, offset));
 }
 
 // A directory can also be opened from book details while audio plays in the background.
@@ -370,10 +376,10 @@ class _Player extends BaseAudioHandler {
   Map? book, source;
   List<Map> chapters = [];
   int index = 0, mode = 0, track = 0;
-  int _generation = 0;
+  int _generation = 0, _session = 0;
   int _lastSave = -1;
   Future<void> _writing = Future.value();
-  bool loading = false, _reordering = false;
+  bool loading = false, _reordering = false, _limited = false;
   String? error, link;
   late final _timer = PlaybackTimer(playing: () => player.playing, changed: _notify, elapsed: stop);
   int get minutes => _timer.minutes;
@@ -386,12 +392,7 @@ class _Player extends BaseAudioHandler {
     player.playerStateStream.listen((state) {
       _notify();
       if (_ready && state.playing && state.processingState == ProcessingState.completed) {
-        final next = audioSequence(mode, index, chapters.length, _random.nextInt(chapters.length)).last;
-        if (next < 0) {
-          pause();
-        } else {
-          select(next);
-        }
+        unawaited(skipToNext());
       }
     });
     player.positionStream.listen((offset) {
@@ -481,12 +482,13 @@ class _Player extends BaseAudioHandler {
     final state = await openReader(db, 'audio', url, active: requested);
     final rows = await db.directory(url);
     if (generation != _generation) return;
-    final queue = audioQueue(rows, state, position);
+    final queue = audioQueue(rows, state, requested == null || requested == state['index'] ? position : null);
     final cache = await savedMedia(db, url);
     if (generation != _generation) return;
     _resources.listen(session);
     _cache = cache;
     _db = db;
+    _limited = state['visible'] < rows.length;
     book = state['book'];
     source = state['source'];
     chapters = queue.chapters;
@@ -547,10 +549,17 @@ class _Player extends BaseAudioHandler {
   void _save() {
     if (!_ready || _reordering) return;
     final db = _db!, current = book!, item = chapter;
-    final ms = position;
+    final length = duration;
+    final ms = (player.processingState == ProcessingState.completed && length > 0 ? length : position)
+        .clamp(0, 0x7fffffff);
+    final remember = length > 0 && length <= 0x7fffffff && item['end'] != length && item['start'] == null &&
+        (current['type'] as int) & (8 | 32 | 64 | 128 | 256) == 32;
     _lastSave = ms ~/ 1000;
     final time = DateTime.now().millisecondsSinceEpoch;
-    _writing = _writing.then((_) => db.progress(current, item, ms, time)).catchError((Object e) {
+    _writing = _writing.then((_) async {
+      await db.progress(current, item, ms, time, audioDuration: remember ? length : null);
+      if (remember) item['end'] = length;
+    }).catchError((Object e) {
       if (book == current && chapter == item) {
         error = '保存失败  $e';
         _resources.release();
@@ -629,8 +638,13 @@ class _Player extends BaseAudioHandler {
   Future<void> skipToNext() async {
     if (narration != null) {
       narration!.skip(1);
-    } else {
-      await select(index + 1);
+    } else if (_ready) {
+      final next = audioSequence(mode, index, chapters.length, _random.nextInt(chapters.length)).last;
+      if (next < 0) {
+        await pause();
+      } else {
+        await select(next);
+      }
     }
   }
 
@@ -667,6 +681,7 @@ class _Player extends BaseAudioHandler {
 
   Future<int> _reset({bool save = true}) async {
     final generation = ++_generation;
+    _session++;
     narration?.stop();
     _resources.close();
     if (save) _save();
@@ -829,6 +844,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
 
   Future<int?> _send(String action, [Object? value]) async {
     final handler = _handler!;
+    bool current() => mounted && _handler == handler && handler._db == widget.library &&
+        handler.book?['bookUrl'] == _url && handler.narration == null;
+    if (action != 'back' && !current()) return null;
     try {
       switch (action) {
         case 'back':
@@ -867,14 +885,18 @@ class _LibraryAudioState extends State<LibraryAudio> {
           final seek = value as Map;
           if (seek['track'] == handler.track) await handler.seek(Duration(milliseconds: seek['position']));
         case 'chapters':
+          final session = handler._session;
           final choice = await chooseChapter(
             context,
             widget.library,
             handler.book!,
             handler.chapters,
             handler.index,
+            persistOrder: !handler._limited,
           );
-          if (mounted && choice != null) await handler.select(choice.$1, offset: choice.$2);
+          if (choice != null && current() && session == handler._session) {
+            await handler.select(choice.$1, offset: choice.$2);
+          }
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
@@ -959,6 +981,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
     return ValueListenableBuilder<int>(
       valueListenable: h.changes,
       builder: (context, _, _) {
+        if (h._db != widget.library || h.book?['bookUrl'] != _url || h.narration != null) {
+          return _status('播放内容已切换');
+        }
         if (h.error != null) return _status(h.error);
         return AudioView(
           send: _send,
@@ -1003,7 +1028,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
             'playing': h.player.playing,
             'track': h.track,
             'prev': h.index > 0,
-            'next': h.index + 1 < h.chapters.length,
+            'next': h.mode != 0 || h.index + 1 < h.chapters.length,
             'mode': const ['order', 'repeatOne', 'random', 'repeat'][h.mode],
             'speed': h.player.speed,
             'minutes': h.minutes,

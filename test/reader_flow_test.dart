@@ -36,6 +36,7 @@ class _Books extends Fake implements Library {
   ];
   final bodies = ['😀雪正落', '山中有雪，海上有雪', '明月'];
   final saved = <(int, int)>[];
+  final times = <(String, int, int)>[];
   final bookmarks = <Map<String, dynamic>>[];
   bool failRead = false;
   int? visible;
@@ -93,8 +94,13 @@ class _Books extends Fake implements Library {
   @override
   Future<List> mediaList(String url) async => [];
   @override
-  Future<void> progress(Map book, Map chapter, int offset, int time) async {
+  Future<void> progress(Map book, Map chapter, int offset, int time, {int? audioDuration}) async {
     saved.add((chapter['index'] as int, offset));
+  }
+
+  @override
+  Future<void> elapsed(String name, int start, int end) async {
+    times.add((name, start, end));
   }
 
   @override
@@ -411,6 +417,58 @@ void main() {
       );
     },
   );
+
+  test('有声书按真实目录限制追读，重启保留毫秒进度，播完的末章从头开始', () async {
+    final folder = await Directory.systemTemp.createTemp('funread-audio-resume-');
+    addTearDown(() => folder.delete(recursive: true));
+    var db = await Library.open(folder.path, 'zh_CN');
+    addTearDown(() => db.close());
+    const source = 'https://audio.example', url = '$source/book';
+    await db.importSources(false, false, [
+      {'bookSourceUrl': source, 'bookSourceName': '听书', 'bookSourceType': 1},
+    ]);
+    await db.onlineBook(
+      {'origin': source, 'bookUrl': url, 'tocUrl': 'list', 'name': '雪', 'author': '乙'},
+      [
+        for (final (i, title) in ['上卷', '第一章', '下卷', '完结'].indexed)
+          {'title': title, 'url': '$source/$i', 'volume': i.isEven, 'vip': false, 'pay': false},
+      ],
+      (await db.source(false, source))['lastUpdateTime'],
+    );
+    final book = (await db.book(url))!, rows = await db.directory(url);
+    final now = DateTime.now(), time = now.millisecondsSinceEpoch;
+    await db.progress(book, rows.last, 5234, time, audioDuration: 7800);
+    await db.close();
+    db = await Library.open(folder.path, 'zh_CN');
+    final reopened = await db.directory(url);
+    expect(reopened.last['end'], 7800);
+    final playing = audioQueue(reopened, await db.reader('audio', url), null);
+    expect((playing.index, playing.offset), (1, 5234));
+    await db.progress(book, reopened.last, 7800, time + 1);
+    await db.close();
+    db = await Library.open(folder.path, 'zh_CN');
+    final saved = await db.reader('audio', url);
+    final finished = audioQueue(await db.directory(url), saved, null);
+    expect((finished.index, finished.offset), (1, 0));
+    expect(audioQueue(reopened, saved, 1234).offset, 1234);
+    await db.bookSimulation(saved['book'], 0, 2, true, now);
+    final limited = await db.reader('audio', url);
+    expect((limited['visible'], limited['index'], limited['position']), (2, 1, 0));
+    final queue = audioQueue(reopened, limited, null);
+    expect(queue.chapters.map((row) => row['title']), ['第一章']);
+    expect((queue.index, queue.offset), (0, 0));
+    expect(audioSequence(0, queue.index, queue.chapters.length, 0).last, -1);
+    for (final mode in [1, 2, 3]) {
+      expect(audioSequence(mode, queue.index, queue.chapters.length, 0).last, 0);
+    }
+    await db.bookSimulation(limited['book'], 0, 1, true, now);
+    final headerOnly = await db.reader('audio', url);
+    expect(() => audioQueue(reopened, headerOnly, null), throwsFormatException);
+    await db.bookSimulation(headerOnly['book'], 0, 1, true, now.add(const Duration(days: 3)));
+    final hidden = await db.reader('audio', url);
+    expect(hidden['visible'], 0);
+    expect(() => audioQueue(reopened, hidden, null), throwsFormatException);
+  });
 
   testWidgets('选字后直接全文搜索，替换仅限本书并按普通文字预填，长按菜单切换朗读范围', (tester) async {
     final db = _Books(), updates = <Map>[];
@@ -1580,6 +1638,56 @@ void main() {
     expect(pages().state['millis'], 121000);
     expect(db.saved.last, (1, 0));
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('漫画按页结算前台阅读时长，暂停与恢复之间不计时，关闭统计仍存进度', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    for (final record in [true, false]) {
+      final db = _Books();
+      for (final row in db.entries) {
+        row['isVolume'] = 1;
+      }
+      await tester.pumpWidget(MaterialApp(home: LibraryManga(
+        library: db, url: 'comic', flags: defaultMangaFlags,
+        settings: {if (!record) 'record': false}, save: (_, _) {}, onFlags: (_) {},
+      )));
+      await tester.pumpAndSettle();
+      expect(db.times, isEmpty);
+      // The database stores wall clock timestamps, independent of the animation clock.
+      Future<void> read() async {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      }
+      await read();
+      await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeDown);
+      await tester.pumpAndSettle();
+      expect(db.saved.last, (1, 0));
+      expect(db.times, hasLength(record ? 1 : 0));
+      await read();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(db.times, hasLength(record ? 2 : 0));
+      await read();
+      final resumed = DateTime.now().millisecondsSinceEpoch;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await read();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(db.times, hasLength(record ? 3 : 0));
+      if (record) {
+        expect(db.times.first.$3, db.times[1].$2);
+        expect(db.times[1].$3, lessThan(resumed));
+        expect(db.times.last.$2, greaterThanOrEqualTo(resumed));
+        for (final (name, start, end) in db.times) {
+          expect(name, '山海');
+          expect(end, greaterThan(start));
+        }
+      }
+    }
   });
 
   testWidgets('manga never queues a volume outside the simulated daily limit', (tester) async {
