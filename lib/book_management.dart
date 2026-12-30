@@ -1,6 +1,4 @@
-import 'package:flutter/gestures.dart' show DragStartBehavior, HitTestResult;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderMetaData;
 
 import 'api.dart';
 import 'app_labels.dart';
@@ -8,6 +6,7 @@ import 'number_picker.dart';
 import 'reader_theme.dart';
 import 'search_scope.dart';
 import 'selection_bar.dart';
+import 'slide_selection.dart';
 
 class BookManagement extends StatefulWidget {
   const BookManagement({super.key, required this.library, required this.colors, required this.options,
@@ -26,12 +25,6 @@ class BookManagement extends StatefulWidget {
 class _ManagementState extends State<BookManagement> {
   final _search = TextEditingController();
   final _selected = <String>{};
-  final _scroll = ScrollController();
-  EdgeDraggingAutoScroller? _autoScroll;
-  Offset? _pointer;
-  int? _anchor;
-  int _end = 0;
-  bool _checking = false;
   late int _group = widget.group;
   List<Map> _groups = [], _books = [], _visible = [];
   int _revision = 0;
@@ -46,14 +39,11 @@ class _ManagementState extends State<BookManagement> {
 
   @override
   void dispose() {
-    _stopSlide();
-    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
 
   void _filter() {
-    _stopSlide();
     final query = _search.text;
     _revision++;
     _visible = [for (final row in _books)
@@ -116,71 +106,18 @@ class _ManagementState extends State<BookManagement> {
     if (!_selected.add(key)) _selected.remove(key);
   }
 
-  void _stopSlide() {
-    _autoScroll?.stopAutoScroll();
-    _autoScroll = null;
-    _pointer = null;
-    _anchor = null;
-  }
-
-  void _slide() {
-    if (!mounted || _pointer == null || !_scroll.hasClients || _dirty || _busy) return;
-    final scrollable = _scroll.position.context as ScrollableState;
-    final box = scrollable.context.findRenderObject() as RenderBox;
-    final bounds = box.localToGlobal(Offset.zero) & box.size;
-    if (bounds.height < 4) return;
-    final point = Offset(bounds.center.dx, _pointer!.dy.clamp(bounds.top + 1, bounds.bottom - 1));
-    final hits = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(hits, point, View.of(context).viewId);
-    for (final hit in hits.path) {
-      if (hit.target case RenderMetaData(metaData: (_ManagementState page, int index)) when page == this) {
-        final first = _anchor == null;
-        if (first) {
-          _anchor = _end = index;
-          _checking = !_selected.contains(_visible[index]['bookUrl']);
-        }
-        if (first || index != _end) {
-          setState(() {
-            final start = _anchor!;
-            final low = index < start ? index : start, high = index > start ? index : start;
-            for (var i = _end < index ? _end : index; i <= (_end > index ? _end : index); i++) {
-              final String key = _visible[i]['bookUrl'];
-              if ((i >= low && i <= high) == _checking) {
-                _selected.add(key);
-              } else {
-                _selected.remove(key);
-              }
-            }
-            _end = index;
-          });
-        }
-        break;
-      }
-    }
-    _autoScroll ??= EdgeDraggingAutoScroller(scrollable, velocityScalar: 25, onScrollViewScrolled: _slide);
-    _autoScroll!.startAutoScrollIfNecessary(Rect.fromCenter(center: point, width: 1,
-      height: bounds.height.clamp(1.0, 80.0)));
-  }
-
-  Widget _list() => Stack(fit: StackFit.expand, children: [
-    ReorderableListView.builder(
-      scrollController: _scroll, buildDefaultDragHandles: false, itemCount: _visible.length, itemBuilder: _item,
-      onReorderItem: (from, to) {
-        if (!_manual || from == to) return;
-        _stopSlide();
-        setState(() {
-          _visible.insert(to, _visible.removeAt(from));
-          _dirty = true;
-        });
-      }),
-    if (!_dirty) PositionedDirectional(start: 16, width: 34, top: 0, bottom: 0,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent, dragStartBehavior: DragStartBehavior.down,
-        onVerticalDragStart: (event) { _pointer = event.globalPosition; _slide(); },
-        onVerticalDragUpdate: (event) { _pointer = event.globalPosition; _slide(); },
-        onVerticalDragEnd: (_) => _stopSlide(), onVerticalDragCancel: _stopSlide,
-      )),
-  ]);
+  Widget _list() => SlideSelectionList(
+    rows: _visible, enabled: !_dirty, itemBuilder: _item,
+    isSelected: (row) => _selected.contains(row['bookUrl']),
+    onToggle: (rows) => setState(() => rows.forEach(_toggle)),
+    onReorderItem: (from, to) {
+      if (!_manual || from == to) return;
+      setState(() {
+        _visible.insert(to, _visible.removeAt(from));
+        _dirty = true;
+      });
+    },
+  );
 
   Widget _bar() {
     final selected = _visible.where((row) => _selected.contains(row['bookUrl'])).toList();
@@ -254,7 +191,7 @@ class _ManagementState extends State<BookManagement> {
       onPressed: _dirty ? null : () => _execute(action, [row]), child: Text(label),
     );
     void toggle() => setState(() => _toggle(row));
-    return MetaData(key: ValueKey(url), metaData: (this, index), child: Material(
+    return Material(key: ValueKey(url),
       color: Color(widget.colors['background']),
       child: InkWell(onTap: _dirty ? null : toggle, child: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 0), child: Row(children: [
@@ -278,7 +215,7 @@ class _ManagementState extends State<BookManagement> {
         ])),
         const Divider(height: 1),
       ])),
-    ));
+    );
   }
 
   @override

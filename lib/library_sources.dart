@@ -20,6 +20,7 @@ import 'reader_theme.dart';
 import 'share_json.dart';
 import 'rss_grid.dart';
 import 'selection_bar.dart';
+import 'slide_selection.dart';
 import 'explore.dart' show ExploreFooter, ExploreList, ExploreListState, homeSourceMenu;
 import 'diagnostics.dart';
 import 'rss_document.dart';
@@ -375,7 +376,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         filter: _statusFilter, byHost: byHost, domains: domains, published: published);
     return {
       'groups': orderedSourceGroups(rss ? rows.map((row) => {'bookSourceGroup': row[_group]}) : rows),
-      'items': [
+      'items': <Map>[
         for (final row in visible)
           {...row, 'original': row, 'key': row[_id], 'name': row[_name], 'domain': domains[row[_id]]},
       ],
@@ -477,6 +478,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     } catch (error) {
       if (mounted) _message(context, error);
     }
+  }
+
+  void _toggle(Map row) {
+    if (_selected.remove(row['key']) == null) _selected[row['key']] = row['original'];
   }
 
   Widget _tools(List items) {
@@ -982,7 +987,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     return FutureBuilder<Map>(
       future: _results,
       builder: (context, snapshot) {
-        final List items = snapshot.data?['items'] ?? const [];
+        final List<Map> items = snapshot.data?['items'] ?? const [];
         final manual = _sort == 'manual' && !_byHost && snapshot.connectionState == ConnectionState.done;
         final page = Scaffold(
           backgroundColor: Color(widget.colors['background']),
@@ -1042,9 +1047,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
               : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
               : items.isEmpty && _filter.isNotEmpty ? Center(child: Text('暂无$_kind'))
-              : ReorderableListView.builder(
-                  buildDefaultDragHandles: false,
-                  itemCount: items.length,
+              : SlideSelectionList(
+                  rows: items, enabled: !_checking && snapshot.connectionState == ConnectionState.done,
+                  isSelected: (row) => _selected.containsKey(row['key']),
+                  onToggle: (changes) => setState(() => changes.forEach(_toggle)),
                   onReorderStart: (_) => _dragRows = items,
                   onReorderItem: (from, to) async {
                     if (!manual || _dragRows != items || from == to) return;
@@ -1062,24 +1068,27 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                     final String? host = row['domain'];
                     final String group = row[_group] ?? '';
                     final name = group.trim().isEmpty ? row['name'] : "${row['name']} ($group)";
-                    void toggle() => setState(() {
-                      if (_selected.remove(row['key']) == null) _selected[row['key']] = row['original'];
-                    });
+                    void toggle() => setState(() => _toggle(row));
+                    final header = host != null && (i == 0 || items[i - 1]['domain'] != host);
                     final tile = InkWell(
                       onTap: toggle, onLongPress: manual ? null : () => _edit(row),
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: EdgeInsets.fromLTRB(16, header ? 4 : 16, 16, 16),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if (host != null && (i == 0 || items[i - 1]['domain'] != host))
-                            Text(host, style: TextStyle(color: Color(widget.colors['accent']))),
+                          if (header) Padding(padding: const EdgeInsets.only(bottom: 16),
+                            child: Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Color(widget.colors['accent']), fontSize: 16, height: 1.375))),
                           SizedBox(height: 36, child: Row(children: [
-                            SizedBox(width: 32, child: Checkbox(value: _selected.containsKey(row['key']),
-                                onChanged: (_) => toggle())),
-                            Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                            SizedBox(width: 48, child: Semantics(label: enabled ? '已启用' : '已停用', child: Switch(
-                              value: enabled, activeThumbColor: Color(widget.colors['accent']),
-                              onChanged: (value) => _batch(value ? '启用' : '禁用', [row['original']]),
-                            ))),
+                            Expanded(child: MergeSemantics(child: Row(children: [
+                              SizedBox(width: 32, child: Checkbox(value: _selected.containsKey(row['key']),
+                                  activeColor: Color(widget.colors['accent']), onChanged: (_) => toggle())),
+                              Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                            ]))),
+                            Padding(padding: EdgeInsetsDirectional.only(start: rss ? 6 : 0, end: 6),
+                              child: SizedBox(width: 48, child: Semantics(label: enabled ? '已启用' : '已停用', child: Switch(
+                                value: enabled, activeThumbColor: Color(widget.colors['accent']),
+                                onChanged: (value) => _batch(value ? '启用' : '禁用', [row['original']]),
+                              )))),
                             SizedBox.square(dimension: 36, child: IconButton(
                               tooltip: context.label('edit', '编辑'), padding: const EdgeInsets.all(6),
                               icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
@@ -1104,7 +1113,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                       ),
                     );
                     return ReorderableDelayedDragStartListener(
-                      key: ValueKey<String>(row['key']), index: i, enabled: manual, child: tile,
+                      key: ValueKey<String>(row['key']), index: i, enabled: manual,
+                      child: Column(children: [tile, const ReaderDivider()]),
                     );
                   },
                 ),

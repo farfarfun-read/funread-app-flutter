@@ -8,6 +8,7 @@ import 'app_labels.dart';
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'selection_bar.dart';
+import 'slide_selection.dart';
 import 'keyboard_assists.dart';
 import 'rule_edit.dart';
 import 'source_fields.dart';
@@ -474,15 +475,17 @@ class _LibraryRulesState extends State<LibraryRules> {
     );
   }
 
+  void _toggle(Map row) {
+    if (_pattern != null) {
+      _chosenId = row['id'];
+    } else if (!_selected.add(row)) {
+      _selected.remove(row);
+    }
+  }
+
   Widget _rule(Map row, int i) {
     final group = _tab == 0 ? (row['group'] as String? ?? '').trim() : '';
-    void toggle() => setState(() {
-      if (_pattern != null) {
-        _chosenId = row['id'];
-      } else if (!_selected.add(row)) {
-        _selected.remove(row);
-      }
-    });
+    void toggle() => setState(() => _toggle(row));
     return InkWell(
       onTap: toggle,
       child: Padding(
@@ -633,9 +636,9 @@ class _LibraryRulesState extends State<LibraryRules> {
                 }
                 final rows = snapshot.requireData;
                 if (separate) {
-                  final list = ReorderableListView.builder(
-                    buildDefaultDragHandles: false,
-                    itemCount: rows.length,
+                  final list = SlideSelectionList(
+                    rows: rows, enabled: _pattern == null, isSelected: _selected.contains,
+                    onToggle: (changes) => setState(() => changes.forEach(_toggle)),
                     onReorderStart: (_) => _dragRows = rows,
                     onReorderItem: _reorder,
                     itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
