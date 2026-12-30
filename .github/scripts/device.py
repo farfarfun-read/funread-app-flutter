@@ -545,11 +545,16 @@ def pdf_painted(name, color, minimum=5000):
     raise AssertionError(f"PDF image was not painted: {name}")
 
 
+def pdf_page(index):
+    # The first image in a segment can share its accessibility node with the heading.
+    locate(fr"^(?:分段_{(index - 1) // 10}\n)?第 {index} 页$")
+
+
 def pdf_reader():
     width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
 
     def rendered(index, color, name):
-        locate(fr"^第 {index} 页$")
+        pdf_page(index)
         pdf_painted(f"pdf-{name}", color)
 
     red, blue = (255, 0, 0), (0, 0, 255)
@@ -1921,7 +1926,7 @@ def compare_pdf(*, fresh=False):
                 locate(labels["click_regional_config"])
                 back()
             if version == "flutter":
-                locate("^第 1 页$")
+                pdf_page(1)
             pdf_painted(version + "-pdf-first", (255, 0, 0))
             shell("input", "tap", width // 2, height // 2)
             if fresh:
@@ -1935,11 +1940,11 @@ def compare_pdf(*, fresh=False):
             screen(version + "-pdf-toc")
             locate(r"^分段_1(?:\n|$)", tap=True)
             if version == "flutter":
-                locate("^第 11 页$")
+                pdf_page(11)
             pdf_painted(version + "-pdf-eleven", (0, 0, 255))
             shell("input", "tap", width * 9 // 10, height // 2)
             if version == "flutter":
-                locate("^第 12 页$")
+                pdf_page(12)
             pdf_painted(version + "-pdf-twelve", (255, 0, 0))
             back()
             time.sleep(2)
