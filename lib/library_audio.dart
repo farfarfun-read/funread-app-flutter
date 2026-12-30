@@ -8,6 +8,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'api.dart';
@@ -258,6 +259,32 @@ class PlaybackNotice {
   }
 }
 
+/// Returns false for a single synthesis error. Android's onError sends an
+/// event but leaves speak() pending until stop() releases its method result.
+Future<bool> speakSystemText(FlutterTts tts, String text, {ValueChanged<int>? onProgress}) async {
+  final failure = Completer<int>();
+  void failed(dynamic error) {
+    if (!failure.isCompleted) failure.complete(0);
+  }
+  void progress(String current, int start, int end, String word) {
+    if (current == text && start >= 0 && start < end && end <= text.length) onProgress?.call(start);
+  }
+  tts.setErrorHandler(failed);
+  tts.setProgressHandler(progress);
+  try {
+    final result = await Future.any([tts.speak(text), failure.future]);
+    if (failure.isCompleted) {
+      if (identical(tts.errorHandler, failed)) await tts.stop();
+      return false;
+    }
+    if (result != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+    return true;
+  } finally {
+    if (identical(tts.errorHandler, failed)) tts.errorHandler = null;
+    if (identical(tts.progressHandler, progress)) tts.progressHandler = null;
+  }
+}
+
 class Narration {
   Narration({required this.onPause, required this.play, required this.stop, required this.skip, this.library, this.onTimer});
   final Library? library;
@@ -298,7 +325,7 @@ class Narration {
     if (!_closed) _resources.interrupt(begin, type);
   }
 
-  Future<void> resume() async {
+  Future<void> resume(Map book, Map row) async {
     final request = ++_request;
     if (_owner == null) await start();
     if (_closed || request != _request) return;
@@ -307,6 +334,7 @@ class Narration {
       pauseForCalls: library?.pauseReadAloudWhilePhoneCalls == true,
     );
     if (!active || _closed || request != _request) return;
+    chapter(book, row);
     _owner?._notify();
   }
 

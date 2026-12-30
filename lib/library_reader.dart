@@ -1208,6 +1208,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   void _sleepIn(int minutes) => _narration?.timer.set(minutes);
 
+  void _speechProgress(int request, int offset) {
+    if (!mounted || request != _speech || _layout == null || _page + 1 >= _starts.length) return;
+    // TTSReadAloudService advances only after the range passes the page start.
+    if (offset <= _starts[_page + 1]) return;
+    setState(() {
+      _page = _starts.lastIndexWhere((start) => start < offset);
+      _position = _display.original(_starts[_page]);
+    });
+    _save();
+  }
+
   Future<void> _speak() async {
     if (_loading || _text == null) return;
     if (_pdfPages != null) return _message('当前 PDF 没有可朗读的文字');
@@ -1243,7 +1254,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         skip: _skipSpeech,
       );
       if (started && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
-      await voice.resume();
+      await voice.resume(_book, _chapter);
       if (!mounted || request != _speech) return;
       if (started && Platform.isAndroid) voice.cover(widget.cachedCover?.call(_book));
       final engine = _engine;
@@ -1251,7 +1262,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await tts?.awaitSpeakCompletion(true);
       var layout = _layout;
       while (mounted && request == _speech && _text != null) {
-        voice.chapter(_book, _chapter);
         if (!_followSystem) await tts?.setSpeechRate(_rate / 20);
         if (!mounted || request != _speech || _text == null) return;
         final body = _display.images.isEmpty ? _text! : _text!.replaceAll('\ufffc', ' ');
@@ -1272,9 +1282,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           });
           _save();
           if (engine == null) {
-            final ok = await tts!.speak(text);
-            if (!mounted || request != _speech) return;
-            if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+            // Like Android, skip a failed utterance and continue with the next.
+            await speakSystemText(tts!, text, onProgress: (offset) => _speechProgress(request, start + offset));
           } else {
             final streaming = _style['streamReadAloudAudio'] == true ? OnlineSpeechStream(engine, text, _rate) : null;
             void register(void Function() cancel) {
@@ -1305,6 +1314,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (!mounted || request != _speech) return;
         if (_index + 1 < _chapters.length) {
           await _load(_index + 1, speaking: true);
+          if (mounted && request == _speech && _text != null) voice.chapter(_book, _chapter);
         } else {
           break;
         }
@@ -1621,7 +1631,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               await tts.awaitSpeakCompletion(true);
               for (final part in utterances(word)) {
                 if (!mounted || request != _request || id != _speech) return;
-                if (await tts.speak(part) != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+                if (!await speakSystemText(tts, part)) throw const FormatException('无法朗读，请检查系统语音引擎');
               }
             } finally {
               if (mounted && id == _speech) setState(_endSpeech);

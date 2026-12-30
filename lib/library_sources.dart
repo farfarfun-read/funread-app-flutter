@@ -10,7 +10,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
-import 'library_audio.dart' show Narration;
+import 'library_audio.dart' show Narration, speakSystemText;
 import 'open_android_file.dart' show openAndroidPage;
 
 import 'api.dart';
@@ -2669,15 +2669,13 @@ class _WebPageState extends State<_WebPage> {
           _read();
         },
       );
-      await voice.resume();
+      await voice.resume({'name': widget.uri.host, 'author': ''}, {'title': _webTitle ?? _title, 'url': widget.uri.toString()});
       if (!mounted || request != _generation) return;
-      voice.chapter({'name': widget.uri.host, 'author': ''}, {'title': _webTitle ?? _title, 'url': widget.uri.toString()});
       final tts = _tts ??= FlutterTts();
       await tts.awaitSpeakCompletion(true);
       while (mounted && request == _generation && _part < _parts.length) {
-        final ok = await tts.speak(_parts[_part]);
+        await speakSystemText(tts, _parts[_part]);
         if (!mounted || request != _generation) return;
-        if (ok != 1) throw const FormatException('请检查系统语音引擎');
         _part++;
       }
     } catch (error) {
