@@ -111,6 +111,8 @@ void main() {
         await _wait(tester, find.byType(ReadingPages));
         await _tap(tester, find.byType(ReadingPages));
         await tester.longPress(find.byTooltip('朗读'));
+        await _wait(tester, find.text('主菜单'));
+        await _tap(tester, find.text('设置'));
         await _wait(tester, find.text('朗读引擎'));
         await _tap(tester, find.text('朗读引擎'));
         await _wait(tester, find.text('系统引擎'));
