@@ -4,13 +4,132 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/diagnostics.dart';
 import 'package:funread_app_flutter/source_session.dart';
 import 'package:funread_app_flutter/api.dart' show ScriptRequest;
 import 'package:funread_app_flutter/source_reader.dart' show loginPost;
 import 'package:funread_app_flutter/source_login.dart';
 
 void main() {
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> login(WidgetTester tester, Map source) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () => showSourceLogin(context, source), child: const Text('登录来源'),
+    )))));
+    await tap(tester, find.text('登录来源'));
+  }
+
+  testWidgets('手动登录可按来源查看和清除已保存的头，主动显示和复制前遮盖内容，日志不记录输入', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final copied = <String>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add(call.arguments['text']);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    addTearDown(() => diagnostics.clear(false));
+    const source = {
+      'bookSourceName': '本地书库', 'bookSourceUrl': 'https://fixture.invalid/books/',
+      'enabledCookieJar': 1, 'lastUpdateTime': 9,
+    };
+    final other = {...source, 'bookSourceUrl': 'https://fixture.invalid/other/', #session: true};
+    final origin = loginOrigin(source);
+    await saveSession(source, 'sid=fixture');
+    await saveSession(other, 'sid=other');
+    await login(tester, source);
+    await tap(tester, find.text('输入 Cookie'));
+    expect(find.text('登录 本地书库'), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(TextFormField)).dx, 23);
+    expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, '');
+    Future<void> option(String name) async {
+      await tap(tester, find.byTooltip('更多'));
+      await tap(tester, find.text(name));
+    }
+    await option('查看登录头');
+    expect(find.textContaining('sid='), findsNothing);
+    expect(find.text('拷贝内容'), findsNothing);
+    await tap(tester, find.text('显示'));
+    const header = '{"Cookie":"sid=fixture"}';
+    expect(find.text(header), findsOneWidget);
+    expect(copied, isEmpty);
+    await tap(tester, find.text('隐藏'));
+    expect(find.text(header), findsNothing);
+    await tap(tester, find.text('显示'));
+    await tap(tester, find.text('拷贝内容'));
+    expect(copied, [header]);
+    await option('删除登录头');
+    expect(await sourceCookie({...source, #session: true}, origin), isNull);
+    expect(await sourceCookie(other, origin), 'sid=other');
+    await option('查看登录头');
+    expect(find.text('尚未登录'), findsOneWidget);
+    expect(find.text('显示'), findsNothing);
+    await tap(tester, find.text('关闭'));
+    await tester.enterText(find.byType(TextField), 'invalid-input-value');
+    await tap(tester, find.byTooltip('确认'));
+    await tap(tester, find.text('关闭'));
+    await option('日志');
+    expect(find.textContaining('来源登录'), findsOneWidget);
+    expect(diagnostics.events.join(), isNot(contains('invalid-input-value')));
+    expect(diagnostics.events.join(), isNot(contains('sid=')));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'sid=fresh');
+    await tap(tester, find.byTooltip('确认'));
+    expect(find.byType(SourceLoginFields), findsNothing);
+    expect(await sourceCookie({...source, #session: true}, origin), 'sid=fresh');
+    expect(await sourceCookie(source, origin), isNull);
+  });
+
+  testWidgets('来源表单不给旧版本登录头，非本站或格式损坏的地址仍允许手动管理', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'sourceName': '现场订阅', 'sourceUrl': 'https://fixture.invalid/channel/',
+      'enabledCookieJar': true, 'lastUpdateTime': 4,
+      'loginUrl': 'const login = () => source.putLoginHeader({Cookie:"sid="+result.User})',
+      'loginUi': [{'name': 'User'}],
+    };
+    await saveSession({...source, 'lastUpdateTime': 3}, 'sid=old');
+    expect(loginCookie(source, loginRows(source['loginUi']), ['local'], null), 'sid=local');
+    await login(tester, source);
+    await tap(tester, find.text('来源表单'));
+    expect(find.text('登录 现场订阅'), findsOneWidget);
+    await tap(tester, find.byTooltip('更多'));
+    await tap(tester, find.text('查看登录头'));
+    expect(find.text('尚未登录'), findsOneWidget);
+    await tap(tester, find.text('关闭'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    for (final address in ['http://fixture.invalid', '//other.invalid', 'https://user@fixture.invalid', 'https://[']) {
+      await login(tester, {...source, 'loginUrl': address});
+      expect(find.text('网页登录'), findsNothing);
+      expect(find.text('输入 Cookie'), findsOneWidget);
+      await tap(tester, find.text('取消'));
+    }
+  });
+
+  testWidgets('仅按钮的表单直接确认时关闭，不执行登录脚本也不移除已有会话', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'bookSourceUrl': 'https://fixture.invalid/books/', 'enabledCookieJar': true, 'lastUpdateTime': 1,
+      'loginUrl': '@js:function login(){source.putLoginHeader({Cookie:"sid=unexpected"})}',
+      'loginUi': [{'type': 'button', 'name': '打开', 'action': 'https://other.invalid/'}],
+    };
+    await saveSession(source, 'sid=original');
+    await login(tester, source);
+    await tap(tester, find.text('来源表单'));
+    expect(find.byType(TextField), findsNothing);
+    await tap(tester, find.byTooltip('确认'));
+    expect(find.byType(SourceLoginFields), findsNothing);
+    expect(await sourceCookie({...source, #session: true}, loginOrigin(source)), 'sid=original');
+  });
+
   test('login form passes named values to local scripts and rejects outbound requests without leaking input', () {
     final rows = loginRows(jsonEncode([
       {'name': 'User'},

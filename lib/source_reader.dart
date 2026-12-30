@@ -1895,8 +1895,8 @@ bool rssResourceAllowed(Map source, Uri target) {
   })['allowed'] == true;
 }
 
-// Web navigation and article images never inherit source cookies or login headers.
-Map rssWebSource(Map? source) {
+// Only the static User-Agent may be shared with a page renderer.
+String sourceWebUserAgent(Map? source) {
   String agent = sourceUserAgent;
   try {
     final headers = _map(source?['header']);
@@ -1908,9 +1908,14 @@ Map rssWebSource(Map? source) {
   } catch (_) {
     // Dynamic source headers do not execute in the page renderer.
   }
+  return agent;
+}
+
+// Web navigation and article images never inherit source cookies or login headers.
+Map rssWebSource(Map? source) {
   final String deny = source?['contentBlacklist'] ?? '', allow = source?['contentWhitelist'] ?? '';
   return {
-    'header': {'User-Agent': agent},
+    'header': {'User-Agent': sourceWebUserAgent(source)},
     'sourceUrl': source?['sourceUrl'], 'concurrentRate': source?['concurrentRate'],
     if (deny.trim().isNotEmpty || allow.trim().isNotEmpty) ...{
       #rssFilter: true, 'contentBlacklist': deny, 'contentWhitelist': allow,

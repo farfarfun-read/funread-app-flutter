@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_sources.dart';
+import 'package:funread_app_flutter/source_login.dart';
+import 'package:funread_app_flutter/source_session.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 class _Articles extends Fake implements Library {
@@ -16,17 +19,34 @@ class _Articles extends Fake implements Library {
 }
 
 class _Browser extends WebViewPlatform {
+  _Browser({this.login = false});
+  final bool login;
   late _Controller controller;
+  final cookieReads = <Uri>[];
+
+  @override
+  _Cookies createPlatformCookieManager(PlatformWebViewCookieManagerCreationParams params) =>
+      _Cookies(params, cookieReads);
 
   @override
   _Controller createPlatformWebViewController(PlatformWebViewControllerCreationParams params) =>
-      controller = _Controller(params);
+      controller = _Controller(params, login);
 
   @override
   _Delegate createPlatformNavigationDelegate(PlatformNavigationDelegateCreationParams params) => _Delegate(params);
 
   @override
   _Frame createPlatformWebViewWidget(PlatformWebViewWidgetCreationParams params) => _Frame(params);
+}
+
+class _Cookies extends PlatformWebViewCookieManager {
+  _Cookies(super.params, this.reads) : super.implementation();
+  final List<Uri> reads;
+  @override
+  Future<List<WebViewCookie>> getCookies(Uri url) async {
+    reads.add(url);
+    return [WebViewCookie(name: 'sid', value: 'mock', domain: url.host)];
+  }
 }
 
 class _Frame extends PlatformWebViewWidget {
@@ -54,7 +74,8 @@ class _Delegate extends PlatformNavigationDelegate {
 }
 
 class _Controller extends PlatformWebViewController {
-  _Controller(super.params) : super.implementation();
+  _Controller(super.params, this.login) : super.implementation();
+  final bool login;
   late _Delegate delegate;
   JavaScriptMode? mode;
   String? userAgent;
@@ -74,9 +95,13 @@ class _Controller extends PlatformWebViewController {
   @override
   Future<void> loadRequest(LoadRequestParams params) async {
     expect(params.headers, isEmpty);
-    expect(mode, JavaScriptMode.disabled);
+    expect(mode, login ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
     links.add(params.uri.toString());
-    _render();
+    if (login) {
+      delegate.progress(100);
+    } else {
+      _render();
+    }
   }
 
   void _render() {
@@ -107,6 +132,52 @@ class _Controller extends PlatformWebViewController {
 }
 
 void main() {
+  testWidgets('订阅网页登录沿用来源路径、名称和 UA，只确认当前 HTTPS 站点且不传入原始请求头', (tester) async {
+    final browser = _Browser(login: true);
+    WebViewPlatform.instance = browser;
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'sourceName': '合成订阅', 'sourceUrl': 'https://feed.invalid/books/index',
+      'loginUrl': 'account/login', 'enabledCookieJar': 1, 'lastUpdateTime': 2,
+      'header': '{"User-Agent":"Fixture/3","Cookie":"forged=1","Authorization":"forged"}',
+    };
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () => showSourceLogin(context, source), child: const Text('打开'),
+    )))));
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网页登录'));
+    await tester.pumpAndSettle();
+    final web = browser.controller;
+    expect(find.text('登录 合成订阅'), findsOneWidget);
+    expect(web.userAgent, 'Fixture/3');
+    expect(web.links, ['https://feed.invalid/books/account/login']);
+    Future<NavigationDecision> navigate(String url) async =>
+        web.delegate.navigate(NavigationRequest(url: url, isMainFrame: true));
+    for (final bad in ['https:/broken', 'http://feed.invalid/', 'https://sub.feed.invalid',
+                       'https://feed.invalid:4433', 'https://user@feed.invalid']) {
+      expect(await navigate(bad), NavigationDecision.prevent);
+    }
+    expect(await navigate('https://feed.invalid/ok'), NavigationDecision.navigate);
+    web.delegate.progress(20);
+    await tester.pump();
+    await tester.tap(find.byTooltip('确认登录'));
+    await tester.pumpAndSettle();
+    web.delegate.progress(100);
+    web.links.add('https://other.invalid/');
+    await tester.tap(find.byTooltip('确认登录'));
+    await tester.pumpAndSettle();
+    expect(browser.cookieReads, isEmpty);
+    web.links.removeLast();
+    await tester.tap(find.byTooltip('确认登录'));
+    await tester.pumpAndSettle();
+    expect(browser.cookieReads, [Uri.parse('https://feed.invalid/')]);
+    final active = {...source, #session: true};
+    expect(await sourceCookie(active, loginOrigin(source)), 'sid=mock');
+    expect(await sourceCookie(active, Uri.parse('https://other.invalid/')), isNull);
+    expect(find.text('打开'), findsOneWidget);
+  });
+
   testWidgets('原文网页禁用脚本，只处理主框架已识别的导入，回退先回网页历史再回离线正文', (tester) async {
     final browser = _Browser();
     WebViewPlatform.instance = browser;
