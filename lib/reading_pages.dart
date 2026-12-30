@@ -423,7 +423,7 @@ class _ReadingPagesState extends State<ReadingPages> {
     final image = widget.illustration?.call(index);
     final heading = index == 0 ? widget.heading : null;
     if (_body(index).isEmpty) {
-      if (image != null && heading == null) return Center(child: image);
+      if (image != null && heading == null) return Align(alignment: Alignment.topCenter, child: image);
       if (heading != null && image == null) return Center(child: heading);
     }
     final lines = _lines(index);

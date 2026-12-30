@@ -306,6 +306,7 @@ void main() {
     expect(find.text('分段_1', findRichText: true), findsWidgets);
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await page(12);
+    expect(tester.getTopLeft(find.byType(PhotoPanel)).dy, tester.getTopLeft(find.byType(ReadingPages)).dy);
     await tap(find.byType(ReadingPages));
     await tap(find.byTooltip('添加书签'));
     expect(find.text('第 12 页'), findsOneWidget);
