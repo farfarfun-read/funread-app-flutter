@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
+import 'package:html/dom.dart' as dom;
 import 'package:markdown/markdown.dart' as md;
 
 // Release notes may come from the network. Never resolve file or asset paths.
@@ -23,6 +24,15 @@ class DocumentFactory extends WidgetFactory {
 // Markwon centers bullets in the 24 dp list indent. The HTML renderer
 // reserves a 5 dp gap, so a 14 dp marker box shares the same center.
 class _HelpFactory extends DocumentFactory {
+  // Markwon uses the shorter Latin font metrics for labels such as urlRule.
+  // The nested explanation starts a separate line with its own font metrics.
+  static bool latinLabel(dom.Element item) {
+    final label = item.nodes.takeWhile((node) =>
+        node is! dom.Element || (node.localName != 'ul' && node.localName != 'ol'))
+        .map((node) => node.text).join().trim();
+    return label.isNotEmpty && label.codeUnits.every((unit) => unit < 128);
+  }
+
   @override
   Widget? buildListMarker(BuildTree tree, InheritedProperties resolved, String listStyleType, int index) {
     if (listStyleType != 'disc' && listStyleType != 'circle') {
@@ -123,10 +133,12 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                       'h1' || 'h2' => {
                         'border-bottom': '1px solid #aaa', 'font-weight': '600',
                         if (element.localName == 'h2') 'margin-top': '18px',
-                        'margin-bottom': element.localName == 'h2' ? '16px' : '14px',
+                        if (element.localName == 'h2' && element.previousElementSibling == null) 'padding-top': '2px',
+                        'margin-bottom': '16px',
                         'line-height': element.localName == 'h2' ? '1.28' : '1.41',
                       },
-                      'ul' || 'ol' => {'padding-left': '24px'},
+                      'ul' || 'ol' => {'padding-left': '24px', 'line-height': '${20 / 14}'},
+                      'li' when _HelpFactory.latinLabel(element) => {'line-height': '${16 / 14}'},
                       'h3' => {
                         'font-size': '16px', 'line-height': '1.5', 'font-weight': '600', 'margin-bottom': '16px',
                       },

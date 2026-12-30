@@ -6,6 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/document.dart';
 
 void main() {
+  testWidgets('规则帮助首行二级标题留出字顶间距，英文字段名和中文列表按各自行高显示', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReaderDocument(
+      content: '## 字典规则说明\n\n* urlRule\n    * 同书源的url规则\n* showRule\n    * 显示内容',
+      markdown: true, color: Colors.black, link: (_) async {},
+    ))));
+    await tester.pumpAndSettle();
+    Rect rect(String label) => tester.getRect(find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText() == label));
+    expect(rect('字典规则说明').top, tester.getTopLeft(find.byType(SingleChildScrollView)).dy + 2);
+    expect(rect('urlRule').top - rect('字典规则说明').bottom, 17);
+    expect(rect('同书源的url规则').top - rect('urlRule').top, 16);
+    expect(rect('showRule').top - rect('同书源的url规则').top, 20);
+    expect(rect('显示内容').top - rect('showRule').top, 16);
+    expect(rect('显示内容').left - rect('showRule').left, 24);
+  });
+
   testWidgets('帮助各级标题和正文保持原版行高、分隔线与段间距，支持放大字体', (tester) async {
     Finder rich(String text) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == text);
     Rect rect(String text) => tester.getRect(rich(text));
