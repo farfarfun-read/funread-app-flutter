@@ -529,7 +529,7 @@ def paired_session(check):
     back()
 
 
-def pdf_painted(name, color, minimum=5000):
+def painted(name, color, minimum=5000):
     from PIL import Image
 
     # The label can appear before the renderer finishes. Check the captured frame itself.
@@ -542,7 +542,7 @@ def pdf_painted(name, color, minimum=5000):
                 (OUT / f"{name}.png").write_bytes(frame)
                 return
         time.sleep(.5)
-    raise AssertionError(f"PDF image was not painted: {name}")
+    raise AssertionError(f"Image was not painted: {name}")
 
 
 def pdf_page(index):
@@ -555,11 +555,11 @@ def pdf_reader():
 
     def rendered(index, color, name):
         pdf_page(index)
-        pdf_painted(f"pdf-{name}", color)
+        painted(f"pdf-{name}", color)
 
     red, blue = (255, 0, 0), (0, 0, 255)
     locate(r"\bpages\b")
-    pdf_painted("pdf-cover", red, 300)
+    painted("pdf-cover", red, 300)
     locate(r"\bpages\b", tap=True)
     locate(labels["click_regional_config"])
     back()
@@ -1909,6 +1909,14 @@ def compare_reader():
         shell("content", "delete", "--uri", uri)
 
 
+def backup_bytes(path):
+    # The adb exec-out transport does not report remote cat errors.
+    digest = shell("toybox", "sha256sum", path).split()[0]
+    data = adb("shell", "-T", "cat", path)
+    assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {path}"
+    return data
+
+
 def daily_pdf_backup():
     # Page changes restart the real five-minute idle timer on both builds.
     print("Waiting for the reader's first daily backup", flush=True)
@@ -1920,8 +1928,9 @@ def daily_pdf_backup():
         time.sleep(5)
     else:
         raise AssertionError("Missing reader idle backup")
-    path = f"/sdcard/Android/data/{APP}/files/FunReadBackups/automatic/backup.zip"
-    with ZipFile(BytesIO(adb("exec-out", "cat", path))) as archive:
+    directory = f"/sdcard/Android/data/{APP}/files/FunReadBackups"
+    print("Local backups", shell("ls", "-laR", directory), flush=True)
+    with ZipFile(BytesIO(backup_bytes(directory + "/automatic/backup.zip"))) as archive:
         assert archive.testzip() is None
         assert not any(name.lower().endswith(".pdf") for name in archive.namelist())
         rows = json.loads(archive.read("bookshelf.json"))
@@ -1960,7 +1969,7 @@ def compare_pdf(*, fresh=False):
                 back()
             if version == "flutter":
                 pdf_page(1)
-            pdf_painted(version + "-pdf-first", (255, 0, 0))
+            painted(version + "-pdf-first", (255, 0, 0))
             shell("input", "tap", width // 2, height // 2)
             if fresh:
                 locate("^" + labels["help"] + "$")
@@ -2004,11 +2013,11 @@ def compare_pdf(*, fresh=False):
             locate(r"^分段_1(?:\n|$)", tap=True)
             if version == "flutter":
                 pdf_page(11)
-            pdf_painted(version + "-pdf-eleven", (0, 0, 255))
+            painted(version + "-pdf-eleven", (0, 0, 255))
             shell("input", "tap", width * 9 // 10, height // 2)
             if version == "flutter":
                 pdf_page(12)
-            pdf_painted(version + "-pdf-twelve", (255, 0, 0))
+            painted(version + "-pdf-twelve", (255, 0, 0))
             if fresh and version == "flutter":
                 daily_pdf_backup()
             back()
@@ -2259,7 +2268,7 @@ def offline_audio():
     locate("OfflineAudio")
 
 
-def compare_audio():
+def compare_media(*, manga=False):
     # The original 364 dp controls row clips its last button on a 320 dp screen.
     # A wider device lets both versions open their own chapter pickers.
     from PIL import Image
@@ -2267,13 +2276,23 @@ def compare_audio():
     sound = (FIXTURES / "ci.wav").read_bytes()
     played = []
     pages = {}
+    panels = {}
+    colors = [(23, 161, 187), (232, 149, 47), (109, 64, 194), (32, 172, 85)]
+    if manga:
+        for index, color in enumerate(colors, 1):
+            data = BytesIO()
+            Image.new("RGB", (412, 940), color).save(data, format="PNG")
+            panels[f"/{index}.png"] = data.getvalue()
 
     class Site(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path in pages:
-                body = pages[self.path].encode()
+            if self.path in pages or self.path in panels:
+                panel = self.path in panels
+                body = panels[self.path] if panel else pages[self.path].encode()
+                if panel:
+                    played.append(self.path)
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Type", "image/png" if panel else "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
@@ -2305,6 +2324,47 @@ def compare_audio():
             except ConnectionError:
                 # Seeking and changing chapters may close the previous HTTP range.
                 pass
+
+    def manga_reader():
+        painted(version + "-manga-first", colors[0], 100000)
+        shell("input", "tap", 206, 446)
+        for key in ("change_origin", "refresh", "chapter_list", "previous_chapter", "next_chapter"):
+            locate("^" + labels[key] + "$")
+        capture("menu")
+        locate("^更多选项$", tap=True)
+        locate("预下载10页")
+        locate(labels["disable_manga_scale"])
+        capture("options")
+        locate(labels["manga_footer_config"], tap=True, scroll=True)
+        locate(labels["manga_radio_center"])
+        capture("footer")
+        back()
+        locate(labels["chapter_list"])
+        scrub()
+        painted(version + "-manga-middle", colors[1], 100000)
+        locate("^目录$", tap=True)
+        locate("第一回 海上")
+        locate("第二回 港湾")
+        capture("toc")
+        locate("第二回 港湾", tap=True)
+        painted(version + "-manga-second", colors[3], 100000)
+        assert {"/1.png", "/2.png", "/4.png"} <= set(played), played
+        back()
+        time.sleep(2)
+        original = version == "original"
+        if original:
+            switch_adb_user("0")
+        try:
+            db = sqlite3.connect(copy_device_database(original=original))
+            try:
+                row, = db.execute("SELECT durChapterIndex,durChapterPos FROM books WHERE name='夜航526'")
+                assert row == (1, 0), row
+            finally:
+                db.close()
+        finally:
+            if original:
+                switch_adb_user("2000")
+        print(version, "verified manga images, middle page, second chapter and position", played, flush=True)
 
     def wait_for_state(state, chapter, track=None):
         # Match the player, state and current chapter in the same session.
@@ -2381,7 +2441,7 @@ def compare_audio():
             locate("^" + flutter_label + "$", tap=True)
 
     def capture(name):
-        path = f"{version}-audio-{name}"
+        path = f"{version}-{'manga' if manga else 'audio'}-{name}"
         screen(path)
         (OUT / (path + ".xml")).write_bytes((OUT / "last.xml").read_bytes())
         return OUT / (path + ".png")
@@ -2406,6 +2466,10 @@ def compare_audio():
             "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
             "ruleContent": {"content": "audio@src"},
         }
+        if manga:
+            pages["/chapter/1"] = "".join(f'<img src="{base}/{i}.png">' for i in range(1, 4))
+            pages["/chapter/2"] = f'<img src="{base}/4.png">'
+            source.update(bookSourceType=2, bookSourceName="内网漫画526", ruleContent={"content": "img@src"})
         link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
         Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -2422,7 +2486,7 @@ def compare_audio():
                 shell("pm", "grant", package, "android.permission.POST_NOTIFICATIONS")
                 locate("^搜索$")
                 shell("am", "start", "-a", "android.intent.action.VIEW", "-p", package, "-d", link)
-                locate("内网音频526")
+                locate(source["bookSourceName"])
                 locate("^确认$", tap=True)
                 locate("^搜索$", tap=True)
                 locate("搜索历史")
@@ -2434,6 +2498,9 @@ def compare_audio():
                 locate("^放入书架$", tap=True)
                 locate("^删除书籍$")
                 locate("^阅读$", tap=True)
+                if manga:
+                    manga_reader()
+                    continue
                 locate("^第一回 海上$")
                 locate("^播放$")
                 capture("idle")
@@ -3504,8 +3571,8 @@ def run():
             compare_books()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
-    if "--audio-compare" in sys.argv:
-        compare_audio()
+    if "--audio-compare" in sys.argv or "--manga-compare" in sys.argv:
+        compare_media(manga="--manga-compare" in sys.argv)
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--reader-compare" in sys.argv or "--pdf-compare" in sys.argv:
@@ -3662,8 +3729,8 @@ def run():
         locate("^本地备份$", tap=True)
         locate("^确定$", tap=True)
         locate(r"已保存本地备份 backup\.zip，已另存 backup\.zip")
-        archive = adb("exec-out", "cat", folder + "/backup.zip")
-        assert archive == adb("exec-out", "cat", base + "/FunReadBackups/backup.zip")
+        archive = backup_bytes(folder + "/backup.zip")
+        assert archive == backup_bytes(base + "/FunReadBackups/backup.zip")
         with ZipFile(BytesIO(archive)) as copy:
             assert copy.namelist() and copy.testzip() is None
         print("Verified selected backup folder and identical app-private ZIP", flush=True)
