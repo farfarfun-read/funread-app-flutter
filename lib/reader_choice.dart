@@ -117,17 +117,19 @@ class _ChoiceState extends State<ReaderChoicePanel> {
         )),
       ]);
     }
-    return ReaderChoiceList(config: config, select: (index) =>
+    return ReaderChoiceList(config: config, standalone: true, select: (index) =>
       _channel.invokeMethod<void>(index == null ? 'cancel' : 'pick', index));
   });
 }
 
 class ReaderChoiceList extends StatelessWidget {
-  const ReaderChoiceList({super.key, required this.config, required this.select, this.selector = false, this.itemBuilder});
+  const ReaderChoiceList({super.key, required this.config, required this.select,
+      this.selector = false, this.standalone = false, this.itemBuilder});
 
   final Map config;
   final ValueChanged<int?> select;
   final bool selector;
+  final bool standalone;
   final ReaderChoiceItemBuilder? itemBuilder;
 
   @override
@@ -138,16 +140,22 @@ class ReaderChoiceList extends StatelessWidget {
     final radio = selected != -2;
     final items = config['items'] as List;
     final title = config['title'] as String;
-    final heading = TextStyle(fontSize: 20, color: color, letterSpacing: 0, height: 1.5, fontWeight: FontWeight.w500);
-    final header = Padding(padding: const EdgeInsets.fromLTRB(24, 18, 24, 8), child: Text(title, style: heading));
+    // The standalone host allocates 302/350 dp for five options. Its header
+    // is 54 dp, while an in-app Android dialog uses 56 dp.
+    final inset = standalone
+        ? EdgeInsets.fromLTRB(24, radio ? 20 : 21, 24, radio ? 10 : 9)
+        : const EdgeInsets.fromLTRB(24, 18, 24, 8);
+    final heading = TextStyle(fontSize: 20, color: color, letterSpacing: 0,
+        height: standalone ? 1.2 : 1.5, fontWeight: FontWeight.w500);
+    final header = Padding(padding: inset, child: Text(title, style: heading));
     return Material(color: Color(config['background']), child: LayoutBuilder(builder: (context, bounds) {
       // A long translated title at accessibility sizes must not push all rows
       // out of the viewport. Keep normal headers pinned like AlertDialog.
       final metrics = TextPainter(
         text: TextSpan(text: title, style: DefaultTextStyle.of(context).style.merge(heading)),
         textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: (bounds.maxWidth - 48).clamp(0, double.infinity));
-      final scrollTitle = title.isNotEmpty && metrics.height + 26 + (radio ? 104 : 48) > bounds.maxHeight;
+      )..layout(maxWidth: (bounds.maxWidth - inset.horizontal).clamp(0, double.infinity));
+      final scrollTitle = title.isNotEmpty && metrics.height + inset.vertical + (radio ? 104 : 48) > bounds.maxHeight;
       metrics.dispose();
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (title.isNotEmpty && !scrollTitle) header,
