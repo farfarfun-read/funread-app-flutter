@@ -1333,6 +1333,10 @@ def compare_books():
                     launch()
                     locate("山中来信314", tap=True)
                     locate("小船在渡口停靠")
+                    assert "nbsp;" not in (OUT / "last.xml").read_text().lower()
+                    # Keep the escaped indentation fixture out of the original app's word count.
+                    pages["/2"] = body
+                    print("Verified escaped online spaces on replacement, reopen and cold start", flush=True)
                     shell("input", "tap", width // 2, height // 2)
                     locate("^" + labels["change_origin"] + "$", hold=True)
                     locate("^" + labels["chapter_change_source"] + "$", tap=True)
@@ -1417,6 +1421,8 @@ def import_private_preset():
 def compare_reader():
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
+    # Both selection menus must see the same installed PROCESS_TEXT handlers.
+    adb("install", "build/baseline.apk", timeout=120)
     data = ("第一章 山中来信\n" + "清晨，窗外飘着细雨。小路沿着山坡弯向远处，信箱里有一封刚刚送到的信。\n" * 20
             + "第二章 渡口\n河边的渡船缓缓靠岸。\n第三章 归来\n院子里亮起了灯。\n").encode()
     uri = shared_uri("txt", "text/plain")
@@ -1430,7 +1436,6 @@ def compare_reader():
         assert adb("exec-out", "content", "read", "--uri", uri) == data
         for version, app in (("flutter", APP), ("original", package)):
             if version == "original":
-                adb("install", "build/baseline.apk", timeout=120)
                 shell("am", "start", "-W", "-n", f"{app}/.ui.welcome.WelcomeActivity")
                 first_run(version)
                 locate("^搜索$")
@@ -2671,6 +2676,7 @@ def web_file_scene(version, package):
             details = (OUT / "last.xml").read_text()
             assert "查看目录" not in details and "目录：" not in details, version
             capture("details")
+            assert "HEAD /files/download.php" in paths, paths
             locate("^阅读$", tap=True)
             check_choices()
             capture("choices")
@@ -2692,11 +2698,17 @@ def web_file_scene(version, package):
             locate("^" + folder_name + "$", tap=True, scroll=True)
             locate("使用[此该]文件夹", tap=True)
             locate("^允许$", tap=True)
-            if version == "original":
-                # The legacy folder callback only saves the grant. Confirm the download again.
-                locate("^放入书架$", tap=True)
-                check_choices()
-                locate(r"bundle\.zip", tap=True)
+            # Only the folder grant is saved. Both editions ask for the file again.
+            locate("^放入书架$")
+            assert "GET /files/bundle.zip" not in paths, paths
+            if version == "flutter" and APP.endswith(".debug"):
+                prefs = json.loads(adb("exec-out", "run-as", APP, "cat", "files/preferences.json"))
+                tree = unquote(prefs.get("defaultBookTreeUri", ""))
+                assert tree.endswith("/tree/primary:Documents/" + folder_name), "Wrong saved book folder"
+            locate("^放入书架$", tap=True)
+            check_choices()
+            assert paths.count("HEAD /files/download.php") == 1, paths
+            locate(r"bundle\.zip", tap=True)
             locate(labels["import_select_book"])
             locate(r"north\.txt")
             locate(r"south\.txt")
@@ -2704,6 +2716,7 @@ def web_file_scene(version, package):
             capture("entries")
             locate(r"south\.txt", tap=True)
             locate("^删除书籍$")
+            assert "另存原文件失败" not in (OUT / "last.xml").read_text(), "Could not save to the selected folder"
             locate("^查看目录$", scroll=True)
             capture("saved")
             # Read only the new, dedicated Documents subfolder. Match selected bytes in both editions.

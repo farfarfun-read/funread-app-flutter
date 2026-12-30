@@ -8,6 +8,8 @@ import 'package:jni_flutter/jni_flutter.dart';
 import 'package:mime/mime.dart';
 import 'package:uri_content/uri_content.dart';
 
+import 'document_tree.dart';
+
 // Android looks for chapter templates in Asset/Text and resource files one directory deep.
 Future<List<List<String>>?> epubDirectoryAssets(Uri folder) async {
   final assets = <String, Uri>{};
@@ -112,13 +114,22 @@ Uri? savedBookFolder(Object? raw) {
 }
 
 /// Copy one validated book or archive. Never include its private siblings.
-Future<void> saveSharedBook(File source, String name, Uri destination) async {
+Future<void> saveSharedBook(File source, String name, Uri destination, {Directory? library}) async {
+  if (library != null) {
+    // Android may address the same private app directory via /data/user/0 and /data/data.
+    // Resolve only the trusted library root. A link anywhere below it is still rejected.
+    if (source.parent.parent.path != '${library.path}/books') throw const FileSystemException('书籍不在本地书库中');
+    source = File('${await library.resolveSymbolicLinks()}${source.path.substring(library.path.length)}');
+  }
   if (name.isEmpty || name.length > 512 || name == '.' || name == '..' || name.contains(RegExp(r'[/\\\x00-\x1f]')) ||
       !await source.exists() || await source.resolveSymbolicLinks() != source.path) {
     throw const FileSystemException('文件名或书籍路径无效');
   }
   final folder = savedBookFolder(destination.toString());
   if (folder == null) throw const FileSystemException('保存目录无效');
+  if (folder.scheme == 'content' && (await documentChildren(folder)).any((doc) => doc.name == name)) {
+    throw const FileSystemException('保存目录已有同名文件');
+  }
   await _copyToFolder([source], source.parent, folder, singleName: name);
 }
 
@@ -256,8 +267,11 @@ void _accessTree(Uri folder, {List<FileSystemEntity>? files, Map<String, Uri>? a
       final stream = type('java/io/OutputStream');
       final write = stream.instanceMethodId('write', '([BII)V');
       final close = stream.instanceMethodId('close', '()V');
-      final buffer = Uint8List(256 << 10);
-      final bytes = JByteArray(buffer.length)..releasedBy(arena);
+      final inputs = type('java/io/FileInputStream');
+      final openInput = inputs.constructorId('(Ljava/lang/String;)V');
+      final read = inputs.instanceMethodId('read', '([B)I');
+      final closeInput = inputs.instanceMethodId('close', '()V');
+      final bytes = JByteArray(256 << 10)..releasedBy(arena);
       final created = <JObject>[];
 
       void copy(List<FileSystemEntity> source, JObject parent) {
@@ -273,14 +287,15 @@ void _accessTree(Uri folder, {List<FileSystemEntity>? files, Map<String, Uri>? a
             if (entry is Directory) return copy(entry.listSync(followLinks: false), doc);
             final output = open(resolver, JObject.type, [doc])..releasedBy(item);
             try {
-              final input = (entry as File).openSync();
+              final input = openInput(inputs, [entry.path.toJString()..releasedBy(item)])..releasedBy(item);
               try {
-                for (var n = input.readIntoSync(buffer); n > 0; n = input.readIntoSync(buffer)) {
-                  bytes.setRange(0, n, buffer);
+                while (true) {
+                  final n = read(input, jint.type, [bytes]);
+                  if (n < 0) break;
                   write(output, jvoid.type, [bytes, JValueInt(0), JValueInt(n)]);
                 }
               } finally {
-                input.closeSync();
+                closeInput(input, jvoid.type, []);
               }
             } finally {
               close(output, jvoid.type, []);

@@ -82,6 +82,7 @@ void main() {
     final source = (await tester.runAsync(() async {
       await db.importSources(false, false, [{
         'bookSourceName': '本地书源', 'bookSourceUrl': origin, 'searchUrl': '/search/{{page}}',
+        'exploreUrl': '发现::/explore/{{page}}',
         'ruleSearch': {'bookList': 'a', 'bookUrl': 'href', 'name': 'text'},
       }]);
       return db.source(false, origin);

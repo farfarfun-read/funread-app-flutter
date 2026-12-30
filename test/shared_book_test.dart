@@ -23,6 +23,26 @@ void main() {
     }
   });
 
+  test('允许应用书库根目录使用系统别名，库内路径和文件仍不能是链接', () async {
+    final root = await Directory.systemTemp.createTemp('funread-library-');
+    addTearDown(() => root.delete(recursive: true));
+    final data = await Directory('${root.path}/data').create();
+    final alias = await Link('${root.path}/user').create(data.path);
+    final library = Directory('${alias.path}/databases');
+    final folder = await Directory('${library.path}/books/private').create(recursive: true);
+    final text = await File('${folder.path}/book.txt').writeAsString('原件');
+    final destination = await Directory('${root.path}/out').create();
+    await saveSharedBook(text, '另存.txt', destination.uri, library: library);
+    expect(await File('${destination.path}/另存.txt').readAsString(), '原件');
+    final file = await Link('${folder.path}/other.txt').create(text.path);
+    final directory = await Link('${folder.parent.path}/linked').create(folder.path);
+    for (final denied in [file.path, '${directory.path}/book.txt', '${destination.path}/另存.txt']) {
+      await expectLater(saveSharedBook(File(denied), '其他.txt', destination.uri, library: library),
+          throwsA(isA<FileSystemException>()));
+    }
+    expect(await destination.list().length, 1);
+  });
+
   test('只复制所选原件，保留同名文档和私有目录，不跟随文件和目录链接', () async {
     final base = await Directory.systemTemp.createTemp('funread-import-');
     addTearDown(() => base.delete(recursive: true));

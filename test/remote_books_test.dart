@@ -105,6 +105,74 @@ void main() {
     expect(portableSettings({'remoteServerId': -1})['remoteServerId'], -1);
   });
 
+  test('原版备份默认不含账号，勾选后只加密已保存的同步密码和书库，错误密码不覆盖设置', () async {
+    const passwordKey = 'funread.localPassword';
+    const storage = FlutterSecureStorage();
+    final root = await Directory.systemTemp.createTemp('fr-android-account-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const original = ['https://sync.example.org/dav/', '甲&乙', 'sync-only', false, '书架'];
+    final saved = jsonEncode({'云端': ['https://s.example.org/', 'reader', 'remote-only', _largeId]});
+    FlutterSecureStorage.setMockInitialValues({_serverKey: saved, _accountKey: jsonEncode(original)});
+    final settings = androidBackupSettings({'remoteServerId': _largeId}, [{}]);
+    final baseline = jsonEncode(settings);
+    final address = await exportAndroidBackup(db, settings);
+    expect(await db.backupAccounts(address, 'unused'), isEmpty);
+    await expectLater(exportAndroidBackup(db, settings, includeAccounts: true),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('本地密码'))));
+    const password = '临时样例ä😀';
+    await storage.write(key: passwordKey, value: password);
+    final path = await exportAndroidBackup(db, settings, includeAccounts: true);
+    expect(jsonEncode(settings), baseline);
+    final bytes = latin1.decode(await File(path).readAsBytes());
+    for (final secret in [password, 'remote-only', 'sync-only', 'https://s.example.org/']) {
+      expect(bytes.contains(latin1.decode(utf8.encode(secret))), false);
+    }
+    await expectLater(db.backupAccounts(path, '错误密码'), throwsFormatException);
+    expect(await db.backupAccounts(path, password), [
+      ['云端', 'https://s.example.org/', 'reader', 'remote-only', _largeId],
+      ['原版 WebDAV', 'https://sync.example.org/dav/书架', '甲&乙', 'sync-only'],
+    ]);
+    expect(await storage.read(key: _accountKey), jsonEncode(original));
+    expect(await storage.read(key: _serverKey), saved);
+    await storage.delete(key: _accountKey);
+    final remote = await exportAndroidBackup(db, settings, includeAccounts: true);
+    expect((await db.backupAccounts(remote, password)).single.last, _largeId);
+    await storage.delete(key: _serverKey);
+    await expectLater(exportAndroidBackup(db, settings, includeAccounts: true), throwsFormatException);
+    await storage.write(key: _accountKey, value: 'invalid-with-private-fields');
+    await expectLater(exportAndroidBackup(db, settings, includeAccounts: true),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', isNot(contains('private-fields')))));
+  });
+
+  testWidgets('原版 ZIP 导出只在本次确认中选择账号，取消后不会留下勾选', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(390, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      library: _Shelf(), directory: Directory.systemTemp, settings: const {},
+      onSettings: (_) async {}, colors: _colors,
+    )));
+    await tester.pumpAndSettle();
+    final action = find.text('本地导出原版 ZIP');
+    await tester.scrollUntilVisible(action, 300, scrollable: find.byType(Scrollable).first);
+    final checkbox = find.widgetWithText(CheckboxListTile, '包含已保存的 WebDAV 账号和远程书库');
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(action);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.widget<CheckboxListTile>(checkbox).value, false);
+      await tester.ensureVisible(checkbox);
+      await tester.pump();
+      await tester.tap(checkbox);
+      await tester.pump();
+      expect(tester.widget<CheckboxListTile>(checkbox).value, true);
+      await _tap(tester, find.text('取消').last);
+    }
+    expect(find.text('远程导入原版账号'), findsOneWidget);
+  });
+
   test('Room、原版 ZIP 和旧 Flutter 账号的标识稳定且不重复', () {
     final ids = <String, int>{};
     final choices = restoredServers([

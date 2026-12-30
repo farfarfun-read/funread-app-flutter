@@ -645,6 +645,49 @@ Map<String, dynamic> portableSettings(Map values) => {
 const _storage = FlutterSecureStorage();
 const _key = 'funread.webdav';
 const _localPasswordKey = 'funread.localPassword';
+const _serversKey = 'funread.webdav.servers';
+
+// The export uses saved credentials only. Never merge these transient values into portable settings.
+Future<String> exportAndroidBackup(Library db, Map settings, {bool includeAccounts = false}) async {
+  if (!includeAccounts) return db.backupAndroid(settings);
+  final password = await _storage.read(key: _localPasswordKey);
+  if (password == null || password.trim().isEmpty) throw const FormatException('请先设置本地密码');
+  final sync = await _storage.read(key: _key);
+  final saved = await _storage.read(key: _serversKey);
+  final accounts = <String, Object>{'password': password};
+  var xml = settings['xml'];
+  try {
+    if (sync != null) {
+      final List row = jsonDecode(sync);
+      Dav.saved(row).close();
+      final config = XmlDocument.parse(xml);
+      for (final (key, value) in [
+        ('web_dav_url', row[0]), ('web_dav_account', row[1]), ('webDavDir', row.length > 4 ? row[4] : ''),
+      ]) {
+        config.rootElement.children.add(XmlElement(XmlName.parts('string'), [XmlAttribute(XmlName.parts('name'), key)], [XmlText(value)]));
+      }
+      xml = config.toXmlString();
+      accounts['syncPassword'] = row[2];
+    }
+    if (saved != null) {
+      final servers = Map<String, List<dynamic>>.from(jsonDecode(saved));
+      remoteServerIds(servers);
+      if (servers.isNotEmpty) {
+        accounts['servers'] = [
+          for (final (index, entry) in servers.entries.indexed)
+            {
+              'id': entry.value[3], 'name': entry.key, 'type': 'WEBDAV', 'sortNumber': index,
+              'config': jsonEncode({'url': entry.value[0], 'username': entry.value[1], 'password': entry.value[2]}),
+            },
+        ];
+      }
+    }
+  } catch (_) {
+    throw const FormatException('已保存的账号配置无效，未导出');
+  }
+  if (accounts.length == 1) throw const FormatException('没有已保存的账号');
+  return db.backupAndroid({...settings, 'xml': xml, 'androidAccounts': accounts});
+}
 
 Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpen = false}) async {
   var password = '';
@@ -654,7 +697,7 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
     builder: (dialog) => readerAlert(
       colors, dialog.label('set_local_password', '设置本地密码'),
       Column(children: [
-        Text(dialog.label('local_password_usage', '用于读取原版备份中加密的远程书库账号。密码仅保存在本机安全存储。不会加密导出的 ZIP。')),
+        Text(dialog.label('set_local_password_summary', '本地密码用来对备份的敏感信息加密和解密,如需在不同设备之间同步,本地密码需一致.')),
         TextField(
           obscureText: true, autocorrect: false, enableSuggestions: false, enableIMEPersonalizedLearning: false,
           style: const TextStyle(fontSize: 18),
@@ -1188,7 +1231,6 @@ class _BackupScreenState extends State<BackupScreen> {
       },
     ),
   );
-  static const _serversKey = 'funread.webdav.servers';
   Map<String, List<dynamic>> _servers = {};
   String _selected = '';
   bool _serversReadable = true;
@@ -1279,9 +1321,9 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<bool> _confirm(bool restore, {
-    bool legacy = false, String destination = '', ValueChanged<bool>? includeRule,
+    bool legacy = false, String destination = '', ValueChanged<bool>? includeRule, ValueChanged<bool>? includeAccounts,
   }) async {
-    var include = false;
+    var include = false, accounts = false;
     return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -1292,9 +1334,19 @@ class _BackupScreenState extends State<BackupScreen> {
             restore
                 ? '保留现有书籍，跳过已勾选的忽略项。原版 ZIP 不含本地书籍文件，远程书库账号请单独导入。备份可包含书源脚本、字体和图片，恢复设置会替换对应资源，请仅恢复可信文件。'
                 : legacy
-                ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件、正文修改和账号。原版恢复时可能覆盖同名记录。文件未加密，请妥善保管。'
+                ? '导出供原版恢复的网络书架、书源与请求头、规则、订阅、书签、搜索历史、阅读记录和部分设置。不含本地书文件和正文修改。账号默认不导出。原版恢复时可能覆盖同名记录。ZIP 文件本身未加密，请妥善保管。'
                 : '$destination包含本地电子书、正文修改、书源规则与请求头、订阅、收藏、书签、搜索历史、阅读记录、显示设置、使用中的字体和背景图片。备份文件未加密，请妥善保管。',
             ),
+            if (includeAccounts != null)
+              StatefulBuilder(builder: (context, update) => CheckboxListTile(
+                contentPadding: EdgeInsets.zero, value: accounts,
+                onChanged: (value) {
+                  update(() => accounts = value == true);
+                  includeAccounts(accounts);
+                },
+                title: const Text('包含已保存的 WebDAV 账号和远程书库'),
+                subtitle: const Text('本地密码会加密同步密码和远程书库列表。同步服务器地址、目录和用户名按原版格式明文保存。'),
+              )),
             if (includeRule != null)
               StatefulBuilder(builder: (context, update) => CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1762,7 +1814,8 @@ class _BackupScreenState extends State<BackupScreen> {
         case '本地读取升级前书库':
           _status = await _chooseAccounts(await widget.library.servers());
         case '本地导入原版账号':
-          _status = await _restore(null, accounts: true);
+        case '远程导入原版账号':
+          _status = await _restore(dav, accounts: true);
         case '本地副本':
           _status = await _localCopies();
         case '本地恢复':
@@ -1787,8 +1840,9 @@ class _BackupScreenState extends State<BackupScreen> {
           } catch (error, stack) {
             diagnostics.record('读取备份直链规则', error, stack);
           }
-          var includeRule = false;
+          var includeRule = false, includeAccounts = false;
           if (!mounted || !await _confirm(false, legacy: legacy, destination: destination,
+              includeAccounts: legacy ? (value) => includeAccounts = value : null,
               includeRule: rule == null ? null : (value) => includeRule = value) || !mounted) {
             _status = '';
             return;
@@ -1800,7 +1854,9 @@ class _BackupScreenState extends State<BackupScreen> {
                 )
               : (portableSettings(widget.settings)..remove('bitmapCacheSize'));
           if (includeRule && rule != null) settings['directLinkUploadRule'] = rule.toJson();
-          final path = legacy ? await widget.library.backupAndroid(settings) : await widget.library.backup(settings);
+          final path = legacy
+              ? await exportAndroidBackup(widget.library, settings, includeAccounts: includeAccounts)
+              : await widget.library.backup(settings);
           final file = File(path);
           try {
             if (!mounted) return;
@@ -2038,7 +2094,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 () => _autoCheck(!_checkBackups),
                 trailing: Switch(value: _checkBackups, activeThumbColor: Color(widget.colors['accent']!),
                     onChanged: _busy ? null : _autoCheck)),
-            for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '本地读取升级前书库'])
+            for (final action in ['保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '远程导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
             ],
             IgnorePointer(

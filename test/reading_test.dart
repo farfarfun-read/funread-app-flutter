@@ -136,6 +136,36 @@ void main() {
     expect(await localText.readAsString(), endsWith('　　$literal'));
   });
 
+  test('删除书源后 Web 保留本地目录、已缓存及手改正文，刷新和读取缺失章节明确失败', () async {
+    final root = await Directory.systemTemp.createTemp('fr-deleted-source-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const origin = 'https://removed.test', url = 'cached-book';
+    await db.importSources(false, false, [{'bookSourceUrl': origin, 'bookSourceName': '旧书源'}]);
+    final source = await db.source(false, origin);
+    await db.onlineBook({
+      'origin': origin, 'bookUrl': url, 'tocUrl': 'toc', 'name': '旧书', 'author': '甲',
+    }, [
+      for (var i = 0; i < 3; i++) {'title': '章$i', 'url': 'c$i', 'volume': false, 'vip': false, 'pay': false},
+    ], source['lastUpdateTime']);
+    final rows = await db.directory(url);
+    await db.cacheText(source, rows.first, const ChapterContent('章0\n&nbsp;&nbsp;雪'));
+    await db.editChapter(rows[1], null, '章1', '&nbsp;甲');
+    await db.removeSource(false, source);
+    await expectLater(db.source(false, origin), throwsFormatException);
+    final web = LibraryWeb(db, root);
+    Future<dynamic> request(String endpoint, [int index = 0]) =>
+        web.handle(endpoint, {'url': [url], 'index': ['$index']}, '', null, () => true);
+    final catalog = await request('/getChapterList') as List;
+    expect(catalog.map((row) => row['title']), ['章0', '章1', '章2']);
+    expect(await request('/getBookContent'), '　　雪');
+    expect(await request('/getBookContent', 1), '　　&nbsp;甲');
+    await expectLater(request('/getBookContent', 2), throwsFormatException);
+    await expectLater(request('/refreshToc'), throwsFormatException);
+    expect(await db.cachedText(rows.first), '章0\n&nbsp;&nbsp;雪');
+  });
+
   test('Web 正文和换源字数按原版去空行、缩进各段，不删除不间断空格', () {
     const raw = '\n　甲😀　\r\n\t\n  乙\t\n　\n\u00a0丙\u00a0\n';
     expect(chapterParagraphs(raw, '　　'), '　　甲😀\n　　乙\n　　\u00a0丙\u00a0');
@@ -329,6 +359,66 @@ void main() {
     expect(restored.text, body.substring('第二章\n'.length));
     expect(restored.page, restored.starts.lastIndexWhere((start) => start <= restored.text.indexOf('雪')));
     expect(restored.highlight, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('阅读界面切换简繁时按原位置重新加载正文和目录，净化结果不再二次转换', (tester) async {
+    final db = await _library(tester);
+    const title = '第一章 书㓆';
+    final raw = '$title\n${'㓆😀山\n' * 36}雪书';
+    final position = raw.indexOf('雪');
+    final path = (await tester.runAsync(() async {
+      await db.importRules('replaceRule', [
+        {'name': '替换繁体书', 'pattern': '書', 'replacement': '书页', 'scopeContent': true,
+          'scopeTitle': true, 'isEnabled': true, 'isRegex': false},
+      ]);
+      return importPrivateBook(db, Directory(db.directoryPath), '山海.txt', (path) async {
+        await File(path).writeAsString(raw);
+      });
+    }))!;
+    final changes = <int>[];
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: path, chapter: 0, position: position, recordTime: false, fontSize: 20,
+      style: const {'indent': 2, 'tocUiUseReplace': true}, dark: false, onFontSize: (_) {},
+      onStyle: (style) {
+        db.preferences({'readingStyle': style});
+        changes.add(style['converter'] ?? 0);
+      },
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    for (final enable in [true, false]) {
+      await tap(pages);
+      await tap(find.byTooltip('界面'));
+      final convert = find.text('简/繁');
+      await tester.ensureVisible(convert);
+      await tester.pumpAndSettle();
+      await tap(convert);
+      await tap(find.text(enable ? '简体转繁体' : '关闭'));
+      await tester.tapAt(const Offset(20, 12));
+      final ending = enable ? '雪书页' : '雪书';
+      await _waitFor(tester, find.byWidgetPredicate((w) => w is ReadingPages && w.text.endsWith(ending)));
+      await tester.pumpAndSettle();
+      final shown = tester.widget<ReadingPages>(pages);
+      expect(shown.text, contains(enable ? '𠗣😀山' : '㓆😀山'));
+      expect(shown.page, greaterThan(0));
+      expect(shown.page, shown.starts.lastIndexWhere((at) => at <= shown.text.indexOf('雪')));
+      await _waitForProgress(tester, db, path, (0, position));
+      await tap(pages);
+      await tap(find.byTooltip('目录'));
+      await _waitFor(tester, find.text('$title(1/1)'));
+      await tester.pumpAndSettle();
+      expect(find.text(enable ? '第一章 书页𠗣' : title), findsOneWidget);
+      await tap(find.byType(BackButton));
+      if (find.byTooltip('目录').evaluate().isNotEmpty) await tap(pages);
+    }
+    expect(changes, [2, 0]);
+    expect(await tester.runAsync(() async => db.localChapter((await db.directory(path)).single)), raw);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

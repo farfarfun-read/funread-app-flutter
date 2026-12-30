@@ -535,6 +535,26 @@ void main() {
     expect((selected.title as Text).data, '第二章');
   });
 
+  testWidgets('启用搜索替换后，结果行保留转换章名，正文片段和阅读页命中净化标题', (tester) async {
+    final db = _Books();
+    db.entries.first.addAll({'rawTitle': '第一章 书', 'convertedTitle': '第一章 書', 'title': '第一章 书页'});
+    await tester.pumpWidget(_reader(db, layout: const {'converter': 2}));
+    await tester.pumpAndSettle();
+    await _menu(tester, '搜索正文与离线管理');
+    await _tap(tester, find.byTooltip('搜索选项'));
+    await _tap(tester, find.byType(CheckedPopupMenuItem<void>));
+    await tester.enterText(find.byType(TextField), '书页');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('找到 1 处'), findsOneWidget);
+    final row = find.widgetWithText(ListTile, '第一章 書');
+    final excerpt = tester.widget<ListTile>(row).subtitle! as Text;
+    expect(excerpt.textSpan!.toPlainText(), startsWith('第一章 书页'));
+    await _tap(tester, row);
+    expect(_pages(tester).heading, isNotNull);
+    expect(find.byTooltip('关闭搜索'), findsOneWidget);
+  });
+
   testWidgets('正文不含章节名时也能搜索并高亮页首标题，关闭还原隐藏标题设置', (tester) async {
     final db = _Books();
     await tester.pumpWidget(_reader(db, layout: const {'titleMode': 2}));

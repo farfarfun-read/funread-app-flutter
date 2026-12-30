@@ -334,14 +334,17 @@ class Library {
       _call(coverOnly ? 'cacheCover' : 'cacheCandidates', [
     source['bookSourceUrl'], source['lastUpdateTime'], name, DateTime.now().millisecondsSinceEpoch, rows,
   ]);
-  Future<void> cacheSearch(Map source, int started, List<Map> rows) => _call('cacheSearch', [
+  Future<void> cacheSearch(Map source, int started, List<Map> rows, {bool explore = false}) =>
+      _call(explore ? 'cacheExplore' : 'cacheSearch', [
     source['bookSourceUrl'], source['lastUpdateTime'], null, started, rows,
   ]);
-  Future<Map> source(bool rss, String key) async {
+  Future<Map?> findSource(bool rss, String key) async {
     final rows = await _read(rss ? 'rssSource' : 'bookSource', [key]);
-    if (rows.isEmpty) throw const FormatException('来源已删除');
-    return rows.single;
+    return rows.isEmpty ? null : rows.single;
   }
+
+  Future<Map> source(bool rss, String key) async =>
+      await findSource(rss, key) ?? (throw const FormatException('来源已删除'));
 
   Future<String> sourceVariable(String url) async => await _call('sourceVariable', [url]);
   Future<void> saveVariable(String url, String old, String value) => _call('saveVariable', [url, old, value]);

@@ -122,6 +122,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   List<Map> _groups = const [];
   List<Map>? _chapters;
   Map? _saved, _details, _savedSource;
+  WebFileChoices? _files;
+  Future<void>? _loadingFiles;
   late (Map, Map) _match = widget.matches.first;
   String? _error;
   bool _busy = false;
@@ -147,8 +149,49 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     _mask = _saved?['group'] ?? 0;
     if (_saved == null) {
       _load();
+    } else if (_webFile) {
+      _loadingFiles = _loadSavedFile(_saved!);
     } else {
       _readSource();
+    }
+  }
+
+  @override
+  void dispose() {
+    _files?.cancel();
+    super.dispose();
+  }
+
+  void _prepareFiles(Map source, Map book) {
+    final choices = _files = WebFileChoices(source, book);
+    unawaited(choices.prepare(db));
+  }
+
+  Future<void> _loadSavedFile(Map book) async {
+    final request = ++_request;
+    final old = _files?.book;
+    if (old?['bookUrl'] == book['bookUrl'] && old?['fromExplore'] == true) {
+      book = {...book, 'fromExplore': true};
+    }
+    _files?.cancel();
+    _files = null;
+    setState(() { _error = null; _details = null; });
+    try {
+      final (source, details) = await savedWebFileDetails(db, book);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _savedSource = source;
+        _details = details;
+        _saved = {
+          ..._saved!,
+          for (final key in ['intro', 'coverUrl', 'kind', 'wordCount']) key: ?details[key],
+        };
+      });
+      _prepareFiles(source, details);
+    } catch (error) {
+      if (!mounted || request != _request) return;
+      setState(() => _error = '$error');
+      await _readSource();
     }
   }
 
@@ -164,6 +207,10 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   }
 
   Future<void> _refreshOrigin() async {
+    if (_saved != null && _webFile) {
+      await (_loadingFiles = _loadSavedFile(_saved!));
+      return;
+    }
     if (_saved != null) return _readSource();
     final raw = await db.source(false, _source['bookSourceUrl']);
     final source = await db.runtimeSource(raw, session: _source[#session] == true);
@@ -196,12 +243,15 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       await _load();
     } else {
       await _reloadSaved(book['bookUrl']);
+      if (mounted && _webFile) await _refreshOrigin();
     }
   }
 
   Future<void> _load() async {
     final request = ++_request;
     final source = _source;
+    _files?.cancel();
+    _files = null;
     setState(() {
       _error = null;
       _chapters = null;
@@ -213,7 +263,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
       if (_match.$2['customCoverUrl'] != null) data['customCoverUrl'] = _match.$2['customCoverUrl'];
       setState(() => _details = data);
-      if (_webFile) return;
+      if (_webFile) return _prepareFiles(source, data);
       final entries = await onlineDirectory(source, data);
       if (mounted && request == _request) setState(() => _chapters = entries);
     } catch (error) {
@@ -224,6 +274,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   Future<void> _origin() async {
     final selection = await widget.pickSource(_book);
     if (!mounted || selection == null) return;
+    _files?.cancel();
+    _files = null;
     setState(() {
       _request++;
       _error = null;
@@ -231,19 +283,23 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _details = selection.book;
       _chapters = _webFile ? null : selection.chapters;
     });
+    if (_webFile) _prepareFiles(_source, selection.book);
   }
 
   Future<void> _open(String action) async {
+    if (_webFile && _saved != null) await _loadingFiles;
+    if (!mounted) return;
     final data = _details;
-    final chapters = _chapters;
-    if (_webFile && (data != null || _saved != null)) {
-      final path = _saved != null
-          ? await importSavedWebFile(context, db, _saved!, bookFolder: widget.bookFolder)
-          : await importWebFile(context, db, _source, data!, bookFolder: widget.bookFolder, groups: {
-              for (final row in _groups)
-                if ((row['groupId'] > 0 || row['groupId'] == -9223372036854775808) &&
-                    _mask & (row['groupId'] as int) != 0) row['groupId']: row['groupName'],
-            });
+    if (data == null) throw FormatException(_error ?? context.label('loading', '加载中…'));
+    if (_webFile && action != 'group') {
+      final files = _files!;
+      final path = await importWebFile(context, db, files.source, data,
+        bookFolder: widget.bookFolder, choices: files, previous: _saved, groups: {
+          if (_saved == null) for (final row in _groups)
+            if ((row['groupId'] > 0 || row['groupId'] == -9223372036854775808) &&
+                _mask & (row['groupId'] as int) != 0) row['groupId']: row['groupName'],
+        },
+      );
       if (!mounted || path == null) return;
       await _reloadSaved(path);
       if (mounted && _saved != null && action == 'read') {
@@ -252,7 +308,10 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       }
       return;
     }
-    if (data == null || chapters == null) {
+    // Setting a group adds the online record without selecting or downloading a file.
+    final chapters = _webFile ? await shelfDirectory(_source, data) : _chapters;
+    if (!mounted) return;
+    if (chapters == null) {
       throw FormatException(_error ?? context.label('loading', '加载中…'));
     }
     (int, int)? jump;
@@ -263,7 +322,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       if (!mounted || jump == null) return;
     }
     var url = data['bookUrl'] as String;
-    final preview = action != 'shelf';
+    final preview = action != 'shelf' && action != 'group';
     final existing = await db.book(url);
     if (!mounted) return;
     if (existing == null) {
@@ -329,12 +388,27 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     }
     final groups = await db.groups(all: true);
     if (!mounted) return;
+    final keepFiles = savedWebFile(book) && _files?.book['bookUrl'] == url && _files?.book['origin'] == book['origin'];
     setState(() {
-      if (_saved?['origin'] != book['origin']) _savedSource = null;
+      if (keepFiles) {
+        _savedSource = _files!.source;
+      } else if (_saved?['origin'] != book['origin']) {
+        _savedSource = null;
+      }
       _saved = book;
       _groups = groups;
       _mask = book['group'] ?? 0;
     });
+    if (keepFiles) return;
+    if (_webFile) {
+      await (_loadingFiles = _loadSavedFile(book));
+      return;
+    }
+    _request++;
+    _files?.cancel();
+    _files = null;
+    _loadingFiles = null;
+    _details = null;
     await _readSource();
   }
 
@@ -404,16 +478,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           await Clipboard.setData(ClipboardData(text: value));
         case '刷新':
         case '更新目录':
-          if (_saved == null) {
+          if (_saved == null || _webFile) {
             await _refreshOrigin();
-          } else if (_webFile) {
-            final (_, data) = await savedWebFileDetails(db, book);
-            if (mounted) {
-              setState(() => _saved = {
-                ...book,
-                for (final key in ['intro', 'coverUrl', 'kind', 'wordCount']) key: ?data[key],
-              });
-            }
           } else {
             await widget.savedAction(book, '更新目录');
             await _reloadSaved(book['bookUrl']);
@@ -430,7 +496,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
             final choice = await widget.pickGroups(_mask);
             if (choice != null && mounted) {
               setState(() { _groups = choice.$1; _mask = choice.$2; });
-              if (_mask > 0) await _open('shelf');
+              if (_mask > 0) await _open('group');
             }
           } else {
             await _open(action);

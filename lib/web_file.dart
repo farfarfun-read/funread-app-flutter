@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'diagnostics.dart';
 import 'export_files.dart';
 import 'library_offline.dart';
 import 'open_android_file.dart';
@@ -77,11 +78,54 @@ Future<WebFile> webFileChoice(Map source, Map book, String link) async {
   return (url: url, name: name.replaceAll(_unsafe, '_'));
 }
 
-Future<WebFile?> _choose(BuildContext context, Map source, Map book) async {
-  final files = List<String>.from(book['downloadUrls'] ?? const []);
-  if (files.isEmpty) throw const FormatException('下载链接为空');
-  final names = <int, Future<WebFile>>{};
-  final requests = <int, VoidCallback>{};
+// Keep filenames and cancellation handles on the details page, never in source rule maps.
+class WebFileChoices {
+  WebFileChoices(this.source, this.book) : _links = List<String>.from(book['downloadUrls'] ?? const []);
+
+  final Map source, book;
+  final List<String> _links;
+  final _names = <int, Future<WebFile>>{};
+  final _requests = <int, VoidCallback>{};
+  bool _stopped = false;
+
+  Future<WebFile> _name(int index) => _names.putIfAbsent(index, () {
+    VoidCallback? pending;
+    return cancellableSourceRequest(
+      () => webFileChoice(source, book, _links[index]),
+      (cancel) => _requests[index] = pending = cancel,
+    ).whenComplete(() {
+      if (_requests[index] == pending) _requests.remove(index);
+    });
+  });
+
+  Future<void> prepare(Library db) async {
+    // Probe a bounded number of same-origin mirrors in order. Other requests wait for the picker.
+    final site = Uri.tryParse(source['bookSourceUrl'] ?? '');
+    if (site == null || site.host.isEmpty || !const {'https', 'http'}.contains(site.scheme)) return;
+    try {
+      await _checkSource(db, source, book);
+      for (final (index, link) in _links.take(8).indexed) {
+        if (_stopped) return;
+        final url = webFileTarget(link).url;
+        if (url.hasAuthority && url.origin == site.origin) await _name(index);
+      }
+    } on Exception {
+      // The picker retries unfinished lookups and checks the source again on user action.
+    }
+  }
+
+  void cancel() {
+    _stopped = true;
+    for (final entry in _requests.entries) {
+      _names.remove(entry.key);
+      entry.value();
+    }
+    _requests.clear();
+  }
+}
+
+Future<WebFile?> _choose(BuildContext context, WebFileChoices choices) async {
+  if (choices._links.isEmpty) throw const FormatException('下载链接为空');
   try {
     return await showDialog<WebFile>(
       context: context,
@@ -90,12 +134,9 @@ Future<WebFile?> _choose(BuildContext context, Map source, Map book) async {
         content: SizedBox(
           width: 420,
           child: ListView.builder(
-            shrinkWrap: true, itemCount: files.length,
+            shrinkWrap: true, itemCount: choices._links.length,
             itemBuilder: (_, index) => FutureBuilder<WebFile>(
-              future: names.putIfAbsent(index, () => cancellableSourceRequest(
-                () => webFileChoice(source, book, files[index]),
-                (cancel) => requests[index] = cancel,
-              ).whenComplete(() => requests.remove(index))),
+              future: choices._name(index),
               builder: (_, result) {
                 final file = result.data;
                 return ListTile(
@@ -109,16 +150,17 @@ Future<WebFile?> _choose(BuildContext context, Map source, Map book) async {
       ),
     );
   } finally {
-    for (final cancel in requests.values) {
-      cancel();
-    }
+    choices.cancel();
   }
 }
 
 Future<void> _checkSource(Library db, Map source, Map book) async {
   final String id = source['bookSourceUrl'];
   final current = await db.source(false, id);
-  if (book['origin'] != id || current['enabled'] != 1 || current['bookSourceType'] != 3 ||
+  final enabled = book['fromExplore'] == true
+      ? current['enabledExplore'] == 1 && (current['exploreUrl'] ?? '').trim().isNotEmpty
+      : current['enabled'] == 1;
+  if (book['origin'] != id || !enabled || current['bookSourceType'] != 3 ||
       current['lastUpdateTime'] != source['lastUpdateTime'] ||
       await db.sourceVariable(id) != (source[#variable] ?? '')) {
     throw const FormatException('书源已变更，请刷新后重试');
@@ -171,10 +213,13 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
   Map<int, String> groups = const {},
   Future<Uri?> Function()? bookFolder,
   Map? previous,
+  WebFileChoices? choices,
 }) async {
   await _checkSource(db, source, book);
   if (!context.mounted) return null;
-  final file = await _choose(context, source, book);
+  final cached = choices != null && identical(choices.source, source) &&
+      identical(choices.book['downloadUrls'], book['downloadUrls']);
+  final file = await _choose(context, cached ? choices : WebFileChoices(source, book));
   if (!context.mounted || file == null) return null;
   final suffix = _suffix(file.name);
   final archive = archiveExtensions.contains(suffix);
@@ -240,17 +285,22 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
       await original.rename(target);
     }, previous: previous, archiveName: archive ? name : null, groups: groups, webFile: {
       'origin': book['origin'], 'revision': source['lastUpdateTime'], 'sourceVariable': source[#variable] ?? '',
+      if (book['fromExplore'] == true) 'fromExplore': true,
       'savedRevision': ?previous?['lastCheckTime'],
       'name': book['name'], 'author': book['author'] ?? '',
       for (final key in ['intro', 'coverUrl', 'customCoverUrl']) key: ?book[key],
     });
     if (folder != null) {
       try {
-        if (archive) await saveSharedBook(download, name, folder);
-        await saveSharedBook(File(path), localName, folder);
-      } on Exception {
+        final library = Directory(db.directoryPath);
+        if (archive) await saveSharedBook(download, name, folder, library: library);
+        await saveSharedBook(File(path), localName, folder, library: library);
+      } on Exception catch (error, stack) {
+        diagnostics.record('另存在线文件', error, stack);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已加入书架，另存原文件失败，请检查目录授权或同名文件')));
+          final reason = error is FileSystemException && (error.path ?? '').isEmpty && error.osError == null
+              ? error.message : '请检查目录授权、剩余空间或同名文件';
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已加入书架，另存原文件失败。$reason')));
         }
       }
     }

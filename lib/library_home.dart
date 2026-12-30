@@ -1107,7 +1107,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (_bookFolder case final folder?) return folder;
     final folder = await _chooseBookFolder();
     if (folder != null && mounted) await _save('defaultBookTreeUri', folder.toString());
-    return folder;
+    // The first grant only remembers the destination. Let the user choose the file again.
+    return null;
   }
 
   Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const [],

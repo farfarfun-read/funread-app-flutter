@@ -608,7 +608,9 @@ class _OfflineBookState extends State<OfflineBook> {
       return;
     }
     try {
-      final entries = await db.directory(url);
+      final entries = _readerSearch
+          ? await db.readingDirectory(widget.book, converter: widget.style['converter'] ?? 0)
+          : await db.directory(url);
       final cached = local
           ? <int>{}
           : media
@@ -672,6 +674,10 @@ class _OfflineBookState extends State<OfflineBook> {
     Navigator.pop(context, (row['index'] as int, offset));
   }
 
+  // SearchResult labels use the converted chapter name even when the matching
+  // heading inside the excerpt also follows replacement rules.
+  String _caption(Map row) => row['convertedTitle'] ?? row['rawTitle'] ?? row['title'];
+
   Future<BookHits> _searchChapter(int index, String query) async {
     final row = _chapters[index];
     // A cache entry may have been removed since the search screen opened.
@@ -681,9 +687,12 @@ class _OfflineBookState extends State<OfflineBook> {
     if (raw == null) return BookHits();
     final int converter = widget.style['converter'] ?? 0;
     final result = await db.filteredChapter(widget.book, row, raw, useReplace: _useReplace, converter: converter);
-    String title = (row['rawTitle'] ?? row['title']).replaceAll(RegExp(r'[\r\n]'), '');
-    if (_useReplace || converter != 0) {
-      title = (await db.filtered(widget.book, [title], title: true, useReplace: _useReplace, converter: converter)).single;
+    String title = _useReplace ? row['title'] : _caption(row);
+    if (!row.containsKey('rawTitle')) {
+      title = title.replaceAll(RegExp(r'[\r\n]'), '');
+      if (_useReplace || converter != 0) {
+        title = (await db.filtered(widget.book, [title], title: true, useReplace: _useReplace, converter: converter)).single;
+      }
     }
     final body = await ReadingText.fromChapter(result, widget.style);
     return searchChapterMatches(row: row, title: title, body: body, query: query);
@@ -976,7 +985,7 @@ class _OfflineBookState extends State<OfflineBook> {
                             );
                             return ListTile(
                               selected: hit != null && i == _selected,
-                              title: Text(hit?.title ?? row['title'], maxLines: hit == null ? null : 1,
+                              title: Text(_readerSearch ? _caption(row) : hit?.title ?? row['title'], maxLines: hit == null ? null : 1,
                                 overflow: hit == null ? null : TextOverflow.ellipsis,
                                 style: hit == null ? null : emphasis),
                               subtitle: hit == null

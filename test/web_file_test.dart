@@ -57,6 +57,7 @@ class _Fixture {
   final requests = <String>[];
   final headers = <String?>[];
   bool disconnected = false;
+  bool exploreOnly = false;
   String links = '''
     <a href="other.unknown">未知文件</a>
     <a href="other.bin">其他</a>
@@ -80,6 +81,9 @@ class _Fixture {
       requests.add('${request.method} ${request.uri}');
       headers.addAll([request.headers.value('Authorization'), request.headers.value('Cookie')]);
       switch (request.uri.path) {
+        case '/discover':
+          response.headers.contentType = ContentType.html;
+          response.write('<a href="/start">山河</a>');
         case '/start':
           return response.redirect(Uri.parse('/folder/detail'));
         case '/folder/detail':
@@ -130,6 +134,10 @@ class _Fixture {
     addTearDown(db.close);
     await db.importSources(false, false, [{
       'bookSourceType': 3, 'bookSourceUrl': origin, 'bookSourceName': '书站',
+      if (exploreOnly) ...{
+        'enabled': false, 'enabledExplore': true, 'exploreUrl': '/discover',
+        'ruleExplore': {'bookList': 'a', 'name': 'text', 'bookUrl': 'href'},
+      },
       'header': {'Cookie': 'fake', 'Authorization': 'fake'},
       'ruleBookInfo': {
         'init': 'main', 'name': 'h1@text', 'author': 'b@text', 'intro': 'p@text', 'coverUrl': 'img@src',
@@ -149,7 +157,10 @@ class _Fixture {
     await tester.pump(const Duration(milliseconds: 350));
   }
 
-  Future<void> open(WidgetTester tester, {void Function(String)? read, Map? group, Map? saved}) async {
+  Future<void> open(WidgetTester tester, {
+    void Function(String)? read, Map? group, Map? saved, Future<Uri?> Function()? folder,
+  }) async {
+    final before = requests.length;
     await tester.pumpWidget(MaterialApp(home: LibraryBookInfo(
       library: db, saved: saved, matches: saved == null ? [(source, book)] : const [],
       colors: const {
@@ -164,12 +175,13 @@ class _Fixture {
         expect(keepPreview, isNull);
         read?.call(path);
       },
-      bookFolder: () async => shared.uri,
+      bookFolder: folder ?? () async => shared.uri,
     )));
-    await waitFor(tester, () => find.text('山河').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('山河').evaluate().isNotEmpty &&
+        requests.skip(before).contains('GET /folder/detail'));
     expect(find.text('查看目录'), findsNothing);
     expect(find.textContaining('目录：'), findsNothing);
-    expect(requests, ['GET /start', 'GET /folder/detail']);
+    expect(requests.skip(before).where((request) => request.startsWith('GET ')), ['GET /start', 'GET /folder/detail']);
   }
 
   Future<void> tap(WidgetTester tester, String label) async {
@@ -257,6 +269,9 @@ void main() {
     await tester.runAsync(f.setup);
     String? opened;
     await f.open(tester, read: (path) => opened = path);
+    await f.waitFor(tester, () => f.requests.contains('HEAD /hint'));
+    expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/other.unknown',
+      'HEAD /folder/book.php?token=temporary', 'HEAD /hint']);
     await f.tap(tester, '阅读');
     await f.tap(tester, 'other.bin');
     await f.tap(tester, '否');
@@ -265,6 +280,7 @@ void main() {
     await f.tap(tester, '阅读');
     await f.tap(tester, '山.txt');
     await f.waitFor(tester, () => opened != null && find.text('查看目录').evaluate().isNotEmpty);
+    expect(f.requests.where((row) => row.startsWith('HEAD /folder/book.php')), hasLength(1));
     await tester.runAsync(() async {
       final book = (await f.db.books()).single;
       final path = book['bookUrl'];
@@ -320,7 +336,7 @@ void main() {
     final saved = (await tester.runAsync(() async {
       final web = LibraryWeb(f.db, f.root);
       await web.handle('/saveBook', {}, jsonEncode({
-        ...f.book, 'downloadUrls': ['${f.origin}/untrusted.txt'], 'variable': '{"secret":"private"}',
+        ...f.book, 'fromExplore': true, 'downloadUrls': ['${f.origin}/untrusted.txt'], 'variable': '{"secret":"private"}',
       }), null, () => true);
       final rows = await web.handle('/getBookshelf', {}, '', null, () => true) as List;
       expect(rows.single['type'], 136);
@@ -328,6 +344,7 @@ void main() {
       expect(rows.single['canUpdate'], 0);
       expect(jsonEncode(rows), isNot(contains('token=')));
       expect(jsonEncode(rows), isNot(contains('untrusted')));
+      expect(jsonEncode(rows), isNot(contains('fromExplore')));
       expect(await f.db.directory(f.book['bookUrl']), isEmpty);
       await expectLater(web.handle('/getChapterList', {'url': [f.book['bookUrl']]}, '', null, () => true),
           throwsFormatException);
@@ -350,7 +367,7 @@ void main() {
     expect(row['type'], 264);
   });
 
-  testWidgets('选择文件后复查书源变量，发生变更不下载，已选分组不丢失', (tester) async {
+  testWidgets('分组只保存资料，阅读时复查书源变量，恢复后转成本地书仍保留分组', (tester) async {
     final f = _Fixture()..links = '<a href="book.php">下载</a>';
     await tester.runAsync(f.setup);
     final group = (await tester.runAsync(() async {
@@ -359,28 +376,85 @@ void main() {
     }))!;
     await f.open(tester, group: group);
     await f.tap(tester, '设置分组');
+    await f.waitFor(tester, () => find.text('删除书籍').evaluate().isNotEmpty);
+    expect(find.text('山.txt'), findsNothing);
+    expect(f.requests, isNot(contains('GET /folder/book.php')));
+    final metadata = (await tester.runAsync(f.db.books))!.single;
+    expect(metadata['group'], group['groupId']);
+    expect(metadata['type'], 136);
+    expect(metadata['totalChapterNum'], 0);
+    await f.tap(tester, '阅读');
     await f.waitFor(tester, () => find.text('山.txt').evaluate().isNotEmpty);
     await tester.runAsync(() => f.db.saveVariable(f.origin, 'private', 'changed'));
     await f.tap(tester, '山.txt');
     await f.waitFor(tester, () => find.textContaining('书源已变更').evaluate().isNotEmpty);
     expect(f.requests, isNot(contains('GET /folder/book.php')));
-    expect(await tester.runAsync(f.db.books), isEmpty);
+    expect((await tester.runAsync(f.db.books))!.single, metadata);
     await tester.runAsync(() => f.db.saveVariable(f.origin, 'changed', 'private'));
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    await f.tap(tester, '阅读');
+    await f.tap(tester, '山.txt');
+    await f.waitFor(tester, () => find.text('查看目录').evaluate().isNotEmpty);
+    final local = (await tester.runAsync(f.db.books))!.single;
+    expect(local['group'], group['groupId']);
+    expect(local['origin'], 'loc_book');
+    expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/book.php', 'GET /folder/book.php']);
+    expect(await tester.runAsync(() => Directory('${f.root.path}/books').list().length), 1);
+  });
+
+  testWidgets('首次只保留文件夹授权，重新确认文件才下载，复用已探测的文件名', (tester) async {
+    final f = _Fixture()..links = '<a href="book.php">下载</a>';
+    await tester.runAsync(f.setup);
+    var asked = 0;
+    await f.open(tester, folder: () async => ++asked == 1 ? null : f.shared.uri);
+    await f.waitFor(tester, () => f.requests.contains('HEAD /folder/book.php'));
     await f.tap(tester, '放入书架');
     await f.tap(tester, '山.txt');
-    await f.waitFor(tester, () => find.text('删除书籍').evaluate().isNotEmpty);
-    expect((await tester.runAsync(f.db.books))!.single['group'], group['groupId']);
-    expect(await tester.runAsync(() => Directory('${f.root.path}/books').list().length), 1);
+    await f.waitFor(tester, () => asked == 1 && find.text('山.txt').evaluate().isEmpty);
+    expect(await tester.runAsync(f.db.books), isEmpty);
+    expect(f.requests, isNot(contains('GET /folder/book.php')));
+    await f.tap(tester, '放入书架');
+    await f.tap(tester, '山.txt');
+    await f.waitFor(tester, () => find.text('查看目录').evaluate().isNotEmpty);
+    expect(asked, 2);
+    expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/book.php', 'GET /folder/book.php']);
+  });
+
+  testWidgets('只启用发现的书源可由发现结果导入，不能从普通入口绕过停用检查', (tester) async {
+    final f = _Fixture()..exploreOnly = true..links = '<a href="book.php">下载</a>';
+    await tester.runAsync(f.setup);
+    await tester.runAsync(() async {
+      expect(f.source['enabled'], 0);
+      await expectLater(savedWebFileDetails(f.db, f.book), throwsFormatException);
+      final web = LibraryWeb(f.db, f.root);
+      await expectLater(web.handle('/saveBook', {}, jsonEncode({
+        ...f.book, 'fromExplore': true,
+      }), null, () => true), throwsFormatException);
+      expect(await f.db.books(), isEmpty);
+      expect(f.requests, isEmpty);
+      f.book = (await onlineResults(f.source, '/discover', explore: true)).single;
+      expect(f.book['fromExplore'], isTrue);
+    });
+    await f.open(tester);
+    await f.waitFor(tester, () => f.requests.contains('HEAD /folder/book.php'));
+    await f.tap(tester, '放入书架');
+    await f.tap(tester, '山.txt');
+    await f.waitFor(tester, () => find.text('查看目录').evaluate().isNotEmpty);
+    final book = (await tester.runAsync(f.db.books))!.single;
+    expect(book['origin'], 'loc_book');
+    expect(book, isNot(contains('fromExplore')));
+    expect(f.requests, ['GET /discover', 'GET /start', 'GET /folder/detail', 'HEAD /folder/book.php', 'GET /folder/book.php']);
+    expect(f.headers, everyElement(isNull));
   });
 
   testWidgets('关闭文件列表中止 HEAD，下载途中来源变更时回滚原书与临时文件', (tester) async {
     final f = _Fixture()..links = '<a href="/wait">等待</a><a href="/changed.txt">变化</a>';
     await tester.runAsync(f.setup);
     await f.open(tester);
-    await f.tap(tester, '阅读');
     await f.waitFor(tester, () => f.requests.contains('HEAD /wait'));
+    await f.tap(tester, '阅读');
+    await f.waitFor(tester, () => find.text('changed.txt').evaluate().isNotEmpty);
     await tester.binding.handlePopRoute();
     await f.waitFor(tester, () => f.disconnected);
     expect(f.requests, isNot(contains('GET /wait')));

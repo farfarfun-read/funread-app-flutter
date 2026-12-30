@@ -1318,7 +1318,10 @@ Future<List<Map>> onlineResults(
   final (base, body) = await sourceDocument(path, source: source, key: key, page: page, template: true);
   return evaluateSource(source, (source) {
     final root = _document(body);
-    final origin = {'origin': source['bookSourceUrl'], 'originName': source['bookSourceName']};
+    final origin = {
+      'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'],
+      if (explore) 'fromExplore': true,
+    };
     final String pattern = source['bookUrlPattern'] ?? '';
     List<Map> detail() {
       final book = _bookDetails(source, {...origin, 'bookUrl': base.toString()}, base, root);

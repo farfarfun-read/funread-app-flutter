@@ -335,6 +335,34 @@ void main() {
     await expectLater(lookupCover('file:///data/private', 'img@src', '月'), throwsFormatException);
   }));
 
+  test('只开启发现的书源能缓存、试读和入架，搜索、换源与停用后的旧请求仍受限制', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [{..._source, 'enabled': false, 'enabledExplore': true}]);
+    final source = await db.source(false, _origin);
+    final int revision = source['lastUpdateTime'];
+    final rows = await onlineResults(source, '/explore', explore: true);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final details = await onlineDetails(source, rows.single);
+    final entries = await onlineDirectory(source, details);
+    await db.cacheSearch(source, now, rows, explore: true);
+    await expectLater(db.cacheSearch(source, now, rows), throwsFormatException);
+    await expectLater(db.previewOnline({...details, 'fromExplore': false}, entries, revision), throwsFormatException);
+    await db.previewOnline(details, entries, revision);
+    final preview = (await db.book(details['bookUrl']))!;
+    expect(preview.containsKey('fromExplore'), isFalse);
+    await db.finishPreview(preview, false);
+    await db.onlineBook(details, entries, revision);
+    final book = (await db.book(details['bookUrl']))!;
+    expect(book['name'], '雪月');
+    expect((await db.directory(book['bookUrl'])), hasLength(entries.length));
+    await db.importSources(false, true, [{..._source, 'enabledExplore': false}]);
+    final updated = await db.source(false, _origin);
+    final time = DateTime.now().millisecondsSinceEpoch;
+    await expectLater(db.cacheSearch(source, time, rows, explore: true), throwsFormatException);
+    await expectLater(db.cacheSearch(updated, time, rows, explore: true), throwsFormatException);
+    await db.cacheSearch(updated, time, rows);
+  }));
+
   test('发现复用搜索规则，重名地址先去重再反转，封面搜索仅处理首本有效书', () => connect(() async {
     final source = {
       ..._source, 'ruleExplore': {},
@@ -747,6 +775,31 @@ void main() {
     expect(logs.where((line) => line == '起始'), hasLength(1));
     expect(logs.where((line) => line == '脚本回包'), hasLength(1));
     expect(logs.last, '广告起');
+  }));
+
+  test('只恢复 Android 书架时，Web 首次取目录补载章节，再次读取复用本地目录', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.source(false, _origin);
+    final url = '$_origin/restored-book';
+    await db.onlineBook({
+      'bookUrl': url, 'tocUrl': '$_origin/novel/toc', 'origin': _origin, 'name': '春雨', 'author': '水',
+    }, [
+      {'url': '$_origin/old', 'title': '旧章', 'vip': false, 'pay': false, 'volume': false},
+    ], source['lastUpdateTime']);
+    final archive = await db.backupAndroid({'xml': '<map/>'});
+    final restored = await _library();
+    final copy = await File('${restored.directoryPath}/backups/web/books.zip').create(recursive: true);
+    await File(archive).copy(copy.path);
+    await restored.restore(copy.path);
+    expect(await restored.directory(url), isEmpty);
+    final web = LibraryWeb(restored, Directory(restored.directoryPath));
+    Future<List> catalog() async => await web.handle('/getChapterList', {'url': [url]}, '', null, () => true) as List;
+    expect(await catalog(), hasLength(3));
+    expect(requests.any((request) => request.uri.path == '/novel/toc'), isTrue);
+    final count = requests.length;
+    expect(await catalog(), hasLength(3));
+    expect(requests, hasLength(count));
   }));
 
   test('网页刷新运行更新前脚本，断开时保留原目录，书籍和章节变量仅在本机存储', () => connect(() async {

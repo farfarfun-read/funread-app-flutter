@@ -1308,7 +1308,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
               rows.removeWhere((row) => !row['name'].contains(_term) && !(row['author'] ?? '').contains(_term));
             }
             if (rows.isEmpty) continue;
-            await widget.library.cacheSearch(source, started, rows);
+            await widget.library.cacheSearch(source, started, rows, explore: !_grouped);
             if (!mounted || request != _request) return;
             final before = _items.length;
             for (final row in rows) {
