@@ -146,23 +146,30 @@ class PlaybackTimer {
 
   void addTen() => set(_minutes == 180 ? 0 : _minutes + 10);
 
-  void set(int value) {
-    clear();
+  void set(int value, {bool running = true}) {
+    suspend();
     _minutes = value.clamp(0, 180);
-    if (_minutes > 0) {
-      _clock = Timer.periodic(const Duration(minutes: 1), (clock) {
-        if (!playing()) return;
-        if (--_minutes == 0) clock.cancel();
-        changed();
-        if (_minutes == 0) elapsed();
-      });
-    }
+    if (running) start();
     changed();
   }
 
-  void clear() {
+  void start() {
+    if (_minutes == 0 || _clock != null) return;
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!playing()) return;
+      if (--_minutes == 0) suspend();
+      changed();
+      if (_minutes == 0) elapsed();
+    });
+  }
+
+  void suspend() {
     _clock?.cancel();
     _clock = null;
+  }
+
+  void clear() {
+    suspend();
     _minutes = 0;
   }
 }
@@ -397,9 +404,11 @@ class _Player extends BaseAudioHandler {
   // An unopened chapter has a saved position and, if known, its prior duration.
   // Loading its media URL is a separate action, just like AudioPlay.upDurChapter.
   int? _idlePosition;
+  int _idleBuffer = 0;
   Object? _screen;
   double? displayedSpeed;
   int get position => _idlePosition ?? player.position.inMilliseconds;
+  int get buffer => _idlePosition != null ? _idleBuffer : _ready ? player.bufferedPosition.inMilliseconds : 0;
   int get duration => _idlePosition == null
       ? player.duration?.inMilliseconds ?? 0
       : audioPosition(chapter['end'] ?? 0, null);
@@ -564,6 +573,7 @@ class _Player extends BaseAudioHandler {
       if (generation != _generation) return;
       mediaItem.add(_notice.update(meta.copyWith(duration: duration, artUri: _artwork.uri)));
       link = uri.toString();
+      if (displayedSpeed != null) displayedSpeed = player.speed;
       _lastSave = -1;
       loading = false;
       _save();
@@ -637,6 +647,7 @@ class _Player extends BaseAudioHandler {
         _resources.release();
         return;
       }
+      _timer.start();
       unawaited(player.play().catchError(failed));
     } catch (e) {
       failed(e);
@@ -710,7 +721,7 @@ class _Player extends BaseAudioHandler {
     _notify();
   }
 
-  void sleep(int value) => _timer.set(value);
+  void sleep(int value) => _timer.set(value, running: _ready);
 
   @override
   Future<void> customAction(String name, [Map<String, dynamic>? extras]) async {
@@ -740,9 +751,12 @@ class _Player extends BaseAudioHandler {
       unawaited(_artwork.clear());
     }
     if (save) _save();
-    _timer.clear();
+    // AudioPlayService.timeMinute survives service destruction in this
+    // process. Stop ticking until the next playback and retain the badges.
+    _timer.suspend();
+    _idleBuffer = keepChapter ? buffer : 0;
     _idlePosition = keepChapter ? position : null;
-    displayedSpeed = null;
+    if (!keepChapter) displayedSpeed = null;
     loading = false;
     link = null;
     await player.stop();
@@ -1107,7 +1121,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
             'minutes': h.minutes,
             'loading': h.loading,
             'position': h.position,
-            'buffer': h._ready ? h.player.bufferedPosition.inMilliseconds : 0,
+            'buffer': h.buffer,
             'duration': h.duration,
           },
         );

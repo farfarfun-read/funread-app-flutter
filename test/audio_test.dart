@@ -90,9 +90,15 @@ void main() {
     seek.onChangeEnd!(34567);
     await tester.pumpAndSettle();
     expect(db.saved.last, 34567);
+    await tap(find.byTooltip('定时停止'));
+    tester.widget<Slider>(find.byType(Slider).last).onChanged!(90);
+    await tester.tapAt(const Offset(12, 160));
+    await tester.pumpAndSettle();
+    expect(find.text('90m'), findsOneWidget);
     await tester.longPress(find.byTooltip('播放'));
     await tester.pumpAndSettle();
     expect(find.text('00:34'), findsOneWidget);
+    expect(find.text('90m'), findsOneWidget);
     await tap(find.byTooltip('更多选项'));
     expect(find.text('添加书签'), findsNothing);
     expect(find.text('停止'), findsNothing);
@@ -116,6 +122,7 @@ void main() {
     expect(db.saved.last, 34567);
     await open(false);
     expect(find.text('00:34'), findsOneWidget);
+    expect(find.text('90m'), findsOneWidget);
     await tester.tap(find.byTooltip('播放'));
     await tester.pumpAndSettle();
     expect(find.textContaining('音频来源已删除'), findsOneWidget);

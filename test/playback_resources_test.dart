@@ -91,6 +91,28 @@ void main() {
     expect(count, 2);
   });
 
+  testWidgets('停止音频服务后保留剩余分钟，重新播放再倒计时，不重复启动时钟', (tester) async {
+    var stops = 0;
+    final timer = PlaybackTimer(playing: () => true, changed: () {}, elapsed: () => stops++);
+    timer.set(3, running: false);
+    await tester.pump(const Duration(minutes: 7));
+    expect(timer.minutes, 3);
+    timer.start();
+    await tester.pump(const Duration(seconds: 90));
+    expect(timer.minutes, 2);
+    timer.suspend();
+    await tester.pump(const Duration(minutes: 8));
+    expect(timer.minutes, 2);
+    timer.start();
+    await tester.pump(const Duration(seconds: 40));
+    timer.start();
+    await tester.pump(const Duration(seconds: 20));
+    expect(timer.minutes, 1);
+    await tester.pump(const Duration(minutes: 1));
+    expect(timer.minutes, 0);
+    expect(stops, 1);
+  });
+
   testWidgets('朗读和有声书定时只扣播放分钟，按键加十分钟，上限后清零，结束或取消不再触发', (tester) async {
     var playing = true;
     var stops = 0;
