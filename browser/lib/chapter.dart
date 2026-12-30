@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:web/web.dart' as web;
 
 import 'catalog.dart';
@@ -24,12 +25,16 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   static final blankParagraph = RegExp(r'^[ \t\r\f]*$');
   final session = web.window.sessionStorage;
   final scroll = ScrollController(keepScrollOffset: false);
+  // Moving the reader between mobile and desktop parents must not recreate its scroll position.
+  final scrollKey = GlobalKey();
   final lines = <({int chapter, int end, GlobalKey key, String? text})>[];
   final pdfChapters = <int>{};
   final pendingPages = <GlobalKey>{};
-  final pageImages = <GlobalKey, String>{};
+  final decodedImages = <(GlobalKey, int), String>{};
   Size? viewport;
-  bool selectingPdfPage = false;
+  ({GlobalKey key, double top})? paragraphAnchor;
+
+  bool placingPage = false;
   bool legacyPdfTitleHidden = false;
   bool resizingPdf = false;
   int? failedChapter;
@@ -159,11 +164,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final id = generation;
     // Several landscape pages can fit in one viewport. A keyboard step still
     // selects one page even if both targets clamp to the same scroll offset.
-    selectingPdfPage = true;
+    placingPage = true;
     try {
       await jump(offset, duration: duration);
     } finally {
-      selectingPdfPage = false;
+      placingPage = false;
     }
     if (!mounted || id != generation || !scroll.hasClients) return;
     if ((scroll.offset - offset).abs() > .5) {
@@ -197,8 +202,38 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (id == generation) showPdfPage(page);
       });
+    } else if (viewport != null && paragraphAnchor != null && (viewport!.width < 776) != (size.width < 776)) {
+      final id = generation;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && id == generation) restoreParagraph();
+      });
     }
     viewport = size;
+  }
+
+  // Like browser scroll anchoring, keep the paragraph at its current screen
+  // offset when an earlier picture finishes decoding or the text reflows.
+  double? anchoredOffset() {
+    final anchor = paragraphAnchor;
+    final box = anchor?.key.currentContext?.findRenderObject();
+    if (anchor == null || box is! RenderBox || !box.hasSize) return null;
+    return RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset - anchor.top;
+  }
+
+  void restoreParagraph() {
+    if (!scroll.hasClients || placingPage || jumping) return;
+    final offset = anchoredOffset();
+    if (offset == null) return;
+    // A short chapter can still grow as its illustrations load. Do not
+    // overwrite its saved position with an earlier, temporary paragraph.
+    final target = offset.clamp(0.0, scroll.position.maxScrollExtent).toDouble();
+    if (target == scroll.offset) return;
+    placingPage = target != offset;
+    try {
+      scroll.jumpTo(target);
+    } finally {
+      placingPage = false;
+    }
   }
 
   Future<void> load(int chapter, {int position = 0, bool append = false, bool sync = false}) async {
@@ -247,8 +282,9 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       failedChapter = failure == null ? null : chapter;
       if (!append) {
         lines.clear();
+        paragraphAnchor = null;
         pendingPages.clear();
-        pageImages.clear();
+        decodedImages.clear();
         resizingPdf = false;
         pdfChapters.clear();
         index = chapter;
@@ -306,8 +342,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         }
         final target = lines.indexWhere((line) => line.end >= pos);
         if (target > 0) {
-          final anchor = lines[target].key.currentContext;
-          if (anchor != null) Scrollable.ensureVisible(anchor);
+          paragraphAnchor = (key: lines[target].key, top: 0);
+          restoreParagraph();
         } else {
           scroll.jumpTo(0);
         }
@@ -355,7 +391,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       }
     }
     final view = scroll.position;
-    final target = (view.pixels + step * (view.viewportDimension - 100))
+    final height = viewport?.height ?? view.viewportDimension;
+    final target = (view.pixels + step * (height - 100))
         .clamp(0.0, view.maxScrollExtent).toDouble();
     if (target == view.pixels) {
       notify(step < 0 ? '已到达页面顶部' : '已到达页面底部', warning: true);
@@ -396,7 +433,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   }
 
   void onScroll() {
-    if (loading || selectingPdfPage || error != null || !scroll.hasClients) return;
+    if (loading || placingPage || error != null || !scroll.hasClients) return;
     // Text progress follows the first 24 pixels. A PDF page may be shorter
     // than the viewport, so track the page at its center instead.
     final pdf = pdfChapters.contains(index);
@@ -418,6 +455,14 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       } else if (scroll.position.extentAfter == 0) {
         low = lines.length;
       }
+    }
+    if (!pdf && low > 0 && scroll.offset != 0) {
+      final key = lines[low - 1].key;
+      final box = key.currentContext!.findRenderObject()!;
+      final top = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset - scroll.offset;
+      paragraphAnchor = (key: key, top: top);
+    } else {
+      paragraphAnchor = null;
     }
     if (low > 0 || scroll.offset == 0) recordLine(low > 0 ? low - 1 : 0);
     checkBottom();
@@ -444,7 +489,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     }).toJS);
   }
 
-  Widget paragraph(String line, TextStyle style, double width, {GlobalKey? pdfPage}) {
+  Widget paragraph(String line, TextStyle style, double width, GlobalKey paragraphKey, {required bool pdf}) {
     final block = single.hasMatch(line);
     final spans = <InlineSpan>[];
     // Normal HTML whitespace collapses only in rendered text. Keep the original UTF-16
@@ -469,22 +514,23 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         service.base.resolve('image?path=${Uri.encodeComponent(src)}&url=$url&width=${size.round()}').toString();
       Widget picture(String path) => Image.network(path, fit: BoxFit.contain,
         webHtmlElementStrategy: WebHtmlElementStrategy.prefer, height: block ? null : style.fontSize,
-        gaplessPlayback: pdfPage != null,
-        frameBuilder: pdfPage == null ? null : (context, child, frame, _) {
-          if (frame == null) {
-            // Retain the previous page while a changed reading width reloads it.
-            if (pendingPages.add(pdfPage)) resizingPdf = true;
-            if (!pageImages.containsKey(pdfPage)) return SizedBox(height: MediaQuery.sizeOf(context).height * .85);
-          } else {
-            pageImages[pdfPage] = path;
-            pdfPageReady(pdfPage);
+        gaplessPlayback: true,
+        frameBuilder: (context, child, frame, _) {
+          final slot = (paragraphKey, match.start);
+          if (frame != null) {
+            decodedImages[slot] = path;
+            if (pdf) pdfPageReady(paragraphKey);
+          } else if (pdf) {
+            if (pendingPages.add(paragraphKey)) resizingPdf = true;
+            if (!decodedImages.containsKey(slot)) return SizedBox(height: MediaQuery.sizeOf(context).height * .85);
           }
-          // A web image's HTML element receives its source at creation time.
-          return KeyedSubtree(key: ValueKey(pageImages[pdfPage]), child: child);
+          // HTML images receive their source at creation time. Retain the old
+          // element until the replacement for the new width has decoded.
+          return KeyedSubtree(key: ValueKey(decodedImages[slot]), child: child);
         },
         errorBuilder: (_, _, _) {
           if (path != proxy(width)) return picture(proxy(width));
-          if (pdfPage != null) pdfPageReady(pdfPage);
+          if (pdf) pdfPageReady(paragraphKey);
           return const Icon(Icons.broken_image_outlined);
         });
       final image = picture(direct ? src : proxy(block ? width : style.fontSize! * 2));
@@ -496,7 +542,20 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     }
     appendText(offset, line.length);
     if (spans.isEmpty) return const SizedBox.shrink();
-    return Text.rich(TextSpan(children: spans), textAlign: TextAlign.justify, style: style);
+    return readerText(TextSpan(children: spans), style, align: TextAlign.justify);
+  }
+
+  double cssPixels(double value) => (value * 64).floor() / 64;
+
+  // CanvasKit rounds line boxes to whole pixels, while Chromium lays out CSS
+  // line-height in 1/64 px. Reserve the fractional height for each wrapped
+  // line so long chapters land on the same text after page turns.
+  Widget readerText(TextSpan text, TextStyle style, {TextAlign? align}) {
+    final line = style.fontSize! * style.height!;
+    return Align(alignment: Alignment.topLeft, widthFactor: 1,
+      heightFactor: cssPixels(line) / line.round(),
+      child: Text.rich(text, textAlign: align, style: style, strutStyle:
+        StrutStyle.fromTextStyle(style, forceStrutHeight: true, leading: 0)));
   }
 
   bool showTools = false, leaving = false;
@@ -586,10 +645,10 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final font = (config['fontSize'] as num).toDouble();
     final spacing = config['spacing'];
     final titleSize = (font * 1.35).roundToDouble();
-    final paragraphGap = font * (spacing['paragraph'] as num);
+    final paragraphGap = cssPixels(font * (spacing['paragraph'] as num));
     // Standalone pictures inherit the 18px content font. The margins of adjacent
     // paragraphs and pictures collapse to the larger value, including after a title.
-    double margin(String text) => single.hasMatch(text) ? 1.2 * 18 : paragraphGap;
+    double margin(String text) => single.hasMatch(text) ? cssPixels(1.2 * 18) : paragraphGap;
     double gapAfter(int i) {
       final text = lines[i].text;
       if (text == '') return 0;
@@ -629,12 +688,15 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final popup = popupPaper(theme);
     final content = Container(decoration: paper('content',
       [0xfff7f3e9, 0xfff3ebd5, 0xffe6f0e4, 0xffe5f0f5, 0xfff5e4e4, 0xffeaebee, 0xff17191f]),
-      child: loading ? const LoadingIndicator('正在获取信息') : SingleChildScrollView(controller: scroll,
-        padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: 64),
+      child: loading ? const LoadingIndicator('正在获取信息') : SingleChildScrollView(key: scrollKey, controller: scroll,
+        physics: _ParagraphPhysics(anchoredOffset),
+        // The mobile paper starts inside its one-pixel border. Its text still starts at y=64.
+        padding: mobile ? const EdgeInsets.fromLTRB(20, 63, 20, 64) :
+          const EdgeInsets.symmetric(horizontal: 65, vertical: 64),
         child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final (i, line) in lines.indexed)
             if (line.text == null) Padding(key: line.key, padding: EdgeInsets.only(bottom: gapAfter(i)),
-              child: Text(chapters[line.chapter]['title'], style: TextStyle(height: 1.4,
+              child: readerText(TextSpan(text: chapters[line.chapter]['title']), TextStyle(height: 1.4,
                 fontFamily: family, fontFamilyFallback: fallbacks,
                 fontSize: titleSize, color: color, fontWeight: FontWeight.bold)))
             else if (failedChapter == line.chapter) Column(key: line.key, children: [
@@ -647,7 +709,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
               child: paragraph(line.text!, TextStyle(fontSize: font, color: color, fontFamily: family, fontFamilyFallback: fallbacks,
                 leadingDistribution: TextLeadingDistribution.even,
                 height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width,
-                pdfPage: pdfChapters.contains(line.chapter) ? line.key : null)),
+                line.key, pdf: pdfChapters.contains(line.chapter))),
         ]))));
     // Adjacent CSS buttons overlap their one-pixel edges.
     BoxDecoration toolEdges({bool last = false}) =>
@@ -737,5 +799,23 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
             ])))),
           ]),
         )));
+  }
+}
+
+class _ParagraphPhysics extends ScrollPhysics {
+  const _ParagraphPhysics(this.offset, {super.parent});
+
+  final double? Function() offset;
+
+  @override
+  _ParagraphPhysics applyTo(ScrollPhysics? ancestor) => _ParagraphPhysics(offset, parent: buildParent(ancestor));
+
+  @override
+  double adjustPositionForNewDimensions({required ScrollMetrics oldPosition, required ScrollMetrics newPosition,
+      required bool isScrolling, required double velocity}) {
+    final target = offset();
+    if (target != null) return target.clamp(newPosition.minScrollExtent, newPosition.maxScrollExtent);
+    return super.adjustPositionForNewDimensions(oldPosition: oldPosition, newPosition: newPosition,
+      isScrolling: isScrolling, velocity: velocity);
   }
 }

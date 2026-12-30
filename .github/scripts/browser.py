@@ -199,6 +199,81 @@ def replay(browser, version, checkout):
             page.set_viewport_size({"width": 1366, "height": 900})
             print(version, name, "source layout, selection and dropdown matched")
 
+    def check_illustrated_reader():
+        # One image placeholder, the indent and each UTF-16 code unit count.
+        # Release the image only after the previously saved paragraph is visible.
+        illustrated = dict(book, name="普通插图", bookUrl="file:///本地/插图集.epub", durChapterPos=18)
+        body = '首段😀\n　　<img src="99" >\n一二三\n读到第四段\n' + "\n".join(f"测试段{i}。" for i in range(52))
+        fixture = {
+            "/getBookshelf": [illustrated], "/getReadConfig": '{"jumpDuration":0}',
+            "/getChapterList": [dict(index=0, title="第一章", url="/one", bookUrl=illustrated["bookUrl"])],
+            "/getBookContent": body,
+        }
+        image = BytesIO()
+        Image.new("RGB", (540, 600), (203, 37, 55)).save(image, format="PNG")
+        pending = []
+
+        def serve_illustrated(route):
+            url = urlsplit(route.request.url)
+            query = parse_qs(url.query)
+            if url.path == "/image":
+                assert query == dict(path=["99"], url=[illustrated["bookUrl"]], width=["800"]), query
+                pending.append(route)
+                return
+            if url.path not in fixture:
+                return route.fallback()
+            if url.path in ("/getChapterList", "/getBookContent"):
+                assert query["url"] == [illustrated["bookUrl"]], query
+            return route.fulfill(json=dict(isSuccess=True, data=fixture[url.path], errorMsg=""))
+
+        def expect_line(text, position):
+            reader.wait_for_function("""([text, position]) => {
+                const recent = JSON.parse(localStorage.getItem('readingRecent'))
+                if (sessionStorage.chapterPos !== String(position) || recent?.chapterPos !== position) return false
+                return [...document.querySelectorAll('flt-semantics, div[data-chapterpos]')].some(e => {
+                    const box = e.getBoundingClientRect()
+                    return e.textContent === text && box.height > 0 && box.y <= 24 && box.bottom > 0
+                })
+            }""", arg=[text, position])
+
+        reader = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
+        reader.on("pageerror", lambda error: errors.append(error.stack or str(error)))
+        reader.route("**/*", serve)
+        reader.route(base + "/**", serve_illustrated)
+        try:
+            reader.goto(base + ("/flutter/#/" if flutter else "/vue/index.html#/"))
+            if flutter:
+                reader.wait_for_function("""title => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => n.getBoundingClientRect().x > 280 &&
+                        [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\\n')[0] === title))""",
+                    arg=illustrated["name"])
+                reader.mouse.click(470, 83)
+            else:
+                reader.locator(".book").filter(has_text=illustrated["name"]).click()
+            expect_line("读到第四段", 18)
+            for _ in range(100):
+                if pending:
+                    break
+                reader.wait_for_timeout(50)
+            assert len(pending) == 1, pending
+            pending.pop().fulfill(content_type="image/png", body=image.getvalue())
+            reader.wait_for_function("""() => [...document.images].some(e => e.naturalWidth === 540 &&
+                Math.abs(e.getBoundingClientRect().height - 600) < 1)""")
+            expect_line("读到第四段", 18)
+            for key, i, pos in [("ArrowDown", 15, 120), ("ArrowDown", 31, 232), ("ArrowDown", 35, 260),
+                                ("ArrowUp", 20, 155), ("ArrowUp", 4, 48)]:
+                reader.keyboard.press(key)
+                expect_line(f"测试段{i}。", pos)
+                if flutter and i == 15:
+                    for width, height in [(390, 844), (1366, 900)]:
+                        reader.set_viewport_size({"width": width, "height": height})
+                        reader.wait_for_function("""width => [...document.images].some(e => e.naturalWidth === 540 &&
+                            Math.abs(e.getBoundingClientRect().width - width) < 1)""", arg=min(540, width - 42))
+                        expect_line("测试段15。", 120)
+            print(version, "delayed illustration, UTF-16 progress and page turns matched")
+        finally:
+            reader.close()
+
     def check_pdf_reader():
         # Different page colors let us check the decoded, visible image as well
         # as session storage and the progress sent to the Android service.
@@ -1231,6 +1306,7 @@ def replay(browser, version, checkout):
                         .some(n => n.textContent.includes('书架空空如也'))""")
                     assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
             check_source_controls()
+            check_illustrated_reader()
             check_pdf_reader()
             assert not errors, errors
             return snapshots
@@ -1329,6 +1405,7 @@ def replay(browser, version, checkout):
                 expect(page.locator(locator)).to_contain_text(expected)
                 page.screenshot(path=out / f"{version}-{route}-direct.png")
         check_source_controls()
+        check_illustrated_reader()
         assert not errors, errors
         return snapshots
     finally:
