@@ -11,6 +11,23 @@ import 'package:funread_app_flutter/library_audio.dart';
 import 'package:funread_app_flutter/source_reader.dart' show audioStreamHeaders, defaultUserAgent, sourceUserAgent;
 
 class _AudioShelf extends Fake implements Library {
+  static const origin = 'https://old.invalid';
+  final lookups = <String>[];
+  Map? provider;
+  @override
+  int? sourceEditMaxLine;
+  @override
+  Future<Map?> findSource(bool rss, String key) async {
+    lookups.add(key);
+    return provider?['bookSourceUrl'] == key ? provider : null;
+  }
+  @override
+  Future<List<Map>> publishedSources(String kind, List<Map> rows) async => rows;
+  @override
+  Future<List<Map>> rules(String kind) async => [];
+  @override
+  Future<Map> saveSourceDraft(bool rss, Map? original, Map draft) async =>
+      provider = {...draft, 'lastUpdateTime': 2};
   final entries = <Map>[{'index': 0, 'title': '第一回 海上', 'url': '1', 'end': 120000}];
   final saved = <int>[];
   final bookmarks = <Map<String, dynamic>>[];
@@ -33,7 +50,8 @@ class _AudioShelf extends Fake implements Library {
   Map get exportLabels => const {};
   @override
   Future<Map> reader(String mode, String url, {int? active}) async => {
-    'book': {'bookUrl': url, 'name': '夜航', 'origin': 'gone', 'type': 32, 'durChapterIndex': 0},
+    'book': {'bookUrl': url, 'name': '夜航', 'origin': origin, 'type': 32, 'durChapterIndex': 0},
+    if (provider?['bookSourceUrl'] == origin) 'source': provider,
     'chapter': entries.first, 'count': 1, 'index': 0, 'visible': 1, 'position': saved.lastOrNull ?? 65234,
   };
   @override
@@ -125,9 +143,22 @@ void main() {
     }
     expect(find.text('听书'), findsOneWidget);
     expect(db.saved.last, 34567);
+    db.provider = {'bookSourceName': '旧书源', 'bookSourceUrl': _AudioShelf.origin, 'lastUpdateTime': 1};
     await open(false);
     expect(find.text('00:34'), findsOneWidget);
     expect(find.text('90m'), findsOneWidget);
+    await tap(find.byTooltip('更多选项'));
+    await tap(find.text('编辑书源'));
+    await tester.enterText(find.byKey(const ValueKey((0, 'bookSourceUrl'))), 'https://new.invalid');
+    await tap(find.byTooltip('保存'));
+    expect(db.provider?['bookSourceUrl'], 'https://new.invalid');
+    expect(db.lookups, [_AudioShelf.origin]);
+    expect(find.textContaining('原书源已移除'), findsOneWidget);
+    expect(find.text('00:34'), findsOneWidget);
+    await tap(find.byTooltip('更多选项'));
+    expect(find.text('编辑书源'), findsNothing);
+    await tester.tapAt(const Offset(16, 560));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('播放'));
     await tester.pumpAndSettle();
     expect(find.textContaining('音频来源已删除'), findsOneWidget);

@@ -19,6 +19,7 @@ import 'library_contents.dart';
 import 'library_sources.dart' show editLibrarySource;
 import 'logs.dart' show DiagnosticLog;
 import 'playback_artwork.dart';
+import 'playback_cache.dart';
 import 'playback_resources.dart';
 import 'reader_theme.dart' show readerMenuOption, readerToolbarMenu;
 import 'source_login.dart' show showSourceLogin;
@@ -385,6 +386,7 @@ Future<int> reverseAudioToc(Library db, Map book, int index, String key, bool re
 class _Player extends BaseAudioHandler {
   Narration? narration;
   final _artwork = PlaybackArtwork();
+  final _streams = PlaybackCache();
   final player = AudioPlayer(
     handleInterruptions: false, handleAudioSessionActivation: false, useProxyForRequestHeaders: false,
   );
@@ -576,11 +578,13 @@ class _Player extends BaseAudioHandler {
               )).first,
             );
       if (generation != _generation) return;
+      final stream = await _streams.open(uri, source ?? const {});
+      if (generation != _generation) return;
       final meta = _notice.chapter(book!, item, artwork: _artwork.uri);
       mediaItem.add(meta);
       final duration = await player.setUrl(
-        uri.toString(),
-        headers: offline ? null : audioStreamHeaders(source!),
+        stream.uri.toString(),
+        headers: stream.headers,
         initialPosition: Duration(milliseconds: max(0, offset)),
       );
       if (generation != _generation) return;
@@ -595,6 +599,7 @@ class _Player extends BaseAudioHandler {
       if (generation == _generation) {
         error = '$e';
         loading = false;
+        unawaited(_streams.clear());
         _notify();
       }
     }
@@ -736,6 +741,19 @@ class _Player extends BaseAudioHandler {
 
   void sleep(int value) => _timer.set(value, running: _ready);
 
+  Future<void> _removeSource() async {
+    source = null;
+    _resolvedMedia = {};
+    // A renamed source does not migrate the book. Cancel remote work, but
+    // keep a verified offline track playing and its saved progress intact.
+    if (loading || link != null && !link!.startsWith('file:')) {
+      await _reset(keepChapter: true);
+    } else {
+      await _streams.clear();
+      _notify();
+    }
+  }
+
   @override
   Future<void> customAction(String name, [Map<String, dynamic>? extras]) async {
     if (name == 'ACTION_ADD_TIMER') {
@@ -772,7 +790,7 @@ class _Player extends BaseAudioHandler {
     if (!keepChapter) displayedSpeed = null;
     loading = false;
     link = null;
-    await player.stop();
+    await Future.wait([player.stop(), _streams.clear()]);
     await _writing;
     if (generation == _generation && player.speed != 1) await player.setSpeed(1);
     if (generation == _generation) {
@@ -855,6 +873,16 @@ class _LibraryAudioState extends State<LibraryAudio> {
     if (mounted && _handler != null) _send('play');
   }
 
+  void _message(Object error) {
+    if (!mounted) return;
+    final bottom = min(140.0, MediaQuery.sizeOf(context).height / 4);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(error is FormatException ? error.message : '$error'),
+      behavior: SnackBarBehavior.floating,
+      margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+    ));
+  }
+
   @override
   void dispose() {
     if (_buttons?.reader == _mediaPlay) _buttons?.reader = null;
@@ -933,7 +961,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
       _handler = null;
       await _open();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _message(error);
     } finally {
       _switching = false;
       if (next == null && playing && player?.book?['bookUrl'] == _url) await player!.play();
@@ -1016,7 +1044,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
           }
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _message(error);
     }
     return null;
   }
@@ -1040,17 +1068,28 @@ class _LibraryAudioState extends State<LibraryAudio> {
         case 'login' || 'edit_book_source':
           final db = widget.library;
           final String key = book!['origin'];
-          final row = await db.source(false, key);
+          final row = await db.findSource(false, key);
           if (!mounted || !current()) return;
-          if (action == 'login') {
+          String? saved;
+          if (row != null && action == 'login') {
             await showSourceLogin(context, row);
-          } else {
-            await editLibrarySource(context, db, false, row: row);
+          } else if (row != null) {
+            saved = await editLibrarySource(context, db, false, row: row);
           }
           if (!current()) return;
-          final updated = await db.runtimeSource(await db.source(false, key));
+          final fresh = row == null || saved != null && saved != key ? null : await db.findSource(false, key);
           if (!current()) return;
-          if (handler.source?['lastUpdateTime'] != updated['lastUpdateTime']) handler._resolvedMedia = {};
+          if (fresh == null) {
+            await handler._removeSource();
+            if (current()) throw const FormatException('原书源已移除，可播放已下载的音频或换源');
+            return;
+          }
+          final updated = await db.runtimeSource(fresh);
+          if (!current()) return;
+          if (action == 'login' || handler.source?['lastUpdateTime'] != updated['lastUpdateTime']) {
+            handler._resolvedMedia = {};
+            unawaited(handler._streams.invalidate());
+          }
           handler.source = updated;
         case 'audioPlayWakeLock':
           if (handler._resources.playing) handler._resources.updateLocks(!wakeLock);
@@ -1067,7 +1106,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
           await _stopAndClose(handler);
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _message(error);
     }
   }
 
@@ -1103,7 +1142,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
           return _status('播放内容已切换');
         }
         if (h.error != null) return _status(h.error);
-        return AudioView(
+        return Scaffold(body: AudioView(
           send: _send,
           menu: _menu,
           config: {
@@ -1140,7 +1179,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
             'buffer': h.buffer,
             'duration': h.duration,
           },
-        );
+        ));
       },
     );
   }

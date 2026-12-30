@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/playback_cache.dart';
+import 'package:funread_app_flutter/source_session.dart';
+
+final class _RealHttp extends HttpOverrides {
+  _RealHttp([this.cert]);
+  final String? cert;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(cert == null ? context : (SecurityContext()..setTrustedCertificates(cert!)));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final clip = List.generate(1024, (i) => i % 251);
+  final calls = <({String path, String? agent, String? cookie, String? range})>[];
+  late Directory root, folder;
+  late HttpServer server;
+  late HttpClient player;
+  late PlaybackCache cache;
+  late Uri base;
+  late Completer<void> release;
+  late Map source;
+
+  Future<void> origin(HttpRequest request) async {
+    final path = request.uri.path;
+    final range = request.headers.value('range');
+    final cookie = request.headers.value('cookie');
+    calls.add((path: path, agent: request.headers.value('user-agent'), cookie: cookie, range: range));
+    final out = request.response;
+    out.bufferOutput = false;
+    out.headers.set('content-type', 'audio/wav');
+    out.headers.set('accept-ranges', 'bytes');
+    if (path == '/private') out.headers.set('cache-control', 'no-store');
+    if (path == '/expired') out.headers.set('cache-control', 'max-age=0');
+    if (path == '/html') out.headers.set('content-type', 'text/html');
+    if (path == '/cookie') out.headers.set('set-cookie', 'sid=changed; Secure; Path=/');
+    if (path == '/redirect') {
+      await out.redirect(base.resolve('/elsewhere'));
+      return;
+    }
+    if (path == '/same') {
+      await out.redirect(Uri.parse('/cookie'));
+      return;
+    }
+    if (range == 'bytes=1024-') {
+      out.statusCode = 416;
+      out.headers.set('content-range', 'bytes */1024');
+    } else if (range == 'bytes=7-9') {
+      out.statusCode = 206;
+      out.headers.set('content-range', 'bytes 7-9/1024');
+      out.contentLength = 3;
+      out.add(clip.sublist(7, 10));
+    } else {
+      if (range == 'bytes=0-') {
+        out.statusCode = 206;
+        out.headers.set('content-range', 'bytes 0-1023/1024');
+      }
+      if (path != '/chunked') out.contentLength = clip.length;
+      if (request.method == 'GET') {
+        out.add(clip.sublist(0, 50));
+        if (path == '/slow') {
+          await out.flush();
+          await release.future;
+        }
+        out.add(clip.sublist(50));
+      }
+    }
+    await out.close();
+  }
+
+  Future<void> connect(Future<void> Function() run) => HttpOverrides.runWithHttpOverrides(() async {
+    calls.clear();
+    root = await Directory.systemTemp.createTemp('funread-audio-cache-');
+    folder = Directory('${root.path}/funread-audio');
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    base = Uri.parse('http://127.0.0.1:${server.port}');
+    source = {
+      'bookSourceUrl': base.toString(), 'lastUpdateTime': 1,
+      'header': {'User-Agent': 'Audio/526', 'Cookie': 'sid=never'},
+    };
+    release = Completer<void>();
+    server.listen(origin);
+    player = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    cache = PlaybackCache(cache: () async => root, capacity: 2048);
+    try {
+      await run();
+    } finally {
+      if (!release.isCompleted) release.complete();
+      player.close(force: true);
+      await cache.clear();
+      await server.close(force: true);
+      await root.delete(recursive: true);
+    }
+  }, _RealHttp());
+
+  Future<Uri> open(String path) async => (await cache.open(base.resolve(path), source)).uri;
+  Future<HttpClientResponse> load(Uri stream, {String? range, String method = 'GET', bool web = false}) async {
+    final request = await player.openUrl(method, stream);
+    if (range != null) request.headers.set('range', range);
+    if (web) request.headers.set('origin', 'https://example.invalid');
+    return request.close().timeout(const Duration(seconds: 5));
+  }
+
+  Future<List<int>> read(Uri stream, {int status = 200, String? range, String? responseRange,
+      String method = 'GET', bool web = false}) async {
+    final response = await load(stream, range: range, method: method, web: web);
+    expect(response.statusCode, status);
+    expect(response.headers.value('content-range'), responseRange);
+    expect(response.headers.value('set-cookie'), isNull);
+    return response.fold<List<int>>([], (all, part) => all..addAll(part));
+  }
+
+  test('两回重播只请求两次，整段、后缀和越界拖动按 Range 返回，停止释放回环和文件', () => connect(() async {
+    final first = await open('/one.wav?token=private');
+    expect(first.host, '127.0.0.1');
+    expect(first.toString(), isNot(contains('private')));
+    expect(await read(first.replace(path: '/bad'), status: 404), isEmpty);
+    expect(await read(first.replace(query: 'bad'), status: 404), isEmpty);
+    expect(await read(first, web: true, status: 404), isEmpty);
+    expect(await read(first, method: 'POST', status: 405), isEmpty);
+    expect(await read(first, range: 'bytes=0-2,4-9', status: 416), isEmpty);
+    expect(calls, isEmpty);
+    expect(await read(first), clip);
+    expect(await read(first, range: 'bytes=7-9', status: 206, responseRange: 'bytes 7-9/1024'), clip.sublist(7, 10));
+    expect(await read(await open('/two.wav')), clip);
+    final again = await open('/one.wav?token=private');
+    expect(again, isNot(first));
+    expect(await read(again), clip);
+    expect(await read(again, method: 'HEAD'), isEmpty);
+    for (final range in ['bytes=1017-', 'bytes=-7', 'bytes=1017-9999']) {
+      expect(await read(again, range: range, status: 206, responseRange: 'bytes 1017-1023/1024'), clip.sublist(1017));
+    }
+    for (final range in ['bytes=1024-', 'bytes=5-1', 'bytes=-', 'bytes=-0', 'bytes=0-1,5-9', 'other']) {
+      expect(await read(again, range: range, status: 416, responseRange: 'bytes */1024'), isEmpty);
+    }
+    expect(calls.map((r) => r.path), ['/one.wav', '/two.wav']);
+    expect(calls.every((r) => r.cookie == null && r.agent == 'Audio/526'), isTrue);
+    final files = await folder.list().toList();
+    expect(files, hasLength(2));
+    expect(files.every((f) => RegExp(r'^track-[a-f0-9]{32}\.bin$').hasMatch(f.uri.pathSegments.last)), isTrue);
+    await cache.clear();
+    expect(await folder.list().isEmpty, isTrue);
+    await expectLater(load(again), throwsA(isA<IOException>()));
+    expect(await read(await open('/one.wav?token=private')), clip);
+    expect(calls, hasLength(3));
+  }));
+
+  test('透传上游 Range 和 416，仅完整的响应可复用，HEAD 和不可缓存资源不写入', () => connect(() async {
+    final stream = await open('/one.wav');
+    expect(await read(stream, method: 'HEAD'), isEmpty);
+    expect(await read(stream, range: 'bytes=7-9', status: 206, responseRange: 'bytes 7-9/1024'), [7, 8, 9]);
+    expect(await read(stream, range: 'bytes=1024-', status: 416, responseRange: 'bytes */1024'), isEmpty);
+    expect(await read(stream, range: 'bytes=0-', status: 206, responseRange: 'bytes 0-1023/1024'), clip);
+    expect(await read(stream), clip);
+    expect(calls.map((r) => r.range), [null, 'bytes=7-9', 'bytes=1024-', 'bytes=0-']);
+    for (final name in ['private', 'expired', 'html', 'cookie', 'chunked']) {
+      final uri = await open('/$name');
+      expect(await read(uri), clip);
+      expect(await read(uri), clip);
+      expect(calls.where((r) => r.path == '/$name'), hasLength(2));
+    }
+    expect((await folder.list().toList()), hasLength(1));
+  }));
+
+  test('按访问顺序淘汰，签名、书源修订、公共请求头和登录变动均隔离缓存', () => connect(() async {
+    for (final path in ['one', 'two', 'one', 'three', 'two']) {
+      expect(await read(await open('/$path')), clip);
+    }
+    expect(calls.map((r) => r.path), ['/one', '/two', '/three', '/two']);
+    expect(await folder.list().length, 2);
+    expect(await read(await open('/two?token=abc')), clip);
+    source['lastUpdateTime'] = 2;
+    expect(await read(await open('/two?token=abc')), clip);
+    source['header'] = {'User-Agent': 'Audio/527'};
+    final track = await open('/two?token=abc');
+    expect(await read(track), clip);
+    expect(calls, hasLength(7));
+    await cache.invalidate();
+    expect(await folder.list().isEmpty, isTrue);
+    expect(await read(track), clip);
+    expect(calls, hasLength(8));
+    expect(calls.last.agent, 'Audio/527');
+  }));
+
+  test('首包在响应结束前可播放，断流前后均不能把半首写为完整缓存', () => connect(() async {
+    final stream = await open('/slow');
+    final response = await load(stream);
+    final bytes = await response.first.timeout(const Duration(seconds: 2));
+    expect(bytes, clip.take(50));
+    await cache.clear().timeout(const Duration(seconds: 2));
+    release.complete();
+    expect(await folder.list().isEmpty, isTrue);
+    expect(await read(await open('/slow')), clip);
+    expect(calls, hasLength(2));
+  }));
+
+  test('同站登录流播按当前会话取音频，登录响应不进缓存，跨站跳转不发送 Cookie', () => connect(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final cert = '${root.path}/cert.pem', key = '${root.path}/key.pem';
+    final result = await Process.run('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert,
+    ]);
+    expect(result.exitCode, 0, reason: result.stderr);
+    final secure = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0,
+        SecurityContext()..useCertificateChain(cert)..usePrivateKey(key));
+    addTearDown(() => secure.close(force: true));
+    secure.listen(origin);
+    final url = Uri.parse('https://127.0.0.1:${secure.port}/track.wav');
+    source.addAll({'bookSourceUrl': url.origin, 'enabledCookieJar': 1, #session: true});
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final uri = (await cache.open(url, source)).uri;
+      expect(await read(uri), clip);
+      await saveSession(source, 'sid=one');
+      expect(await read(uri), clip);
+      await saveSession(source, 'sid=two');
+      expect(await read(uri), clip);
+      final same = (await cache.open(url.resolve('/same'), source)).uri;
+      expect(await read(same), clip);
+      expect(await sourceCookie(source, url), 'sid=changed');
+      final cross = (await cache.open(url.resolve('/redirect'), source)).uri;
+      expect(await read(cross, status: 502), isEmpty);
+      expect(calls.map((r) => r.path), ['/track.wav', '/track.wav', '/track.wav', '/same', '/cookie', '/redirect']);
+      expect(calls.map((r) => r.cookie), [null, 'sid=one', 'sid=two', 'sid=two', 'sid=two', 'sid=changed']);
+      expect(await folder.list().length, 1);
+    }, _RealHttp(cert));
+  }));
+
+  test('只清理专属临时文件，不跟随符号链接，离线文件和自适应播放跳过回环', () => connect(() async {
+    await folder.create();
+    final stale = await File('${folder.path}/track-${'a' * 32}.bin').writeAsString('stale');
+    final other = await File('${folder.path}/mine').writeAsString('mine');
+    final link = await Link('${folder.path}/track-${'b' * 32}.bin').create(other.path);
+    final track = await open('/one');
+    expect(await read(track), clip);
+    expect(await stale.exists(), isFalse);
+    final stored = (await folder.list(followLinks: false).where((f) => f is File && f.path != other.path).single);
+    await stored.delete();
+    await Link(stored.path).create(other.path);
+    expect(await read(track), clip);
+    expect(calls, hasLength(2));
+    await cache.clear();
+    expect(await link.exists(), isTrue);
+    expect(await other.readAsString(), 'mine');
+    expect((await cache.open(other.uri, const {})), (uri: other.uri, headers: null));
+    for (final path in ['voice.M3U8?token=public', 'voice.mpd', 'list#stream.m3u8']) {
+      final url = base.resolve(path);
+      final adaptive = await cache.open(url, source);
+      expect(adaptive.uri, url);
+      expect(adaptive.headers, {'user-agent': 'Audio/526'});
+    }
+  }));
+}

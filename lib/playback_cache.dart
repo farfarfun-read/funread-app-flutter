@@ -1,0 +1,335 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'source_reader.dart';
+import 'source_session.dart';
+
+typedef _Clip = ({File file, int length, String type, DateTime expires});
+
+String _nonce() {
+  final random = Random.secure();
+  return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+}
+
+Future<bool> _directory(Directory directory) async =>
+    await FileSystemEntity.type(directory.path, followLinks: false) == FileSystemEntityType.directory;
+
+Future<void> _remove(File file) async {
+  try {
+    if (await _directory(file.parent) &&
+        await FileSystemEntity.type(file.path, followLinks: false) == FileSystemEntityType.file) {
+      await file.delete();
+    }
+  } on FileSystemException {
+    // The OS can reclaim temporary files at any time.
+  }
+}
+
+/// A single player's progressive audio. The index is private to this book
+/// session. Only completed downloads enter it, never offline library files.
+class PlaybackCache {
+  PlaybackCache({this.cache = getTemporaryDirectory, this.capacity = 100 << 20});
+  final Future<Directory> Function() cache;
+  final int capacity;
+  late final _directoryPath = _prepare();
+  final _files = <String, _Clip>{};
+  _Track? _track;
+  int _generation = 0;
+  int _revision = 0;
+
+  Future<Directory?> _prepare() async {
+    try {
+      final dir = Directory('${(await cache()).path}/funread-audio');
+      await dir.create();
+      if (!await _directory(dir)) return null;
+      final owned = RegExp(r'^track-[a-f0-9]{32}\.bin$');
+      // Remove leftovers from a killed process without following links.
+      await for (final entry in dir.list(followLinks: false)) {
+        if (entry is File && owned.hasMatch(entry.uri.pathSegments.last)) await _remove(entry);
+      }
+      return dir;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({Uri uri, Map<String, String>? headers})> open(Uri url, Map source) async {
+    final generation = ++_generation;
+    final previous = _track;
+    _track = null;
+    await previous?.close();
+    if (url.scheme == 'file') return (uri: url, headers: null);
+    sourceUri(url.toString());
+    final headers = audioStreamHeaders(source);
+    final direct = (uri: url, headers: headers);
+    // Keep adaptive manifests and their relative segment URLs in Media3.
+    if ([url.path, url.fragment].any((part) => RegExp(r'\.(m3u8|mpd)$', caseSensitive: false).hasMatch(part))) {
+      return direct;
+    }
+    if (generation != _generation) throw const FormatException('播放内容已切换');
+    final HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    } on SocketException {
+      return direct;
+    }
+    if (generation != _generation) {
+      await server.close(force: true);
+      throw const FormatException('播放内容已切换');
+    }
+    final track = _track = _Track(this, server, url, source, headers);
+    return (uri: track.start(), headers: null);
+  }
+
+  Future<void> invalidate() async {
+    _revision++;
+    final expired = _files.values.toList();
+    _files.clear();
+    for (final clip in expired) {
+      await _remove(clip.file);
+    }
+  }
+
+  Future<void> clear() async {
+    _generation++;
+    final previous = _track;
+    _track = null;
+    await Future.wait([invalidate(), if (previous != null) previous.close()]);
+  }
+
+  Future<File?> _reserve(int size) async {
+    final dir = await _directoryPath;
+    if (dir == null || !await _directory(dir)) return null;
+    var used = _files.values.fold<int>(0, (sum, clip) => sum + clip.length);
+    while (_files.isNotEmpty && (used + size > capacity || _files.length >= 128)) {
+      final oldest = _files.remove(_files.keys.first)!;
+      used -= oldest.length;
+      await _remove(oldest.file);
+    }
+    return File('${dir.path}/track-${_nonce()}.bin').create(exclusive: true);
+  }
+}
+
+class _Track {
+  _Track(this.cache, this.server, this.url, this.source, this.headers);
+  final PlaybackCache cache;
+  final HttpServer server;
+  final Uri url;
+  final Map source;
+  final Map<String, String> headers;
+  final _client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 12)
+    ..autoUncompress = false
+    ..findProxy = (_) => 'DIRECT';
+  final _path = '/${_nonce()}';
+  final _pending = <Future<void>>{};
+  late final _key = sha256.convert(utf8.encode(jsonEncode([
+    source['bookSourceUrl'], source['lastUpdateTime'], url.toString(), headers,
+  ]))).toString();
+  bool _writing = false;
+  bool get _live => cache._track == this;
+
+  Uri start() {
+    server.idleTimeout = const Duration(seconds: 12);
+    server.listen((request) {
+      final done = _serve(request);
+      _pending.add(done);
+      done.whenComplete(() => _pending.remove(done));
+    }, onError: (Object _) {});
+    return Uri.http('127.0.0.1:${server.port}', _path);
+  }
+
+  Future<void> close() async {
+    _client.close(force: true);
+    await server.close(force: true);
+    await Future.wait(_pending.toList());
+  }
+
+  Future<HttpClientResponse> _fetch(String method, String? range, SourceSession? session) async {
+    final authenticated = session != null;
+    var target = url;
+    for (var hop = 0; hop < 6 && _live; hop++) {
+      final upstream = await _client.openUrl(method, target);
+      upstream.followRedirects = false;
+      headers.forEach(upstream.headers.set);
+      upstream.headers.set('accept-encoding', 'identity');
+      if (range != null) upstream.headers.set('range', range);
+      if (session != null) upstream.headers.set('cookie', session.header);
+      final response = await upstream.close().timeout(const Duration(seconds: 35));
+      final cookies = response.headers['set-cookie'];
+      if (session != null && cookies != null) await session.receive(cookies);
+      if (!response.isRedirect) return response;
+      await response.listen(null).cancel();
+      target = sourceUri(response.headers.value('location') ?? '', target);
+      // Check cookie path and current login on each same-origin hop. Never
+      // give a redirected host the original credentials or expose them locally.
+      if (authenticated) {
+        if (target.origin != url.origin) throw const FormatException('登录请求不可跨站跳转');
+        session = await sourceSession(source, target);
+      }
+    }
+    throw const FormatException('音频重定向次数过多或播放已取消');
+  }
+
+  Future<void> _serve(HttpRequest request) async {
+    final out = request.response;
+    // Send even a small first packet immediately. Native seeks and stopping
+    // can close the player socket while the origin is still sending bytes.
+    out.bufferOutput = false;
+    out.done.ignore();
+    try {
+      if (!_live || request.uri.path != _path || request.uri.hasQuery ||
+          request.headers.host != '127.0.0.1' || request.headers['origin'] != null) {
+        out.statusCode = 404;
+        return;
+      }
+      if (request.method != 'GET' && request.method != 'HEAD') {
+        out.statusCode = 405;
+        return;
+      }
+      final range = request.headers.value('range');
+      final session = await sourceSession(source, url);
+      final clip = cache._files[_key];
+      if (session == null && clip != null && await _cached(request, clip, range)) return;
+      if (range != null && !_range.hasMatch(range)) {
+        out.statusCode = 416;
+        return;
+      }
+      if (!_live) return;
+      final revision = cache._revision;
+      final incoming = await _fetch(request.method, range, session);
+      out.statusCode = incoming.statusCode;
+      for (final header in ['content-type', 'content-range', 'accept-ranges', 'content-encoding']) {
+        final value = incoming.headers.value(header);
+        if (value != null) out.headers.set(header, value);
+      }
+      final length = incoming.contentLength;
+      out.contentLength = length;
+      final body = incoming.timeout(const Duration(seconds: 35));
+      final type = incoming.headers.contentType?.mimeType ?? 'application/octet-stream';
+      final control = incoming.headers['cache-control']?.join(',').toLowerCase() ?? '';
+      final lifetime = int.tryParse(RegExp(r'\bmax-age\s*=\s*(\d+)').firstMatch(control)?[1] ?? '') ?? 86400;
+      final complete = incoming.statusCode == 200 ||
+          incoming.statusCode == 206 && incoming.headers.value('content-range') == 'bytes 0-${length - 1}/$length';
+      if (request.method == 'GET' && complete &&
+          length > 0 && length <= cache.capacity && !_writing && _live &&
+          session == null && incoming.headers['set-cookie'] == null && incoming.headers['content-encoding'] == null &&
+          (type.startsWith('audio/') || type == 'application/octet-stream' || type == 'video/mp4') &&
+          lifetime > 0 && !RegExp(r'no-store|no-cache').hasMatch(control)) {
+        final expires = DateTime.now().add(Duration(seconds: min(lifetime, 86400)));
+        _writing = true;
+        try {
+          await _copy(out, body, length, type, expires, revision);
+        } finally {
+          _writing = false;
+        }
+      } else {
+        await for (final chunk in body) {
+          out.add(chunk);
+          await out.flush();
+        }
+      }
+    } catch (_) {
+      // A seek closes the previous connection. Errors can contain signed URLs.
+      try {
+        out.statusCode = 502;
+      } catch (_) {}
+    } finally {
+      try {
+        await out.close();
+      } catch (_) {}
+    }
+  }
+
+  static final _range = RegExp(r'^bytes=(\d*)-(\d*)$');
+
+  Future<bool> _cached(HttpRequest request, _Clip clip, String? range) async {
+    final length = clip.length;
+    if (DateTime.now().isAfter(clip.expires) || !await _directory(clip.file.parent) ||
+        await FileSystemEntity.type(clip.file.path, followLinks: false) != FileSystemEntityType.file ||
+        await clip.file.length() != length) {
+      if (cache._files[_key] == clip) cache._files.remove(_key);
+      await _remove(clip.file);
+      return false;
+    }
+    if (!_live || cache._files[_key] != clip) return false;
+    cache._files..remove(_key)..[_key] = clip;
+    final out = request.response;
+    out.headers.set('accept-ranges', 'bytes');
+    out.headers.set('content-type', clip.type);
+    var start = 0, end = length;
+    if (range != null) {
+      final match = _range.firstMatch(range);
+      final first = int.tryParse(match?[1] ?? '');
+      final last = int.tryParse(match?[2] ?? '');
+      if (match == null || (first == null && last == null) ||
+          first == null && (match[1]!.isNotEmpty || last == 0) ||
+          last == null && match[2]!.isNotEmpty || first != null && (first >= length || last != null && last < first)) {
+        out.statusCode = 416;
+        out.headers.set('content-range', 'bytes */$length');
+        return true;
+      }
+      start = first ?? max(0, length - last!);
+      if (first != null && last != null) end = min(length - 1, last) + 1;
+      out.statusCode = 206;
+      out.headers.set('content-range', 'bytes $start-${end - 1}/$length');
+    }
+    out.contentLength = end - start;
+    if (request.method == 'GET') await out.addStream(clip.file.openRead(start, end));
+    return true;
+  }
+
+  Future<void> _copy(HttpResponse out, Stream<List<int>> body, int length, String type, DateTime expires, int revision) async {
+    File? file;
+    RandomAccessFile? sink;
+    var count = 0;
+    List<int>? last;
+    try {
+      try {
+        file = await cache._reserve(length);
+        sink = await file?.open(mode: FileMode.writeOnly);
+      } on FileSystemException {
+        // A full cache must not prevent online playback.
+      }
+      await for (final chunk in body) {
+        if (!_live) return;
+        count += chunk.length;
+        if (sink != null && count <= length) {
+          try {
+            await sink.writeFrom(chunk);
+          } on FileSystemException {
+            await sink.close();
+            sink = null;
+          }
+        }
+        // Finish publishing before the player sees EOF and selects another
+        // chapter. All preceding packets are immediately available to play.
+        if (count == length) {
+          last = chunk;
+        } else {
+          out.add(chunk);
+          await out.flush();
+        }
+      }
+      if (file != null && sink != null && count == length) {
+        await sink.close();
+        sink = null;
+        if (_live && revision == cache._revision) {
+          final old = cache._files[_key];
+          cache._files[_key] = (file: file, length: length, type: type, expires: expires);
+          file = null;
+          if (old != null) await _remove(old.file);
+        }
+      }
+      if (last != null) out.add(last);
+    } finally {
+      await sink?.close();
+      if (file != null) await _remove(file);
+    }
+  }
+}
