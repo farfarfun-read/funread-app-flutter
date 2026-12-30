@@ -20,7 +20,38 @@ void main() {
     expect(ready(), isTrue);
   }
 
-  testWidgets('网络导入保留内网 HTTP 地址，分类隔离历史，删除后不再建议', (tester) async {
+  testWidgets('批量分组按名称或单词开头筛选建议，选择后提交原名称', (tester) async {
+    const colors = {'background': 0xfff6f7fb, 'primary': 0xff2438cf, 'accent': 0xff015cff, 'text': 0xff222222};
+    String? selected;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () async => selected = await sourceGroupInput(context, colors, '添加分组',
+          suggestions: const ['Alpha', 'Cat Alpha', 'Natalie', '中文分组']),
+      child: const Text('打开'),
+    )))));
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('打开'));
+    final input = find.byType(TextField);
+    await tap(input);
+    expect(find.text('Natalie'), findsOneWidget);
+    await tester.enterText(input, 'aL');
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Cat Alpha'), findsOneWidget);
+    expect(find.text('Natalie'), findsNothing);
+    await tester.enterText(input, '分组');
+    await tester.pumpAndSettle();
+    expect(find.text('中文分组'), findsNothing);
+    await tester.enterText(input, 'cat a');
+    await tester.pumpAndSettle();
+    await tap(find.text('Cat Alpha'));
+    await tap(find.text('确定'));
+    expect(selected, 'Cat Alpha');
+  });
+
+  testWidgets('网络导入保留内网 HTTP 地址，分类隔离历史，按前缀筛选且删除后不再建议', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     const colors = {'background': 0xfff6f7fb, 'primary': 0xff2438cf, 'accent': 0xff015cff, 'text': 0xff222222};
     const url = 'http://10.0.2.2:7654/book-source.json';
@@ -48,6 +79,11 @@ void main() {
     await tap(find.text('取消'));
     await tap(find.text('bookSource'));
     await tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'book-source');
+    await tester.pumpAndSettle();
+    expect(find.text(url), findsNothing);
+    await tester.enterText(find.byType(TextField), 'HTTP://10');
+    await tester.pumpAndSettle();
     await tap(find.text(url));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, url);
     await tap(find.text('取消'));

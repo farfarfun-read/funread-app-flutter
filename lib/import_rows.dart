@@ -9,6 +9,7 @@ import 'reader_theme.dart' show readerMenuButton, ruleInput;
 import 'search_scope.dart' show orderedSourceGroups;
 import 'selection_bar.dart' show selectionCount;
 import 'source_fields.dart' show CodeEditorPanel;
+import 'source_groups.dart' show sourceSuggestions;
 
 const importOptions = {
   'importKeepName': ('keep_original_name', '保留原名称'),
@@ -187,13 +188,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           )),
           Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Autocomplete<String>(
             optionsMaxHeight: 180,
-            optionsBuilder: (input) {
-              final prefix = input.text.toLowerCase();
-              return groups.where((value) {
-                final group = value.toLowerCase();
-                return group.startsWith(prefix) || group.split(' ').any((word) => word.startsWith(prefix));
-              });
-            },
+            optionsBuilder: (input) => sourceSuggestions(groups, input.text),
             onSelected: (group) => value = group,
             fieldViewBuilder: (_, controller, focus, submit) => TextFormField(
               controller: controller, focusNode: focus,

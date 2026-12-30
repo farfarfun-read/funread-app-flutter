@@ -345,13 +345,26 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   }
 
   Future<void> _paste(bool scan) async {
-    var text = scan ? await widget.scan!() : (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (!mounted || scan && text == null) return;
-    if (text == null || text.trim().isEmpty) throw const FormatException('剪贴板为空');
-    text = text.trim();
-    if (!widget.rss && widget.download != null && RegExp(r'^https?://', caseSensitive: false).hasMatch(text)) {
-      text = await widget.download!(text);
-      if (text == null || !mounted) return;
+    final input = scan ? await widget.scan!() : (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (!mounted || scan && input == null) return;
+    if (input == null || input.trim().isEmpty) throw const FormatException('剪贴板为空');
+    var text = input.trim();
+    if (!widget.rss && widget.download != null) {
+      // The editor also accepts a document containing another URL. Go through
+      // the confirmation callback for every document and bound the chain.
+      final links = <Uri>{};
+      final link = RegExp(r'^https?://', caseSensitive: false);
+      while (link.hasMatch(text)) {
+        if (text.length > 8 << 20) throw const FormatException('来源配置过大');
+        final uri = Uri.tryParse(text);
+        if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+          throw const FormatException('无效的书源链接');
+        }
+        if (!links.add(uri) || links.length > 6) throw const FormatException('书源链接重复或过多');
+        final next = await widget.download!(text);
+        if (next == null || !mounted) return;
+        text = next.trim();
+      }
     }
     final row = pastedSource(text, widget.rss);
     FocusScope.of(context).unfocus();

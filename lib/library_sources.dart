@@ -69,7 +69,7 @@ Future<String?> networkImportDialog(BuildContext context, String kind, Map color
   final route = DialogRoute<String>(
     context: context, barrierColor: const Color(0x99000000),
     builder: (dialog) => StatefulBuilder(builder: (_, update) {
-      final urls = history.where((item) => item.toLowerCase().contains(input.text.trim().toLowerCase()));
+      Iterable<String> urls() => sourceSuggestions(history, input.text);
       void submit() => Navigator.pop(dialog, input.text.trim());
       return ReaderTheme(config: colors, child: AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
@@ -82,7 +82,7 @@ Future<String?> networkImportDialog(BuildContext context, String kind, Map color
         title: Text(dialog.label('import_on_line', '网络导入')),
         content: SizedBox(width: 480, child: LayoutBuilder(builder: (_, bounds) {
           void suggest() {
-            if (urls.isEmpty) {
+            if (urls().isEmpty) {
               if (menu.isOpen) menu.close();
             } else if (!menu.isOpen) {
               menu.open();
@@ -92,7 +92,7 @@ Future<String?> networkImportDialog(BuildContext context, String kind, Map color
             controller: menu,
             crossAxisUnconstrained: false,
             menuChildren: [
-              for (final url in urls) SizedBox(width: bounds.maxWidth, child: Row(children: [
+              for (final url in urls()) SizedBox(width: bounds.maxWidth, child: Row(children: [
                 Expanded(child: MenuItemButton(onPressed: () {
                   input.value = TextEditingValue(text: url, selection: TextSelection.collapsed(offset: url.length));
                 }, child: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis))),

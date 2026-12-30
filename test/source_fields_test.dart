@@ -114,6 +114,65 @@ void main() {
     });
   }
 
+  testWidgets('逐层确认书源链接，取消、循环或无效响应保留草稿，最终旧规则只回填到编辑器', (tester) async {
+    const url = 'https://origin.invalid/library';
+    const next = 'https://mirror.invalid/rules';
+    final downloads = <String>[];
+    final replies = <String?>[];
+    var saved = false;
+    await tester.pumpWidget(MaterialApp(home: SourceFieldsPanel(
+      original: const {'bookSourceName': '原名', 'bookSourceUrl': 'https://old.invalid'},
+      rss: false, save: (_) async { saved = true; }, scan: () async => url,
+      download: (link) async {
+        downloads.add(link);
+        return replies.removeAt(0);
+      },
+    )));
+    final name = find.byKey(const ValueKey((0, 'bookSourceName')));
+    await tester.enterText(name, '草稿');
+    Future<void> scan(List<String?> values, List<String> expected, {String? error}) async {
+      downloads.clear();
+      replies.addAll(values);
+      await tester.tap(find.byTooltip('更多菜单'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('二维码导入'));
+      await tester.tap(find.text('二维码导入'));
+      await tester.pumpAndSettle();
+      expect(downloads, expected);
+      expect(replies, isEmpty);
+      expect(saved, isFalse);
+      if (error != null) {
+        expect(find.text(error), findsOneWidget);
+        expect(find.textContaining('secret'), findsNothing);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+    }
+    await scan(['  $next\n', null], [url, next]);
+    expect(find.text('草稿'), findsOneWidget);
+    await scan([next, url], [url, next], error: '书源链接重复或过多');
+    await scan([for (var i = 1; i <= 6; i++) '$next/$i'], [url, for (var i = 1; i <= 5; i++) '$next/$i'],
+        error: '书源链接重复或过多');
+    await scan(['https://user:secret@mirror.invalid/'], [url], error: '无效的书源链接');
+    await scan([next, 'invalid: secret'], [url, next], error: '书源格式不对');
+    expect(find.text('草稿'), findsOneWidget);
+    await scan([next, jsonEncode([{
+      'bookSourceName': '旧版回放527', 'bookSourceUrl': 'https://legacy.example.invalid', 'enable': false,
+      'ruleSearchUrl': '/q?k=searchKey&p=searchPage', 'ruleSearchList': 'li|article',
+      'ruleSearchName': 'a@text#旧#新', 'ruleBookContent': r'$p@text',
+    }])], [url, next]);
+    expect(find.text('旧版回放527'), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isFalse);
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    for (final value in ['/q?k={{key}}&p={{page}}', 'li||article', 'a@text##旧##新']) {
+      expect(find.text(value), findsOneWidget);
+    }
+    await tester.tap(find.text('正文'));
+    await tester.pumpAndSettle();
+    expect(find.text('p@text'), findsOneWidget);
+  });
+
   testWidgets('书源编辑菜单按工具栏右边缘对齐，自动补全勾选在右侧，末尾帮助可滚动触达', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));

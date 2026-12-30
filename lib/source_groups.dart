@@ -6,6 +6,16 @@ import 'api.dart';
 import 'app_labels.dart';
 import 'reader_theme.dart';
 
+// Android uses ArrayAdapter for both group names and network import history.
+Iterable<String> sourceSuggestions(Iterable<String> values, String text) {
+  if (text.isEmpty) return values;
+  final prefix = text.toLowerCase();
+  return values.where((value) {
+    final name = value.toLowerCase();
+    return name.startsWith(prefix) || name.split(' ').any((word) => word.startsWith(prefix));
+  });
+}
+
 Future<void> showSourceGroups(BuildContext context, Library db, String table, Map colors) =>
     readerDialog<void>(
       context: context,
@@ -35,10 +45,7 @@ Future<String?> sourceGroupInput(BuildContext context, Map colors, String title,
           ? TextFormField(initialValue: initial, autofocus: true, decoration: decoration, onChanged: (v) => value = v)
           : Autocomplete<String>(
               optionsMaxHeight: 180,
-              optionsBuilder: (input) {
-                final text = input.text.trim().toLowerCase();
-                return suggestions.where((name) => name.toLowerCase().contains(text));
-              },
+              optionsBuilder: (input) => sourceSuggestions(suggestions, input.text),
               onSelected: (name) => value = name,
               fieldViewBuilder: (_, controller, focus, submit) => TextField(
                 controller: controller, focusNode: focus, autofocus: true,
