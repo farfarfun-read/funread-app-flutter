@@ -24,8 +24,11 @@ void main() {
   });
 
   test('漫画自动缓存按章节进度保留双侧边界，0 不清理，显式清理保护本地原件和手动下载', () async {
-    final root = await Directory.systemTemp.createTemp('manga-cache-');
-    addTearDown(() => root.delete(recursive: true));
+    final sandbox = await Directory.systemTemp.createTemp('manga-cache-');
+    addTearDown(() => sandbox.delete(recursive: true));
+    final data = await Directory('${sandbox.path}/data').create();
+    final alias = await Link('${sandbox.path}/user-0').create(data.path);
+    final root = await Directory('${alias.path}/databases').create();
     final db = await Library.open(root.path, 'zh_CN');
     addTearDown(db.close);
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

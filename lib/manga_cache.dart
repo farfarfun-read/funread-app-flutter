@@ -13,7 +13,17 @@ import 'source_session.dart';
 // These files only represent automatic page loads. User downloads live in
 // media/ and are indexed separately, including upgraded or edited books.
 String _key(String value) => sha256.convert(utf8.encode(value)).toString();
-Directory _root(Library db) => Directory('${db.directoryPath}/manga-cache');
+
+Future<Directory?> _root(Library db, {bool create = false}) async {
+  // Android can alias the app root. Reject links below it, including databases.
+  final directory = Directory(db.directoryPath).absolute;
+  final app = directory.parent;
+  final path = '${await app.resolveSymbolicLinks()}${directory.path.substring(app.path.length)}';
+  if (await directory.resolveSymbolicLinks() != path) return null;
+  final cache = Directory('$path/manga-cache');
+  return await _directory(cache, create: create) ? cache : null;
+}
+
 final _bookName = RegExp(r'^[0-9a-f]{64}$');
 final _pageName = RegExp(r'^([0-9a-f]{64})-[0-9a-f]{64}\.img$');
 final _pendingName = RegExp(r'^[0-9a-f]{64}-[0-9a-f]{64}\.img\.[0-9a-f]{16}\.part$');
@@ -73,9 +83,9 @@ Future<Uint8List> mangaImage(
   final target = sourceUri(link, Uri.tryParse(source['bookSourceUrl'] ?? ''));
   final session = await sourceCookie(source, target);
   try {
-    final cache = _root(db);
-    final folder = Directory('${cache.path}/${_key(book)}');
-    if (await _directory(cache, create: true) && await _directory(folder, create: true)) {
+    final cache = await _root(db, create: true);
+    final folder = cache == null ? null : Directory('${cache.path}/${_key(book)}');
+    if (folder != null && await _directory(folder, create: true)) {
       // Separate signed-in pages from guest or other account responses.
       final image = _key(jsonEncode([source['bookSourceUrl'], source['lastUpdateTime'], link, session]));
       page = File('${folder.path}/${_key(chapter)}-$image.img');
@@ -103,8 +113,8 @@ Future<Uint8List> mangaImage(
 /// BookHelp.clearComicCache uses the current TOC order and inclusive bounds.
 /// Zero disables chapter trimming. Explicit cleanup only removes managed files.
 Future<void> cleanMangaCache(Library db, {int retain = 0, int ahead = 10, bool all = false}) async {
-  final cache = _root(db);
-  if (!await _directory(cache)) return;
+  final cache = await _root(db);
+  if (cache == null) return;
   final books = <String, Map>{
     if (!all)
       for (final book in await db.books()) _key(book['bookUrl']): book,
