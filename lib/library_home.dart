@@ -1704,7 +1704,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
 
   Future<void> _ruleHelp(int tab) {
-    final name = ['replaceRuleHelp', 'txtTocRuleHelp', 'dictRuleHelp'][tab];
+    final name = tab == 4 ? 'httpTTSHelp' : ['replaceRuleHelp', 'txtTocRuleHelp', 'dictRuleHelp'][tab];
     return _showText(_label('help', '帮助'), 'web/help/md/$name.md');
   }
 

@@ -98,6 +98,12 @@ void main() {
     expect(boxes.single.top, lessThan(20));
   });
 
+  testWidgets('在线朗读帮助随应用提供原版的文本和语速变量说明', (tester) async {
+    final help = await rootBundle.loadString('android/app/src/main/assets/web/help/md/httpTTSHelp.md');
+    expect(help, contains('speakText //朗读文本'));
+    expect(help, contains('speakSpeed //朗读速度'));
+  });
+
   testWidgets('调试帮助示例保留缩进和换行，长链接按可见宽度折行', (tester) async {
     final help = await rootBundle.loadString('android/app/src/main/assets/web/help/md/debugHelp.md');
     const lines = '    line one\n  line two\n';
