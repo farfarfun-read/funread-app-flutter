@@ -6,6 +6,53 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
     flutter-view { overflow-x: clip; }
+    .shelf-info {
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      font-size: 13px;
+    }
+    .shelf-info .title, .shelf-info .author {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shelf-info .title { color: var(--primary); font-size: 16px; font-weight: 700; }
+    .shelf-info .byline {
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--secondary);
+    }
+    .shelf-info .metadata { display: flex; flex-shrink: 0; }
+    .shelf-info .dot { margin: 0 5px; }
+    .shelf-info .tags { margin-left: auto; flex-shrink: 0; }
+    .shelf-info .tag {
+      margin-left: 4px;
+      color: var(--accent);
+      background: var(--tag-bg);
+      border: 1px solid var(--tag-edge);
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      box-sizing: border-box;
+      height: 20px;
+      line-height: 1;
+      padding: 0 7px;
+    }
+    .shelf-info .chapter {
+      overflow-wrap: break-word;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     /* The semantics tree is transparent. Draw the browser's focus ring on the visible control. */
     flutter-view:has([role="tab"]:focus-visible) .source-tab-focus {
       border-radius: 3px;

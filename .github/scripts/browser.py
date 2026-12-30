@@ -306,7 +306,7 @@ def replay(browser, version, checkout):
             source_field_bounds[name, "toolbar-icons", version] = geometry
             for actual, expected in zip(geometry, source_field_bounds[name, "toolbar-icons", "original-diagnostic"]):
                 assert actual[2:4] == [14, 14] and len(actual) == len(expected) > 6, actual
-                assert all(abs(a - b) <= 0.5 for a, b in zip(actual, expected)), (name, actual, expected)
+                assert all(abs(a - b) <= 0.25 for a, b in zip(actual, expected)), (name, actual, expected)
             blue, light, outline, danger = (("5e8bff", "1e2845", "9cb9ff", "854040") if night
                                              else ("105ffa", "e8f0ff", "70a0ff", "fab6b6"))
             active = "4873e6" if night else "0d4cc9"
@@ -793,6 +793,24 @@ def replay(browser, version, checkout):
                 [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\n')[0] === title))""", arg=title)
 
     def shelf_layouts():
+        def check_details(layout):
+            card = page.locator(".shelf-info" if flutter else ".book .info").first
+            expect(card).to_be_visible()
+            # The author shares a line with either count and date or search
+            # categories. Keep the remaining two lines in the same positions.
+            selectors = (".title,.author,.detail,.tag,.chapter" if flutter
+                         else ".name,.author,.size,.date,.el-tag,.intro,.dur-chapter,.last-chapter")
+            fields = card.evaluate("""(info, selectors) => Array.from(info.querySelectorAll(selectors), field => {
+                const box = field.getBoundingClientRect()
+                return [field.dataset.systemLabel ?? field.textContent.trim(), box.x, box.y, box.width, box.height]
+            })""", selectors)
+            assert len(fields) == 6, (version, layout, fields)
+            source_field_bounds["shelf-info", layout, version] = fields
+            for actual, expected in zip(fields, source_field_bounds["shelf-info", layout, "original-diagnostic"]):
+                assert actual[0] == expected[0] and all(abs(a - b) <= 0.25 for a, b in zip(actual[1:], expected[1:])), (
+                    version, layout, actual, expected)
+
+        check_details("desktop")
         checked_link(page, "FunRead GitHub", "https://github.com/farfarfun-read/funread-app")
         checked_link(page, "书源管理", "#/bookSource")
         checked_link(page, "订阅源", "#/rssSource")
@@ -803,6 +821,7 @@ def replay(browser, version, checkout):
         for width in [390, 750]:
             page.set_viewport_size({"width": width, "height": 844})
             page.wait_for_timeout(400)
+            check_details(width)
             page.screenshot(path=out / f"{version}-shelf-{width}.png")
         page.set_viewport_size({"width": 1366, "height": 900})
         page.wait_for_timeout(400)
@@ -824,6 +843,8 @@ def replay(browser, version, checkout):
         assert "第三分类" not in text and book["name"] not in text, text
         page.mouse.move(0, 0)
         page.wait_for_timeout(400)
+        check_details("search")
+        print(version, "shelf and search labels matched at desktop and mobile widths")
         page.screenshot(path=out / f"{version}-shelf-search.png", caret="hide")
         if flutter:
             page.mouse.click(117, 139)

@@ -334,6 +334,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
 
   Widget tag(String title, String label, VoidCallback? tap, {double fontSize = 13}) {
     final empty = tap == null;
+    final height = fontSize + 6;
     final fill = empty ? (night ? 0xff292218 : 0xfffdf6ec) : (night ? 0xff1e2845 : 0xffe8f0ff);
     final edge = empty ? (night ? 0xff3e301c : 0xfffaecd8) : (night ? 0xffd1deff : 0xffc0d6ff);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -342,10 +343,10 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
       Material(color: Color(fill),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: BorderSide(color: Color(edge))),
         child: Semantics(container: true, button: !empty, child: InkWell(onTap: tap,
-          child: Padding(padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 12),
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: fontSize, height: 18/fontSize,
-                color: Color(empty ? 0xffe6a23c : night ? 0xff5e8bff : 0xff105ffa))))))),
+          child: Padding(padding: EdgeInsets.symmetric(vertical: (32 - height) / 2, horizontal: 12),
+            child: LayoutBuilder(builder: (_, box) => SystemLabel(label, fontSize,
+              Color(empty ? 0xffe6a23c : night ? 0xff5e8bff : 0xff105ffa), Color(fill),
+              maxWidth: box.maxWidth, height: height / fontSize, ellipsis: true, snapHeight: true)))))),
     ]);
   }
 
@@ -416,7 +417,12 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
             Padding(padding: const EdgeInsets.only(right: 10),
               child: BrowserLink('#/${link.key}', child: OutlinedButton(
-                style: chip,
+                style: chip.copyWith(foregroundBuilder: (_, states, _) {
+                  final hovered = states.contains(WidgetState.hovered);
+                  return SystemLabel(link.value, 12, hovered ? accent : secondary,
+                    hovered ? Color.alphaBlend(hoverFill, sidebar) : sidebar, weight: 500,
+                    transition: 'background-color .2s, color .2s');
+                }),
                 onPressed: () {
                   if (!modifiedLink) Navigator.pushNamed(context, '/${link.key}');
                 },
@@ -433,6 +439,53 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
         child: SizedBox(height: math.max(410, size.maxHeight), child: body))));
   }
 
+  // A single browser layout keeps the title, byline and both chapter
+  // lines on the same fractional pixel grid, even for mixed scripts.
+  Widget bookInfo(Json book) {
+    final online = results != null;
+    final title = book['name'] as String, author = book['author'] as String? ?? '';
+    final details = online
+      ? (book['kind'] as String?)?.split(',').take(2).toList() ?? const <String>[]
+      : ['·', '共${book['totalChapterNum']}章', '·', dateLabel(book['lastCheckTime'] ?? 0)];
+    final current = online ? book['intro'] as String? ?? '' : '已读：${book['durChapterTitle'] ?? ''}';
+    final latest = '最新：${book['latestChapterTitle'] ?? ''}';
+    final label = [title, author, ...details, current, latest].where((part) => part.isNotEmpty).join('\n');
+    final muted = Color(night ? 0xff8b93a3 : 0xff646a73);
+    return Semantics(label: label, excludeSemantics: true, child: SizedBox(height: 110,
+      child: ExcludeFocus(child: IgnorePointer(child: HtmlElementView.fromTagName(
+        key: ValueKey((night, online, title, author, details.join('\n'), current, latest)),
+        tagName: 'div', onElementCreated: (view) {
+          final root = view as web.HTMLDivElement
+            ..lang = 'zh-CN'
+            ..className = 'shelf-info'
+            ..setAttribute('aria-hidden', 'true');
+          root.style
+            ..fontFamily = systemSans
+            ..backgroundColor = cssColor(surface)
+            ..color = cssColor(muted)
+            ..setProperty('--primary', cssColor(primary))
+            ..setProperty('--secondary', cssColor(secondary))
+            ..setProperty('--accent', cssColor(accent))
+            ..setProperty('--tag-bg', night ? '#1e2845' : '#e8f0ff')
+            ..setProperty('--tag-edge', night ? '#d1deff' : '#c0d6ff');
+          web.HTMLDivElement line(String name, String text) => web.HTMLDivElement()
+            ..className = name
+            ..setAttribute('data-system-label', text);
+          final byline = web.HTMLDivElement()..className = 'byline';
+          byline.appendChild(line('author', author));
+          final group = web.HTMLDivElement()..className = online ? 'tags' : 'metadata';
+          for (final text in details) {
+            group.appendChild(line(online ? 'tag' : text == '·' ? 'dot' : 'detail', text));
+          }
+          byline.appendChild(group);
+          root
+            ..appendChild(line('title', title))
+            ..appendChild(byline)
+            ..appendChild(line('chapter', current))
+            ..appendChild(line('chapter', latest));
+        })))));
+  }
+
   Widget card(Json book, bool mobile) {
     final cover = book['coverUrl'] as String?;
     final direct = cover != null && RegExp(r'^(https?:|data:|blob:)').hasMatch(cover) && !RegExp(r',\s*\{').hasMatch(cover);
@@ -440,15 +493,8 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
     Widget image(String src) => Image.network(src, width: 82, height: 110, fit: BoxFit.cover,
       webHtmlElementStrategy: WebHtmlElementStrategy.prefer, excludeFromSemantics: true,
       errorBuilder: (_, _, _) => src != proxy ? image(proxy) : const SizedBox(width: 82));
-    final muted = Color(night ? 0xff8b93a3 : 0xff646a73);
-    Widget line(String label, {bool title = false, double size = 13}) =>
-      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: title ? primary : size == 12 ? secondary : muted,
-        fontSize: title ? 16 : size, height: title ? 1.5 : null,
-        fontWeight: title ? FontWeight.bold : size == 12 ? FontWeight.w500 : FontWeight.normal));
-    final author = book['author'] ?? '';
     final active = hovered == book;
     final radius = BorderRadius.circular(12);
-    final tags = (book['kind'] as String?)?.split(',').take(2) ?? const <String>[];
     return AnimatedContainer(duration: const Duration(milliseconds: 200), curve: Curves.ease,
       transform: Matrix4.translationValues(0, active ? -2 : 0, 0),
       decoration: BoxDecoration(borderRadius: radius,
@@ -464,33 +510,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
             offset: const Offset(0, 4))]),
           child: image(direct ? cover : proxy)),
         const SizedBox(width: 16),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            line(book['name'], title: true),
-            if (results == null) ...[
-              Row(children: [
-                Flexible(child: line(author, size: 12)),
-                for (final value in ['共${book['totalChapterNum']}章', dateLabel(book['lastCheckTime'] ?? 0)]) ...[
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: line('·', size: 12)),
-                  line(value, size: 12),
-                ],
-              ]),
-              line('已读：${book['durChapterTitle'] ?? ''}'),
-            ] else ...[
-              LayoutBuilder(builder: (_, size) => Row(children: [
-                Expanded(child: line(author, size: 12)),
-                for (final tag in tags) Container(
-                  constraints: BoxConstraints(maxWidth: size.maxWidth / 3),
-                  margin: const EdgeInsets.only(left: 4), padding: const EdgeInsets.symmetric(horizontal: 5),
-                  decoration: BoxDecoration(color: Color(night ? 0xff1e2845 : 0xffe8f0ff),
-                    border: Border.all(color: Color(night ? 0xffd1deff : 0xffc0d6ff)), borderRadius: BorderRadius.circular(4)),
-                  child: Text(tag, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, height: 18/12, color: accent))),
-              ])),
-              line(book['intro'] ?? ''),
-            ],
-            line('最新：${book['latestChapterTitle'] ?? ''}'),
-          ])),
+        Expanded(child: bookInfo(book)),
       ])))));
   }
 

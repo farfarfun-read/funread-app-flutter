@@ -2,8 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 const _serif = '"Songti SC","Noto Serif CJK SC","Source Han Serif SC",STSong,SimSun,Georgia,serif';
-const _sans = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
+const systemSans = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
   '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+
+String cssColor(Color color) => color.a == 0 ? 'transparent' : '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
 
 // The system font stack gives Latin-only names shorter line boxes than mixed CJK names.
 double systemLineHeight(String text, int size, int weight) =>
@@ -15,7 +17,7 @@ double systemLineHeight(String text, int size, int weight) =>
     // The Flutter engine can change the document language to the app locale.
     ..lang = 'zh-CN'
     ..style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;'
-        'font:$weight ${size}px ${serif ? _serif : _sans}'
+        'font:$weight ${size}px ${serif ? _serif : systemSans}'
     ..textContent = text;
   final marker = web.HTMLSpanElement()..style.display = 'inline-block';
   probe.appendChild(marker);
@@ -116,14 +118,14 @@ class _BrowserTitleState extends State<BrowserTitle> {
 class SystemLabel extends StatefulWidget {
   const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
     this.width, this.maxWidth, this.center = false, this.serif = false, this.letterSpacing = 0,
-    this.transition, this.headingLevel, this.snapHeight = false, this.preWrap = false, this.suffix, this.panel});
+    this.transition, this.headingLevel, this.snapHeight = false, this.ellipsis = false, this.preWrap = false, this.suffix, this.panel});
 
   final String text;
   final double size;
   final Color color, background;
   final int weight;
   final double? height, width, maxWidth;
-  final bool center, serif, snapHeight, preWrap;
+  final bool center, serif, snapHeight, preWrap, ellipsis;
   final ({String text, double size, Color color})? suffix;
   // A button sits on an opaque surface. A floating notice shows the
   // underlying page through its corners and has no focus outline.
@@ -137,24 +139,23 @@ class SystemLabel extends StatefulWidget {
 }
 
 class _SystemLabelState extends State<SystemLabel> {
-  web.HTMLElement? element;
+  web.HTMLElement? element, buttonHost;
   late Size size;
   late String font;
   double? baselineOffset;
-
-  String hex(Color color) => color.a == 0 ? 'transparent' : '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
+  bool clipped = false;
 
   void panelStyle(web.HTMLElement label) {
     final panel = widget.panel!;
     label
       ..className = panel.surface == null ? 'system-notice'
         : panel.outline == null ? 'system-button' : 'system-button source-tool-focus'
-      ..style.borderColor = hex(panel.border);
+      ..style.borderColor = cssColor(panel.border);
     if (panel.surface case final surface?) {
-      label.style.setProperty('--surface', hex(surface));
+      label.style.setProperty('--surface', cssColor(surface));
       if (widget.background.a == 0) label.classList.add('system-button-plain');
     }
-    if (panel.outline case final outline?) label.style.setProperty('--outline', hex(outline));
+    if (panel.outline case final outline?) label.style.setProperty('--outline', cssColor(outline));
   }
 
   void apply(web.HTMLElement label) {
@@ -162,7 +163,7 @@ class _SystemLabelState extends State<SystemLabel> {
     label
       ..lang = 'zh-CN'
       ..setAttribute('aria-hidden', 'true')
-      ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
+      ..style.cssText = 'pointer-events:none;color:${cssColor(widget.color)};background:${cssColor(widget.background)};$font'
       ..setAttribute('data-system-label', widget.text);
     if (label.firstChild != null) label.textContent = '';
     if (label.className.isNotEmpty) label.className = '';
@@ -173,11 +174,19 @@ class _SystemLabelState extends State<SystemLabel> {
     if (widget.suffix case final suffix?) {
       label
         ..setAttribute('data-system-suffix', suffix.text)
-        ..style.setProperty('--suffix-color', hex(suffix.color))
+        ..style.setProperty('--suffix-color', cssColor(suffix.color))
         ..style.setProperty('--suffix-size', '${suffix.size}px')
         ..style.setProperty('--suffix-height', widget.height == null ? 'normal' : '${widget.size * widget.height!}px');
     } else {
       label.removeAttribute('data-system-suffix');
+    }
+    if (widget.ellipsis) {
+      label.style.whiteSpace = 'nowrap';
+      if (clipped) {
+        label.style
+          ..overflow = 'hidden'
+          ..textOverflow = 'ellipsis';
+      }
     }
     if (widget.preWrap) {
       label.style
@@ -190,7 +199,7 @@ class _SystemLabelState extends State<SystemLabel> {
 
   void measure() {
     font = 'font:${widget.weight} ${widget.size}px/${widget.height ?? 'normal'} '
-      '${widget.serif ? _serif : _sans};'
+      '${widget.serif ? _serif : systemSans};'
       'text-align:${widget.center ? 'center' : 'left'};'
       'letter-spacing:${widget.letterSpacing}em;'
       'width:${widget.width == null ? 'max-content' : '${widget.width}px'}';
@@ -200,6 +209,9 @@ class _SystemLabelState extends State<SystemLabel> {
     probe.style.visibility = 'hidden';
     web.document.body!.appendChild(probe);
     final bounds = probe.getBoundingClientRect();
+    // Clip only overflowing labels. An unnecessary clip changes how
+    // Chromium rasterizes text against the tag's solid background.
+    clipped = widget.ellipsis && probe.scrollWidth > probe.clientWidth;
     // Keep the downstream Flutter borders on whole pixels for fractional CSS line heights.
     size = Size(bounds.width, widget.snapHeight ? bounds.height.roundToDouble() : bounds.height);
     probe.remove();
@@ -219,18 +231,18 @@ class _SystemLabelState extends State<SystemLabel> {
       widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
       widget.center != oldWidget.center || widget.serif != oldWidget.serif ||
       widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight ||
-      widget.preWrap != oldWidget.preWrap || widget.suffix != oldWidget.suffix ||
+      widget.ellipsis != oldWidget.ellipsis || widget.preWrap != oldWidget.preWrap || widget.suffix != oldWidget.suffix ||
       widget.panel?.icon != oldWidget.panel?.icon;
     if (changed) measure();
     if (element == null) return;
     if (changed || widget.transition != oldWidget.transition) {
       apply(element!);
     } else {
-      if (widget.color != oldWidget.color) element!.style.color = hex(widget.color);
+      if (widget.color != oldWidget.color) element!.style.color = cssColor(widget.color);
       if (widget.panel != null && (widget.panel != oldWidget.panel || widget.background != oldWidget.background)) {
         panelStyle(element!);
       }
-      if (widget.background != oldWidget.background) element!.style.backgroundColor = hex(widget.background);
+      if (widget.background != oldWidget.background) element!.style.backgroundColor = cssColor(widget.background);
     }
   }
 
@@ -246,6 +258,13 @@ class _SystemLabelState extends State<SystemLabel> {
     final dy = top - top.floorToDouble();
     if (baselineOffset == dy) return;
     baselineOffset = dy;
+    if (widget.panel?.surface != null) {
+      // Keep the button's original fractional edge inside a pixel-aligned
+      // platform view, so neither its border nor its SVG is resampled.
+      buttonHost?.style.transform = 'translateY(${-dy}px)';
+      element!.style.top = '${dy}px';
+      return;
+    }
     element!.style
       ..transform = 'translateY(${-dy}px)'
       ..padding = '${1 + dy}px 1px 1px'
@@ -253,7 +272,7 @@ class _SystemLabelState extends State<SystemLabel> {
   }
 
   void scheduleAlignment() {
-    if (widget.panel != null) return;
+    if (widget.panel != null && widget.panel!.surface == null) return;
     final binding = WidgetsBinding.instance;
     binding.addPostFrameCallback(alignBaseline);
     // Platform views can arrive after the first layout has already finished.
@@ -265,9 +284,20 @@ class _SystemLabelState extends State<SystemLabel> {
     if (element != null) scheduleAlignment();
     return Semantics(label: widget.text + (widget.suffix?.text ?? ''), headingLevel: widget.headingLevel, excludeSemantics: true,
       child: SizedBox.fromSize(size: size, child: ExcludeFocus(child: IgnorePointer(
-        child: HtmlElementView.fromTagName(tagName: 'div', onElementCreated: (view) {
+        child: HtmlElementView.fromTagName(key: ValueKey(widget.panel?.surface != null), tagName: 'div', onElementCreated: (view) {
           if (!mounted) return;
-          element = view as web.HTMLElement;
+          final host = view as web.HTMLElement;
+          if (widget.panel?.surface != null) {
+            buttonHost = host;
+            element = web.HTMLDivElement();
+            host
+              ..setAttribute('aria-hidden', 'true')
+              ..style.pointerEvents = 'none'
+              ..appendChild(element!);
+          } else {
+            buttonHost = null;
+            element = host;
+          }
           apply(element!);
           scheduleAlignment();
         })))));

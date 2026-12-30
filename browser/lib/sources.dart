@@ -849,7 +849,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     }
     final group = Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: buttons);
     if (narrow) return Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: group);
-    return Container(width: 128, padding: const EdgeInsets.only(top: 1),
+    return SizedBox(width: 128,
       child: Center(child: SingleChildScrollView(child: group)));
   }
 
