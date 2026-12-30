@@ -188,6 +188,22 @@ void main() {
     expect(bookKinds({'wordCount': '12万字', 'kind': '小说,,校园\n青春'}), ['12万字', '小说', '校园', '青春']);
     expect(bookKinds({}), isEmpty);
   });
+  testWidgets('本地书来源名不可编辑，换源按钮仍然可用', (tester) async {
+    final calls = <String>[];
+    await tester.pumpWidget(MaterialApp(home: BookInfoScreen(
+      book: const {
+        'name': '山中来信', 'by': '林舟', 'author': '林舟', 'from': '来信.txt',
+        'latest': '终章', 'group': '', 'kinds': ['248字', '710 b'],
+        'toc': '序言', 'intro': '', 'shelf': true, 'local': true,
+      },
+      colors: colors, cover: (_) => const SizedBox.expand(), actions: const [], onAction: calls.add,
+    )));
+    await tester.tap(find.text('来源：来信.txt'));
+    expect(calls, isEmpty);
+    await tester.tap(find.text('换源'));
+    expect(calls, ['source']);
+    expect(tester.getTopLeft(find.text('248字')).dx, lessThan(tester.getTopLeft(find.text('710 b')).dx));
+  });
   for (final landscape in [false, true]) {
     testWidgets('book info, shelf and chapter actions in landscape=$landscape', (tester) async {
       tester.view.devicePixelRatio = 1;

@@ -544,7 +544,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           'name': book['name'] ?? '', 'author': book['author'] ?? '', 'by': book['author'] ?? '',
           'intro': book['customIntro'] ?? book['intro'] ?? '',
           'shelf': _saved != null, 'from': book['originName'] ?? '',
-          'local': local, 'webFile': _webFile, 'hasToc': widget.hasToc && !_webFile,
+          'local': local, 'webFile': _webFile, 'hasToc': (!local || widget.hasToc) && !_webFile,
           '允许更新': book['canUpdate'] == 1, '删除提醒': _deleteAlert,
           '拆分超长章节': _splitLong,
           'latest': _saved == null ? chapters?.last['title'] ?? book['latestChapterTitle'] ?? ''

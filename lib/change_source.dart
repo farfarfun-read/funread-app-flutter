@@ -168,6 +168,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   final _controller = ScrollController();
   final _toc = ScrollController();
   final _filterText = TextEditingController();
+  final _filterFocus = FocusNode();
   late final _options = {...widget.settings};
   final _sources = <String, Map>{};
   final _items = <String, Map>{};
@@ -204,6 +205,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _controller.dispose();
     _toc.dispose();
     _filterText.dispose();
+    _filterFocus.dispose();
     super.dispose();
   }
 
@@ -808,6 +810,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } else {
       _filterText.clear();
       _filter('');
+      _filterFocus.requestFocus();
     }
   }
 
@@ -816,6 +819,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
     final secondary = color.withValues(alpha: .7);
     final search = context.label('search', '搜索');
+    final subtitle = !_single && _author.isNotEmpty;
     Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: size == 20 ? color : secondary, fontSize: size, letterSpacing: 0,
         height: 1.5, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
@@ -828,7 +832,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             child: Row(children: [
               const SizedBox(width: 8),
               Expanded(child: TextField(
-                controller: _filterText, autofocus: true, textInputAction: TextInputAction.search,
+                controller: _filterText, focusNode: _filterFocus, autofocus: true, textInputAction: TextInputAction.search,
                 cursorColor: color, style: TextStyle(color: color, fontSize: 18, height: 1.5, letterSpacing: 0),
                 decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
                   hint: Align(alignment: AlignmentDirectional.centerStart, heightFactor: 1,
@@ -846,11 +850,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
             SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context))),
             const SizedBox(width: 4),
           ] else const SizedBox(width: 16),
-          Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          Expanded(child: Transform.translate(
+            // AppCompat's stacked title starts 4 dp below the toolbar's edge.
+            offset: Offset(0, subtitle ? 3 : 0),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Flexible(flex: 5, child: title(widget.chapter?['title'] ?? _name, 20)),
-              if (!_single && _author.isNotEmpty) Flexible(flex: 4, child: title(_author, 16)),
-            ])),
+              if (subtitle) Flexible(flex: 4, child: title(_author, 16)),
+            ]))),
           IconButton(tooltip: search, icon: Icon(Icons.search, color: secondary),
               onPressed: () => setState(() => _filtering = true)),
           IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),

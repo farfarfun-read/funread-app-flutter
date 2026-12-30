@@ -70,27 +70,30 @@ void main() {
     expect(portableSettings({'changeSource': {'searchScope': 'https://site', 'scores': {}, 'loadToc': 1}}), isEmpty);
   });
 
-  testWidgets('更换书籍类型需确认，取消保留原选项和书源', (tester) async {
-    final db = _Books();
-    await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
-      colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
-      book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': 64},
-    )));
-    await tester.pumpAndSettle();
-    for (final choice in ['取消', '确定']) {
-      await tester.tap(find.text('书源1'));
+  for (final type in [64, 264, 776]) {
+    testWidgets('更换书籍类型需确认，取消保留原选项和书源 type=$type', (tester) async {
+      final db = _Books();
+      await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': type,
+          if (type & 256 != 0) 'origin': 'loc_book'},
+      )));
       await tester.pumpAndSettle();
-      expect(find.text('书籍类型不一样'), findsOneWidget);
-      expect(find.text('是否确认换源'), findsOneWidget);
-      expect(db.requests, isEmpty);
-      await tester.tap(find.text(choice));
-      await tester.pumpAndSettle();
-      expect(find.text('书源0'), findsOneWidget);
-      expect(find.text('书源1'), findsOneWidget);
-    }
-    expect(db.requests, ['origin1']);
-  });
+      for (final choice in ['取消', '确定']) {
+        await tester.tap(find.text('书源1'));
+        await tester.pumpAndSettle();
+        expect(find.text('书籍类型不一样'), findsOneWidget);
+        expect(find.text('是否确认换源'), findsOneWidget);
+        expect(db.requests, isEmpty);
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+        expect(find.text('书源0'), findsOneWidget);
+        expect(find.text('书源1'), findsOneWidget);
+      }
+      expect(db.requests, ['origin1']);
+    });
+  }
 
   testWidgets('长按候选执行置顶置底与禁用，取消编辑不搜索，保存后只重搜修改的书源', (tester) async {
     final db = _Books();
@@ -259,6 +262,8 @@ void main() {
     await tester.pumpAndSettle();
     Finder vote(String url, int score) => find.byKey(ValueKey<(dynamic, int)>((url, score)));
     Finder icon(String url, int score) => find.descendant(of: vote(url, score), matching: find.byType(Image));
+    expect(tester.getTopLeft(find.text('山中来信314')).dy, 4);
+    expect(tester.getTopLeft(find.text('林舟').first).dy, 34);
     expect(tester.getSize(icon('book0', 1)).height, 20);
     expect(tester.getSize(icon('book1', -1)).height, 15);
     await tester.tap(vote('book0', 1));
@@ -285,10 +290,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getCenter(find.byType(EditableText)).dy, closeTo(kToolbarHeight / 2, 1));
     expect(find.text('书源0'), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
     await tester.tap(find.byTooltip('清除查询'));
     await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
     expect(find.text('书源0'), findsOneWidget);
     expect(find.textContaining('字数：300'), findsNothing);
+    await tester.tap(find.byTooltip('清除查询'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('山中来信314'), findsOneWidget);
     expect(db.requests, isEmpty);
   });
 

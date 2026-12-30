@@ -92,7 +92,7 @@ class BookInfoScreen extends StatelessWidget {
     final background = color('background');
     final content = <Widget>[
       if (!landscape) _row(context, 'author', 'by'),
-      _row(context, 'origin', 'from', book['local'] == true ? null : 'source'),
+      _row(context, 'origin', 'from', 'source'),
       _row(context, 'latest', 'latest'),
       _row(context, 'group', 'group', 'group'),
       if (book['hasToc'] != false)
