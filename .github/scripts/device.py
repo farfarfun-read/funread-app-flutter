@@ -1848,6 +1848,24 @@ def compare_reader(*, dictionary=False):
             locate(labels["setting"], tap=True)
             locate(labels["aloud_config"])
             screen(version + "-reader-aloud-settings")
+            locate(labels["speak_engine"], tap=True, scroll=True)
+            locate("^系统默认$")
+            engines = (OUT / "last.xml").read_text()
+            (OUT / (version + "-reader-aloud-engines.xml")).write_text(engines)
+            for label in ("1.百度", "2.阿里云语音", labels["book"], labels["cancel"], labels["general"]):
+                assert label in engines, label
+            screen(version + "-reader-aloud-engines")
+            locate("^" + labels["more_options"] + "$", tap=True)
+            locate(labels["import_default_rule"])
+            engine_menu = (OUT / "last.xml").read_text()
+            for key in ("import_local", "import_on_line", "export"):
+                assert labels[key] in engine_menu, key
+            screen(version + "-reader-aloud-engines-menu")
+            back()
+            # A provisional selection is discarded without synthesizing text.
+            locate(r"^1\.百度$", tap=True)
+            locate("^" + labels["cancel"] + "$", tap=True)
+            locate(r"(?:^|\n)" + re.escape(labels["system_tts"]) + "$")
             back()
             locate(labels["main_menu"], tap=True)
             locate("^目录")
@@ -3899,6 +3917,7 @@ def compare_rule_subscriptions(version):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             url = f"http://10.0.2.2:{server.server_port}/rules"
+            capture_after = 0
             if version == "original":
                 copy_fixture_url(server.server_port, "/rules")
             for i, value in enumerate((name, url)):
@@ -3913,10 +3932,15 @@ def compare_rule_subscriptions(version):
                 time.sleep(.5)
                 if version == "original" and value == url:
                     shell("input", "keyevent", "KEYCODE_PASTE")
+                    # Android briefly overlays its clipboard notice on the editor.
+                    capture_after = time.monotonic() + 3
                 else:
                     shell("input", "text", value)
                 locate(r"(?:^|\n)" + re.escape(value) + "$", focused=True)
                 hide_keyboard()
+            if capture_after:
+                time.sleep(max(0, capture_after - time.monotonic()))
+                locate(r"(?:^|\n)" + re.escape(url) + "$", focused=True)
             screen(version + "-rule-subscription-edit")
             locate("^" + labels["dialog_confirm"] + "$", tap=True)
             locate(name)

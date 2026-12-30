@@ -444,6 +444,14 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         if (!mounted) return;
       }
       _applyPreferences();
+      // v1.3.1 installs its two HTTP TTS rules on first launch. Keep existing
+      // catalogs intact and skip seeding on later launches after a deletion.
+      if (firstOpen && (await db.speechEngines()).isEmpty) {
+        final rows = jsonDecode(await defaultRuleInput('httpTts')) as List;
+        if (!mounted) return;
+        await db.importRules('httpTts', rows.cast<Map>());
+        if (!mounted) return;
+      }
       if (_options['defaultFeeds'] != true) {
         final data = await rootBundle.loadString('$_assets/defaultData/rssSources.json');
         await db.importSources(true, false, (jsonDecode(data) as List).cast<Map>());
