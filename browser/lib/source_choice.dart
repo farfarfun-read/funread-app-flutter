@@ -8,9 +8,10 @@ import 'web_icon.dart';
 
 /// The source type and RSS article style are stored as zero-based option indices.
 class SourceChoice extends StatefulWidget {
-  const SourceChoice({super.key, required this.items, required this.initial, required this.onChanged,
+  const SourceChoice({super.key, required this.menu, required this.items, required this.initial, required this.onChanged,
     required this.decoration, required this.color, required this.night, required this.menuColor,
     required this.menuBorder, required this.highlight});
+  final MenuController menu;
   final bool night;
   final List<String> items;
   final num? initial;
@@ -23,7 +24,7 @@ class SourceChoice extends StatefulWidget {
 }
 
 class _SourceChoiceState extends State<SourceChoice> {
-  final menu = MenuController();
+  MenuController get menu => widget.menu;
   final focus = FocusNode();
   final scroll = ScrollController(keepScrollOffset: false);
   late num? value = widget.initial;
@@ -57,9 +58,7 @@ class _SourceChoiceState extends State<SourceChoice> {
       menu.close();
       return;
     }
-    hover = selected;
     menu.open();
-    reveal();
   }
 
   void choose(int index) {
@@ -157,7 +156,10 @@ class _SourceChoiceState extends State<SourceChoice> {
   @override
   Widget build(BuildContext context) {
     final label = selected < 0 ? value?.toString() ?? 'Select' : widget.items[selected];
-    return RawMenuAnchor(controller: menu, childFocusNode: focus, overlayBuilder: overlay,
+    return RawMenuAnchor(controller: menu, childFocusNode: focus, overlayBuilder: overlay, onOpen: () {
+      hover = selected;
+      reveal();
+    },
       builder: (context, menu, _) => Semantics(role: SemanticsRole.comboBox, expanded: menu.isOpen,
         child: Focus(focusNode: focus, onKeyEvent: key, onFocusChange: (active) {
           if (!active && menu.isOpen) menu.close();
@@ -169,7 +171,7 @@ class _SourceChoiceState extends State<SourceChoice> {
               borderRadius: BorderRadius.circular(4)),
             child: Row(children: [
               Expanded(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(
-                fontSize: 14, height: 24 / 14, color: menu.isOpen || value == null ? placeholder : widget.color))),
+                fontSize: 14, color: menu.isOpen || value == null ? placeholder : widget.color))),
               AnimatedRotation(turns: menu.isOpen ? .5 : 0, duration: const Duration(milliseconds: 300),
                 child: Icon(WebIcons.arrowDown, size: 14, color: placeholder)),
             ])))))));

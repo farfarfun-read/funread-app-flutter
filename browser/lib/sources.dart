@@ -33,6 +33,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   static const pretty = JsonEncoder.withIndent('    ');
   final text = TextEditingController();
   final jsonFocus = FocusNode();
+  final fieldFocus = <Json, FocusNode>{};
+  final choiceMenus = <Json, MenuController>{};
   final fieldSizes = <Json, _SourceTextSize>{};
   final outputHeights = <String, double>{};
   bool jsonEdited = false;
@@ -98,6 +100,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   void dispose() {
     web.document.removeEventListener('keydown', shortcut);
     socket?.close();
+    for (final node in fieldFocus.values) {
+      node.dispose();
+    }
     jsonFocus.dispose();
     text.dispose();
     keyword.dispose();
@@ -363,9 +368,24 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     // The original web form uses Boolean(value). Non-empty strings and nonzero numbers are on.
     final enabled = value != null && value != false && value != 0 && value != '';
     late final number = _numberValue(value);
+    late final focus = fieldFocus.putIfAbsent(spec, FocusNode.new);
+    late final menu = choiceMenus.putIfAbsent(spec, MenuController.new);
+    void toggle() => setState(() => change(!enabled));
+
+    // The web form uses native labels linked to the actual input. Clicking one
+    // also toggles a switch or opens the chooser, just like clicking its control.
+    void activate() {
+      if (choices != null) {
+        menu.open();
+      } else {
+        focus.requestFocus();
+        if (spec['type'] == 'Boolean') toggle();
+      }
+    }
+
     final input = switch (spec['type']) {
       'Boolean' => Semantics(toggled: enabled,
-        child: InkWell(onTap: () => setState(() => change(!enabled)), borderRadius: BorderRadius.circular(16),
+        child: InkWell(focusNode: focus, onTap: toggle, borderRadius: BorderRadius.circular(16),
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: AnimatedContainer(
             duration: const Duration(milliseconds: 200), curve: Curves.ease,
             width: 40, height: 20, padding: const EdgeInsets.all(2),
@@ -373,21 +393,22 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             decoration: BoxDecoration(color: enabled ? blue : line, borderRadius: BorderRadius.circular(10)),
             child: const DecoratedBox(decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
               child: SizedBox.square(dimension: 16)))))),
-      'Array' => SourceChoice(items: choices!.cast<String>(), initial: number, onChanged: change,
+      'Array' => SourceChoice(menu: menu, items: choices!.cast<String>(), initial: number, onChanged: change,
         decoration: decoration(null), color: subtle, night: night,
         menuColor: overlay, menuBorder: lightLine, highlight: lightFill),
-      'Number' => _SourceNumber(
+      'Number' => _SourceNumber(focus: focus,
         title: spec['title'], initial: number, changed: change, decoration: decoration(null),
         color: subtle, fill: lightFill),
-      _ => _SourceText(value: value?.toString() ?? '', color: subtle, changed: change,
+      _ => _SourceText(focus: focus, value: value?.toString() ?? '', color: subtle, changed: change,
         hint: hint, size: fieldSizes.putIfAbsent(spec, _SourceTextSize.new),
         decoration: decoration(null, multiline: true).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SizedBox(width: width, height: 32, child: Align(alignment: Alignment.centerRight,
-          child: Text.rich(fieldLabel(spec), textAlign: TextAlign.end))),
-        const SizedBox(width: 12),
+        SizedBox(width: width + 12, height: 32, child: Align(alignment: Alignment.centerRight,
+          child: GestureDetector(excludeFromSemantics: true, behavior: HitTestBehavior.opaque,
+            onTap: activate, child: Padding(padding: const EdgeInsets.only(right: 12),
+              child: Center(widthFactor: 1, child: Text.rich(fieldLabel(spec), textAlign: TextAlign.end)))))),
         Expanded(child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 32),
           child: Align(alignment: Alignment.bottomLeft, heightFactor: 1,
             child: Semantics(container: true, label: spec['title'], child: input)))),
@@ -1031,8 +1052,9 @@ class _SourceTextSize {
 }
 
 class _SourceText extends StatefulWidget {
-  const _SourceText({required this.value, required this.color, required this.changed,
+  const _SourceText({required this.focus, required this.value, required this.color, required this.changed,
     required this.decoration, required this.size, this.hint});
+  final FocusNode focus;
   final _SourceTextSize size;
   final String value;
   final String? hint;
@@ -1100,7 +1122,7 @@ class _SourceTextState extends State<_SourceText> {
 
   @override
   Widget build(BuildContext context) => _ResizeArea(minimum: 31, resized: (value) => setState(() => size.height = value),
-    child: SizedBox(height: size.height, child: TextFormField(initialValue: widget.value, maxLines: null,
+    child: SizedBox(height: size.height, child: TextFormField(focusNode: widget.focus, initialValue: widget.value, maxLines: null,
       expands: size.height != null, textAlignVertical: TextAlignVertical.top,
       keyboardType: TextInputType.multiline, decoration: decoration,
       style: style,
@@ -1153,8 +1175,9 @@ class _ResizeGrip extends CustomPainter {
 }
 
 class _SourceNumber extends StatefulWidget {
-  const _SourceNumber({required this.title, required this.initial, required this.changed,
+  const _SourceNumber({required this.focus, required this.title, required this.initial, required this.changed,
     required this.decoration, required this.color, required this.fill});
+  final FocusNode focus;
   final String title;
   final num? initial;
   final ValueChanged<num> changed;
@@ -1167,7 +1190,6 @@ class _SourceNumber extends StatefulWidget {
 
 class _SourceNumberState extends State<_SourceNumber> {
   late final input = TextEditingController(text: widget.initial == null ? null : display(widget.initial!));
-  final focus = FocusNode();
   bool edited = false;
   Timer? repeat;
   ValueChanged<Duration>? finishRepeat;
@@ -1183,17 +1205,19 @@ class _SourceNumberState extends State<_SourceNumber> {
   @override
   void initState() {
     super.initState();
-    focus.addListener(() {
-      if (!mounted || focus.hasFocus || !edited) return;
-      edited = false;
-      setState(() => input.text = display(value));
-    });
+    widget.focus.addListener(commitOnBlur);
+  }
+
+  void commitOnBlur() {
+    if (!mounted || widget.focus.hasFocus || !edited) return;
+    edited = false;
+    setState(() => input.text = display(value));
   }
 
   @override
   void dispose() {
     repeat?.cancel();
-    focus.dispose();
+    widget.focus.removeListener(commitOnBlur);
     input.dispose();
     super.dispose();
   }
@@ -1266,7 +1290,7 @@ class _SourceNumberState extends State<_SourceNumber> {
     return SizedBox(width: 150, height: 32, child: CallbackShortcuts(bindings: {
       const SingleActivator(LogicalKeyboardKey.arrowUp): () => step(1),
       const SingleActivator(LogicalKeyboardKey.arrowDown): () => step(-1),
-    }, child: TextField(controller: input, focusNode: focus,
+    }, child: TextField(controller: input, focusNode: widget.focus,
       keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.eE+-]'))],
       textAlign: TextAlign.center, style: TextStyle(color: widget.color, fontSize: 14),
