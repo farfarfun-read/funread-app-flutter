@@ -5,7 +5,7 @@ import 'reader_theme.dart';
 
 Future<Object?> showNumberPicker(BuildContext context, Map theme, Map options) {
   final ink = options['ink'] == true;
-  return showDialog<Object>(
+  return readerDialog<Object>(
     context: context,
     barrierColor: ink ? Colors.transparent : const Color(0x99000000),
     animationStyle: ink ? AnimationStyle.noAnimation : null,
@@ -75,9 +75,12 @@ class _NumberPickerState extends State<ReaderNumberPicker> {
       child: Text(label.toUpperCase(), style: TextStyle(color: accent)));
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 0), child: Text(config['title'],
-          maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 18, height: 1.35, letterSpacing: 0, fontWeight: FontWeight.w500, color: text))),
+        Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 0), child: LayoutBuilder(
+          builder: (context, size) => FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(constraints: BoxConstraints(maxWidth: size.maxWidth * 1.2), child: Text(config['title'],
+              maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 18, height: 1.35, letterSpacing: 0, fontWeight: FontWeight.w500, color: text)))),
+        )),
         Expanded(child: Center(child: SizedBox(width: max <= 9999 && min >= 0 ? 64 : 132, height: 180,
           child: Stack(alignment: Alignment.center, children: [
             IgnorePointer(child: Container(height: 52, decoration: BoxDecoration(border: Border.symmetric(

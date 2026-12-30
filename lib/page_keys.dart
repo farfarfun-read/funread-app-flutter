@@ -61,7 +61,7 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
           cursorColor: accent,
           decoration: InputDecoration(
             isDense: true, contentPadding: const EdgeInsets.only(top: 6, bottom: 4),
-            labelText: labels[key],
+            labelText: labels[key], alignLabelWithHint: true,
             labelStyle: TextStyle(color: accent, letterSpacing: 0),
             floatingLabelStyle: TextStyle(fontSize: 16, color: accent, letterSpacing: 0),
             focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
@@ -91,7 +91,7 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
           field('prev', _prev),
           const SizedBox(height: 18),
           field('next', _next),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
           Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, letterSpacing: 0, height: 1.4)),
           const SizedBox(height: 10),
           Row(children: [

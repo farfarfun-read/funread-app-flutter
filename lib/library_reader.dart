@@ -2275,7 +2275,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   Future<String?> _charsetDialog() {
     String value = _book['charset'] ?? 'UTF-8';
-    return showDialog<String>(
+    return readerDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
         backgroundColor: _colors == null ? null : Color(_colors!['background']),

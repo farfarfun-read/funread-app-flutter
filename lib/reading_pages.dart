@@ -94,23 +94,35 @@ List<ReadingMeasure> measureReadingLines(
 ) {
   if (text.isEmpty || width <= 0) return const [];
   if (useZhLayout) return _chineseMeasures(text, style, direction, scaler, width);
-  final painter = TextPainter(
-    text: readingSpan(text, style, 0), textDirection: direction, textScaler: scaler,
-  )..layout(maxWidth: width);
+  final builder = ui.ParagraphBuilder(style.getParagraphStyle(
+    textAlign: TextAlign.start, textDirection: direction, textScaler: scaler,
+  ));
+  readingSpan(text, style, 0).build(builder, textScaler: scaler);
+  final paragraph = builder.build()..layout(ui.ParagraphConstraints(width: width));
   try {
     final rows = <ReadingMeasure>[];
-    for (final line in painter.computeLineMetrics()) {
-      var start = 0;
+    // Hit-testing each line rescans the paragraph. Find the first UTF-16 offset
+    // of each shaped line without guessing from the glyphs at its center.
+    var start = 0;
+    for (final line in paragraph.computeLineMetrics()) {
       if (rows.isNotEmpty) {
-        final point = Offset(line.left + line.width / 2, line.baseline - line.ascent / 2);
-        start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
-        if (start <= rows.last.start || start >= text.length) continue;
+        var end = text.length;
+        start++;
+        while (start < end) {
+          final at = (start + end) >> 1;
+          if ((paragraph.getLineNumberAt(at) ?? line.lineNumber) < line.lineNumber) {
+            start = at + 1;
+          } else {
+            end = at;
+          }
+        }
+        if (start >= text.length) break;
       }
       rows.add((start: start, width: line.width, ascent: line.ascent, hardBreak: line.hardBreak));
     }
     return rows;
   } finally {
-    painter.dispose();
+    paragraph.dispose();
   }
 }
 
@@ -161,6 +173,12 @@ List<ReadingMeasure> _chineseMeasures(
 }
 
 typedef PositionedLine = ({Offset origin, TextSpan span});
+
+extension on PositionedLine {
+  // SkParagraph adds the leading half of the letter spacing only to the
+  // first run. The indent has its own spacing, so the next run starts flush.
+  double get paintLeft => span.children?.firstOrNull is _Indent ? 0 : origin.dx;
+}
 
 // Shape the visible column once. Keep hard breaks and indentation in the selectable UTF-16 text.
 List<PositionedLine> readingLines(
@@ -414,7 +432,7 @@ class _ReadingPagesState extends State<ReadingPages> {
       key: ValueKey(index),
       child: Stack(fit: StackFit.expand, children: [
         for (final line in lines)
-          Positioned(left: line.origin.dx, top: line.origin.dy, right: line.origin.dx,
+          Positioned(left: line.paintLeft, top: line.origin.dy, right: 2 * line.origin.dx - line.paintLeft,
             child: Text.rich(line.span, style: widget.style, softWrap: false, maxLines: 1, overflow: TextOverflow.visible)),
       ]),
     ) : ClipRect(
@@ -681,7 +699,7 @@ class _Turn extends CustomPainter {
             text: line.span, textScaler: scale, textDirection: direction,
             textAlign: align, maxLines: lines.length == 1 ? null : 1,
           )..layout(maxWidth: width - 2 * line.origin.dx);
-          painter.paint(canvas, Offset(index * (width + gap), 0) + line.origin);
+          painter.paint(canvas, Offset(index * (width + gap) + line.paintLeft, line.origin.dy));
           painter.dispose();
         }
       }

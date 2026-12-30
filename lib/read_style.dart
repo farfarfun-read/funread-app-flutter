@@ -127,7 +127,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
           child: Container(
             alignment: Alignment.center,
             margin: const EdgeInsets.all(4),
-            constraints: const BoxConstraints(minHeight: 29),
+            constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(3),
@@ -136,7 +136,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
             ),
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(
               label, maxLines: 1, textAlign: TextAlign.center,
-              style: TextStyle(color: active ? Colors.white : text, fontSize: 14, letterSpacing: 0),
+              style: TextStyle(color: active ? Colors.white : text, fontSize: 14, height: 22 / 14, letterSpacing: 0),
             )),
           ),
         ),
@@ -206,6 +206,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
   Widget build(BuildContext context) {
     final rule = Divider(height: 17, indent: 16, endIndent: 16, color: Color(config['divider']));
     final List animations = config['animations'];
+    final caption = TextStyle(color: text.withValues(alpha: text.a * .75), fontSize: 12, height: 1.5, letterSpacing: 0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,7 +235,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
         rule,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: Text(labels['animation'], style: const TextStyle(fontSize: 12)),
+          child: Text(labels['animation'], style: caption),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11),
@@ -245,11 +246,11 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
           padding: const EdgeInsets.fromLTRB(16, 4, 11, 12),
           child: Row(
             children: [
-              Expanded(child: Text(labels['styles'], style: TextStyle(fontSize: 12, color: Color(config['secondary'] ?? config['text'])))),
+              Expanded(child: Text(labels['styles'], style: caption)),
               const SizedBox(width: 8),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
-                child: Text(labels['share']),
+                child: Text(labels['share'], style: TextStyle(color: text, fontSize: 14, letterSpacing: 0)),
               ),
               const SizedBox(width: 4),
               SizedBox.square(

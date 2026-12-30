@@ -25,7 +25,7 @@ Future<XFile?> pickLocalFile(BuildContext context, Map colors, List<String> exte
 Future<XFile?> pickArtwork(BuildContext context, Map colors) async {
   final choice = await fileActions(context, colors, context.label('select_image', '选择图片'), [
     context.label('sys_image_picker', '系统图片选择器'), ...filePickerOptions(context),
-  ]);
+  ], picker: true);
   if (choice == null || !context.mounted) return null;
   if (choice == 0) return ImagePicker().pickImage(source: ImageSource.gallery, requestFullMetadata: false);
   return pickLocalFile(context, colors, const ['jpg', 'jpeg', 'webp', 'png'], system: choice == 1);
@@ -64,7 +64,7 @@ Future<(Uri, DirectoryLocation?)?> pickExportDirectory(BuildContext context, Map
     context.label('sys_folder_picker', '系统文件夹选择器'), context.label('app_folder_picker', '自带文件夹选择器'), manual,
     if (previous != null) previous.scheme == 'file' ? previous.toFilePath() : previous.toString(),
     if (pickFiles != null) context.label('sys_file_picker', '系统文件选择器'),
-  ]);
+  ], picker: true);
   if (!context.mounted || mode == null) return null;
   if (mode == 3 && previous != null) return (previous, null);
   if (mode == (previous == null ? 3 : 4) && pickFiles != null) {
@@ -104,9 +104,15 @@ Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String
   };
 }
 
-Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items, {String? hint}) =>
-    showDialog<Object>(
-      context: context, barrierColor: const Color(0x99000000),
+// HandleFileActivity adds the day/night transparent50 resource below its alert.
+Color _pickerShade(BuildContext context) => Color.alphaBlend(const Color(0x99000000),
+    Theme.of(context).brightness == Brightness.dark ? const Color(0x50ffffff) : const Color(0x50000000));
+
+Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items,
+    {String? hint, bool picker = false}) =>
+    readerDialog<Object>(
+      context: context,
+      barrierColor: picker || hint != null ? _pickerShade(context) : const Color(0x99000000),
       builder: (dialog) => Dialog(
         insetPadding: const EdgeInsets.symmetric(vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -131,8 +137,8 @@ Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<St
   final files = PrivateFiles(root, (_) async {}, (_) async => false);
   final title = extensions == null ? context.label('select_folder', '选择文件夹') : context.label('select_file', '选择文件');
   List<Map> entries = [];
-  return showDialog<FileSystemEntity>(
-    context: context, barrierColor: const Color(0x99000000),
+  return readerDialog<FileSystemEntity>(
+    context: context, barrierColor: _pickerShade(context),
     builder: (dialog) => Dialog(
       insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
       child: FileManagerScreen(picker: true, config: {

@@ -605,8 +605,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
   }
 
   Future<void> _pageKeys() async {
-    final keys = await showDialog<Map>(
-      context: context, barrierColor: const Color(0x99000000),
+    final keys = await readerDialog<Map>(
+      context: context,
       builder: (dialog) => Dialog(
         shape: const RoundedRectangleBorder(),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -648,8 +648,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
 
   Future<String?> _input(String title, {String? name}) {
     var value = name ?? '';
-    return showDialog<String>(
-      context: context, barrierColor: const Color(0x99000000),
+    return readerDialog<String>(
+      context: context,
       builder: (dialog) => readerAlert({
         ...widget.colors, 'background': widget.colors['dialog'] ?? widget.colors['background'],
       }, title, TextFormField(
@@ -709,7 +709,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
     final font = assets['textFont'];
     (XFile, String)? selected;
     if (font != null) {
-      final apply = await showDialog<bool>(context: context, builder: (dialog) =>
+      final apply = await readerDialog<bool>(context: context, builder: (dialog) =>
         readerAlert(widget.colors, context.label('draw', '提醒'), const Text('排版包包含自选字体，请确认文件可信。'), [
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
@@ -741,7 +741,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
   Future<void> _importPreset() async {
     final mode = await fileActions(context, widget.colors, context.label('import_str', '导入'), [
       ...filePickerOptions(context), context.label('import_on_line', '网络导入'),
-    ]);
+    ], picker: true);
     if (mode == null || !mounted) return;
     final Uint8List bytes;
     if (mode != 2) {
@@ -910,8 +910,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
             ? await openFile(acceptedTypeGroups: [
                 XTypeGroup(label: context.label('text_font', '字体'), extensions: const ['ttf', 'otf', 'ttc']),
               ])
-            : await showDialog<Object>(
-                context: context, barrierColor: const Color(0x99000000),
+            : await readerDialog<Object>(
+                context: context,
                 builder: (_) => FractionallySizedBox(widthFactor: .9, heightFactor: .9, child: Dialog(
                   insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
                   constraints: const BoxConstraints(),
@@ -973,9 +973,9 @@ class _ReadingPanelState extends State<ReadingPanel> {
       'animations': animationNames(context),
       'share': _draft['shareLayout'] == true,
       'selected': pairs.indexWhere((pair) => pair.$1 == selected || pair.$2 == selected),
-      'divider': Theme.of(context).dividerColor.toARGB32(),
+      'divider': widget.dark ? 0x634d4d4d : 0x63acacac,
       'checkFill': widget.colors['background'],
-      'checkEdge': widget.colors['secondary'],
+      'checkEdge': widget.dark ? 0x30ffffff : 0x30000000,
       'labels': {
         'weight': context.label('text_font_weight_converter', '文章字重切换'),
         'weightText': context.label('font_weight_text', '中/粗/细'),
@@ -1038,7 +1038,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       'color': ['跟随内容', '自定义'],
       'dividerColor': ['默认', '跟随内容', '自定义'],
     };
-    await showDialog<void>(
+    await readerDialog<void>(
       context: context, barrierColor: tips ? const Color(0x99000000) : Colors.transparent,
       builder: (dialog) => StatefulBuilder(builder: (context, update) {
         final config = {
@@ -1199,23 +1199,33 @@ class _ReadingPanelState extends State<ReadingPanel> {
   ));
 
   @override
-  Widget build(BuildContext context) => PopScope<Map>(
-    canPop: false,
-    onPopInvokedWithResult: (done, _) {
-      if (!done) _close();
-    },
-    child: SafeArea(top: false, child: Stack(children: [
-      switch (_section) {
-        'image' => _background(),
-        'padding' => const SizedBox.shrink(),
-        _ => widget.appearance ? _appearance() : _preferences(),
+  Widget build(BuildContext context) {
+    return PopScope<Map>(
+      canPop: false,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) _close();
       },
-      if (_notice != null) Positioned(left: 12, right: 12, bottom: 32, child: IgnorePointer(child:
-        Center(child: Semantics(liveRegion: true, child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(24)),
-          child: Text(_notice!, style: const TextStyle(color: Colors.white, fontSize: 14)),
-        ))))),
-    ])),
-  );
+      child: SafeArea(top: false,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(widget.colors['background']), boxShadow: [
+            if (_section != 'padding' && !widget.ink)
+              const BoxShadow(color: Color(0x30000000), offset: Offset(0, 6), blurRadius: 24),
+          ]),
+          child: Stack(children: [
+            switch (_section) {
+              'image' => _background(),
+              'padding' => const SizedBox.shrink(),
+              _ => widget.appearance ? _appearance() : _preferences(),
+            },
+            if (_notice != null) Positioned(left: 12, right: 12, bottom: 32, child: IgnorePointer(child:
+              Center(child: Semantics(liveRegion: true, child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(24)),
+                child: Text(_notice!, style: const TextStyle(color: Colors.white, fontSize: 14)),
+              ))))),
+          ]),
+        ),
+      ),
+    );
+  }
 }

@@ -12,8 +12,8 @@ const _palette = [
 ];
 
 Future<int?> pickReaderColor(BuildContext context, Map colors, int color, {bool custom = false}) =>
-    showDialog<int>(
-      context: context, barrierColor: const Color(0x99000000),
+    readerDialog<int>(
+      context: context,
       builder: (_) => ReaderColor(config: {
         ...colors, 'color': color, 'custom': custom,
         'labels': {'title': '选择颜色', 'custom': '自定义颜色', 'presets': '预置颜色', 'ok': '确认',
@@ -146,7 +146,6 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
           }
         },
         child: Container(
-          margin: const EdgeInsets.all(3),
           decoration: BoxDecoration(shape: BoxShape.circle, color: value, border: Border.all(color: const Color(0xff666666))),
           child: selected ? Icon(Icons.check, size: 30,
             color: value.computeLuminance() > .5 ? Colors.black : Colors.white) : null,
@@ -163,16 +162,18 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       LayoutBuilder(builder: (_, size) {
         final columns = ((size.maxWidth + 4) / 62).floor().clamp(1, colors.length);
-        return Wrap(alignment: WrapAlignment.center, runSpacing: 2, children: [
+        final cell = size.maxWidth / columns;
+        return Wrap(alignment: WrapAlignment.center, runSpacing: 8, children: [
           for (final value in colors)
-            SizedBox(width: size.maxWidth / columns, height: 56, child: Center(
-              child: SizedBox.square(dimension: 56, child: _swatch(value)))),
+            SizedBox(width: cell, height: 50, child: Padding(
+              padding: EdgeInsets.only(left: (cell - 58).clamp(0, 8)),
+              child: Center(child: SizedBox.square(dimension: 50, child: _swatch(value))))),
         ]);
       }),
       const Divider(height: 25),
-      SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+      SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 4), child: Row(children: [
         for (final amount in [.9, .7, .5, .333, .166, -.125, -.25, -.375, -.5, -.675, -.7, -.775])
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: SizedBox.square(dimension: 56,
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: SizedBox.square(dimension: 50,
             child: _swatch(Color.lerp(_base, amount > 0 ? Colors.white : Colors.black, amount.abs())!, shade: true))),
       ])),
     ]);
@@ -180,41 +181,53 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
 
   Widget _picker() {
     final pure = HSVColor.fromAHSV(1, _hsv.hue, 1, 1).toColor();
-    final border = Border.all(color: const Color(0xff666666));
+    const edge = Color(0xff666666);
+    final pixel = 1 / MediaQuery.devicePixelRatioOf(context);
+    final border = Border.all(color: edge, width: pixel);
     Widget axis(String name, double value, ValueChanged<double> change) {
       double limit(double v) => v.clamp(0.0, 1.0);
       String percent(double v) => '${(limit(v) * 100).round()}%';
       return Semantics(container: true, label: label(name), value: percent(value), slider: true,
         increasedValue: percent(value + .01), decreasedValue: percent(value - .01),
         onIncrease: () => change(limit(value + .01)), onDecrease: () => change(limit(value - .01)),
-        child: const SizedBox.expand());
+        child: const ColoredBox(color: Colors.transparent));
     }
     Widget surface(bool hue) => LayoutBuilder(builder: (_, bounds) {
-      final width = bounds.maxWidth, height = bounds.maxHeight;
+      final width = bounds.maxWidth - pixel * 2, height = bounds.maxHeight - pixel * 2;
+      if (width <= 0 || height <= 0) return const SizedBox.shrink();
+      // ColorPickerView paints its cached gradient in the padded view's
+      // coordinates and positions the tracker in the inner bitmap's bounds.
+      final startX = 2 * (16 + pixel) / width, startY = 2 * (16 + pixel) / height;
+      double position(double amount, double length) => pixel + (length * amount / pixel).floor() * pixel;
       void move(Offset point) {
-        final y = (1 - point.dy / height).clamp(0.0, 1.0);
+        final y = (1 - (point.dy - pixel) / height).clamp(0.0, 1.0);
         _change(hue ? _hsv.withHue(y * 360)
-            : _hsv.withSaturation((point.dx / width).clamp(0.0, 1.0)).withValue(y));
+            : _hsv.withSaturation(((point.dx - pixel) / width).clamp(0.0, 1.0)).withValue(y));
       }
       return GestureDetector(
         excludeFromSemantics: true, onPanDown: (e) => move(e.localPosition), onPanUpdate: (e) => move(e.localPosition),
         child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
           if (hue) ...[
-            DecoratedBox(decoration: BoxDecoration(border: border, gradient: LinearGradient(
-              begin: Alignment.bottomCenter, end: Alignment.topCenter,
-              colors: [for (var i = 0; i <= 6; i++) HSVColor.fromAHSV(1, i * 60.0, 1, 1).toColor()]))),
-            Positioned(left: -2, right: -2, top: height * (1 - _hsv.hue / 360) - 2, height: 5,
+            ColoredBox(color: edge, child: Padding(padding: EdgeInsets.all(pixel), child:
+              DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                begin: Alignment.bottomCenter, end: Alignment.topCenter,
+                // Adjacent one-pixel hue lines each cover half a sample.
+                colors: [for (var i = 0; i <= 6; i++) HSVColor.fromAHSV(.75, i * 60.0, 1, 1).toColor()]))))),
+            Positioned(left: pixel - 3, right: pixel - 3, top: position(1 - _hsv.hue / 360, height) - 3, height: 6,
               child: DecoratedBox(decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(2), border: Border.all(color: Colors.black87)))),
+                borderRadius: BorderRadius.circular(2), border: Border.all(color: edge, width: 2)))),
             axis('hue', _hsv.hue / 360, (v) => _change(_hsv.withHue(v * 360))),
           ] else ...[
-            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.white, pure]))),
-            DecoratedBox(decoration: BoxDecoration(border: border, gradient: const LinearGradient(
-              begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black]))),
-            Positioned(left: _hsv.saturation * width - 5, top: (1 - _hsv.value) * height - 5,
-              width: 10, height: 10, child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
-                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 1, spreadRadius: 1)]))),
+            ColoredBox(color: edge, child: Padding(padding: EdgeInsets.all(pixel), child:
+              DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                begin: Alignment(startX - 1, 0), end: Alignment(startX + 1, 0), colors: [Colors.white, pure])),
+                child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+                  begin: Alignment(0, startY - 1), end: Alignment(0, startY + 1),
+                  colors: const [Colors.transparent, Colors.black])))))),
+            Positioned(left: position(_hsv.saturation, width) - 6, top: position(1 - _hsv.value, height) - 6,
+              width: 12, height: 12, child: Container(
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xffdddddd), width: 2)),
+                child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all())))),
             Row(children: [
               Expanded(child: axis('saturation', _hsv.saturation, (v) => _change(_hsv.withSaturation(v)))),
               Expanded(child: axis('brightness', _hsv.value, (v) => _change(_hsv.withValue(v)))),
@@ -229,19 +242,26 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
         Expanded(child: surface(false)), const SizedBox(width: 10), SizedBox(width: 30, child: surface(true)),
       ])),
       const SizedBox(height: 32),
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: preview(_initial)),
-        const SizedBox(width: 32, height: 48, child: Icon(Icons.arrow_right_alt)),
-        Expanded(child: Semantics(button: true, label: '#${hex(color)}', child:
-          GestureDetector(onTap: () => _invoke('select'), child: preview(color)))),
-        const SizedBox(width: 16),
-        const SizedBox(height: 48, child: Center(child: Text('#'))),
-        SizedBox(width: 84, child: TextField(controller: _hex, onChanged: _input, autocorrect: false,
-          textInputAction: TextInputAction.go, style: const TextStyle(fontSize: 18, fontFamily: 'monospace'),
-          inputFormatters: [TextInputFormatter.withFunction((old, next) =>
-            RegExp(r'^#?[0-9a-fA-F]{0,6}$').hasMatch(next.text) ? next : old)],
-          decoration: const InputDecoration(hintText: 'RRGGBB'))),
-      ]),
+      LayoutBuilder(builder: (_, bounds) {
+        final sample = ((bounds.maxWidth - 124) / 2).clamp(0.0, 66.0);
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: sample, child: preview(_initial)),
+          const SizedBox(width: 32, height: 48, child: Icon(Icons.arrow_right_alt)),
+          SizedBox(width: sample, child: Semantics(button: true, label: '#${hex(color)}', child:
+            GestureDetector(onTap: () => _invoke('select'), child: preview(color)))),
+          const SizedBox(width: 16),
+          Expanded(child: Align(alignment: Alignment.centerRight, child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 48, child: Center(child: Text('#'))),
+            Flexible(child: SizedBox(width: 110, child:
+              TextField(controller: _hex, onChanged: _input, autocorrect: false,
+                textInputAction: TextInputAction.go, style: const TextStyle(fontSize: 18, letterSpacing: 0),
+                inputFormatters: [TextInputFormatter.withFunction((old, next) =>
+                  RegExp(r'^#?[0-9a-fA-F]{0,6}$').hasMatch(next.text) ? next : old)],
+                decoration: const InputDecoration(hintText: 'RRGGBB', isDense: true,
+                  contentPadding: EdgeInsets.only(top: 12, bottom: 5))))),
+          ]))),
+        ]);
+      }),
     ]);
   }
 
@@ -253,7 +273,8 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
     }
     return ReaderTheme(config: _config!, child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _invoke('cancel'))),
-      Dialog(insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
+      Dialog(insetPadding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
         child: SizedBox(width: 360, child: Column(mainAxisSize: MainAxisSize.min, children: [
         Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -265,7 +286,7 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
             if (_error != null) Text(_error!),
             _custom ? _picker() : _presets(),
           ]))),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: OverflowBar(
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: OverflowBar(
             alignment: MainAxisAlignment.spaceBetween, children: [
           TextButton(onPressed: () => setState(() {
             _custom = !_custom;

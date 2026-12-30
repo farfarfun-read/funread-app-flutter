@@ -1,0 +1,105 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/file_manager.dart';
+import 'package:funread_app_flutter/library_contents.dart';
+import 'package:funread_app_flutter/read_style.dart';
+import 'package:funread_app_flutter/reader_background.dart';
+import 'package:funread_app_flutter/reader_theme.dart';
+import 'package:funread_app_flutter/reading_pages.dart';
+import 'package:funread_app_flutter/reading_settings.dart';
+
+void main() {
+  const colors = {
+    'primary': 0xff2435c8, 'background': 0xffeceff8, 'dialog': 0xfff6f7fb,
+    'text': 0xde000000, 'secondary': 0xa6000000, 'accent': 0xff105ffa,
+  };
+
+  testWidgets('字体选择弹窗只有一层遮罩，文件选择器叠加透明背景，点击空白逐层返回', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final fonts = readerDialog<void>(context: tester.element(find.byType(Scaffold)),
+      builder: (_) => const Dialog(child: Text('字体')));
+    await tester.pumpAndSettle();
+    final parent = tester.element(find.text('字体'));
+    Finder scrim(int value) => find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color.toARGB32() == value);
+    expect(scrim(0x99000000), findsOneWidget);
+    for (final picker in [true, false]) {
+      final choice = fileActions(parent, colors, '选择', ['打开'], picker: picker);
+      await tester.pumpAndSettle();
+      expect(scrim(0x99000000), picker ? findsNothing : findsOneWidget);
+      expect(scrim(0xb9000000), picker ? findsOneWidget : findsNothing);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(await choice, isNull);
+      expect(parent.mounted, isTrue);
+      expect(scrim(0x99000000), findsOneWidget);
+    }
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    await fonts;
+    expect(find.byType(Dialog), findsNothing);
+  });
+
+  testWidgets('两端对齐首字保留原始缩进宽度，跨页额外字距只分配给字间', (tester) async {
+    for (final indent in [0, 1, 2, 3]) {
+      final line = '${'　' * indent}甲乙';
+      final width = 50.0 + indent * 20;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(
+        width: width, height: 40, child: ReadingPages(
+          text: '$line丙', starts: [0, line.length], page: 0, mode: 0,
+          style: const TextStyle(fontFamily: 'Ahem', fontSize: 20, height: 1, letterSpacing: 0),
+          paper: Colors.white, align: TextAlign.justify, columnWidth: width, selectText: false,
+          onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
+        ),
+      ))));
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(line));
+      double x(int i) {
+        final box = paragraph.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + 1)).single;
+        return paragraph.localToGlobal(Offset(box.left, 0)).dx;
+      }
+      expect(x(indent), closeTo(indent * 20, .001));
+      expect(x(indent + 1), closeTo(width - 20, .001));
+      expect(paragraph.text.toPlainText(), line);
+    }
+  });
+
+  testWidgets('阅读面板留出系统栏，样式与背景复用原版控件高度，弹窗关闭后恢复图标', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    final previews = <Map>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: false),
+      home: const AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark, child: Scaffold(body: SizedBox.expand()),
+      ),
+    ));
+    final result = readerSheet<Map>(
+      tester.element(find.byType(Scaffold)),
+      ReadingPanel(style: const {}, dark: false, size: 22, appearance: true, colors: colors,
+          root: 'unused', preview: (style) => previews.add({...style})),
+      panelColor: Color(colors['background']!),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(ReadStyleControls)), const Rect.fromLTWH(0, 172, 320, 444));
+    expect(tester.getCenter(find.byType(Slider).first).dy, 254);
+    await tester.tap(find.bySemanticsLabel('缩进'));
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
+    await tester.tap(find.text('三字符缩进'));
+    await tester.pumpAndSettle();
+    expect(previews.last['indent'], 3);
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
+    await tester.longPress(find.text('纸张'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(ReaderBackgroundControls)), const Rect.fromLTWH(0, 264, 320, 352));
+    expect(tester.getCenter(find.byType(Slider)).dy, 466);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect((await result)!['indent'], 3);
+  });
+}

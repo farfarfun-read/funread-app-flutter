@@ -3,11 +3,12 @@ import 'package:flutter/services.dart';
 
 import 'number_picker.dart';
 import 'app_labels.dart';
+import 'reader_theme.dart';
 
 Future<int?> readerChoice(BuildContext context, String title, List items, {Map? colors, int selected = -2}) {
   final scheme = Theme.of(context).colorScheme;
-  return showDialog<int>(
-    context: context, barrierColor: const Color(0x99000000),
+  return readerDialog<int>(
+    context: context,
     builder: (dialog) => Dialog(
       insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

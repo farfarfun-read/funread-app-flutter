@@ -190,15 +190,16 @@ Widget readingTipControls(Map config, Widget Function(int) edge, ValueChanged<in
     return InkWell(
       onTap: () => choose(field, slot),
       child: Padding(padding: const EdgeInsets.all(6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(config['labels'][label]),
+        Text(config['labels'][label], style: const TextStyle(fontSize: 14, height: 22 / 14, letterSpacing: 0)),
         const SizedBox(width: 12),
-        Flexible(child: Text(title, textAlign: TextAlign.end)),
+        Flexible(child: Text(title, textAlign: TextAlign.end, style: const TextStyle(
+          fontSize: 14, height: 22 / 14, letterSpacing: 0))),
       ])),
     );
   }
   final accent = Color(config['accent']);
   final labels = config['labels'];
-  Widget heading(String key) => Text(labels[key], style: TextStyle(fontSize: 18, height: 1.4, color: accent));
+  Widget heading(String key) => Text(labels[key], style: TextStyle(fontSize: 18, height: 1.5, letterSpacing: 0, color: accent));
   void mode(int? value) {
     if (value != null && value != config['mode']) change(value);
   }
