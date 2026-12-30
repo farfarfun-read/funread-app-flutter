@@ -540,6 +540,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
             await widget.savedAction(book, '更新目录');
             await _reloadSaved(book['bookUrl']);
           }
+        case 'toc' when _webFile:
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.label('chapter_list_empty', '目录列表为空'))));
         default:
           if (action == 'read' && _webFile) {
             await _open(action);
@@ -589,8 +591,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
               : book['latestChapterTitle'] ?? '',
           'group': [for (final group in _groups)
             if ((group['groupId'] > 0 || group['groupId'] == -9223372036854775808) &&
-                _mask & (group['groupId'] as int) != 0) group['groupName']].join(' · '),
-          'toc': _saved == null ? toc : book['durChapterTitle'] ?? '',
+                _mask & (group['groupId'] as int) != 0) group['groupName']].join(','),
+          'toc': _saved == null || _webFile ? toc : book['durChapterTitle'] ?? '',
           'kinds': [...bookKinds(book), if (local) ?_fileSize],
           'error': _error,
         },

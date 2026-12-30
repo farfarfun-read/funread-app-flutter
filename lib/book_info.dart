@@ -95,18 +95,19 @@ class BookInfoScreen extends StatelessWidget {
       _row(context, 'origin', 'from', 'source'),
       _row(context, 'latest', 'latest'),
       _row(context, 'group', 'group', 'group'),
-      if (book['hasToc'] != false)
+      // The landscape XML has no ll_toc container to hide for an online file.
+      if (book['hasToc'] != false || landscape && book['webFile'] == true)
         _row(context, 'toc', 'toc', 'toc')
-      else if (book['webFile'] == true && !landscape)
+      else if (book['webFile'] == true)
         // Android keeps the invisible TOC row's 32 dp button and both 5 dp paddings.
         const SizedBox(height: 42),
       if (book['error'] case final String error)
         TextButton(onPressed: () => onAction('刷新'), child: Text('$error  ·  重试')),
       const SizedBox(height: 16),
       ConstrainedBox(constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(padding: const EdgeInsets.only(bottom: 12),
+        child: Padding(padding: EdgeInsets.only(bottom: landscape ? 8 : 12),
           child: SelectableText(book['intro'], style: TextStyle(
-            color: bookSecondary(colors), fontSize: 14, height: 1.45, letterSpacing: 0)))),
+            color: bookSecondary(colors), fontSize: 14, height: landscape ? null : 1.45, letterSpacing: 0)))),
       const SizedBox(height: 8),
     ];
     return Theme(
@@ -118,11 +119,13 @@ class BookInfoScreen extends StatelessWidget {
           appBar: _toolbar(context),
           backgroundColor: Colors.transparent,
           body: SafeArea(top: false, bottom: false, child: Row(children: [
-            if (landscape) Expanded(child: ListView(padding: EdgeInsets.zero, children: [_header(context, true)])),
+            if (landscape) Expanded(child: CustomScrollView(slivers: [
+              SliverFillRemaining(hasScrollBody: false, child: _header(context, true)),
+            ])),
             Expanded(child: Column(children: [
               Expanded(child: landscape
                   ? Material(color: background, child: ListView(
-                      padding: const EdgeInsets.all(16), children: content))
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), children: content))
                   : RefreshIndicator(
                       color: color('accent'),
                       onRefresh: () async {
@@ -158,6 +161,22 @@ class BookInfoScreen extends StatelessWidget {
   Widget _header(BuildContext context, bool landscape) {
     final background = color('background');
     final kinds = book['kinds'] as List;
+    final info = Material(color: background, child: Padding(
+      padding: landscape ? const EdgeInsets.fromLTRB(10, 8, 16, 3) : const EdgeInsets.fromLTRB(24, 10, 24, 6),
+      child: Column(children: [
+        InkWell(
+          onTap: () => onAction('name'),
+          child: SizedBox(width: double.infinity, child: Text(book['name'],
+            textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, maxLines: landscape ? 1 : 2,
+            style: TextStyle(color: color('text'), fontSize: landscape ? 18 : 20, letterSpacing: 0,
+              fontWeight: landscape ? FontWeight.normal : FontWeight.bold))),
+        ),
+        SizedBox(height: landscape ? 6 : 8),
+        if (kinds.isNotEmpty) BookLabels(kinds, color('accent')),
+        if (!landscape || kinds.isNotEmpty) const SizedBox(height: 6),
+        if (landscape) Expanded(child: _row(context, 'author', 'by')),
+      ]),
+    ));
     return Column(children: [
       SizedBox(height: landscape ? 30 : 8),
       SizedBox(
@@ -179,25 +198,15 @@ class BookInfoScreen extends StatelessWidget {
           ),
         ]),
       ),
-      Material(color: background, child: Padding(
-        padding: EdgeInsets.fromLTRB(landscape ? 10 : 24, 10, landscape ? 16 : 24, 6),
-        child: Column(children: [
-          InkWell(
-            onTap: () => onAction('name'),
-            child: SizedBox(width: double.infinity, child: Text(book['name'],
-              textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, maxLines: 2,
-              style: TextStyle(color: color('text'), fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 0))),
-          ),
-          const SizedBox(height: 8),
-          if (kinds.isNotEmpty) BookLabels(kinds, color('accent')),
-          if (!landscape) const SizedBox(height: 6),
-          if (landscape) _row(context, 'author', 'by'),
-        ]),
-      )),
+      if (landscape) Expanded(child: info) else info,
     ]);
   }
 
   Widget _row(BuildContext context, String icon, String key, [String? action]) {
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final centered = landscape && icon == 'author';
+    final gap = landscape ? (centered ? 4.0 : 2.0) : 6.0;
+    final iconSize = landscape ? (MediaQuery.textScalerOf(context).scale(18) - gap).clamp(1.0, double.infinity) : 16.0;
     final glyph = const {
       'author': 'author', 'origin': 'web_outline', 'latest': 'book_last',
       'group': 'groups', 'toc': 'folder_open',
@@ -216,24 +225,24 @@ class BookInfoScreen extends StatelessWidget {
     }
     final text = Text(format.replaceFirst('%s', value), maxLines: 1, overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 13, letterSpacing: 0,
-          color: icon == 'author' ? bookSecondary(colors) : color('summary')));
+          color: icon == 'author' && !landscape ? bookSecondary(colors) : color('summary')));
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: icon == 'author' || icon == 'latest' ? 36 : 40),
+      constraints: BoxConstraints(minHeight: landscape ? 24 : action == null ? 36 : 40),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(children: [
+        padding: EdgeInsets.symmetric(vertical: landscape ? 3 : 5),
+        child: Row(mainAxisAlignment: centered ? MainAxisAlignment.center : MainAxisAlignment.start, children: [
           // Impeller GLES can tint the transparent outer rows of an icon at odd pixel offsets.
           ClipRect(child: Align(heightFactor: 14 / 16, widthFactor: 1,
-            child: ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: 16, color: color('summary')))),
-          const SizedBox(width: 6),
+            child: ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: iconSize, color: color('summary')))),
+          SizedBox(width: gap),
           // Android rounds the top of a centered TextView down to a whole pixel.
-          Expanded(child: Padding(padding: EdgeInsetsDirectional.only(
-              end: 6, bottom: 1 / MediaQuery.devicePixelRatioOf(context)),
+          Flexible(fit: centered ? FlexFit.loose : FlexFit.tight, child: Padding(padding: EdgeInsetsDirectional.only(
+              end: centered ? 0 : 6, bottom: 1 / MediaQuery.devicePixelRatioOf(context)),
             child: icon == 'author' && book['author'] != '' || icon == 'origin' && book['local'] != true
                 ? InkWell(onTap: () => onAction(icon), child: text) : text)),
           if (action != null) ...[
             const SizedBox(width: 8),
-            ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
+            ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * (landscape ? .2 : .4)),
               child: _button(context, action, switch (action) {
               'source' => context.label('change_origin', '换源'),
               'group' => context.label('change_group', '设置分组'),
@@ -246,45 +255,57 @@ class BookInfoScreen extends StatelessWidget {
   }
 
   Widget _button(BuildContext context, String method, String title, bool large) {
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final shelf = method == 'shelf';
     final bg = color(shelf ? 'bottom' : 'accent');
     final lightText = !shelf && bg.computeLuminance() <= .22;
+    final (radius, minHeight, fontSize) = switch ((landscape, large)) {
+      (false, false) => (8.0, 32.0, 12.0),
+      (false, true) => (23.0, 46.0, 15.0),
+      (true, false) => (2.0, 0.0, 13.0),
+      (true, true) => (0.0, 50.0, 15.0),
+    };
     return Material(
-      borderRadius: BorderRadius.circular(large ? 23 : 8),
-      color: shelf ? const Color(0x10000000) : bg,
+      borderRadius: BorderRadius.circular(radius),
+      color: shelf ? (landscape ? Colors.transparent : const Color(0x10000000)) : bg,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => onAction(method),
         onLongPress: method == 'read' && offlineAction != null ? () => onAction(offlineAction!) : null,
         child: Container(
-          constraints: BoxConstraints(minHeight: large ? 46 : 32),
-          padding: EdgeInsets.fromLTRB(10, 4, 10, large ? 4 : 4 + 1 / MediaQuery.devicePixelRatioOf(context)),
+          constraints: BoxConstraints(minHeight: minHeight),
+          padding: landscape ? EdgeInsets.symmetric(horizontal: large ? 0 : 5)
+              : EdgeInsets.fromLTRB(10, 4, 10, large ? 4 : 4 + 1 / MediaQuery.devicePixelRatioOf(context)),
           alignment: large ? Alignment.center : null,
           child: Center(widthFactor: 1, child: Text(title, textAlign: TextAlign.center,
             style: TextStyle(color: shelf ? color('text') : lightText ? Colors.white : Colors.black,
-                fontSize: large ? 15 : 12, letterSpacing: 0,
-                // Keep the 12 sp advances while matching Android's light-on-dark glyph coverage.
-                shadows: !large && lightText ? const [Shadow(color: Color(0xe6ffffff))] : null,
-                fontWeight: large ? FontWeight.bold : FontWeight.normal))),
+                fontSize: fontSize, letterSpacing: 0,
+                // Match Android's light-on-dark glyph coverage without changing advances.
+                shadows: (!large || landscape) && lightText ? const [Shadow(color: Color(0xe6ffffff))] : null,
+                fontWeight: large && !landscape ? FontWeight.bold : FontWeight.normal))),
       )),
     );
   }
 
-  Widget _actions(BuildContext context) => ColoredBox(color: color('bottom'), child: SafeArea(top: false, child: Column(
-    mainAxisSize: MainAxisSize.min, children: [
-      ReaderDivider(color: Color(switch (colors['divider']) {
-        0xffe3e3e3 => 0x8fe0e0e0, 0xff444444 => 0xff363636, _ => colors['divider'] ?? 0x8fe0e0e0,
-      })),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Row(children: [
-        Expanded(child: _button(context, 'shelf', book['shelf']
-            ? context.label('remove_from_bookshelf', '删除书籍')
-            : context.label('add_to_bookshelf', '放入书架'), true)),
-        const SizedBox(width: 10),
-        Expanded(child: Semantics(onLongPressHint: offlineAction,
-            child: _button(context, 'read', context.label('reading', '阅读'), true))),
-      ])),
-    ],
-  )));
+  Widget _actions(BuildContext context) {
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    return ColoredBox(color: color('bottom'), child: SafeArea(top: false, child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        if (!landscape) ReaderDivider(color: Color(switch (colors['divider']) {
+          0xffe3e3e3 => 0x8fe0e0e0, 0xff444444 => 0xff363636, _ => colors['divider'] ?? 0x8fe0e0e0,
+        })),
+        Padding(padding: landscape ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(children: [
+            Expanded(child: _button(context, 'shelf', book['shelf']
+                ? context.label('remove_from_bookshelf', '删除书籍')
+                : context.label('add_to_bookshelf', '放入书架'), true)),
+            if (!landscape) const SizedBox(width: 10),
+            Expanded(child: Semantics(onLongPressHint: offlineAction,
+                child: _button(context, 'read', context.label('reading', '阅读'), true))),
+          ])),
+      ],
+    )));
+  }
 }
 
 class _Arc extends CustomPainter {

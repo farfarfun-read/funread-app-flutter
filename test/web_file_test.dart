@@ -169,8 +169,12 @@ class _Fixture {
 
   Future<void> open(WidgetTester tester, {
     void Function(String)? read, Map? group, Map? saved, Future<Uri?> Function()? folder,
-    Future<String> Function(String)? findCover,
+    Future<String> Function(String)? findCover, bool landscape = false,
   }) async {
+    if (!landscape && tester.view.physicalSize.aspectRatio > 1) {
+      tester.view.physicalSize = tester.view.physicalSize.flipped;
+      addTearDown(tester.view.resetPhysicalSize);
+    }
     final before = requests.length;
     await tester.pumpWidget(MaterialApp(home: LibraryBookInfo(
       library: db, saved: saved, matches: saved == null ? [(source, book)] : const [],
@@ -190,8 +194,8 @@ class _Fixture {
     )));
     await waitFor(tester, () => find.text('山河').evaluate().isNotEmpty &&
         requests.skip(before).contains('GET /folder/detail'));
-    expect(find.text('查看目录'), findsNothing);
-    expect(find.textContaining('目录：'), findsNothing);
+    expect(find.text('查看目录'), landscape ? findsOneWidget : findsNothing);
+    expect(find.textContaining('目录：'), landscape ? findsOneWidget : findsNothing);
     expect(requests.skip(before).where((request) => request.startsWith('GET ')), ['GET /start', 'GET /folder/detail']);
   }
 
@@ -291,6 +295,30 @@ void main() {
     final books = await file.parent.parent.rename('${f.root.path}/other-books');
     await Link('${f.root.path}/books').create(books.path);
     expect(await privateBookFile(f.root, path), isNull);
+  });
+
+  testWidgets('横屏文件书源保留目录入口，尚未下载时提示空目录，旋转后阅读仍使用原链接', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final f = _Fixture()..links = '<a href="book.php">下载</a>';
+    await tester.runAsync(f.setup);
+    await f.open(tester, landscape: true);
+    await f.waitFor(tester, () => f.requests.contains('HEAD /folder/book.php'));
+    await f.tap(tester, '查看目录');
+    await f.waitFor(tester, () => find.text('目录列表为空').evaluate().isNotEmpty);
+    expect(find.text('山.txt'), findsNothing);
+    expect(await tester.runAsync(f.db.books), isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(find.text('查看目录'), findsNothing);
+    await f.tap(tester, '阅读');
+    await f.waitFor(tester, () => find.text('山.txt').evaluate().isNotEmpty);
+    expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/book.php']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('详情取消未知格式，确认阅读后下载入架，离线章节、元数据与备份可用', (tester) async {

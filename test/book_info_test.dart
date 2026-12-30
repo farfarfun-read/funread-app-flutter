@@ -33,7 +33,9 @@ class _Books extends Fake implements Library {
   @override
   Future<Map?> book(String url) async => row;
   @override
-  Future<List<Map>> groups({bool all = false}) async => [{'groupId': 1, 'groupName': '收藏'}];
+  Future<List<Map>> groups({bool all = false}) async => [
+    {'groupId': 1, 'groupName': '收藏'}, {'groupId': 2, 'groupName': '散文'}, {'groupId': 4, 'groupName': '历史'},
+  ];
 }
 
 void main() {
@@ -97,7 +99,7 @@ void main() {
           pickGroups: (_) async => null, pickSource: (_) async => null,
           savedAction: (book, action) async {
             lastAction = action;
-            if (action == 'group') books.row = {...book, 'group': 1};
+            if (action == 'group') books.row = {...book, 'group': 5};
             if (action == 'read') books.row = {...book, 'durChapterTitle': '第二章'};
             if (action == 'shelf') books.row = null;
             return null;
@@ -137,7 +139,7 @@ void main() {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
-    expect(find.text('分组：收藏'), findsOneWidget);
+    expect(find.text('分组：收藏,历史'), findsOneWidget);
     expect(find.text('目录：第二章'), findsOneWidget);
     await tester.tap(find.text('删除书籍'));
     await tester.pumpAndSettle();
@@ -326,6 +328,21 @@ void main() {
       expect(find.byTooltip('编辑'), findsNothing);
       expect(tester.getCenter(find.byTooltip('分享')).dx, tester.view.physicalSize.width - 64);
       expect(tester.widget<Text>(find.text('雪国')).style!.letterSpacing, 0);
+      expect(tester.widget<Text>(find.text('雪国')).style!.fontSize, landscape ? 18 : 20);
+      expect(tester.widget<Text>(find.text('雪国')).maxLines, landscape ? 1 : 2);
+      expect(tester.widget<Text>(find.text('换源')).style!.fontSize, landscape ? 13 : 12);
+      final shelf = tester.getRect(find.ancestor(of: find.text('放入书架'), matching: find.byType(InkWell)).first);
+      final read = tester.getRect(find.ancestor(of: find.text('阅读'), matching: find.byType(InkWell)).first);
+      expect(shelf.height, landscape ? 50 : 46);
+      expect(read.left - shelf.right, landscape ? 0 : 10);
+      expect(read.right, tester.view.physicalSize.width - (landscape ? 0 : 16));
+      if (landscape) {
+        expect(shelf.left, 450);
+        expect(tester.getTopLeft(find.text('来源：来源')).dx, 484);
+        final author = tester.getRect(find.text('作者：林'));
+        expect(author.center.dx - 9, 222);
+        expect(author.center.dy, greaterThan(tester.getBottomLeft(find.text('3KB')).dy));
+      }
       expect(find.text('查看目录'), findsNothing);
       await tester.tap(find.text('放入书架'));
       await tester.pumpWidget(page(true));
