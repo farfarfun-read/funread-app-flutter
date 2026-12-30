@@ -15,6 +15,8 @@ class _AudioShelf extends Fake implements Library {
   final lookups = <String>[];
   Map? provider;
   @override
+  Future<void> Function()? onRuleHelpRead;
+  @override
   int? sourceEditMaxLine;
   @override
   Future<Map?> findSource(bool rss, String key) async {
