@@ -2382,6 +2382,7 @@ def compare_media(*, manga=False):
     from PIL import Image
 
     sound = (FIXTURES / "ci.wav").read_bytes()
+    audio_headers = {"User-Agent": "FunRead-Audio/526", "Accept-Language": "zh-CN"}
     played = []
     chapters = []
     pages = {}
@@ -2410,6 +2411,10 @@ def compare_media(*, manga=False):
                 return
             if self.path not in ("/1.wav", "/2.wav"):
                 self.send_error(404)
+                return
+            # Test the player's request itself, including any range retries.
+            if any(self.headers.get(key) != value for key, value in audio_headers.items()):
+                self.send_error(403, "Missing configured audio headers")
                 return
             played.append(self.path)
             requested = self.headers.get("Range")
@@ -2489,6 +2494,7 @@ def compare_media(*, manga=False):
         locate("第一回 海上")
         locate("第二回 港湾")
         capture("toc")
+        check_directory()
         locate("第二回 港湾", tap=True)
         painted(version + "-manga-second", colors[3], 100000)
         locate("^" + labels["previous_chapter"] + "$")
@@ -2591,6 +2597,25 @@ def compare_media(*, manga=False):
         else:
             locate("^" + flutter_label + "$", tap=True)
 
+    def check_directory():
+        # Both chapter rules have resolved. Android uses the same "成功"
+        # description for its check and its cloud. Only the check should remain.
+        rows = {}
+        checks = []
+        for node in ElementTree.parse(OUT / "last.xml").iter("node"):
+            lines = (node.get("content-desc", "") + "\n" + node.get("text", "")).splitlines()
+            assert "未缓存" not in lines, node.attrib
+            for label in ("第一回 海上", "第二回 港湾", "成功"):
+                if label in lines:
+                    _, top, _, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+                    if label == "成功":
+                        checks.append((top + bottom) // 2)
+                    else:
+                        rows[label] = (top, bottom)
+        assert len(rows) == 2 and len(checks) == 1, (rows, checks)
+        top, bottom = rows["第一回 海上" if manga else "第二回 港湾"]
+        assert top <= checks[0] <= bottom, (rows, checks)
+
     def capture(name):
         path = f"{version}-{'manga' if manga else 'audio'}-{name}"
         screen(path)
@@ -2623,6 +2648,8 @@ def compare_media(*, manga=False):
                 tags = "".join(f'<img src="{base}/{i}.png">' for i in indices)
                 pages[f"/chapter/{chapter}"] = f"<main>{tags}</main>"
             source.update(bookSourceType=2, bookSourceName="内网漫画526", ruleContent={"content": "main@html"})
+        else:
+            source["header"] = json.dumps(audio_headers)
         link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
         Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -2698,6 +2725,7 @@ def compare_media(*, manga=False):
                 locate("第一回 海上")
                 locate("第二回 港湾")
                 capture("chapters")
+                check_directory()
                 locate("第一回 海上", tap=True)
                 pause("/1.wav", "第一回 海上", replay=True)
                 capture("first-again")
@@ -2811,9 +2839,17 @@ def profile_screens(version):
             locate("WebDav备份教程")
             back()
             locate("WebDav 服务器地址")
+        elif key == "other_setting":
+            locate("^" + labels["pt_auto_refresh"])
+            locate("^" + labels["show_discovery"])
+            locate("^" + labels["default_home_page"])
+        elif key == "theme_setting":
+            locate("^" + labels["welcome_style"])
         else:
             time.sleep(1)
         screen(version + "-" + key)
+        if key in ("backup_restore", "theme_setting", "other_setting"):
+            (OUT / f"{version}-{key}.xml").write_bytes((OUT / "last.xml").read_bytes())
         if key == "book_source_manage":
             for button, expected in (("sort", "sort_by_respondTime"), ("group", "need_login"),
                                      ("more_options", "import_by_qr_code")):
