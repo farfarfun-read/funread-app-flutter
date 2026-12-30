@@ -3170,7 +3170,7 @@ def restore_ignore_choices(version):
 
 
 def copy_fixture_url(port, path):
-    # Gboard can turn punctuation into full-width characters in v1.3.1 text fields.
+    # Gboard can turn URL punctuation into full-width characters in both editions.
     assert APP.endswith(".debug") and 0 < port <= 65535 and path in ("/527", "/rules")
     adb("install", "build/test-voice.apk", timeout=90)
     result = shell("am", "start", "-n", "org.funread.testvoice/.ReplayClipboard",
@@ -3184,7 +3184,6 @@ def hide_keyboard():
 
 
 def cut_source_url(url):
-    # Use the empty first field to seed this disposable emulator's clipboard.
     fields = [tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
               for node in ElementTree.parse(OUT / "last.xml").iter("node")
               if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"]
@@ -3192,7 +3191,6 @@ def cut_source_url(url):
     assert right > x and bottom > y, fields
     shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
     time.sleep(.6)
-    shell("input", "text", url)
     # Use real selection actions. A key combination can be consumed by
     # the IME, leaving the field unchanged and the clipboard empty.
     def hold_field():
@@ -3200,7 +3198,12 @@ def cut_source_url(url):
         shell("input", "swipe", px, py, px, py, 1000)
         time.sleep(.5)
 
-    locate(re.escape(url), focused=True)
+    def paste():
+        hold_field()
+        locate(r"^(?:粘贴|貼上|Paste)$", tap=True)
+        locate(re.escape(url), focused=True)
+
+    paste()
     hold_field()
     select = r"^(?:全选|选择全部|Select all)$"
     cut = r"^(?:剪切|剪下|Cut)$"
@@ -3217,9 +3220,7 @@ def cut_source_url(url):
     remaining = [n.get("text", "").strip() for n in ElementTree.parse(OUT / "last.xml").iter("node")
                  if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"]
     assert len(remaining) == 1 and remaining[0] in ("", labels["source_url"]), remaining
-    hold_field()
-    locate(r"^(?:粘贴|貼上|Paste)$", tap=True)
-    locate(re.escape(url), focused=True)
+    paste()
     screen("flutter-source-editor-clipboard")
 
 
@@ -3246,11 +3247,10 @@ def legacy_editor(version):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             url = f"http://10.0.2.2:{server.server_port}/527"
+            copy_fixture_url(server.server_port, "/527")
             locate("^" + labels["action_save"] + "$")
             if version == "flutter":
                 cut_source_url(url)
-            else:
-                copy_fixture_url(server.server_port, "/527")
             hide_keyboard()
             assert not hits, hits
             locate("^" + labels["more_options"] + "$", tap=True)
