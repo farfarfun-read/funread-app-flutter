@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'reader_choice.dart';
 
+const readingControlText = TextStyle(
+  fontSize: 14, height: 20 / 14, letterSpacing: 0, leadingDistribution: TextLeadingDistribution.even,
+);
+
 Widget readingSlider(Map config, String title, int value, int max, ValueChanged<int> commit,
     {int? styleIndex, ValueChanged<int>? drag, int offset = 0}) {
   String format(int progress) => styleIndex == null ? '${progress + offset}' : switch (styleIndex) {
@@ -21,7 +25,9 @@ Widget readingSlider(Map config, String title, int value, int max, ValueChanged<
     onPressed: () => commit((value + by).clamp(0, max)),
   ));
   return Row(children: [
-    SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis))),
+    SizedBox(width: 60, child: Tooltip(message: title, child: Text(
+      title, style: readingControlText, maxLines: 1, overflow: TextOverflow.ellipsis,
+    ))),
     step('minus', -1),
     Expanded(child: SizedBox(height: 28, child: Slider(
       activeColor: Color(config['accent']),
@@ -32,7 +38,7 @@ Widget readingSlider(Map config, String title, int value, int max, ValueChanged<
       onChangeEnd: drag == null ? null : (value) => commit(value.round()),
     ))),
     step('plus', 1),
-    SizedBox(width: 60, child: Text(format(value), textAlign: TextAlign.right)),
+    SizedBox(width: 60, child: Text(format(value), style: readingControlText, textAlign: TextAlign.right)),
   ]);
 }
 
@@ -91,6 +97,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
         onTap: () => _open(key),
         onLongPress: directFont ? () => widget.onAction(key, 3) : null,
         child: Container(
+          alignment: Alignment.center,
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
           decoration: BoxDecoration(
@@ -114,9 +121,10 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
     );
   }
 
-  Widget _animation(int index, String label) {
+  Widget _animation(int index, String label, int width) {
     final active = config['animation'] == index;
     return Expanded(
+      flex: width,
       child: Semantics(
         selected: active,
         inMutuallyExclusiveGroup: true,
@@ -128,7 +136,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
             alignment: Alignment.center,
             margin: const EdgeInsets.all(4),
             constraints: const BoxConstraints(minHeight: 32),
-            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),
+            padding: const EdgeInsets.fromLTRB(1, 2, 1, 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(3),
               color: active ? accent : null,
@@ -181,13 +189,19 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
                               ? Image.memory(image.data!, fit: BoxFit.cover, cacheWidth: 100, cacheHeight: 150)
                               : const SizedBox.shrink(),
                         ),
-                        Center(
+                        // CircleImageView centers the complete name before clipping the circle.
+                        OverflowBox(
+                          minWidth: 0,
+                          maxWidth: double.infinity,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
                           child: Text(
                             styles[i]['name'],
                             maxLines: 1,
                             softWrap: false,
                             style: TextStyle(
                               color: color,
+                              fontSize: 15,
                               letterSpacing: 0,
                               fontWeight: active ? FontWeight.bold : FontWeight.normal,
                             ),
@@ -239,11 +253,21 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11),
-          child: Row(children: [for (var i = 0; i < animations.length; i++) _animation(i, animations[i])]),
+          child: LayoutBuilder(builder: (context, bounds) {
+            // LinearLayout distributes leftover pixels to the trailing buttons.
+            final count = animations.length;
+            final pixels = (bounds.maxWidth * MediaQuery.devicePixelRatioOf(context)).round();
+            if (count == 0) return const SizedBox.shrink();
+            final width = pixels < count ? 1 : pixels ~/ count;
+            final extra = count - pixels % count;
+            return Row(children: [
+              for (var i = 0; i < count; i++) _animation(i, animations[i], i < extra ? width : width + 1),
+            ]);
+          }),
         ),
         rule,
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 11, 12),
+          padding: const EdgeInsets.fromLTRB(16, 4, 10, 12),
           child: Row(
             children: [
               Expanded(child: Text(labels['styles'], style: caption)),

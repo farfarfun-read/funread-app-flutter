@@ -974,7 +974,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       'share': _draft['shareLayout'] == true,
       'selected': pairs.indexWhere((pair) => pair.$1 == selected || pair.$2 == selected),
       'divider': widget.dark ? 0x634d4d4d : 0x63acacac,
-      'checkFill': widget.colors['background'],
+      'checkFill': widget.dark ? 0xff232a3d : 0xffffffff,
       'checkEdge': widget.dark ? 0x30ffffff : 0x30000000,
       'labels': {
         'weight': context.label('text_font_weight_converter', '文章字重切换'),
@@ -1044,6 +1044,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
         final config = {
           ...widget.colors, 'labels': labels, 'options': options, 'mode': _draft['titleMode'] ?? 0,
           'header': _draft['showHeaderLine'] ?? false, 'footer': _draft['showFooterLine'] ?? true,
+          'menu': widget.dark ? 0xff232a3d : 0xffffffff,
+          'stroke': widget.dark ? 0x30ffffff : 0x30000000,
           'choices': {
             'header': _draft['headerMode'] ?? 0, 'footer': _draft['footerMode'] ?? 0,
             'slots': [for (final e in tipSlots.entries) _draft[e.key] ?? e.value],
