@@ -10,6 +10,18 @@ const _palette = [
   0x4caf50, 0x8bc34a, 0xcddc39, 0xffeb3b, 0xffc107,
   0xff9800, 0x795548, 0x607d8b, 0x9e9e9e,
 ];
+const _tints = [.9, .7, .5, .333, .166, -.125, -.25, -.375, -.5, -.675, -.7, -.775];
+
+Color _tint(Color base, double amount) {
+  final argb = base.toARGB32();
+  final target = amount > 0 ? 255 : 0;
+  int mix(int shift) {
+    final channel = (argb >> shift) & 255;
+    // ColorPickerDialog rounds a signed channel difference, with ties towards positive infinity.
+    return channel + ((target - channel) * amount.abs() + .5).floor();
+  }
+  return Color.fromARGB(argb >> 24, mix(16), mix(8), mix(0));
+}
 
 Future<int?> pickReaderColor(BuildContext context, Map colors, int color, {bool custom = false}) =>
     readerDialog<int>(
@@ -33,7 +45,9 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   final _hex = TextEditingController();
   Map? _config;
   late Color _initial;
+  late Color _paletteColor;
   late Color _base;
+  int? _shade;
   late HSVColor _hsv;
   late bool _custom;
   bool _busy = false;
@@ -41,7 +55,7 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
 
   Color get color => _hsv.toColor();
   String label(String name) => _config!['labels'][name];
-  String hex(Color value) => value.toARGB32().toRadixString(16).substring(2).toUpperCase();
+  String hex(Color value) => (value.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0').toUpperCase();
 
   @override
   String get restorationId => 'draft';
@@ -54,8 +68,10 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   void _restoreDraft() {
     _custom = bucket?.read<bool>('custom') ?? _config!['custom'];
     _base = Color(bucket?.read<int>('base') ?? _initial.toARGB32());
+    _paletteColor = Color(bucket?.read<int>('palette') ?? _base.toARGB32());
+    _shade = bucket?.read<int>('shade');
     _hsv = HSVColor.fromColor(_initial);
-    _hsv = HSVColor.fromAHSV(1, bucket?.read<double>('hue') ?? _hsv.hue,
+    _hsv = HSVColor.fromAHSV(bucket?.read<double>('alpha') ?? _hsv.alpha, bucket?.read<double>('hue') ?? _hsv.hue,
         bucket?.read<double>('saturation') ?? _hsv.saturation,
         bucket?.read<double>('brightness') ?? _hsv.value);
     _hex.text = bucket?.read<String>('hex') ?? hex(color);
@@ -64,6 +80,9 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   void _saveDraft() {
     bucket?.write('custom', _custom);
     bucket?.write('base', _base.toARGB32());
+    bucket?.write('palette', _paletteColor.toARGB32());
+    bucket?.write('shade', _shade);
+    bucket?.write('alpha', _hsv.alpha);
     bucket?.write('hue', _hsv.hue);
     bucket?.write('saturation', _hsv.saturation);
     bucket?.write('brightness', _hsv.value);
@@ -89,12 +108,12 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
   }
 
   Future<void> _invoke(String method) async {
+    if (_busy || widget.config != null && ModalRoute.isCurrentOf(context) != true) return;
+    _busy = true;
     if (widget.config != null) {
       Navigator.pop(context, method == 'select' ? color.toARGB32() : null);
       return;
     }
-    if (_busy) return;
-    _busy = true;
     try {
       if (method == 'config') {
         final config = (await _channel.invokeMapMethod(method))!;
@@ -118,9 +137,10 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
     }
   }
 
-  void _change(HSVColor next) {
+  void _change(HSVColor next, {int? shade}) {
     setState(() {
       _hsv = next;
+      _shade = shade;
       _hex.text = hex(color);
       _saveDraft();
     });
@@ -133,32 +153,35 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
     _saveDraft();
   }
 
-  Widget _swatch(Color value, {bool shade = false}) {
-    final selected = value.toARGB32() == color.toARGB32();
+  Widget _swatch(Color value, {int? shade}) {
+    // Multiple white and black shades can have identical RGB values.
+    final sameColor = value.toARGB32() == color.toARGB32();
+    final selected = shade == null ? _shade == null && sameColor : _shade == shade;
     return Tooltip(message: '#${hex(value)}', child: Semantics(selected: selected, button: true,
       child: GestureDetector(
         onTap: () {
-          if (selected) {
+          if (shade == null ? sameColor : selected) {
             _invoke('select');
           } else {
-            if (!shade) _base = value;
-            _change(HSVColor.fromColor(value));
+            if (shade == null) _base = value;
+            _change(HSVColor.fromColor(value), shade: shade);
           }
         },
         child: Container(
           decoration: BoxDecoration(shape: BoxShape.circle, color: value, border: Border.all(color: const Color(0xff666666))),
           child: selected ? Icon(Icons.check, size: 30,
-            color: value.computeLuminance() > .5 ? Colors.black : Colors.white) : null,
+            color: value.computeLuminance() >= .65 || value.a * 255 <= 165 ? Colors.black : Colors.white) : null,
         ),
       )));
   }
 
   Widget _presets() {
-    final colors = [for (final rgb in _palette) Color(0xff000000 | rgb)];
-    for (final extra in [_base, _initial]) {
+    final alpha = _paletteColor.toARGB32() & 0xff000000;
+    final colors = [for (final rgb in _palette) Color(alpha | rgb)];
+    for (final extra in [_paletteColor, _initial]) {
       if (!colors.contains(extra)) colors.insert(0, extra);
     }
-    if (colors.length == 19) colors.add(Colors.black);
+    if (colors.length == _palette.length) colors.add(Color(alpha));
     return Column(mainAxisSize: MainAxisSize.min, children: [
       LayoutBuilder(builder: (_, size) {
         final columns = ((size.maxWidth + 4) / 62).floor().clamp(1, colors.length);
@@ -172,9 +195,9 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
       }),
       const Divider(height: 25),
       SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 4), child: Row(children: [
-        for (final amount in [.9, .7, .5, .333, .166, -.125, -.25, -.375, -.5, -.675, -.7, -.775])
+        for (final (index, amount) in _tints.indexed)
           Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: SizedBox.square(dimension: 50,
-            child: _swatch(Color.lerp(_base, amount > 0 ? Colors.white : Colors.black, amount.abs())!, shade: true))),
+            child: _swatch(_tint(_base, amount), shade: index))),
       ])),
     ]);
   }
@@ -246,19 +269,22 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
         final sample = ((bounds.maxWidth - 124) / 2).clamp(0.0, 66.0);
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: sample, child: preview(_initial)),
-          const SizedBox(width: 32, height: 48, child: Icon(Icons.arrow_right_alt)),
+          const SizedBox(width: 32, height: 48, child: Icon(Icons.arrow_right_alt, size: 28)),
           SizedBox(width: sample, child: Semantics(button: true, label: '#${hex(color)}', child:
             GestureDetector(onTap: () => _invoke('select'), child: preview(color)))),
           const SizedBox(width: 16),
           Expanded(child: Align(alignment: Alignment.centerRight, child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(height: 48, child: Center(child: Text('#'))),
+            SizedBox(width: 12, height: 48, child: _hex.text.startsWith('#') ? null :
+              const Align(alignment: Alignment(-1, .125), child: Text('#', style: TextStyle(fontFamily: 'monospace', fontSize: 14)))),
             Flexible(child: SizedBox(width: 110, child:
               TextField(controller: _hex, onChanged: _input, autocorrect: false,
-                textInputAction: TextInputAction.go, style: const TextStyle(fontSize: 18, letterSpacing: 0),
+                onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                textInputAction: TextInputAction.go,
+                style: const TextStyle(fontSize: 18, height: 1.2, fontFamily: 'monospace', letterSpacing: 0),
                 inputFormatters: [TextInputFormatter.withFunction((old, next) =>
                   RegExp(r'^#?[0-9a-fA-F]{0,6}$').hasMatch(next.text) ? next : old)],
                 decoration: const InputDecoration(hintText: 'RRGGBB', isDense: true,
-                  contentPadding: EdgeInsets.only(top: 12, bottom: 5))))),
+                  contentPadding: EdgeInsets.only(top: 6, bottom: 4))))),
           ]))),
         ]);
       }),
@@ -271,12 +297,14 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
       return _error == null ? const SizedBox.shrink() : Material(child: Center(
         child: TextButton(onPressed: () => _invoke('config'), child: Text(_error!))));
     }
-    return ReaderTheme(config: _config!, child: Stack(children: [
+    return ReaderTheme(config: _config!,
+      buttonTextStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0),
+      child: Stack(children: [
       Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _invoke('cancel'))),
       Dialog(insetPadding: const EdgeInsets.all(16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
         child: SizedBox(width: 360, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 17),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Padding(padding: const EdgeInsets.only(left: 8), child:
               Align(alignment: AlignmentDirectional.centerStart, child: Semantics(
@@ -286,11 +314,12 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
             if (_error != null) Text(_error!),
             _custom ? _picker() : _presets(),
           ]))),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: OverflowBar(
+        Padding(padding: const EdgeInsets.fromLTRB(16, 3, 12, 5), child: OverflowBar(
             alignment: MainAxisAlignment.spaceBetween, children: [
           TextButton(onPressed: () => setState(() {
             _custom = !_custom;
-            _base = color;
+            _paletteColor = _base = color;
+            _shade = null;
             _hex.text = hex(color);
             _saveDraft();
           }), child: Text(label(_custom ? 'presets' : 'custom'))),
