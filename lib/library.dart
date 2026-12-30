@@ -676,6 +676,25 @@ class Library {
       'enabled': ?enabled,
     },
   ]);
+  Future<void> moveTocRule(Map row, bool top) => _call('txtTocRules', [
+    {'action': top ? 'top' : 'bottom', 'id': int.parse(row['id'])},
+  ]);
+  Future<void> reorderRules(bool toc, List<Map> rows, int from, int to, {bool picker = false}) async {
+    if (from == to) return;
+    // Equal sort numbers need a fresh one-based order before swapping.
+    final segment = rows.getRange(from < to ? from : to, (from > to ? from : to) + 1);
+    final tied = segment.map((row) => row['order']).toSet().length != segment.length;
+    final move = ruleMove({
+      'revision': 0, 'direction': 0, 'books': false, 'picker': picker || tied, 'filtered': false,
+    }, rows, from, to);
+    await _call(toc ? 'txtTocRules' : 'dictRules', [
+      {
+        'action': 'move',
+        'expected': [for (final row in rows) [row['id'], row['order']]],
+        'orders': move['orders'],
+      },
+    ]);
+  }
   Future<void> editKey(Map edit) => _call('keyboard', [edit]);
   Future<List> replacements() async => await _call('replacements');
   Future<List> searchSources(String groups) async => await _call('searchSources', groups);

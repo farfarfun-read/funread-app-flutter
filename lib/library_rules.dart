@@ -85,7 +85,8 @@ class _LibraryRulesState extends State<LibraryRules> {
   late int _tab = widget.initialTab ?? 0;
   final _filter = TextEditingController();
   final _selected = <Map>{};
-  late String? _pattern = widget.selectedRule;
+  String? get _pattern => widget.selectedRule;
+  String? _chosenId;
 
   @override
   void dispose() {
@@ -99,7 +100,11 @@ class _LibraryRulesState extends State<LibraryRules> {
 
   Future<List<Map>> _load() async {
     if (_tab == 4) return db.speechEngines();
-    if (_tab != 0) return db.rules(_tables[_tab]);
+    if (_tab != 0) {
+      final rows = await db.rules(_tables[_tab]);
+      if (_pattern != null) _chosenId ??= rows.where((row) => row['rule'] == _pattern).firstOrNull?['id'];
+      return rows;
+    }
     if (widget.initialTab == null) return (await db.replacements()).cast<Map>();
     final query = _filter.text;
     final table = query == context.label('no_group', '未分组') ? 'ungrouped' : 'replace_rules';
@@ -118,12 +123,28 @@ class _LibraryRulesState extends State<LibraryRules> {
     final items = _dragRows;
     _dragRows = null;
     if (items == null || from == to) return;
+    final request = _rows;
     try {
-      await db.reorderReplacements(items, from, to);
+      if (_tab == 0) {
+        await db.reorderReplacements(items, from, to);
+      } else {
+        await db.reorderRules(_tab == 1, items, from, to, picker: _pattern != null);
+      }
     } catch (error) {
       _message(error);
     }
-    if (mounted) _search();
+    if (!mounted || _rows != request) return;
+    final selected = _selected.map((row) => row['id']).toSet();
+    final refreshed = _load();
+    setState(() {
+      _rows = refreshed;
+    });
+    if (selected.isEmpty) return;
+    final rows = await refreshed.onError((_, _) => <Map>[]);
+    if (!mounted || _rows != refreshed) return;
+    setState(() {
+      _selected..clear()..addAll(rows.where((row) => selected.contains(row['id'])));
+    });
   }
 
   void _message(Object text) {
@@ -297,7 +318,11 @@ class _LibraryRulesState extends State<LibraryRules> {
           );
           _message('已复制');
         case 'top' || 'bottom':
-          await db.moveReplacements([row!], method == 'top');
+          if (tab == 1) {
+            await db.moveTocRule(row!, method == 'top');
+          } else {
+            await db.moveReplacements([row!], method == 'top');
+          }
         case 'delete' || 'switch':
           if (method == 'delete' &&
               await showDialog<bool>(
@@ -434,7 +459,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     final group = _tab == 0 ? (row['group'] as String? ?? '').trim() : '';
     void toggle() => setState(() {
       if (_pattern != null) {
-        _pattern = row['rule'];
+        _chosenId = row['id'];
       } else if (!_selected.add(row)) {
         _selected.remove(row);
       }
@@ -478,12 +503,18 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
 
   Widget _menu(Map row, int i) => PopupMenuButton<String>(
+    tooltip: context.label('more_options', '更多选项'),
     padding: EdgeInsets.zero,
     onSelected: (method) => _act(method, row, i),
     itemBuilder: (_) => [
       for (final entry in {
-        if (_tab == 0) ...{'test': '测试', 'top': '置顶', 'bottom': '置底'},
-        'copy': '复制', 'delete': '删除',
+        if (_tab == 0) 'test': '测试',
+        if (_tab == 0 || _tab == 1) ...{
+          'top': context.label('to_top', '置顶'),
+          'bottom': context.label('to_bottom', '置底'),
+        },
+        if (_tab != 1 || widget.initialTab == null) 'copy': '复制',
+        'delete': context.label('delete', '删除'),
       }.entries)
         PopupMenuItem(value: entry.key, child: Text(entry.value)),
     ],
@@ -497,6 +528,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     appBar: AppBar(
       automaticallyImplyLeading: _pattern == null,
       primary: _pattern == null,
+      elevation: _pattern == null ? null : 0,
       titleSpacing: separate && _tab == 0 ? 0 : null,
       title: !separate ? const Text('规则管理') : _tab == 0 ? ReaderSearchField(
         config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
@@ -581,38 +613,35 @@ class _LibraryRulesState extends State<LibraryRules> {
                 }
                 final rows = snapshot.requireData;
                 if (separate) {
-                  if (_tab == 0) {
-                    return Column(children: [
-                      Expanded(child: ReorderableListView.builder(
-                        buildDefaultDragHandles: false,
-                        itemCount: rows.length,
-                        onReorderStart: (_) => _dragRows = rows,
-                        onReorderItem: _reorder,
-                        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-                          key: ValueKey(rows[i]['id']), index: i,
-                          child: Column(children: [_rule(rows[i], i), const Divider(height: 1)]),
-                        ),
-                      )),
-                      _selection(rows),
-                    ]);
-                  }
-                  final list = ListView.separated(
+                  final list = ReorderableListView.builder(
+                    buildDefaultDragHandles: false,
                     itemCount: rows.length,
-                    itemBuilder: (_, index) => _rule(rows[index], index),
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    onReorderStart: (_) => _dragRows = rows,
+                    onReorderItem: _reorder,
+                    itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+                      key: ValueKey(rows[i]['id']), index: i,
+                      child: Column(children: [_rule(rows[i], i), const Divider(height: 1)]),
+                    ),
                   );
                   if (_pattern == null) return Column(children: [Expanded(child: list), _selection(rows)]);
-                  final chosen = rows.where((item) => item['rule'] == _pattern).firstOrNull;
+                  final chosen = rows.where((item) => item['id'] == _chosenId).firstOrNull;
+                  final action = TextButton.styleFrom(
+                    minimumSize: const Size(52, 44),
+                    padding: const EdgeInsets.all(12),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 14, height: 20 / 14, letterSpacing: 0),
+                  );
                   return Column(children: [
                     Expanded(child: RadioGroup<Map>(
-                      groupValue: chosen, onChanged: (row) => setState(() => _pattern = row?['rule'] ?? ''),
+                      groupValue: chosen, onChanged: (row) => setState(() => _chosenId = row?['id']),
                       child: list,
                     )),
                     Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      TextButton(onPressed: () => Navigator.pop(context),
+                      TextButton(style: action, onPressed: () => Navigator.pop(context),
                           child: Text(context.label('cancel', '取消'),
                               style: TextStyle(color: Color(widget.colors['secondary'])))),
-                      TextButton(onPressed: chosen != null ? () => Navigator.pop(context, _pattern) : null,
+                      const SizedBox(width: 16),
+                      TextButton(style: action, onPressed: chosen != null ? () => Navigator.pop(context, chosen['rule']) : null,
                           child: Text(context.label('ok', '确认'))),
                       const SizedBox(width: 16),
                     ]),
