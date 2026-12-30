@@ -1555,10 +1555,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       context: context,
       builder: (_) => BookmarkEditorPanel(
         item: {'chapterName': _chapter['title'], 'content': '', 'bookText': text, 'canDelete': false},
-        write: (_, row) async {
-          await db.bookmark(chapter, position, row['bookText'], row['content']);
-          if (mounted) _message('书签已保存');
-        },
+        write: (_, row) => db.bookmark(chapter, position, row['bookText'], row['content']),
       ),
     );
   }

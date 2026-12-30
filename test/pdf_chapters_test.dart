@@ -312,6 +312,7 @@ void main() {
     expect(find.text('第 12 页'), findsOneWidget);
     await tap(find.text('确认'));
     await until(() => find.byType(TextFormField).evaluate().isEmpty);
+    expect(find.text('目录').hitTestable(), findsOneWidget);
     final mark = (await tester.runAsync(() => db.marks(book)))!.single;
     expect(mark['chapterIndex'], 11);
     expect(mark['bookText'], '第 12 页');
