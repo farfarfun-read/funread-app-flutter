@@ -409,10 +409,33 @@ jobs:
       - name: Build the offline voice and clipboard fixtures outside the production app
         if: env.BUILD_MODE == 'debug' && (inputs.tts_check || inputs.profile_compare || inputs.import_compare)
         run: bash .github/scripts/tts/build.sh
+      # The runner sends an unbounded MENU key before our script. On API 24
+      # unlock only after chinese_device has restarted the Android framework.
+      - name: Check the minimum SDK with a bounded boot and unlock
+        if: inputs.compat_check
+        timeout-minutes: 15
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" ANDROID_SERIAL=emulator-5554
+          mkdir -p "$ANDROID_AVD_HOME" build/device
+          image='system-images;android-24;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | avdmanager create avd -n compat -k "$image"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd compat -port 5554 -memory 3072 -cores 2 \
+            -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect > build/device/emulator.log 2>&1 &
+          emulator=$!
+          trap 'kill "$emulator" || true' EXIT
+          timeout 300 adb wait-for-device shell 'until getprop sys.boot_completed | grep -qx 1; do sleep 1; done'
+          for scale in window_animation transition_animation animator_duration; do
+            timeout 20 adb shell settings put global "${scale}_scale" 0
+          done
+          python3 .github/scripts/device.py
       - name: Run all device checks against the same installation
+        if: ${{ !inputs.compat_check }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.compat_check && 24 || 35 }}
+          api-level: 35
           # Google APIs provides ARM64 binary translation on the hosted KVM runner.
           target: google_apis
           arch: x86_64
@@ -477,7 +500,7 @@ jobs:
             "$signer" verify --print-certs "$apk" | grep -Fx \
               'Signer #1 certificate SHA-256 digest: 539f7e3e2dd675a7a608d5e274f53086b086255ac1c95c0d528b0302d631ceae'
           done
-          (cd signed && sha256sum *.apk > SHA256SUMS.txt)
+          (cd signed && sha256sum -- *.apk > SHA256SUMS.txt)
       - name: Publish signed APKs and checksums
         env:
           GH_TOKEN: ${{ github.token }}
