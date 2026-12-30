@@ -12,6 +12,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'api.dart';
+import 'android_components.dart';
 import 'app_labels.dart';
 import 'audio.dart';
 import 'diagnostics.dart';
@@ -191,8 +192,9 @@ class PlaybackTimer {
 }
 
 class PlaybackNotice {
-  const PlaybackNotice({required this.speech, required this.playing, required this.minutes, this.labels = const {}});
-  final bool speech, playing;
+  const PlaybackNotice({required this.speech, required this.playing, required this.minutes,
+      this.labels = const {}, this.systemControls = true, this.legacyNotification = false});
+  final bool speech, playing, systemControls, legacyNotification;
   final int minutes;
   final Map labels;
 
@@ -238,8 +240,13 @@ class PlaybackNotice {
   List<MediaControl> get controls {
     final timer = _text('set_timer', '定时');
     final duration = _text('timer_m', '%d 分钟').replaceFirst('%d', '$minutes');
+    // The original notification always jumps a chapter. Headset and system
+    // skip events use the user's paragraph/chapter preference. audio_service
+    // maps rewind/fastForward to separate intents on API 24–32 and to custom
+    // media actions on API 33+, preserving both paths on the same session.
+    final chapters = legacyNotification || !systemControls;
     return [
-      if (speech) MediaControl.skipToPrevious.copyWith(
+      if (speech) (chapters ? MediaControl.rewind : MediaControl.skipToPrevious).copyWith(
         androidIcon: 'drawable/ic_skip_previous', label: _text('previous_chapter', '上一章'),
       ),
       if (playing)
@@ -247,7 +254,7 @@ class PlaybackNotice {
       else
         MediaControl.play.copyWith(androidIcon: 'drawable/ic_play_24dp', label: _text('resume', '继续')),
       MediaControl.stop.copyWith(androidIcon: 'drawable/ic_stop_black_24dp', label: _text('stop', '停止')),
-      if (speech) MediaControl.skipToNext.copyWith(
+      if (speech) (chapters ? MediaControl.fastForward : MediaControl.skipToNext).copyWith(
         androidIcon: 'drawable/ic_skip_next', label: _text('next_chapter', '下一章'),
       ),
       MediaControl.custom(
@@ -257,6 +264,9 @@ class PlaybackNotice {
       ),
     ];
   }
+
+  Set<MediaAction> get systemActions => speech && legacyNotification && systemControls
+      ? const {MediaAction.skipToPrevious, MediaAction.skipToNext} : const {};
 }
 
 /// Returns false for a single synthesis error. Android's onError sends an
@@ -286,7 +296,16 @@ Future<bool> speakSystemText(FlutterTts tts, String text, {ValueChanged<int>? on
 }
 
 class Narration {
-  Narration({required this.onPause, required this.play, required this.stop, required this.skip, this.library, this.onTimer});
+  Narration({required this.onPause, required this.play, required this.stop, required this.skip,
+      this.skipChapter, this._systemControls = false, this.library, this.onTimer});
+  final ValueChanged<int>? skipChapter;
+  bool _systemControls;
+
+  void systemControls(bool enabled) {
+    if (_closed || _systemControls == enabled) return;
+    _systemControls = enabled;
+    _owner?._notify();
+  }
   final Library? library;
   final VoidCallback? onTimer;
   late final timer = PlaybackTimer(playing: () => playing, elapsed: stop, changed: () {
@@ -542,10 +561,13 @@ class _Player extends BaseAudioHandler {
     }));
   }
 
+  late final _legacyNotification = Platform.isAndroid && const AndroidComponents().sdkVersion < 33;
+
   PlaybackNotice get _notice {
     final voice = narration;
     return PlaybackNotice(
       speech: voice != null, playing: voice?.playing ?? player.playing,
+      systemControls: voice?._systemControls ?? true, legacyNotification: _legacyNotification,
       minutes: voice?.timer.minutes ?? minutes, labels: (voice?.library ?? _db)?.exportLabels ?? const {},
     );
   }
@@ -561,6 +583,7 @@ class _Player extends BaseAudioHandler {
       playbackState.add(
         PlaybackState(
           controls: notice.controls,
+          systemActions: notice.systemActions,
           // audio_service places custom actions only in the media session.
           // Older Android versions require indices into the native actions.
           androidCompactActionIndices: const [1, 2],
@@ -815,6 +838,12 @@ class _Player extends BaseAudioHandler {
       _notify();
     }
   }
+
+  @override
+  Future<void> rewind() async => narration?.skipChapter?.call(-1);
+
+  @override
+  Future<void> fastForward() async => narration?.skipChapter?.call(1);
 
   @override
   Future<void> skipToNext() async {

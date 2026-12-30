@@ -228,7 +228,7 @@ Map readingSettings(Map data) {
       'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
       'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu', 'useZhLayout',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
-      'ttsFollowSys', 'readAloudByPage', 'mediaButtonPerNext', 'streamReadAloudAudio',
+      'ttsFollowSys', 'readAloudByPage', 'mediaButtonPerNext', 'streamReadAloudAudio', 'systemMediaControlCompatibilityChange',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))

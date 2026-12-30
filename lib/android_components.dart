@@ -16,10 +16,12 @@ enum ReaderAlias {
 class AndroidComponents {
   const AndroidComponents();
 
-  bool get supportsIcons => using((arena) {
+  int get sdkVersion => using((arena) {
     final version = JClass.forName(r'android/os/Build$VERSION')..releasedBy(arena);
-    return version.staticFieldId('SDK_INT', 'I').get(version, jint.type) >= 26;
+    return version.staticFieldId('SDK_INT', 'I').get(version, jint.type);
   });
+
+  bool get supportsIcons => sdkVersion >= 26;
 
   bool enabled(ReaderAlias alias) => _component(alias);
 

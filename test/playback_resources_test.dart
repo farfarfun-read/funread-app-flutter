@@ -206,6 +206,25 @@ void main() {
     expect(timed.controls.last.label, 'Timer · 60 min');
   });
 
+  test('朗读通知切章与耳机段落键分开，API 33 起可切换为兼容系统的上一首和下一首', () {
+    for (final legacy in [true, false]) {
+      for (final system in [true, false]) {
+        final notice = PlaybackNotice(speech: true, playing: true, minutes: 0,
+            legacyNotification: legacy, systemControls: system);
+        final buttons = notice.controls;
+        expect((buttons[0].label, buttons[3].label), ('上一章', '下一章'));
+        expect((buttons[0].androidIcon, buttons[3].androidIcon),
+            ('drawable/ic_skip_previous', 'drawable/ic_skip_next'));
+        expect((buttons[0].action, buttons[3].action), system && !legacy
+            ? (MediaAction.skipToPrevious, MediaAction.skipToNext)
+            : (MediaAction.rewind, MediaAction.fastForward));
+        expect(notice.systemActions, system && legacy
+            ? {MediaAction.skipToPrevious, MediaAction.skipToNext} : isEmpty);
+        expect(buttons.last.customAction?.name, 'ACTION_ADD_TIMER');
+      }
+    }
+  });
+
   test('跳过音频焦点，忽略焦点变化，仍在耳机断开时暂停并释放锁', () async {
     await audio.activate(ignoreFocus: true, wakeLock: true);
     expect(held, {true, false});

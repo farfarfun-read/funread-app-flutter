@@ -344,6 +344,7 @@ const _androidReading = {
   'readAloudByPage': 'readAloudByPage',
   'streamReadAloudAudio': 'streamReadAloudAudio',
   'mediaButtonPerNext': 'mediaButtonPerNext',
+  'systemMediaControlCompatibilityChange': 'systemMediaControlCompatibilityChange',
 };
 
 int? themeColor(dynamic value) {

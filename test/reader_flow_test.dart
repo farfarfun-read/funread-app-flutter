@@ -1018,6 +1018,9 @@ void main() {
     expect(voice.active, isNotNull);
     final currentSpeech = voice.active;
     await _tap(tester, find.text('设置'));
+    await _tap(tester, find.text('系统媒体控件兼容性更改'));
+    expect(styles.last['systemMediaControlCompatibilityChange'], isTrue);
+    expect(voice.active, same(currentSpeech));
     await _tap(tester, find.text('媒体按钮•上一首|下一首'));
     expect(voice.active, same(currentSpeech));
     await _tap(tester, find.text('按页分段朗读'));

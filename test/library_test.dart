@@ -1746,8 +1746,9 @@ void main() {
     expect(narrationParagraphs('春😀夏秋冬\n\n…\n冬'), [0, 10]);
     expect(narrationParagraphs('春😀夏秋冬\n\n…\n冬', pages: [0, 3, 5]), [0, 3, 5, 10]);
     for (final enabled in [false, true]) {
-      final options = androidSettings({'mediaButtonPerNext': enabled});
+      final options = androidSettings({'mediaButtonPerNext': enabled, 'systemMediaControlCompatibilityChange': !enabled});
       expect(androidPreferences(androidConfig(options))['readingStyle']['mediaButtonPerNext'], enabled);
+      expect(androidPreferences(androidConfig(options))['readingStyle']['systemMediaControlCompatibilityChange'], !enabled);
     }
     expect(narrationSegments('😀雪\n雪\n雪', 1), [(0, '😀雪'), (4, '雪'), (6, '雪')]);
     final db = await open(await root());

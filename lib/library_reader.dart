@@ -1151,6 +1151,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         'readAloudWakeLock': db.readAloudWakeLock,
       },
       'mediaButtonPerNext': _style['mediaButtonPerNext'] == true,
+      'systemMediaControlCompatibilityChange': _style['systemMediaControlCompatibilityChange'] == true,
       'readAloudByPage': _style['readAloudByPage'] == true,
       'streamReadAloudAudio': _style['streamReadAloudAudio'] == true,
     };
@@ -1175,12 +1176,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           return;
         }
         final value = !values[key]!;
-        if (key == 'mediaButtonPerNext' || key == 'readAloudByPage' || key == 'streamReadAloudAudio') {
+        if (key == 'mediaButtonPerNext' || key == 'readAloudByPage' || key == 'streamReadAloudAudio' ||
+            key == 'systemMediaControlCompatibilityChange') {
           // Only segmentation and streaming require reloading the utterance.
-          final restart = _speaking && key != 'mediaButtonPerNext';
+          final restart = _speaking && (key == 'readAloudByPage' || key == 'streamReadAloudAudio');
           if (restart) _pauseSpeech();
           setState(() => _style = {..._style, key: value});
           widget.onStyle(_style);
+          if (key == 'systemMediaControlCompatibilityChange') _narration?.systemControls(value);
           update(() => values[key] = value);
           if (restart) _speak();
           return;
@@ -1213,12 +1216,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               row('readAloudWakeLock', label('read_aloud_wake_lock', '朗读服务唤醒锁'),
                   label('read_aloud_wake_lock_summary', '开启朗读时启用唤醒锁')),
             ],
-            if (Platform.isAndroid)
-              // audio_service always attaches its MediaSession token and registers the callbacks.
-              {...row('systemMediaControlCompatibilityChange',
-                  label('system_media_control_compatibility_change', '系统媒体控件兼容性更改'),
-                  label('system_media_control_compatibility_change_summary', '锁屏显示系统媒体控件'),
-                  enabled: false), 'value': true},
+            row('systemMediaControlCompatibilityChange',
+                label('system_media_control_compatibility_change', '系统媒体控件兼容性更改'),
+                label('system_media_control_compatibility_change_summary', '锁屏不显示系统媒体控件时可以尝试开启')),
             row('mediaButtonPerNext', label('pref_media_button_per_next', '媒体按钮•上一首|下一首'),
                 label('pref_media_button_per_next_summary', '上一段|下一段/上一章|下一章')),
             row('readAloudByPage', label('read_aloud_by_page', '按页分段朗读'),
@@ -1242,11 +1242,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<void> _skipSpeech(int direction, {bool? byChapter}) async {
     if (!mounted || _loading || _text == null) return;
     final chapters = byChapter ?? _style['mediaButtonPerNext'] == true;
-    if (byChapter == true) {
-      final next = _index + direction;
-      if (next >= 0 && next < _chapters.length) await _speechChapter(next, 0);
-      return;
-    }
     if (_narration == null) return;
     Iterable<int> paragraphs() => narrationParagraphs(_text!,
         pages: _style['readAloudByPage'] == true && _layout != null ? _starts : const []);
@@ -1365,7 +1360,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _message('保存设定时间成功！');
     },
     onParagraph: (direction) => _skipSpeech(direction, byChapter: false),
-    onChapter: (direction) => _skipSpeech(direction, byChapter: true),
+    onChapter: (direction) {
+      final next = _index + direction;
+      if (!_loading && next >= 0 && next < _chapters.length) _speechChapter(next, 0);
+    },
   );
 
   void _speechProgress(int request, int offset) {
@@ -1424,6 +1422,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           if (mounted) setState(_endSpeech);
         },
         skip: _skipSpeech,
+        skipChapter: (direction) => _skipSpeech(direction, byChapter: true),
+        systemControls: _style['systemMediaControlCompatibilityChange'] == true,
       );
       if (started) {
         final int? minutes = _pendingTimer ?? _style['ttsTimer'];
