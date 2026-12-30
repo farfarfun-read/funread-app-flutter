@@ -784,9 +784,13 @@ void main() {
     const dictionary = {'name': '雪', 'showRule': 'a', 'urlRule': 'b'};
     await db.importRules('dictRule', [dictionary]);
     final previous = (await db.rules('dictRules')).single;
-    await db.reviewRules('dictRule', [[previous, {...dictionary, 'showRule': 'c'}]]);
+    await db.reviewRules('dictRule', [[previous, {...dictionary, 'showRule': 'c', 'enabled': false, 'sortNumber': 7}]]);
     await expectLater(db.reviewRules('dictRule', [[previous, dictionary]]), throwsFormatException);
-    expect((await db.rules('dictRules')).single['showRule'], 'c');
+    final changed = (await db.rules('dictRules')).single;
+    expect([changed['showRule'], changed['enabled'], changed['order']], ['c', false, 7]);
+    await db.saveRule(false, changed, dictionary);
+    final edited = (await db.rules('dictRules')).single;
+    expect([edited['showRule'], edited['enabled'], edited['order']], ['a', false, 7]);
     const replacement = {'id': 14, 'pattern': 'abc'};
     await db.importRules('replaceRule', [replacement]);
     final Map original = (await db.replacements()).single;
