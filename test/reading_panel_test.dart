@@ -1,11 +1,16 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/file_manager.dart';
 import 'package:funread_app_flutter/library_contents.dart';
 import 'package:funread_app_flutter/read_style.dart';
 import 'package:funread_app_flutter/reader_background.dart';
+import 'package:funread_app_flutter/reader_choice.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
@@ -61,6 +66,50 @@ void main() {
       expect(x(indent), closeTo(indent * 20, .001));
       expect(x(indent + 1), closeTo(width - 20, .001));
       expect(paragraph.text.toPlainText(), line);
+    }
+  });
+
+  testWidgets('八种语言按原版顺序显示超时和双页选项，窄屏长文本不挡标题，保存值不随翻译变化', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final locale in ['zh', 'zh_HK', 'zh_TW', 'en', 'es', 'pt', 'ja', 'vi']) {
+      final Map<String, dynamic> labels = jsonDecode(File('assets/strings/$locale.json').readAsStringSync());
+      final updates = <Map>[];
+      await tester.pumpWidget(AppLabels(labels: labels, child: MaterialApp(
+        key: ValueKey(locale), theme: ThemeData(useMaterial3: false),
+        home: Scaffold(body: ReadingPanel(
+          style: const {'keepLight': '300', 'doubleHorizontalPage': '2'},
+          dark: false, size: 22, appearance: false, colors: colors, root: 'unused',
+          preview: (style) => updates.add({...style}),
+        )),
+      )));
+
+      Future<void> select(String title, String array, int count) async {
+        final choices = [for (var i = 0; i < count; i++) labels['${array}_$i'] as String];
+        final row = find.text(labels[title]);
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(row).right, lessThan(tester.getRect(find.text(choices[2])).left));
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        final dialog = find.byType(ReaderChoiceList);
+        final config = tester.widget<ReaderChoiceList>(dialog).config;
+        expect(config['items'], choices);
+        expect(config['selected'], 2);
+        final list = find.descendant(of: dialog, matching: find.byType(Scrollable));
+        final option = find.descendant(of: list, matching: find.text(choices.last));
+        await tester.scrollUntilVisible(option, 80, scrollable: list);
+        await tester.pumpAndSettle();
+        await tester.tapAt(tester.getRect(option).intersect(tester.getRect(list)).center);
+        await tester.pumpAndSettle();
+        expect(find.text(choices.last), findsWidgets);
+      }
+
+      await select('keep_light', 'screen_time_out', 5);
+      expect(updates.single['keepLight'], '-1');
+      await select('double_page_horizontal', 'double_page_title', 4);
+      expect(updates.last['doubleHorizontalPage'], '3');
+      expect(tester.takeException(), isNull, reason: locale);
     }
   });
 

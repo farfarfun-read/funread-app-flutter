@@ -81,6 +81,7 @@ const readerDirections = <String, List<DeviceOrientation>>{
   '4': [DeviceOrientation.portraitDown],
 };
 const screenTimeouts = {'0': '默认', '60': '1分钟', '300': '5分钟', '600': '10分钟', '-1': '常亮'};
+const _doublePageModes = {'0': '全局单页', '1': '全局双页', '2': '横屏双页', '3': '平板/横屏双页'};
 const androidAnimations = [5, 2, 3, 4, 0];
 List<String> animationNames(BuildContext context) => [
   context.label('page_anim_cover', '覆盖'), context.label('page_anim_slide', '滑动'),
@@ -210,7 +211,7 @@ Map readingSettings(Map data) {
       if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
     if (readerDirections.containsKey(data['screenOrientation'])) 'screenOrientation': data['screenOrientation'],
     if (screenTimeouts.containsKey(data['keepLight'])) 'keepLight': data['keepLight'],
-    if (const ['0', '1', '2', '3'].contains(data['doubleHorizontalPage']))
+    if (_doublePageModes.containsKey(data['doubleHorizontalPage']))
       'doubleHorizontalPage': data['doubleHorizontalPage'],
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
@@ -1113,15 +1114,22 @@ class _ReadingPanelState extends State<ReadingPanel> {
     if (!tips && mounted) _close();
   }
 
+  Map<String, String> _labels(String array, Map<String, String> entries) => {
+    for (final (i, entry) in entries.entries.indexed) entry.key: context.label('${array}_$i', entry.value),
+  };
+
   Widget _choice(String key, String title, Map<String, String> choices) {
     final String value = _draft[key] ?? choices.keys.first;
-    return preferenceRow(widget.colors, title, '', () async {
+    return LayoutBuilder(builder: (_, bounds) => preferenceRow(widget.colors, title, '', () async {
       final keys = choices.keys.toList();
       final i = await readerChoice(context, title, choices.values.toList(),
           colors: widget.colors, selected: keys.indexOf(value));
       if (mounted && i != null) await _action(key, keys[i]);
-    }, trailing: Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-        child: preferenceValue(widget.colors, choices[value] ?? '')));
+    }, trailing: Container(
+      constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: preferenceValue(widget.colors, choices[value] ?? ''),
+    )));
   }
 
   Widget _switch(String key, String title, bool initial) => preferenceSwitch(
@@ -1138,13 +1146,13 @@ class _ReadingPanelState extends State<ReadingPanel> {
         '3': context.label('screen_sensor', '跟随传感器'),
         '4': context.label('screen_portrait_reversed', '反向竖屏'),
       }),
-      _choice('keepLight', context.label('keep_light', '屏幕超时'), screenTimeouts),
+      _choice('keepLight', context.label('keep_light', '屏幕超时'), _labels('screen_time_out', screenTimeouts)),
       _switch('hideStatusBar', context.label('pt_hide_status_bar', '隐藏状态栏'), false),
       _switch('hideNavigationBar', context.label('pt_hide_navigation_bar', '隐藏导航栏'), false),
       _switch('readBodyToLh', context.label('read_body_to_lh', '扩展到刘海'), true),
       _switch('paddingDisplayCutouts', context.label('padding_display_cutouts', '填充刘海区域'), false),
       _choice('doubleHorizontalPage', context.label('double_page_horizontal', '平板/横屏双页'),
-          const {'0': '全局单页', '1': '全局双页', '2': '横屏双页', '3': '平板/横屏双页'}),
+          _labels('double_page_title', _doublePageModes)),
       _choice('progressBarBehavior', context.label('progress_bar_behavior', '进度条行为'), {
         'page': context.label('adjust_chapter_page', '调整章节页码'),
         'chapter': context.label('adjust_chapter_index', '调整章节序号'),
