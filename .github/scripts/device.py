@@ -1906,7 +1906,11 @@ def compare_reader(*, dictionary=False):
             locate(labels["setting"], tap=True)
             locate(labels["aloud_config"])
             screen(version + "-reader-aloud-settings")
-            locate(labels["speak_engine"], tap=True, scroll=True)
+            # The streaming summary can also mention the engine. Expose the
+            # row below it first so we never tap the last few clipped pixels.
+            locate("^" + re.escape(labels["sys_tts_config"]) + r"(?:\n|$)", scroll=True)
+            screen(version + "-reader-aloud-settings-bottom")
+            locate("^" + re.escape(labels["speak_engine"]) + r"(?:\n|$)", tap=True)
             locate("^系统默认$")
             engines = (OUT / "last.xml").read_text()
             (OUT / (version + "-reader-aloud-engines.xml")).write_text(engines)
