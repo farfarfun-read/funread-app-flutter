@@ -44,6 +44,8 @@ Future<(int, int)?> chooseChapter(
   bool splitLong = true,
   Future<void> Function(bool)? onSplit,
   bool persistOrder = true,
+  Future<void> Function()? onBookmark,
+  Future<void> Function()? onStop,
   Future<void> Function((int, int)?)? onReordered,
 }) async {
   final colors = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
@@ -95,6 +97,11 @@ Future<(int, int)?> chooseChapter(
         useReplace: replace,
         onReplace: onReplace,
         onReverse: saved ? reorder : null,
+        onBookmark: onBookmark,
+        onStop: onStop == null ? null : () {
+          afterClose = onStop;
+          Navigator.pop(page);
+        },
         onRule: onRule == null ? null : () {
           afterClose = onRule;
           Navigator.pop(page);

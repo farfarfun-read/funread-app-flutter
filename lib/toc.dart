@@ -18,6 +18,8 @@ class TocScreen extends StatefulWidget {
     this.useReplace = false,
     this.onReplace,
     this.onReverse,
+    this.onBookmark,
+    this.onStop,
     this.onRule,
     this.splitLong = true,
     this.onSplit,
@@ -30,6 +32,8 @@ class TocScreen extends StatefulWidget {
   final bool showWords;
   final ValueChanged<bool>? onWords, onReplace;
   final Future<int> Function(bool)? onReverse;
+  final Future<void> Function()? onBookmark;
+  final VoidCallback? onStop;
   final bool useReplace;
   final VoidCallback? onRule;
   final bool splitLong;
@@ -60,6 +64,8 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   final search = TextEditingController();
   String query = '';
   bool searching = false, marks = false, reverse = false, reversing = false;
+  int bookmarkRevision = 0;
+  bool savingBookmark = false;
   int? chapterCount;
 
   // The audio queue can omit volumes. Its visible indices differ from stored chapter indices.
@@ -103,6 +109,19 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
 
   Future<void> action(Object value) async {
     switch (value) {
+      case 'stop':
+        widget.onStop!();
+      case 'bookmark_add':
+        if (savingBookmark) return;
+        savingBookmark = true;
+        try {
+          await widget.onBookmark!();
+          if (mounted) setState(() => bookmarkRevision++);
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        } finally {
+          savingBookmark = false;
+        }
       case final BookmarkExport format:
         try {
           final rows = await widget.load();
@@ -222,6 +241,12 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                   ],
                 )),
           actions: [
+            if (marks && !searching && widget.onBookmark != null)
+              IconButton(
+                tooltip: context.label('bookmark_add', '添加书签'),
+                icon: const Icon(Icons.bookmark_add_outlined),
+                onPressed: () => action('bookmark_add'),
+              ),
             if (!searching)
               IconButton(
                 tooltip: context.label('search', '搜索'),
@@ -245,6 +270,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                   readerMenuOption(menuColor, '字数', context.label('load_word_count', '加载字数'), checked: words),
                 ],
                 PopupMenuItem(value: 'log', child: Text(context.label('log', '日志'))),
+                if (widget.onStop != null) PopupMenuItem(value: 'stop', child: Text(context.label('stop', '停止'))),
               ],
             ))),
           ],
@@ -329,7 +355,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
               ],
             ),
             BookmarksScreen(
-              key: ValueKey(reverse),
+              key: ValueKey((reverse, bookmarkRevision)),
               singleBook: true,
               currentChapter: chapter is int ? original(chapter) : widget.index,
               query: marks ? query : '',

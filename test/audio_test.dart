@@ -12,6 +12,22 @@ import 'package:funread_app_flutter/library_audio.dart';
 class _AudioShelf extends Fake implements Library {
   final entries = <Map>[{'index': 0, 'title': '第一回 海上', 'url': '1', 'end': 120000}];
   final saved = <int>[];
+  final bookmarks = <Map<String, dynamic>>[];
+  @override
+  bool get tocUiUseReplace => false;
+  @override
+  bool get audioPlayWakeLock => false;
+  @override
+  Future<void> displayTitles(Map book, List<Map> entries, {int? converter}) async {}
+  @override
+  Future<List<Map>> marks(Map book) async => bookmarks;
+  @override
+  Future<void> bookmark(Map chapter, int position, String text, String note) async {
+    bookmarks.add({
+      'chapterIndex': chapter['index'], 'chapterPos': position, 'chapterName': chapter['title'],
+      'bookText': text, 'content': note,
+    });
+  }
   @override
   Map get exportLabels => const {};
   @override
@@ -28,7 +44,7 @@ class _AudioShelf extends Fake implements Library {
 }
 
 void main() {
-  testWidgets('有声书未点播放前只读目录，恢复并保存毫秒定位，长按停止留在原页，主动播放才取音频', (tester) async {
+  testWidgets('有声书恢复与书签保留毫秒定位，长按停止留在原页，目录停止返回上一页，主动播放才取音频', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final root = Directory.systemTemp.createTempSync('funread-audio-');
     const files = MethodChannel('plugins.flutter.io/path_provider');
@@ -42,11 +58,21 @@ void main() {
     });
 
     final db = _AudioShelf();
+    await tester.binding.setSurfaceSize(const Size(412, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
     Future<void> open(bool autoPlay) async {
-      await tester.pumpWidget(MaterialApp(home: LibraryAudio(
-        key: ValueKey(autoPlay), library: db, url: 'test', autoPlay: autoPlay, useDefaultCover: true,
-        colors: const {'background': 0xffffffff, 'primary': 0xff333333, 'accent': 0xff105ffa, 'secondary': 0xff999999},
-      )));
+      await tester.pumpWidget(MaterialApp(key: ValueKey(autoPlay), home: Scaffold(body: Builder(builder: (context) =>
+          TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+            builder: (_) => LibraryAudio(library: db, url: 'test', autoPlay: autoPlay, useDefaultCover: true,
+                colors: const {'background': 0xffffffff, 'primary': 0xff333333, 'accent': 0xff105ffa, 'secondary': 0xff999999}),
+          )), child: const Text('听书'))))));
+      await tester.tap(find.text('听书'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       for (var i = 0; i < 80 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
         await tester.pump();
@@ -66,6 +92,29 @@ void main() {
     expect(db.saved.last, 34567);
     await tester.longPress(find.byTooltip('播放'));
     await tester.pumpAndSettle();
+    expect(find.text('00:34'), findsOneWidget);
+    await tap(find.byTooltip('更多选项'));
+    expect(find.text('添加书签'), findsNothing);
+    expect(find.text('停止'), findsNothing);
+    await tester.tapAt(const Offset(16, 560));
+    await tester.pumpAndSettle();
+    await tap(find.byTooltip('目录'));
+    expect(find.byTooltip('添加书签'), findsNothing);
+    await tap(find.text('书签'));
+    await tap(find.byTooltip('添加书签'));
+    expect(db.bookmarks.single, {
+      'chapterIndex': 0, 'chapterPos': 34567, 'chapterName': '第一回 海上', 'bookText': '第一回 海上', 'content': '',
+    });
+    expect(find.text('第一回 海上'), findsNWidgets(2));
+    await tap(find.byTooltip('更多选项'));
+    await tap(find.text('停止'));
+    for (var i = 0; i < 80 && find.byType(LibraryAudio).evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('听书'), findsOneWidget);
+    expect(db.saved.last, 34567);
+    await open(false);
     expect(find.text('00:34'), findsOneWidget);
     await tester.tap(find.byTooltip('播放'));
     await tester.pumpAndSettle();
@@ -154,10 +203,11 @@ void main() {
 
   testWidgets('音频菜单按书源提供登录和编辑，播放链接未就绪时禁用复制，离线仍可看日志', (tester) async {
     final actions = <String?>[];
-    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false}) async {
+    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false, bool statusOnly = false}) async {
       await tester.pumpWidget(AppLabels(labels: const {'login': 'Login', 'log': 'Logs'}, child: MaterialApp(
         home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () async {
-          final action = await showAudioActions(context, source: source, canCopy: canCopy, wakeLock: wakeLock);
+          final action = await showAudioActions(context, source: source, canCopy: canCopy, wakeLock: wakeLock,
+              statusOnly: statusOnly);
           actions.add(action);
         }, child: const Text('菜单')))),
       )));
@@ -188,7 +238,8 @@ void main() {
     expect(find.text('音频服务唤醒锁'), findsNothing);
     await choose('Logs');
     expect(actions, ['login', 'edit_book_source', 'log']);
-    await open(null, wakeLock: true);
+    await open(null, wakeLock: true, statusOnly: true);
+    expect(find.text('添加书签'), findsOneWidget);
     await choose('停止');
     expect(actions.last, 'stop');
     await open(null, wakeLock: false);

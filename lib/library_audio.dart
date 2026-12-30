@@ -758,7 +758,7 @@ class _Player extends BaseAudioHandler {
 }
 
 Future<String?> showAudioActions(BuildContext context, {
-  required Map? source, required bool canCopy, bool? wakeLock,
+  required Map? source, required bool canCopy, bool? wakeLock, bool statusOnly = false,
 }) {
   final media = MediaQuery.of(context);
   final theme = Theme.of(context);
@@ -776,8 +776,8 @@ Future<String?> showAudioActions(BuildContext context, {
       if (wakeLock != null)
         readerMenuOption(ink, 'audioPlayWakeLock', context.label('audio_play_wake_lock', '音频服务唤醒锁'), checked: wakeLock),
       option('log', '日志'),
-      option('bookmark_add', '添加书签'),
-      option('stop', '停止'),
+      // The error screen has no player or directory button.
+      if (statusOnly) ...[option('bookmark_add', '添加书签'), option('stop', '停止')],
     ],
   );
 }
@@ -913,6 +913,17 @@ class _LibraryAudioState extends State<LibraryAudio> {
     }
   }
 
+  Future<void> _bookmark(_Player handler) =>
+      widget.library.bookmark(handler.chapter, handler.position, handler.chapter['title'], '');
+
+  Future<void> _stopAndClose(_Player handler) async {
+    final generation = await handler._reset();
+    if (mounted && _handler == handler && generation == handler._generation &&
+        handler.narration == null && ModalRoute.isCurrentOf(context) == true) {
+      await Navigator.maybePop(context);
+    }
+  }
+
   Future<int?> _send(String action, [Object? value]) async {
     final handler = _handler!;
     bool current() => mounted && _handler == handler && handler._db == widget.library &&
@@ -956,6 +967,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
           if (seek['track'] == handler.track) await handler.seek(Duration(milliseconds: seek['position']));
         case 'chapters':
           final session = handler._session;
+          bool active() => current() && session == handler._session;
           final choice = await chooseChapter(
             context,
             widget.library,
@@ -963,8 +975,15 @@ class _LibraryAudioState extends State<LibraryAudio> {
             handler.chapters,
             handler.index,
             persistOrder: !handler._limited,
+            onBookmark: () async {
+              if (!active()) throw const FormatException('播放已变更，请重新打开目录');
+              await _bookmark(handler);
+            },
+            onStop: () async {
+              if (active()) await _stopAndClose(handler);
+            },
           );
-          if (choice != null && current() && session == handler._session) {
+          if (choice != null && active()) {
             await handler.select(choice.$1, offset: choice.$2);
           }
       }
@@ -974,7 +993,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
     return null;
   }
 
-  Future<void> _menu() async {
+  Future<void> _menu({bool statusOnly = false}) async {
     final handler = _handler!;
     final book = handler.book;
     bool current() => mounted && handler.book == book && book?['bookUrl'] == _url && handler.narration == null;
@@ -983,6 +1002,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
     final action = await showAudioActions(
       context, source: handler.source, canCopy: handler.link != null,
       wakeLock: Platform.isAndroid && widget.saveAudio != null ? wakeLock : null,
+      statusOnly: statusOnly,
     );
     if (!mounted || action == null || !current()) return;
     try {
@@ -1008,14 +1028,13 @@ class _LibraryAudioState extends State<LibraryAudio> {
         case 'copy_play_url':
           if (handler.link != null) await Clipboard.setData(ClipboardData(text: handler.link!));
         case 'bookmark_add':
-          await widget.library.bookmark(handler.chapter, handler.position, handler.chapter['title'], '');
+          await _bookmark(handler);
         case 'log':
           await Navigator.push<void>(context, MaterialPageRoute(
             builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
           ));
         case 'stop':
-          await handler._reset();
-          if (mounted && current()) Navigator.pop(context);
+          await _stopAndClose(handler);
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
@@ -1025,7 +1044,8 @@ class _LibraryAudioState extends State<LibraryAudio> {
   Widget _status(String? error) => Scaffold(
     appBar: AppBar(title: Text(context.label('audio', '有声书')), actions: [
       if (error != null && _handler?.book?['bookUrl'] == _url)
-        IconButton(tooltip: context.label('more_options', '更多选项'), icon: const Icon(Icons.more_vert), onPressed: _menu),
+        IconButton(tooltip: context.label('more_options', '更多选项'), icon: const Icon(Icons.more_vert),
+            onPressed: () => _menu(statusOnly: true)),
     ]),
     body: Center(
       child: error == null
