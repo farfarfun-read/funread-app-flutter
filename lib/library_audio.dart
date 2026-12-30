@@ -360,7 +360,8 @@ class Narration {
   void _releaseSilentSound() {
     final player = _silentSound;
     _silentSound = null;
-    if (player != null) unawaited(player.dispose().catchError((Object error, StackTrace stack) {
+    if (player == null) return;
+    unawaited(player.dispose().catchError((Object error, StackTrace stack) {
       diagnostics.record('释放朗读静音音轨', error, stack);
     }));
   }
