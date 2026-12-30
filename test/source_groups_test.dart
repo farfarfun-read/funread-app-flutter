@@ -578,8 +578,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('取消全选（1/1）'), findsOneWidget);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '乙');
+      final more = find.descendant(of: find.byKey(ValueKey(rows[1][key]!)), matching: find.byTooltip('更多菜单'));
+      await tap(more);
+      await tap(find.widgetWithText(PopupMenuItem<String>, '删除'));
+      await ready('是否确认删除？\n乙');
+      expect(find.text('提醒'), findsOneWidget);
+      await tap(find.text('否'));
+      expect(find.text('取消全选（1/1）'), findsOneWidget);
       await tap(find.text('删除'));
-      await tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')));
+      expect(find.text('是否确认删除？'), findsOneWidget);
+      await tap(find.text('是'));
       await ready('全选（0/0）');
       await tester.runAsync(() => db.importSources(rss, false, [rows[1]]));
       await ready('全选（0/1）');

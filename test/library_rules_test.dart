@@ -37,6 +37,49 @@ Widget _rules(Library db, {String? active, int tab = 1}) => LibraryRules(
 );
 
 void main() {
+  for (final (tab, kind) in ['替换', 'TXT', '字典'].indexed) {
+    testWidgets('$kind 规则单行删除提示名称，取消保留勾选，批量仅删除勾选行', (tester) async {
+      final db = await _library(tester);
+      if (tab != 1) {
+        await tester.runAsync(() => db.importRules(tab == 0 ? 'replaceRule' : 'dictRule', [
+          for (final name in ['甲', '乙', '丙'])
+            {'name': name, if (tab == 0) 'pattern': name else ...{'urlRule': 'https://test.invalid', 'showRule': 'body'}},
+        ]));
+      }
+      Future<List> rows() => tab == 0 ? db.replacements() : db.rules(tab == 1 ? 'txtTocRules' : 'dictRules');
+      final initial = (await tester.runAsync(rows))!;
+      final name = initial.first['name'];
+      await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false), home: _rules(db, tab: tab)));
+      await _waitFor(tester, () => find.text(name).evaluate().isNotEmpty);
+      Future<void> tap(Finder item) async {
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+      await tap(find.text(name));
+      final row = find.ancestor(of: find.text(name), matching: find.byType(ReorderableDelayedDragStartListener));
+      if (tab == 2) {
+        await tap(find.descendant(of: row, matching: find.byTooltip('删除')));
+      } else {
+        await tap(find.descendant(of: row, matching: find.byTooltip('更多选项')));
+        await tap(find.widgetWithText(PopupMenuItem<String>, '删除'));
+      }
+      expect(find.text('是否确认删除？\n$name'), findsOneWidget);
+      await tap(find.text('否'));
+      expect(find.text('全选（1/3）'), findsOneWidget);
+      await tester.tap(find.text('删除'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      if (tab == 2) {
+        expect(find.byType(AlertDialog), findsNothing);
+      } else {
+        expect(find.text('是否确认删除？'), findsOneWidget);
+        await tester.tap(find.text('是'));
+      }
+      await _waitFor(tester, () => find.text('全选（0/2）').evaluate().isNotEmpty);
+      expect((await tester.runAsync(rows))!.map((row) => row['id']), initial.skip(1).map((row) => row['id']));
+    });
+  }
+
   testWidgets('阅读页长按拖动 TXT 规则，从 1 重新编号并按规则 ID 保留选择', (tester) async {
     final db = await _library(tester);
     final rows = (await tester.runAsync(() => db.rules('txtTocRules')))!;

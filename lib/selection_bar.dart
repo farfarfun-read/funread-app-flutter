@@ -1,6 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'app_labels.dart';
+import 'reader_theme.dart';
+
+Future<bool> confirmSelectionDelete(BuildContext context, Map colors, {String? name}) async {
+  final question = context.label('sure_del', '是否确认删除？');
+  return await readerDialog<bool>(
+    context: context,
+    builder: (dialog) => readerAlert(colors, context.label('draw', '提醒'),
+      Text(name == null ? question : '$question\n$name'), [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
+      ]),
+  ) == true;
+}
 
 String selectionCount(BuildContext context, int count, int total) {
   final format = count > 0 && count == total

@@ -727,20 +727,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         group = await inputTextDialog(context, '分组（逗号分隔，留空清除）', rows.length == 1 ? rows.single[_group] ?? '' : '');
         if (group == null || !mounted) return;
       }
-      if (action == '删除') {
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text('删除选中的 ${rows.length} 个$_kind？'),
-            content: Text(rss ? '同时清除文章缓存，保留收藏。' : '保留已加入书架的书籍。'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
-            ],
-          ),
-        );
-        if (ok != true || !mounted) return;
-      }
+      if (action == '删除' && (!await confirmSelectionDelete(context, widget.colors) || !mounted)) return;
       await db.changeSources(rss, rows, action, group: group);
       if (mounted && action == '删除') {
         setState(() {
@@ -883,18 +870,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '启用' || '禁用' || '开启发现' || '关闭发现' || '分组':
           await _batch(action, [row]);
         case '删除':
-          final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text('删除 ${item['name']}？'),
-              content: Text(rss ? '同时清除这个源的文章缓存，保留收藏。' : '书架内的书籍会保留。'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('删除')),
-              ],
-            ),
-          );
-          if (confirmed == true) {
+          if (await confirmSelectionDelete(context, widget.colors, name: item['name']) && mounted) {
             await db.removeSource(rss, row);
             if (mounted) setState(() => _selected.remove(item['key']));
           }

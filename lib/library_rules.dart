@@ -340,19 +340,9 @@ class _LibraryRulesState extends State<LibraryRules> {
             await db.moveReplacements([row!], method == 'top');
           }
         case 'delete' || 'switch':
-          if (method == 'delete' &&
-              await showDialog<bool>(
-                    context: context,
-                    builder: (dialog) => AlertDialog(
-                      content: Text('确认删除「${row?['name'] ?? row?['key']}」？'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-                        TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
-                      ],
-                    ),
-                  ) !=
-                  true) {
-            return;
+          if (method == 'delete') {
+            final confirmed = await confirmSelectionDelete(context, widget.colors, name: row?['name'] ?? row?['key']);
+            if (!confirmed || !mounted || tab != _tab) return;
           }
           final bool? enabled = method == 'delete' ? null : row![tab == 0 ? 'isEnabled' : 'enabled'] != true;
           if (tab == 0) {
@@ -397,19 +387,8 @@ class _LibraryRulesState extends State<LibraryRules> {
         return;
       }
       final enabled = action == 'delete' ? null : action == 'enable';
-      if (enabled == null) {
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text('删除选中的 ${rows.length} 条规则？'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
-            ],
-          ),
-        );
-        if (ok != true || !mounted) return;
-      }
+      // DictRuleActivity deletes the checked rows directly. Single-row deletion always asks.
+      if (enabled == null && _tab != 2 && (!await confirmSelectionDelete(context, widget.colors) || !mounted)) return;
       if (action == 'top' || action == 'bottom') {
         await db.moveReplacements(rows, action == 'top', batch: true);
       } else if (_tab == 0) {
