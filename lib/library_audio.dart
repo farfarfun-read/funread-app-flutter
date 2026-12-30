@@ -373,6 +373,10 @@ class Narration {
 
   void cover(Future<Uint8List>? bytes) => _owner?._showCover(bytes);
 
+  void updateLocks(bool enabled) {
+    if (!_closed && playing) _resources.updateLocks(enabled);
+  }
+
   void pause({bool transient = false}) {
     if (_closed) return;
     _request++;

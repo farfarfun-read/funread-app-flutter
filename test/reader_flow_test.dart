@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app_flutter/aloud_config.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/library_audio.dart';
@@ -308,6 +309,7 @@ class _CachedSearchBooks extends _OnlineBooks {
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
     Future<void> Function()? idleBackup, VoidCallback? onMenuHelp, ReaderMediaButtons? mediaButtons,
+    Future<void> Function(String, bool)? saveAudio,
     Future<String?> Function(Map)? onBookSource, bool inBookshelf = true,
     Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
@@ -317,6 +319,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     onIdleBackup: idleBackup,
     onMenuHelp: onMenuHelp,
     mediaButtons: mediaButtons,
+    saveAudio: saveAudio,
     recordTime: false,
     fontSize: 20,
     style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
@@ -1013,8 +1016,24 @@ void main() {
     expect(voice.engines, ['system.tts']);
     expect(styles.last['ttsFollowSys'], isTrue);
     expect(voice.active, isNotNull);
+    final currentSpeech = voice.active;
+    await _tap(tester, find.text('设置'));
+    await _tap(tester, find.text('媒体按钮•上一首|下一首'));
+    expect(voice.active, same(currentSpeech));
+    await _tap(tester, find.text('按页分段朗读'));
+    expect(voice.active, isNotNull);
+    expect(voice.active, isNot(same(currentSpeech)));
+    expect(voice.spoken.last, '开头');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('暂停'));
     expect(voice.active, isNull);
+    await _tap(tester, find.text('设置'));
+    await _tap(tester, find.text('流式播放音频'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(voice.active, isNull);
+    expect(find.byType(NarrationPanel), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(NarrationPanel), findsNothing);
@@ -2091,28 +2110,45 @@ void main() {
     expect(find.byTooltip('自动翻页'), findsOneWidget);
   });
 
-  testWidgets('narration settings keep the timer and page boundaries together', (tester) async {
+  testWidgets('朗读设置即时保存开关，调节定时后点闹钟才保存默认值', (tester) async {
     final styles = <Map>[];
-    await tester.pumpWidget(_reader(_Books(), style: styles.add));
+    final audio = <(String, bool)>[];
+    await tester.pumpWidget(_reader(_SpeechBooks(), style: styles.add, saveAudio: (key, value) async {
+      audio.add((key, value));
+    }));
     await tester.pumpAndSettle();
     await _tap(tester, find.byType(ReadingPages));
     await tester.longPress(find.byTooltip('朗读'));
     await tester.pumpAndSettle();
     await _tap(tester, find.text('设置'));
+    expect(find.text('朗读设置'), findsOneWidget);
+    final settings = find.byType(AloudPreferences);
+    expect(tester.getSize(settings).width, tester.getSize(find.byType(LibraryReader)).width * .9);
+    final phone = find.descendant(of: settings, matching: find.byType(Switch)).at(1);
+    expect(tester.widget<Switch>(phone).onChanged, isNull);
+    await _tap(tester, find.text('忽略音频焦点'));
+    expect(tester.widget<Switch>(phone).onChanged, isNotNull);
+    await _tap(tester, find.text('来电期间暂停朗读'));
+    await _tap(tester, find.text('朗读服务唤醒锁'));
+    expect(audio, [('ignoreAudioFocus', true), ('pauseReadAloudWhilePhoneCalls', true), ('readAloudWakeLock', true)]);
     await _tap(tester, find.text('媒体按钮•上一首|下一首'));
+    expect(styles.single['mediaButtonPerNext'], true);
     await _tap(tester, find.text('按页分段朗读'));
+    expect(styles.last['readAloudByPage'], true);
     await _tap(tester, find.text('流式播放音频'));
-    final timer = find.descendant(of: find.byType(BottomSheet), matching: find.byType(Slider));
+    expect(styles.last['streamReadAloudAudio'], true);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final timer = find.descendant(of: find.byType(NarrationPanel), matching: find.byType(Slider)).first;
     await tester.ensureVisible(timer);
     await tester.pumpAndSettle();
     await _tap(tester, timer);
-    await tester.ensureVisible(find.text('应用'));
-    await tester.pumpAndSettle();
-    await _tap(tester, find.text('应用'));
-    expect(styles.single['readAloudByPage'], true);
-    expect(styles.single['mediaButtonPerNext'], true);
-    expect(styles.single['streamReadAloudAudio'], true);
-    expect(styles.single['ttsTimer'], 90);
+    expect(styles, hasLength(3));
+    await _tap(tester, find.byTooltip('定时'));
+    expect(styles.last['readAloudByPage'], true);
+    expect(styles.last['mediaButtonPerNext'], true);
+    expect(styles.last['streamReadAloudAudio'], true);
+    expect(styles.last['ttsTimer'], 90);
   });
 
   testWidgets('slow swipe turns a page but a short drag cancels with text selection disabled', (tester) async {

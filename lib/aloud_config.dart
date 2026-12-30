@@ -153,9 +153,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     final config = _config;
     if (config == null) return const SizedBox.shrink();
-    final items = (config['items'] as List).cast<Map>();
-    if (widget.engines) return _engines(config, items);
-    final accent = Color(config['accent']);
+    if (widget.engines) return _engines(config, (config['items'] as List).cast<Map>());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final height = _content.currentContext?.size?.height.ceil();
       if (height != null && _height != height) {
@@ -163,12 +161,28 @@ class _AloudConfigState extends State<AloudConfigPanel> {
         _channel.invokeMethod('height', height);
       }
     });
+    return AloudPreferences(config: config, contentKey: _content, activate: _activate);
+  }
+}
+
+/// Shared by the Android dialog bridge and the Flutter reader.
+class AloudPreferences extends StatelessWidget {
+  const AloudPreferences({super.key, required this.config, required this.activate, this.contentKey});
+
+  final Map config;
+  final ValueChanged<Map> activate;
+  final Key? contentKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = (config['items'] as List).cast<Map>();
+    final accent = Color(config['accent']);
     final switches = readerSwitchTheme(accent, config['night'] == true);
     Widget preference(Map item) {
       final enabled = item['enabled'] != false;
       final bool? value = item['value'];
       return MergeSemantics(child: InkWell(
-        onTap: enabled ? () => _activate(item) : null,
+        onTap: enabled ? () => activate(item) : null,
         child: Container(
           constraints: const BoxConstraints(minHeight: 60),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
@@ -189,7 +203,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
               SizedBox(width: 48, child: Switch(value: value,
                 thumbColor: switches.thumbColor, trackColor: switches.trackColor,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: enabled ? (_) => _activate(item) : null)),
+                onChanged: enabled ? (_) => activate(item) : null)),
             ],
           ]),
         ),
@@ -200,7 +214,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
       data: ThemeData(useMaterial3: false, brightness: readerBrightness(background)),
       child: Material(color: background, child: Scrollbar(thickness: 4, radius: Radius.zero,
         child: SingleChildScrollView(
-          child: Column(key: _content, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: Column(key: contentKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
               child: Text(config['labels']['title'], style: TextStyle(
                 color: accent, fontSize: 13, letterSpacing: 0, height: 16 / 13, fontWeight: FontWeight.w500))),

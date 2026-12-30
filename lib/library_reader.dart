@@ -11,6 +11,7 @@ import 'screen_awake.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
+import 'aloud_config.dart' show AloudPreferences;
 import 'app_labels.dart';
 import 'package:flutter/services.dart';
 
@@ -1098,15 +1099,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _applyRate(bool system, int speed, {Map settings = const {},
-      Future<void> Function()? before, Future<void> Function()? after}) async {
+  Future<void> _applyRate(bool system, int speed) async {
     final resume = _speaking;
     if (resume) _pauseSpeech();
     final request = _speech;
     bool current() => mounted && request == _speech;
     try {
-      if (before != null) await before();
-      if (!current()) return;
       final tts = _tts;
       if (system && !_followSystem && tts != null) {
         // Android restores its system rate when the engine is initialized.
@@ -1117,9 +1115,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (_selectedVoice case final voice?) await tts.setVoice(voice);
       }
       if (!current()) return;
-      setState(() => _style = {..._style, ...settings, 'ttsSpeechRate': speed, 'ttsFollowSys': system});
+      setState(() => _style = {..._style, 'ttsSpeechRate': speed, 'ttsFollowSys': system});
       widget.onStyle(_style);
-      if (after != null) await after();
     } catch (error) {
       if (current()) _message('语速设置失败  $error');
     } finally {
@@ -1127,7 +1124,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _speechRate() async {
+  Future<void> _speechSettings() async {
     final saved = speechChoice(_bookSpeech ?? _style['ttsEngine']);
     String engine = _engine?['name'] ?? _selectedVoice?['name'] ?? '';
     if (engine.isEmpty && saved != null) {
@@ -1145,124 +1142,99 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (engine.isEmpty) engine = '已保存的语音不可用';
       }
     }
-    var system = _followSystem;
-    var byPage = _style['readAloudByPage'] == true;
-    var byChapter = _style['mediaButtonPerNext'] == true;
-    var streaming = _style['streamReadAloudAudio'] == true;
     final saveAudio = widget.saveAudio;
-    var ignoreFocus = saveAudio != null && db.ignoreAudioFocus;
-    var pauseForCalls = saveAudio != null && db.pauseReadAloudWhilePhoneCalls;
-    var wakeLock = saveAudio != null && db.readAloudWakeLock;
-    int minutes = _style['ttsTimer'] ?? 0;
-    int speed = _style['ttsSpeechRate'] ?? 5;
-    final action = await readerSheet<String>(
-      context,
-      StatefulBuilder(builder: (context, update) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text(
-            context.label('aloud_config', '朗读设置'), style: Theme.of(context).textTheme.titleMedium,
-          )),
-          if (saveAudio != null)
-            SwitchListTile(
-              title: Text(context.label('ignore_audio_focus_title', '忽略音频焦点')),
-              subtitle: Text(context.label('ignore_audio_focus_summary', '允许与其他应用同时播放音频')),
-              value: ignoreFocus,
-              onChanged: (value) => update(() => ignoreFocus = value),
-            ),
-          if (saveAudio != null && Platform.isAndroid)
-            SwitchListTile(
-              title: Text(context.label('pause_read_aloud_while_phone_calls_title', '来电期间暂停朗读')),
-              subtitle: Text(context.label('pause_read_aloud_while_phone_calls_summary', '忽略音频焦点时，检测到系统响铃或通话音频模式就暂停朗读')),
-              value: pauseForCalls,
-              onChanged: ignoreFocus ? (value) => update(() => pauseForCalls = value) : null,
-            ),
-          if (saveAudio != null && Platform.isAndroid)
-            SwitchListTile(
-              title: Text(context.label('read_aloud_wake_lock', '朗读服务唤醒锁')),
-              subtitle: Text(context.label('read_aloud_wake_lock_summary', '开启朗读时启用唤醒锁')),
-              value: wakeLock,
-              onChanged: (value) => update(() => wakeLock = value),
-            ),
-          SwitchListTile(
-            title: Text(context.label('pref_media_button_per_next', '媒体按钮•上一首|下一首')),
-            subtitle: Text(context.label('pref_media_button_per_next_summary', '上一段|下一段/上一章|下一章')),
-            value: byChapter,
-            onChanged: (value) => update(() => byChapter = value),
-          ),
-          SwitchListTile(
-            title: Text(context.label('read_aloud_by_page', '按页分段朗读')),
-            subtitle: Text(context.label('read_aloud_by_page_summary', '及时翻页，翻页时会停顿一下')),
-            value: byPage,
-            onChanged: (value) => update(() => byPage = value),
-          ),
-          SwitchListTile(
-            title: Text(context.label('stream_read_aloud_audio', '流式播放音频')),
-            subtitle: Text(context.label('stream_read_aloud_audio_summary', '边下边播，仅在线语音有效')),
-            value: streaming,
-            onChanged: (value) => update(() => streaming = value),
-          ),
-          ListTile(
-            title: Text(context.label('speak_engine', '朗读引擎')),
-            subtitle: Text(engine.isEmpty ? context.label('system_tts', '系统 TTS') : engine),
-            onTap: () => Navigator.pop(context, 'engine'),
-          ),
-          if (Platform.isAndroid)
-            ListTile(
-              title: Text(context.label('sys_tts_config', '系统 TTS 设置')),
-              subtitle: Text(context.label('sys_tts_config_summary', '打开系统 TTS 设置界面')),
-              onTap: () async {
-                try {
-                  await openAndroidSpeechSettings();
-                } catch (_) {
-                  if (context.mounted) _message(context.label('tip_cannot_jump_setting_page', '无法打开系统 TTS 设置'));
-                }
-              },
-            ),
-          Text(minutes == 0 ? '默认不定时' : '默认朗读 $minutes 分钟后停止', textAlign: TextAlign.center),
-          Slider(
-            semanticFormatterCallback: (value) => '${value.round()} 分钟',
-            value: minutes.toDouble(),
-            max: 180,
-            divisions: 180,
-            onChanged: (value) => update(() => minutes = value.round()),
-          ),
-          SwitchListTile(
-            title: const Text('跟随系统语速'),
-            subtitle: const Text('在线朗读跟随系统时使用 1 倍速'),
-            value: system,
-            onChanged: (value) => update(() => system = value),
-          ),
-          if (!system) ...[
-            Text('${(speed + 5) / 10} 倍'),
-            Slider(
-              value: speed.toDouble(),
-              max: 45,
-              divisions: 45,
-              onChanged: (value) => update(() => speed = value.round()),
-            ),
+    final colors = _dialogColors;
+    final values = <String, bool>{
+      if (saveAudio != null) ...{
+        'ignoreAudioFocus': db.ignoreAudioFocus,
+        'pauseReadAloudWhilePhoneCalls': db.pauseReadAloudWhilePhoneCalls,
+        'readAloudWakeLock': db.readAloudWakeLock,
+      },
+      'mediaButtonPerNext': _style['mediaButtonPerNext'] == true,
+      'readAloudByPage': _style['readAloudByPage'] == true,
+      'streamReadAloudAudio': _style['streamReadAloudAudio'] == true,
+    };
+    var saving = false;
+    final choose = await readerDialog<bool>(context: context, builder: (dialog) =>
+        StatefulBuilder(builder: (dialog, update) {
+      String label(String key, String fallback) => dialog.label(key, fallback);
+      Map row(String key, String title, String summary, {bool enabled = true}) => {
+        'key': key, 'title': title, 'summary': summary, 'value': values[key], 'enabled': enabled && !saving,
+      };
+      Future<void> activate(Map item) async {
+        if (saving || !mounted) return;
+        final String key = item['key'];
+        if (key == 'appTtsEngine') return Navigator.pop(dialog, true);
+        if (key == 'sysTtsConfig') {
+          final failed = label('tip_cannot_jump_setting_page', '无法打开系统 TTS 设置');
+          try {
+            await openAndroidSpeechSettings();
+          } catch (_) {
+            _message(failed);
+          }
+          return;
+        }
+        final value = !values[key]!;
+        if (key == 'mediaButtonPerNext' || key == 'readAloudByPage' || key == 'streamReadAloudAudio') {
+          // Only segmentation and streaming require reloading the utterance.
+          final restart = _speaking && key != 'mediaButtonPerNext';
+          if (restart) _pauseSpeech();
+          setState(() => _style = {..._style, key: value});
+          widget.onStyle(_style);
+          update(() => values[key] = value);
+          if (restart) _speak();
+          return;
+        }
+        update(() => saving = true);
+        try {
+          if (key == 'readAloudWakeLock') _narration?.updateLocks(value);
+          await saveAudio!(key, value);
+          values[key] = value;
+        } catch (error) {
+          if (key == 'readAloudWakeLock') _narration?.updateLocks(!value);
+          _message('设置朗读失败  $error');
+        } finally {
+          if (dialog.mounted) update(() => saving = false);
+        }
+      }
+
+      return Center(child: FractionallySizedBox(widthFactor: .9, child: AloudPreferences(
+        activate: activate,
+        config: {
+          ...colors, 'summary': colors['summary'] ?? colors['secondary'] ?? colors['text'],
+          'labels': {'title': label('aloud_config', '朗读设置')},
+          'items': [
+            if (saveAudio != null) ...[
+              row('ignoreAudioFocus', label('ignore_audio_focus_title', '忽略音频焦点'),
+                  label('ignore_audio_focus_summary', '允许与其他应用同时播放音频')),
+              row('pauseReadAloudWhilePhoneCalls', label('pause_read_aloud_while_phone_calls_title', '来电期间暂停朗读'),
+                  label('pause_read_aloud_while_phone_calls_summary', '忽略音频焦点时，检测到系统响铃或通话音频模式就暂停朗读。'),
+                  enabled: values['ignoreAudioFocus']!),
+              row('readAloudWakeLock', label('read_aloud_wake_lock', '朗读服务唤醒锁'),
+                  label('read_aloud_wake_lock_summary', '开启朗读时启用唤醒锁')),
+            ],
+            if (Platform.isAndroid)
+              // audio_service always attaches its MediaSession token and registers the callbacks.
+              {...row('systemMediaControlCompatibilityChange',
+                  label('system_media_control_compatibility_change', '系统媒体控件兼容性更改'),
+                  label('system_media_control_compatibility_change_summary', '锁屏显示系统媒体控件'),
+                  enabled: false), 'value': true},
+            row('mediaButtonPerNext', label('pref_media_button_per_next', '媒体按钮•上一首|下一首'),
+                label('pref_media_button_per_next_summary', '上一段|下一段/上一章|下一章')),
+            row('readAloudByPage', label('read_aloud_by_page', '按页分段朗读'),
+                label('read_aloud_by_page_summary', '及时翻页，翻页时会停顿一下')),
+            row('streamReadAloudAudio', label('stream_read_aloud_audio', '流式播放音频'),
+                label('stream_read_aloud_audio_summary', '边下边播，仅在线语音有效')),
+            row('appTtsEngine', label('speak_engine', '朗读引擎'),
+                engine.isEmpty ? label('system_tts', '系统 TTS') : engine),
+            if (Platform.isAndroid)
+              row('sysTtsConfig', label('sys_tts_config', '系统 TTS 设置'),
+                  label('sys_tts_config_summary', '打开系统 TTS 设置界面')),
           ],
-          TextButton(onPressed: () => Navigator.pop(context, 'apply'), child: const Text('应用')),
-        ]),
-      )),
-    );
-    if (!mounted || action == null) return;
-    await _applyRate(system, speed,
-      before: saveAudio == null ? null : () async {
-        if (ignoreFocus != db.ignoreAudioFocus) await saveAudio('ignoreAudioFocus', ignoreFocus);
-        if (!mounted) return;
-        if (pauseForCalls != db.pauseReadAloudWhilePhoneCalls) await saveAudio('pauseReadAloudWhilePhoneCalls', pauseForCalls);
-        if (!mounted) return;
-        if (wakeLock != db.readAloudWakeLock) await saveAudio('readAloudWakeLock', wakeLock);
-        if (!mounted) return;
-      },
-      settings: {
-        'readAloudByPage': byPage,
-        'streamReadAloudAudio': streaming,
-        'mediaButtonPerNext': byChapter,
-        'ttsTimer': minutes,
-      },
-      after: action == 'engine' ? _chooseEngine : null,
-    );
+        },
+      )));
+    }));
+    if (mounted && choose == true) await _chooseEngine();
   }
 
   void _pauseSpeech() => _narration?.pause();
@@ -1385,7 +1357,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     followSystem: _followSystem, speed: _style['ttsSpeechRate'] ?? 5,
     background: _panelColor, accent: _accent, colors: _dialogColors,
     onToggle: _toggleSpeech, onStop: () => setState(_endSpeech),
-    onMenu: () => _openMenu(main: true), onSettings: _speechRate, onContents: _contents,
+    onMenu: () => _openMenu(main: true), onSettings: _speechSettings, onContents: _contents,
     onBackground: _backgroundSpeech, onRate: _applyRate, onTimer: _sleepIn,
     onSaveTimer: (minutes) {
       setState(() => _style = {..._style, 'ttsTimer': minutes});
