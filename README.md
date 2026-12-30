@@ -49,7 +49,7 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 
 小时版使用触发时的默认分支提交。每次重新发起 Verify 都分配新的 Android 版本号，便于覆盖安装。正式版和小时版合计保留最近 12 个已发布的 Release，按发布时间排序。上传后逐个核对三份 APK 和 SHA256SUMS.txt 的 SHA-256，核对成功才删除更早的 Release 及其附件。草稿不计入，Git 标签保留。仓库没有启用定时触发。
 
-`core_only` 单独执行 Flutter 分析和包含真实 API 的测试，`refresh_packages` 更新移动端和网页依赖锁文件。只修订设备脚本时，`device_apk_run` 可指定同分支通过验包的运行编号。复跑前会核对应用代码和资源未变更。设备报告包含截图和日志，模拟器使用 ARM64 二进制翻译，真机表现需单独验证。
+`core_only` 单独执行 Flutter 分析和包含真实 API 的测试，`refresh_packages` 更新移动端和网页依赖锁文件。只修订设备脚本时，`device_apk_run` 可指定同分支通过验包的运行编号。复跑前会核对应用代码和资源未变更。设备报告包含截图和日志。常规回放在 Android 15 模拟器上使用 ARM64 二进制翻译，`compat_check` 单独使用 Android 7.0 与 x86_64 Release 包检查最低版本。真机表现需要单独验证。
 
 ## 关于 farfarfun-read
 
