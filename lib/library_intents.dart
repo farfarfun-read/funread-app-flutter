@@ -441,7 +441,7 @@ extension _Incoming on _LibraryHomeState {
   Future<void> _importJson(String text, {String? expected}) async {
     if (!mounted) return;
     final data = jsonDecode(text);
-    final List<Map> rows;
+    List<Map> rows;
     if (data is Map && data['sourceUrls'] is List && importKind(data.keys.cast<String>().toList()).isEmpty) {
       final batch = await downloadSourceList(data['sourceUrls'], expected: expected,
         confirm: (urls) async => await showDialog<bool>(
@@ -472,6 +472,11 @@ extension _Incoming on _LibraryHomeState {
     final kind = kinds.single;
     if (expected == 'sources' ? !{'bookSource', 'rssSource'}.contains(kind) : expected != null && expected != kind) {
       throw const FormatException('下载内容与所选订阅类型不一致');
+    }
+    if (kind == 'replaceRule') {
+      rows = await replacementImportRows(data);
+      if (rows.isEmpty) throw const FormatException('没有有效的替换规则');
+      if (!mounted) return;
     }
     final rss = kind == 'rssSource';
     final source = kind == 'bookSource' || rss;

@@ -532,26 +532,8 @@ class Library {
   Future<int> importRules(String kind, List<Map> rows) =>
       reviewRules(kind, [for (final row in rows) [null, row]]);
 
-  Future<int> reviewRules(String kind, List<List<Map?>> rows) async => await _call('reviewRules', [
-    kind,
-    [
-      for (final pair in rows)
-        [pair.first, {
-          if (kind == 'replaceRule') ...{
-            'isEnabled': true,
-            'name': '',
-            'order': 0,
-            'scopeContent': true,
-            'scopeTitle': false,
-            'timeoutMillisecond': 3000,
-            'isRegex': true,
-            'replacement': '',
-          },
-          ...pair.last!,
-        }],
-    ],
-    DateTime.now().microsecondsSinceEpoch,
-  ]);
+  Future<int> reviewRules(String kind, List<List<Map?>> rows) async =>
+      await _call('reviewRules', [kind, rows, DateTime.now().microsecondsSinceEpoch]);
   Future<int> reviewSources(bool rss, List<List<Map?>> rows) async =>
       await _call('reviewSources', [rss, rows, DateTime.now().millisecondsSinceEpoch]);
 

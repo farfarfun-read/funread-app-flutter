@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import 'api.dart' show importKind, normalizeBookSource;
+import 'api.dart' show importKind, normalizeBookSource, replacementImportRow;
 import 'app_labels.dart';
 import 'reader_theme.dart' show readerMenuButton, ruleInput;
 import 'search_scope.dart' show orderedSourceGroups;
@@ -221,14 +221,18 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         code: const JsonEncoder.withIndent('  ').convert(edits[row] ?? row),
         save: (text) async {
           final parsed = jsonDecode(text);
-          final value = widget.kind == 'bookSource' && parsed is Map ? normalizeBookSource(parsed) : parsed;
+          final value = parsed is! Map ? parsed : switch (widget.kind) {
+            'bookSource' => normalizeBookSource(parsed),
+            'replaceRule' => replacementImportRow(parsed),
+            _ => parsed,
+          };
           if (value is! Map || importIdentity(widget.kind, value) != importIdentity(widget.kind, row)) {
             throw const FormatException('预览时不可更改来源地址或规则标识');
           }
           if (!source && importKind(value.keys.cast<String>().toList()) != widget.kind) {
             throw const FormatException('不可更改导入类型');
           }
-          if (value[name] is! String || value[name].trim().isEmpty ||
+          if (value[name] is! String || !replacement && value[name].trim().isEmpty ||
               value[group] != null && value[group] is! String) {
             throw const FormatException('请检查来源名称和分组');
           }
@@ -245,7 +249,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   Widget _row(Map row) {
     final checked = selected.contains(row);
     final item = edits[row] ?? row;
-    final label = (item[name] ?? item[detail] ?? '').toString();
+    final label = (item[name] == '' && replacement ? item[detail] : item[name] ?? item[detail] ?? '').toString();
     final suffix = replacement && (item[group] ?? '').toString().trim().isNotEmpty ? '(${item[group]})' : '';
     // The adapter displays edits, but batch selection uses the initial version comparison.
     final state = old(row) == null ? '新增' : newer(item) ? '更新' : '已有';

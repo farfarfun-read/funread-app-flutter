@@ -434,6 +434,17 @@ Future<Uint8List> exportReaderPackage(Map config, Map<String, Uint8List> assets)
 
 String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
 
+List<Map> _replacementImport(Object data) {
+  try {
+    return _process<List>(51, jsonEncode(data)).cast<Map>();
+  } on FormatException {
+    throw const FormatException('替换规则格式无效');
+  }
+}
+
+Map replacementImportRow(Map row) => _replacementImport(row).single;
+Future<List<Map>> replacementImportRows(Object data) => Isolate.run(() => _replacementImport(data));
+
 Map normalizeBookSource(Map row) {
   if (!row.containsKey('bookSourceUrl') || !row.containsKey('ruleSearchUrl') && !row.containsKey('ruleFindUrl')) {
     return row;
