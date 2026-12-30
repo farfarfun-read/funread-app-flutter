@@ -348,7 +348,10 @@ void main() {
     await waitFor(find.byType(ReaderForm));
     await tester.enterText(find.byType(TextFormField).last, '私藏');
     await tap(find.text('确定'));
-    await waitFor(find.byTooltip('编辑收藏'));
+    // The star changes before the edit dialog opens. Wait for its save to finish before Back.
+    await waitFor(find.byWidgetPredicate((w) => w is IconButton &&
+        w.tooltip == '编辑收藏' && w.onPressed != null).hitTestable());
+    expect(find.byType(ReaderForm), findsNothing);
     await back();
     await tap(find.byTooltip('收藏夹'));
     await tap(find.text('测试单页'));
