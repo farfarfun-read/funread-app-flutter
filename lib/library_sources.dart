@@ -544,14 +544,16 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<void> _batch(String action, List<Map> rows) async {
     try {
       if (action == '校验') return await _check(rows);
-      if (action == '分享') {
-        final name = rss ? 'exportRssSource.json' : 'bookSource.json';
-        final bytes = utf8.encode(jsonEncode(rows.map(webSource).toList()));
-        await shareJson(context, name, bytes, '分享选中源');
-        return;
-      }
-      if (action == '复制') {
-        await Clipboard.setData(ClipboardData(text: jsonEncode(rows.map(webSource).toList())));
+      if (action == '分享' || action == '复制') {
+        final items = await db.publishedSources(rss ? 'rssSource' : 'bookSource', rows);
+        if (!mounted) return;
+        final text = jsonEncode(items.map(webSource).toList());
+        if (action == '分享') {
+          final name = rss ? 'exportRssSource.json' : 'bookSource.json';
+          await shareJson(context, name, utf8.encode(text), '分享选中源');
+          return;
+        }
+        await Clipboard.setData(ClipboardData(text: text));
         if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');
         return;
       }
@@ -707,7 +709,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '调试':
           await editLibrarySource(context, db, rss, row: row, debugOnly: true);
         case '复制':
-          await Clipboard.setData(ClipboardData(text: jsonEncode(webSource(row))));
+          final items = await db.publishedSources(rss ? 'rssSource' : 'bookSource', [row]);
+          await Clipboard.setData(ClipboardData(text: jsonEncode(webSource(items.single))));
         case '置顶' || '置底' || '启用' || '禁用' || '开启发现' || '关闭发现' || '分组':
           await _batch(action, [row]);
         case '删除':

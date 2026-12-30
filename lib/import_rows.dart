@@ -33,11 +33,12 @@ String? importIdentity(String kind, Map row) {
 
 class ImportRowsPanel extends StatefulWidget {
   const ImportRowsPanel({super.key, required this.kind, required this.rows, required this.previous,
-    required this.options, this.onOptionChanged, this.saveSources});
+    required this.options, this.versions = const {}, this.onOptionChanged, this.saveSources});
 
   final String kind;
   final List<Map> rows;
   final Map<String, Map> previous;
+  final Map<String, int> versions;
   final Map options;
   final void Function(String key, bool value)? onOptionChanged;
   final Future<void> Function(List<List<Map?>>)? saveSources;
@@ -59,6 +60,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     'txtRule' => 'rule', 'dictRule' => 'showRule', 'theme' => 'primaryColor', _ => 'url',
   };
   Map? old(Map row) => widget.previous[importIdentity(widget.kind, row)];
+  late final int _opened = DateTime.now().millisecondsSinceEpoch;
   bool newer(Map row) {
     final base = old(row);
     if (base == null) return false;
@@ -72,9 +74,12 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           (row['bottomBackground'] ?? row['backgroundColor']) != (base['bottomBackground'] ?? base['backgroundColor']) ||
           ['primaryColor', 'accentColor', 'backgroundColor'].any((key) => row[key] != base[key]);
     }
-    final incoming = row['lastUpdateTime'];
-    final local = base['lastUpdateTime'] ?? 0;
-    return (source || widget.kind == 'httpTts') && incoming is int && local is int && incoming > local;
+    if (!source && widget.kind != 'httpTts') return false;
+    final raw = row['lastUpdateTime'];
+    final stamp = raw is int ? raw : raw is String ? int.tryParse(raw, radix: 10) : null;
+    final incoming = !source && stamp != null && stamp >= 1000000000000000 ? stamp ~/ 1000 : stamp;
+    final local = widget.versions[importIdentity(widget.kind, row)] ?? base['lastUpdateTime'] ?? 0;
+    return local is int && (incoming ?? (source ? 0 : _opened)) > local;
   }
 
   final edits = <Map, Map>{};

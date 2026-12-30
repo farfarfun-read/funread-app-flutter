@@ -486,6 +486,26 @@ class Library {
   Future<void> deleteSpeech(Map row) => _call('deleteSpeech', [row['id'], row['lastUpdateTime']]);
   Future<List<Map>> speechEngines() => _read('speechEngines');
 
+  // Imported timestamps are display/export data. Always use the unmodified
+  // database snapshot when authorizing a write or opening a source session.
+  Future<List<int>> importVersions(String kind, List<Map> rows) async {
+    if (rows.isEmpty) return const [];
+    final (table, key) = switch (kind) {
+      'bookSource' => ('book_sources', 'bookSourceUrl'),
+      'rssSource' => ('rssSources', 'sourceUrl'),
+      'httpTts' => ('httpTTS', 'id'),
+      _ => throw const FormatException('来源类型无效'),
+    };
+    return List<int>.from(await _call('importVersions', [table, [
+      for (final row in rows) [row[key].toString(), row['lastUpdateTime'] ?? 0],
+    ]]));
+  }
+
+  Future<List<Map>> publishedSources(String kind, List<Map> rows) async {
+    final times = await importVersions(kind, rows);
+    return [for (final (i, row) in rows.indexed) {...row, 'lastUpdateTime': times[i]}];
+  }
+
   Future<int> importRules(String kind, List<Map> rows) =>
       reviewRules(kind, [for (final row in rows) [null, row]]);
 

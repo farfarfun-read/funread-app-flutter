@@ -476,10 +476,16 @@ extension _Incoming on _LibraryHomeState {
         previous[importIdentity(kind, row)!] = row;
       }
     }
+    final versions = <String, int>{};
+    if (source || kind == 'httpTts') {
+      final keys = rows.map((row) => importIdentity(kind, row)).whereType<String>().where(previous.containsKey).toSet();
+      final times = await db.importVersions(kind, [for (final key in keys) previous[key]!]);
+      versions.addAll(Map.fromIterables(keys, times));
+    }
     if (!mounted) return;
     late int saved;
     final panel = ReaderTheme(config: _colors, child: ImportRowsPanel(
-      kind: kind, rows: rows, options: _options, previous: previous,
+      kind: kind, rows: rows, options: _options, previous: previous, versions: versions,
       onOptionChanged: source ? (key, value) => unawaited(_save(key, value)) : null,
       saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null,
     ));

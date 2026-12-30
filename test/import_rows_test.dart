@@ -231,6 +231,30 @@ void main() {
     expect(result!.$1.single.last!['group'], '测试');
   });
 
+  testWidgets('用来源发布时间标记更新，缺少版本时只有语音使用当前时间', (tester) async {
+    for (final (kind, key, name) in [
+      ('bookSource', 'bookSourceUrl', 'bookSourceName'), ('rssSource', 'sourceUrl', 'sourceName'), ('httpTts', 'id', 'name'),
+    ]) {
+      final existing = {key: '42', name: '本地', 'lastUpdateTime': 1750000000000500};
+      for (final time in ['43', 42, null]) {
+        await tester.pumpWidget(MaterialApp(home: ImportRowsPanel(
+          key: UniqueKey(), kind: kind, options: const {}, previous: {'42': existing}, versions: const {'42': 42},
+          rows: [{key: '42', name: '来源', 'lastUpdateTime': time}],
+        )));
+        final update = time == '43' || (time == null && kind == 'httpTts');
+        expect(find.text(update ? '更新' : '已有'), findsOneWidget, reason: '$kind $time');
+        expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, update);
+      }
+      expect(existing['lastUpdateTime'], 1750000000000500);
+    }
+    await tester.pumpWidget(MaterialApp(home: ImportRowsPanel(
+      key: UniqueKey(), kind: 'httpTts', options: const {},
+      previous: const {'1': {'id': 1, 'name': '已有语音', 'lastUpdateTime': 1750000000001}},
+      rows: const [{'id': 1, 'name': '旧导出', 'lastUpdateTime': 1750000000000500}],
+    )));
+    expect(find.text('已有'), findsOneWidget);
+  });
+
   testWidgets('书源预览区分新旧版本，编辑保留草稿，只有手动选中才会覆盖', (tester) async {
     const base = {'bookSourceUrl': 'a', 'bookSourceName': '本地', 'lastUpdateTime': 10};
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
@@ -293,13 +317,16 @@ void main() {
   });
 
   testWidgets('编辑后更新预览名称和状态，批量选择沿用初始版本，提交时才保留原名', (tester) async {
-    const base = {'bookSourceUrl': 'a', 'bookSourceName': '本地', 'lastUpdateTime': 10};
+    const base = {'bookSourceUrl': 'a', 'bookSourceName': '本地', 'lastUpdateTime': 1750000000000};
     Map? saved;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
       onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportRowsPanel(
-        kind: 'bookSource', previous: const {'a': base}, options: const {'importKeepName': true},
+        kind: 'bookSource', previous: const {'a': base}, versions: const {'a': 10}, options: const {'importKeepName': true},
         rows: const [{'bookSourceUrl': 'a', 'bookSourceName': '导入', 'lastUpdateTime': 5}],
-        saveSources: (pairs) async { saved = pairs.single.last; },
+        saveSources: (pairs) async {
+          expect(pairs.single.first, base);
+          saved = pairs.single.last;
+        },
       ))), child: const Text('开始'),
     )))));
     Future<void> tap(Finder finder) async {

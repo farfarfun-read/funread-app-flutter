@@ -313,8 +313,10 @@ class _LibraryRulesState extends State<LibraryRules> {
             ),
           );
         case 'copy':
+          final items = row == null ? await _rows : [row];
+          final published = tab == 4 ? await db.publishedSources('httpTts', items) : items;
           await Clipboard.setData(
-            ClipboardData(text: const JsonEncoder.withIndent('  ').convert(row ?? await _rows)),
+            ClipboardData(text: const JsonEncoder.withIndent('  ').convert(row == null ? published : published.single)),
           );
           _message('已复制');
         case 'top' || 'bottom':

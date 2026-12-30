@@ -821,6 +821,44 @@ void main() {
     expect((await db.book(path))!['durChapterIndex'], 2);
   });
 
+  test('发布版本随书源、订阅和朗读引擎双版备份往返，导出不泄露本机修订号', () async {
+    final db = await open(await root());
+    const book = {'bookSourceUrl': 'https://source.test', 'bookSourceName': '书源', 'lastUpdateTime': '42'};
+    const rss = {'sourceUrl': 'https://source.test', 'sourceName': '订阅', 'lastUpdateTime': 35};
+    const engine = {'id': 9, 'name': '语音', 'url': 'https://voice.test', 'lastUpdateTime': 71};
+    await db.reviewSources(false, [[null, book]]);
+    await db.reviewSources(true, [[null, rss]]);
+    await db.importRules('httpTts', [engine]);
+    Future<void> verify(Library target) async {
+      for (final (kind, rows, stamp) in [
+        ('bookSource', await target.allSources(false), 42),
+        ('rssSource', await target.allSources(true), 35),
+        ('httpTts', await target.speechEngines(), 71),
+      ]) {
+        final original = rows.single['lastUpdateTime'];
+        final exported = (await target.publishedSources(kind, rows)).single;
+        expect(exported['lastUpdateTime'], stamp, reason: kind);
+        expect(original, isNot(stamp), reason: kind);
+        expect(rows.single['lastUpdateTime'], original);
+        expect(exported.keys, unorderedEquals(rows.single.keys));
+      }
+    }
+    await verify(db);
+    for (final android in [false, true]) {
+      final targetDir = await root(), target = await open(targetDir);
+      final archive = android ? await db.backupAndroid(androidConfig({})) : await db.backup({});
+      final copy = '${targetDir.path}/backups/one/copy.zip';
+      await File(copy).create(recursive: true);
+      await File(archive).copy(copy);
+      await target.restore(copy);
+      await verify(target);
+    }
+    final original = (await db.speechEngines()).single;
+    await db.reviewRules('httpTts', [[original, {...engine, 'lastUpdateTime': 72}]]);
+    await expectLater(db.deleteSpeech(original), throwsFormatException);
+    expect(await db.importVersions('httpTts', await db.speechEngines()), [72]);
+  });
+
   test('archives relocate private copies and repeated restore does not overwrite progress', () async {
     final sourceDir = await root(), targetDir = await root();
     final source = await open(sourceDir), target = await open(targetDir);
@@ -1286,6 +1324,38 @@ void main() {
       for (final row in await db.allSources(rss)) {
         expect(row[group], '${row[url]}组');
       }
+    });
+
+    test('来源版本按条比较，重开、手动回退和编辑不会复用旧授权或覆盖新记录 rss=$rss', () async {
+      final directory = await root();
+      final initial = await Library.open(directory.path, 'zh_CN');
+      final kind = rss ? 'rssSource' : 'bookSource';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      final one = {key: 'a', name: '甲', 'lastUpdateTime': 42};
+      final two = {key: 'b', name: '乙', 'lastUpdateTime': 65};
+      try {
+        await initial.reviewSources(rss, [[null, one], [null, two]]);
+      } finally {
+        await initial.close();
+      }
+      final db = await open(directory);
+      final first = await db.source(rss, 'a'), second = await db.source(rss, 'b');
+      expect(await db.importVersions(kind, [second, first]), [65, 42]);
+      expect(first['lastUpdateTime'], isNot(42));
+      await db.reviewSources(rss, [[first, {...one, 'lastUpdateTime': 20}]]);
+      final rolledBack = await db.source(rss, 'a');
+      expect(rolledBack['lastUpdateTime'], greaterThan(first['lastUpdateTime']));
+      expect(await db.importVersions(kind, [rolledBack]), [20]);
+      await expectLater(db.reviewSources(rss, [[second, {...two, 'lastUpdateTime': 74}], [first, one]]),
+          throwsFormatException);
+      expect(await db.importVersions(kind, [await db.source(rss, 'b')]), [65]);
+      await db.editSource(rss, rolledBack, {...rolledBack, name: '改名'});
+      final edited = await db.source(rss, 'a');
+      expect(await db.importVersions(kind, [edited]), [edited['lastUpdateTime']]);
+      await db.removeSource(rss, second);
+      await db.reviewSources(rss, [[null, {key: 'b', name: '重建'}]]);
+      expect(await db.importVersions(kind, [await db.source(rss, 'b')]), [0]);
     });
 
     test('group and edit refuse stale source snapshots rss=$rss', () async {

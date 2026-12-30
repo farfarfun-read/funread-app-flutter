@@ -1,15 +1,52 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_sources.dart';
 import 'package:funread_app_flutter/source_reader.dart';
+import 'package:funread_app_flutter/source_session.dart';
 
 final class _RealHttp extends HttpOverrides {}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('导入的发布时间即使恰好等于旧本机版本，也不能把旧登录态带到新来源', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final directory = await Directory.systemTemp.createTemp('fr-import-time-');
+    addTearDown(() => directory.delete(recursive: true));
+    final db = await Library.open(directory.path, 'zh_CN');
+    addTearDown(db.close);
+    const key = 'https://source.test';
+    const row = {'bookSourceUrl': key, 'bookSourceName': '书库', 'enabledCookieJar': true, 'lastUpdateTime': 17};
+    await db.reviewSources(false, [[null, row]]);
+    final previous = await db.source(false, key);
+    final original = await db.runtimeSource(previous);
+    await saveSession(original, 'sid=fixture');
+    final url = Uri.parse('$key/a');
+    expect(await sourceCookie(original, url), 'sid=fixture');
+    await db.reviewSources(false, [[previous, {...row, 'bookSourceName': '新版', 'lastUpdateTime': previous['lastUpdateTime']}]]);
+    final current = await db.source(false, key);
+    expect(await db.importVersions('bookSource', [current]), [previous['lastUpdateTime']]);
+    expect(current['lastUpdateTime'], greaterThan(previous['lastUpdateTime']));
+    expect(await sourceCookie(await db.runtimeSource(current), url), isNull);
+    final archive = await db.backup({});
+    await db.removeSource(false, current);
+    await db.restore(archive);
+    final restored = await db.source(false, key);
+    expect(await db.importVersions('bookSource', [restored]), [previous['lastUpdateTime']]);
+    expect(restored['lastUpdateTime'], isNot(previous['lastUpdateTime']));
+    expect(await sourceCookie(await db.runtimeSource(restored), url), isNull);
+    await db.reviewSources(false, [[restored, {...row, 'lastUpdateTime': 73}]]);
+    final changed = await db.source(false, key);
+    await db.restore(archive);
+    expect(await db.source(false, key), changed);
+    expect(await db.importVersions('bookSource', [changed]), [73]);
+  });
+
   test('来源输入接受三种应用协议，保留编码后的来源参数且拒绝其他操作', () {
     const target = 'https://example.test/a?q=1%2B2&b=3#requestWithoutUA';
     for (final scheme in ['funread', 'legado', 'yuedu']) {
