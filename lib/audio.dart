@@ -3,6 +3,22 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+const _icons = {
+  'changeSource': Icons.swap_horiz,
+  'play': Icons.play_arrow,
+  'pause': Icons.pause,
+  'timer': Icons.timer,
+  'prev': Icons.skip_previous,
+  'next': Icons.skip_next,
+  'slower': Icons.fast_rewind,
+  'faster': Icons.fast_forward,
+  'chapters': AssetImage('assets/navigation/chapter_list.png'),
+  'order': AssetImage('assets/navigation/play_mode_list_end_stop.png'),
+  'repeatOne': AssetImage('assets/navigation/play_mode_single_loop.png'),
+  'random': AssetImage('assets/navigation/play_mode_random.png'),
+  'repeat': AssetImage('assets/navigation/play_mode_list_loop.png'),
+};
+
 class AudioView extends StatefulWidget {
   const AudioView({super.key, required this.config, required this.values, required this.send, required this.menu});
   final Map config, values;
@@ -74,7 +90,7 @@ class _AudioViewState extends State<AudioView> {
   @override
   Widget build(BuildContext context) {
     final c = widget.config;
-    final labels = c['labels'], icons = c['icons'];
+    final labels = c['labels'], icons = c['icons'] ?? _icons;
     final cover = _values['cover'] ?? c['fallback'];
     final int? track = _values['track'];
     final int duration = _values['duration'] ?? 0;
@@ -84,13 +100,15 @@ class _AudioViewState extends State<AudioView> {
     final playing = _values['playing'] == true;
     final play = playing ? 'pause' : 'play';
     final int minutes = _values['minutes'] ?? 0;
-    Widget icon(String key, [Color color = Colors.white, double size = 24]) =>
-        icons[key] is IconData ? Icon(icons[key], color: color, size: size) :
-        Image.memory(icons[key], width: size, height: size, fit: BoxFit.contain,
-          color: color, excludeFromSemantics: true);
+    Widget icon(String key, [Color color = Colors.white, double size = 24]) => switch (icons[key]) {
+      IconData data => Icon(data, color: color, size: size),
+      AssetImage asset => ImageIcon(asset, color: color, size: size),
+      final bytes => Image.memory(bytes, width: size, height: size, fit: BoxFit.contain,
+          color: color, excludeFromSemantics: true),
+    };
     Widget button(String action) {
       final enabled = _values[action] != false;
-      final String key = action == 'mode' ? _values['mode'] ?? 'LIST_END_STOP' : action;
+      final String key = action == 'mode' ? _values['mode'] ?? (c['icons'] == null ? 'order' : 'LIST_END_STOP') : action;
       return SizedBox.square(dimension: 46, child: IconButton(
         padding: const EdgeInsets.all(5), iconSize: 36, tooltip: labels[action],
         icon: icon(key, enabled ? Colors.white : Colors.white38, 36),
@@ -113,49 +131,56 @@ class _AudioViewState extends State<AudioView> {
             BackButton(color: Colors.white, onPressed: () => _send('back')),
             const SizedBox(width: 24),
             Expanded(child: Text(_values['book'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500))),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0))),
             if (labels['changeSource'] != null) IconButton(tooltip: labels['changeSource'], icon: icon('changeSource'), onPressed: () => _send('changeSource')),
             IconButton(tooltip: labels['more'], icon: const Icon(Icons.more_vert, color: Colors.white), onPressed: widget.menu),
           ])),
           Expanded(child: Stack(children: [
             if (cover != null)
-              Positioned.fill(bottom: 100, child: Center(child: Container(
-                width: 260, height: 260, foregroundDecoration: BoxDecoration(shape: BoxShape.circle,
-                  border: Border.all(color: accent, width: 2)),
-                child: ClipOval(child: Image.memory(cover, gaplessPlayback: true, fit: BoxFit.cover, semanticLabel: labels['cover'])),
+              Positioned.fill(bottom: 101, child: Center(child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260, maxHeight: 260),
+                child: AspectRatio(aspectRatio: 1, child: Container(
+                  foregroundDecoration: BoxDecoration(shape: BoxShape.circle,
+                    border: Border.all(color: accent, width: 2)),
+                  child: ClipOval(child: Image.memory(cover, gaplessPlayback: true,
+                      fit: BoxFit.cover, semanticLabel: labels['cover'])),
+                )),
               ))),
             Positioned(top: 16, left: 16, right: 16, child: Row(children: [
               if (minutes > 0) badge(Row(children: [icon('timer'), Text('${minutes}m')])),
               const Spacer(),
-              if (_values['speed'] != null) badge(Text("${(_values['speed'] as double).toStringAsFixed(1)}X")),
+              if (_values['speed'] case final num speed) badge(Text("${speed.toStringAsFixed(1)}X")),
             ])),
             Align(alignment: Alignment.bottomCenter, child: SingleChildScrollView(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Padding(padding: const EdgeInsetsDirectional.only(start: 16), child: button('mode')),
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   child: Center(child: Text(_values['title'] ?? '', textAlign: TextAlign.center))),
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
-                  Text(_time(_drag ?? _values['position'] ?? 0)),
-                  Expanded(child: _seekBar(Slider(
-                    key: ValueKey(track), max: max, activeColor: accent, inactiveColor: Colors.white24,
-                    secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
-                    value: position(_drag ?? _values['position']),
-                    semanticFormatterCallback: (value) => _time(value.round()),
-                    onChanged: (v) {
-                      if (track == _values['track']) setState(() => _drag = v.round());
-                    },
-                    onChangeEnd: (v) {
-                      if (track != _values['track']) return;
-                      final ms = v.round();
-                      setState(() {
-                        _drag = null;
-                        _values['position'] = ms;
-                      });
-                      _send('seek', {'track': track, 'position': ms});
-                    },
-                  ))),
-                  Text(_time(duration)),
-                ])),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LayoutBuilder(builder: (_, bounds) {
+                  Widget timestamp(int ms) => ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: math.max(0, (bounds.maxWidth - 48) / 2)),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(_time(ms))),
+                  );
+                  return Row(children: [
+                    timestamp(_drag ?? _values['position'] ?? 0),
+                    Expanded(child: _seekBar(Slider(
+                      key: ValueKey(track), max: max, activeColor: accent, inactiveColor: Colors.white24,
+                      secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: Colors.white54,
+                      value: position(_drag ?? _values['position']),
+                      semanticFormatterCallback: (value) => _time(value.round()),
+                      onChanged: (v) {
+                        if (mounted && track == _values['track']) setState(() => _drag = v.round());
+                      },
+                      onChangeEnd: (v) {
+                        if (!mounted || track != _values['track']) return;
+                        final ms = v.round();
+                        setState(() => _drag = null);
+                        _send('seek', {'track': track, 'position': ms});
+                      },
+                    ))),
+                    timestamp(duration),
+                  ]);
+                })),
                 SizedBox(height: 76, child: LayoutBuilder(builder: (_, box) => ClipRect(child: OverflowBox(
                   alignment: AlignmentDirectional.centerStart, minWidth: 364,
                   maxWidth: math.max(364.0, box.maxWidth),

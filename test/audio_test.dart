@@ -1,20 +1,164 @@
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/audio.dart';
 import 'package:funread_app_flutter/library_audio.dart';
 
+class _AudioShelf extends Fake implements Library {
+  final entries = <Map>[{'index': 0, 'title': '第一回 海上', 'url': '1', 'end': 120000}];
+  final saved = <int>[];
+  @override
+  Map get exportLabels => const {};
+  @override
+  Future<Map> reader(String mode, String url, {int? active}) async => {
+    'book': {'bookUrl': url, 'name': '夜航', 'origin': 'gone', 'type': 32, 'durChapterIndex': 0},
+    'chapter': entries.first, 'count': 1, 'index': 0, 'visible': 1, 'position': saved.lastOrNull ?? 65234,
+  };
+  @override
+  Future<List<Map>> directory(String url, [String query = '']) async => entries;
+  @override
+  Future<List> mediaList(String url) async => [];
+  @override
+  Future<void> progress(Map book, Map chapter, int offset, int time, {int? audioDuration}) async => saved.add(offset);
+}
+
 void main() {
+  testWidgets('有声书未点播放前只读目录，恢复并保存毫秒定位，长按停止留在原页，主动播放才取音频', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final root = Directory.systemTemp.createTempSync('funread-audio-');
+    const files = MethodChannel('plugins.flutter.io/path_provider');
+    const session = MethodChannel('com.ryanheise.audio_session');
+    messenger.setMockMethodCallHandler(files, (call) async => root.path);
+    messenger.setMockMethodCallHandler(session, (call) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(files, null);
+      messenger.setMockMethodCallHandler(session, null);
+      root.deleteSync(recursive: true);
+    });
+
+    final db = _AudioShelf();
+    Future<void> open(bool autoPlay) async {
+      await tester.pumpWidget(MaterialApp(home: LibraryAudio(
+        key: ValueKey(autoPlay), library: db, url: 'test', autoPlay: autoPlay, useDefaultCover: true,
+        colors: const {'background': 0xffffffff, 'primary': 0xff333333, 'accent': 0xff105ffa, 'secondary': 0xff999999},
+      )));
+      for (var i = 0; i < 80 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+    await open(false);
+    expect(find.text('第一回 海上'), findsOneWidget);
+    expect(find.text('01:05'), findsOneWidget);
+    expect(find.text('02:00'), findsOneWidget);
+    expect(find.text('1.0X'), findsNothing);
+    expect(db.saved.last, 65234);
+    final seek = tester.widget<Slider>(find.byType(Slider));
+    seek.onChanged!(34567);
+    seek.onChangeEnd!(34567);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, 34567);
+    await tester.longPress(find.byTooltip('播放'));
+    await tester.pumpAndSettle();
+    expect(find.text('00:34'), findsOneWidget);
+    await tester.tap(find.byTooltip('播放'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('音频来源已删除'), findsOneWidget);
+    await open(true);
+    expect(find.textContaining('音频来源已删除'), findsOneWidget);
+  });
+
+  test('有声书速率按 0.1 调整，进度保留毫秒并限制在章节时长内', () {
+    var speed = 1.0;
+    for (var i = 0; i < 27; i++) {
+      speed = audioRate(speed, 1);
+    }
+    expect(speed, 3.7);
+    for (var i = 0; i < 39; i++) {
+      speed = audioRate(speed, -1);
+    }
+    expect(speed, .1);
+    expect(audioPosition(-5, 1500), 0);
+    expect(audioPosition(1524, 1500), 1500);
+    expect(audioPosition(1524, null), 1524);
+    expect(audioPosition(1524, 0), 1524);
+    expect(audioPosition(1 << 40, null), 0x7fffffff);
+    final rows = [
+      {'index': 0, 'url': '1', 'end': 7811},
+      {'index': 1, 'url': '2', 'end': 2841},
+    ];
+    final state = {'index': 0, 'position': 3702, 'book': {'durChapterIndex': 0}, 'chapter': rows.first};
+    expect(audioQueue(rows, state, null).offset, 3702);
+    expect(audioQueue(rows, state, 12500).offset, 7811);
+  });
+
+  testWidgets('有声书初次打开保持待播放，四种模式和各按键可区分，拖动不会写入界面快照', (tester) async {
+    final calls = <MethodCall>[];
+    await tester.binding.setSurfaceSize(const Size(412, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const labels = {
+      'cover': '封面', 'prev': '上一章', 'next': '下一章', 'play': '播放', 'pause': '暂停', 'more': '更多',
+      'mode': '播放模式', 'faster': '加速', 'slower': '减速', 'timer': '定时', 'minutes': '%d 分钟', 'chapters': '目录',
+    };
+    const values = {'book': '夜航', 'title': '第一回 海上', 'track': 7, 'prev': false, 'next': false,
+      'duration': 43200000, 'position': 42841678};
+    Future<void> show(String mode, {double scale = 1}) async {
+      await tester.pumpWidget(MaterialApp(home: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: AudioView(
+          config: const {'labels': labels, 'background': 0xff202124, 'accent': 0xff105ffa},
+          values: Map.unmodifiable({...values, 'mode': mode}),
+          menu: () {},
+          send: (action, [value]) async {
+            calls.add(MethodCall(action, value));
+            return null;
+          },
+        ),
+      )));
+      await tester.pumpAndSettle();
+    }
+    for (final (mode, icon) in [('order', 'list_end_stop'), ('repeatOne', 'single_loop'),
+        ('random', 'random'), ('repeat', 'list_loop')]) {
+      await show(mode);
+      final iconWidget = tester.widget<ImageIcon>(find.descendant(
+          of: find.byTooltip('播放模式'), matching: find.byType(ImageIcon)));
+      expect(iconWidget.image, AssetImage('assets/navigation/play_mode_$icon.png'));
+    }
+    expect(find.text('1.0X'), findsNothing);
+    expect(find.text('11:54:01'), findsOneWidget);
+    expect(find.byIcon(Icons.fast_forward), findsOneWidget);
+    expect(find.byIcon(Icons.fast_rewind), findsOneWidget);
+    await tester.tap(find.byTooltip('上一章'));
+    await tester.tap(find.byTooltip('下一章'));
+    expect(calls, isEmpty);
+    for (final label in ['播放模式', '减速', '加速', '目录', '播放']) {
+      await tester.tap(find.byTooltip(label));
+    }
+    expect(calls.map((c) => c.method), ['mode', 'slower', 'faster', 'chapters', 'play']);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(12345);
+    slider.onChangeEnd!(12345);
+    expect(calls.last.arguments, {'track': 7, 'position': 12345});
+    await tester.binding.setSurfaceSize(const Size(240, 540));
+    await show('order', scale: 1.7);
+    expect(tester.getSize(find.byType(Slider)).width, greaterThanOrEqualTo(48));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('音频菜单按书源提供登录和编辑，播放链接未就绪时禁用复制，离线仍可看日志', (tester) async {
     final actions = <String?>[];
-    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false}) async {
+    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false, bool showChapters = false}) async {
       await tester.pumpWidget(AppLabels(labels: const {'login': 'Login', 'log': 'Logs'}, child: MaterialApp(
         home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () async {
           final action = await showModalBottomSheet<String>(
             context: context, isScrollControlled: true,
-            builder: (_) => AudioActions(source: source, canCopy: canCopy, wakeLock: wakeLock),
+            builder: (_) => AudioActions(source: source, canCopy: canCopy, wakeLock: wakeLock, showChapters: showChapters),
           );
           actions.add(action);
         }, child: const Text('菜单')))),
@@ -44,6 +188,9 @@ void main() {
     await open(null, wakeLock: true);
     await choose('停止');
     expect(actions.last, 'stop');
+    await open(null, showChapters: true);
+    await choose('目录');
+    expect(actions.last, 'chapter_list');
   });
 
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {

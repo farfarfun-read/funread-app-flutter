@@ -329,7 +329,17 @@ class Narration {
   final int offset = selected ? position ?? (resume ? state['position'] : 0) : 0;
   final length = chapter['end'];
   final finished = position == null && index == chapters.length - 1 && length is int && length > 0 && offset >= length;
-  return (chapters: chapters, index: index, offset: finished ? 0 : max(0, offset));
+  return (chapters: chapters, index: index, offset: finished ? 0 : audioPosition(offset, length));
+}
+
+int audioPosition(int value, Object? duration) =>
+    value.clamp(0, duration is int && duration > 0 ? min(duration, 0x7fffffff) : 0x7fffffff);
+
+// Each press changes playback by one tenth. Avoid accumulating binary rounding
+// error or asking the player to accept a non-positive speed.
+double audioRate(double current, int steps) {
+  final rate = ((current * 10).round() + steps) / 10;
+  return rate > 0 ? rate : current;
 }
 
 // A directory can also be opened from book details while audio plays in the background.
@@ -383,8 +393,15 @@ class _Player extends BaseAudioHandler {
   String? error, link;
   late final _timer = PlaybackTimer(playing: () => player.playing, changed: _notify, elapsed: stop);
   int get minutes => _timer.minutes;
-  int get position => player.position.inMilliseconds;
-  int get duration => player.duration?.inMilliseconds ?? 0;
+  // An unopened chapter has a saved position and, if known, its prior duration.
+  // Loading its media URL is a separate action, just like AudioPlay.upDurChapter.
+  int? _idlePosition;
+  Object? _screen;
+  double? displayedSpeed;
+  int get position => _idlePosition ?? player.position.inMilliseconds;
+  int get duration => _idlePosition == null
+      ? player.duration?.inMilliseconds ?? 0
+      : audioPosition(chapter['end'] ?? 0, null);
   bool get _ready => book != null && chapters.isNotEmpty && link != null && !loading && error == null;
   Map get chapter => chapters[index];
 
@@ -472,9 +489,12 @@ class _Player extends BaseAudioHandler {
     changes.value++;
   }
 
-  Future<void> open(Library db, String url, int? requested, int? position) async {
+  Future<void> open(Library db, String url, int? requested, int? position, {bool autoPlay = false}) async {
     narration?.stop();
-    if (_ready && _db == db && book!['bookUrl'] == url && requested == null) return;
+    if (_ready && _db == db && book!['bookUrl'] == url && requested == null) {
+      if (autoPlay && !player.playing) await play();
+      return;
+    }
     final generation = await _reset();
     if (generation != _generation) return;
     final session = await AudioSession.instance;
@@ -493,7 +513,16 @@ class _Player extends BaseAudioHandler {
     source = state['source'];
     chapters = queue.chapters;
     _showCover(null);
-    await select(queue.index, offset: queue.offset);
+    if (autoPlay) {
+      await select(queue.index, offset: queue.offset);
+    } else {
+      index = queue.index;
+      track++;
+      _idlePosition = queue.offset;
+      error = null;
+      _save();
+      _notify();
+    }
   }
 
   Future<void> select(int at, {int offset = 0}) async {
@@ -501,6 +530,7 @@ class _Player extends BaseAudioHandler {
     _save();
     final generation = ++_generation;
     loading = true;
+    _idlePosition = null;
     link = null;
     error = null;
     index = at;
@@ -547,11 +577,11 @@ class _Player extends BaseAudioHandler {
   }
 
   void _save() {
-    if (!_ready || _reordering) return;
+    if ((!_ready && _idlePosition == null) || _reordering) return;
     final db = _db!, current = book!, item = chapter;
     final length = duration;
-    final ms = (player.processingState == ProcessingState.completed && length > 0 ? length : position)
-        .clamp(0, 0x7fffffff);
+    final ms = _idlePosition ??
+        audioPosition(player.processingState == ProcessingState.completed && length > 0 ? length : position, length);
     final remember = length > 0 && length <= 0x7fffffff && item['end'] != length && item['start'] == null &&
         (current['type'] as int) & (8 | 32 | 64 | 128 | 256) == 32;
     _lastSave = ms ~/ 1000;
@@ -582,6 +612,11 @@ class _Player extends BaseAudioHandler {
   Future<void> play() async {
     if (narration != null) {
       narration!.play();
+      return;
+    }
+    if (_idlePosition case final offset?) {
+      final ended = index == chapters.length - 1 && duration > 0 && offset >= duration;
+      await select(index, offset: ended ? 0 : offset);
       return;
     }
     if (!_ready) return;
@@ -625,9 +660,16 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> seek(Duration offset) async {
+    final ms = audioPosition(offset.inMilliseconds, duration);
+    if (_idlePosition != null) {
+      _idlePosition = ms;
+      _save();
+      _notify();
+      return;
+    }
     if (!_ready) return;
     final generation = _generation;
-    await player.seek(offset);
+    await player.seek(Duration(milliseconds: ms));
     if (generation == _generation) {
       _save();
       _notify();
@@ -638,7 +680,7 @@ class _Player extends BaseAudioHandler {
   Future<void> skipToNext() async {
     if (narration != null) {
       narration!.skip(1);
-    } else if (_ready) {
+    } else if (_ready || _idlePosition != null) {
       final next = audioSequence(mode, index, chapters.length, _random.nextInt(chapters.length)).last;
       if (next < 0) {
         await pause();
@@ -659,7 +701,11 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> setSpeed(double speed) async {
-    await player.setSpeed(speed.clamp(.5, 3).toDouble());
+    if (!_ready || !speed.isFinite || speed <= 0) return;
+    final generation = _generation;
+    await player.setSpeed(speed);
+    if (generation != _generation) return;
+    displayedSpeed = player.speed;
     _notify();
   }
 
@@ -676,21 +722,31 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
-    await _reset();
+    // The notification, timer and long press all stop the service. While the
+    // player page is open the current chapter remains visible and seekable.
+    await _reset(keepChapter: _screen != null && narration == null);
   }
 
-  Future<int> _reset({bool save = true}) async {
+  Future<int> _reset({bool save = true, bool keepChapter = false}) async {
     final generation = ++_generation;
     _session++;
     narration?.stop();
-    _resources.close();
+    if (keepChapter) {
+      _resources.release();
+    } else {
+      _screen = null;
+      _resources.close();
+      unawaited(_artwork.clear());
+    }
     if (save) _save();
     _timer.clear();
-    unawaited(_artwork.clear());
+    _idlePosition = keepChapter ? position : null;
+    displayedSpeed = null;
     loading = false;
     link = null;
     await player.stop();
     await _writing;
+    if (generation == _generation && player.speed != 1) await player.setSpeed(1);
     if (generation == _generation) {
       mediaItem.add(null);
       _notify();
@@ -701,9 +757,10 @@ class _Player extends BaseAudioHandler {
 }
 
 class AudioActions extends StatelessWidget {
-  const AudioActions({super.key, required this.source, required this.canCopy, this.wakeLock});
+  const AudioActions({super.key, required this.source, required this.canCopy, this.wakeLock, this.showChapters = false});
   final Map? source;
   final bool canCopy;
+  final bool showChapters;
   final bool? wakeLock;
 
   @override
@@ -715,6 +772,7 @@ class AudioActions extends StatelessWidget {
     );
     final online = (source?['bookSourceUrl'] ?? '').toString().trim().isNotEmpty;
     return SafeArea(child: ListView(shrinkWrap: true, children: [
+      if (showChapters) option('chapter_list', '目录'),
       if (online && (source?['loginUrl'] ?? '').toString().trim().isNotEmpty) option('login', '登录'),
       option('copy_play_url', '拷贝播放 URL', enabled: canCopy),
       if (online) option('edit_book_source', '编辑书源'),
@@ -741,6 +799,7 @@ class LibraryAudio extends StatefulWidget {
     this.saveAudio,
     this.onBookSource,
     this.returnToPlayback,
+    this.autoPlay = false,
     this.useDefaultCover = false,
     this.chapter,
     this.position,
@@ -751,6 +810,7 @@ class LibraryAudio extends StatefulWidget {
   final Future<void> Function(String, bool)? saveAudio;
   final Future<String?> Function(Map)? onBookSource;
   final bool Function()? returnToPlayback;
+  final bool autoPlay;
   final bool useDefaultCover;
   final int? chapter, position;
   @override
@@ -759,6 +819,7 @@ class LibraryAudio extends StatefulWidget {
 
 class _LibraryAudioState extends State<LibraryAudio> {
   _Player? _handler;
+  final _screen = Object();
   late String _url = widget.url;
   bool _switching = false;
   bool _opened = false;
@@ -771,6 +832,21 @@ class _LibraryAudioState extends State<LibraryAudio> {
     _open();
   }
 
+  void _mediaPlay() {
+    if (mounted && _handler != null) _send('play');
+  }
+
+  @override
+  void dispose() {
+    if (_buttons?.reader == _mediaPlay) _buttons?.reader = null;
+    final h = _handler;
+    if (h != null && h._screen == _screen) {
+      h._screen = null;
+      if (!_switching && !h.player.playing) unawaited(h.stop());
+    }
+    super.dispose();
+  }
+
   Future<void> _open() async {
     setState(() => _error = null);
     try {
@@ -780,7 +856,8 @@ class _LibraryAudioState extends State<LibraryAudio> {
       final returning = _opened ? null : widget.returnToPlayback;
       _opened = true;
       if (returning == null) {
-        await service.open(widget.library, _url, initial ? widget.chapter : null, initial ? widget.position : null);
+        await service.open(widget.library, _url, initial ? widget.chapter : null, initial ? widget.position : null,
+            autoPlay: initial && widget.autoPlay);
       } else if (!returning()) {
         throw const FormatException('播放内容已切换');
       }
@@ -794,8 +871,10 @@ class _LibraryAudioState extends State<LibraryAudio> {
       final preview = widget.useDefaultCover ? null : service._artwork.preview;
       setState(() {
         _handler = service;
+        service._screen = _screen;
         _art = preview ?? Uint8List.sublistView(cover);
       });
+      _buttons?.reader = _mediaPlay;
       if (widget.useDefaultCover && service._artwork.preview != null) service._showCover(null);
       if (returning != null || widget.useDefaultCover) return;
       final current = service.book;
@@ -807,7 +886,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
               ? Uri.parse(link).data!.contentAsBytes()
               : await sourceImage(link, service.source ?? const {});
           if (service.book != current || service.narration != null) return;
-          if (service._ready) service._showCover(Future.value(bytes));
+          if (service._ready || service._idlePosition != null) service._showCover(Future.value(bytes));
           if (mounted) setState(() => _art = bytes);
         } on Exception {
           // The bundled cover stays visible if a source image is unavailable.
@@ -854,10 +933,10 @@ class _LibraryAudioState extends State<LibraryAudio> {
         case 'changeSource':
           await _switchBook();
         case 'play':
-          if (!handler._ready && !handler.loading && handler.narration == null) {
+          if (!handler._ready && handler._idlePosition == null && !handler.loading && handler.narration == null) {
             // The countdown or the system media controls can stop the
             // service while its screen is still open. Resume saved progress.
-            await handler.open(widget.library, _url, null, null);
+            await handler.open(widget.library, _url, null, null, autoPlay: true);
           } else {
             await handler.play();
           }
@@ -865,7 +944,6 @@ class _LibraryAudioState extends State<LibraryAudio> {
           await handler.pause();
         case 'stop':
           await handler.stop();
-          if (mounted) Navigator.pop(context);
         case 'next':
           await handler.skipToNext();
         case 'prev':
@@ -874,9 +952,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
           handler.mode = audioSequence(handler.mode, handler.index, handler.chapters.length, 0).first;
           handler.changes.value++;
         case 'faster':
-          await handler.setSpeed(handler.player.speed + .1);
+          await handler.setSpeed(audioRate(handler.player.speed, 1));
         case 'slower':
-          await handler.setSpeed(handler.player.speed - .1);
+          await handler.setSpeed(audioRate(handler.player.speed, -1));
         case 'timer':
           return handler.minutes;
         case 'minutes':
@@ -916,12 +994,15 @@ class _LibraryAudioState extends State<LibraryAudio> {
       isScrollControlled: true,
       builder: (context) => AudioActions(
         source: handler.source, canCopy: handler.link != null,
+        showChapters: MediaQuery.sizeOf(context).width < 364,
         wakeLock: Platform.isAndroid && widget.saveAudio != null ? wakeLock : null,
       ),
     );
     if (!mounted || action == null || !current()) return;
     try {
       switch (action) {
+        case 'chapter_list':
+          await _send('chapters');
         case 'login' || 'edit_book_source':
           final db = widget.library;
           final String key = book!['origin'];
@@ -947,7 +1028,8 @@ class _LibraryAudioState extends State<LibraryAudio> {
             builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
           ));
         case 'stop':
-          await _send('stop');
+          await handler._reset();
+          if (mounted && current()) Navigator.pop(context);
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
@@ -1006,21 +1088,6 @@ class _LibraryAudioState extends State<LibraryAudio> {
               'pause': context.label('pause', '暂停'),
               'chapters': context.label('chapter_list', '目录'),
             },
-            'icons': const {
-              'changeSource': Icons.swap_horiz,
-              'play': Icons.play_arrow,
-              'pause': Icons.pause,
-              'timer': Icons.timer_outlined,
-              'prev': Icons.skip_previous,
-              'next': Icons.skip_next,
-              'slower': Icons.remove_circle_outline,
-              'faster': Icons.add_circle_outline,
-              'chapters': Icons.list,
-              'order': Icons.format_list_numbered,
-              'repeatOne': Icons.repeat_one,
-              'random': Icons.shuffle,
-              'repeat': Icons.repeat,
-            },
           },
           values: {
             'book': h.book!['name'],
@@ -1028,13 +1095,13 @@ class _LibraryAudioState extends State<LibraryAudio> {
             'playing': h.player.playing,
             'track': h.track,
             'prev': h.index > 0,
-            'next': h.mode != 0 || h.index + 1 < h.chapters.length,
+            'next': h.index + 1 < h.chapters.length,
             'mode': const ['order', 'repeatOne', 'random', 'repeat'][h.mode],
-            'speed': h.player.speed,
+            'speed': h.displayedSpeed,
             'minutes': h.minutes,
             'loading': h.loading,
             'position': h.position,
-            'buffer': h.player.bufferedPosition.inMilliseconds,
+            'buffer': h._ready ? h.player.bufferedPosition.inMilliseconds : 0,
             'duration': h.duration,
           },
         );

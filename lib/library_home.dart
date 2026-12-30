@@ -748,7 +748,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       Widget reader(int type) {
         final Widget page;
         if (type == 1) {
-          page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors,
+          page = LibraryAudio(library: db, url: url, chapter: chapter, position: position, colors: _colors, autoPlay: startReading,
               onBookSource: switchBook, saveAudio: _save, returnToPlayback: returnToPlayback,
               useDefaultCover: _options['useDefaultCover'] == true);
         } else if (type == 2) {
