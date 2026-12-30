@@ -60,7 +60,49 @@ void main() {
     expect(find.byIcon(Icons.more_vert), findsNothing);
     expect(tester.getCenter(find.text('自定义源分组')).dx, 250);
     expect(tester.getTopLeft(find.text('导入替换规则')).dx, 32);
+    await tester.tap(find.text('自定义源分组'));
+    await tester.pumpAndSettle();
+    final no = find.descendant(of: find.byType(AlertDialog), matching: find.text('否'));
+    await tester.tap(no);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
   });
+
+  for (final (kind, group) in [('bookSource', 'bookSourceGroup'), ('rssSource', 'sourceGroup'), ('replaceRule', 'group')]) {
+    testWidgets('$kind 分组建议去重排序，按单词开头匹配，重开时清空输入且取消保留上次结果', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: ImportRowsPanel(
+        kind: kind, options: const {}, previous: {'x': {group: 'Zoo；Alpha,Cat Alpha，Natalie;Alpha'}},
+        rows: const [{'bookSourceUrl': 'a', 'sourceUrl': 'a', 'id': 1, 'bookSourceName': '甲', 'sourceName': '甲', 'name': '甲'}],
+      )));
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+      final field = find.byType(TextFormField);
+      await tap(find.text('自定义源分组'));
+      await tap(find.text('添加分组'));
+      await tap(field);
+      expect(find.text('Alpha'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Alpha')).dy, lessThan(tester.getTopLeft(find.text('Zoo')).dy));
+      await tester.enterText(field, 'al');
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsOneWidget);
+      expect(find.text('Cat Alpha'), findsOneWidget);
+      expect(find.text('Natalie'), findsNothing);
+      expect(find.text('Zoo'), findsNothing);
+      await tap(find.text('Cat Alpha'));
+      expect(tester.widget<TextFormField>(field).controller!.text, 'Cat Alpha');
+      await tap(find.text('确定'));
+      await tap(find.text('+【Cat Alpha】'));
+      expect(tester.widget<TextFormField>(field).controller!.text, isEmpty);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      await tap(find.descendant(of: find.byType(AlertDialog), matching: find.text(kind == 'replaceRule' ? '否' : '取消')));
+      expect(find.text('+【Cat Alpha】'), findsOneWidget);
+      await tap(find.text('+【Cat Alpha】'));
+      await tap(find.text('确定'));
+      expect(find.text('自定义源分组'), findsOneWidget);
+    });
+  }
 
   testWidgets('分组弹窗仅遮住预览，点外部取消后放弃输入并可再次选择', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(

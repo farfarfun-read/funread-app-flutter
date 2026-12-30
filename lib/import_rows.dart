@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'api.dart' show importKind;
 import 'app_labels.dart';
 import 'reader_theme.dart' show readerMenuButton, ruleInput;
+import 'search_scope.dart' show orderedSourceGroups;
 import 'selection_bar.dart' show selectionCount;
 import 'source_fields.dart' show CodeEditorPanel;
 
@@ -133,19 +134,18 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       },
     };
     if (target.isNotEmpty) {
-      final groups = {if (append) ...((result[group] as String?) ?? '').split(RegExp('[,;，；]')).map((g) => g.trim()), target};
+      final groups = {if (append) ...((result[group] as String?) ?? '').split(RegExp('[,;，；]')).map((g) => g.trim()), target.trim()};
       result[group] = groups.where((g) => g.trim().isNotEmpty).join(',');
     }
     return result;
   }
 
   Future<void> _group() async {
-    var value = target, add = append;
+    var value = '', add = false;
     final theme = Theme.of(context);
     final accent = theme.textButtonTheme.style?.foregroundColor?.resolve({}) ?? theme.colorScheme.primary;
     final action = TextButton.styleFrom(textStyle: const TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w500));
-    final groups = widget.previous.values.map((row) => row[group]).whereType<String>()
-        .expand((text) => text.split(RegExp('[,;，；]'))).map((g) => g.trim()).where((g) => g.isNotEmpty).toSet();
+    final groups = orderedSourceGroups(widget.previous.values.map((row) => {'bookSourceGroup': row[group]}));
     setState(() => _groupOpen = true);
     final ok = await showDialog<bool>(
       context: context,
@@ -179,9 +179,14 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             ])),
           )),
           Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Autocomplete<String>(
-            initialValue: TextEditingValue(text: target),
             optionsMaxHeight: 180,
-            optionsBuilder: (input) => groups.where((g) => g.contains(input.text.trim())),
+            optionsBuilder: (input) {
+              final prefix = input.text.toLowerCase();
+              return groups.where((value) {
+                final group = value.toLowerCase();
+                return group.startsWith(prefix) || group.split(' ').any((word) => word.startsWith(prefix));
+              });
+            },
             onSelected: (group) => value = group,
             fieldViewBuilder: (_, controller, focus, submit) => TextFormField(
               controller: controller, focusNode: focus,
@@ -190,12 +195,13 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 alignLabelWithHint: true,
                 contentPadding: const EdgeInsets.only(top: 10),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent))),
-              onChanged: (v) => value = v.trim(), onFieldSubmitted: (_) => submit(),
+              onChanged: (v) => value = v, onFieldSubmitted: (_) => submit(),
             ),
           )),
         ]))),
         actions: [
-          TextButton(style: action, onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
+          TextButton(style: action, onPressed: () => Navigator.pop(dialog),
+            child: Text(replacement ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
           TextButton(style: action, onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
         ],
       )),
@@ -203,7 +209,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     if (!mounted) return;
     setState(() {
       _groupOpen = false;
-      if (ok == true) { target = value; append = add; }
+      if (ok == true) { target = value.trim().isEmpty ? '' : value; append = add; }
     });
   }
 
