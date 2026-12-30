@@ -64,6 +64,11 @@ void main() {
     final damaged = await File('${dir.path}/${'c' * 32}.jpg').writeAsString('无效数据');
     final other = await Directory('${data.path}/other').create();
     await Link('${other.path}/covers').create(dir.path);
+    final external = await Directory('${data.path}/external').create();
+    await Directory('${external.path}/covers').create();
+    final foreign = await Link('${external.path}/covers/${'a' * 32}.jpg').create(image.path);
+    expect(await migrateLegacyArtwork(files, external, {'nightCover': foreign.path}), isEmpty);
+    expect(await File('${data.path}/databases/nightCover').exists(), isFalse);
     for (final path in [link.path, image.uri.toString(), '${dir.path}/../covers/${'a' * 32}.jpg',
         '${other.path}/covers/${'a' * 32}.jpg']) {
       expect(await migrateLegacyArtwork(files, other, {'welcome-day': path}), isEmpty);

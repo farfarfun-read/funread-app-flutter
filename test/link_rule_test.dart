@@ -25,12 +25,17 @@ void main() {
     }
     await tap('恢复');
     expect(find.textContaining('确认后替换'), findsOneWidget);
+    expect(tester.getSemantics(find.bySemanticsLabel('搜索地址')).value, original['searchUrl']);
+    expect(tester.getSemantics(find.bySemanticsLabel('封面规则')).value, original['coverRule']);
     expect(find.text('默认'), findsNothing);
     expect(find.text('img@src'), findsOneWidget);
     await tap('取消');
     expect(saved, isNull);
     await tap('恢复');
     await tap('启用');
+    await tester.enterText(find.byType(TextField).last, '');
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('封面规则'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '  ');
     await tap('确认');
     expect(find.textContaining('不能为空'), findsOneWidget);

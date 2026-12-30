@@ -2151,7 +2151,16 @@ def profile_screens(version):
                 if child == "cover_config":
                     locate("^" + labels["cover_rule"] + r"(?:\n|$)", tap=True, scroll=True)
                     locate("^" + labels["enable"] + "$")
-                    locate(labels["rule_cover_url"])
+                    # UIAutomator omits the floating labels of empty Flutter inputs.
+                    fields = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                              if n.get("class") == "android.widget.EditText" and n.get("enabled") == "true"]
+                    assert len(fields) == 2, [n.attrib for n in fields]
+                    if version == "original":
+                        assert [n.get("resource-id").split("/")[-1] for n in fields] == [
+                            "edit_search_url", "edit_cover_url_rule"]
+                    for field in fields:
+                        x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
+                        assert right > x and bottom > y, field.attrib
                     screen(version + "-cover-rule")
                     locate("^" + labels["cancel"] + "$", tap=True)
                     locate(labels["use_default_cover"])
@@ -2672,13 +2681,13 @@ def upgrade_artwork():
     expected = dict(dayWelcomeImage=True, nightWelcomeImage=True, dayCover=True, nightCover=True,
                     customWelcome=True, nightLogo=False)
     actual = {key: prefs.get(key) for key in expected}
+    assert adb("exec-out", "cat", day_path) == day
     assert actual == expected, actual
     assert all(path not in json.dumps(prefs) for path in (day_path, night_path))
     for path, data in [("files/welcome-day", day), ("files/welcome-night", night),
                        ("databases/dayCover", night), ("databases/nightCover", day),
                        (night_path, night)]:
         assert adb("exec-out", "run-as", APP, "cat", path) == data, path
-    assert adb("exec-out", "cat", day_path) == day
     print("Verified day and night covers and welcome images from local Android preferences", flush=True)
 
 
@@ -2925,6 +2934,7 @@ def web_file_scene(version, package):
             locate(r"south\.txt", tap=True)
             locate("^删除书籍$")
             assert "另存原文件失败" not in (OUT / "last.xml").read_text(), "Could not save to the selected folder"
+            locate(f"^{len(wanted)} b$")
             locate("^查看目录$", scroll=True)
             capture("saved")
             # Read only the new, dedicated Documents subfolder. Match selected bytes in both editions.
