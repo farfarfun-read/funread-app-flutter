@@ -40,6 +40,12 @@ flowchart LR
 
 `lib/library_contents.dart` 传入书籍身份、目录版本、章节序号与网址及预期方向。`reverseToc` 在同一事务内更新 `readConfig.reverseToc`、章节、进度、书签和下载范围。正文和媒体缓存用原章节网址定位。反转后刷新网络目录时通过网址重定位，书签对应章节缺失会回滚。重新分章及文件读取须区分阅读顺序和原文件顺序。有声书只在播放队列中跳过分卷标题，持久化的章节号仍含分卷。
 
+### 备份与恢复
+
+`lib/library_backup.dart` 在恢复前读取本机选择。`restoreIgnoreConfig` 使用原版的八个键。`restoreIgnore` 保留早期 Flutter 版本的数据表索引，两种选择取并集，都不会写入便携备份。仅在当前包可访问的私有目录中读取旧版 `files/restoreIgnore.json`。
+
+`funread-app-api/src/api/backup.rs` 生成原版 XML 的排除键。原版格式导出仍包含独立的阅读、共享排版和自选主题 JSON。导入时，Rust 在解析受忽略的阅读 JSON、写入字体或纸张文件之前跳过对应步骤。Flutter 合并未被忽略的独立偏好，保留本机阅读排版。忽略主题配置保留日夜调色板，仍允许导入自选主题。封面规则和直链上传规则单独确认。原版 ZIP 只含本地书的元数据，仍需用户重新关联原文件。
+
 ### 尚未通过的边界检查
 
 - Rust API 负责来源并发上限、精准搜索与同书多源合并。`lib/source_reader.dart` 的请求处理、`lib/library_sources.dart` 的任务调度和 `lib/library_backup.dart` 的恢复步骤仍包含业务编排，需要逐步迁入 API。`lib/library_web.dart` 仍参与分派部分局域网请求。

@@ -1,5 +1,19 @@
 # 迁移记录
 
+## 2026-12-30 独立版设备复验与恢复选项
+
+| 版本及回放 | 已核对的行为 |
+| --- | --- |
+| `405d748a` [在线正文](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52731370169/job/163201490336) 与 `0247d7e1` [换源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52734620468/job/163212465759) | 同一回环书源的三段文字各含八个转义空格。两次回放中，刷新后和禁用章节地址、重开旧缓存后的截图各自逐像素一致。保留 SQLite 原缓存和手工编辑，未取得实际站点响应。删除换源候选时不再叠两层遮罩。 |
+| `8dbcdf18` [常规设备检查](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52736265395/job/163220481590) 和 [双向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52737062351/job/163220718861) | 分别通过 57 和 58 项。包括分享导入、局域网传书、归档错误、断网续读、漫画及音频书签。第二次另用 v1.3.1 读回分组、主动勾选的禁用封面规则和加密 WebDAV 服务器，未联系真实服务器。 |
+| `8dbcdf18` [漫画](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52736263623/job/163220208065)、[阅读器](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52737071579)、[显示](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52737080938)、[设置](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52737066982) 及 [导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52737076061) | Android 全屏教学可能在读取像素前弹出。脚本仅关闭系统标识匹配的提示，先确认第二页及 100% 进度再长按。核对滤镜、原图、切章、重开及 SQLite 页码。两版漫画四张图均可读，原版额外请求两次。另回放 TXT、EPUB、PDF、系统字号、宽屏、夜间、七类导入与个人设置。 |
+| `d7968656` [839 项客户端测试](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52741118278/job/163234318109) 与 [Rust API](https://github.com/farfarfun-read/funread-app-api/actions/runs/52738764988) | 接通原版八项恢复忽略设置。混合 ZIP 验证保留本机自定义字体、跳过本地书、继续合并网络书和独立朗读偏好。另测连续写入失败、旧索引、损坏字段和软链接。 |
+| `d7968656` [有声书](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52743193067) 与 [文件书源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52743205280) | 两版有声书各只请求第一、二章一次，检查 90 分钟定时、拖到 01:00 及四种播放模式。文件书源检查重定向、重新选择、本地目录授权、下载和压缩包条目。 |
+
+上一批的 [54 dp 旧宿主行高断言](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52733685973/job/163209303028) 与 [网页编辑器切换焦点](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52733685973/job/163210977921) 失败，分别在 [820 项回归](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52736263623/job/163218051532) 和 [浏览器回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52736263623/job/163220208442) 通过。独立弹窗保留 56 dp 标题区，网页等待目标书源地址填入再校验完整 JSON。
+
+**仍需核对**　[离线系统语音首次回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52743188076/job/163241302792) 从第 1 页跟到第 4 页，切到后台后系统未选中趣读处理暂停键。测试语音服务单独安装，只验证系统接口与控制事件。部分换源画面中原版已列出两条仍显示计数 0，Flutter 显示实际数量 2。有声书暂停瞬间的整秒显示也会随状态广播时机变化，书签仍以毫秒保存。界面字体、图标、帮助排版和不同设备的后台行为仍有差异。
+
 ## 2026-12-30 在线缩进、阅读与媒体
 
 | 版本和验证入口 | 设备操作与结果 |
