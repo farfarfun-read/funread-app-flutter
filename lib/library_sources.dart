@@ -234,6 +234,7 @@ Future<String?> editLibrarySource(BuildContext context, Library db, bool rss, {
     'text': theme.colorScheme.onSurface.toARGB32(),
     'secondary': theme.colorScheme.onSurfaceVariant.toARGB32(),
     'accent': theme.colorScheme.primary.toARGB32(),
+    ...?context.findAncestorWidgetOfExactType<ReaderTheme>()?.config,
   };
   Future<String?> scan() => scanText(context, colors);
   Future<String?> download(String url) async {
@@ -310,6 +311,7 @@ Future<String?> editLibrarySource(BuildContext context, Library db, bool rss, {
     context,
     SourceFieldsPanel(
       maxLines: db.sourceEditMaxLine,
+      colors: colors,
       original: original,
       rss: rss,
       debug: debug,

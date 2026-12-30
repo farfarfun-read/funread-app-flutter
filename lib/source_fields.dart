@@ -12,92 +12,134 @@ import 'source_guide.dart';
 import 'source_share.dart';
 import 'url_option.dart';
 
+const _login = {
+  'loginUrl': ('login_url', '登录 URL(loginUrl)'),
+  'loginUi': ('login_ui', '登录 UI（loginUi）'),
+};
 const _common = {
-  'header': '请求头 JSON',
-  'loginUrl': '登录地址',
-  'loginUi': '登录界面',
-  'jsLib': '脚本库',
-  'coverDecodeJs': '封面解码',
-  'concurrentRate': '并发限制',
-  'variableComment': '变量说明',
+  'header': ('source_http_header', '请求头（header）'),
+  'variableComment': ('variable_comment', '变量说明(variableComment)'),
+  'concurrentRate': ('concurrent_rate', '并发率（concurrentRate）'),
+  'jsLib': 'jsLib',
 };
 const _details = {
-  'name': '书名',
-  'author': '作者',
-  'kind': '分类',
-  'intro': '简介',
-  'wordCount': '字数',
-  'lastChapter': '最新章节',
-  'coverUrl': '封面地址',
+  'name': ('r_book_name', '书名规则（name）'),
+  'author': ('r_author', '作者规则（author）'),
+  'kind': ('rule_book_kind', '分类规则（kind）'),
+  'wordCount': ('rule_word_count', '字数规则（wordCount）'),
+  'lastChapter': ('rule_last_chapter', '最新章节规则（lastChapter）'),
+  'intro': ('rule_book_intro', '简介规则（intro）'),
+  'coverUrl': ('rule_cover_url', '封面规则（coverUrl）'),
 };
-const _results = {'bookList': '书籍列表', ..._details, 'bookUrl': '详情地址'};
+const _results = {
+  'bookList': ('r_book_list', '书籍列表规则（bookList）'),
+  ..._details,
+  'bookUrl': ('r_book_url', '详情页 URL 规则（bookUrl）'),
+};
 const _books = {
   '基本': {
-    'bookSourceName': '书源名称',
-    'bookSourceUrl': '书源地址',
-    'bookSourceGroup': '分组',
-    'bookSourceComment': '备注',
-    'loginCheckJs': '登录检查',
-    'bookUrlPattern': '详情地址匹配',
+    'bookSourceUrl': ('source_url', '源 URL（sourceUrl）'),
+    'bookSourceName': ('source_name', '源名称（sourceName）'),
+    'bookSourceGroup': ('source_group', '源分组（sourceGroup）'),
+    'bookSourceComment': ('comment', '源注释（sourceComment）'),
+    ..._login,
+    'loginCheckJs': ('login_check_js', '登录检查 JS（loginCheckJs）'),
+    'coverDecodeJs': ('cover_decode_js', '封面解密（coverDecodeJs）'),
+    'bookUrlPattern': ('book_url_pattern', '书籍 URL 正则（bookUrlPattern）'),
     ..._common,
   },
-  '搜索': {'searchUrl': '搜索地址', 'checkKeyWord': '校验关键词', ..._results},
-  '发现': {'exploreUrl': '发现地址', ..._results},
-  '详情': {'init': '预处理', ..._details, 'tocUrl': '目录地址', 'canReName': '允许改名', 'downloadUrls': '下载地址'},
+  '搜索': {
+    'searchUrl': ('r_search_url', '搜索地址（url）'),
+    'checkKeyWord': ('check_key_word', '校验关键字（checkKeyWord）'),
+    ..._results,
+  },
+  '发现': {
+    'exploreUrl': ('r_find_url', '发现地址规则（url）'),
+    ..._results,
+  },
+  '详情': {
+    'init': ('rule_book_info_init', '预处理规则（bookInfoInit）'),
+    ..._details,
+    'tocUrl': ('rule_toc_url', '目录 URL 规则（tocUrl）'),
+    'canReName': ('rule_can_re_name', '允许修改书名作者（canReName）'),
+    'downloadUrls': ('download_url_rule', '下载URL规则(downloadUrls)'),
+  },
   '目录': {
-    'preUpdateJs': '更新前脚本',
-    'chapterList': '章节列表',
-    'chapterName': '章节名',
-    'chapterUrl': '章节地址',
-    'nextTocUrl': '目录下一页',
-    'formatJs': '格式化脚本',
-    'isVolume': '分卷',
-    'updateTime': '更新时间',
-    'isVip': '会员',
-    'isPay': '付费',
+    'preUpdateJs': ('pre_update_js', '更新之前 JS（preUpdateJs）'),
+    'chapterList': ('rule_chapter_list', '目录列表规则（chapterList）'),
+    'chapterName': ('rule_chapter_name', '章节名称规则（ChapterName）'),
+    'chapterUrl': ('rule_chapter_url', '章节 URL 规则（chapterUrl）'),
+    'formatJs': ('format_js_rule', '格式化规则(formatJs)'),
+    'isVolume': ('rule_is_volume', 'Volume 标识（isVolume）'),
+    'updateTime': ('rule_update_time', '更新时间（ChapterInfo）'),
+    'isVip': ('rule_is_vip', 'VIP 标识（isVip）'),
+    'isPay': ('rule_is_pay', '购买标识（isPay）'),
+    'nextTocUrl': ('rule_next_toc_url', '目录下一页规则（nextTocUrl）'),
   },
   '正文': {
-    'content': '正文',
-    'title': '标题',
-    'nextContentUrl': '正文下一页',
-    'replaceRegex': '替换规则',
-    'sourceRegex': '资源正则',
-    'webJs': '网页脚本',
-    'imageStyle': '图片样式',
-    'imageDecode': '图片解码',
-    'payAction': '购买操作',
+    'content': ('rule_book_content', '正文规则（content）'),
+    'title': ('rule_chapter_name', '章节名称规则（ChapterName）'),
+    'nextContentUrl': ('rule_next_content', '正文下一页 URL 规则（nextContentUrl）'),
+    'webJs': ('rule_web_js', 'WebView JS（webJs）'),
+    'sourceRegex': ('rule_source_regex', '资源正则（sourceRegex）'),
+    'replaceRegex': ('rule_replace_regex', '替换规则（replaceRegex）'),
+    'imageStyle': ('rule_image_style', '图片样式（imageStyle）'),
+    'imageDecode': ('rule_image_decode', '图片解密（imageDecode）'),
+    'payAction': ('rule_pay_action', '购买操作（payAction）'),
   },
 };
 const _feeds = {
   '基本': {
-    'sourceName': '订阅名称',
-    'sourceUrl': '订阅地址',
-    'sourceGroup': '分组',
-    'sourceIcon': '图标',
-    'sortUrl': '分类',
-    'sourceComment': '备注',
+    'sourceName': ('source_name', '源名称（sourceName）'),
+    'sourceUrl': ('source_url', '源 URL（sourceUrl）'),
+    'sourceIcon': ('source_icon', '图标（sourceIcon）'),
+    'sourceGroup': ('source_group', '源分组（sourceGroup）'),
+    'sourceComment': ('comment', '源注释（sourceComment）'),
+    'sortUrl': ('sort_url', '分类 URL（sortUrl）'),
+    ..._login,
+    'coverDecodeJs': ('cover_decode_js', '封面解密（coverDecodeJs）'),
     ..._common,
   },
   '列表': {
-    'ruleArticles': '文章列表',
-    'ruleTitle': '标题',
-    'ruleLink': '链接',
-    'ruleImage': '图片',
-    'ruleDescription': '描述',
-    'rulePubDate': '日期',
-    'ruleNextPage': '下一页',
+    'ruleArticles': ('r_articles', '列表规则（ruleArticles）'),
+    'ruleNextPage': ('r_next', '列表下一页规则（ruleNextArticles）'),
+    'ruleTitle': ('r_title', '标题规则（ruleTitle）'),
+    'rulePubDate': ('r_date', '时间规则（rulePubDate）'),
+    'ruleDescription': ('r_description', '描述规则（ruleDescription）'),
+    'ruleImage': ('r_image', '图片 URL 规则（ruleImage）'),
+    'ruleLink': ('r_link', '链接规则（ruleLink）'),
   },
-  '正文': {
-    'ruleContent': '正文',
-    'enableJs': '允许脚本',
-    'loadWithBaseUrl': '按原始地址加载',
-    'style': '样式',
-    'injectJs': '注入脚本',
-    'contentWhitelist': '白名单',
-    'contentBlacklist': '黑名单',
-    'shouldOverrideUrlLoading': '跳转规则',
+  'WEB_VIEW': {
+    'enableJs': ('enable_js', '启用 JavaScript'),
+    'loadWithBaseUrl': ('load_with_base_url', '加载 BaseUrl'),
+    'ruleContent': ('r_content', '内容规则（ruleContent）'),
+    'style': ('r_style', '样式（style）'),
+    'injectJs': ('r_inject_js', '注入Js(injectJs)'),
+    'contentWhitelist': ('c_whitelist', '白名单(contentWhitelist)'),
+    'contentBlacklist': ('c_blacklist', '黑名单(contentBlacklist)'),
+    'shouldOverrideUrlLoading': 'url跳转拦截(js, 返回true拦截,js变量url,可以通过js打开url,比如调用阅读搜索,添加书架等,简化规则写法,不用webView js注入)',
   },
 };
+const _tabLabels = {
+  '基本': 'source_tab_base',
+  '列表': 'source_tab_list',
+  '搜索': 'source_tab_search',
+  '发现': 'source_tab_find',
+  '详情': 'source_tab_info',
+  '目录': 'source_tab_toc',
+  '正文': 'source_tab_content',
+};
+
+List<String> _bookTypes(Locale locale) => switch (locale.toString()) {
+  'zh_HK' => const ['文本', '音頻', '图片', '文件'],
+  'zh_TW' => const ['文字', '音訊', '圖片', '資料'],
+  'zh' || 'zh_CN' => const ['文本', '音频', '图片', '文件'],
+  'es' => const ['Texto', 'Audio', 'Image', 'File'],
+  'pt' => const ['Texto', 'Áudio', 'Image', 'File'],
+  'vi' => const ['Văn bản', 'Âm thanh', 'Hình ảnh', 'Tập tin'],
+  _ => const ['Text', 'Audio', 'Image', 'File'],
+};
+
 const _groups = ['', 'ruleSearch', 'ruleExplore', 'ruleBookInfo', 'ruleToc', 'ruleContent'];
 const _tts = {
   '语音': {
@@ -179,6 +221,7 @@ class SourceFieldsPanel extends StatefulWidget {
     required this.rss,
     this.speech = false,
     this.maxLines,
+    this.colors,
     this.save,
     this.persist,
     this.login,
@@ -197,6 +240,7 @@ class SourceFieldsPanel extends StatefulWidget {
   final Map original;
   final bool rss, speech;
   final int? maxLines;
+  final Map? colors;
   final Future<void> Function(Map draft)? save;
   final Future<Map> Function(Map draft, bool changed)? persist;
   final Future<void> Function(Map source)? login, search, variable, clearCookies;
@@ -360,6 +404,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           'text': scheme.onSurface.toARGB32(),
           'secondary': scheme.onSurfaceVariant.toARGB32(),
           'accent': scheme.primary.toARGB32(),
+          ...?widget.colors,
           'charsets': const ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'Unicode', 'UTF-16', 'UTF-16LE', 'ASCII'],
           'labels': {'title': context.label('url_option', 'URL 参数'), 'ok': context.label('dialog_confirm', '确定')},
         },
@@ -463,17 +508,94 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     }
   }
 
-  Widget field(MapEntry<String, String> entry) {
+  Widget _flag(String label, bool checked, ValueChanged<bool> change, {bool full = false}) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Text(label, style: TextStyle(fontSize: 14, color: _ink ?? colors.onSurface));
+    return MergeSemantics(child: InkWell(
+      onTap: busy ? null : () => change(!checked),
+      child: SizedBox(height: full ? 44 : 32, child: Row(mainAxisSize: full ? MainAxisSize.max : MainAxisSize.min, children: [
+        SizedBox.square(dimension: 32, child: Checkbox(
+          activeColor: _accent,
+          value: checked,
+          onChanged: busy ? null : (v) => change(v!),
+        )),
+        if (full) Expanded(child: text) else text,
+      ])),
+    ));
+  }
+
+  Color get _accent => widget.colors?['accent'] == null
+      ? Theme.of(context).colorScheme.primary : Color(widget.colors!['accent']);
+  Color? get _ink => widget.colors?['text'] == null ? null : Color(widget.colors!['text']);
+
+  Widget _flags() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(children: [
+      if (!widget.rss) ...[
+        Text(context.label('book_type', '类型：'), style: TextStyle(fontSize: 14, color: _ink)),
+        DropdownButtonHideUnderline(child: DropdownButton<int>(
+          value: kind,
+          isDense: true,
+          style: TextStyle(color: _ink ?? Theme.of(context).colorScheme.onSurface, fontSize: 14),
+          items: [
+            for (final (i, label) in _bookTypes(Localizations.localeOf(context)).indexed)
+              DropdownMenuItem(value: i, child: Text(label)),
+          ],
+          onChanged: busy ? null : (v) => setState(() => kind = v!),
+        )),
+      ],
+      _flag(context.label('is_enable', '启用'), enabled, (v) => setState(() => enabled = v)),
+      _flag(widget.rss ? context.label('single_url', '单 URL') : context.label('discovery', '发现'),
+          explore, (v) => setState(() => explore = v)),
+      _flag(context.label('auto_save_cookie', 'CookieJar'), cookies, (v) => setState(() => cookies = v)),
+    ]),
+  );
+
+  Widget _tabs() => Material(
+    elevation: 3,
+    color: widget.colors?['background'] == null ? Theme.of(context).colorScheme.surface : Color(widget.colors!['background']),
+    child: Row(children: [
+      for (final (i, label) in tabs.keys.indexed)
+        Expanded(child: Semantics(
+          selected: i == tab,
+          button: true,
+          child: InkWell(
+            onTap: busy ? null : () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() => tab = i);
+            },
+            child: Container(
+              alignment: Alignment.center,
+              height: 36,
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(width: 2, color: i == tab ? _accent : Colors.transparent)),
+              ),
+              child: Text(context.label(_tabLabels[label] ?? label, label),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: i == tab ? _accent : _ink)),
+            ),
+          ),
+        )),
+    ]),
+  );
+
+  Widget field(MapEntry<String, Object> entry) {
     final key = entry.key, index = tab;
+    final label = switch (entry.value) {
+      (String resource, String fallback) => context.label(resource, fallback),
+      final raw => raw as String,
+    };
     if (key == 'enableJs' || key == 'loadWithBaseUrl') {
-      return CheckboxListTile(
-        title: Text(entry.value),
-        value: edits[index][key] == null ? flag(key, true) : edits[index][key] == 'true',
-        onChanged: (v) => setState(() => edits[index][key] = '$v'),
-      );
+      final checked = edits[index][key] == null ? flag(key, true) : edits[index][key] == 'true';
+      return Padding(padding: const EdgeInsets.all(3), child: Column(children: [
+        _flag(label, checked, (v) => setState(() => edits[index][key] = '$v'), full: true),
+        Divider(height: 1, thickness: 1, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ]));
     }
     final input = inputs.putIfAbsent((index, key), () => _controller(key, value(index, key)));
-    return TextField(
+    final decoration = ruleInput(label, _accent);
+    final field = TextField(
       key: ValueKey((index, key)),
       controller: input,
       focusNode: input.focus,
@@ -485,10 +607,16 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       inputFormatters: input.mode == 'plain' ? null : const [SourceIndent()],
       minLines: 1,
       maxLines: widget.speech ? null : widget.maxLines,
-      style: const TextStyle(fontSize: 18),
-      decoration: ruleInput(entry.value, Theme.of(context).colorScheme.primary).copyWith(helperText: key),
+      style: TextStyle(fontSize: 18, color: _ink),
+      cursorColor: _accent,
+      decoration: widget.speech ? decoration.copyWith(helperText: key) : decoration.copyWith(
+        alignLabelWithHint: true,
+        constraints: const BoxConstraints(minHeight: 49),
+        contentPadding: const EdgeInsets.only(top: 3, bottom: 2),
+      ),
       onChanged: (v) => edits[index][key] = v,
     );
+    return widget.speech ? field : Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 7), child: field);
   }
 
   @override
@@ -503,14 +631,17 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   Widget _editor(BuildContext context) {
     final rows = tabs.values.elementAt(tab).entries.toList();
     return Scaffold(
+      backgroundColor: widget.colors?['background'] == null ? null : Color(widget.colors!['background']),
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
+        titleSpacing: widget.rss ? 0 : null,
         title: Text(
           widget.speech
               ? '在线朗读'
               : widget.rss
-              ? '订阅源'
-              : '书源',
+              ? context.label('rss_source_edit', '编辑订阅源')
+              : context.label('edit_book_source', '编辑书源'),
+          maxLines: 1, overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(
@@ -563,69 +694,11 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       body: SafeArea(
         child: Column(
           children: [
-            if (!widget.speech) ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    if (!widget.rss)
-                      DropdownButton<int>(
-                        value: kind,
-                        items: [
-                          for (final (i, label) in ['文字', '音频', '漫画', '文件'].indexed)
-                            DropdownMenuItem(value: i, child: Text(label)),
-                        ],
-                        onChanged: (v) => setState(() => kind = v!),
-                      ),
-                    FilterChip(
-                      label: const Text('启用'),
-                      selected: enabled,
-                      onSelected: (v) => setState(() => enabled = v),
-                    ),
-                    FilterChip(
-                      label: Text(widget.rss ? '单网址' : '发现页'),
-                      selected: explore,
-                      onSelected: (v) => setState(() => explore = v),
-                    ),
-                    FilterChip(
-                      label: const Text('Cookie'),
-                      selected: cookies,
-                      onSelected: (v) => setState(() => cookies = v),
-                    ),
-                  ],
-                ),
-              ),
-              Row(
-                children: [
-                  for (final (i, label) in tabs.keys.indexed)
-                    Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          setState(() => tab = i);
-                        },
-                        child: Container(
-                          alignment: Alignment.center,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                width: 2,
-                                color: i == tab ? Theme.of(context).colorScheme.primary : Colors.transparent,
-                              ),
-                            ),
-                          ),
-                          child: Text(label),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+            if (!widget.speech) ...[_flags(), _tabs()],
             Expanded(
               child: ListView.builder(
                 key: ValueKey(tab),
-                padding: const EdgeInsets.all(12),
+                padding: widget.speech ? const EdgeInsets.all(12) : EdgeInsets.zero,
                 itemCount: rows.length,
                 itemBuilder: (_, i) => field(rows[i]),
               ),

@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/reader_form.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 
@@ -33,11 +36,11 @@ void main() {
       await tap('打开');
       await tester.enterText(input, '临时');
       await tester.enterText(input, '第一条');
-      final enabled = find.widgetWithText(FilterChip, '启用');
+      final enabled = find.byType(Checkbox).first;
       for (final selected in [true, false]) {
         await tester.tap(enabled);
         await tester.pumpAndSettle();
-        expect(tester.widget<FilterChip>(enabled).selected, selected);
+        expect(tester.widget<Checkbox>(enabled).value, selected);
       }
       await back();
       expect(find.text('打开'), findsOneWidget);
@@ -109,6 +112,61 @@ void main() {
       expect(saved!['enabled'], isTrue);
     });
   }
+
+  testWidgets('小屏编辑器遵循原版名称、标签顺序、字段提示和主题色，开关可以横向滚动', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const accent = 0xffd50030;
+    for (final locale in [const Locale('zh'), const Locale('en')]) {
+      final labels = jsonDecode(File('assets/strings/$locale.json').readAsStringSync());
+      for (final rss in [false, true]) {
+        await tester.pumpWidget(MaterialApp(
+          key: ValueKey((locale, rss)),
+          locale: locale,
+          supportedLocales: [locale],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: AppLabels(labels: labels, child: SourceFieldsPanel(
+            original: const {}, rss: rss, save: (_) async {}, debug: (_) async {},
+            colors: const {'accent': accent, 'background': 0xfff6f7fb, 'text': 0xff212121},
+          )),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text(labels[rss ? 'rss_source_edit' : 'edit_book_source']), findsOneWidget);
+        expect(tester.getCenter(find.byTooltip(labels['action_save'])).dx,
+            lessThan(tester.getCenter(find.byTooltip(labels['debug_source'])).dx));
+        final checks = find.byType(Checkbox);
+        expect(checks, findsNWidgets(3));
+        expect(tester.widget<Checkbox>(checks.first).activeColor, const Color(accent));
+        expect(tester.widget<Checkbox>(checks.at(1)).value, !rss);
+        final cookie = find.text(labels['auto_save_cookie']);
+        await tester.ensureVisible(cookie);
+        await tester.tap(cookie);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Checkbox>(checks.last).value, isFalse);
+        const order = ['source_name', 'source_url', 'source_icon', 'source_group', 'comment', 'sort_url'];
+        const books = ['source_url', 'source_name', 'source_group', 'comment', 'login_url', 'login_ui'];
+        final base = rss ? order : books;
+        final fields = find.byType(TextField);
+        for (final (i, name) in base.indexed) {
+          final input = tester.widget<TextField>(fields.at(i));
+          expect(input.decoration!.labelText, labels[name]);
+          expect(input.decoration!.helperText, isNull);
+        }
+        if (rss) {
+          await tester.tap(find.text('WEB_VIEW'));
+          await tester.pumpAndSettle();
+          expect(find.text(labels['enable_js']), findsOneWidget);
+          expect(tester.getCenter(find.text(labels['load_with_base_url'])).dy,
+              lessThan(tester.getCenter(fields.first).dy));
+        } else {
+          expect(find.text(locale.languageCode == 'zh' ? '文本' : 'Text'), findsOneWidget);
+          await tester.tap(find.text(labels['source_tab_content']));
+          await tester.pumpAndSettle();
+          expect(tester.widget<TextField>(fields.at(3)).decoration!.labelText, labels['rule_web_js']);
+        }
+      }
+    }
+  });
 
   testWidgets('code preview is selectable and only an editable import can submit JSON', (tester) async {
     const source = '{"name":"雪😀"}';
@@ -246,16 +304,16 @@ void main() {
         ),
       );
       expect(find.byType(DropdownButton<int>), rss ? findsNothing : findsOneWidget);
-      await tester.tap(find.text('Cookie'));
+      await tester.tap(find.text('CookieJar'));
       await tester.tap(find.text(rss ? '列表' : '搜索'));
       await tester.pumpAndSettle();
       final input = find.byKey(ValueKey((1, rss ? 'ruleTitle' : 'name')));
       expect(tester.widget<TextField>(input).controller!.text, 'title');
       await tester.enterText(input, 'h1@text');
-      await tester.tap(find.text(rss ? '正文' : '发现'));
+      await tester.tap(find.text(rss ? 'WEB_VIEW' : '发现').last);
       await tester.pumpAndSettle();
       if (rss) {
-        await tester.tap(find.text('允许脚本'));
+        await tester.tap(find.text('启用 JavaScript'));
       } else {
         expect(tester.widget<TextField>(find.byKey(const ValueKey((2, 'name')))).controller!.text, 'other');
       }
