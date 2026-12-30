@@ -57,14 +57,15 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
         child: TextField(
           controller: controller,
           inputFormatters: [LengthLimitingTextInputFormatter(1024)],
-          style: TextStyle(color: fg, fontSize: 18, letterSpacing: 0),
+          style: TextStyle(color: fg, fontSize: 18, height: 28 / 18, letterSpacing: 0),
           cursorColor: accent,
           decoration: InputDecoration(
-            isDense: true, contentPadding: const EdgeInsets.only(top: 6, bottom: 4),
+            // TextInputLayout puts the floating label at the top of the field.
+            isDense: true, contentPadding: const EdgeInsets.only(bottom: 3.5),
             labelText: labels[key], alignLabelWithHint: true,
             labelStyle: TextStyle(color: accent, letterSpacing: 0),
             floatingLabelStyle: TextStyle(fontSize: 16, color: accent, letterSpacing: 0),
-            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
           ),
         ),
       ),
@@ -91,9 +92,9 @@ class _PageKeysPanelState extends State<PageKeysPanel> {
           field('prev', _prev),
           const SizedBox(height: 18),
           field('next', _next),
-          const SizedBox(height: 18),
+          const SizedBox(height: 17),
           Text(labels['help'], style: TextStyle(color: secondary, fontSize: 14, letterSpacing: 0, height: 1.4)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           Row(children: [
             button('reset', () {
               _prev.clear();
