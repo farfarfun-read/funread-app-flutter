@@ -82,7 +82,7 @@ part 'library_intents.dart';
 const _assets = 'android/app/src/main/assets';
 const _cover = 'assets/image_cover_default.jpg';
 const _project = 'https://github.com/farfarfun-read/funread-app-flutter';
-const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.3');
+const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.4');
 const _dictRules = '$_assets/defaultData/dictRules.json';
 
 int releaseApk(List assets, Abi platform) {

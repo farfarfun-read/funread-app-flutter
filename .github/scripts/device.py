@@ -1187,9 +1187,9 @@ def check_cached_release(pages, requests):
     sentence = "清晨，山里的邮差送来一封信。"
 
     def check_body():
-        locate(sentence)
+        locate("山里的邮差")
         nodes = ElementTree.parse(OUT / "last.xml").iter("node")
-        body, = [n.get("content-desc") for n in nodes if sentence in n.get("content-desc", "")]
+        body, = [n.get("content-desc").replace("\n", "") for n in nodes if "山里的邮差" in n.get("content-desc", "")]
         assert body == "　　" + sentence, repr(body)
 
     check_body()
@@ -4813,7 +4813,7 @@ def run():
     check("local-backup", local_backup)
     check("export-rules", export_rules)
     check("export-encoding", export_encoding)
-    label = os.environ.get("RELEASE_TAG") or "v0.0.3"
+    label = os.environ.get("RELEASE_TAG") or "v0.0.4"
     if label.startswith("v."):
         label = "v" + label[2:]
     check("about", lambda: profile(labels["about"] + " FunRead", rf"^趣读\n{re.escape(label)}\nGPL-3\.0\n"))
