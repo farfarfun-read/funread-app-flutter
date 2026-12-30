@@ -47,6 +47,11 @@ on:
         type: boolean
         default: false
 
+      dav_check:
+        description: 在隔离的 Release 模拟器中回放 HTTPS 阅读进度，不上传安装包
+        type: boolean
+        default: false
+
       tts_check:
         description: 用本地测试语音服务回放 Android 跨页朗读、后台媒体键和合成错误恢复
         type: boolean
@@ -107,12 +112,12 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.7'
-  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks) && 'release' || 'debug' }}
+  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks || inputs.dav_check) && 'release' || 'debug' }}
   RELEASE_TAG: ${{ inputs.hourly_release && format('hourly-{0}', github.run_number) || github.event.release.tag_name || inputs.publish_tag }}
 
 jobs:
   core:
-    if: ${{ !inputs.device_apk_run && !inputs.release_apks }}
+    if: ${{ !inputs.device_apk_run && !inputs.release_apks && !inputs.dav_check }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -181,7 +186,7 @@ jobs:
 
   browser_parity:
     needs: android
-    if: ${{ !cancelled() && !inputs.release_apks && needs.android.outputs.web == 'success' }}
+    if: ${{ !cancelled() && !inputs.release_apks && !inputs.dav_check && needs.android.outputs.web == 'success' }}
     uses: ./.github/workflows/web.yml
     with:
       reuse: true
@@ -261,7 +266,29 @@ jobs:
           path: browser/build/web/
           if-no-files-found: error
           retention-days: 5
+      - name: Build an isolated ARM64 release with a disposable HTTPS fixture
+        if: inputs.dav_check
+        run: |
+          test -z "$RELEASE_TAG"
+          bash .github/scripts/dav_device.sh
+      - name: Exercise Android pause, resume and cloud conflicts
+        if: inputs.dav_check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 .github/scripts/dav_device.py
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.dav_check
+        with:
+          name: webdav-device
+          path: build/device/
+          retention-days: 5
       - name: Assemble arm64-v8a or all three Release splits in one Gradle invocation
+        if: ${{ !inputs.dav_check }}
         working-directory: android
         run: |
           if git ls-files -- '*.kt' '*.java' '*.kts' | grep .; then
@@ -282,9 +309,11 @@ jobs:
           ./gradlew --stacktrace --build-cache -Psplit-per-abi=true "-Ptarget-platform=$targets" \
             "${args[@]}" ":app:assembleApp${BUILD_MODE^}"
       - name: Check split ABIs, ARM64 libraries, permissions and offline assets
+        if: ${{ !inputs.dav_check }}
         run: python3 .github/scripts/check-apks.py
       - uses: actions/upload-artifact@v7
         id: app
+        if: ${{ !inputs.dav_check }}
         with:
           compression-level: 0
           name: funread-arm64-v8a
@@ -293,7 +322,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
       - uses: actions/upload-artifact@v7
-        if: env.BUILD_MODE == 'release'
+        if: env.BUILD_MODE == 'release' && !inputs.dav_check
         with:
           compression-level: 0
           name: funread-armeabi-v7a
@@ -302,7 +331,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
       - uses: actions/upload-artifact@v7
-        if: env.BUILD_MODE == 'release'
+        if: env.BUILD_MODE == 'release' && !inputs.dav_check
         with:
           compression-level: 0
           name: funread-x86_64
@@ -314,7 +343,7 @@ jobs:
 
   device:
     needs: android
-    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.device) && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
+    if: ${{ !cancelled() && !inputs.dav_check && (github.event_name != 'workflow_dispatch' || inputs.device) && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
     permissions:
       contents: read
       actions: read
@@ -387,7 +416,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release
+    if: ${{ !inputs.dav_check && (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release) }}
     needs: [core, android, device, browser_parity]
     runs-on: ubuntu-latest
     concurrency:

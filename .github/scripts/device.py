@@ -2584,7 +2584,7 @@ def offline_audio():
     locate("OfflineAudio")
 
 
-def compare_media(*, manga=False):
+def compare_media(*, manga=False, manga_progress=None):
     # The original 364 dp controls row clips its last button on a 320 dp screen.
     # A wider device lets both versions open their own chapter pickers.
     from PIL import Image
@@ -2655,6 +2655,12 @@ def compare_media(*, manga=False):
         for key in ("change_origin", "refresh", "chapter_list", "previous_chapter", "next_chapter"):
             locate("^" + labels[key] + "$")
         capture("menu")
+        if manga_progress:
+            scrub()
+            painted("dav-manga-middle", colors[1], 100000)
+            manga_progress()
+            painted("dav-manga-resumed", colors[1], 100000)
+            return
         locate("^更多选项$", tap=True)
         locate("预下载10页")
         locate(labels["disable_manga_scale"])
@@ -2859,6 +2865,8 @@ def compare_media(*, manga=False):
         try:
             shell("wm", "size", "412x892")
             for version, package in (("original", "com.farfarfun.funread"), ("flutter", APP)):
+                if manga_progress and version == "original":
+                    continue
                 played.clear()
                 chapters.clear()
                 if version == "original":
