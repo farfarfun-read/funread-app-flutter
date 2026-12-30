@@ -498,6 +498,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       },
       '置顶': context.label('selection_to_top', '置顶所选'),
       '置底': context.label('selection_to_bottom', '置底所选'),
+      '导出': context.label('export_selection', '导出所选'),
       '分享': context.label('share_selected_source', '分享选中源'),
       '校验': context.label('check_select_source', '校验所选'),
       '区间': context.label('check_selected_interval', '选中所选区间'),
@@ -550,17 +551,19 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<void> _batch(String action, List<Map> rows) async {
     try {
       if (action == '校验') return await _check(rows);
-      if (action == '分享' || action == '复制') {
+      if (action == '导出' || action == '分享' || action == '复制') {
         final items = await db.publishedSources(rss ? 'rssSource' : 'bookSource', rows);
         if (!mounted) return;
         final text = jsonEncode(items.map(webSource).toList());
-        if (action == '分享') {
-          final name = rss ? 'exportRssSource.json' : 'bookSource.json';
-          await shareJson(context, name, utf8.encode(text), '分享选中源');
-          return;
+        final name = rss ? 'exportRssSource.json' : 'bookSource.json';
+        if (action == '导出') {
+          await exportJson(context, widget.colors, name, utf8.encode(text));
+        } else if (action == '分享') {
+          await shareJson(context, name, utf8.encode(text), context.label('share_selected_source', '分享选中源'));
+        } else {
+          await Clipboard.setData(ClipboardData(text: text));
+          if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');
         }
-        await Clipboard.setData(ClipboardData(text: text));
-        if (mounted) _message(context, '已复制 ${rows.length} 个$_kind');
         return;
       }
       String? group;

@@ -1,0 +1,235 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/direct_link.dart';
+import 'package:funread_app_flutter/library_rules.dart';
+import 'package:funread_app_flutter/library_sources.dart';
+import 'package:funread_app_flutter/reader_theme.dart';
+import 'package:funread_app_flutter/share_json.dart';
+import 'package:funread_app_flutter/source_session.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+class _Storage extends PathProviderPlatform {
+  _Storage(this.directory);
+
+  final Directory directory;
+
+  @override
+  Future<String?> getExternalStoragePath() async => directory.path;
+}
+
+const _colors = {
+  'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8,
+  'background': 0xfff6f7fb, 'secondary': 0xff737373,
+};
+
+Future<void> _wait(WidgetTester tester, Finder target) async {
+  for (var i = 0; i < 100 && target.evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(target, findsOneWidget);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  const channel = MethodChannel('flutter_file_dialog');
+  const tree = 'content://example.invalid/tree/primary%3ADownload%2Fbooks';
+  const path = '$tree/document/primary%3ADownload%2Fbooks%2F%E4%B9%A6%20%231.json';
+  final writes = <Map>[], clipboard = <String>[];
+  var cancel = false;
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    writes.clear();
+    clipboard.clear();
+    cancel = false;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'pickDirectory') return cancel ? null : tree;
+      expect(call.method, 'saveFileToDirectory');
+      writes.add(call.arguments as Map);
+      return '/tree/primary:Download/books/document/primary:Download/books/书 #1.json';
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') clipboard.add(call.arguments['text']);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+  });
+
+  Future<void> export(WidgetTester tester) async {
+    await _tap(tester, find.byTooltip('批量操作'));
+    await _tap(tester, find.text('导出所选'));
+    await _wait(tester, find.text('导出'));
+    final choices = ['上传 URL', '系统文件夹选择器', '自带文件夹选择器', '手动输入'];
+    final positions = [for (final name in choices) tester.getCenter(find.text(name)).dy];
+    expect(positions, orderedEquals([...positions]..sort()));
+    await _tap(tester, find.text('系统文件夹选择器'));
+    if (cancel) {
+      expect(writes, isEmpty);
+      expect(clipboard, isEmpty);
+      expect(find.text('导出成功'), findsNothing);
+      return;
+    }
+    await _wait(tester, find.text('导出成功'));
+    expect(writes.single, containsPair('directory', tree));
+    expect(writes.single, containsPair('mimeType', 'application/json'));
+    expect(writes.single, containsPair('replace', false));
+    expect(tester.widget<TextFormField>(find.byType(TextFormField)).initialValue, path);
+    expect(clipboard, isEmpty);
+    await _tap(tester, find.text('确认'));
+    expect(clipboard, [path]);
+  }
+
+  Future<Library> library(WidgetTester tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('source-export-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    return db;
+  }
+
+  for (final rss in [false, true]) {
+    testWidgets('书源、订阅源按当前显示顺序导出所选，不携带会话、变量和本机版本 rss=$rss', (tester) async {
+      final db = await library(tester);
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
+      const first = 'https://0.invalid';
+      await tester.runAsync(() async {
+        await db.reviewSources(rss, [
+          for (final (i, label) in ['甲源', '乙源', '丙源', '隐藏'].indexed)
+            [null, {name: label, key: 'https://$i.invalid', 'customOrder': i, 'lastUpdateTime': 80 + i,
+              'enabledCookieJar': true, if (!rss) 'ruleSearch': {'name': 'h1'}}],
+        ]);
+        final snapshot = await db.source(rss, first);
+        expect(snapshot['lastUpdateTime'], isNot(80));
+        await db.saveVariable(first, '', 'private-variable');
+        await saveSession(snapshot, 'sid=private-session');
+      });
+      await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: LibrarySources(
+        library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {}, colors: _colors,
+        rssHome: rss ? (rules: () {}, importLink: (String _) async {}) : null,
+      ))));
+      await _wait(tester, find.text('全选（0/4）'));
+      await tester.enterText(find.byType(TextField), '源');
+      await _wait(tester, find.text('全选（0/3）'));
+      await _tap(tester, find.text('丙源'));
+      await _tap(tester, find.text('甲源'));
+      cancel = true;
+      await export(tester);
+      expect(find.text('全选（2/3）'), findsOneWidget);
+      cancel = false;
+      await export(tester);
+      expect(writes.single['fileName'], rss ? 'exportRssSource.json' : 'bookSource.json');
+      final text = utf8.decode(writes.single['data']);
+      expect(text, isNot(contains('private-')));
+      expect(text, isNot(contains('#')));
+      final rows = (jsonDecode(text) as List).cast<Map>();
+      expect(rows.map((item) => item[name]), ['甲源', '丙源']);
+      expect(rows.map((item) => item['lastUpdateTime']), [80, 82]);
+      expect(rows.first['enabledCookieJar'], isTrue);
+      if (!rss) expect(rows.first['ruleSearch'], containsPair('name', 'h1'));
+    });
+  }
+
+  for (final (tab, name) in ['exportReplaceRule.json', 'exportTxtTocRule.json', 'exportDictRule.json'].indexed) {
+    testWidgets('规则导出 $name 只包含勾选项并保留原生字段', (tester) async {
+      final db = await library(tester);
+      final entry = (await tester.runAsync(() async {
+        if (tab == 1) {
+          await db.seedToc();
+          return (await db.rules('txtTocRules')).first;
+        }
+        await db.importRules(tab == 0 ? 'replaceRule' : 'dictRule', [
+          for (final n in ['甲', '乙']) {
+            'name': n, if (tab == 0) 'pattern': n else ...{'urlRule': 'https://fixture.invalid/$n', 'showRule': 'body'},
+          },
+        ]);
+        return {'name': '甲'};
+      }))!;
+      await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: LibraryRules(
+        library: db, initialTab: tab, importRules: (_, _) async {}, help: (_) async {}, colors: _colors,
+      ))));
+      final label = find.text(entry['name']);
+      await _wait(tester, label);
+      await _tap(tester, label);
+      await export(tester);
+      expect(writes.single['fileName'], name);
+      final item = (jsonDecode(utf8.decode(writes.single['data'])) as List).single;
+      expect(item['name'], entry['name']);
+      expect(item[['pattern', 'rule', 'showRule'][tab]], ['甲', entry['rule'], 'body'][tab]);
+    });
+  }
+
+  for (final manual in [false, true]) {
+    testWidgets('本地导出复制可重用的文件地址，返回关闭成功框不改剪贴板 manual=$manual', (tester) async {
+      final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('json export-')))!;
+      addTearDown(() => root.delete(recursive: true));
+      final provider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _Storage(root);
+      addTearDown(() => PathProviderPlatform.instance = provider);
+      final target = File('${root.path}/bookSource.json');
+      final data = utf8.encode('[{"bookSourceName":"甲书源"}]');
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+        onPressed: () => exportJson(context, _colors, 'bookSource.json', data), child: const Text('打开'),
+      ))));
+      await _tap(tester, find.text('打开'));
+      await tester.tap(find.text(manual ? '手动输入' : '自带文件夹选择器'));
+      await _wait(tester, find.text(manual ? '手动输入' : 'root'));
+      if (manual) await tester.enterText(find.byType(TextField), root.path);
+      await tester.tap(find.text('确定'));
+      await _wait(tester, find.text('导出成功'));
+      expect(tester.widget<TextFormField>(find.byType(TextFormField)).initialValue, target.uri.toString());
+      expect(await tester.runAsync(target.readAsBytes), data);
+      expect(writes, isEmpty);
+      if (manual) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(clipboard, isEmpty);
+      } else {
+        await _tap(tester, find.text('确认'));
+        expect(clipboard, [target.uri.toString()]);
+      }
+    });
+  }
+
+  testWidgets('上传预览移除敏感字段，取消上传保留本地文件和剪贴板', (tester) async {
+    await DirectLinkRule.fromJson({
+      'uploadUrl': 'https://upload.invalid/save,{"body":{"file":"fileRequest"}}',
+      'downloadUrlRule': r'$.url', 'summary': '回归测试',
+    }).save();
+    final data = utf8.encode(jsonEncode([{
+      'bookSourceUrl': 'https://fixture.invalid', 'bookSourceName': '甲源',
+      'header': {'Authorization': 'private-header', 'User-Agent': 'reader-fixture'}, 'variable': 'private-variable',
+    }]));
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => exportJson(context, _colors, 'bookSource.json', data), child: const Text('打开'),
+    ))));
+    await _tap(tester, find.text('打开'));
+    await _tap(tester, find.text('上传 URL'));
+    await _wait(tester, find.text('确认上传'));
+    await _tap(tester, find.text('查看上传内容'));
+    expect(find.textContaining('reader-fixture'), findsOneWidget);
+    expect(find.textContaining('private-'), findsNothing);
+    await _tap(tester, find.text('确认'));
+    await _tap(tester, find.text('取消'));
+    expect(find.text('导出成功'), findsNothing);
+    expect(utf8.decode(data), contains('private-variable'));
+    expect(writes, isEmpty);
+    expect(clipboard, isEmpty);
+  });
+}

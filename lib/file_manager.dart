@@ -31,17 +31,18 @@ Future<XFile?> pickArtwork(BuildContext context, Map colors) async {
   return pickLocalFile(context, colors, const ['jpg', 'jpeg', 'webp', 'png'], system: choice == 1);
 }
 
-typedef SaveDocument = Future<void> Function(String name, Uint8List bytes, String mime);
+typedef SaveDocument = Future<String> Function(String name, Uint8List bytes, String mime);
 
-Future<void> writeNewFile(Directory folder, String name, Uint8List bytes) async {
+Future<Uri> writeNewFile(Directory folder, String name, Uint8List bytes) async {
   if (!folder.isAbsolute || name.isEmpty || name == '.' || name == '..' || name.contains(RegExp(r'[/\\\x00-\x1f]')) ||
       Directory(await folder.resolveSymbolicLinks()).uri != folder.uri) {
     throw const FileSystemException('文件名或保存目录无效');
   }
-  final target = File('${folder.path}/$name');
+  final target = File.fromUri(folder.uri.resolve(Uri.encodeComponent(name)));
   await target.create(exclusive: true);
   try {
     await target.writeAsBytes(bytes, flush: true);
+    return target.uri;
   } catch (_) {
     if (await target.exists()) await target.delete();
     rethrow;
@@ -57,15 +58,21 @@ Map exportColors(BuildContext context) {
 }
 
 Future<(Uri, DirectoryLocation?)?> pickExportDirectory(BuildContext context, Map colors, {
-  String? title, Uri? previous, Future<void> Function()? pickFiles,
+  String? title, Uri? previous, Future<void> Function()? pickFiles, Future<void> Function()? upload,
 }) async {
   final manual = context.label('manual_input', '手动输入');
-  final mode = await fileActions(context, colors, title ?? context.label('select_folder', '选择文件夹'), [
+  final choice = await fileActions(context, colors, title ?? context.label('select_folder', '选择文件夹'), [
+    if (upload != null) context.label('upload_url', '上传 URL'),
     context.label('sys_folder_picker', '系统文件夹选择器'), context.label('app_folder_picker', '自带文件夹选择器'), manual,
     if (previous != null) previous.scheme == 'file' ? previous.toFilePath() : previous.toString(),
     if (pickFiles != null) context.label('sys_file_picker', '系统文件选择器'),
   ], picker: true);
-  if (!context.mounted || mode == null) return null;
+  if (!context.mounted || choice is! int) return null;
+  if (upload != null && choice == 0) {
+    await upload();
+    return null;
+  }
+  final mode = upload == null ? choice : choice - 1;
   if (mode == 3 && previous != null) return (previous, null);
   if (mode == (previous == null ? 3 : 4) && pickFiles != null) {
     await pickFiles();
@@ -91,16 +98,29 @@ Future<(Uri, DirectoryLocation?)?> pickExportDirectory(BuildContext context, Map
   return (folder.uri, null);
 }
 
-Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String? title}) async {
-  final selection = await pickExportDirectory(context, colors, title: title);
+Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {
+  String? title, Future<void> Function()? upload,
+}) async {
+  final selection = await pickExportDirectory(context, colors, title: title, upload: upload);
   if (selection == null) return null;
   final (uri, directory) = selection;
-  if (directory == null) return (name, bytes, mime) => writeNewFile(Directory.fromUri(uri), name, bytes);
   return (name, bytes, mime) async {
+    if (directory == null) {
+      return (await writeNewFile(Directory.fromUri(uri), name, bytes)).toString();
+    }
     final path = await FlutterFileDialog.saveFileToDirectory(
       directory: directory, data: bytes, fileName: name, mimeType: mime,
     );
-    if (path == null) throw const FileSystemException('保存失败，请检查目录和文件名');
+    if (path == null || path.isEmpty) throw const FileSystemException('保存失败，请检查目录和文件名');
+    // Android's file dialog returns Uri.getPath(), with both document IDs
+    // decoded. Restore the provider and encode the complete child ID as one segment.
+    if (uri.scheme == 'content' && uri.pathSegments.length == 2 && uri.pathSegments.first == 'tree') {
+      final prefix = '/tree/${uri.pathSegments.last}/document/';
+      if (path.startsWith(prefix) && path.length > prefix.length) {
+        return '$uri/document/${Uri.encodeComponent(path.substring(prefix.length))}';
+      }
+    }
+    return path;
   };
 }
 

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
@@ -378,10 +377,7 @@ class _LibraryRulesState extends State<LibraryRules> {
           if (action == 'share') {
             await shareJson(context, name, bytes, '分享所选');
           } else {
-            final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
-              data: bytes, fileName: name, mimeTypesFilter: const ['application/json'],
-            ));
-            if (mounted && saved != null) _message('导出成功  $saved');
+            await exportJson(context, widget.colors, name, bytes);
           }
         }
         return;

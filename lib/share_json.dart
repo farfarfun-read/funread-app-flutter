@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'app_labels.dart';
 import 'direct_link.dart';
+import 'file_manager.dart' show pickExportFolder;
 
 /// The public copy excludes runtime variables and credentials. Keep the local
 /// export intact so a private transfer can still restore the original rules.
@@ -99,6 +100,34 @@ class _JsonPreview extends StatelessWidget {
       )),
     );
   }
+}
+
+Future<void> exportJson(BuildContext context, Map colors, String name, Uint8List bytes) async {
+  String? link, summary;
+  final save = await pickExportFolder(context, colors, title: context.label('export', '导出'), upload: () async {
+    final rule = await DirectLinkRule.load();
+    if (!context.mounted) return;
+    link = await confirmDirectLink(context, rule, name, bytes);
+    summary = rule.summary;
+  });
+  if (!context.mounted) return;
+  final location = save == null ? link : await save(name, bytes, 'application/json');
+  if (!context.mounted || location == null) return;
+  final copy = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(
+    title: Text(dialog.label('export_success', '导出成功')),
+    scrollable: true,
+    content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (summary != null) Text(summary!),
+      TextFormField(
+        initialValue: location, readOnly: true, maxLines: null,
+        decoration: InputDecoration(hintText: dialog.label('path', '路径')),
+      ),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('ok', '确认'))),
+    ],
+  ));
+  if (copy == true) await Clipboard.setData(ClipboardData(text: location));
 }
 
 Future<void> shareJson(BuildContext context, String name, Uint8List bytes, String title) async {
