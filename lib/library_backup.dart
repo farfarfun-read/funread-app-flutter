@@ -1141,7 +1141,9 @@ class Dav {
   }
 }
 
-Map<String, List<String>> restoredServers(List rows, Iterable<String> existing, {Map<String, int>? ids}) {
+Map<String, List<String>> restoredServers(List rows, Iterable<String> existing, {
+  Map<String, int>? ids, Map<String, (String, String)>? syncPaths,
+}) {
   final result = <String, List<String>>{};
   for (var row in rows) {
     if (row case {'type': 'WEBDAV', 'name': String name, 'config': String config}) {
@@ -1162,6 +1164,11 @@ Map<String, List<String>> restoredServers(List rows, Iterable<String> existing, 
         final root = Dav._address(address, user, password);
         result[title] = [root.toString(), user, password];
         if (extra.firstOrNull case final int id when id > 0) ids?[title] = id;
+        if (extra.firstOrNull case {'url': String url, 'folder': String folder} when syncPaths != null) {
+          final dav = Dav(url, user, password, folder: folder);
+          if (dav.root == root) syncPaths[title] = (url, folder);
+          dav.close();
+        }
       } on FormatException {
         continue;
       }
@@ -1377,7 +1384,7 @@ class _BackupScreenState extends State<BackupScreen> {
         scrollable: true,
         content: Column(
           children: [
-            const Text('仅使用自己的可信备份。旧格式无法验证完整性。导入前请逐一核对网址，不会自动登录或替换同步账号。'),
+            const Text('仅使用自己的可信备份。旧格式无法验证完整性。请逐一核对网址，导入不会自动登录。替换同步账号需另行确认。'),
             TextFormField(
               initialValue: password,
               decoration: const InputDecoration(labelText: '原版本地备份密码'),
@@ -1401,11 +1408,12 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<String> _chooseAccounts(List rows) async {
     if (!_serversReadable) return '无法读取原有连接配置，请检查安全存储';
     final ids = <String, int>{};
-    final choices = restoredServers(rows, _servers.keys, ids: ids);
+    final syncPaths = <String, (String, String)>{};
+    final choices = restoredServers(rows, _servers.keys, ids: ids, syncPaths: syncPaths);
     if (!mounted) return '';
     if (choices.isEmpty) return '没有可新增的 HTTPS 书库，同名配置已跳过';
     final selected = <String>{};
-    final save = await showDialog<bool>(
+    final sync = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
@@ -1434,14 +1442,50 @@ class _BackupScreenState extends State<BackupScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
             TextButton(
-              onPressed: selected.isEmpty ? null : () => Navigator.pop(dialog, true),
+              onPressed: selected.length == 1 ? () => Navigator.pop(dialog, true) : null,
+              child: const Text('用作同步账号'),
+            ),
+            TextButton(
+              onPressed: selected.isEmpty ? null : () => Navigator.pop(dialog, false),
               child: const Text('保存到其他远程书库'),
             ),
           ],
         ),
       ),
     );
-    if (save != true || !mounted) return '';
+    if (sync == null || !mounted) return '';
+    if (sync) {
+      final name = selected.single;
+      final row = choices[name]!;
+      final (address, folder) = syncPaths[name] ?? (row[0], '');
+      final saved = await _storage.read(key: _key);
+      if (!mounted || await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: Text(saved == null ? '设置同步账号？' : '替换本机同步账号？'),
+          content: Text('服务器 ${row[0]}\n账号 ${row[1]}\n\n请核对服务器和账号。保存后不会连接服务器，自动同步、同步增强和启动检查均会关闭。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确认使用')),
+          ],
+        ),
+      ) != true || !mounted) {
+        return '';
+      }
+      if (await _storage.read(key: _key) != saved) return '同步账号已变更，请重新导入';
+      if (!mounted) return '';
+      await _storage.write(key: _key, value: jsonEncode([
+        address, row[1], row[2], false, folder, _device, false, false,
+      ]));
+      _address = address;
+      _folder = folder;
+      _user = row[1];
+      _password = row[2];
+      _automatic = _enhanced = _checkBackups = false;
+      if (mounted) await widget.onSettings({'autoCheckNewBackup': false});
+      return '已保存同步账号，自动同步和启动检查已关闭';
+    }
     final updated = {..._servers, for (final name in selected) name: <dynamic>[...choices[name]!, ?ids[name]]};
     remoteServerIds(updated);
     await _storage.write(key: _serversKey, value: jsonEncode(updated));

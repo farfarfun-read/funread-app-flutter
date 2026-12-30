@@ -191,7 +191,7 @@ class _RemoteBooksState extends State<RemoteBooks> {
         Future<void> copy(File file) async {
           if (folder == null) return;
           try {
-            await saveSharedBook(file, row.name, folder);
+            await saveSharedBook(file, row.name, folder, library: widget.directory);
           } catch (_) {
             copyFailures++;
           }

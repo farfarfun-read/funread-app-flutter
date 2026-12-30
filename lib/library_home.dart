@@ -1460,6 +1460,25 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       _report('请先关闭局域网 Web 服务，再备份或恢复');
       return;
     }
+    if (remote && _bookFolder == null) {
+      final text = await rootBundle.loadString('android/app/src/main/assets/storageHelp.md');
+      if (!mounted) return;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => readerAlert(
+          _colors, _label('select_book_folder', '选择保存书籍的文件夹'), Text(text),
+          [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('cancel', '取消'))),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(MaterialLocalizations.of(dialog).okButtonLabel)),
+          ],
+        ),
+      );
+      if (!mounted || accepted != true) return;
+      final folder = await _chooseBookFolder();
+      if (!mounted || folder == null) return;
+      await _save('defaultBookTreeUri', folder.toString(), report: false);
+      if (!mounted) return;
+    }
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -1971,7 +1990,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         }),
         _section(_label('other_setting', '其它设置')),
         preferenceRow(_colors, _label('set_local_password', '设置本地密码'),
-            _label('local_password_summary', '用本地密码读取原版备份中加密的远程书库账号。'),
+            _label('set_local_password_summary', '本地密码用来对备份的敏感信息加密和解密,如需在不同设备之间同步,本地密码需一致.'),
             () => editBackupPassword(context, _colors)),
         preferenceRow(_colors, _label('user_agent', '用户代理'), sourceUserAgent, () async {
           final value = await inputTextDialog(context, '用户代理（留空恢复默认）', sourceUserAgent);

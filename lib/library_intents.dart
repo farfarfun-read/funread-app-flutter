@@ -196,7 +196,7 @@ extension _Incoming on _LibraryHomeState {
         final target = folder;
         if (target == null) return;
         try {
-          await saveSharedBook(source, name, target);
+          await saveSharedBook(source, name, target, library: _directory);
           if (target != _bookFolder && mounted) await _save('defaultBookTreeUri', target.toString());
         } on FileSystemException catch (error) {
           _report('已导入书架，另存原文件失败。请检查保存位置和同名文件。  $error');

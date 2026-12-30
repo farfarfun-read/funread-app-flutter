@@ -39,6 +39,13 @@ class _Client extends Fake implements HttpClient {
 class _Shelf extends Fake implements Library {
   String? archive;
   @override
+  Future<List<Map>> servers() async => [
+    for (final name in ['甲', '乙'])
+      {'name':name, 'type':'WEBDAV', 'config':jsonEncode({
+        'url':'https://${name == '甲' ? 'a' : 'b'}.example.org/', 'username':'reader', 'password':'new-secret',
+      })},
+  ];
+  @override
   Future<List<Map>> books() async => [
     {'origin': 'loc_book', 'originName': '已入架.txt', 'bookUrl': 'private'},
     {'origin': 'network', 'originName': '第10卷.txt', 'bookUrl': 'remote'},
@@ -130,10 +137,19 @@ void main() {
       expect(bytes.contains(latin1.decode(utf8.encode(secret))), false);
     }
     await expectLater(db.backupAccounts(path, '错误密码'), throwsFormatException);
-    expect(await db.backupAccounts(path, password), [
+    final rows = await db.backupAccounts(path, password);
+    expect(rows, [
       ['云端', 'https://s.example.org/', 'reader', 'remote-only', _largeId],
-      ['原版 WebDAV', 'https://sync.example.org/dav/书架', '甲&乙', 'sync-only'],
+      ['原版 WebDAV', 'https://sync.example.org/dav/书架', '甲&乙', 'sync-only',
+        {'url':'https://sync.example.org/dav/', 'folder':'书架'}],
     ]);
+    final paths = <String, (String, String)>{};
+    restoredServers(rows, [], syncPaths: paths);
+    expect(paths, {'原版 WebDAV': ('https://sync.example.org/dav/', '书架')});
+    rows.last.last['url'] = 'https://other.example.org/';
+    paths.clear();
+    restoredServers(rows, [], syncPaths: paths);
+    expect(paths, isEmpty);
     expect(await storage.read(key: _accountKey), jsonEncode(original));
     expect(await storage.read(key: _serverKey), saved);
     await storage.delete(key: _accountKey);
@@ -144,6 +160,54 @@ void main() {
     await storage.write(key: _accountKey, value: 'invalid-with-private-fields');
     await expectLater(exportAndroidBackup(db, settings, includeAccounts: true),
         throwsA(isA<FormatException>().having((e) => e.message, 'message', isNot(contains('private-fields')))));
+  });
+
+  testWidgets('选定一个已核对的账号并再次确认才替换同步账号，关闭所有自动联网设置', (tester) async {
+    final guard = _NoNetwork();
+    const storage = FlutterSecureStorage();
+    final previous = jsonEncode(['https://old.invalid/', 'old', 'old-secret', true, 'funread', '本机', true, true]);
+    FlutterSecureStorage.setMockInitialValues({_accountKey: previous});
+    final writes = <Map>[];
+    await tester.binding.setSurfaceSize(const Size(390, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await HttpOverrides.runWithHttpOverrides(() async {
+      await tester.pumpWidget(MaterialApp(home: BackupScreen(
+        colors: _colors, library: _Shelf(), directory: Directory('unused'), settings: const {},
+        onSettings: (values) async => writes.add(values),
+      )));
+      await tester.pumpAndSettle();
+      final action = find.text('本地读取升级前书库');
+      await tester.scrollUntilVisible(action, 300, scrollable: find.byType(Scrollable).first);
+      Future<void> tapDuringImport(Finder item) async {
+        await tester.tap(item);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      for (final accept in [false, true]) {
+        await tapDuringImport(action);
+        final sync = find.widgetWithText(TextButton, '用作同步账号');
+        expect(tester.widget<TextButton>(sync).onPressed, isNull);
+        await tapDuringImport(find.text('甲'));
+        await tapDuringImport(find.text('乙'));
+        expect(tester.widget<TextButton>(sync).onPressed, isNull);
+        await tapDuringImport(find.text('乙'));
+        await tapDuringImport(sync);
+        expect(find.text('替换本机同步账号？'), findsOneWidget);
+        expect(find.textContaining('https://a.example.org/'), findsOneWidget);
+        expect(find.textContaining('secret'), findsNothing);
+        expect(await storage.read(key: _accountKey), previous);
+        expect(writes, isEmpty);
+        await _tap(tester, find.text(accept ? '确认使用' : '取消').last);
+      }
+      expect(jsonDecode((await storage.read(key: _accountKey))!), [
+        'https://a.example.org/', 'reader', 'new-secret', false, '', '本机', false, false,
+      ]);
+      expect(await storage.read(key: _serverKey), isNull);
+      expect(writes, [{'autoCheckNewBackup': false}]);
+      expect(await pendingBackup(0), isNull);
+      await syncSavedBook(_Shelf(), 'url', opening: true);
+      expect(guard.requests, isEmpty);
+    }, guard);
   });
 
   testWidgets('原版 ZIP 导出只在本次确认中选择账号，取消后不会留下勾选', (tester) async {
