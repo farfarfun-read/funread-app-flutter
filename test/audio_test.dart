@@ -153,13 +153,10 @@ void main() {
 
   testWidgets('音频菜单按书源提供登录和编辑，播放链接未就绪时禁用复制，离线仍可看日志', (tester) async {
     final actions = <String?>[];
-    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false, bool showChapters = false}) async {
+    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false}) async {
       await tester.pumpWidget(AppLabels(labels: const {'login': 'Login', 'log': 'Logs'}, child: MaterialApp(
         home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () async {
-          final action = await showModalBottomSheet<String>(
-            context: context, isScrollControlled: true,
-            builder: (_) => AudioActions(source: source, canCopy: canCopy, wakeLock: wakeLock, showChapters: showChapters),
-          );
+          final action = await showAudioActions(context, source: source, canCopy: canCopy, wakeLock: wakeLock);
           actions.add(action);
         }, child: const Text('菜单')))),
       )));
@@ -172,7 +169,12 @@ void main() {
     }
     await open({'bookSourceUrl': 'https://example.test', 'loginUrl': '/login'}, wakeLock: true);
     expect(find.text('编辑书源'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, true);
+    expect(find.text('目录'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.getRect(find.byType(PopupMenuItem<String>).first), const Rect.fromLTWH(604, 52, 196, 48));
+    Finder lock(bool checked) => find.ancestor(of: find.text('音频服务唤醒锁'),
+        matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.checked == checked));
+    expect(lock(true), findsOneWidget);
     await choose('拷贝播放 URL');
     expect(actions, isEmpty);
     await choose('Login');
@@ -182,15 +184,65 @@ void main() {
     await open(null);
     expect(find.text('Login'), findsNothing);
     expect(find.text('编辑书源'), findsNothing);
-    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('音频服务唤醒锁'), findsNothing);
     await choose('Logs');
     expect(actions, ['login', 'edit_book_source', 'log']);
     await open(null, wakeLock: true);
     await choose('停止');
     expect(actions.last, 'stop');
-    await open(null, showChapters: true);
+    await open(null, wakeLock: false);
+    expect(lock(false), findsOneWidget);
+    await choose('音频服务唤醒锁');
+    expect(actions.last, 'audioPlayWakeLock');
+    tester.view.physicalSize = const Size(320, 640) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    await open(null);
     await choose('目录');
     expect(actions.last, 'chapter_list');
+  });
+
+  testWidgets('定时浮层与标题栏按安全边距布局，放大字号不遮住速度或定时', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 892);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> show({bool night = false, double scale = 1}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: night ? Brightness.dark : Brightness.light),
+        home: MediaQuery(
+          data: MediaQueryData.fromView(tester.view).copyWith(textScaler: TextScaler.linear(scale)),
+          child: AudioView(
+            config: const {
+              'labels': {'minutes': '%d 分钟', 'timer': '定时', 'changeSource': '换源', 'more': '更多', 'play': '播放',
+                'mode': '播放模式', 'prev': '上一章', 'next': '下一章', 'chapters': '目录', 'slower': '减速', 'faster': '加速'},
+              'background': 0xfff6f7fb, 'accent': 0xff105ffa,
+            },
+            values: const {'book': '夜航526', 'title': '第一回 海上', 'speed': 1.1, 'minutes': 180},
+            menu: () {}, send: (key, [value]) async => key == 'timer' ? 90 : null,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+    await show();
+    expect(tester.getCenter(find.byType(BackButton)), const Offset(28, 52));
+    expect(tester.getCenter(find.byTooltip('换源')), const Offset(348, 52));
+    expect(tester.getCenter(find.byTooltip('播放模式')), const Offset(39, 710));
+    expect(tester.getTopLeft(find.text('夜航526')), const Offset(72, 37));
+    expect(tester.widget<ImageIcon>(find.descendant(of: find.byTooltip('定时'), matching: find.byType(ImageIcon))).image,
+        const AssetImage('assets/navigation/timer_black_24dp.png'));
+    await tester.tap(find.byTooltip('定时'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Slider).last), const Rect.fromLTRB(8, 783, 404, 807));
+    expect(tester.getTopLeft(find.text('90 分钟')).dy, 761);
+    await tester.tapAt(const Offset(12, 160));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(240, 560);
+    await show(night: true, scale: 2);
+    expect(tester.getRect(find.text('180m')).right, lessThan(tester.getRect(find.text('1.1X')).left));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {

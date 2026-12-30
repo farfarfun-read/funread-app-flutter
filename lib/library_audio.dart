@@ -20,6 +20,7 @@ import 'library_sources.dart' show editLibrarySource;
 import 'logs.dart' show DiagnosticLog;
 import 'playback_artwork.dart';
 import 'playback_resources.dart';
+import 'reader_theme.dart' show readerMenuOption, readerToolbarMenu;
 import 'source_login.dart' show showSourceLogin;
 import 'source_reader.dart';
 import 'transfer_locks.dart';
@@ -756,38 +757,29 @@ class _Player extends BaseAudioHandler {
   }
 }
 
-class AudioActions extends StatelessWidget {
-  const AudioActions({super.key, required this.source, required this.canCopy, this.wakeLock, this.showChapters = false});
-  final Map? source;
-  final bool canCopy;
-  final bool showChapters;
-  final bool? wakeLock;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget option(String key, String fallback, {bool enabled = true}) => ListTile(
-      title: Text(context.label(key, fallback)),
-      enabled: enabled,
-      onTap: enabled ? () => Navigator.pop(context, key) : null,
-    );
-    final online = (source?['bookSourceUrl'] ?? '').toString().trim().isNotEmpty;
-    return SafeArea(child: ListView(shrinkWrap: true, children: [
-      if (showChapters) option('chapter_list', '目录'),
+Future<String?> showAudioActions(BuildContext context, {
+  required Map? source, required bool canCopy, bool? wakeLock,
+}) {
+  final media = MediaQuery.of(context);
+  final theme = Theme.of(context);
+  final ink = theme.popupMenuTheme.textStyle?.color ?? theme.colorScheme.onSurface;
+  final online = (source?['bookSourceUrl'] ?? '').toString().trim().isNotEmpty;
+  PopupMenuItem<String> option(String key, String fallback) => readerMenuOption(ink, key, context.label(key, fallback));
+  return readerToolbarMenu<String>(
+    context: context,
+    anchor: Offset(media.size.width, media.padding.top + kToolbarHeight / 2),
+    items: [
+      if (media.size.width - media.padding.horizontal < 364) option('chapter_list', '目录'),
       if (online && (source?['loginUrl'] ?? '').toString().trim().isNotEmpty) option('login', '登录'),
-      option('copy_play_url', '拷贝播放 URL', enabled: canCopy),
+      PopupMenuItem(value: 'copy_play_url', enabled: canCopy, child: Text(context.label('copy_play_url', '拷贝播放 URL'))),
       if (online) option('edit_book_source', '编辑书源'),
       if (wakeLock != null)
-        CheckboxListTile(
-          title: Text(context.label('audio_play_wake_lock', '音频服务唤醒锁')),
-          subtitle: Text(context.label('audio_play_wake_lock_summary', '播放音频时启用唤醒锁')),
-          value: wakeLock,
-          onChanged: (_) => Navigator.pop(context, 'audioPlayWakeLock'),
-        ),
+        readerMenuOption(ink, 'audioPlayWakeLock', context.label('audio_play_wake_lock', '音频服务唤醒锁'), checked: wakeLock),
       option('log', '日志'),
       option('bookmark_add', '添加书签'),
       option('stop', '停止'),
-    ]));
-  }
+    ],
+  );
 }
 
 class LibraryAudio extends StatefulWidget {
@@ -988,15 +980,9 @@ class _LibraryAudioState extends State<LibraryAudio> {
     bool current() => mounted && handler.book == book && book?['bookUrl'] == _url && handler.narration == null;
     if (!current()) return;
     final wakeLock = widget.library.audioPlayWakeLock;
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => AudioActions(
-        source: handler.source, canCopy: handler.link != null,
-        showChapters: MediaQuery.sizeOf(context).width < 364,
-        wakeLock: Platform.isAndroid && widget.saveAudio != null ? wakeLock : null,
-      ),
+    final action = await showAudioActions(
+      context, source: handler.source, canCopy: handler.link != null,
+      wakeLock: Platform.isAndroid && widget.saveAudio != null ? wakeLock : null,
     );
     if (!mounted || action == null || !current()) return;
     try {
