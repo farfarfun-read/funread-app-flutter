@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart' show Library;
+import 'package:funread_app_flutter/library_backup.dart' show editBackupPassword;
 import 'package:funread_app_flutter/library_sources.dart' show OnlineSearch;
 import 'package:funread_app_flutter/main.dart';
 import 'package:funread_app_flutter/number_picker.dart';
@@ -13,6 +14,33 @@ import 'package:funread_app_flutter/settings.dart';
 import 'cover_fixture.dart';
 
 void main() {
+  testWidgets('首开密码输入框按原版独立缩进，说明与操作按钮在窄屏各自留白', (tester) async {
+    const colors = {'primary': 0xff2435c8, 'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa};
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => editBackupPassword(context, colors, firstOpen: true),
+      child: const Text('设置'),
+    )))));
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    final summary = tester.getRect(find.textContaining('本地密码用来'));
+    final input = tester.getRect(find.byType(TextField));
+    expect(summary.left, 24);
+    expect(summary.right, 296);
+    expect(input.left, 20);
+    expect(input.right, 300);
+    expect(input.top - summary.bottom, 9);
+    expect(tester.getTopLeft(find.text('取消')).dy, greaterThan(input.bottom));
+    final label = tester.widget<RichText>(find.descendant(of: find.text('取消'), matching: find.byType(RichText)));
+    expect(label.text.style?.letterSpacing, 0);
+    expect(label.text.style?.color, const Color(0xff105ffa));
+    expect(find.text('清除密码'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+  });
+
   Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
     for (var n = 0; n < 300 && !ready(); n++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));

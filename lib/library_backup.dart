@@ -752,10 +752,13 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
     builder: (dialog) => readerAlert(
       colors, dialog.label('set_local_password', '设置本地密码'),
       Column(children: [
-        Text(dialog.label('set_local_password_summary', '本地密码用来对备份的敏感信息加密和解密,如需在不同设备之间同步,本地密码需一致.')),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
+          child: Text(dialog.label('set_local_password_summary', '本地密码用来对备份的敏感信息加密和解密,如需在不同设备之间同步,本地密码需一致.')),
+        ),
         TextField(
           obscureText: true, autocorrect: false, enableSuggestions: false, enableIMEPersonalizedLearning: false,
-          style: const TextStyle(fontSize: 18),
+          style: const TextStyle(fontSize: 18, letterSpacing: 0),
           decoration: InputDecoration(
             hintText: 'password', isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 4),
             enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(colors['accent'] ?? colors['primary']))),
@@ -773,7 +776,7 @@ Future<void> editBackupPassword(BuildContext context, Map colors, {bool firstOpe
         TextButton(onPressed: () {
           Navigator.pop(dialog, password.isNotEmpty ? true : null);
         }, child: Text(MaterialLocalizations.of(dialog).okButtonLabel)),
-      ], opening: true,
+      ], opening: true, contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 15),
     ),
   );
   if (save == null) return;

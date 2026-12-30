@@ -32,11 +32,13 @@ Future<T?> readerDialog<T>({
 );
 
 class ReaderTheme extends StatelessWidget {
-  const ReaderTheme({super.key, required this.config, required this.child, this.brightness = readerBrightness});
+  const ReaderTheme({super.key, required this.config, required this.child, this.brightness = readerBrightness,
+      this.buttonTextStyle});
 
   final Map config;
   final Widget child;
   final Brightness Function(Color) brightness;
+  final TextStyle? buttonTextStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +61,9 @@ class ReaderTheme extends StatelessWidget {
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
-          textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accent)),
+          textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(
+            foregroundColor: accent, textStyle: buttonTextStyle,
+          )),
           popupMenuTheme: PopupMenuThemeData(
             color: background, position: PopupMenuPosition.under,
             shape: const RoundedRectangleBorder(),
@@ -103,23 +107,30 @@ class ReaderTheme extends StatelessWidget {
 
 Widget readerAlert(Map colors, String title, Widget content, List<Widget> actions, {
   bool opening = false, bool fullWidth = false,
+  EdgeInsetsGeometry? contentPadding,
 }) =>
-    ReaderTheme(config: colors, child: AlertDialog(
-      scrollable: true,
-      backgroundColor: Color(colors['background']),
-      insetPadding: EdgeInsets.symmetric(horizontal: opening || fullWidth ? 0 : 8, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      titlePadding: EdgeInsets.fromLTRB(24, opening ? 19 : 18, 24, 0),
-      title: Text(title),
-      titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
-      contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
-      contentPadding: EdgeInsets.fromLTRB(24, opening || fullWidth ? 8 : 10, 24, opening ? 24 : fullWidth ? 4 : 2),
-      content: SizedBox(width: 480, child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: opening ? 0 : 48), child: content)),
-      actionsPadding: const EdgeInsets.fromLTRB(8, 0, 12, 4),
-      buttonPadding: EdgeInsets.zero,
-      actions: actions,
-    ));
+    ReaderTheme(
+      config: colors,
+      buttonTextStyle: opening ? const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0) : null,
+      child: AlertDialog(
+        scrollable: true,
+        backgroundColor: Color(colors['background']),
+        insetPadding: EdgeInsets.symmetric(horizontal: opening || fullWidth ? 0 : 8, vertical: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        titlePadding: EdgeInsets.fromLTRB(24, opening ? 19 : 18, 24, 0),
+        title: Text(title),
+        titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: Color(colors['text'])),
+        contentTextStyle: TextStyle(fontSize: 16, height: 1.5, color: Color(colors['text'])),
+        contentPadding: contentPadding ?? EdgeInsets.fromLTRB(
+          24, opening || fullWidth ? 8 : 10, 24, opening ? 24 : fullWidth ? 4 : 2,
+        ),
+        content: SizedBox(width: 480, child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: opening ? 0 : 48), child: content)),
+        actionsPadding: opening ? const EdgeInsets.fromLTRB(8, 1, 12, 3) : const EdgeInsets.fromLTRB(8, 0, 12, 4),
+        buttonPadding: EdgeInsets.zero,
+        actions: actions,
+      ),
+    );
 
 Widget preferenceValue(Map colors, String title) => Container(
   decoration: BoxDecoration(color: Color(colors['text']).withValues(alpha: .12),
