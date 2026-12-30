@@ -239,6 +239,40 @@ void main() {
     expect(db.saved, ['甲']);
   });
 
+  testWidgets('校验完成按所有已存分组查失效，保留隐藏勾选且不覆盖用户筛选', (tester) async {
+    final db = _CheckLibrary();
+    db.rows.last['bookSourceGroup'] = '暂存,发现失效';
+    await tester.pumpWidget(MaterialApp(home: LibrarySources(
+      library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {},
+      colors: const {'text': 0xff111111, 'primary': 0xff223344, 'background': 0xffffffff, 'accent': 0xff105ffa},
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('甲'));
+    await tester.pumpAndSettle();
+    final batch = SourceCheckBatch.forLibrary(db);
+    final pending = batch.start([db.rows.last]);
+    await tester.pump();
+    batch.cancel();
+    db.waiting.complete();
+    await pending;
+    await tester.pumpAndSettle();
+    expect(find.text('全选（1/2）'), findsOneWidget);
+    final field = find.byType(TextField);
+    String query() => tester.widget<TextField>(field).controller!.text;
+    expect(query(), '');
+    await batch.start([db.rows.first]);
+    await tester.pumpAndSettle();
+    expect(query(), '失效');
+    expect(find.text('乙 (暂存,发现失效)'), findsOneWidget);
+    expect(find.text('全选（0/1）'), findsOneWidget);
+    await tester.enterText(field, '甲');
+    await tester.pumpAndSettle();
+    await batch.start([db.rows.first]);
+    await tester.pumpAndSettle();
+    expect(query(), '甲');
+    expect(find.text('取消全选（1/1）'), findsOneWidget);
+  });
+
   testWidgets('管理页校验显示进度，取消后跳过待校验项，保留已保存项并可复查', (tester) async {
     final db = _CheckLibrary();
     await tester.pumpWidget(MaterialApp(home: LibrarySources(

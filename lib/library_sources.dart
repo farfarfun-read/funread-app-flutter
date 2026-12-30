@@ -476,8 +476,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     super.dispose();
   }
 
-  Future<Map> _fetch() async {
+  Future<Map> _fetch({bool checkGroups = false}) async {
     if (!widget.manage) return db.sources(rss ? 'rss' : 'explore', _filter);
+    final generation = ++_generation;
     final rows = await db.allSources(rss);
     final domains = <String, String>{};
     final sort = _sort, byHost = _byHost;
@@ -489,10 +490,25 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         published[row[_id]] = times[i];
       }
     }
+    final groups = orderedSourceGroups(rss ? rows.map((row) => {'bookSourceGroup': row[_group]}) : rows);
+    if (mounted && generation == _generation) {
+      // Keep hidden selections by URL and use the latest displayed revision for the next action.
+      if (_selected.isNotEmpty) {
+        final current = <String, Map>{
+          for (final row in rows) if (_selected.containsKey(row[_id])) row[_id]: row,
+        };
+        _selected..clear()..addAll(current);
+      }
+      if (checkGroups && _filter.isEmpty && groups.any((name) => name.contains('失效'))) {
+        _query.text = _filter = '失效';
+        _statusFilter = null;
+        _message(context, '发现有失效书源，已为您自动筛选！');
+      }
+    }
     final visible = managedSources(rows, rss: rss, sort: sort, reverse: _reverse, query: _filter,
         filter: _statusFilter, byHost: byHost, domains: domains, published: published);
     return {
-      'groups': orderedSourceGroups(rss ? rows.map((row) => {'bookSourceGroup': row[_group]}) : rows),
+      'groups': groups,
       'items': <Map>[
         for (final row in visible)
           {...row, 'original': row, 'key': row[_id], 'name': row[_name], 'domain': domains[row[_id]]},
@@ -500,8 +516,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     };
   }
 
-  void _reload() => setState(() {
-    _results = _fetch();
+  void _reload({bool checkGroups = false}) => setState(() {
+    _results = _fetch(checkGroups: checkGroups);
   });
 
   Future<void> _import(String text) =>
@@ -650,11 +666,11 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           return;
         }
         setState(() {
-          final previous = _selected.keys.toSet();
-          _selected.clear();
           for (final row in items) {
-            if (action == 'all' ? !all : !previous.contains(row['key'])) {
+            if (action == 'all' ? !all : !_selected.containsKey(row['key'])) {
               _selected[row['key']] = row['original'];
+            } else {
+              _selected.remove(row['key']);
             }
           }
         });
@@ -715,7 +731,13 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         if (ok != true || !mounted) return;
       }
       await db.changeSources(rss, rows, action, group: group);
-      if (mounted) setState(_selected.clear);
+      if (mounted && action == '删除') {
+        setState(() {
+          for (final row in rows) {
+            _selected.remove(row[_id]);
+          }
+        });
+      }
     } catch (e) {
       if (mounted) _message(context, e);
     }
@@ -725,17 +747,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     if (!mounted) return;
     _keepScreenOn();
     if (_checking) {
-      if (_checks.changed case final change?) {
-        final String id = change.before[_id];
-        if (mapEquals(_selected[id], change.before)) _selected[id] = change.after;
-      }
       setState(() {});
-    } else if (!rss && _checks.invalid && _filter.isEmpty) {
-      _query.text = '失效';
-      _search('失效');
-      _message(context, '发现有失效书源，已为您自动筛选！');
     } else {
-      _reload();
+      _reload(checkGroups: !rss && _checks.completed);
     }
   }
 
@@ -978,7 +992,6 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     _statusFilter = status ?? (widget.manage
         ? _filters.where((item) => context.label(item.$1, item.$2) == value).firstOrNull?.$1
         : null);
-    _selected.clear();
     _filter = value;
     _reload();
   }
@@ -1125,7 +1138,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
               )),
             ],
           ),
-          bottomNavigationBar: snapshot.hasData ? _tools(items) : null,
+          bottomNavigationBar: snapshot.hasData ? IgnorePointer(
+            ignoring: !_checking && snapshot.connectionState != ConnectionState.done,
+            child: _tools(items),
+          ) : null,
           body: snapshot.hasError ? Center(child: Text('${snapshot.error}'))
               : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
               : items.isEmpty && _filter.isNotEmpty ? Center(child: Text('暂无$_kind'))

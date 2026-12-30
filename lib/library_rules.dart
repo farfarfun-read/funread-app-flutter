@@ -105,7 +105,10 @@ class _LibraryRulesState extends State<LibraryRules> {
   Library get db => widget.library;
   late int _tab = widget.initialTab ?? 0;
   final _filter = TextEditingController();
-  final _selected = <Map>{};
+  // Replacement IDs are integers, TXT IDs and dictionary names are strings.
+  final _selected = <Object>{};
+  bool _isSelected(Map row) => _selected.contains(row['id']);
+  int _generation = 0;
   String? get _pattern => widget.selectedRule;
   String? _chosenId;
 
@@ -120,6 +123,7 @@ class _LibraryRulesState extends State<LibraryRules> {
   List<Map>? _dragRows;
 
   Future<List<Map>> _load() async {
+    _generation++;
     if (_tab == 4) return db.speechEngines();
     if (_tab != 0) {
       final rows = await db.rules(_tables[_tab]);
@@ -135,7 +139,6 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
 
   void _search() => setState(() {
-    _selected.clear();
     _dragRows = null;
     _rows = _load();
   });
@@ -155,16 +158,8 @@ class _LibraryRulesState extends State<LibraryRules> {
       _message(error);
     }
     if (!mounted || _rows != request) return;
-    final selected = _selected.map((row) => row['id']).toSet();
-    final refreshed = _load();
     setState(() {
-      _rows = refreshed;
-    });
-    if (selected.isEmpty) return;
-    final rows = await refreshed.onError((_, _) => <Map>[]);
-    if (!mounted || _rows != refreshed) return;
-    setState(() {
-      _selected..clear()..addAll(rows.where((row) => selected.contains(row['id'])));
+      _rows = _load();
     });
   }
 
@@ -372,7 +367,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       }
       if (mounted && tab == _tab) {
         setState(() {
-          _selected.clear();
+          if (method == 'delete') _selected.remove(row?['id']);
           _rows = _load();
         });
       }
@@ -381,8 +376,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     }
   }
 
-  Future<void> _batch(String action) async {
-    final rows = _selected.toList();
+  Future<void> _batch(String action, List<Map> rows) async {
     if (rows.isEmpty) return;
     try {
       if (action == 'export' || action == 'share' || action == 'copy') {
@@ -425,7 +419,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       }
       if (mounted) {
         setState(() {
-          _selected.clear();
+          if (action == 'delete') _selected.removeAll(rows.map((row) => row['id']));
           _rows = _load();
         });
       }
@@ -435,7 +429,8 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
 
   Widget _selection(List<Map> rows) {
-    final all = rows.isNotEmpty && _selected.length == rows.length;
+    final selected = rows.where(_isSelected).toList();
+    final all = rows.isNotEmpty && selected.length == rows.length;
     final menu = {
       'enable': context.label('enable_selection', '启用所选'),
       'disable': context.label('disable_selection', '禁用所选'),
@@ -452,23 +447,28 @@ class _LibraryRulesState extends State<LibraryRules> {
         'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
       },
       selection: {
-        'enabled': _selected.isNotEmpty, 'all': all, 'revision': _tab,
-        'count': selectionCount(context, _selected.length, rows.length),
+        'enabled': selected.isNotEmpty, 'all': all, 'revision': _generation,
+        'count': selectionCount(context, selected.length, rows.length),
       },
       mainLabel: context.label('delete', '删除'),
       menu: menu.values.toList().asMap(),
       send: (action) {
         if (action == 'main') {
-          _batch('delete');
+          _batch('delete', selected);
           return;
         }
         setState(() {
-          final next = rows.where((r) => action == 'all' ? !all : !_selected.contains(r)).toList();
-          _selected..clear()..addAll(next);
+          for (final row in rows) {
+            if (action == 'all' ? !all : !_isSelected(row)) {
+              _selected.add(row['id']);
+            } else {
+              _selected.remove(row['id']);
+            }
+          }
         });
       },
-      onMenu: (action, tab) {
-        if (tab == _tab) _batch(menu.keys.elementAt(action));
+      onMenu: (action, revision) {
+        if (revision == _generation) _batch(menu.keys.elementAt(action), selected);
       },
     );
   }
@@ -476,8 +476,8 @@ class _LibraryRulesState extends State<LibraryRules> {
   void _toggle(Map row) {
     if (_pattern != null) {
       _chosenId = row['id'];
-    } else if (!_selected.add(row)) {
-      _selected.remove(row);
+    } else if (!_selected.add(row['id'])) {
+      _selected.remove(row['id']);
     }
   }
 
@@ -494,7 +494,7 @@ class _LibraryRulesState extends State<LibraryRules> {
               onTap: toggle,
               child: Row(children: [
                 SizedBox(width: 32, height: 36, child: _pattern == null
-                    ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
+                    ? Checkbox(value: _isSelected(row), onChanged: (_) => toggle())
                     : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
                 Expanded(child: Text(group.isEmpty ? row['name'] : "${row['name']} ($group)", maxLines: _tab == 2 ? null : 1,
                     overflow: _tab != 2 && _pattern == null ? TextOverflow.ellipsis : TextOverflow.clip,
@@ -616,6 +616,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                       label: Text(label),
                       selected: i == _tab,
                       onSelected: (_) => setState(() {
+                        if (_tab != i) _selected.clear();
                         _tab = i;
                         _rows = _load();
                       }),
@@ -635,7 +636,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                 final rows = snapshot.requireData;
                 if (separate) {
                   final list = SlideSelectionList(
-                    rows: rows, enabled: _pattern == null, isSelected: _selected.contains,
+                    rows: rows, enabled: _pattern == null, isSelected: _isSelected,
                     onToggle: (changes) => setState(() => changes.forEach(_toggle)),
                     onReorderStart: (_) => _dragRows = rows,
                     onReorderItem: _reorder,

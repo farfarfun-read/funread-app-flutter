@@ -242,8 +242,12 @@ void main() {
     }
     await group('未分组', '全选（0/1）');
     expect(find.text('乙'), findsOneWidget);
+    await tester.tap(find.text('乙'));
+    await tester.pumpAndSettle();
     await group('正文', '全选（0/2）');
     expect(find.text('乙'), findsNothing);
+    await tester.tap(find.text('甲 (正文)'));
+    await tester.pumpAndSettle();
     final drag = await tester.startGesture(tester.getCenter(find.text('甲 (正文)')));
     await tester.pump(const Duration(milliseconds: 650));
     await drag.moveBy(const Offset(0, 5));
@@ -273,10 +277,21 @@ void main() {
     await waitUntil(tester, () => find.text('全选（0/0）').evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(find.text('group:正文'), findsOneWidget);
-    await group('段落', '全选（0/2）');
+    await group('段落', '全选（1/2）');
     expect(find.text('丙 (段落)'), findsOneWidget);
     expect(find.text('甲 (段落)'), findsOneWidget);
-    expect((await tester.runAsync(db.replacements))!.map((r) => r['name']), ['丙', '乙', '甲']);
+    await tester.tap(find.byTooltip('批量操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('禁用所选'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await waitUntil(tester, () => find.byType(Switch).evaluate().length == 2 &&
+        !tester.widget<Switch>(find.byType(Switch).last).value);
+    final updated = (await tester.runAsync(db.replacements))!;
+    expect(updated.map((r) => r['name']), ['丙', '乙', '甲']);
+    expect(updated.map((r) => r['isEnabled']), [true, true, false]);
+    await tester.enterText(find.byType(TextField), '');
+    await waitUntil(tester, () => find.text('全选（2/3）').evaluate().isNotEmpty);
   });
 
   testWidgets('书源管理按发布时间和同域名排序，切换后操作仍校验本地修订，输入状态名称可筛选', (tester) async {
@@ -459,6 +474,77 @@ void main() {
   });
 
   for (final rss in [false, true]) {
+    testWidgets('筛选隐藏的勾选不会被全选、反选、分组和删除改动，返回后继续可用 rss=$rss', (tester) async {
+      final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('visible-sources-')))!;
+      addTearDown(() => root.delete(recursive: true));
+      final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+      addTearDown(db.close);
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
+      final group = rss ? 'sourceGroup' : 'bookSourceGroup';
+      final rows = [
+        {key: 'https://a.invalid', name: '甲', group: 'Alpha'},
+        {key: 'https://b.invalid', name: '乙'},
+        {key: 'https://c.invalid', name: '丙'},
+      ];
+      await tester.runAsync(() => db.importSources(rss, false, rows));
+      const colors = {'text': 0xff212121, 'accent': 0xff015cff, 'primary': 0xff2438cf, 'background': 0xfff6f7fb};
+      await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: colors, child: LibrarySources(
+        library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {}, colors: colors,
+        rssHome: rss ? (rules: () {}, importLink: (String _) async {}) : null,
+      ))));
+      Future<void> ready(String label) async {
+        await waitUntil(tester, () => find.text(label).evaluate().isNotEmpty);
+        await tester.pumpAndSettle();
+      }
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      await ready('全选（0/3）');
+      await tap(find.text('甲 (Alpha)'));
+      await tester.enterText(find.byType(TextField), '乙');
+      await ready('全选（0/1）');
+      await tap(find.text('全选（0/1）'));
+      await tap(find.text('反选'));
+      expect(find.text('全选（0/1）'), findsOneWidget);
+      await tap(find.descendant(of: find.byKey(ValueKey(rows[1][key]!)), matching: find.text('乙')));
+      await tap(find.byTooltip('批量操作'));
+      await tap(find.text('添加分组'));
+      await waitUntil(tester, () => find.byType(AlertDialog).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      final input = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+      await tester.enterText(input, 'alp');
+      await tester.pumpAndSettle();
+      await tap(find.text('Alpha'));
+      await tap(find.text('确定'));
+      await ready('乙 (Alpha)');
+      expect(find.text('取消全选（1/1）'), findsOneWidget);
+      await tap(find.byTooltip('批量操作'));
+      await tap(find.text('禁用所选'));
+      await waitUntil(tester, () => !tester.widget<Switch>(find.byType(Switch)).value);
+      expect(find.text('取消全选（1/1）'), findsOneWidget);
+      await tap(find.byTooltip('分组'));
+      await tap(find.text('分组管理'));
+      await ready('Alpha');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('取消全选（1/1）'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '乙');
+      await tap(find.text('删除'));
+      await tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')));
+      await ready('全选（0/0）');
+      await tester.runAsync(() => db.importSources(rss, false, [rows[1]]));
+      await ready('全选（0/1）');
+      await tester.enterText(find.byType(TextField), '');
+      await ready('全选（1/3）');
+      final first = find.byKey(ValueKey(rows[0][key]!));
+      expect(tester.widget<Checkbox>(find.descendant(of: first, matching: find.byType(Checkbox))).value, isTrue);
+      final saved = (await tester.runAsync(() => db.source(rss, rows[0][key]!)))!;
+      expect(saved[group], 'Alpha');
+      expect(saved['enabled'], 1);
+    });
+
     testWidgets('group editing writes the selected source table and keeps other labels rss=$rss', (tester) async {
       final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('groups-')))!;
       addTearDown(() => root.delete(recursive: true));

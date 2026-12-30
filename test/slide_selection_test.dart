@@ -114,11 +114,15 @@ void main() {
     expect(find.text('全选（3/20）'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '条目1');
     await tester.pumpAndSettle();
-    expect(find.text('全选（0/11）'), findsOneWidget);
+    expect(find.text('全选（1/11）'), findsOneWidget);
+    expect(tester.widget<Checkbox>(boxes.first).value, isTrue);
     await drag.moveTo(tester.getCenter(boxes.at(3)));
     await drag.up();
     await tester.pumpAndSettle();
-    expect(find.text('全选（0/11）'), findsOneWidget);
+    expect(find.text('全选（1/11）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(find.text('全选（3/20）'), findsOneWidget);
   });
 
   testWidgets('TXT 单选对话框沿单选按钮滑动只滚动，不改变选中的规则', (tester) async {

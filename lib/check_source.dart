@@ -89,8 +89,7 @@ class SourceCheckBatch extends ChangeNotifier {
   final _messages = <(String, int?), String>{};
   int _total = 0;
   String _last = '';
-  bool invalid = false, foregroundOnly = false;
-  ({Map before, Map after})? changed;
+  bool completed = false, foregroundOnly = false;
   bool get running => _active != null;
   String get _key => rss ? 'sourceUrl' : 'bookSourceUrl';
   (String, int?) _revision(Map row) => (row[_key], row['lastUpdateTime']);
@@ -114,9 +113,9 @@ class SourceCheckBatch extends ChangeNotifier {
     _closing = null;
     _progressTimer?.cancel();
     _progressTimer = null;
+    completed = reason == null;
     if (reason != null) {
       run.cancel();
-      invalid = false;
       _messages.updateAll((key, message) => _pending.contains(key.$1) ? reason : message);
     }
     _pending.clear();
@@ -132,7 +131,7 @@ class SourceCheckBatch extends ChangeNotifier {
     final workers = db.sourceWorkers(rows.length);
     final run = _active = SourceCheckRun._(_writes);
     bool active() => _active == run;
-    invalid = foregroundOnly = false;
+    completed = foregroundOnly = false;
     _last = '';
     _total = rows.length;
     _messages.clear();
@@ -173,9 +172,7 @@ class SourceCheckBatch extends ChangeNotifier {
             notifyListeners();
           });
           if (!active() || result == null) return;
-          changed = (before: row, after: result.row);
           _messages[revision] = result.message;
-          invalid |= result.invalid;
         } catch (_) {
           if (!active()) return;
           _messages[revision] = '校验结果未保存，请刷新重试';
@@ -183,7 +180,6 @@ class SourceCheckBatch extends ChangeNotifier {
         _pending.remove(revision.$1);
         _last = row[rss ? 'sourceName' : 'bookSourceName'];
         notifyListeners();
-        changed = null;
         if (active() && transfers != null && !foregroundOnly && _pending.isNotEmpty) {
           _progressTimer ??= Timer(const Duration(milliseconds: 300), () async {
             await notifyService(update: true);

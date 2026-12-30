@@ -131,7 +131,8 @@ void main() {
     await tester.tap(find.text('禁用所选'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await _waitFor(tester, () => find.text('全选（0/3）').evaluate().isNotEmpty);
+    await _waitFor(tester, () => find.text('全选（1/3）').evaluate().isNotEmpty &&
+        !tester.widget<Switch>(find.descendant(of: row, matching: find.byType(Switch))).value);
     final disabled = (await tester.runAsync(() => db.rules('dictRules')))!;
     expect(disabled.where((row) => row['enabled'] != true).map((row) => row['name']), ['甲']);
   });
