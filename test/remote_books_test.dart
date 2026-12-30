@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/local_book_files.dart';
 import 'package:funread_app_flutter/servers.dart';
 
 import 'archive_fixture.dart';
@@ -474,6 +475,18 @@ void main() {
     expect(writes, [{'autoCheckNewBackup': true}, {'autoCheckNewBackup': false}]);
   });
 
+  test('同一时间的远程书保留服务器顺序，切换方向不颠倒同值项，名称排序按数字分段', () {
+    final undated = [for (var i = 60; i > 0; i--) RemoteFile('第$i卷.txt')];
+    const folder = RemoteFile('目录', folder: true), latest = RemoteFile('最新.txt', modified: 200);
+    final mixed = [...undated.take(10), latest, folder, ...undated.skip(10)];
+    expect(orderedRemoteBooks(mixed, byName: false, ascending: true), [folder, ...undated, latest]);
+    expect(orderedRemoteBooks(mixed, byName: false, ascending: false), [folder, latest, ...undated]);
+    expect(orderedRemoteBooks(undated, byName: true, ascending: true), undated.reversed);
+    expect(mixed.first, undated.first);
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    expect(bookFileDate(0), epoch.toString().substring(0, 16).replaceAll('-', '/'));
+  });
+
   testWidgets('远程目录优先，按更新时间和自然名称排序，筛选、反选、已入架阅读和压缩包导入', (tester) async {
     final dav = _Books();
     final opened = <String>[];
@@ -514,6 +527,7 @@ void main() {
     await _tap(tester, find.text('子目录'));
     expect(dav.requests.last, 'books/子目录');
     expect(find.text('books/子目录/'), findsOneWidget);
+    expect(find.text(bookFileDate(0)), findsOneWidget);
     await _tap(tester, find.text('全选（0/1）'));
     await _tap(tester, find.text('放入书架'));
     await _tap(tester, find.text('确认'));

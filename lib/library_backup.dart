@@ -1104,7 +1104,7 @@ class Dav {
     return names.map(Uri.encodeComponent).join('/') + (directory && names.isNotEmpty ? '/' : '');
   }
 
-  List<Map> children(String xml, List<String> names) {
+  List<Map> _children(String xml, List<String> names) {
     final prefix = Uri.decodeComponent(root.resolve(path(names, directory: true)).path);
     final rows = <Map>[];
     for (final entry in davEntries(xml)) {
@@ -1128,6 +1128,11 @@ class Dav {
         'deletable': !folder && _strongTag.hasMatch(tag),
       });
     }
+    return rows;
+  }
+
+  List<Map> children(String xml, List<String> names) {
+    final rows = _children(xml, names);
     rows.sort(
       (a, b) => a['directory'] == b['directory']
           ? (a['name'] as String).compareTo(b['name'])
@@ -1142,7 +1147,7 @@ class Dav {
     final (xml, _) = await _send('PROPFIND', path(names, directory: true));
     final seen = <String>{};
     return [
-      for (final entry in children(xml!, names))
+      for (final entry in _children(xml!, names))
         if ((entry['directory'] || bookFilename(entry['name'])) && seen.add(entry['name'])) RemoteFile.fromDav(entry),
     ];
   }

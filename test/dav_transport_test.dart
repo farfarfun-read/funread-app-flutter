@@ -299,12 +299,22 @@ void main() {
     addTearDown(dav.close);
     final target = File('${root.path}/file');
     final result = await dav.remoteBooks(['books']);
-    expect(result.map((row) => row.name), ['子目录', 'a.7z', 'book A.txt', '雪.ZIP']);
-    final txt = result[2];
+    // The book list sorts after filtering. Preserve the server's order until then.
+    expect(result.map((row) => row.name), ['子目录', 'book A.txt', '雪.ZIP', 'a.7z']);
+    final txt = result[1];
     expect(result.first.folder, isTrue);
+    expect(result[2].revision, isNull);
+    expect(result[2].archive, isTrue);
     expect(result.last.revision, isNull);
     expect(result.last.archive, isTrue);
+    expect(result[2].modified, 0);
+    expect(result.last.modified, 0);
     expect(txt.modified, 180000);
+    expect(dav.children('''<multistatus xmlns="DAV:">
+      <response><href>/dav/funread/books/雪.ZIP</href></response>
+      <response><href>/dav/funread/books/子目录/</href><resourcetype><collection/></resourcetype></response>
+      <response><href>/dav/funread/books/a.7z</href></response>
+      </multistatus>''', ['books']).map((row) => row['name']), ['子目录', 'a.7z', '雪.ZIP']);
     expect((await dav.remoteBooks(['books', '子目录'])).single.archive, isTrue);
     await expectLater(dav.remoteBooks(['books', '..']), throwsFormatException);
     await expectLater(dav.downloadBook(['books'], result.first, target), throwsFormatException);

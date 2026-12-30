@@ -47,11 +47,16 @@ class RemoteFile {
   }
 }
 
-int compareRemoteBooks(RemoteFile left, RemoteFile right, {required bool byName, required bool ascending}) {
-  if (left.folder != right.folder) return left.folder ? -1 : 1;
-  final order = byName ? compareBookNames(left.name, right.name) : left.modified.compareTo(right.modified);
-  if (order == 0) return compareBookNames(left.name, right.name);
-  return ascending ? order : -order;
+List<RemoteFile> orderedRemoteBooks(Iterable<RemoteFile> files, {required bool byName, required bool ascending}) {
+  // Kotlin's sortedWith preserves PROPFIND order for ties. List.sort is unstable.
+  final entries = files.indexed.toList()..sort((a, b) {
+    final left = a.$2, right = b.$2;
+    if (left.folder != right.folder) return left.folder ? -1 : 1;
+    final order = byName ? compareBookNames(left.name, right.name) : left.modified.compareTo(right.modified);
+    if (order == 0) return a.$1.compareTo(b.$1);
+    return ascending ? order : -order;
+  });
+  return [for (final entry in entries) entry.$2];
 }
 
 typedef RemoteArchiveImporter = Future<bool> Function(Future<void> Function(String), {
@@ -368,8 +373,7 @@ class _RemoteBooksState extends State<RemoteBooks> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = _rows.where(_matches).toList()
-      ..sort((a, b) => compareRemoteBooks(a, b, byName: _sort == _RemoteAction.name, ascending: _ascending));
+    final rows = orderedRemoteBooks(_rows.where(_matches), byName: _sort == _RemoteAction.name, ascending: _ascending);
     final count = rows.where(_available).length;
     final colors = widget.colors;
     final config = {
@@ -411,7 +415,7 @@ class _RemoteBooksState extends State<RemoteBooks> {
           for (final file in rows) {
             'name': file.name, 'folder': file.folder, 'book': _added(file), 'reimport': _added(file),
             'type': file.name.split('.').last, 'size': bookFileSize(file.size),
-            'date': file.modified <= 0 ? '' : bookFileDate(file.modified), 'checked': _selected.contains(file),
+            'date': bookFileDate(file.modified), 'checked': _selected.contains(file),
           },
         ],
         state: {

@@ -89,7 +89,7 @@ String bookFileSize(int bytes) {
 }
 
 String bookFileDate(int milliseconds) {
-  if (milliseconds <= 0 || milliseconds > 8640000000000000) return '';
+  if (milliseconds < -8640000000000000 || milliseconds > 8640000000000000) return '';
   return DateTime.fromMillisecondsSinceEpoch(milliseconds).toString().substring(0, 16).replaceAll('-', '/');
 }
 
