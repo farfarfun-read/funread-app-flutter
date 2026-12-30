@@ -22,17 +22,28 @@ icons = Path("lib/web_icon.dart").read_text()
 cmap = {int(code, 16): name for name, code in re.findall(r'static const (\w+) = IconData\((0x[0-9a-f]+),', icons)}
 assert len(cmap) == icons.count("IconData(") and "github" in cmap.values()
 glyphs = {".notdef": TTGlyphPen(None).glyph()}
-for name in cmap.values():
+templates = []
+for code, name in cmap.items():
     filename = re.sub(r"([A-Z])", r"-\1", name).lower() + ".svg"
     svg = SVGPath(Path("art/github.svg")) if name == "github" else SVGPath(Path(sys.argv[1]) / filename)
     x, y, width, height = map(int, svg.root.attrib["viewBox"].split())
     assert x == y == 0 and width == height
+    # Preserve the paths for the browser's native SVG rasterizer.
+    # Emit only geometry, never scripts, URLs or style from an asset.
+    paths = []
+    for node in svg.root:
+        assert node.tag.rsplit("}", 1)[-1] == "path" and not len(node)
+        data = node.attrib["d"]
+        assert re.fullmatch(r"[MmZzLlHhVvCcSsQqTtAaEe0-9+.,\s-]+", data)
+        paths.append(f'<path d="{data}"/>')
+    templates.append(f'<svg id="web-icon-{code}" viewBox="0 0 {width} {height}" fill="currentColor">{"".join(paths)}</svg>')
     scale = 1024 / width
     svg.transform = (scale, 0, 0, -scale, 0, 896)
     pen = TTGlyphPen(None)
     svg.draw(Cu2QuPen(pen, max_err=0.5))
     glyphs[name] = pen.glyph()
     assert glyphs[name].numberOfContours > 0, name
+Path("fonts/WebIcons.html").write_text("".join(templates))
 site = FontBuilder(1024)
 site.setupGlyphOrder(list(glyphs))
 site.setupCharacterMap(cmap)
@@ -71,9 +82,16 @@ python3 - <<'PY'
 import json
 from pathlib import Path
 
+# Keep a single copy of the SVG paths alongside the matching Flutter font.
+web = Path("build/web")
+index = web / "index.html"
+html = index.read_text()
+assert html.count("<body>") == 1
+icons = Path("fonts/WebIcons.html").read_text()
+index.write_text(html.replace("<body>", '<body>\n<div hidden aria-hidden="true">' + icons + '</div>'))
+
 # Flutter copies every web renderer, even for a Dart2JS-only build. Check the
 # generated targets and loader options before dropping any offline variant.
-web = Path("build/web")
 bootstrap = (web / "flutter_bootstrap.js").read_text()
 settings = bootstrap.split("_flutter.buildConfig = ", 1)[1]
 config, end = json.JSONDecoder().raw_decode(settings)

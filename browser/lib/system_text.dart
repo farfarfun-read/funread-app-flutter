@@ -116,7 +116,7 @@ class _BrowserTitleState extends State<BrowserTitle> {
 class SystemLabel extends StatefulWidget {
   const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
     this.width, this.maxWidth, this.center = false, this.serif = false, this.letterSpacing = 0,
-    this.transition, this.headingLevel, this.snapHeight = false, this.preWrap = false, this.suffix});
+    this.transition, this.headingLevel, this.snapHeight = false, this.preWrap = false, this.suffix, this.panel});
 
   final String text;
   final double size;
@@ -125,6 +125,9 @@ class SystemLabel extends StatefulWidget {
   final double? height, width, maxWidth;
   final bool center, serif, snapHeight, preWrap;
   final ({String text, double size, Color color})? suffix;
+  // A button sits on an opaque surface. A floating notice shows the
+  // underlying page through its corners and has no focus outline.
+  final ({web.Element icon, Color border, Color? outline, Color? surface})? panel;
   final String? transition;
   final int? headingLevel;
   final double letterSpacing;
@@ -141,6 +144,19 @@ class _SystemLabelState extends State<SystemLabel> {
 
   String hex(Color color) => color.a == 0 ? 'transparent' : '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
 
+  void panelStyle(web.HTMLElement label) {
+    final panel = widget.panel!;
+    label
+      ..className = panel.surface == null ? 'system-notice'
+        : panel.outline == null ? 'system-button' : 'system-button source-tool-focus'
+      ..style.borderColor = hex(panel.border);
+    if (panel.surface case final surface?) {
+      label.style.setProperty('--surface', hex(surface));
+      if (widget.background.a == 0) label.classList.add('system-button-plain');
+    }
+    if (panel.outline case final outline?) label.style.setProperty('--outline', hex(outline));
+  }
+
   void apply(web.HTMLElement label) {
     baselineOffset = null;
     label
@@ -148,6 +164,12 @@ class _SystemLabelState extends State<SystemLabel> {
       ..setAttribute('aria-hidden', 'true')
       ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
       ..setAttribute('data-system-label', widget.text);
+    if (label.firstChild != null) label.textContent = '';
+    if (label.className.isNotEmpty) label.className = '';
+    if (widget.panel case final panel?) {
+      panelStyle(label);
+      label.appendChild((panel.icon.cloneNode(true) as web.Element)..removeAttribute('id'));
+    }
     if (widget.suffix case final suffix?) {
       label
         ..setAttribute('data-system-suffix', suffix.text)
@@ -197,13 +219,17 @@ class _SystemLabelState extends State<SystemLabel> {
       widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
       widget.center != oldWidget.center || widget.serif != oldWidget.serif ||
       widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight ||
-      widget.preWrap != oldWidget.preWrap || widget.suffix != oldWidget.suffix;
+      widget.preWrap != oldWidget.preWrap || widget.suffix != oldWidget.suffix ||
+      widget.panel?.icon != oldWidget.panel?.icon;
     if (changed) measure();
     if (element == null) return;
     if (changed || widget.transition != oldWidget.transition) {
       apply(element!);
     } else {
       if (widget.color != oldWidget.color) element!.style.color = hex(widget.color);
+      if (widget.panel != null && (widget.panel != oldWidget.panel || widget.background != oldWidget.background)) {
+        panelStyle(element!);
+      }
       if (widget.background != oldWidget.background) element!.style.backgroundColor = hex(widget.background);
     }
   }
@@ -227,6 +253,7 @@ class _SystemLabelState extends State<SystemLabel> {
   }
 
   void scheduleAlignment() {
+    if (widget.panel != null) return;
     final binding = WidgetsBinding.instance;
     binding.addPostFrameCallback(alignBaseline);
     // Platform views can arrive after the first layout has already finished.

@@ -1,7 +1,13 @@
 import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
 
 /// build-browser.sh reads the code points here and packages the original SVGs.
 abstract final class WebIcons {
+  // The packaged HTML includes the original paths for native browser labels.
+  // Unpackaged Flutter builds can still use the corresponding font glyph.
+  static web.Element? template(IconData icon) => web.document.getElementById('web-icon-${icon.codePoint}');
+
+
   static const github = IconData(0xf000, fontFamily: 'WebIcons');
   static const moon = IconData(0xf001, fontFamily: 'WebIcons');
   static const sunny = IconData(0xf002, fontFamily: 'WebIcons');

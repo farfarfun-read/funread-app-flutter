@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 from PIL import Image, ImageChops
 from browser_assets import build_vue_reference, diagnostic_bundle, flutter_asset, watch_frames, expect_partial_push
 
@@ -293,6 +293,20 @@ def replay(browser, version, checkout):
             expect(toggle).to_have_accessible_name("切换浅色模式" if night else "切换深色模式")
             page.get_by_role("tab", name="基础", exact=True).click()
             page.mouse.move(15, 8)
+            # The packaged glyphs must retain their original view boxes and
+            # paths as well as the button positions in the accessibility tree.
+            icons = page.locator(".system-button > svg" if flutter else ".menu > button svg")
+            expect(icons).to_have_count(10)
+            geometry = icons.evaluate_all("""nodes => nodes.map(icon => {
+                const box = icon.getBoundingClientRect();
+                const view = icon.viewBox.baseVal;
+                return [box.x, box.y, box.width, box.height, view.width, view.height,
+                    ...[...icon.querySelectorAll('path')].map(path => path.getTotalLength())];
+            }).sort((a, b) => a[1] - b[1])""")
+            source_field_bounds[name, "toolbar-icons", version] = geometry
+            for actual, expected in zip(geometry, source_field_bounds[name, "toolbar-icons", "original-diagnostic"]):
+                assert actual[2:4] == [14, 14] and len(actual) == len(expected) > 6, actual
+                assert all(abs(a - b) <= 0.5 for a, b in zip(actual, expected)), (name, actual, expected)
             blue, light, outline, danger = (("5e8bff", "1e2845", "9cb9ff", "854040") if night
                                              else ("105ffa", "e8f0ff", "70a0ff", "fab6b6"))
             active = "4873e6" if night else "0d4cc9"
@@ -1022,6 +1036,18 @@ def replay(browser, version, checkout):
                 ?.getBoundingClientRect().width === width""", arg=width)
             expect(edit).to_have_count(9)
             expect(save).to_be_disabled()
+            notice = page.locator('[flt-semantics-identifier="web-notice"]' if flutter else ".el-message").filter(
+                has_text="按ESC键或者点击空白处结束录入")
+            expect(notice).to_have_css("height", "52px" if width == 390 else "40px")
+            # Wait for the existing slide-in transition to reach its final top.
+            page.wait_for_function("node => Math.abs(node.getBoundingClientRect().top - 16) < 0.1",
+                                   arg=notice.element_handle())
+            rect = notice.bounding_box()
+            source_field_bounds["hotkey-notice", width, version] = rect
+            reference = source_field_bounds["hotkey-notice", width, "original-diagnostic"]
+            assert rect and reference and all(abs(rect[k] - reference[k]) <= .25 for k in rect), (width, rect, reference)
+            if width == 390:
+                assert rect["width"] == 195
             boxes = [control.bounding_box() for control in (save, edit.first, edit.nth(2), edit.last)]
             source_field_bounds["hotkeys", width, version] = boxes
             expected = source_field_bounds["hotkeys", width, "original-diagnostic"]
@@ -1904,11 +1930,19 @@ def replay(browser, version, checkout):
         assert not errors, errors
         return snapshots
     finally:
-        if sys.exc_info()[0] is not None or len(snapshots) != (4 if version == "original" else 5):
-            page.screenshot(path=out / f"{version}-error.png")
-            (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
-                "nodes => nodes.map(n => [n.tagName,n === document.activeElement ? 'focused' : '',"
-                "n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
+        failed = sys.exc_info()[0] is not None
+        if failed or len(snapshots) != (4 if version == "original" else 5):
+            try:
+                page.screenshot(path=out / f"{version}-error.png")
+                (out / f"{version}-semantics.txt").write_text(page.locator("flt-semantics, textarea").evaluate_all(
+                    "nodes => nodes.map(n => [n.tagName,n === document.activeElement ? 'focused' : '',"
+                    "n.getAttribute('aria-label'),n.value,n.textContent].join(' ')).join('\\n')"))
+            except PlaywrightError as capture_error:
+                # A stalled page can reject screenshots. Preserve the original
+                # failure and still write the intercepted requests below.
+                if not failed:
+                    raise
+                print(version, "error capture failed", capture_error, file=sys.stderr)
         (out / f"{version}.json").write_text(json.dumps(
             dict(url=page.url, pages=snapshots, requests=requests, writes=writes, commands=commands, frames=frames, images=pictures, errors=errors), ensure_ascii=False, indent=2))
         page.close()
@@ -2209,8 +2243,11 @@ def upload(browser, flutter):
                               ("雨.txt", 37), ("bad.epub", 1024), ("drop.txt", 4), ("雨.txt", 37)]]
         assert not faults, faults
     except Exception:
-        print(faults, requests, page.evaluate("window.forms"))
-        page.screenshot(path=out / f"{version}-upload-error.png")
+        try:
+            print(faults, requests, page.evaluate("window.forms"))
+            page.screenshot(path=out / f"{version}-upload-error.png")
+        except PlaywrightError as capture_error:
+            print(version, "upload error capture failed", capture_error, file=sys.stderr)
         raise
     finally:
         page.close()

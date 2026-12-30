@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'service.dart';
+import 'system_text.dart';
 import 'web_icon.dart';
 
 Widget noticeBox(String value, {bool success = false, bool info = false, bool warning = false, VoidCallback? onClose}) {
@@ -11,22 +12,35 @@ Widget noticeBox(String value, {bool success = false, bool info = false, bool wa
     : success ? (const Color(0xff67c23a), WebIcons.successFilled)
     : warning ? (const Color(0xffe6a23c), WebIcons.warningFilled)
     : (const Color(0xfff56c6c), WebIcons.circleCloseFilled);
+  final background = Color.lerp(surface, tint, .1)!;
+  final border = Color.lerp(surface, tint, .2)!;
+  final text = value.replaceAll(RegExp(r'[ \t\r\n]+'), ' ');
+  final svg = WebIcons.template(icon);
   return Padding(padding: const EdgeInsets.only(top: 16),
-    child: Semantics(container: true, liveRegion: true, explicitChildNodes: onClose != null, child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-      decoration: BoxDecoration(color: Color.lerp(surface, tint, .1),
-        border: Border.all(color: Color.lerp(surface, tint, .2)!), borderRadius: BorderRadius.circular(4)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: tint, size: 16),
-        const SizedBox(width: 8),
-        Flexible(child: Text(value.replaceAll(RegExp(r'[ \t\r\n]+'), ' '),
-          style: TextStyle(fontSize: 14, height: 1, color: tint, fontFamilyFallback: const ['Emoji']))),
-        if (onClose != null) ...[
-          const SizedBox(width: 8),
-          Semantics(container: true, button: true, label: '关闭提示', child: InkWell(onTap: onClose,
-            child: Icon(WebIcons.close, size: 16, color: Color(service.config['theme'] == 6 ? 0xff8d9095 : 0xffa8abb2)))),
-        ],
-      ]))));
+    child: Semantics(identifier: 'web-notice', container: true, liveRegion: true, explicitChildNodes: onClose != null,
+      child: Builder(builder: (context) {
+        // A fixed, shrink-to-fit message starts at left: 50% before centering.
+        final limit = MediaQuery.sizeOf(context).width / 2;
+        if (svg != null && onClose == null) {
+          return SystemLabel(text, 14, tint, background, height: 1, maxWidth: limit,
+            panel: (icon: svg, border: border, outline: null, surface: null));
+        }
+        return Container(
+          constraints: BoxConstraints(maxWidth: limit),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+          decoration: BoxDecoration(color: background,
+            border: Border.all(color: border), borderRadius: BorderRadius.circular(4)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, color: tint, size: 16),
+            const SizedBox(width: 8),
+            Flexible(child: Text(text, style: TextStyle(fontSize: 14, height: 1, color: tint, fontFamilyFallback: const ['Emoji']))),
+            if (onClose != null) ...[
+              const SizedBox(width: 8),
+              Semantics(container: true, button: true, label: '关闭提示', child: InkWell(onTap: onClose,
+                child: Icon(WebIcons.close, size: 16, color: Color(service.config['theme'] == 6 ? 0xff8d9095 : 0xffa8abb2)))),
+            ],
+          ]));
+      })));
 }
 
 mixin NoticeOverlay<T extends StatefulWidget> on State<T> {

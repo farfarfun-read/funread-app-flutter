@@ -11,9 +11,36 @@
       border-radius: 3px;
       box-shadow: 0 0 2px 2px inset;
     }
+    .system-button, .system-notice {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: row-reverse;
+      box-sizing: border-box;
+      border: 1px solid;
+      border-radius: 4px;
+    }
+    .system-button { padding: 0 15px; height: 32px; gap: 6px; position: relative; }
+    /* Composite rounded corners on the editor's surface before Flutter paints the layer. */
+    .system-button::after {
+      content: ''; position: absolute; inset: -1px; z-index: -1;
+      background: var(--surface);
+    }
+    .system-button > svg { width: 1em; height: 1em; }
+    .system-button::before { line-height: 20px; background: inherit; }
+    .system-button-plain::before { background: var(--surface); }
+    .system-notice { padding: 11px 15px; gap: 8px; }
+    .system-notice > svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .system-notice::before {
+      overflow-wrap: break-word;
+      min-width: 0;
+      padding: 3px 2px;
+      margin: -3px -2px;
+      background: inherit;
+    }
     flutter-view:has([role="button"]:focus-visible) .source-tool-focus {
       border-radius: 4px;
-      outline: 2px solid;
+      outline: 2px solid var(--outline, currentColor);
       outline-offset: 1px;
     }
     /* The engine supplies the full field bounds, including native padding and borders. */
