@@ -105,6 +105,35 @@ void main() {
     return db;
   }
 
+  testWidgets('校验未启用的 FirstSite 保留勾选，随后导出仅含这条书源的最新分组和响应时间', (tester) async {
+    final db = await library(tester);
+    await tester.runAsync(() => db.reviewSources(false, [
+      for (final name in ['FirstSite', 'SecondSite'])
+        [null, {'bookSourceName': name, 'bookSourceUrl': 'https://$name.example.invalid', 'enabled': false}],
+    ]));
+    await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: LibrarySources(
+      library: db, manage: true, read: (_) async {}, importJson: (_, {expected}) async {}, colors: _colors,
+    ))));
+    await _wait(tester, find.text('FirstSite'));
+    await _tap(tester, find.text('FirstSite'));
+    await _tap(tester, find.byTooltip('批量操作'));
+    await _tap(tester, find.text('校验所选'));
+    await tester.tap(find.text('确认'));
+    await _wait(tester, find.text('FirstSite (搜索链接规则为空)'));
+    expect(find.textContaining('校验成功'), findsOneWidget);
+    expect(find.text('全选（1/2）'), findsOneWidget);
+    await export(tester);
+    expect(writes.single['fileName'], 'bookSource.json');
+    final book = (jsonDecode(utf8.decode(writes.single['data'])) as List).single;
+    expect(book['bookSourceName'], 'FirstSite');
+    expect(book['bookSourceUrl'].toLowerCase(), 'https://firstsite.example.invalid');
+    expect(book['enabled'], isFalse);
+    expect(book['bookSourceGroup'], '搜索链接规则为空');
+    expect(book['respondTime'], greaterThanOrEqualTo(0));
+    final stored = await tester.runAsync(() => db.source(false, book['bookSourceUrl']));
+    expect(book['respondTime'], stored!['respondTime']);
+  });
+
   for (final rss in [false, true]) {
     testWidgets('本地导入提供系统和自带文件选择器，取消不提交，选择文件保留导入类型 rss=$rss', (tester) async {
       final db = await library(tester);
