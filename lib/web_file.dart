@@ -229,13 +229,16 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
         },
         dialog.label('draw', '提醒'),
         Text(dialog.label('file_not_supported', '文件 %1\$s 不受支持，是否继续打开？').replaceFirst(r'%1$s', file.name)),
-        [Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Flexible(child: TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(80, 48)),
-            onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('open_fun', '打开方式')),
-          )),
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('no', '否'))),
-        ])], fullWidth: true,
+        [Padding(padding: const EdgeInsets.only(left: 4), child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Flexible(child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(80, 48),
+                  textStyle: const TextStyle(fontSize: 14, letterSpacing: 0)),
+              onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('open_fun', '打开方式')),
+            )),
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('no', '否'))),
+          ],
+        ))], fullWidth: true,
       ),
     );
     if (confirmed != true || !context.mounted) return null;

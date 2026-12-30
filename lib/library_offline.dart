@@ -61,9 +61,14 @@ Future<File?> privateBookFile(Directory directory, String path) async {
   final file = File(path);
   if (file.parent.parent.path != '${directory.path}/books' ||
       !bookExtensions.any((ext) => path.endsWith('/book.$ext')) ||
-      !await file.exists() || await file.resolveSymbolicLinks() != path) {
+      !await file.exists()) {
     return null;
   }
+  // Android can expose the app root under a different path. Require every
+  // component below it, including databases/books, to remain unchanged.
+  final app = directory.parent;
+  final expected = '${await app.resolveSymbolicLinks()}${path.substring(app.path.length)}';
+  if (await file.resolveSymbolicLinks() != expected) return null;
   return file;
 }
 

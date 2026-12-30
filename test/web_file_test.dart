@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_book_info.dart';
+import 'package:funread_app_flutter/library_offline.dart' show privateBookFile;
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/reader_choice.dart';
 import 'package:funread_app_flutter/source_reader.dart';
@@ -59,6 +60,7 @@ class _Fixture {
   final headers = <String?>[];
   bool disconnected = false;
   bool exploreOnly = false;
+  bool appPathAlias = false;
   String artwork = '<img src="/art.jpg">';
   String links = '''
     <a href="other.unknown">未知文件</a>
@@ -129,9 +131,15 @@ class _Fixture {
       }
       await response.close();
     });
-    root = await Directory.systemTemp.createTemp('fr-web-file-');
-    addTearDown(() => root.delete(recursive: true));
-    shared = await Directory('${root.path}/shared').create();
+    final temp = await Directory.systemTemp.createTemp('fr-web-file-');
+    addTearDown(() => temp.delete(recursive: true));
+    root = temp;
+    if (appPathAlias) {
+      final data = await Directory('${temp.path}/data').create();
+      final alias = await Link('${temp.path}/user0').create(data.path);
+      root = await Directory('${alias.path}/databases').create();
+    }
+    shared = await Directory('${temp.path}/shared').create();
     db = await Library.open(root.path, 'zh_CN');
     addTearDown(db.close);
     await db.importSources(false, false, [{
@@ -267,12 +275,30 @@ void main() {
     expect(f.requests, isEmpty);
   });
 
+  test('应用根目录可以有别名，书库、书籍目录、单本目录和文件都不能重定向', () async {
+    final f = _Fixture()..appPathAlias = true;
+    await f.setup();
+    final path = '${f.root.path}/books/one/book.txt';
+    final file = await File(path).create(recursive: true);
+    await file.writeAsString('山泉');
+    expect((await privateBookFile(f.root, path))?.path, path);
+    final otherRoot = await Link('${f.root.parent.path}/other').create(f.root.path);
+    expect(await privateBookFile(Directory(otherRoot.path), '${otherRoot.path}/books/one/book.txt'), isNull);
+    final link = await Link('${file.parent.path}/book.md').create(path);
+    expect(await privateBookFile(f.root, link.path), isNull);
+    final other = await Link('${f.root.path}/books/other').create(file.parent.path);
+    expect(await privateBookFile(f.root, '${other.path}/book.txt'), isNull);
+    final books = await file.parent.parent.rename('${f.root.path}/other-books');
+    await Link('${f.root.path}/books').create(books.path);
+    expect(await privateBookFile(f.root, path), isNull);
+  });
+
   testWidgets('详情取消未知格式，确认阅读后下载入架，离线章节、元数据与备份可用', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final f = _Fixture();
+    final f = _Fixture()..appPathAlias = true;
     await tester.runAsync(f.setup);
     String? opened;
     await f.open(tester, read: (path) => opened = path);
@@ -289,7 +315,8 @@ void main() {
     await f.tap(tester, 'other.bin');
     await f.waitFor(tester, () => find.text('打开方式').evaluate().isNotEmpty);
     expect(tester.getTopLeft(find.text('提醒')).dx, 24);
-    expect(tester.getCenter(find.text('打开方式')).dx, lessThan(80));
+    expect(tester.getRect(find.widgetWithText(TextButton, '打开方式')).left, 12);
+    expect(tester.getCenter(find.text('打开方式')).dx, 52);
     expect(tester.getCenter(find.text('否')).dx, greaterThan(240));
     expect(find.textContaining('文件 other.bin 不受支持'), findsOneWidget);
     await f.tap(tester, '否');
