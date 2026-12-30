@@ -103,14 +103,15 @@ def exercise_text():
         first = locate(r"^1 / (\d+), (.+)$")
         assert int(first[1]) >= 3
         page = r" / " + first[1] + ", " + re.escape(first[2]) + "$"
+        width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
         for number in (2, 3):
-            shell("input", "keyevent", "PAGE_DOWN")
+            shell("input", "tap", width * 5 // 6, height // 2)
             locate("^" + str(number) + page)
             saved = pause_and_save(path)
             assert saved["durChapterTitle"] == first[2], saved
             launch()
             locate("^" + str(number) + page)
-        shell("input", "keyevent", "PAGE_UP")
+        shell("input", "tap", width // 6, height // 2)
         locate("^2" + page)
         ahead = {**saved, "durChapterTime": int(time.time() * 1000) + 60000}
         files[path] = (ahead, '"ahead"')
