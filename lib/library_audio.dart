@@ -297,6 +297,7 @@ class Narration {
   final VoidCallback onPause, play, stop;
   final ValueChanged<int> skip;
   _Player? _owner;
+  AudioPlayer? _silentSound;
   bool _closed = false;
   int _request = 0;
   late final _resources = PlaybackResources(
@@ -325,7 +326,7 @@ class Narration {
     if (!_closed) _resources.interrupt(begin, type);
   }
 
-  Future<void> resume(Map book, Map row) async {
+  Future<void> resume(Map book, Map row, {bool systemVoice = true}) async {
     final request = ++_request;
     if (_owner == null) await start();
     if (_closed || request != _request) return;
@@ -336,6 +337,32 @@ class Narration {
     if (!active || _closed || request != _request) return;
     chapter(book, row);
     _owner?._notify();
+    if (systemVoice && Platform.isAndroid) unawaited(_claimMediaButtons());
+  }
+
+  // Android routes media keys to an app that has produced audio. System
+  // speech is rendered under the TTS engine's UID. Match MediaHelp's short
+  // silent_sound clip without requesting focus again or delaying speech.
+  Future<void> _claimMediaButtons() async {
+    _releaseSilentSound();
+    AudioPlayer? player;
+    try {
+      player = _silentSound = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+      await player.setAudioSource(SilenceAudioSource(duration: const Duration(milliseconds: 1152)));
+      if (_silentSound == player) await player.play();
+    } catch (error, stack) {
+      if (_silentSound == player) diagnostics.record('激活系统朗读媒体键', error, stack);
+    } finally {
+      if (_silentSound == player) _releaseSilentSound();
+    }
+  }
+
+  void _releaseSilentSound() {
+    final player = _silentSound;
+    _silentSound = null;
+    if (player != null) unawaited(player.dispose().catchError((Object error, StackTrace stack) {
+      diagnostics.record('释放朗读静音音轨', error, stack);
+    }));
   }
 
   void chapter(Map book, Map chapter) {
@@ -348,6 +375,7 @@ class Narration {
   void pause({bool transient = false}) {
     if (_closed) return;
     _request++;
+    _releaseSilentSound();
     _resources.release(transient: transient);
     // BaseReadAloudService restarts its minute tick on pause. Audiobook
     // playback keeps its existing tick instead.
@@ -358,6 +386,7 @@ class Narration {
 
   void close() {
     _closed = true;
+    _releaseSilentSound();
     timer.clear();
     _resources.close();
     final owner = _owner;

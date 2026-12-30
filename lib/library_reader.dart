@@ -1254,7 +1254,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         skip: _skipSpeech,
       );
       if (started && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
-      await voice.resume(_book, _chapter);
+      await voice.resume(_book, _chapter, systemVoice: _engine == null);
       if (!mounted || request != _speech) return;
       if (started && Platform.isAndroid) voice.cover(widget.cachedCover?.call(_book));
       final engine = _engine;
