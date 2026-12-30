@@ -1,14 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+const _serif = '"Songti SC","Noto Serif CJK SC","Source Han Serif SC",STSong,SimSun,Georgia,serif';
+const _sans = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
+  '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
+
 // The system font stack gives Latin-only names shorter line boxes than mixed CJK names.
 double systemLineHeight(String text, int size, int weight) {
   final probe = web.HTMLSpanElement()
     // The Flutter engine can change the document language to the app locale.
     ..lang = 'zh-CN'
     ..style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;'
-        'font:$weight ${size}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
-        '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif'
+        'font:$weight ${size}px $_sans'
     ..textContent = text;
   web.document.body!.appendChild(probe);
   final height = probe.offsetHeight;
@@ -23,7 +26,7 @@ final smallLabelHeight = systemLineHeight('共 1 项', 12, 400);
 double inlineImageShift(int font, String custom, TextStyle style) {
   final size = style.fontSize!, height = style.height!;
   final family = switch (font) {
-    1 => '"Songti SC","Noto Serif CJK SC","Source Han Serif SC",STSong,SimSun,Georgia,serif',
+    1 => _serif,
     2 => '"Kaiti SC",STKaiti,KaiTi,BiauKai,"Noto Serif CJK SC",serif',
     -1 => custom,
     _ => '"PingFang SC","Microsoft YaHei","Hiragino Sans GB",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
@@ -98,4 +101,116 @@ class _BrowserTitleState extends State<BrowserTitle> {
     onExit: (_) => clear(),
     child: widget.label ? Semantics(label: widget.title, child: widget.child) : widget.child,
   );
+}
+
+// A small number of static labels use the host's actual CSS font stack.
+// Measure their intrinsic dimensions once per change of text or available width.
+// Flutter keeps layout, link semantics and hit testing.
+class SystemLabel extends StatefulWidget {
+  const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
+    this.width, this.center = false, this.serif = false, this.fadeColor = false});
+
+  final String text;
+  final double size;
+  final Color color, background;
+  final int weight;
+  final double? height, width;
+  final bool center, serif, fadeColor;
+
+  @override
+  State<SystemLabel> createState() => _SystemLabelState();
+}
+
+class _SystemLabelState extends State<SystemLabel> {
+  web.HTMLElement? element;
+  late Size size;
+  late String font;
+  double? baselineOffset;
+
+  String hex(Color color) => '#${(color.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
+
+  void apply(web.HTMLElement label) {
+    baselineOffset = null;
+    label
+      ..lang = 'zh-CN'
+      ..setAttribute('aria-hidden', 'true')
+      ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
+      ..setAttribute('data-system-label', widget.text);
+    if (widget.fadeColor) label.style.transition = 'color .15s ease';
+  }
+
+  void measure() {
+    font = 'font:${widget.weight} ${widget.size}px/${widget.height ?? 'normal'} '
+      '${widget.serif ? _serif : _sans};'
+      'text-align:${widget.center ? 'center' : 'left'};'
+      'letter-spacing:${widget.serif ? '0.04em' : 'normal'};'
+      'width:${widget.width == null ? 'max-content' : '${widget.width}px'}';
+    final probe = web.HTMLDivElement();
+    apply(probe);
+    probe.style.position = 'fixed';
+    probe.style.visibility = 'hidden';
+    web.document.body!.appendChild(probe);
+    final bounds = probe.getBoundingClientRect();
+    size = Size(bounds.width, bounds.height);
+    probe.remove();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    measure();
+  }
+
+  @override
+  void didUpdateWidget(SystemLabel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed = widget.text != oldWidget.text || widget.width != oldWidget.width ||
+      widget.size != oldWidget.size || widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
+      widget.center != oldWidget.center || widget.serif != oldWidget.serif;
+    if (changed) measure();
+    if (element == null) return;
+    if (changed || widget.fadeColor != oldWidget.fadeColor || widget.background != oldWidget.background) {
+      apply(element!);
+    } else if (widget.color != oldWidget.color) {
+      element!.style.color = hex(widget.color);
+    }
+  }
+
+  // The browser snaps line boxes to document pixels. A separate platform
+  // layer would round the label origin and each line independently. Keep
+  // the fractional origin inside the line box and leave a 1px ink margin.
+  void alignBaseline(Duration _) {
+    if (!mounted || element == null) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    if (!top.isFinite) return;
+    final dy = top - top.floorToDouble();
+    if (baselineOffset == dy) return;
+    baselineOffset = dy;
+    element!.style
+      ..transform = 'translateY(${-dy}px)'
+      ..padding = '${1 + dy}px 1px 1px'
+      ..margin = '-1px';
+  }
+
+  void scheduleAlignment() {
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback(alignBaseline);
+    // Platform views can arrive after the first layout has already finished.
+    binding.ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (element != null) scheduleAlignment();
+    return Semantics(label: widget.text, excludeSemantics: true,
+      child: SizedBox.fromSize(size: size, child: ExcludeFocus(child: IgnorePointer(
+        child: HtmlElementView.fromTagName(tagName: 'div', onElementCreated: (view) {
+          if (!mounted) return;
+          element = view as web.HTMLElement;
+          apply(element!);
+          scheduleAlignment();
+        })))));
+  }
 }

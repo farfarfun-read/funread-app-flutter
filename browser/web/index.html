@@ -8,6 +8,8 @@
     flutter-view { overflow-x: clip; }
     /* Keep small reader images at the top of the platform view's line box. */
     flt-platform-view > img { display: block; }
+    /* Visual glyphs only. Flutter already exposes the accessible link text. */
+    [data-system-label]::before { content: attr(data-system-label); }
   </style>
   <link rel="icon" href="favicon.ico">
   <title>书架</title>

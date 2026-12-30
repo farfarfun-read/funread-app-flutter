@@ -1650,6 +1650,34 @@ def help_documents(browser):
         page.close()
 
 
+def check_navigation_links(page, flutter):
+    project = "https://github.com/farfarfun-read/funread-app"
+    for name, old, current in [
+        ("网页书架", "vue/index.html", "#/"),
+        ("书源管理", "vue/index.html#/bookSource", "#/bookSource"),
+        ("订阅源管理", "vue/index.html#/rssSource", "#/rssSource"),
+        ("WiFi 传书", "uploadBook/index.html", "#/uploadBook"),
+        ("帮助文档", "help/index.html", "help/index.html"),
+        ("FunRead GitHub", project, project),
+        ("farfarfun", "https://github.com/farfarfun", "https://github.com/farfarfun"),
+    ]:
+        link = page.get_by_role("link", name=re.compile("^" + re.escape(name)))
+        expect(link).to_have_attribute("href", current if flutter else old)
+        page.keyboard.press("Tab")
+        expect(link).to_be_focused()
+    if flutter:
+        # The semantic anchor and the Flutter tap must not both navigate.
+        page.evaluate("""() => {
+            window.opened = []
+            window.open = (...args) => { window.opened.push(args); return null }
+        }""")
+        page.get_by_role("link", name="FunRead GitHub", exact=True).click()
+        page.wait_for_function("window.opened.length > 0")
+        assert page.evaluate("window.opened") == [[project, "_blank", "noopener,noreferrer"]]
+        expect(page).to_have_url(base + "/flutter/#/navigation")
+    print("Flutter" if flutter else "v1.3.1", "navigation destinations and keyboard order matched")
+
+
 def upload(browser, flutter):
     version = "flutter" if flutter else "original"
     page = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
@@ -1719,6 +1747,7 @@ def upload(browser, flutter):
             page.emulate_media(color_scheme=theme)
             page.wait_for_timeout(450)
             page.screenshot(path=out / f"{version}-navigation-{width}.png")
+        check_navigation_links(page, flutter)
         if flutter:
             page.mouse.click(399, 592)
         else:
