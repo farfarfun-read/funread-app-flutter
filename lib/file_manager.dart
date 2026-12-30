@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:path_provider/path_provider.dart';
@@ -20,6 +21,25 @@ Future<XFile?> pickLocalFile(BuildContext context, Map colors, List<String> exte
   if (system) return openFile(acceptedTypeGroups: [XTypeGroup(extensions: extensions)]);
   final file = await pickAppPath(context, colors, extensions: extensions);
   return file == null ? null : XFile(file.path);
+}
+
+Future<XFile?> pickJsonFile(BuildContext context, Map colors) async {
+  const extensions = ['txt', 'json', 'zip'];
+  final choice = await fileActions(context, colors, context.label('select_file', '选择文件'),
+      filePickerOptions(context), picker: true);
+  if (choice == null || !context.mounted) return null;
+  if (choice == 0) {
+    try {
+      return await openFile(acceptedTypeGroups: [
+        const XTypeGroup(extensions: extensions, mimeTypes: ['text/*']),
+      ]);
+    } on PlatformException catch (error) {
+      // Only a missing Android document picker falls back to the app picker.
+      if (error.code != 'ActivityNotFoundException') rethrow;
+      if (!context.mounted) return null;
+    }
+  }
+  return pickLocalFile(context, colors, extensions, system: false);
 }
 
 Future<XFile?> pickArtwork(BuildContext context, Map colors) async {

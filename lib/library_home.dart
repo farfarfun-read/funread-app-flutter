@@ -1705,10 +1705,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         text = tab == 1 ? await rootBundle.loadString('$_assets/defaultData/txtTocRule.json')
             : jsonEncode(_defaultDictionaries);
       case 'file':
-        final file = await openFile(acceptedTypeGroups: [
-          const XTypeGroup(label: '规则', extensions: ['json', 'txt', 'zip']),
-        ]);
-        if (file == null) return;
+        final file = await pickJsonFile(context, _colors);
+        if (file == null || !mounted) return;
         if (await file.length() > 8 << 20) throw const FormatException('规则文件超过 8 MB');
         text = await sharedJsonDocument(await file.readAsBytes());
       case 'scan':

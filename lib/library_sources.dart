@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
@@ -16,6 +15,7 @@ import 'open_android_file.dart' show openAndroidPage;
 import 'api.dart';
 import 'app_labels.dart';
 import 'book_info.dart' show bookKinds, bookSecondary;
+import 'file_manager.dart' show pickJsonFile;
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'rss_grid.dart';
@@ -434,14 +434,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           _byHost = !_byHost;
           _reload();
         case '文件导入':
-          final file = await openFile(
-            acceptedTypeGroups: [
-              const XTypeGroup(label: 'JSON', extensions: ['json', 'txt', 'zip']),
-            ],
-          );
-          if (file == null) return;
+          final file = await pickJsonFile(context, widget.colors);
+          if (file == null || !mounted) return;
           if (await file.length() > 32 << 20) throw const FormatException('来源文件过大');
-          await _import(await sharedJsonDocument(await file.readAsBytes()));
+          final document = await sharedJsonDocument(await file.readAsBytes());
+          if (!mounted) return;
+          await _import(document);
         case '粘贴导入':
           final data = await Clipboard.getData(Clipboard.kTextPlain);
           if (!mounted) return;

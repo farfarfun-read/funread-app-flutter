@@ -171,26 +171,27 @@ extension _ShelfActions on _LibraryHomeState {
     final value = await showDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('导入书单'),
+        title: Text(_label('import_bookshelf', '导入书单')),
         content: TextField(
-          maxLines: 4,
+          maxLines: null,
+          autofocus: true,
           onChanged: (text) => input = text.trim(),
-          decoration: const InputDecoration(hintText: '粘贴原版书单 JSON 或网址'),
+          decoration: const InputDecoration(hintText: 'url/json'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, ''), child: const Text('选择文件')),
+          TextButton(onPressed: () => Navigator.pop(dialog, ''), child: Text(_label('select_file', '选择文件'))),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_cancel', '取消'))),
           TextButton(onPressed: () {
             if (input.isNotEmpty) Navigator.pop(dialog, input);
-          }, child: const Text('下一步')),
+          }, child: Text(_label('dialog_confirm', '确定'))),
         ],
       ),
     );
     if (!mounted || value == null) return;
     var text = value;
     if (text.isEmpty) {
-      final file = await openFile(acceptedTypeGroups: [const XTypeGroup(label: '书单', extensions: ['json', 'txt', 'zip'])]);
-      if (file == null) return;
+      final file = await pickJsonFile(context, _colors);
+      if (file == null || !mounted) return;
       if (await file.length() > 8 << 20) throw const FormatException('书单过大');
       text = await sharedJsonDocument(await file.readAsBytes());
     } else if (!text.startsWith('[')) {

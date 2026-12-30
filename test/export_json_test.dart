@@ -106,6 +106,85 @@ void main() {
   }
 
   for (final rss in [false, true]) {
+    testWidgets('本地导入提供系统和自带文件选择器，取消不提交，选择文件保留导入类型 rss=$rss', (tester) async {
+      final db = await library(tester);
+      final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('source-import-')))!;
+      addTearDown(() => root.delete(recursive: true));
+      final provider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _Storage(root);
+      addTearDown(() => PathProviderPlatform.instance = provider);
+      final fileName = rss ? '订阅.txt' : '书源.JSON';
+      final document = jsonEncode([{
+        if (rss) ...{'sourceName': '测试', 'sourceUrl': 'https://example.invalid'}
+        else ...{'bookSourceName': '测试', 'bookSourceUrl': 'https://example.invalid'},
+      }]);
+      final file = File('${root.path}/$fileName');
+      await tester.runAsync(() async {
+        await file.writeAsString(document);
+        await File('${root.path}/不可用.bin').writeAsString('[]');
+        await Link('${root.path}/链接.json').create(file.path);
+      });
+      const selector = MethodChannel('plugins.flutter.io/file_selector');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var opens = 0;
+      messenger.setMockMethodCallHandler(selector, (call) async {
+        expect(call.method, 'openFile');
+        expect(call.arguments['multiple'], isFalse);
+        final group = call.arguments['acceptedTypeGroups'].single;
+        expect(group['extensions'], ['txt', 'json', 'zip']);
+        expect(group['mimeTypes'], ['text/*']);
+        opens++;
+        if (opens == 1) return null;
+        if (opens == 2) throw PlatformException(code: 'ActivityNotFoundException');
+        return [file.path];
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(selector, null));
+      final imports = <(String, String?)>[];
+      await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: LibrarySources(
+        library: db, manage: true, read: (_) async {}, colors: _colors,
+        importJson: (text, {expected}) async => imports.add((text, expected)),
+        rssHome: rss ? (rules: () {}, importLink: (String _) async {}) : null,
+      ))));
+      await _wait(tester, find.text('全选（0/0）'));
+      final system = find.text('系统文件选择器'), app = find.text('自带文件选择器');
+      Future<void> choose(Finder mode) async {
+        await _tap(tester, find.byTooltip('更多选项'));
+        await _tap(tester, find.text('本地导入'));
+        expect(find.text('选择文件'), findsOneWidget);
+        expect(tester.getCenter(system).dy, lessThan(tester.getCenter(app).dy));
+        await tester.tap(mode);
+        await tester.pump();
+      }
+      await choose(system);
+      await tester.pumpAndSettle();
+      expect(opens, 1);
+      expect(find.text('选择文件'), findsNothing);
+      await choose(system);
+      await _wait(tester, find.text(fileName));
+      expect(opens, 2);
+      expect(find.text('链接.json'), findsNothing);
+      await _tap(tester, find.text(fileName));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text(fileName), findsNothing);
+      expect(imports, isEmpty);
+      await choose(app);
+      await _wait(tester, find.text(fileName));
+      await _tap(tester, find.text(fileName));
+      await _tap(tester, find.text('不可用.bin'));
+      await tester.tap(find.text('确定'));
+      for (final n in [1, 2]) {
+        if (n == 2) await choose(system);
+        for (var i = 0; i < 100 && imports.length < n; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await tester.pumpAndSettle();
+        expect(imports, List.filled(n, (document, rss ? 'sources' : 'bookSource')));
+      }
+      expect(opens, 3);
+    });
+
     testWidgets('书源、订阅源按当前显示顺序导出所选，不携带会话、变量和本机版本 rss=$rss', (tester) async {
       final db = await library(tester);
       final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
