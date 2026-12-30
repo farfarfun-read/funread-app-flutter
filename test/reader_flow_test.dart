@@ -328,7 +328,7 @@ class _CachedSearchBooks extends _OnlineBooks {
 }
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
-    Future<void> Function()? idleBackup, VoidCallback? onMenuHelp, ReaderMediaButtons? mediaButtons,
+    Future<void> Function()? idleBackup, VoidCallback? onMenuHelp, VoidCallback? onGridHelp, ReaderMediaButtons? mediaButtons,
     Future<void> Function(String, bool)? saveAudio,
     Future<String?> Function(Map)? onBookSource, bool inBookshelf = true,
     Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
@@ -338,6 +338,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     inBookshelf: inBookshelf,
     onIdleBackup: idleBackup,
     onMenuHelp: onMenuHelp,
+    onGridHelp: onGridHelp,
     mediaButtons: mediaButtons,
     saveAudio: saveAudio,
     recordTime: false,
@@ -2185,6 +2186,26 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('从书架打开'), findsOneWidget);
+  });
+
+  testWidgets('首次点击区域设置关闭后无需触屏即可用 PageDown 和 PageUp 翻页', (tester) async {
+    final db = _Books();
+    var seen = false;
+    await tester.pumpWidget(_reader(db, onGridHelp: () => seen = true));
+    await tester.pumpAndSettle();
+    expect(find.text('点击区域设置'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (0, 0));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(seen, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (1, 0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (0, 0));
   });
 
   testWidgets('物理空格翻页，返回先停止自动翻页', (tester) async {

@@ -3017,8 +3017,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
     final barHeight = kToolbarHeight + (addition?.preferredSize.height ?? 0);
     final repeat = _style['keyPageOnLongPress'] == true;
+    // First open can push the tap grid before the page's first focus request.
+    final current = ModalRoute.isCurrentOf(context) == true;
     return CallbackShortcuts(
-      bindings: _menu || _speechPanel ? const {} : {
+      bindings: !current || _menu || _speechPanel ? const {} : {
         for (final (key, delta) in [
           if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] == true)) ...[
             (LogicalKeyboardKey.audioVolumeUp, -1),
@@ -3035,7 +3037,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           SingleActivator(key, includeRepeats: repeat): () => _turn(delta),
       },
       child: Focus(
-        autofocus: true,
+        autofocus: current,
         child: PopScope(
           canPop: !_speechPanel && _matches == null && _beforeJump == null && !_speaking && _auto == null &&
               (_menu || _style['disableReturnKey'] != true),
