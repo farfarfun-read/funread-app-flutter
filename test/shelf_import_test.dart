@@ -300,6 +300,32 @@ void main() {
       expect(await db.hasDirectory(book['bookUrl']), isTrue);
     });
 
+    for (final byUrl in [true, false]) {
+      test('${byUrl ? '添加网址' : '导入书单'}接受首次详情规则指定的倒序，刷新时保留用户改回的正序', () async {
+        await db.importSources(false, true, [{
+          ...sources.first,
+          'ruleBookInfo': {
+            'name': '@js:book.setReverseToc(true); "风雨"', 'author': 'b@text', 'tocUrl': 'a@href',
+          },
+        }]);
+        final batch = ShelfImport();
+        if (byUrl) {
+          await batch.addUrls(db, ['$origin/book/6'], progress: (_) {},
+              switchBook: (_, _) async => fail('空书架不应换源'));
+        } else {
+          await batch.run(db, {('风雨', '林舟')}, await db.allSources(false));
+        }
+        expect(batch.added, 1);
+        final url = (await db.books()).single['bookUrl'];
+        await openReader(db, 'text', url);
+        final entries = await db.directory(url);
+        expect(entries.map((row) => row['title']), ['第二章', '第一章']);
+        await db.reverseToc((await db.book(url))!, 0, entries.first['url'], false);
+        await updateOnlineDirectory(db, (await db.book(url))!);
+        expect((await db.directory(url)).map((row) => row['title']), ['第一章', '第二章']);
+      });
+    }
+
     test('线程数限制同时匹配的书名，停止会断开两个等待中的请求并跳过下一本和备用源', () async {
       waiting = true;
       final batch = ShelfImport();

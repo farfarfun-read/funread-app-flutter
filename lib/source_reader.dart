@@ -1398,8 +1398,9 @@ Map _bookFields(dynamic row, Map rules, _Rules scope, {required bool details}) {
 Map _bookDetails(Map source, Map book, Uri base, dynamic root) {
   final rules = _map(source['ruleBookInfo']);
   final row = _select(root, rules['init'] ?? '').firstOrNull ?? root;
-  return _bookFields(row, rules, _Rules(source, base, book: {...book}, initialBook: book['lastCheckTime'] == null),
-      details: true);
+  final initial = book['lastCheckTime'] == null ||
+      book['totalChapterNum'] == 0 && book['tocUrl'] == '' && book['readConfig'] == null;
+  return _bookFields(row, rules, _Rules(source, base, book: {...book}, initialBook: initial), details: true);
 }
 
 Future<List<Map>> onlineResults(
