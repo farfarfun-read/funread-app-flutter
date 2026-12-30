@@ -119,11 +119,14 @@ class _NarrationPanelState extends State<NarrationPanel> {
               TextSpan(text: context.label('read_aloud_speed', '朗读语速')),
               if (!widget.followSystem) TextSpan(text: ' ${((speed + 5) / 10).toStringAsFixed(1)}'),
             ]), style: text),
-            MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: Text(follow, style: text)),
-              Switch(value: widget.followSystem, activeThumbColor: widget.accent,
-                onChanged: _updating ? null : (value) => _rate(value, widget.speed)),
-            ])),
+            MergeSemantics(child: InkWell(
+              onTap: _updating ? null : () => _rate(!widget.followSystem, widget.speed),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(follow, style: text)),
+                Switch(value: widget.followSystem, activeThumbColor: widget.accent,
+                  onChanged: _updating ? null : (value) => _rate(value, widget.speed)),
+              ]),
+            )),
           ],
         )),
         Row(children: [

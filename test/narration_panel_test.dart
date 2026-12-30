@@ -77,7 +77,7 @@ void main() {
         tester.widget(find.byWidgetPredicate((node) => node is IconButton && node.tooltip == label));
     expect(tester.widget<Slider>(slider).onChanged, isNull);
     expect(control('语速加').onPressed, isNull);
-    await tap(tester, find.byType(Switch));
+    await tap(tester, find.text('跟随系统'));
     expect(control('语速减').onPressed, isNull);
     await tap(tester, find.byTooltip('语速加'));
     expect(voice.speed, 1);
