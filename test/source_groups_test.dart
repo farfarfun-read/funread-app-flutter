@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/source_groups.dart';
+import 'package:funread_app_flutter/source_reader.dart' show ExploreCategoriesCache;
+import 'package:funread_app_flutter/explore.dart' show ExploreListState;
 import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, networkImportDialog, selectSourceInterval;
 
@@ -105,6 +107,97 @@ void main() {
     }
     expect(ready(), isTrue);
   }
+
+  test('发现分类保留标题、重名、换行样式，规则、变量或版本变化时重新计算', () async {
+    final cache = ExploreCategoriesCache();
+    const url = 'https://example.org';
+    const source = {
+      'bookSourceUrl': url, 'lastUpdateTime': 7, #variable: '热门',
+      'exploreUrl': '@js:source.getVariable() + "::/hot&&说明\\n热门::/more"',
+    };
+    final items = await cache.load(source);
+    expect(items, [
+      {'title': '热门', 'url': '/hot'},
+      {'title': '说明', 'url': null},
+      {'title': '热门', 'url': '/more'},
+    ]);
+    expect(await cache.load(source), same(items));
+    final changed = await cache.load({...source, #variable: '新书'});
+    expect(changed.first['title'], '新书');
+    final fresh = await cache.load({...source, #variable: '新书', 'lastUpdateTime': 8});
+    expect(identical(fresh, changed), isFalse);
+    cache.remove(url);
+    expect(identical(await cache.load(source), items), isFalse);
+    final styles = await cache.load({
+      ...source,
+      'exploreUrl': '[{"title":"说明","style":{"layout_wrapBefore":true,"layout_flexGrow":2}},'
+          '{"title":"更多","url":"/next","style":{"layout_flexBasisPercent":0.5}},'
+          '{"title":"更多","url":"/last","style":{"layout_flexGrow":-1,"layout_flexBasisPercent":2}}]',
+    });
+    expect(styles, [
+      {'title': '说明', 'url': null, 'wrap': true, 'grow': 2},
+      {'title': '更多', 'url': '/next', 'wrap': false, 'basis': .5},
+      {'title': '更多', 'url': '/last', 'wrap': false},
+    ]);
+  });
+
+  testWidgets('独立发现页按当前书源显示登录、刷新分类、指定搜索、置顶和确认删除', (tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('explore-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    const first = 'https://a.invalid', second = 'https://b.invalid';
+    await tester.runAsync(() => db.importSources(false, false, [
+      {'bookSourceUrl': first, 'bookSourceName': '甲源', 'exploreUrl': '热门::/hot', 'searchUrl': '/search'},
+      {'bookSourceUrl': second, 'bookSourceName': '乙源', 'loginUrl': '/login', 'searchUrl': '/search',
+        'exploreUrl': '@js:(source.getVariable() || "新书") + "::/new&&说明"'},
+    ]));
+    final key = GlobalKey<ExploreListState>();
+    String? searchSource;
+    await tester.pumpWidget(MaterialApp(home: LibrarySources(
+      library: db, read: (_) async {}, importJson: (_, {expected}) async {}, exploreKey: key,
+      searchSource: (url) async => searchSource = url,
+      colors: const {'text': 0xff000000, 'accent': 0xff0000ff, 'secondary': 0xff666666,
+          'primary': 0xff222222, 'background': 0xffffffff},
+    )));
+    Future<void> visible(String name) async {
+      await waitUntil(tester, () => find.text(name).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+    Future<void> menu(String name, String action) async {
+      await visible(name);
+      await tester.longPress(find.text(name));
+      await visible('置顶');
+      expect(find.byType(PopupMenuItem<String>), findsNWidgets(name == '乙源' ? 6 : 5));
+      expect(find.text('登录'), name == '乙源' ? findsOneWidget : findsNothing);
+      await tester.tap(find.text(action));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+    await visible('乙源');
+    await tester.tap(find.text('乙源'));
+    await visible('新书');
+    await tester.tap(find.text('说明'));
+    expect(find.text('乙源'), findsOneWidget);
+    await tester.runAsync(() => db.saveVariable(second, '', '刷新结果'));
+    await menu('乙源', '刷新');
+    await visible('刷新结果');
+    key.currentState!.compress();
+    await tester.pumpAndSettle();
+    expect(find.text('刷新结果'), findsNothing);
+    await menu('乙源', '搜索');
+    expect(searchSource, second);
+    await menu('乙源', '置顶');
+    await waitUntil(tester, () => tester.getCenter(find.text('乙源')).dy < tester.getCenter(find.text('甲源')).dy);
+    for (final choice in ['否', '是']) {
+      await menu('甲源', '删除');
+      await visible('是否确认删除？\n甲源');
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+    }
+    await waitUntil(tester, () => find.text('甲源').evaluate().isEmpty);
+    expect((await tester.runAsync(() => db.allSources(false)))!.single['bookSourceUrl'], second);
+  });
 
   testWidgets('替换净化按分组筛选，拖动只改变可见规则顺序', (tester) async {
     final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('rules-')))!;

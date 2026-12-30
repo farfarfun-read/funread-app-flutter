@@ -18,7 +18,7 @@ typedef SourcePick = ({Map source, Map book, List<Map> chapters, String? content
 int sourceBookType(Map source) => switch (source['bookSourceType']) {
   1 => 32,
   2 => 64,
-  3 => 128,
+  3 => 128 | 8,
   _ => 8,
 };
 
@@ -52,7 +52,7 @@ class BatchSourceChange {
     required ValueChanged<int> progress,
     required Future<bool> Function(Map, SourcePick) apply,
   }) async {
-    if (!const SearchScope().accepts(row) || sourceBookType(row) == 128 || seconds < 0 || seconds > 9999) {
+    if (!const SearchScope().accepts(row) || row['bookSourceType'] == 3 || seconds < 0 || seconds > 9999) {
       throw const FormatException('书源或换源间隔无效');
     }
     for (final (index, book) in books.indexed) {
@@ -225,6 +225,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       _refreshing.clear();
       _cachedChapters = 0;
       for (final source in sources.where((row) => row['enabled'] == 1)) {
+        // An unsaved detail can change to a file source. Replacing a shelf book needs a directory.
+        if (source['bookSourceType'] == 3 && (widget.reading || widget.book['lastCheckTime'] != null)) continue;
         if (!_single || (source['bookSourceType'] ?? 0) == 0) _sources[source['bookSourceUrl']] = source;
       }
       _groups = orderedSourceGroups(_sources.values);
@@ -348,6 +350,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   Future<Map> _enrich(int id, Map source, Map row) async {
     final book = await _bookInfo(source, row);
+    if (source['bookSourceType'] == 3) return book;
     if (!_active(id) || (!_words && _options['loadToc'] != true)) return book;
     final chapters = await onlineDirectory(source, book);
     if (!_active(id)) return book;
@@ -360,13 +363,15 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final heading = '[${i + 1}] ${title.length > 20 ? '${title.substring(0, 20)}…' : title}';
     final watch = Stopwatch()..start();
     try {
-      final text = await onlineChapter(source, chapters[i], chapters[(i + 1) % chapters.length]['url'], book: book);
-      final filtered = await db.filteredChapter(widget.book, chapters[i], text);
-      final paragraphs = filtered.text.substring(filtered.titleOffset ?? 0).split('\n')
-          .map((line) => line.trim()).where((line) => line.isNotEmpty);
-      final rendered = await ReadingText.create(paragraphs.join('\n'), widget.style);
-      book['chapterWordCount'] = rendered.text.length;
-      book['chapterWordCountText'] = '$heading\n字数：${rendered.text.length}';
+      final next = chapters.elementAtOrNull(i + 1)?['url'];
+      final text = await onlineChapter(source, chapters[i], next, book: book);
+      final filtered = await db.filteredChapter(widget.book, chapters[i], text, converter: widget.style['converter'] ?? 0);
+      final shown = await ReadingText.fromChapter(filtered, {
+        'converter': widget.style['converter'], 'indent': widget.style['indent'] ?? 2,
+      });
+      final count = shown.text.length;
+      book['chapterWordCount'] = count;
+      book['chapterWordCountText'] = '$heading\n字数：$count';
     } catch (error) {
       book['chapterWordCount'] = -1;
       book['chapterWordCountText'] = '$heading\n获取字数失败：${_reason(error)}';
@@ -631,7 +636,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   Future<Map> _bookInfo(Map source, Map row) async {
     final book = _withVariable(row);
-    if ((book['tocUrl'] ?? '').isNotEmpty) return book;
+    if ((book['tocUrl'] ?? '').isNotEmpty && source['bookSourceType'] != 3) return book;
     return onlineDetails(source, book);
   }
 
@@ -643,7 +648,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final book = await _bookInfo(source, row);
     if (!active()) return null;
     if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
-    final entries = await onlineDirectory(source, book);
+    final entries = source['bookSourceType'] == 3 ? <Map>[] : await onlineDirectory(source, book);
     return (source: source, book: book, chapters: entries, content: null);
   }
 

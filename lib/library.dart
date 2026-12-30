@@ -106,6 +106,41 @@ Future<String?> exportFilenameRule(String name, String author, String script, {i
 
 enum ChapterRefresh { current, after, all }
 
+const _onlineSpace = r'(?:\u00a0|&(?:amp;)?(?:nbsp|#0*160|#x0*a0);)';
+final _onlineSpaces = RegExp('$_onlineSpace(?:[ \\t　]*$_onlineSpace)*', caseSensitive: false);
+
+// Some book sites return escaped spacing even after extracting the text node.
+// Only decode these specific spaces. In particular, leave examples like
+// “&nbsp;” or “&amp;nbsp;” alone and never parse arbitrary HTML.
+String normalizeOnlineSpaces(String text, {List<List<int>>? offsets}) {
+  if (!text.contains('&') && !text.contains('\u00a0')) return text;
+  var removed = 0;
+  return text.replaceAllMapped(_onlineSpaces, (match) {
+    final value = match[0]!;
+    if (!value.contains('\u00a0') && !value.contains('&', 1)) {
+      final left = match.start == 0 ? '' : text[match.start - 1];
+      final right = match.end == text.length ? '' : text[match.end];
+      if (left.isNotEmpty && right.isNotEmpty &&
+          const {'``', '""', "''", '“”', '‘’', '「」', '『』'}.contains('$left$right')) {
+        return value;
+      }
+    }
+    removed += value.length - 1;
+    if (value.length > 1) offsets?.add([match.end, match.end - removed]);
+    return ' ';
+  });
+}
+
+typedef FilteredChapter = ({
+  String text,
+  List<int> effective,
+  int? titleOffset,
+  List<int> anchors,
+  int prefix,
+  List conversion,
+  bool onlineSpaces,
+});
+
 class ChapterContent {
   const ChapterContent(this.text, [this.images = const [], this.anchors = const [], this.changes]);
   ChapterContent.fromList(List row) : this(row[0], List<String>.from(row[1]), List<int>.from(row[2]));
@@ -128,12 +163,13 @@ class Library {
   bool replaceEnableDefault = true;
   bool ignoreAudioFocus = false, readAloudWakeLock = false, audioPlayWakeLock = false;
   bool pauseReadAloudWhilePhoneCalls = false;
-  bool _tocCountWords = true;
+  bool _tocCountWords = true, tocUiUseReplace = false;
+  int chineseConverter = 0;
   String bookImportFileName = '';
   int localBookImportSort = 0;
   String exportCharset = 'UTF-8', bookExportFileName = '', episodeExportFileName = '';
   String exportType = 'TXT';
-  String exportIndent = '　　';
+  String paragraphIndent = '　　';
   Map exportLabels = const {};
   Uri? exportBookPath;
   bool exportToWebDav = false, parallelExportBook = false;
@@ -154,9 +190,11 @@ class Library {
     readAloudWakeLock = values['readAloudWakeLock'] == true;
     audioPlayWakeLock = values['audioPlayWakeLock'] == true;
     _tocCountWords = values['readingStyle']?['tocCountWords'] != false;
+    tocUiUseReplace = values['readingStyle']?['tocUiUseReplace'] == true;
+    chineseConverter = switch (values['readingStyle']?['converter']) { 1 => 1, 2 => 2, _ => 0 };
     exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
     exportType = values['exportType'] == 1 ? 'EPUB' : 'TXT';
-    exportIndent = '　' * switch (values['readingStyle']?['indent']) {
+    paragraphIndent = '　' * switch (values['readingStyle']?['indent']) {
       final int count when count >= 0 && count <= 4 => count,
       _ => 2,
     };
@@ -489,10 +527,14 @@ class Library {
     [..._identity(previous), previous['lastCheckTime'], discardEdits, changeType, previous['variable'] ?? ''],
     DateTime.now().millisecondsSinceEpoch,
   ]);
-  Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous, bool auto = false}) => _call(
-    auto ? 'autoRefresh' : 'onlineBook',
-    [book, entries, version, previous, DateTime.now().millisecondsSinceEpoch],
-  );
+  Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous, bool auto = false}) {
+    if (book.containsKey('downloadUrls')) {
+      book = {...book, 'tocUrl': ''}..remove('downloadUrls')..remove('variable');
+    }
+    return _call(auto ? 'autoRefresh' : 'onlineBook', [
+      book, entries, version, previous, DateTime.now().millisecondsSinceEpoch,
+    ]);
+  }
   Future<void> previewOnline(Map book, List<Map> entries, int version) => _call(
     'previewOnline', [book, entries, version, null, DateTime.now().millisecondsSinceEpoch],
   );
@@ -523,40 +565,69 @@ class Library {
   Future<Map?> article(String origin, String link) async => (await _read('article', [origin, link])).firstOrNull;
   Future<List<Map>> servers() => _read('servers');
   Future<List> settings(String page, int sdk) async => await _call('settings', [page, sdk]);
-  Future<List<String>> filtered(Map book, List<String> text, {
-    bool title = false, String chapter = '',
-  }) async {
-    final args = [
-      book['bookUrl'] ?? '', book['name'], book['origin'], title, text, chapter,
-      null, defaultBookReplacement(book, replaceEnableDefault),
-    ];
-    return List<String>.from(await _call('filteredText', args));
+  Future<List> _filter(String action, List args, int mode) async {
+    final result = await _call(action, args);
+    if (result != null) return result;
+    await renderChapter('', mode, 0);
+    return await _call(action, args) ?? (throw const FormatException('无法载入简繁词典'));
   }
 
-  Future<({String text, List<int> effective, int? titleOffset, List<int> anchors})> filteredChapter(
-      Map book, Map row, String text, {List<int> anchors = const [], bool useReplace = true}) async {
-    final result = await _call('filteredChapter', [
+  Future<List<String>> filtered(Map book, List<String> text, {
+    bool title = false, String chapter = '', bool useReplace = true, int? converter,
+  }) async {
+    final mode = converter ?? chineseConverter;
+    return List<String>.from(await _filter('filteredText', [
+      book['bookUrl'] ?? '', book['name'], book['origin'], title, text, chapter,
+      null, defaultBookReplacement(book, replaceEnableDefault), null, useReplace, mode,
+    ], mode));
+  }
+
+  Future<FilteredChapter> filteredChapter(Map book, Map row, String text, {
+    List<int> anchors = const [], bool useReplace = true, int? converter,
+  }) async {
+    final mode = converter ?? chineseConverter;
+    final result = await _filter('filteredChapter', [
       book['bookUrl'], book['name'], book['origin'], false, [text], row['rawTitle'] ?? row['title'],
-      [row['url'], row['rawTitle'] == null || !useReplace ? null : row['title']],
-      defaultBookReplacement(book, replaceEnableDefault),
-      if (anchors.isNotEmpty || !useReplace) anchors,
-      if (!useReplace) false,
-    ]);
+      // Duplicate headings are identified before conversion, even when the TOC was already translated.
+      [row['url'], row['rawTitle'] == null || !useReplace || mode != 0 ? null : row['title']],
+      defaultBookReplacement(book, replaceEnableDefault), anchors, useReplace, mode,
+    ], mode);
+    // Old online caches can contain literal entities. Leave local files and
+    // hand-edited chapters verbatim, even when the original book was online.
+    final onlineSpaces = book['origin'] != 'loc_book' && _onlineSpaces.hasMatch(text) &&
+        (row['bookUrl'] == null || row['index'] == null || await chapterEdit(row) != text);
     return (
       text: result[0] as String,
+      onlineSpaces: onlineSpaces,
       effective: List<int>.from(result[1]),
       titleOffset: result[2] as int?,
       anchors: anchors.isEmpty ? anchors : List<int>.from(result[3]),
+      prefix: mode == 0 ? 0 : result[4] as int,
+      conversion: mode == 0 ? const [] : result[5] as List,
     );
   }
 
-  Future<List<Map>> readingDirectory(Map book) async {
-    final entries = await directory(book['bookUrl']);
-    final titles = await filtered(book, [for (final entry in entries) entry['title']], title: true);
+  Future<void> displayTitles(Map book, List<Map> entries, {int? converter}) async {
+    final mode = converter ?? chineseConverter;
+    final lines = RegExp(r'[\r\n]');
+    final original = [for (final entry in entries) (entry['rawTitle'] ?? entry['title']) as String];
+    final raw = [for (final title in original) title.replaceAll(lines, '')];
+    final plain = mode == 0 ? raw : await filtered(book, raw, title: true, useReplace: false, converter: mode);
+    final titles = await filtered(book, plain, title: true, converter: 0);
     for (final (index, entry) in entries.indexed) {
-      entry['rawTitle'] = entry['title'];
+      entry['rawTitle'] = original[index];
+      if (plain[index] == original[index]) {
+        entry.remove('convertedTitle');
+      } else {
+        entry['convertedTitle'] = plain[index];
+      }
       entry['title'] = titles[index];
     }
+  }
+
+  Future<List<Map>> readingDirectory(Map book, {int? converter}) async {
+    final entries = await directory(book['bookUrl']);
+    await displayTitles(book, entries, converter: converter);
     return entries;
   }
 
@@ -625,6 +696,7 @@ class Library {
   Future<List> unpack(String url) async => await _call('unpack', [url]);
   Future<String> importLocal(String url, String filename, {
     int? pages, Map? previous, String? charset, String? archiveName, int? remoteRevision, Map<int, String> groups = const {},
+    Map? webFile,
   }) async {
     final credits = previous == null ? await importFilenameRule(filename, bookImportFileName) : null;
     final options = {
@@ -632,6 +704,7 @@ class Library {
       'charset': ?charset,
       'remoteRevision': ?remoteRevision,
       'archiveName': ?archiveName,
+      'webFile': ?webFile,
       if (groups.isNotEmpty) 'groups': {for (final group in groups.entries) group.key.toString(): group.value},
     };
     return await _call(previous == null ? 'importLocal' : 'attachLocal', [
@@ -726,35 +799,39 @@ class Library {
   }
 
   Future<String> exportText(Map book, List<Map> chapters, bool epub, String uuid,
-      {int? volume, List<List<String>>? assets, Uint8List? cover, List<String>? textLayout}) async =>
-      await _call('exportText', [
-        book['bookUrl'],
-        book['origin'],
-        book['name'],
-        book['author'],
-        (book['customIntro'] ?? '').isEmpty ? book['intro'] ?? '' : book['customIntro'],
-        DateTime.now().toUtc().toIso8601String().substring(0, 10),
-        uuid,
-        epub,
-        [
-          for (final chapter in chapters)
-            [chapter['index'], chapter['url'], chapter['rawTitle'] ?? chapter['title'], chapter['isVolume'] == 1],
-        ],
-        exportNoChapterName,
-        !exportUseReplace,
-        exportCharset,
-        await exportFilename(book['name'], book['author'],
-            volume == null ? bookExportFileName : episodeExportFileName, volume: volume),
-        exportPictureFile,
-        bookAuthor(book['author']),
-        assets,
-        cover == null ? null : base64Encode(cover),
-        parallelExportBook,
-        book['kind']?.toString() ?? '',
-        book['wordCount']?.toString() ?? '',
-        defaultBookReplacement(book, replaceEnableDefault),
-        textLayout,
-      ]);
+      {int? volume, List<List<String>>? assets, Uint8List? cover, List<String>? textLayout}) async {
+    final mode = chineseConverter;
+    if (mode != 0) await renderChapter('', mode, 0);
+    return await _call('exportText', [
+      book['bookUrl'],
+      book['origin'],
+      book['name'],
+      book['author'],
+      (book['customIntro'] ?? '').isEmpty ? book['intro'] ?? '' : book['customIntro'],
+      DateTime.now().toUtc().toIso8601String().substring(0, 10),
+      uuid,
+      epub,
+      [
+        for (final chapter in chapters)
+          [chapter['index'], chapter['url'], chapter['rawTitle'] ?? chapter['title'], chapter['isVolume'] == 1],
+      ],
+      exportNoChapterName,
+      !exportUseReplace,
+      exportCharset,
+      await exportFilename(book['name'], book['author'],
+          volume == null ? bookExportFileName : episodeExportFileName, volume: volume),
+      exportPictureFile,
+      bookAuthor(book['author']),
+      assets,
+      cover == null ? null : base64Encode(cover),
+      parallelExportBook,
+      book['kind']?.toString() ?? '',
+      book['wordCount']?.toString() ?? '',
+      defaultBookReplacement(book, replaceEnableDefault),
+      textLayout,
+      mode,
+    ]);
+  }
   Future<ChapterContent> chapterPage(Map entry) async =>
       ChapterContent.fromList(await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]));
   Future<Uint8List> epubImage(String url, String name) async =>

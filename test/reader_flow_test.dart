@@ -66,13 +66,19 @@ class _Books extends Fake implements Library {
   @override
   Future<Map> source(bool rss, String key) async => throw const FormatException('来源已删除');
   @override
-  Future<List<Map>> readingDirectory(Map book) async => entries;
+  Future<List<Map>> readingDirectory(Map book, {int? converter}) async => entries;
   @override
-  Future<List<String>> filtered(Map book, List<String> text, {bool title = false, String chapter = ''}) async => text;
+  bool get tocUiUseReplace => false;
   @override
-  Future<({String text, List<int> effective, int? titleOffset, List<int> anchors})> filteredChapter(
-      Map book, Map row, String text, {List<int> anchors = const [], bool useReplace = true}) async =>
-      (text: text, effective: <int>[], titleOffset: null, anchors: anchors);
+  Future<void> displayTitles(Map book, List<Map> entries, {int? converter}) async {}
+  @override
+  Future<List<String>> filtered(Map book, List<String> text, {
+    bool title = false, String chapter = '', bool useReplace = true, int? converter,
+  }) async => text;
+  @override
+  Future<FilteredChapter> filteredChapter(Map book, Map row, String text, {
+    List<int> anchors = const [], bool useReplace = true, int? converter,
+  }) async => (text: text, effective: <int>[], titleOffset: null, anchors: anchors, prefix: 0, onlineSpaces: false, conversion: const []);
   @override
   Future<String> localChapter(Map entry) async {
     if (failRead) throw const FormatException('章节暂不可用');
@@ -114,9 +120,9 @@ class _SearchBooks extends _Books {
   }
 
   @override
-  Future<({String text, List<int> effective, int? titleOffset, List<int> anchors})> filteredChapter(
-      Map book, Map row, String text, {List<int> anchors = const [], bool useReplace = true}) async =>
-      (text: useReplace ? text.replaceAll('雪', '霜') : text, effective: <int>[], titleOffset: null, anchors: anchors);
+  Future<FilteredChapter> filteredChapter(Map book, Map row, String text, {
+    List<int> anchors = const [], bool useReplace = true, int? converter,
+  }) => super.filteredChapter(book, row, useReplace ? text.replaceAll('雪', '霜') : text, anchors: anchors);
 }
 
 class _OnlineBooks extends _Books {

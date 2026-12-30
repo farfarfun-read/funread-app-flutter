@@ -115,7 +115,7 @@ extension _ShelfActions on _LibraryHomeState {
             'bookUrl': url, 'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'], 'author': '',
           });
           if ((book['name'] ?? '').trim().isEmpty) throw const FormatException('未解析到书名');
-          final entries = await onlineDirectory(source, book);
+          final entries = await shelfDirectory(source, book);
           if (!mounted) return;
           await db.onlineBook(book, entries, source['lastUpdateTime']);
           added++;
@@ -218,7 +218,7 @@ extension _ShelfActions on _LibraryHomeState {
             if (found == null || !mounted || stopped) continue;
             final book = await onlineDetails(source, found);
             if (!matches(book) || !mounted || stopped) continue;
-            final chapters = await onlineDirectory(source, book);
+            final chapters = await shelfDirectory(source, book);
             if (!mounted || stopped) return;
             await db.onlineBook(book, chapters, source['lastUpdateTime']);
             added++;
@@ -488,7 +488,7 @@ extension _ShelfActions on _LibraryHomeState {
           book = await db.book(key);
           if (book == null || book['canUpdate'] != 1) continue;
           final source = await db.runtimeSource(await db.source(false, book['origin']));
-          if (source['enabled'] != 1) continue;
+          if (source['enabled'] != 1 || source['bookSourceType'] == 3) continue;
           final details = await prepareDirectory(source, book, onSourceVariable: (value) => source[#variable] = value);
           final chapters = await onlineDirectory(source, details);
           await db.onlineBook(

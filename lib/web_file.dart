@@ -1,0 +1,262 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'api.dart';
+import 'app_labels.dart';
+import 'export_files.dart';
+import 'library_offline.dart';
+import 'open_android_file.dart';
+import 'source_reader.dart';
+import 'wait.dart';
+
+typedef WebFile = ({Uri url, String name});
+
+bool savedWebFile(Map book) {
+  final int type = book['type'] ?? 0;
+  return book['origin'] != 'loc_book' && type & 1024 == 0 && (type == 3 || const {128, 136}.contains(type & 488));
+}
+
+Future<(Map, Map)> savedWebFileDetails(Library db, Map book) async {
+  final source = await db.runtimeSource(await db.source(false, book['origin']));
+  await _checkSource(db, source, book);
+  final data = await onlineDetails(source, book);
+  return (source, {...data, 'name': book['name'], 'author': book['author']});
+}
+
+Future<String?> importSavedWebFile(BuildContext context, Library db, Map book, {
+  Future<Uri?> Function()? bookFolder,
+}) async {
+  final (source, data) = await savedWebFileDetails(db, book);
+  if (!context.mounted) return null;
+  return importWebFile(context, db, source, data, previous: book, bookFolder: bookFolder);
+}
+
+String _suffix(String name) =>
+    RegExp(r'\.([a-zA-Z0-9]{1,5})$').firstMatch(name)?.group(1)?.toLowerCase() ?? '';
+
+// The legacy download selector accepts a smaller set than the local document picker.
+bool _supported(String extension) => extension != 'md' && bookExtensions.contains(extension);
+
+final _unsafe = RegExp(r'[/\\\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]');
+
+Future<WebFile> webFileChoice(Map source, Map book, String link) async {
+  final (:url, :type) = webFileTarget(link);
+  String? name;
+  String? hint;
+  if (url.data case final data?) {
+    hint = switch (data.mimeType.toLowerCase()) {
+      'text/plain' => 'txt',
+      'application/epub+zip' => 'epub',
+      'application/pdf' => 'pdf',
+      'application/zip' => 'zip',
+      'application/x-7z-compressed' => '7z',
+      'application/x-rar-compressed' => 'rar',
+      'application/x-mobipocket-ebook' => 'mobi',
+      _ => null,
+    };
+  } else {
+    name = url.pathSegments.lastOrNull;
+    if (const {'', 'php', 'html'}.contains(_suffix(name ?? ''))) {
+      name = null;
+      try {
+        name = await webFileHeader(url, source);
+      } on Exception {
+        // Servers may not support HEAD. Fall back to the rule's extension hint.
+      }
+    }
+  }
+  final String author = book['author'] ?? '';
+  if (name == null || name.isEmpty || name.contains(_unsafe) || name.length > 512) {
+    final base = author.isEmpty ? book['name'] : "${book['name']} 作者：$author";
+    name = "$base.${type ?? hint ?? 'ext'}";
+  }
+  return (url: url, name: name.replaceAll(_unsafe, '_'));
+}
+
+Future<WebFile?> _choose(BuildContext context, Map source, Map book) async {
+  final files = List<String>.from(book['downloadUrls'] ?? const []);
+  if (files.isEmpty) throw const FormatException('下载链接为空');
+  final names = <int, Future<WebFile>>{};
+  final requests = <int, VoidCallback>{};
+  try {
+    return await showDialog<WebFile>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('download_and_import_file', '导入在线书籍文件')),
+        content: SizedBox(
+          width: 420,
+          child: ListView.builder(
+            shrinkWrap: true, itemCount: files.length,
+            itemBuilder: (_, index) => FutureBuilder<WebFile>(
+              future: names.putIfAbsent(index, () => cancellableSourceRequest(
+                () => webFileChoice(source, book, files[index]),
+                (cancel) => requests[index] = cancel,
+              ).whenComplete(() => requests.remove(index))),
+              builder: (_, result) {
+                final file = result.data;
+                return ListTile(
+                  title: Text(file?.name ?? (result.hasError ? '下载链接无效' : context.label('loading', '加载中…'))),
+                  onTap: file == null ? null : () => Navigator.pop(dialog, file),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  } finally {
+    for (final cancel in requests.values) {
+      cancel();
+    }
+  }
+}
+
+Future<void> _checkSource(Library db, Map source, Map book) async {
+  final String id = source['bookSourceUrl'];
+  final current = await db.source(false, id);
+  if (book['origin'] != id || current['enabled'] != 1 || current['bookSourceType'] != 3 ||
+      current['lastUpdateTime'] != source['lastUpdateTime'] ||
+      await db.sourceVariable(id) != (source[#variable] ?? '')) {
+    throw const FormatException('书源已变更，请刷新后重试');
+  }
+}
+
+Future<bool> _download(BuildContext context, Map source, WebFile file, File target) async {
+  final navigator = Navigator.of(context);
+  VoidCallback? close;
+  var cancelled = false;
+  void cancel() {
+    cancelled = true;
+    close?.call();
+  }
+  final theme = Theme.of(context).colorScheme;
+  final dialog = DialogRoute<void>(
+    context: context, barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) { if (!popped) cancel(); },
+      child: AlertDialog(
+        contentPadding: EdgeInsets.zero,
+        content: waitMessage(context, context.label('downloading', '下载中…'), theme.onSurface, theme.primary),
+        actions: [
+          TextButton(onPressed: cancel, child: Text(context.label('dialog_cancel', '取消'))),
+        ],
+      ),
+    ),
+  );
+  unawaited(navigator.push(dialog));
+  try {
+    await cancellableSourceRequest(
+      () => downloadWebFile(file.url, source, target),
+      (abort) {
+        close = abort;
+        if (cancelled) abort();
+      },
+    );
+    return !cancelled && context.mounted && dialog.isActive;
+  } catch (error) {
+    if (cancelled) return false;
+    if (error is FormatException) rethrow;
+    throw const FormatException('书籍下载失败，请检查网络或刷新后重试');
+  } finally {
+    if (dialog.isActive) navigator.removeRoute(dialog);
+  }
+}
+
+Future<String?> importWebFile(BuildContext context, Library db, Map source, Map book, {
+  Map<int, String> groups = const {},
+  Future<Uri?> Function()? bookFolder,
+  Map? previous,
+}) async {
+  await _checkSource(db, source, book);
+  if (!context.mounted) return null;
+  final file = await _choose(context, source, book);
+  if (!context.mounted || file == null) return null;
+  final suffix = _suffix(file.name);
+  final archive = archiveExtensions.contains(suffix);
+  final external = !archive && !_supported(suffix);
+  if (external) {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('draw', '提醒')),
+        content: Text(context.label('file_not_supported', '文件 %1\$s 不受支持，是否继续打开？').replaceFirst(r'%1$s', file.name)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('open_fun', '打开方式'))),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return null;
+  }
+  final folder = await bookFolder?.call();
+  if (bookFolder != null && folder == null || !context.mounted) return null;
+  final stem = await exportFilename(book['name'], book['author'] ?? '', db.bookExportFileName);
+  final base = stem.trim().replaceAll(_unsafe, '_');
+  if (base.isEmpty || utf8.encode(base).length > 240) throw const FormatException('书籍文件名无效或过长');
+  final name = "$base.${suffix.isEmpty ? 'ext' : suffix}";
+  final parent = external
+      ? (await getExternalCacheDirectories())?.firstOrNull
+      : await Directory('${db.directoryPath}/books').create(recursive: true);
+  if (parent == null) throw const FileSystemException('应用专属目录不可用');
+  final stage = await parent.createTemp('web-');
+  var opened = false;
+  try {
+    await _checkSource(db, source, book);
+    final download = File('${stage.path}/$name');
+    if (!context.mounted || !await _download(context, source, file, download) || !context.mounted) return null;
+    if (external) {
+      await _checkSource(db, source, book);
+      if (folder != null) await saveSharedBook(download, name, folder);
+      if (context.mounted) {
+        await openAndroidFile(download);
+        opened = true;
+      }
+      return null;
+    }
+    var original = download;
+    var localName = name;
+    if (archive) {
+      final entries = (await db.unpack(download.path)).where((row) => _supported(_suffix(row[1]))).toList();
+      if (!context.mounted) return null;
+      if (entries.isEmpty) throw FormatException(context.label('unsupport_archivefile_entry', '压缩文件内没有支持的文件'));
+      final choice = entries.length == 1 ? entries.single : await showDialog<List>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: Text(context.label('import_select_book', '导入选择书籍')),
+          children: [for (final row in entries)
+            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, row), child: Text(row[1]))],
+        ),
+      );
+      if (choice == null || !context.mounted) return null;
+      original = File('${stage.path}/entries/${choice[0]}');
+      localName = '$base.${_suffix(choice[1])}';
+    }
+    final path = await importPrivateBook(db, Directory(db.directoryPath), localName, (target) async {
+      await original.rename(target);
+    }, previous: previous, archiveName: archive ? name : null, groups: groups, webFile: {
+      'origin': book['origin'], 'revision': source['lastUpdateTime'], 'sourceVariable': source[#variable] ?? '',
+      'savedRevision': ?previous?['lastCheckTime'],
+      'name': book['name'], 'author': book['author'] ?? '',
+      for (final key in ['intro', 'coverUrl', 'customCoverUrl']) key: ?book[key],
+    });
+    if (folder != null) {
+      try {
+        if (archive) await saveSharedBook(download, name, folder);
+        await saveSharedBook(File(path), localName, folder);
+      } on Exception {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已加入书架，另存原文件失败，请检查目录授权或同名文件')));
+        }
+      }
+    }
+    return path;
+  } finally {
+    // An external viewer reads the granted, single cache file after startActivity returns.
+    if (!opened) await stage.delete(recursive: true);
+  }
+}

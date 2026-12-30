@@ -70,6 +70,53 @@ void main() {
     expect(() => values('section@b[0:1:]'), throwsFormatException);
   });
 
+  test('Jsoup 组合选择器支持嵌套、相对路径和含括号的正则，结果按文档顺序去重', () {
+    const body = '<div class="intro">正文(上)</div><div>附录</div>'
+        '<ul class="chapter"><li>A-1</li><li>章节<b><a href="/1">甲</a></b></li>'
+        '<li><a href="/2" data-id="xx,()">乙</a></li><li>完</li></ul>'
+        '<ul><li>续</li><li>尾</li></ul>';
+    Object read(String selector) => scriptQuery(['strings', '@css:$selector@text', body, null]);
+    expect(read('div.intro:matches(正文)~ul.chapter a'), ['甲', '乙']);
+    expect(read('li:has(a)'), ['章节甲', '乙']);
+    expect(read('li:has(>a)'), ['乙']);
+    expect(read('li:has(>b a)'), ['章节甲']);
+    expect(read('li:not(:has(a)):not(:matchesOwn(^[A-Z]-[0-9]+))'), ['完', '续', '尾']);
+    expect(read('li:contains(甲)'), ['章节甲']);
+    expect(read('li:containsOwn(甲)'), isEmpty);
+    expect(read('li:has(a[data-id="xx,()"])'), ['乙']);
+    expect(read(r'div:matches(正文\(上\)) + div'), ['附录']);
+    expect(read('li:matchesOwn(^章节) a, li:eq(2), li:containsOwn(章节) a'), ['甲', '乙']);
+    expect(read('li:has(+li:containsOwn(章节))'), ['A-1']);
+    expect(read('li:not(.no):eq(0)'), ['A-1', '续']);
+    expect(() => read('li:matches(坏'), throwsFormatException);
+    expect(() => read('li:has()'), throwsFormatException);
+    expect(() => read('li:matches(*bad)'), throwsFormatException);
+    expect(() => read("${':not(' * 18}li${')' * 18}"), throwsFormatException);
+    expect(run("java.getElements('li:has(a)').last().attr('class')"), '');
+    expect(run("java.getString('li:has(a):eq(0)@all')"), '<li><a href="../1">第一卷</a></li>');
+  });
+
+  test('Jsoup 兄弟序号忽略文本，支持同标签倒序、奇偶、属性正则与空节点', () {
+    const body = '<div> 前 <b property="book:category">甲</b> 后 <i data-a="1">标记</i>'
+        '<b property="other">乙</b><b property="book:update_time">丙</b><b>丁</b>'
+        '<a href="/a"></a><a href="/b">戊</a></div>';
+    Object read(String path) => scriptQuery(['strings', path, body, null]);
+    expect(read('b:eq(3), b:eq(0), b:lt(2)@text'), ['甲', '丙']);
+    expect(read('b:gt(2)@text'), ['丙', '丁']);
+    expect(read('b:nth-child(3)@text'), ['乙']);
+    expect(read('b:nth-of-type(n+2)@text'), ['乙', '丙', '丁']);
+    expect(read('b:nth-of-type(-n+2)@text'), ['甲', '乙']);
+    expect(read('b:nth-last-of-type(odd)@text'), ['乙', '丁']);
+    expect(read('b:first-of-type, b:last-of-type, i:only-of-type@text'), ['甲', '标记', '丁']);
+    expect(read('[property~=category|status|update_time]@text'), ['甲', '丙']);
+    expect(read('b[property!=other]@text'), ['甲', '丙', '丁']);
+    expect(read('[^data-]@text'), ['标记']);
+    expect(read('a:empty@href'), ['/a']);
+    expect(read('a:not(:empty)@href'), ['/b']);
+    expect(read('div@> b:gt(0)@text'), ['乙', '丙', '丁']);
+    expect(read('i@i:contains(标记)@text'), ['标记']);
+  });
+
   test('网页字段区分本层文本、分行文字、过滤后的外层标签和原样标签，链接取首项', () {
     final row = sourceRows(
       '<li data-n="书">先 <i>中</i> 后<script>1</script><style>b{}</style>'

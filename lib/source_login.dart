@@ -6,7 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 import 'source_session.dart';
-import 'source_reader.dart' show loginPost, scriptQuery, scriptSource, scriptUri, submitLogin, verificationImage;
+import 'source_reader.dart' show loginPost, scriptQuery, scriptSource, scriptUri, sourceButtonStyle, submitLogin, verificationImage;
 import 'verification.dart';
 
 import 'notice.dart';
@@ -313,11 +313,7 @@ List<Map> loginRows(Object? raw) {
       'type': type,
       'value': '',
       if (item['action'] is String) 'action': item['action'],
-      if (style is Map) ...{
-        if (style['layout_flexGrow'] case final num grow when grow > 0 && grow <= 100) 'grow': grow,
-        if (style['layout_flexBasisPercent'] case final num basis when basis >= 0 && basis <= 1) 'basis': basis,
-        'wrap': style['layout_wrapBefore'] == true,
-      },
+      ...sourceButtonStyle(style),
     });
   }
   return rows;

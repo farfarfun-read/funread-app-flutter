@@ -8,6 +8,16 @@ import 'package:funread_app_flutter/toc_search.dart';
 class _Library extends Fake implements Library {
   final reversals = <(int, String, bool)>[];
   @override
+  bool tocUiUseReplace = false;
+
+  @override
+  Future<void> displayTitles(Map book, List<Map> entries, {int? converter}) async {
+    for (final row in entries) {
+      if (row['title'] == '书') row.addAll({'rawTitle': '书', 'convertedTitle': '書', 'title': '书页'});
+    }
+  }
+
+  @override
   Future<int> reverseToc(Map book, int index, String key, bool reversed) async {
     reversals.add((index, key, reversed));
     return 3;
@@ -35,6 +45,25 @@ void main() {
     expect(tocSearch('%[.*]')('第一章 [.*]'), isTrue);
     expect(tocSearch('%%%')(''), isTrue);
     expect(tocSearch('a%a')('a'), isFalse);
+  });
+
+  testWidgets('临时目录跟随简繁和净化设置，保留书源队列原始标题', (tester) async {
+    final db = _Library();
+    const rows = [{'title': '书', 'url': 'c0', 'index': 0}];
+    await tester.pumpWidget(MaterialApp(home: Builder(
+      builder: (context) => TextButton(onPressed: () => chooseChapter(context, db, const {
+        'origin': 'source', 'bookUrl': 'book', 'type': 8,
+      }, rows, 0, persistOrder: false), child: const Text('目录入口')),
+    )));
+    for (final replace in [false, true]) {
+      db.tocUiUseReplace = replace;
+      await tester.tap(find.text('目录入口'));
+      await tester.pumpAndSettle();
+      expect(find.text(replace ? '书页' : '書'), findsOneWidget);
+      expect(find.text('书(1/1)'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('已打开的在线目录按网址显示预读后的字数，混合行高与分卷分别计算', (tester) async {
@@ -100,7 +129,8 @@ void main() {
           onWords: (value) => words = value,
           entries: [
             for (var i = 1; i <= 3; i++) {
-              'title': '净化 $i', 'rawTitle': 'Part $i', 'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0,
+              'title': '净化 $i', 'rawTitle': 'Part $i', if (i == 2) 'convertedTitle': '轉換 2',
+              'index': i - 1, 'wordCount': '100字', 'isVolume': i == 1 ? 1 : 0,
               'tag': '更新于昨天', 'isVip': 1, 'isPay': i == 3 ? 0 : 1,
             },
           ],
@@ -129,7 +159,7 @@ void main() {
     expect(find.text('更新于昨天'), findsNWidgets(2));
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(tester.widget<TabBar>(find.byType(TabBar)).indicatorColor, const Color(0xff2468ac));
-    expect(tester.widget<Text>(find.text('Part 2')).style!.color, const Color(0xff2468ac));
+    expect(tester.widget<Text>(find.text('轉換 2')).style!.color, const Color(0xff2468ac));
     expect(find.byIcon(Icons.check), findsOneWidget);
     expect(find.byWidgetPredicate((widget) => widget is ImageIcon && widget.semanticLabel == '未缓存'), findsOneWidget);
     expect(find.byTooltip('顶部'), findsOneWidget);
@@ -147,7 +177,7 @@ void main() {
       await tester.tap(find.text('使用替换'));
       await tester.pumpAndSettle();
       expect(replace, active);
-      expect(find.text(active ? '净化 2' : 'Part 2'), findsOneWidget);
+      expect(find.text(active ? '净化 2' : '轉換 2'), findsOneWidget);
       expect(find.text('Part 2(2/3)'), findsOneWidget);
       await tester.tap(find.byTooltip('更多选项'));
       await tester.pumpAndSettle();

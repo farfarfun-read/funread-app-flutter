@@ -37,7 +37,7 @@ Future<(int, int)?> chooseChapter(
   int index, {
   bool showWords = true,
   ValueChanged<bool>? onWords,
-  bool useReplace = false,
+  bool? useReplace,
   ValueChanged<bool>? onReplace,
   Future<void> Function()? onRule,
   bool splitLong = true,
@@ -55,10 +55,17 @@ Future<(int, int)?> chooseChapter(
     final words = {for (final row in fresh) if (row['wordCount'] != null) row['url']: row['wordCount']};
     chapters = [for (final row in chapters) words.containsKey(row['url']) ? {...row, 'wordCount': words[row['url']]} : row];
   }
+  final pdf = book['origin'] == 'loc_book' && (book['bookUrl'] as String).endsWith('.pdf');
+  final replace = useReplace ?? (!pdf && db.tocUiUseReplace);
+  if (!pdf && chapters.isNotEmpty && !chapters.first.containsKey('rawTitle')) {
+    // Audio, manga and preview queues still need their original titles for
+    // source requests, saving a book and resuming playback.
+    chapters = [for (final chapter in chapters) {...chapter}];
+    await db.displayTitles(book, chapters);
+  }
   if (!context.mounted) return null;
   Future<void> Function()? afterClose;
-  final saved = persistOrder && chapters.isNotEmpty && book['lastCheckTime'] is int &&
-      !(book['origin'] == 'loc_book' && (book['bookUrl'] as String).endsWith('.pdf'));
+  final saved = persistOrder && chapters.isNotEmpty && book['lastCheckTime'] is int && !pdf;
   var changed = false;
   Future<int> reorder(bool flipped) async {
     final config = jsonDecode(book['readConfig'] ?? 'null');
@@ -81,7 +88,7 @@ Future<(int, int)?> chooseChapter(
         colors: colors,
         showWords: showWords,
         onWords: onWords,
-        useReplace: useReplace,
+        useReplace: replace,
         onReplace: onReplace,
         onReverse: saved ? reorder : null,
         onRule: onRule == null ? null : () {

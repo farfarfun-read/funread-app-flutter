@@ -232,8 +232,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late Map _style = readingSettings(widget.style);
   late List<int> _taps = List<int>.from(_style['taps'] ?? defaultTaps());
   ReadingText _display = ReadingText('', [], []);
-  String _original = '';
-  int? _titleOffset;
+  FilteredChapter _filtered = (
+    text: '', titleOffset: null, effective: [], anchors: [], prefix: 0, onlineSpaces: false, conversion: [],
+  );
+  int? get _titleOffset => _filtered.titleOffset;
   BookMatches? _matches, _previousSearch;
   TextRange? _searchRange, _headingRange;
   bool _rawSearch = false;
@@ -249,7 +251,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int? _bookAnimation;
   bool _reflow = false;
   bool _splitLong = true;
-  List<int> _effective = const [];
   List<Map> _chapters = [];
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
@@ -257,7 +258,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late Future<Uint8List> Function(int, {bool refresh}) _loadImage;
   SaveDocument? _saveImage;
   bool _imagesOnly = false;
-  List<int> _anchors = const [];
+  List<int> get _anchors => _filtered.anchors;
   String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? 'DEFAULT';
   final _imageSizes = <int, Size>{};
   final _figures = <int, (int, double)>{};
@@ -452,7 +453,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _message('字体载入失败，使用系统字体  $error');
       }
       final state = await openReader(db, 'text', _url, recover: widget.onMissingSource);
-      final entries = await db.readingDirectory(state['book']);
+      final entries = await db.readingDirectory(state['book'], converter: _style['converter'] ?? 0);
       if (!mounted || request != _request) return;
       _beforeJump = null;
       _previousSearch = null;
@@ -588,7 +589,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         }
         return sourceImage(images[i], source);
       }
-      var filtered = await db.filteredChapter(book, row, page.text, anchors: page.anchors);
+      final int converter = _style['converter'] ?? 0;
+      var filtered = await db.filteredChapter(book, row, page.text, anchors: page.anchors, converter: converter);
       if (!mounted || request != _request) return;
       TextRange? range, heading;
       var rawSearch = false;
@@ -602,11 +604,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           }
           if (range == null) heading = matches.locate(ReadingText(hit.title, [], []));
         } else {
-          final visible = await ReadingText.create(filtered.text, _style, hidden: hidden);
+          final visible = await ReadingText.fromChapter(filtered, _style);
           range = matches.locate(visible);
           if (range == null && !matches.useReplace && mounted && request == _request) {
-            final original = await db.filteredChapter(book, row, page.text, anchors: page.anchors, useReplace: false);
-            range = matches.locate(await ReadingText.create(original.text, _style, hidden: original.titleOffset ?? 0));
+            final original = await db.filteredChapter(book, row, page.text,
+                anchors: page.anchors, useReplace: false, converter: converter);
+            range = matches.locate(await ReadingText.fromChapter(original, _style));
             if (range != null) {
               rawSearch = true;
               filtered = original;
@@ -622,27 +625,20 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           _position = position = range?.start ?? 0;
         }
       }
-      final body = filtered.text;
-      final anchors = filtered.anchors;
-      final imagesOnly = body.trim().isEmpty && anchors.isNotEmpty;
-      final String raw = imagesOnly ? '' : body.isEmpty ? _chapter['title'] : body;
       final offset = filtered.titleOffset ?? 0;
       // A search hit in the hidden title still needs a visible highlight.
-      final display = await _render(raw, _style, range != null && position < offset ? 0 : offset, anchors);
+      final display = await _render(filtered, _style, reveal: range != null && position < offset);
       if (!mounted || request != _request) return;
       setState(() {
         _images = images;
         _loadImage = image;
-        _imagesOnly = imagesOnly;
-        _anchors = anchors;
+        _imagesOnly = filtered.anchors.isNotEmpty && display.text.length == display.images.length;
+        _filtered = filtered;
         _imageSizes.clear();
         _figures.clear();
-        _effective = filtered.effective;
         _rawSearch = rawSearch;
         _headingRange = heading;
         _searchRange = range;
-        _titleOffset = filtered.titleOffset;
-        _original = raw;
         _display = display;
         _text = display.text;
         _layout = null;
@@ -660,9 +656,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<ReadingText> _render(String raw, Map style, int hidden, List<int> anchors) async {
-    final display = await ReadingText.create(raw, style, hidden: hidden);
-    return _imageStyle == 'TEXT' ? display.withImages(anchors) : display;
+  Future<ReadingText> _render(FilteredChapter chapter, Map style, {bool reveal = false}) async {
+    final display = await ReadingText.fromChapter(chapter, style, reveal: reveal);
+    if (display.text.isEmpty && chapter.anchors.isEmpty) return ReadingText(_chapter['title'], [], []);
+    return _imageStyle == 'TEXT' ? display.withImages(chapter.anchors) : display;
   }
 
   Future<void> _pictures() => showPhotos(context, count: _images.length, load: _loadImage);
@@ -1695,7 +1692,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final action = result.remove('readerAction');
       final next = readingSettings(result);
       final changed = next['preDownloadNum'] != previous['preDownloadNum'];
-      final display = await _render(_original, next, _display.hidden, _anchors);
+      final convert = (next['converter'] ?? 0) != (previous['converter'] ?? 0);
+      final display = convert ? _display : await _render(_filtered, next, reveal: _display.hidden == 0);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
         final int slot = paper['slot'] ?? i;
@@ -1730,9 +1728,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _menu = false;
       });
       _screen();
-      if (changed) _prefetch();
+      if (changed && !convert) _prefetch();
       widget.onStyle(next);
       widget.onFontSize(_font);
+      if (convert) await _open(resume: true, jump: (_chapter['index'], _position));
+      if (!mounted) return;
       if (action is int) _tap(action);
     } catch (e) {
       if (mounted) restore();
@@ -2019,7 +2019,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (action == 26) {
         final rules = {for (final rule in await db.replacements()) rule['id']: rule};
         if (!mounted || generation != _request) return;
-        final rows = [for (final id in _effective) if (rules.containsKey(id)) rules[id] as Map];
+        final rows = [for (final id in _filtered.effective) if (rules.containsKey(id)) rules[id] as Map];
         final choice = await readerSheet<int>(
           context,
           FractionallySizedBox(
@@ -2122,13 +2122,24 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             : await db.cachedText(row));
         if (body == null) throw const FormatException('未找到章节正文');
         if (action == 21) body = String.fromCharCodes(body.runes.toList().reversed);
-        final format = {'indent': action == 17 ? _style['indent'] : 0};
-        final display = await ReadingText.create(body, format);
+        final int converter = _style['converter'] ?? 0;
+        Future<ReadingText> editorText(String raw) async {
+          if (action == 21) return ReadingText(raw, [], []);
+          final filtered = await db.filteredChapter(_book, row, raw, converter: converter);
+          return ReadingText.fromChapter(filtered, _style);
+        }
+        final display = await editorText(body);
         if (!mounted || generation != _request) return;
         final colors = _colors;
         final String original = row['rawTitle'] ?? row['title'];
         final editor = ChapterEditorPanel(
           title: original,
+          displayTitle: action == 17 ? row['title'] : original,
+          formatTitle: action == 21 ? null : (title) async {
+            final entry = <String, dynamic>{'title': title};
+            await db.displayTitles(_book, [entry], converter: converter);
+            return entry['title'];
+          },
           body: display,
           offset: _position,
           edited: previous != null,
@@ -2140,7 +2151,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 : (await chapterSource(db, _book, _source, _chapters, _index,
                     refresh: ChapterRefresh.current, live: () => mounted && generation == _request)).text;
             if (raw.trim().isEmpty) throw const FormatException('未找到章节正文');
-            final restored = await ReadingText.create(raw, format);
+            final restored = await editorText(raw);
             if (!mounted || generation != _request) throw const FormatException('章节已变更');
             if (previous != null) {
               await db.editChapter(row, previous, original, null);
@@ -2391,9 +2402,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       var headingHeight = 0.0;
       final selectedHeading = _matches == null ? null : _headingRange;
       final String title = selectedHeading == null ? _chapter['title'] : _matches!.current.title;
-      final inlineTitle = _titleOffset != 0 && _display.hidden == 0 &&
-          (_original.startsWith('$title\n') || _original.startsWith('$title\r'));
-      if (selectedHeading != null || (!_imagesOnly || separate) && title.isNotEmpty && _original != title && !inlineTitle &&
+      final original = _text == title ? title : _filtered.text;
+      final inlineTitle = _display.hidden == 0 && (_titleOffset == null
+          ? original.startsWith('$title\n') || original.startsWith('$title\r')
+          : _titleOffset! > 0);
+      if (selectedHeading != null || (!_imagesOnly || separate) && title.isNotEmpty && original != title && !inlineTitle &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
@@ -2449,7 +2462,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       if (_imagesOnly) {
         _position = _page;
-      } else if (_lastPage || _position > _original.length) {
+      } else if (_lastPage || _position > _display.original(_text!.length)) {
         _position = _display.original(_starts[_page]);
       }
       _lastPage = false;

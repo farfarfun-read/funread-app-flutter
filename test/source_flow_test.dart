@@ -722,6 +722,23 @@ void main() {
     expect((await db.directory(url)).map((row) => row['title']), ['1上卷', '2甲', '3乙']);
   }));
 
+  test('校验和调试会读取带正文链接的卷，单章回绕首章地址并阻止重复翻页', () => connect(() async {
+    final source = {
+      ..._source,
+      'ruleToc': {'chapterList': 'li:has(a)', 'chapterName': 'text', 'chapterUrl': 'a@href', 'isVolume': 'text'},
+      'ruleContent': {
+        'content': 'p@text@js:if (!nextChapterUrl.endsWith("/two")) throw Error("缺少回绕地址"); result',
+        'nextContentUrl': '@js:nextChapterUrl',
+      },
+    };
+    const options = {'search': true, 'info': true, 'chapters': true, 'content': true};
+    await checkSource(source, false, options, () => true);
+    expect(requests.where((r) => r.uri.path == '/two'), hasLength(1));
+    final logs = await debugSource(source, false, '++$_origin/novel/toc').toList();
+    expect(requests.where((r) => r.uri.path == '/two'), hasLength(2));
+    expect(logs.last, isNotEmpty);
+  }));
+
   test('调试输出仅记录同站请求重放后的最终脚本日志', () => connect(() async {
     final logs = await debugSource({
       ..._source,
@@ -1165,6 +1182,23 @@ void main() {
     expect(page.text, '甲&乙\n丙😀\n<图>');
     expect(page.images, ['$_origin/novel/a.jpg?x=1&y=2']);
     expect(page.anchors, [7]);
+  }));
+
+  test('正文清理重复转义的段首空格，保留插图、示例文字和全文替换后的 UTF-16 位置', () => connect(() async {
+    const escaped = '&amp;nbsp;';
+    final html = '<article>上段<br><br>${escaped * 8}有一门手艺😀'
+        '<img src="a.jpg?x=1&amp;y=2"><br>&amp;#160;&amp;#xA0;下段&lt;b&gt;</article>';
+    Future<ChapterContent> read(Map rule) => onlineChapterPage({
+      ..._source, 'ruleContent': {'content': '@js:${jsonEncode(html)}', ...rule},
+    }, {'url': '$_origin/novel/index'}, null);
+    final page = await read({});
+    expect(page.text, '上段\n 有一门手艺😀\n 下段<b>');
+    expect(page.anchors, ['上段\n 有一门手艺😀'.length]);
+    expect(page.images, ['$_origin/novel/a.jpg?x=1&y=2']);
+    final replaced = await read({'replaceRegex': '##有一门##&nbsp;&nbsp;一门'});
+    expect(replaced.text, '上段\n 一门手艺😀\n下段<b>');
+    expect(replaced.anchors, ['上段\n 一门手艺😀'.length]);
+    expect(replaced.images, page.images);
   }));
 
   test('正文规则可选择移除插图，保留原文对象替换字符和其余 UTF-16 锚点', () => connect(() async {

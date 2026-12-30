@@ -18,6 +18,7 @@ import 'photo.dart';
 import 'reader_theme.dart';
 import 'source_login.dart';
 import 'source_reader.dart';
+import 'web_file.dart';
 
 Future<bool?> confirmRemoveBook(BuildContext context, Map colors, {required bool privateCopy, int count = 1}) {
   var removeFile = false;
@@ -92,10 +93,11 @@ class LibraryBookInfo extends StatefulWidget {
     super.key, required this.library, required this.matches, required this.colors, required this.cover,
     required this.search, required this.read, required this.savedAction, required this.editOrigin,
     required this.pickGroups, required this.pickSource, required this.loadCover, this.ink = false,
-    this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true,
+    this.saved, this.groups = const [], this.hasToc = true, this.deleteAlert = true, this.bookFolder,
   }) : assert(saved != null || matches.isNotEmpty);
 
   final Map? saved;
+  final Future<Uri?> Function()? bookFolder;
   final List<Map> groups;
   final bool hasToc, deleteAlert;
   final Library library;
@@ -126,6 +128,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   late bool _deleteAlert = widget.deleteAlert;
   Library get db => widget.library;
   Map get _source => _match.$1;
+  bool get _webFile => _saved == null ? _source['bookSourceType'] == 3 : savedWebFile(_saved!);
   Map get _book => _saved ?? _details ?? _match.$2;
   bool get _splitLong {
     try {
@@ -210,6 +213,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
       if (_match.$2['customCoverUrl'] != null) data['customCoverUrl'] = _match.$2['customCoverUrl'];
       setState(() => _details = data);
+      if (_webFile) return;
       final entries = await onlineDirectory(source, data);
       if (mounted && request == _request) setState(() => _chapters = entries);
     } catch (error) {
@@ -225,13 +229,29 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _error = null;
       _match = (selection.source, selection.book);
       _details = selection.book;
-      _chapters = selection.chapters;
+      _chapters = _webFile ? null : selection.chapters;
     });
   }
 
   Future<void> _open(String action) async {
     final data = _details;
     final chapters = _chapters;
+    if (_webFile && (data != null || _saved != null)) {
+      final path = _saved != null
+          ? await importSavedWebFile(context, db, _saved!, bookFolder: widget.bookFolder)
+          : await importWebFile(context, db, _source, data!, bookFolder: widget.bookFolder, groups: {
+              for (final row in _groups)
+                if ((row['groupId'] > 0 || row['groupId'] == -9223372036854775808) &&
+                    _mask & (row['groupId'] as int) != 0) row['groupId']: row['groupName'],
+            });
+      if (!mounted || path == null) return;
+      await _reloadSaved(path);
+      if (mounted && _saved != null && action == 'read') {
+        await widget.read(path);
+        await _reloadSaved(path);
+      }
+      return;
+    }
     if (data == null || chapters == null) {
       throw FormatException(_error ?? context.label('loading', '加载中…'));
     }
@@ -386,12 +406,22 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         case '更新目录':
           if (_saved == null) {
             await _refreshOrigin();
+          } else if (_webFile) {
+            final (_, data) = await savedWebFileDetails(db, book);
+            if (mounted) {
+              setState(() => _saved = {
+                ...book,
+                for (final key in ['intro', 'coverUrl', 'kind', 'wordCount']) key: ?data[key],
+              });
+            }
           } else {
             await widget.savedAction(book, '更新目录');
             await _reloadSaved(book['bookUrl']);
           }
         default:
-          if (_saved != null) {
+          if (action == 'read' && _webFile) {
+            await _open(action);
+          } else if (_saved != null) {
             final next = await widget.savedAction(book, action);
             await _reloadSaved(next ?? book['bookUrl']);
           } else if (action == 'source') {
@@ -430,7 +460,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           'name': book['name'] ?? '', 'author': book['author'] ?? '', 'by': book['author'] ?? '',
           'intro': book['customIntro'] ?? book['intro'] ?? '',
           'shelf': _saved != null, 'from': book['originName'] ?? '',
-          'local': local, 'hasToc': widget.hasToc,
+          'local': local, 'hasToc': widget.hasToc && !_webFile,
           '允许更新': book['canUpdate'] == 1, '删除提醒': _deleteAlert,
           '拆分超长章节': _splitLong,
           'latest': _saved == null ? chapters?.last['title'] ?? book['latestChapterTitle'] ?? ''
@@ -450,14 +480,14 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           if ((source?['loginUrl'] ?? '').trim().isNotEmpty) '登录',
           if (_saved != null) '置顶',
           if (source != null) ...['设置源变量', '设置书籍变量'],
-          '拷贝书籍 URL', if (!local) '拷贝目录 URL',
-          if (_saved != null && source != null) '允许更新',
+          '拷贝书籍 URL', if (!local && !_webFile) '拷贝目录 URL',
+          if (_saved != null && source != null && !_webFile) '允许更新',
           if (local && widget.hasToc && url.endsWith('.txt')) '拆分超长章节',
           '删除提醒',
-          if (_saved != null && !local) '清理缓存',
+          if (_saved != null && !local && !_webFile) '清理缓存',
           '日志',
         ],
-        offlineAction: _saved == null ? null : type & 96 != 0 ? '媒体离线'
+        offlineAction: _saved == null || _webFile ? null : type & 96 != 0 ? '媒体离线'
             : type & 8 != 0 && !url.endsWith('.pdf') ? '离线、搜索与导出' : null,
         onAction: _act,
       ),

@@ -12,7 +12,7 @@ void main() {
           controller: controller,
           loading: false,
           accent: Colors.indigo,
-          home: () {},
+          reselect: (_) {},
           up: () {},
           inFolder: false,
           pages: [for (final name in names) Center(child: Text('$name内容'))],
@@ -46,7 +46,7 @@ void main() {
           controller: pages,
           loading: true,
           accent: Colors.indigo,
-          home: () => events.add('home'),
+          reselect: (index) => events.add('tab$index'),
           up: () => events.add('up'),
           inFolder: true,
           pages: [
@@ -65,6 +65,17 @@ void main() {
     await tester.pump();
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('书架'));
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(events, isEmpty);
+    await tester.tap(find.bySemanticsLabel('书架'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.bySemanticsLabel('发现'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.bySemanticsLabel('发现'));
+    await tester.pump(const Duration(milliseconds: 90));
+    await tester.tap(find.bySemanticsLabel('发现'));
+    await tester.pump();
+    expect(events, ['tab0', 'tab1']);
     await tester.tap(find.bySemanticsLabel('订阅'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byType(TextField), '读报');
@@ -81,7 +92,7 @@ void main() {
     expect(find.text('书架内容'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(events, ['home', 'up']);
+    expect(events, ['tab0', 'tab1', 'up']);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

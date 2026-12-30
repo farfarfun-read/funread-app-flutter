@@ -15,6 +15,8 @@ import 'package:xml/xpath.dart';
 import 'api.dart';
 import 'diagnostics.dart';
 
+part 'source_selectors.dart';
+
 const defaultUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 String sourceUserAgent = defaultUserAgent;
@@ -227,7 +229,7 @@ class _Rules {
     }
   }
 
-  dynamic apply(dynamic row, String rule, {required bool list, String? body}) {
+  dynamic apply(dynamic row, String rule, {required bool list, String? body, bool stringList = false}) {
     final original =
         body ??
         switch (row) {
@@ -249,9 +251,14 @@ class _Rules {
             : result is String
             ? _document(result)
             : result;
-        result = list
-            ? [for (final item in _select(input, code)) item is Element ? item.outerHtml : item]
-            : _plainField(input, code);
+        if (stringList) {
+          final values = _plainField(input, code, stringList: true);
+          result = values.isEmpty ? <String>[] : values.split('\n');
+        } else {
+          result = list
+              ? [for (final item in _select(input, code)) item is Element ? item.outerHtml : item]
+              : _plainField(input, code);
+        }
       }
     }
     return result;
@@ -392,6 +399,41 @@ Future<void> downloadMedia(
   await _request(url, source: source, output: output, audio: audio, cancel: cancel);
 }
 
+Future<String?> webFileHeader(Uri url, Map source) async {
+  String? name;
+  await _request(url.toString(), source: source, bookFile: true, metadata: (headers) {
+    final raw = headers.value('content-disposition');
+    if (raw != null) {
+      final fields = HeaderValue.parse(raw, preserveBackslash: true).parameters;
+      final encoded = RegExp("^([^']+)'[^']*'(.+)").firstMatch(fields['filename*'] ?? '');
+      if (encoded != null) {
+        try {
+          final bytes = latin1.encode(Uri.decodeQueryComponent(encoded[2]!.replaceAll('+', '%2B'), encoding: latin1));
+          name = decodeSource(encoded[1]!, bytes);
+        } on FormatException {
+          // An invalid extended name can coexist with a usable plain filename.
+        }
+      }
+      name ??= fields['filename'];
+    }
+    if (headers.value('location') case final String target when name == null) {
+      name = sourceUri(target, url).pathSegments.lastOrNull;
+    }
+  });
+  return name;
+}
+
+Future<void> downloadWebFile(Uri url, Map source, File file) async {
+  if (url.data case final data?) {
+    if (!data.isBase64 || data.contentText.length > 16 << 20) throw const FormatException('书籍数据无效或过大');
+    final bytes = data.contentAsBytes();
+    if (bytes.isEmpty) throw const FormatException('书籍文件为空');
+    await file.writeAsBytes(bytes);
+    return;
+  }
+  await _request(url.toString(), source: source, output: file, bookFile: true);
+}
+
 typedef _Response = ({Uri base, Uint8List data, String charset, int status, String message, String? contentType});
 
 String loginPost(Map source, String address) {
@@ -443,6 +485,8 @@ Future<_Response> _request(
   required Map source,
   File? output,
   bool audio = false,
+  bool bookFile = false,
+  void Function(HttpHeaders)? metadata,
   bool script = false,
   bool speech = false,
   Future<void> Function(List<int> chunk)? speechChunk,
@@ -462,11 +506,13 @@ Future<_Response> _request(
       ? 'speech'
       : audio
       ? 'audio'
+      : bookFile
+      ? 'book'
       : 'document';
   final plan = _plan({
     'action': 'request',
     'kind': kind,
-    'method': (options['method'] ?? 'GET').toString(),
+    'method': metadata != null ? 'HEAD' : (options['method'] ?? 'GET').toString(),
     'headers': [
       ['User-Agent', sourceUserAgent],
       for (final headers in [_map(source['header']), _map(options['headers'])])
@@ -526,6 +572,11 @@ Future<_Response> _request(
         request.add(utf8.encode(body is String ? body : jsonEncode(body)));
       }
       final response = await request.close();
+      if (metadata != null) {
+        if (response.statusCode < 400) metadata(response.headers);
+        return (base: target, data: Uint8List(0), charset: '', status: response.statusCode,
+            message: response.reasonPhrase, contentType: null);
+      }
       // HttpClientResponse.isRedirect only recognizes 303 after a POST.
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
         if (login) throw const FormatException('登录表单不允许重定向');
@@ -570,16 +621,21 @@ Future<_Response> _request(
       }
       if (output != null) {
         final type = response.headers.contentType?.mimeType ?? '';
-        if (type.startsWith('text/') || type == 'application/json') throw const FormatException('未收到媒体文件');
+        final plain = bookFile && const {'text/plain', 'text/markdown'}.contains(type);
+        if ((type.startsWith('text/') && !plain) || type == 'application/json' ||
+            (bookFile && type == 'application/xhtml+xml')) {
+          throw FormatException(bookFile ? '未收到书籍文件' : '未收到媒体文件');
+        }
+        if (response.contentLength > limit) throw FormatException(bookFile ? '书籍文件过大' : '媒体文件过大');
         final file = await output.open(mode: FileMode.write);
         var size = 0;
         try {
           await for (final chunk in response.timeout(const Duration(seconds: 35))) {
             size += chunk.length;
-            if (size > limit) throw const FormatException('媒体文件过大');
+            if (size > limit) throw FormatException(bookFile ? '书籍文件过大' : '媒体文件过大');
             await file.writeFrom(chunk);
           }
-          if (size == 0) throw const FormatException('媒体文件为空');
+          if (size == 0) throw FormatException(bookFile ? '书籍文件为空' : '媒体文件为空');
         } finally {
           await file.close();
         }
@@ -621,26 +677,67 @@ Future<String> _decode(Uint8List data, String charset) => Isolate.run(() {
   return decodeSource(charset, data);
 });
 
-Map<String, String> sourceCategories(Map source, bool rss) {
+Map<String, Object> sourceButtonStyle(Object? style) => {
+  if (style is Map) ...{
+    if (style['layout_flexGrow'] case final num grow when grow > 0 && grow <= 100) 'grow': grow,
+    if (style['layout_flexBasisPercent'] case final num basis when basis >= 0 && basis <= 1) 'basis': basis,
+    'wrap': style['layout_wrapBefore'] == true,
+  },
+};
+
+List<Map> _categoryRows(Map source, {bool rss = false}) {
   String value = (source[rss ? 'sortUrl' : 'exploreUrl'] ?? '').trim();
-  if (value.toLowerCase().startsWith('@js:') || value.toLowerCase().startsWith('<js>')) {
+  if (_script.matchAsPrefix(value) != null) {
     final base = Uri.parse(source[rss ? 'sourceUrl' : 'bookSourceUrl']);
     final items = _Rules(source, base).apply('', value, list: false);
-    value = items is String ? items : jsonEncode(items);
+    value = items == null ? '' : items is String ? items.trim() : jsonEncode(items);
   }
-  if (value.isEmpty) return {};
+  if (value.isEmpty) return [];
   if (value.startsWith('[')) {
-    return {
-      for (final row in jsonDecode(value) as List)
-        if (row['url'] != null && row['title'] != null) row['title']: row['url'],
-    };
+    final rows = jsonDecode(value) as List;
+    return [
+      for (final row in rows)
+        if (row is Map && row['title'] is String)
+          {'title': row['title'], 'url': row['url'] as String?, ...sourceButtonStyle(row['style'])},
+    ];
   }
-  final categories = <String, String>{};
-  for (final item in value.split(RegExp(r'&&|\r?\n'))) {
+  final categories = <Map>[];
+  for (final item in value.split(RegExp(r'(?:&&|\r?\n)+'))) {
     final split = item.indexOf('::');
-    if (split > 0) categories[item.substring(0, split).trim()] = item.substring(split + 2).trim();
+    if (item.trim().isEmpty) continue;
+    categories.add({
+      'title': (split < 0 ? item : item.substring(0, split)).trim(),
+      'url': split < 0 ? null : item.substring(split + 2).trim(),
+    });
   }
   return categories;
+}
+
+Map<String, String> sourceCategories(Map source, bool rss) => {
+  for (final row in _categoryRows(source, rss: rss))
+    if (row['url'] != null && row['title'] != '') row['title']: row['url'],
+};
+
+// Keep dynamic category URLs in memory only. They may depend on private source variables.
+class ExploreCategoriesCache {
+  final _entries = <String, ((Object?, String?, String?), Future<List<Map>>)>{};
+  void remove(String origin) => _entries.remove(origin);
+
+  Future<List<Map>> load(Map source) async {
+    final String origin = source['bookSourceUrl'];
+    final key = (source['lastUpdateTime'], source['exploreUrl'] as String?, source[#variable] as String?);
+    final entry = _entries[origin];
+    if (entry != null && entry.$1 == key) return entry.$2;
+    final pending = evaluateSource(source, _categoryRows);
+    if (_entries.length >= 32) _entries.remove(_entries.keys.first);
+    _entries[origin] = (key, pending);
+    try {
+      return await pending;
+    } catch (_) {
+      if (_entries[origin]?.$2 == pending) _entries.remove(origin);
+      rethrow;
+    }
+  }
 }
 
 Iterable<dynamic> _descendants(dynamic root) sync* {
@@ -820,6 +917,7 @@ List<Element> _matches(Node root, String selector, bool css) {
         }) item,
     ];
   }
+  if (_extendedCss.hasMatch(selector)) return _JsoupSelector(root, query).select(selector);
   final result = query(selector);
   if (root is Element && (selector == root.localName || selector == '#${root.id}' ||
       selector.startsWith('.') && root.classes.contains(selector.substring(1)))) {
@@ -944,7 +1042,7 @@ String _captured(List row, Match match) {
   return index < row.length ? row[index]?.toString() ?? '' : '';
 }
 
-String _value(dynamic row, String? expression, _Rules context, {bool first = false}) {
+String _value(dynamic row, String? expression, _Rules context, {bool first = false, bool stringList = false}) {
   if (expression == null || expression.isEmpty) return '';
   if (_put.hasMatch(expression)) {
     expression = expression.replaceAllMapped(_put, (match) {
@@ -957,8 +1055,10 @@ String _value(dynamic row, String? expression, _Rules context, {bool first = fal
     if (expression.isEmpty) return '';
   }
   if (_script.hasMatch(expression)) {
-    final result = context.apply(row, expression, list: false);
+    final result = context.apply(row, expression, list: false, stringList: stringList);
     if (result == null) return '';
+    if (stringList && result is List) return result.whereType<String>().join('\n');
+    if (stringList && result is! String) return '';
     return result is List ? result.join('\n') : result.toString();
   }
   if (expression.contains('{{') || _get.hasMatch(expression)) {
@@ -977,11 +1077,13 @@ String _value(dynamic row, String? expression, _Rules context, {bool first = fal
           : row is Document
           ? row.outerHtml
           : row;
-      return context.run(text, raw)?.toString() ?? '';
+      final value = context.run(text, raw);
+      if (stringList && value is List) return value.whereType<String>().join('\n');
+      return value?.toString() ?? '';
     });
     return start < 0 ? expanded : _replaceField(expanded, expression.substring(start).split('##'));
   }
-  return _plainField(row, expression, first: first);
+  return _plainField(row, expression, first: first, stringList: stringList);
 }
 
 String _outerHtml(dynamic item, bool clean) {
@@ -995,7 +1097,7 @@ String _outerHtml(dynamic item, bool clean) {
   return copy.outerHtml;
 }
 
-String _plainField(dynamic row, String? expression, {bool first = false}) {
+String _plainField(dynamic row, String? expression, {bool first = false, bool stringList = false}) {
   if (expression == null || expression.isEmpty) return '';
   final sections = expression.split('##');
   if (row is List && _capture.hasMatch(sections.first)) {
@@ -1021,6 +1123,10 @@ String _plainField(dynamic row, String? expression, {bool first = false}) {
     final attributes = <String>{};
     for (final item in _selectOne(row, path)) {
       if (item == null) continue;
+      if (stringList && item is List) {
+        values.addAll(item.whereType<String>());
+        continue;
+      }
       if (item is! Element && item is! Document) {
         values.add(item.toString());
         continue;
@@ -1040,6 +1146,7 @@ String _plainField(dynamic row, String? expression, {bool first = false}) {
     }
     return values;
   }, skipEmpty: true);
+  if (stringList) return results.map((s) => _replaceField(s.trim(), sections).trim()).join('\n');
   final value = first && (row is Element || row is Document) && !_xpathRule(sections.first)
       ? results.firstOrNull ?? '' : results.join('\n');
   return _replaceField(value.trim(), sections).trim();
@@ -1130,6 +1237,20 @@ bool matchesBookUrl(String pattern, String url) =>
 
 final _bookNameSuffix = RegExp(r'\s+作\s*者.*|\s+\S+\s+著');
 
+({Uri url, String? type}) webFileTarget(String raw, [Uri? base]) {
+  // Result links are data. Only the extension hint from URL options is needed for a download.
+  final split = raw.indexOf(RegExp(r',\s*\{'));
+  final value = (split < 0 ? raw : raw.substring(0, split)).trim();
+  final hint = split < 0 ? null : _map(raw.substring(split + 1))['type'];
+  final type = hint is String && RegExp(r'^[a-zA-Z0-9]{1,5}$').hasMatch(hint) ? hint.toLowerCase() : null;
+  if (value.toLowerCase().startsWith('data:')) {
+    final data = UriData.parse(value);
+    if (!data.isBase64 || data.contentText.length > 16 << 20) throw const FormatException('书籍数据无效或过大');
+    return (url: data.uri, type: type);
+  }
+  return (url: sourceUri(value, base), type: type);
+}
+
 Map _bookFields(dynamic row, Map rules, _Rules scope, {required bool details}) {
   final book = scope.book!;
   String read(String key) => _field(row, rules[key == 'latestChapterTitle' ? 'lastChapter' : key], scope.base, key, scope);
@@ -1152,9 +1273,26 @@ Map _bookFields(dynamic row, Map rules, _Rules scope, {required bool details}) {
       if (!details) book[key] = '';
     }
   }
-  final link = details ? 'tocUrl' : 'bookUrl';
-  final url = read(link);
-  book[link] = url.isEmpty ? scope.base.toString() : url;
+  if (details && scope.source['bookSourceType'] == 3) {
+    final urls = <String>{};
+    final links = _value(row, rules['downloadUrls'], scope, stringList: true);
+    for (final raw in links.split('\n')) {
+      if (raw.trim().isEmpty) continue;
+      try {
+        final (:url, :type) = webFileTarget(raw, scope.base);
+        urls.add(type == null ? url.toString() : '$url,{"type":"$type"}');
+      } on FormatException {
+        // Skip an invalid mirror without losing usable downloads from the same book.
+      }
+    }
+    if (urls.isEmpty) throw const FormatException('下载链接为空');
+    book.remove('tocUrl');
+    book['downloadUrls'] = urls.toList();
+  } else {
+    final link = details ? 'tocUrl' : 'bookUrl';
+    final url = read(link);
+    book[link] = url.isEmpty ? scope.base.toString() : url;
+  }
   if (scope.values.isNotEmpty) {
     final variables = {..._map(book['variable']), ...scope.values}..removeWhere((_, value) => value == null);
     book['variable'] = jsonEncode(variables);
@@ -1420,7 +1558,15 @@ Future<void> _formatTitles(String script, List<Map> rows) async {
   }
 }
 
+// List and URL imports may save a file source before a file is selected in the reader.
+Future<List<Map>> shelfDirectory(Map source, Map book) async {
+  if (source['bookSourceType'] != 3) return onlineDirectory(source, book);
+  if (book['downloadUrls'] case final List urls when urls.isNotEmpty) return const [];
+  throw const FormatException('下载链接为空');
+}
+
 Future<List<Map>> onlineDirectory(Map source, Map book) async {
+  if (source['bookSourceType'] == 3) throw const FormatException('请在书籍详情中选择要导入的文件');
   final rules = _map(source['ruleToc']);
   final String list = rules['chapterList'] ?? '';
   final reverse = list.startsWith('-');
@@ -1637,20 +1783,34 @@ Future<ChapterContent> onlineChapterPage(Map source, Map chapter, String? nextCh
     nextChapter: nextChapter,
     titleRule: rules['title'],
   );
-  final filtered = await state.replace(source, rules['replaceRegex'], pages.map((part) => part.$1).join('\n'), nextChapter);
+  final imageTag = RegExp(r'<img src="([^"<>]+)">');
+  var filtered = pages.map((part) => part.$1).join('\n');
+  final String? replace = rules['replaceRegex'];
+  if (replace != null && replace.isNotEmpty) {
+    // The full-chapter rule sees trimmed lines, even when a source escaped the indentation twice.
+    final input = filtered.splitMapJoin(imageTag, onNonMatch: normalizeOnlineSpaces);
+    filtered = await state.replace(source, replace, input, nextChapter);
+  }
   final available = {for (final part in pages) ...part.$2};
   final images = <String>[];
   final anchors = <int>[];
-  var removed = 0;
-  final plain = available.isEmpty ? filtered : filtered.replaceAllMapped(RegExp(r'<img src="([^"<>]+)">'), (match) {
-    final link = match[1]!;
-    if (!available.contains(link)) return match[0]!;
-    if (images.length >= 2048) throw const FormatException('章节插图过多');
-    images.add(link);
-    anchors.add(match.start - removed);
-    removed += match.end - match.start;
-    return '';
-  });
+  // Rules may return escaped indentation after HTML decoding. Only clean the
+  // text between illustrations, so URLs and UTF-16 positions stay intact.
+  final body = StringBuffer();
+  var start = 0;
+  if (available.isNotEmpty) {
+    for (final match in imageTag.allMatches(filtered)) {
+      final link = match[1]!;
+      if (!available.contains(link)) continue;
+      if (images.length >= 2048) throw const FormatException('章节插图过多');
+      body.write(normalizeOnlineSpaces(filtered.substring(start, match.start)));
+      images.add(link);
+      anchors.add(body.length);
+      start = match.end;
+    }
+  }
+  body.write(normalizeOnlineSpaces(filtered.substring(start)));
+  final plain = body.toString();
   if (plain.trim().isEmpty && images.isEmpty && !state.chapter['isVolume']) {
     throw const FormatException('未找到正文');
   }
@@ -1940,15 +2100,17 @@ Future<void> checkSource(Map source, bool rss, Map options, bool Function() acti
   }
 }
 
+(Map, String)? _firstChapter(List<Map> chapters) {
+  final readable = chapters.where((row) => !virtualVolume(row)).take(2).toList();
+  return readable.isEmpty ? null : (readable.first, readable.last['url'] as String);
+}
+
 Future<void> _checkBook(Map source, Map book, Map options, bool Function() active) async {
   if (options['info'] != true || !active()) return;
   final details = (book['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, book) : book;
   if (options['chapters'] != true || source['bookSourceType'] == 3 || !active()) return;
-  final chapters = await onlineDirectory(source, details);
-  final readable = chapters.where((c) => c['volume'] != true).take(2).toList();
-  if (readable.isEmpty) throw const FormatException('未找到可读章节');
-  final chapter = readable.first;
-  final String? next = readable.length == 2 ? readable.last['url'] : null;
+  final (chapter, next) = _firstChapter(await onlineDirectory(source, details)) ??
+      (throw const FormatException('未找到可读章节'));
   if (options['content'] != true || !active()) return;
   final type = source['bookSourceType'];
   if (type == 1 || type == 2) {
@@ -2032,16 +2194,19 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw) async* 
       book = await onlineDetails(source, book);
       yield "${book['name']}  ${book['author']}";
     }
+    if (source['bookSourceType'] == 3) {
+      yield log('文件类书源跳过解析目录');
+      return;
+    }
     yield log("目录 ${book['tocUrl']}");
     final entries = await onlineDirectory(source, book);
     yield log('共 ${entries.length} 章');
     for (final entry in entries.take(5)) {
       yield "${entry['title']}\n${entry['url']}";
     }
-    final readable = entries.where((c) => c['volume'] != true).take(2).toList();
-    if (readable.isEmpty) return;
-    row = readable.first;
-    if (readable.length == 2) next = readable.last['url'];
+    final first = _firstChapter(entries);
+    if (first == null) return;
+    (row, next) = first;
   }
   yield log("正文 ${row['url']}");
   final type = source['bookSourceType'];

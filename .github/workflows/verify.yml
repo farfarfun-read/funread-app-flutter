@@ -32,6 +32,11 @@ on:
         type: boolean
         default: false
 
+      file_compare:
+        description: 对照双版文件书源、下载选择、目录授权和压缩包内书籍导入
+        type: boolean
+        default: false
+
       reader_compare:
         description: 对照原版与 Flutter 的简体中文 TXT 阅读、菜单及目录
         type: boolean
@@ -289,7 +294,8 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Includes a second installation, backup round trip, and background playback on the ARM bridge.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -342,7 +348,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -51,6 +51,7 @@ import 'library_pdf.dart';
 import 'library_reader.dart';
 import 'library_rules.dart';
 import 'library_sources.dart';
+import 'explore.dart' show ExploreListState;
 import 'library_web.dart';
 import 'link_rule.dart';
 import 'main_navigation.dart';
@@ -67,6 +68,7 @@ import 'shelf.dart';
 import 'shelf_settings.dart';
 import 'search_scope.dart';
 import 'source_reader.dart';
+import 'web_file.dart';
 import 'welcome.dart';
 
 part 'library_shelf.dart';
@@ -162,6 +164,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     initialPage: _visiblePages.indexOf(_options['defaultHomePage'] ?? 'bookshelf').clamp(0, 3),
   );
   final _scroll = ScrollController();
+  final _explore = GlobalKey<ExploreListState>();
   StreamSubscription<Set<String>>? _changes;
   late Directory _directory;
   late File _settings;
@@ -634,7 +637,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (returnToPlayback == null && !url.startsWith('${_directory.path}/books/')) {
         final old = await db.book(url);
         if (!mounted) return;
-        if (old?['origin'] == 'loc_book') {
+        if (old != null && savedWebFile(old)) {
+          final path = await importSavedWebFile(context, db, old, bookFolder: _webBookFolder);
+          if (path == null || !mounted) return;
+          url = path;
+          changed?.call(path);
+        } else if (old?['origin'] == 'loc_book') {
           final file = await openFile(
             confirmButtonText: '关联原文件',
             acceptedTypeGroups: [const XTypeGroup(label: '电子书', extensions: bookExtensions)],
@@ -1095,6 +1103,13 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Widget _bookCover(Map item, {bool background = false}) => _artwork(bookCoverPath(item),
       item['name'], item['author'] ?? '', item['origin'], item['bookUrl'], background: background);
 
+  Future<Uri?> _webBookFolder() async {
+    if (_bookFolder case final folder?) return folder;
+    final folder = await _chooseBookFolder();
+    if (folder != null && mounted) await _save('defaultBookTreeUri', folder.toString());
+    return folder;
+  }
+
   Future<void> _showInfo({Map? saved, List<(Map, Map)> matches = const [],
       Future<String?> Function(Map, String)? savedAction}) async {
     final groups = saved == null ? const <Map>[] : await db.groups(all: true);
@@ -1102,6 +1117,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     await Navigator.push<void>(context, MaterialPageRoute(
       builder: (_) => ReaderTheme(config: _colors, child: LibraryBookInfo(
         library: db, matches: matches, saved: saved, groups: groups,
+        bookFolder: _webBookFolder,
         deleteAlert: _options['bookInfoDeleteAlert'] != false,
         hasToc: saved == null || saved['origin'] != 'loc_book' || saved['bookUrl'].startsWith('${_directory.path}/books/'),
         colors: {..._colors, 'bottom': _colors['bottom'] ?? _colors['background']},
@@ -2168,8 +2184,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
         accent: Color(theme['accent']!),
         inFolder: _folders && !_root,
         up: () => _action('folder', -100),
-        home: () {
-          if (_scroll.hasClients) _scroll.jumpTo(0);
+        reselect: (index) {
+          if (visible[index] == 'bookshelf' && _scroll.hasClients) _scroll.jumpTo(0);
+          if (visible[index] == 'explore') _explore.currentState?.compress();
         },
         pages: [
           _shelf(theme),
@@ -2177,6 +2194,11 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             for (final _ in visible.skip(1)) const SizedBox.shrink()
           else ...[
             if (discovery) LibrarySources(importJson: _importJson, key: const ValueKey(false), library: db, colors: theme,
+                exploreKey: _explore,
+                searchSource: (url) async {
+                  await _save('changeSource', SearchScope(url: url).save(_options['changeSource'] ?? const {}), report: false);
+                  if (mounted) await _search();
+                },
                 read: _read, openBook: _onlineInfo, cover: _bookCover, configureChecks: _configureSourceChecks),
             if (rss) LibrarySources(
               help: _sourceHelp, importJson: _importJson, key: const ValueKey(true), library: db, colors: theme, read: _read,

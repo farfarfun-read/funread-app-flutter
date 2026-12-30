@@ -20,7 +20,7 @@ import 'reader_theme.dart';
 import 'share_json.dart';
 import 'rss_grid.dart';
 import 'selection_bar.dart';
-import 'explore.dart' show ExploreList;
+import 'explore.dart' show ExploreList, ExploreListState, homeSourceMenu;
 import 'diagnostics.dart';
 import 'rss_document.dart';
 import 'qr_actions.dart';
@@ -297,7 +297,10 @@ typedef OpenOnlineBook = Future<void> Function(List<(Map, Map)> matches);
 
 class LibrarySources extends StatefulWidget {
   const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
-    required this.colors, required this.read, this.manage = false, this.openBook, this.cover, this.configureChecks});
+    required this.colors, required this.read, this.manage = false, this.openBook, this.cover, this.configureChecks,
+    this.exploreKey, this.searchSource});
+  final GlobalKey<ExploreListState>? exploreKey;
+  final Future<void> Function(String url)? searchSource;
   final Future<void> Function()? configureChecks;
   final Widget Function(Map)? cover;
   final OpenOnlineBook? openBook;
@@ -724,41 +727,49 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     }
   }
 
-  Future<void> _feedMenu(BuildContext tile, Map item) async {
+  Future<void> _homeMenu(BuildContext tile, Map item) async {
     try {
-      final row = await db.source(true, item['key']);
+      final explore = tile.findAncestorStateOfType<ExploreListState>();
+      final row = await db.source(rss, item['key']);
       if (!mounted || !tile.mounted) return;
-      if (row['enabled'] != 1 || row['sourceName'] != item['name']) throw const FormatException('订阅源已变更');
-      final box = tile.findRenderObject() as RenderBox;
-      final overlay = Overlay.of(tile).context.findRenderObject() as RenderBox;
-      final anchor = box.localToGlobal(Offset(box.size.width / 2 - 25, 66), ancestor: overlay);
-      final action = await showMenu<String>(
-        context: tile,
-        position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size),
-        items: [
-          for (final (value, key) in const [
-            ('置顶', 'to_top'), ('编辑', 'edit'), ('禁用', 'disable_source'), ('删除', 'delete'),
-          ])
-            PopupMenuItem(value: value, child: Text(context.label(key, value == '禁用' ? '禁用源' : value))),
-        ],
-      );
-      if (!mounted || action == null) return;
-      if (action == '编辑') return await editLibrarySource(context, db, true, row: row);
-      if (action == '删除') {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text(context.label('draw', '提醒')),
-            content: Text("${context.label('sure_del', '是否确认删除？')}\n${row['sourceName']}"),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
-            ],
-          ),
-        );
-        if (!mounted || confirmed != true) return;
+      if (row[_name] != item['name'] || (rss ? row['enabled'] != 1
+          : row['enabledExplore'] != 1 || row['lastUpdateTime'] != item['updated'])) {
+        throw FormatException('$_kind已变更');
       }
-      await db.changeSources(true, [row], action);
+      final action = await homeSourceMenu(context, tile, item, !rss, (key) => switch (key) {
+        'edit' => context.label('edit', '编辑'),
+        'top' => context.label('to_top', '置顶'),
+        'login' => context.label('login', '登录'),
+        'search' => context.label('search', '搜索'),
+        'refresh' => context.label('refresh', '刷新'),
+        'disable' => context.label('disable_source', '禁用源'),
+        'delete' => context.label('delete', '删除'),
+        'prompt' => context.label('draw', '提醒'),
+        'confirm' => context.label('sure_del', '是否确认删除？'),
+        'yes' => context.label('yes', '是'),
+        'no' => context.label('no', '否'),
+        _ => throw ArgumentError.value(key),
+      });
+      if (!mounted || action == null) return;
+      switch (action) {
+        case 'edit':
+          await editLibrarySource(context, db, rss, row: row);
+        case 'login':
+          await showSourceLogin(context, row);
+          _categories.remove(item['key']);
+        case 'search':
+          if (!const SearchScope().accepts(row)) throw const FormatException('请先启用此书源并设置搜索规则');
+          if (widget.searchSource != null) {
+            await widget.searchSource!(item['key']);
+          } else {
+            await _push(context, OnlineSearch(library: db, read: widget.read, scope: SearchScope(url: item['key'])));
+          }
+        case 'refresh':
+          _categories.remove(item['key']);
+          if (explore != null && explore.mounted) await explore.refresh(item['key']);
+        case 'top' || 'delete' || 'disable':
+          await db.changeSources(rss, [row], const {'top': '置顶', 'delete': '删除', 'disable': '禁用'}[action]!);
+      }
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -766,6 +777,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   bool _openingFeed = false;
   final _feedCategories = RssCategoriesCache();
+  final _categories = ExploreCategoriesCache();
   VoidCallback? _cancelFeed;
 
   Future<void> _open(Map item) async {
@@ -808,7 +820,9 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
 
   Future<Map> _exploreSource(Map item) async {
     final source = await db.source(false, item['key']);
-    if (source['lastUpdateTime'] != item['updated']) throw const FormatException('书源已更新，请重新展开');
+    if (source['lastUpdateTime'] != item['updated'] || source['enabledExplore'] != 1) {
+      throw const FormatException('书源已更新，请重新展开');
+    }
     return db.runtimeSource(source);
   }
 
@@ -875,12 +889,10 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   empty: _filter.isEmpty ? context.label('explore_empty', '暂无发现书源') : '',
                   eInk: colors['background'] == 0xffffffff, text: Color(colors['text']),
                   secondary: Color(colors['secondary']), accent: Color(colors['accent']),
-                  onMenu: (_, row) => _edit(row),
+                  key: widget.exploreKey, onMenu: _homeMenu,
                   load: (row) async {
                     final source = await _exploreSource(row);
-                    final choices = await evaluateSource(source, (input) => sourceCategories(input, false));
-                    if (choices.isEmpty) return [{'title': row['name'], 'url': source['exploreUrl']}];
-                    return [for (final e in choices.entries) {'title': e.key, 'url': e.value}];
+                    return _categories.load(source);
                   },
                   open: (row, title, url) async {
                     final source = await _exploreSource(row);
@@ -893,7 +905,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 )
               : RssGrid(
                   items: snapshot.requireData['items'], rulesLabel: context.label('rule_subscription', '规则订阅'),
-                  secondary: Color(colors['secondary']), rules: widget.rssHome!.rules, open: _open, menu: _feedMenu,
+                  secondary: Color(colors['secondary']), rules: widget.rssHome!.rules, open: _open, menu: _homeMenu,
                   icon: (row) => _FeedIcon(key: ValueKey((row['key'], row['icon'])), db: db, row: row),
                 ),
         );
@@ -1407,7 +1419,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
       if (saved != null) return await widget.read(row['bookUrl']);
       final book = await previewOnlineBook(context, source, row, '加入书架并阅读');
       if (book == null || !mounted) return;
-      final entries = await onlineDirectory(source, book);
+      final entries = await shelfDirectory(source, book);
       if (!mounted) return;
       await widget.library.onlineBook(book, entries, source['lastUpdateTime']);
       if (mounted) await widget.read(book['bookUrl']);

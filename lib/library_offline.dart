@@ -70,6 +70,7 @@ Future<String> importPrivateBook(
   Map? previous,
   String? charset,
   String? archiveName,
+  Map? webFile,
   bool redownload = false,
   Map<int, String> groups = const {},
 }) async {
@@ -98,6 +99,7 @@ Future<String> importPrivateBook(
       }
     }
     return await db.importLocal(path, name, pages: pages, previous: previous, archiveName: archiveName,
+        webFile: webFile,
         remoteRevision: redownload ? previous!['lastCheckTime'] : null,
         charset: ext == 'txt' || ext == 'md' ? charset : null, groups: groups);
   } catch (_) {
@@ -117,7 +119,8 @@ Future<String> chapterText(
 }) async {
   final text = (await chapterSource(db, book, source, chapters, index, background: true)).text;
   final result = await db.filteredChapter(book, chapters[index], text);
-  return hideTitle ? result.text.substring(result.titleOffset ?? 0) : result.text;
+  return (await ReadingText.fromChapter(result, {'converter': db.chineseConverter},
+      reveal: !hideTitle, format: false)).text;
 }
 
 Future<ChapterContent> chapterSource(
@@ -173,13 +176,12 @@ Future<void> _applyChapterChanges(Library db, Map book, Map row, Map<String, Str
     title = current['title'];
   }
   final renamed = title != changes['previousTitle'];
-  final display = renamed && row.containsKey('rawTitle')
-      ? (await db.filtered(book, [title], title: true)).single : title;
+  final display = <String, dynamic>{'title': title};
+  if (renamed && row.containsKey('rawTitle')) await db.displayTitles(book, [display]);
   // Only update the snapshots used by this request. The database is authoritative.
   if ((row['rawTitle'] ?? row['title']) == changes['previousTitle'] && row['variable'] == changes['previousVariable']) {
     if (renamed) {
-      if (row.containsKey('rawTitle')) row['rawTitle'] = title;
-      row['title'] = display;
+      row..remove('convertedTitle')..addAll(display);
       if (book['durChapterIndex'] == row['index']) book['durChapterTitle'] = title;
       if (book['totalChapterNum'] == row['index'] + 1) book['latestChapterTitle'] = title;
     }
@@ -433,7 +435,7 @@ Future<XFile> exportBook(Library db, Map book, List<Map> chapters, bool epub, {
   }
   return XFile(await db.exportText(book, chapters, epub, _uuid(), volume: volume,
       assets: assets, cover: cover,
-      textLayout: epub ? null : [db.exportIndent, labels['author_show'] ?? '作者：%s', labels['intro_show'] ?? '简介：%s']));
+      textLayout: epub ? null : [db.paragraphIndent, labels['author_show'] ?? '作者：%s', labels['intro_show'] ?? '简介：%s']));
 }
 
 Future<List<List<int>>?> _chooseEpub(BuildContext context, Library db, Map book, int count,
@@ -677,12 +679,13 @@ class _OfflineBookState extends State<OfflineBook> {
     final raw = local ? await db.localChapter(row) : virtualVolume(row)
         ? row['tag'] ?? '' : (await db.cachedChapter(row))?.text;
     if (raw == null) return BookHits();
-    final result = await db.filteredChapter(widget.book, row, raw, useReplace: _useReplace);
-    String title = row['rawTitle'] ?? row['title'];
-    if (_useReplace) title = (await db.filtered(widget.book, [title], title: true)).single;
-    final converter = widget.style['converter'] ?? 0;
-    if (converter != 0) title = (await ReadingText.create(title, {'converter': converter})).text;
-    final body = await ReadingText.create(result.text, widget.style, hidden: result.titleOffset ?? 0);
+    final int converter = widget.style['converter'] ?? 0;
+    final result = await db.filteredChapter(widget.book, row, raw, useReplace: _useReplace, converter: converter);
+    String title = (row['rawTitle'] ?? row['title']).replaceAll(RegExp(r'[\r\n]'), '');
+    if (_useReplace || converter != 0) {
+      title = (await db.filtered(widget.book, [title], title: true, useReplace: _useReplace, converter: converter)).single;
+    }
+    final body = await ReadingText.fromChapter(result, widget.style);
     return searchChapterMatches(row: row, title: title, body: body, query: query);
   }
 

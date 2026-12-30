@@ -48,7 +48,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   late final tabs = TabController(length: 2, vsync: this);
   late bool replace = widget.useReplace;
   String rawTitle(Map row) => row['rawTitle'] ?? row['title'];
-  String title(Map row) => replace ? row['title'] : rawTitle(row);
+  String title(Map row) => replace ? row['title'] : row['convertedTitle'] ?? rawTitle(row);
 
   late List<(int, Map)> rows;
   late double shortRow, tallRow;

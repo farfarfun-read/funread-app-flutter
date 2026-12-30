@@ -10,6 +10,8 @@ class ChapterEditorPanel extends StatefulWidget {
   const ChapterEditorPanel({
     super.key,
     required this.title,
+    this.displayTitle,
+    this.formatTitle,
     required this.body,
     required this.offset,
     required this.edited,
@@ -19,6 +21,8 @@ class ChapterEditorPanel extends StatefulWidget {
   });
 
   final String title;
+  final String? displayTitle;
+  final Future<String> Function(String)? formatTitle;
   final ReadingText body;
   final int offset;
   final bool edited, saveOnExit;
@@ -36,6 +40,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
   final _scroll = ScrollController();
   final _field = GlobalKey();
   late String _title = widget.title;
+  late String _displayTitle = widget.displayTitle ?? widget.title;
   bool _loading = false, _restored = false;
   static const _style = TextStyle(fontSize: 18, height: ui.kTextHeightNone, letterSpacing: 0);
 
@@ -121,7 +126,18 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         ],
       ),
     );
-    if (mounted && title != null && title.isNotEmpty) setState(() => _title = title);
+    if (!mounted || title == null || title.isEmpty || title == _title) return;
+    setState(() => _loading = true);
+    try {
+      final display = await widget.formatTitle?.call(title) ?? title;
+      if (!mounted) return;
+      _title = title;
+      _displayTitle = display;
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(_field.currentContext!).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _save({bool reset = false}) async {
@@ -182,7 +198,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
         primary: false,
         elevation: 0,
         title: InkWell(onTap: _loading ? null : _rename,
-            child: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            child: Text(_displayTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
         actions: [
           IconButton(tooltip: context.label('action_save', '保存'), onPressed: _loading ? null : () => _save(),
               icon: const ImageIcon(AssetImage('assets/navigation/save.png'))),
@@ -194,7 +210,7 @@ class _ChapterEditorState extends State<ChapterEditorPanel> {
               if (key == 'reset') {
                 await _save(reset: true);
               } else {
-                await Clipboard.setData(ClipboardData(text: '$_title\n${_controller.text}'));
+                await Clipboard.setData(ClipboardData(text: '$_displayTitle\n${_controller.text}'));
               }
             },
             itemBuilder: (_) => [

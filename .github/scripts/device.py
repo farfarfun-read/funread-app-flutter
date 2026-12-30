@@ -161,6 +161,14 @@ def back():
     time.sleep(.5)
 
 
+def read_imported_text(value):
+    # An earlier failed import can leave the first-reader guide pending.
+    guide = labels["click_regional_config"]
+    if locate(f"{re.escape(value)}|^{re.escape(guide)}$").group() == guide:
+        locate("^" + labels["close"] + "$", tap=True)
+        locate(re.escape(value))
+
+
 def web(address, path, token=None, payload=None, mime="application/json", *, origin=None):
     host, port = address.split(":")
     verb = "GET" if payload is None else "POST"
@@ -358,7 +366,10 @@ def paired_session(check):
     launch()
     locate("后台传输已开启", scroll=True)
     back()
-    locate("服务运行中", scroll=True)
+    service = f"{labels['web_service']}\nhttp://{address}/"
+    locate("^" + re.escape(service) + "$", scroll=True)
+    assert any(n.get("content-desc") == service and n.get("checked") == "true"
+               for n in ElementTree.parse(OUT / "last.xml").iter("node"))
     assert web(address, "getBookshelf", token)[0] == 200
     shell("am", "start", "-W", "-a", "android.intent.action.MAIN", "--es", "route", "/lan-transfer",
           "-n", f"{APP}/com.farfarfun.funread.flutter.DEFAULT")
@@ -805,7 +816,7 @@ def legacy_restore():
     locate("LegacyBook", tap=True, scroll=True)
     pick_document("legacy.txt", "关联到")
     locate("^确定$", tap=True)
-    locate("Legacy resumed")
+    read_imported_text("Legacy resumed")
     screen("legacy-restored-position")
     back()
     shell("rm", "/sdcard/Download/legacy-original.zip", "/sdcard/Download/legacy.txt")
@@ -827,7 +838,7 @@ def archive_import(name, title):
         locate("添加书架成功")
         back()
         locate(title, tap=True, scroll=True)
-        locate("offline book")
+        read_imported_text("offline book")
         screen(title)
         back()
     else:
@@ -876,7 +887,7 @@ def shared_document(config=False, source=None):
         locate("导入压缩包内的 1 本书")
         locate("^确定$", tap=True)
         locate(r"\bpartial\b", tap=True, scroll=True)
-        locate("Shared archive")
+        read_imported_text("Shared archive")
         screen("shared-archive")
         back()
     finally:
@@ -1261,10 +1272,12 @@ def compare_books():
                     locate("书源请求失败（HTTP 404）")
                     locate("^内网书库")
                     screen("flutter-single-chapter-error")
-                    pages["/2"] = body
+                    # Some online chapters include a blank paragraph and eight escaped indent markers.
+                    pages["/2"] = body.replace("<article>", "<article><br><br>" + "&amp;nbsp;" * 8)
                     locate("^内网书库", tap=True)
                     locate("^第二章 渡口$", tap=True)
                     locate("小船在渡口停靠")
+                    assert "nbsp;" not in (OUT / "last.xml").read_text().lower()
                     locate("第一章 山中来信")
                     screen("flutter-single-chapter-saved")
                     shell("input", "tap", width // 2, height // 2)
@@ -1292,6 +1305,7 @@ def compare_books():
                 if version == "flutter":
                     locate("^阅读$", tap=True)
                     locate("小船在渡口停靠")
+                    assert "nbsp;" not in (OUT / "last.xml").read_text().lower()
                     locate("第一章 山中来信")
                     conn = sqlite3.connect(copy_device_database())
                     try:
@@ -2554,6 +2568,190 @@ def chinese_device():
     raise AssertionError(f"Expected zh-CN: {config}")
 
 
+def web_file_scene(version, package):
+    # Start from a fresh shelf, before any other source, reading guide or books folder is set up.
+    site = "文件书库724713"
+    title = "山溪724713"
+    author = "顾江"
+    wanted = ("第一章 清晨\n" + "第二个文件的山泉穿过松林，流向远方。\n" * 12 + "第二章 暮色\n夜幕降临。\n").encode()
+    stream = BytesIO()
+    with ZipFile(stream, "w") as archive:
+        archive.writestr("north.txt", "这本没有被选中。")
+        archive.writestr("south.txt", wanted)
+        archive.writestr("ignore.json", "{}")
+    bundle = stream.getvalue()
+    paths = []
+    blocked = []
+
+    class FileSite(BaseHTTPRequestHandler):
+        def reply(self, mime, data, *, filename=None):
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(data)))
+            if filename:
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(data)
+
+        def do_GET(self):
+            key = self.command + " " + unquote(self.path)
+            paths.append(key)
+            if self.headers.get("Cookie") or self.headers.get("Authorization"):
+                blocked.append(key)
+                self.send_error(400)
+            elif key == "GET /search?q=724713":
+                self.reply("text/html; charset=utf-8", (
+                    f'<div class="novel"><a href="/book">{title}</a><b>{author}</b></div>').encode())
+            elif key == "GET /book":
+                self.send_response(302)
+                self.send_header("Location", "/files/detail")
+                self.end_headers()
+            elif key == "GET /files/detail":
+                self.reply("text/html; charset=utf-8", (
+                    f"<h1>{title}</h1><b>{author}</b><p>山间溪流的故事</p>"
+                    '<a class="download" href="download.php">甲</a>'
+                    '<a class="download" href="./download.php">重复</a>'
+                    '<a class="download" href="bundle.zip">乙</a>'
+                    '<a class="download" href="other.bin">其他</a>'
+                    '<a class="toc" href="/not-a-directory">目录</a>').encode())
+            elif key == "HEAD /files/download.php":
+                self.reply("text/plain; charset=utf-8", b"alternative", filename="river.txt")
+            elif key == "GET /files/bundle.zip":
+                self.reply("application/zip", bundle)
+            else:
+                blocked.append(key)
+                self.send_error(404)
+
+        do_HEAD = do_GET
+
+    def capture(name):
+        key = version + "-file-" + name
+        screen(key)
+        (OUT / (key + ".xml")).write_bytes((OUT / "last.xml").read_bytes())
+
+    def check_choices():
+        locate(labels["download_and_import_file"])
+        locate(r"river\.txt")
+        tree = ElementTree.parse(OUT / "last.xml")
+        for name in ("river.txt", "bundle.zip", "other.bin"):
+            hits = [n for n in tree.iter("node") if any(name == n.get(k, "").strip() for k in ("text", "content-desc"))]
+            assert len(hits) == 1, (version, name, len(hits))
+
+    folder_name = f"FunReadFile{time.time_ns()}"
+    folder = "/sdcard/Documents/" + folder_name
+    shell("mkdir", "-p", "/sdcard/Documents")
+    shell("mkdir", folder)
+    with ThreadingHTTPServer(("127.0.0.1", 0), FileSite) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            base = f"http://10.0.2.2:{server.server_port}"
+            source = {
+                "bookSourceName": site, "bookSourceUrl": base, "bookSourceType": 3, "enabled": True,
+                "bookSourceGroup": "下载", "searchUrl": base + "/search?q={{key}}",
+                "ruleSearch": {"bookList": "div.novel", "bookUrl": "a@href", "name": "a@text", "author": "b@text"},
+                "ruleBookInfo": {"name": "h1@text", "author": "b@text", "intro": "p@text",
+                                 "downloadUrls": "a.download@href", "tocUrl": "a.toc@href"},
+                "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
+            }
+            uri = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
+            locate("^搜索$")
+            shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-p", package, "-d", uri)
+            locate(site)
+            locate("取消全选（1/1）")
+            locate("^确认$", tap=True)
+            locate("^搜索$", tap=True)
+            locate("搜索历史")
+            shell("input", "tap", *editable_field())
+            shell("input", "text", "724713")
+            locate("^搜索$" if version == "flutter" else "^提交查询$", tap=True)
+            locate(title, tap=True)
+            locate("来源：" + site)
+            locate("山间溪流的故事", scroll=True)
+            details = (OUT / "last.xml").read_text()
+            assert "查看目录" not in details and "目录：" not in details, version
+            capture("details")
+            locate("^阅读$", tap=True)
+            check_choices()
+            capture("choices")
+            assert not any(path.startswith("GET /files/") and path != "GET /files/detail" for path in paths), paths
+            locate(r"other\.bin", tap=True)
+            locate(labels["open_fun"])
+            locate(re.escape(labels["file_not_supported"].replace("%1$s", "other.bin")))
+            capture("unsupported")
+            locate("^" + labels["no"] + "$", tap=True)
+            locate("^放入书架$", tap=True)
+            check_choices()
+            locate(r"bundle\.zip", tap=True)
+            locate(labels["select_book_folder"])
+            for key in ("app_folder_picker", "manual_input", "sys_folder_picker"):
+                locate(labels[key])
+            capture("folder")
+            locate(labels["sys_folder_picker"], tap=True)
+            locate("^Documents$", tap=True, scroll=True)
+            locate("^" + folder_name + "$", tap=True, scroll=True)
+            locate("使用[此该]文件夹", tap=True)
+            locate("^允许$", tap=True)
+            if version == "original":
+                # The legacy folder callback only saves the grant. Confirm the download again.
+                locate("^放入书架$", tap=True)
+                check_choices()
+                locate(r"bundle\.zip", tap=True)
+            locate(labels["import_select_book"])
+            locate(r"north\.txt")
+            locate(r"south\.txt")
+            assert "ignore.json" not in (OUT / "last.xml").read_text()
+            capture("entries")
+            locate(r"south\.txt", tap=True)
+            locate("^删除书籍$")
+            locate("^查看目录$", scroll=True)
+            capture("saved")
+            # Read only the new, dedicated Documents subfolder. Match selected bytes in both editions.
+            stem = f"{title} 作者：{author}"
+            files = shell("find", folder, "-maxdepth", 1, "-type", "f").splitlines()
+            assert sorted(files) == [f"{folder}/{stem}.txt", f"{folder}/{stem}.zip"], files
+            for ext, expected in [("txt", wanted), ("zip", bundle)]:
+                path = f"{folder}/{stem}.{ext}"
+                assert adb("shell", "-T", f"cat {shlex.quote(path)}") == expected, path
+            locate("^阅读$", tap=True)
+            locate(labels["click_regional_config"])
+            back()
+            if version == "flutter":
+                locate("第二个文件的山泉")
+            else:
+                assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
+                time.sleep(2)
+            screen(version + "-file-reader")
+            assert not blocked, blocked
+            assert "HEAD /files/download.php" in paths and "GET /files/bundle.zip" in paths, paths
+            if version == "flutter" and APP.endswith(".debug"):
+                conn = sqlite3.connect(copy_device_database())
+                try:
+                    row, = conn.execute("SELECT origin,type,originName,bookUrl,readConfig,totalChapterNum,variable "
+                                        "FROM books WHERE name=? AND author=?", (title, author)).fetchall()
+                    assert row[:3] == ("loc_book", 264 | 512, stem + ".txt"), row[:3]
+                    assert row[3].endswith("/book.txt") and json.loads(row[4])["archiveName"] == stem + ".zip"
+                    assert row[5] > 0 and row[6] is None
+                    assert conn.execute("SELECT count(*) FROM chapters WHERE bookUrl=?", (row[3],)).fetchone() == (row[5],)
+                finally:
+                    conn.close()
+            print("Verified file source, download selection, SAF and chosen ZIP entry", version, paths, flush=True)
+        finally:
+            server.shutdown()
+            (OUT / (version + "-file-requests.json")).write_text(json.dumps(paths, ensure_ascii=False))
+            shell("am", "force-stop", package)
+            shell("rm", "-rf", folder)
+
+
+def compare_web_files():
+    web_file_scene("flutter", APP)
+    package = "com.farfarfun.funread"
+    adb("install", "build/baseline.apk", timeout=120)
+    shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
+    first_run("original")
+    web_file_scene("original", package)
+
+
 def run():
     chinese_device()
     # Restarting Android to apply zh-CN can log DeadSystemException before APK installation.
@@ -2578,6 +2776,10 @@ def run():
     screen("shelf")
     if "--display-compare" in sys.argv:
         compare_display()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
+    if "--file-compare" in sys.argv:
+        compare_web_files()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--import-compare" in sys.argv or "--book-compare" in sys.argv:
@@ -2777,7 +2979,7 @@ def run():
     check("file-view", view_file)
     check("records", profile, labels["read_record"], "总阅读时间")
     check("rules", rules)
-    check("subscriptions-editor", lambda: profile(labels["rule_subscription"], "点击右上角添加规则订阅"))
+    check("subscriptions-editor", lambda: profile(labels["rule_subscription"], re.escape(labels["rule_sub_empty_msg"])))
     check("backups", lambda: profile(labels["backup_restore"], "^WebDav 密码"))
     check("local-backup", local_backup)
     check("export-rules", export_rules)

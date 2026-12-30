@@ -7,6 +7,42 @@ const exploreChannel = MethodChannel('funread/explore');
 
 Map sourceRef(Map item) => {'key': item['key'], 'revision': item['revision']};
 
+Future<String?> homeSourceMenu(
+  BuildContext context, BuildContext tile, Map item, bool explore, String Function(String) label,
+) async {
+  final box = tile.findRenderObject()! as RenderBox;
+  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  final origin = explore ? Offset(10, box.size.height) : Offset(box.size.width / 2 - 25, 66);
+  final anchor = box.localToGlobal(origin, ancestor: overlay);
+  final menu = explore
+      ? ['edit', 'top', if (item['login'] == true) 'login', 'search', 'refresh', 'delete']
+      : ['top', 'edit', 'disable', 'delete'];
+  final action = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size),
+    items: [
+      for (final key in menu)
+        PopupMenuItem(value: key, child: Text(label(key))),
+    ],
+  );
+  if (!context.mounted || action == null) return null;
+  if (action == 'delete') {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(label('prompt')),
+        content: Text('${label('confirm')}\n${item['name']}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(label('no'))),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(label('yes'))),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return null;
+  }
+  return action;
+}
+
 class ExploreList extends StatefulWidget {
   const ExploreList({
     super.key, required this.items, required this.onMenu, required this.empty, required this.load, required this.open,

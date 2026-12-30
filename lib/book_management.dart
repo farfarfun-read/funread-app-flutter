@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart' show RenderMetaData;
 
 import 'api.dart';
 import 'app_labels.dart';
-import 'change_source.dart';
 import 'number_picker.dart';
 import 'reader_theme.dart';
 import 'search_scope.dart';
@@ -344,7 +343,7 @@ class _ManagementState extends State<BookManagement> {
 
 Future<Map?> pickBatchSource(BuildContext context, Map colors, List<Map> sources, int delay,
     Future<void> Function(int) save) {
-  final available = sources.where((s) => const SearchScope().accepts(s) && sourceBookType(s) != 128);
+  final available = sources.where((s) => const SearchScope().accepts(s) && s['bookSourceType'] != 3);
   var filter = '';
   return showDialog<Map>(context: context, builder: (dialog) => Dialog.fullscreen(
     child: ReaderTheme(config: colors, child: StatefulBuilder(builder: (_, update) {

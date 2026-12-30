@@ -12,11 +12,12 @@ import 'api.dart';
 import 'diagnostics.dart';
 import 'library_offline.dart';
 import 'photo.dart';
+import 'reading_settings.dart' show chapterParagraphs;
 import 'source_reader.dart';
 import 'transfer_locks.dart';
 import 'transfers.dart';
 
-Map _webEntry(Map row) => {...row}..remove('variable');
+Map _webEntry(Map row) => {...row}..remove('variable')..remove('downloadUrls');
 
 Map webSource(Map row) {
   final result = {...row}..removeWhere((key, _) => key.toString().startsWith('#'));
@@ -282,19 +283,21 @@ class LibraryWeb {
         if (book == null) throw const FormatException('未找到书籍');
         final local = book['origin'] == 'loc_book';
         final source = local ? null : await db.source(false, book['origin']);
+        if (source?['bookSourceType'] == 3) throw const FormatException('请在客户端的书籍详情中选择要导入的文件');
         if (path == '/refreshToc' && source != null) {
           // Web requests use the saved rules without the app's private login session.
           await updateOnlineDirectory(db, book, source: source, guard: guard);
         }
-        final rows = await db.readingDirectory(book);
+        final rows = await db.directory(book['bookUrl']);
         if (path != '/getBookContent') return rows.map(_webEntry).toList();
         final index = rows.indexWhere((r) => r['index'] == int.tryParse(field('index')));
         if (index < 0) throw const FormatException('未找到章节');
-        return chapterText(db, book, source, rows, index, hideTitle: true);
+        final body = await chapterText(db, book, source, rows, index, hideTitle: true);
+        return chapterParagraphs(body, db.paragraphIndent);
       case '/saveBookProgress':
         final book = await db.named(data['name'], data['author']);
         if (book == null) throw const FormatException('未找到书籍');
-        final rows = await db.readingDirectory(book);
+        final rows = await db.directory(book['bookUrl']);
         final row = rows.where((r) => r['index'] == data['durChapterIndex']).firstOrNull;
         if (row == null || row['title'] != data['durChapterTitle']) throw const FormatException('目录已变更，请刷新');
         final int time = data['durChapterTime'];
@@ -305,7 +308,7 @@ class LibraryWeb {
       case '/saveBook':
         final source = await db.source(false, data['origin']);
         final details = await onlineDetails(source, _webEntry(data));
-        final rows = await onlineDirectory(source, details);
+        final rows = await shelfDirectory(source, details);
         guard();
         await db.onlineBook(details, rows, source['lastUpdateTime']);
         return '';
