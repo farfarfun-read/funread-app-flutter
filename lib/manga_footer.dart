@@ -9,10 +9,12 @@ class MangaFooterPanel extends StatefulWidget {
     required this.saved,
     required this.changed,
     this.labels,
+    this.colors,
   });
   final String saved;
   final ValueChanged<String> changed;
   final Map<String, String>? labels;
+  final Map? colors;
 
   @override
   State<MangaFooterPanel> createState() => _MangaFooterState();
@@ -28,7 +30,9 @@ class _MangaFooterState extends State<MangaFooterPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final colors = widget.colors;
+    final accent = colors == null ? scheme.primary : Color(colors['accent']);
     final labels = widget.labels ?? {
       'title': context.label('manga_footer_config', '页脚配置'),
       'chapters': context.label('manga_header_chapter', '《章节和文案》隐藏'),
@@ -80,13 +84,16 @@ class _MangaFooterState extends State<MangaFooterPanel> {
     );
 
     return Material(
+      color: colors == null ? scheme.surface : Color(colors['background']),
+      textStyle: TextStyle(color: colors == null ? scheme.onSurface : Color(colors['text']),
+          fontSize: 14, height: 22 / 14, letterSpacing: 0),
       child: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(labels['title']!, style: TextStyle(color: accent, fontSize: 18)),
+              Text(labels['title']!, style: TextStyle(color: accent, fontSize: 18, height: 1.5)),
               for (final section in const {
                 'chapters': ['chapterLabel', 'chapter', 'name'],
                 'pages': ['pageLabel', 'page'],

@@ -307,9 +307,15 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   void _go(int index, int position, {bool refresh = false}) {
+    final section = _sections[index];
+    if (!refresh && section != null) {
+      final int count = section['count'];
+      final page = count == 0 ? 0 : position.clamp(0, count - 1);
+      _center(_firstImage(section) + page, _jump, seek: true);
+      return;
+    }
     _resetPages();
     setState(() {
-      _menu = false;
       _error = null;
       _index = index.clamp(0, _chapters.length - 1);
       _page = position;
@@ -441,8 +447,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     }
   }
 
-  void _center(int id, int jump) {
-    if (jump != _jump || id == _current) return;
+  void _center(int id, int jump, {bool seek = false}) {
+    if (jump != _jump || !seek && id == _current) return;
     final entry = _section(id);
     if (entry == null) return;
     final section = entry.value;
@@ -452,6 +458,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       _previous = _currentImage;
       _index = entry.key;
       _current = id;
+      if (seek) _jump++;
       _page = count == 0 ? 0 : (id - _firstImage(section)).clamp(0, count - 1);
     });
     _save();
@@ -565,14 +572,21 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
         _number(true);
         return;
       case -3:
-        showModalBottomSheet<void>(
-          context: context, useSafeArea: true,
-          builder: (_) => MangaFooterPanel(
-            saved: _footer,
-            changed: (value) {
-              setState(() => _footer = value);
-              widget.save('mangaFooter', value);
-            },
+        readerDialog<void>(
+          context: context,
+          builder: (_) => Dialog(
+            insetPadding: const EdgeInsets.all(16),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
+            clipBehavior: Clip.antiAlias,
+            elevation: 20,
+            child: MangaFooterPanel(
+              saved: _footer,
+              colors: widget.colors,
+              changed: (value) {
+                setState(() => _footer = value);
+                widget.save('mangaFooter', value);
+              },
+            ),
           ),
         );
         return;
@@ -705,7 +719,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final rows = MangaRows([for (final index in keys) _sections[index]!]);
     final int count = _sections[_index]!['count'];
     final footer = mangaFlags(_footer);
-    final addition = !_menu || widget.settings['readingStyle']?['showReadTitleAddition'] == false
+    final addition = !_menu || widget.settings['readingStyle']?['showReadTitleAddition'] != true
         ? null : chapterBar(context, db, _book, _chapters[_index], _source,
       external: _external,
       onBrowser: (value) {

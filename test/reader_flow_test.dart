@@ -11,6 +11,7 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/library_audio.dart';
 import 'package:funread_app_flutter/library_manga.dart';
+import 'package:funread_app_flutter/manga_footer.dart';
 import 'package:funread_app_flutter/manga_pages.dart';
 import 'package:funread_app_flutter/manga_settings.dart';
 import 'package:funread_app_flutter/number_picker.dart';
@@ -1774,9 +1775,49 @@ void main() {
     for (final title in ['上一章', '下一章']) {
       expect(tester.getCenter(find.text(title)).dy, closeTo(center.dy, 1));
     }
+    final next = tester.widget<MangaPages>(find.byType(MangaPages)).rows[2]['id'];
     await _tap(tester, find.text('下一章'));
     expect(db.saved.last, (2, 0));
     expect(find.text('第三章'), findsOneWidget);
+    expect(tester.widget<MangaPages>(find.byType(MangaPages)).state['current'], next);
+    expect(find.byType(Slider), findsOneWidget);
+    await _tap(tester, find.text('上一章'));
+    expect(db.saved.last, (1, 0));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
+  });
+
+  testWidgets('漫画页脚配置居中显示，窄屏放大字体后仍能修改下方选项', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(412, 892);
+    addTearDown(tester.view.reset);
+    final db = _Books();
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    final saves = <String, Object>{};
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', flags: defaultMangaFlags,
+      settings: const {}, save: (k, v) => saves[k] = v, onFlags: (_) {},
+    )));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(MangaPages));
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, find.text('页脚配置'));
+    final panel = find.byType(MangaFooterPanel);
+    expect(tester.getRect(panel), const Rect.fromLTWH(16, 240.5, 380, 411));
+    tester.view.physicalSize = const Size(320, 480);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('居中'));
+    await _tap(tester, find.text('居中'));
+    expect(mangaFlags(saves['mangaFooter'] as String)['center'], isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    expect(find.byType(Slider), findsOneWidget);
   });
 
   testWidgets('manga settings limit automatic motion to one session and keep the current volume', (tester) async {
