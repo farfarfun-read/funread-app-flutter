@@ -18,6 +18,7 @@ book = dict(name="离线山海", author="林雪", bookUrl="https://source.invali
             totalChapterNum=1, durChapterIndex=0, durChapterPos=0, durChapterTitle="第一章",
             latestChapterTitle="第一章", durChapterTime=1700000000000, lastCheckTime=1700000000000)
 inline_bounds = {}
+endpoint_bounds = {}
 source_link_bounds = {}
 responses = {
     "/saveBook": "", "/deleteBook": "",
@@ -68,9 +69,9 @@ def replay(browser, version, checkout):
                     return route.fulfill(path=file)
             if flutter and path == "/offline/getReadConfig":
                 return route.fulfill(status=503, body="offline")
-            if flutter and path == "/reader/getReadConfig":
+            if path == "/reader/getReadConfig":
                 return route.fulfill(json=dict(isSuccess=True, data='{"theme":3,"spacing":{"line":1}}', errorMsg=""))
-            if flutter and path == "/reader/getBookshelf":
+            if path == "/reader/getBookshelf":
                 return route.fulfill(json=dict(isSuccess=False, errorMsg="还没有添加小说"))
             if path == "/image":
                 pictures.append(parse_qs(url.query))
@@ -138,6 +139,65 @@ def replay(browser, version, checkout):
         else:
             page.keyboard.insert_text(value)
         expect(field).to_have_value(value)
+
+    def check_endpoint_prompt():
+        def open_prompt():
+            if flutter:
+                page.mouse.click(110, 317)
+            else:
+                page.locator(".setting-connect").click()
+            expect(prompt).to_be_visible()
+            expect(field).to_have_value("")
+            expect(field).to_have_attribute("placeholder", base + "/")
+
+        prompt = page.get_by_role("dialog")
+        field = page.locator("input:focus")
+        # Flutter also announces a live error. Inspect the field's visible message.
+        invalid = prompt.get_by_text("输入的格式不对", exact=True)
+        if flutter:
+            invalid = invalid.and_(page.locator("flt-semantics > span"))
+        before = requests.count(["GET", "/getReadConfig"])
+        open_prompt()
+        page.wait_for_timeout(400)
+        box = field.bounding_box()
+        assert box
+        endpoint_bounds[version] = box
+        expected = endpoint_bounds["original-diagnostic"]
+        assert all(abs(box[key] - expected[key]) < 0.25 for key in box), (version, expected, box)
+        page.screenshot(path=out / f"{version}-endpoint.png", caret="hide")
+        for label in ["取消", "确定", "Close this dialog"]:
+            page.keyboard.press("Tab")
+            expect(page.get_by_role("button", name=label, exact=True)).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(field).to_have_value("")
+        page.keyboard.press("Enter")
+        expect(invalid).to_be_visible()
+        type_field("file:///rejected")
+        page.keyboard.press("Enter")
+        expect(invalid).to_be_visible()
+        page.screenshot(path=out / f"{version}-endpoint-invalid.png", caret="hide")
+        type_field(base + "/reader/", replace=True)
+        expect(invalid).to_have_count(0)
+        assert requests.count(["GET", "/getReadConfig"]) == before
+        assert page.evaluate("localStorage.getItem('remoteUrl')") is None
+        if flutter:
+            # A late validation response cannot switch servers after dismissal.
+            delayed = []
+            check = base + "/pending/getReadConfig"
+            page.route(check, lambda route: delayed.append(route))
+            type_field(base + "/pending/", replace=True)
+            with page.expect_request(check):
+                page.keyboard.press("Enter")
+            expect(prompt.get_by_role("button", name="校验中……", exact=True)).to_be_disabled()
+            page.keyboard.press("Escape")
+            expect(prompt).to_have_count(0)
+            assert len(delayed) == 1
+            delayed.pop().fulfill(json=dict(isSuccess=True, errorMsg="", data="{}"))
+            page.unroute(check)
+            page.wait_for_timeout(300)
+            assert page.evaluate("localStorage.getItem('remoteUrl')") is None
+            open_prompt()
+        print(version, "connection prompt focus, keyboard order and URL validation matched")
 
     def check_source_controls():
         editor = page.locator("textarea:focus").first
@@ -1500,8 +1560,7 @@ def replay(browser, version, checkout):
             assert page.evaluate("localStorage.readingRecent") == recent
             assert requests.count(["GET", "/getChapterList"]) == count
             assert writes[before:] == [["/saveBook", found]]
-            page.mouse.click(110, 317)
-            page.wait_for_timeout(400)
+            check_endpoint_prompt()
             for prefix in ("/offline", "/reader"):
                 type_field(base + prefix, replace=True)
                 with page.expect_response(base + prefix + "/getReadConfig") as checked:
@@ -1621,6 +1680,13 @@ def replay(browser, version, checkout):
         check_editor_history()
         check_shortcut_chords()
         check_illustrated_reader()
+        page.goto("about:blank")
+        page.goto(base + "/vue/index.html#/")
+        expect(page.locator(".setting-connect")).to_contain_text("已连接")
+        check_endpoint_prompt()
+        with page.expect_response(base + "/reader/getBookshelf"):
+            page.keyboard.press("Enter")
+        assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
         assert not errors, errors
         return snapshots
     finally:

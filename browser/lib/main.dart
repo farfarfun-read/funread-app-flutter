@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import 'chapter.dart';
 import 'empty.dart';
+import 'endpoint_dialog.dart';
 import 'navigation.dart';
 import 'notice.dart';
 import 'service.dart';
@@ -320,48 +321,8 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
   }
 
   Future<void> connect() async {
-    var address = service.base.toString();
-    String? problem;
-    var checking = false;
-    final next = await showDialog<Uri>(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (_, update) {
-        Future<void> validate() async {
-          if (checking) return;
-          final uri = readEndpoint(address);
-          if (uri == null) {
-            update(() => problem = '输入的格式不对');
-            return;
-          }
-          final candidate = Service(uri);
-          update(() {
-            checking = true;
-            problem = null;
-          });
-          try {
-            await candidate.request('getReadConfig');
-            if (ctx.mounted && ModalRoute.of(ctx)?.isCurrent == true) Navigator.pop(ctx, candidate.base);
-          } catch (_) {
-            if (ctx.mounted) update(() {
-              problem = '后端连接失败，请检查趣读 Web 服务或者设置其它可用链接';
-              checking = false;
-            });
-          }
-        }
-        return AlertDialog(
-          title: const Text('提示'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('请输入 后端地址 ( 如：http://127.0.0.1:9527 或者通过内网穿透的地址)'),
-            TextFormField(initialValue: address, enabled: !checking, autofocus: true,
-              decoration: InputDecoration(errorText: problem, errorMaxLines: 3),
-              onChanged: (v) => address = v.trim(), onFieldSubmitted: (_) => validate()),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-            TextButton(onPressed: checking ? null : validate, child: Text(checking ? '校验中……' : '确定')),
-          ],
-        );
-      },
-    ));
+    final next = await showDialog<Uri>(context: context, barrierColor: const Color(0x80000000),
+      builder: (_) => EndpointDialog(night: night));
     if (next == null || !mounted) return;
     if (next.toString() == '${web.window.location.origin}/') {
       web.window.localStorage.removeItem('remoteUrl');

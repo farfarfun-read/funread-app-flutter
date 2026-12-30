@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
     flutter-view { overflow-x: clip; }
+    /* Keep the dialog's native input inside Flutter's measured text area. */
+    flt-semantics[role="dialog"] input { box-sizing: border-box; }
     /* Keep small reader images at the top of the platform view's line box. */
     flt-platform-view > img { display: block; }
     /* Visual glyphs only. Flutter already exposes the accessible link text. */
