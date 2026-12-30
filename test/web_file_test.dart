@@ -306,6 +306,7 @@ void main() {
     expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/other.unknown',
       'HEAD /folder/book.php?token=temporary', 'HEAD /hint']);
     final group = tester.getCenter(find.text('设置分组'));
+    expect(tester.getCenter(find.text('分组：未分组')).dy, group.dy - .5);
     expect(tester.getTopLeft(find.byType(SelectableText)).dy - group.dy, 79);
     await f.tap(tester, '阅读');
     await f.waitFor(tester, () => find.text('other.bin').evaluate().isNotEmpty);
@@ -374,6 +375,36 @@ void main() {
     expect(queries, ['山河']);
   });
 
+  testWidgets('下载失败只隐藏当前链接，重新打开沿用其余名称，刷新详情后可重试', (tester) async {
+    final f = _Fixture()..links = '<a href="/failure.txt">错误</a><a href="book.php">正常</a>';
+    await tester.runAsync(f.setup);
+    await f.open(tester);
+    await f.tap(tester, '放入书架');
+    await f.waitFor(tester, () => find.text('山.txt').evaluate().isNotEmpty);
+    await f.tap(tester, 'failure.txt');
+    await f.waitFor(tester, () => find.textContaining('未收到书籍文件').evaluate().isNotEmpty);
+    expect(await tester.runAsync(f.db.books), isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await f.tap(tester, '阅读');
+    await f.waitFor(tester, () => find.text('山.txt').evaluate().isNotEmpty);
+    expect(find.text('failure.txt'), findsNothing);
+    expect(f.requests.where((request) => request == 'HEAD /folder/book.php'), hasLength(1));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('刷新'));
+    await f.waitFor(tester, () => f.requests.where((request) => request == 'HEAD /folder/book.php').length == 2);
+    await f.tap(tester, '放入书架');
+    await f.waitFor(tester, () => find.text('failure.txt').evaluate().isNotEmpty);
+    await f.tap(tester, '山.txt');
+    await f.waitFor(tester, () => find.text('查看目录').evaluate().isNotEmpty);
+    expect(f.requests.where((request) => request == 'GET /failure.txt'), hasLength(1));
+    expect(f.requests.last, 'GET /folder/book.php');
+    expect(await tester.runAsync(f.db.books), hasLength(1));
+  });
+
   testWidgets('停止下载及时断开，继续放入书架不会打开阅读，也不会覆盖目录已有文件', (tester) async {
     final f = _Fixture()..links = '<a href="/wait.txt">等待</a><a href="book.php">下载</a>';
     await tester.runAsync(f.setup);
@@ -387,6 +418,7 @@ void main() {
     await f.waitFor(tester, () => f.disconnected && find.text('取消').evaluate().isEmpty);
     expect(await tester.runAsync(f.db.books), isEmpty);
     await f.tap(tester, '放入书架');
+    await f.waitFor(tester, () => find.text('wait.txt').evaluate().isNotEmpty);
     await f.tap(tester, '山.txt');
     await f.waitFor(tester, () => find.text('删除书籍').evaluate().isNotEmpty);
     expect(find.textContaining('另存原文件失败'), findsOneWidget);

@@ -88,6 +88,7 @@ class WebFileChoices {
   final List<String> _links;
   final _names = <int, Future<WebFile>>{};
   final _requests = <int, VoidCallback>{};
+  final _failed = <int>{};
   bool _stopped = false;
 
   Future<WebFile> _name(int index) => _names.putIfAbsent(index, () {
@@ -126,22 +127,24 @@ class WebFileChoices {
   }
 }
 
-Future<WebFile?> _choose(BuildContext context, WebFileChoices choices, Map? colors) async {
+Future<(int, WebFile)?> _choose(BuildContext context, WebFileChoices choices, Map? colors) async {
   if (choices._links.isEmpty) throw const FormatException('下载链接为空');
+  final visible = [for (final i in choices._links.asMap().keys) if (!choices._failed.contains(i)) i];
+  if (visible.isEmpty) throw const FormatException('下载链接均已失效，请刷新书籍详情后重试');
   var active = true;
   final loading = context.label('loading', '加载中…');
   try {
     final index = await readerChoice(
-      context, context.label('download_and_import_file', '导入在线书籍文件'), choices._links, colors: colors,
+      context, context.label('download_and_import_file', '导入在线书籍文件'), visible, colors: colors,
       itemBuilder: (index, option) => FutureBuilder<WebFile>(
         // A closing route can rebuild during the exit animation. Never restart a cancelled HEAD.
-        future: active ? choices._name(index) : null,
+        future: active ? choices._name(visible[index]) : null,
         builder: (_, result) => option(
           result.data?.name ?? (result.hasError ? '下载链接无效' : loading), enabled: result.hasData,
         ),
       ),
     );
-    return index == null ? null : await choices._name(index);
+    return index == null ? null : (visible[index], await choices._name(visible[index]));
   } finally {
     active = false;
     choices.cancel();
@@ -214,8 +217,10 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
   if (!context.mounted) return null;
   final cached = choices != null && identical(choices.source, source) &&
       identical(choices.book['downloadUrls'], book['downloadUrls']);
-  final file = await _choose(context, cached ? choices : WebFileChoices(source, book), colors);
-  if (!context.mounted || file == null) return null;
+  final available = cached ? choices : WebFileChoices(source, book);
+  final choice = await _choose(context, available, colors);
+  if (!context.mounted || choice == null) return null;
+  final (index, file) = choice;
   final suffix = _suffix(file.name);
   final archive = archiveExtensions.contains(suffix);
   final external = !archive && !_supported(suffix);
@@ -258,7 +263,14 @@ Future<String?> importWebFile(BuildContext context, Library db, Map source, Map 
   try {
     await _checkSource(db, source, book);
     final download = File('${stage.path}/$name');
-    if (!context.mounted || !await _download(context, source, file, download) || !context.mounted) return null;
+    try {
+      if (!context.mounted || !await _download(context, source, file, download) || !context.mounted) return null;
+    } on FormatException {
+      // Android drops a failed mirror until details are refreshed. A cancelled
+      // download or folder selection keeps it available for another attempt.
+      available._failed.add(index);
+      rethrow;
+    }
     if (external) {
       await _checkSource(db, source, book);
       if (folder != null) await saveSharedBook(download, name, folder);

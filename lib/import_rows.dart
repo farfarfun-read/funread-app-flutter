@@ -370,7 +370,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     return Dialog(
       elevation: 16,
       shadowColor: Colors.black87,
-      shape: const RoundedRectangleBorder(),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: SizedBox(width: double.infinity, height: 104 + 54.0 * widget.rows.length +

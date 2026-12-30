@@ -24,6 +24,8 @@ void main() {
     double? size(String label) => tester.widget<RichText>(
         find.descendant(of: find.text(label), matching: find.byType(RichText))).text.style?.fontSize;
     expect(tester.getRect(find.byType(AppBar)), const Rect.fromLTWH(16, 241, 288, 56));
+    final shape = tester.widget<Dialog>(find.byType(Dialog)).shape as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(2));
     expect(size('导入书源'), 20);
     expect(size('自定义源分组'), 14);
     expect(tester.getCenter(find.byIcon(Icons.more_vert)).dx, 282);

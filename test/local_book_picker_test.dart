@@ -8,6 +8,36 @@ import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/local_book_files.dart';
 import 'package:funread_app_flutter/local_book_import.dart';
 
+// Linux lacks Android's archive reader. Keep the real import transaction and shelf.
+class _ArchiveLibrary extends Fake implements Library {
+  _ArchiveLibrary(this.db);
+  final Library db;
+  List<String> files = ['山海.txt', '旧子夜.txt', '子夜.txt'];
+
+  @override
+  int get localBookImportSort => 0;
+  @override
+  Future<List<Map>> books() => db.books();
+  @override
+  Future<Map?> book(String url) => db.book(url);
+  @override
+  Future<List> unpack(String url) async {
+    final archive = File(url);
+    expect(await archive.readAsString(), '本地压缩包');
+    final entries = await Directory('${archive.parent.path}/entries').create();
+    for (final (index, name) in files.indexed) {
+      await File('${entries.path}/$index.txt').writeAsString('第一章\n$name 的正文');
+    }
+    return [for (final (index, name) in files.indexed) ['$index.txt', name]];
+  }
+
+  @override
+  Future<String> importLocal(String url, String filename, {
+    int? pages, Map? previous, String? charset, String? archiveName, int? remoteRevision, Map<int, String> groups = const {},
+    Map? webFile,
+  }) => db.importLocal(url, filename, archiveName: archiveName, groups: groups, charset: charset);
+}
+
 Future<void> waitForPicker(WidgetTester tester, String text) async {
   for (var i = 0; i < 200; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
@@ -218,7 +248,73 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('同一压缩包多本书入架后点击压缩包可选书，拒绝存入外部路径', (tester) async {
+  testWidgets('打开已入架压缩包可恢复缺失条目，取消保留原书和文件，只导入精确选择的条目', (tester) async {
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    const archive = '选集.zip';
+    final file = File('${folder.path}/$archive');
+    final shelf = _ArchiveLibrary(db);
+    final (url, group) = (await tester.runAsync(() async {
+      await file.writeAsString('本地压缩包');
+      await db.saveGroup(null, '选读', 0, true, null);
+      final group = (await db.groups(all: true)).firstWhere((row) => row['groupName'] == '选读')['groupId'] as int;
+      final url = await importPrivateBook(db, root, '山海.txt', (path) async {
+        await File(path).writeAsString('原版正文');
+      }, archiveName: archive);
+      return (url, group);
+    }))!;
+    final opened = <String>[];
+    await tester.pumpWidget(MaterialApp(home: LocalBookImport(
+      db: shelf, directory: root, folder: folder.uri, initialGroups: {group: '选读'},
+      colors: const {'primary': 0xff000000, 'accent': 0xff008800, 'background': 0xffffffff, 'text': 0xff222222},
+      open: (url) async => opened.add(url), save: (_, _) async {}, pickGroups: (_) async => null,
+      archive: (_, _, _, _) async => fail('不能批量导入'),
+    )));
+    Future<void> choose(String name) async {
+      await waitForPicker(tester, archive);
+      await tester.tap(find.text(archive));
+      await waitForPicker(tester, '开始阅读');
+      await tester.pumpAndSettle();
+      expect(find.text('旧子夜.txt'), findsOneWidget);
+      await tester.tap(find.text(name));
+      await tester.pump();
+    }
+    Future<void> confirm(String answer) async {
+      await choose('子夜.txt');
+      await waitForPicker(tester, '未在书架上找到所选书籍, 是否重新导入？');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(answer));
+      await tester.pump();
+      await waitForPicker(tester, archive);
+    }
+    await choose('山海.txt');
+    await waitForPicker(tester, archive);
+    expect(opened, [url]);
+    await confirm('否');
+    expect(opened, [url]);
+    expect(await tester.runAsync(db.books), hasLength(1));
+    await confirm('确定');
+    expect(opened, hasLength(2));
+    final current = opened.last;
+    await tester.runAsync(() async {
+      final book = (await db.book(current))!;
+      expect([book['originName'], book['group'], bookArchiveName(book)], ['子夜.txt', group, archive]);
+      expect(await File(current).readAsString(), '第一章\n子夜.txt 的正文');
+      expect(await File(url).readAsString(), '原版正文');
+      expect(await file.readAsString(), '本地压缩包');
+      expect(await Directory('${root.path}/books').list().length, 2);
+      expect(await db.books(), hasLength(2));
+    });
+    shelf.files = ['子夜.txt'];
+    await tester.tap(find.text(archive));
+    await tester.pump();
+    await waitForPicker(tester, archive);
+    expect(opened, [url, current, current]);
+    expect(find.text('开始阅读'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('压缩包无法解码时可从书架中选择已有副本，拒绝存入外部路径', (tester) async {
     final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
     addTearDown(db.close);
     const archive = '合集.ZIP';
@@ -258,10 +354,12 @@ void main() {
     await waitForPicker(tester, archive);
     expect(find.text('全选（0/2）'), findsOneWidget);
     await tester.tap(find.text(archive));
+    await waitForPicker(tester, '山海');
     await tester.pumpAndSettle();
     expect(find.text('山海'), findsOneWidget);
     await tester.tap(find.text('子夜'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await waitForPicker(tester, archive);
     expect(opened, urls['子夜']);
     await tester.pumpWidget(const SizedBox.shrink());
   });

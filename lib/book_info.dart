@@ -223,7 +223,9 @@ class BookInfoScreen extends StatelessWidget {
         child: Row(children: [
           ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: 16, color: color('summary')),
           const SizedBox(width: 6),
-          Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(end: 6),
+          // Android rounds the top of a centered TextView down to a whole pixel.
+          Expanded(child: Padding(padding: EdgeInsetsDirectional.only(
+              end: 6, bottom: 1 / MediaQuery.devicePixelRatioOf(context)),
             child: icon == 'author' && book['author'] != '' || icon == 'origin' && book['local'] != true
                 ? InkWell(onTap: () => onAction(icon), child: text) : text)),
           if (action != null) ...[
