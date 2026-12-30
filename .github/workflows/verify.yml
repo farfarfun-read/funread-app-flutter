@@ -47,6 +47,11 @@ on:
         type: boolean
         default: false
 
+      tts_check:
+        description: 用本地测试语音服务回放 Android 跨页朗读、后台媒体键和合成错误恢复
+        type: boolean
+        default: false
+
       audio_compare:
         description: 对照双版有声书初始状态、调速、定时、循环、拖动和选章
         type: boolean
@@ -333,7 +338,7 @@ jobs:
           gh api "$run/jobs" --jq '.jobs[] | select(.name=="android") | .conclusion' | grep -Fx success
           sha=$(jq -r .head_sha "$RUNNER_TEMP/source.json")
           git merge-base --is-ancestor "$sha" HEAD
-          git diff --exit-code "$sha" HEAD -- . ':!docs' ':!README.md' ':!.github/scripts/device.py' ':!.github/scripts/archives.py' ':!.github/workflows/verify.yml'
+          git diff --exit-code "$sha" HEAD -- . ':!docs' ':!README.md' ':!.github/scripts/device.py' ':!.github/scripts/tts/' ':!.github/scripts/archives.py' ':!.github/workflows/verify.yml'
           echo "Testing the verified APK from $sha"
       - uses: actions/download-artifact@v8
         with:
@@ -360,6 +365,9 @@ jobs:
           sudo chmod a+rw /dev/kvm
           python3 -m pip install Pillow
           python3 .github/scripts/archives.py
+      - name: Build the offline Android test voice outside the production app
+        if: env.BUILD_MODE == 'debug' && inputs.tts_check
+        run: bash .github/scripts/tts/build.sh
       - name: Run all device checks against the same installation
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -369,7 +377,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.audio_compare && '--audio-compare' || inputs.manga_compare && '--manga-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.tts_check && '--tts-check' || inputs.audio_compare && '--audio-compare' || inputs.manga_compare && '--manga-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

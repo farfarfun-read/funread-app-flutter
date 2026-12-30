@@ -2329,6 +2329,99 @@ def has_media_session(sessions, package, state, chapter):
     return False
 
 
+def check_system_tts():
+    assert APP == "com.farfarfun.funread.flutter.debug"
+    voice = "org.funread.testvoice"
+    setting = "tts_default_synth"
+    previous = shell("settings", "get", "secure", setting)
+    data = ("第一章 山中来信\n" + "窗外细雨落在河面，岸边的荷叶轻轻摇动。" * 75
+            + "\n合成失败样例\n接续朗读样例\n第二章 渡口\n渡船靠岸。\n").encode()
+
+    def events():
+        return shell("logcat", "-d", "-v", "raw", "-s", "FunReadTestVoice:I").splitlines()
+
+    def wait_for_event(name, count=1):
+        for _ in range(60):
+            entries = events()
+            if entries.count(name) >= count:
+                return
+            time.sleep(.5)
+        raise AssertionError((name, count, entries))
+
+    def state(expected):
+        for _ in range(60):
+            sessions = shell("dumpsys", "media_session")
+            if has_media_session(sessions, APP, expected, chapter):
+                return
+            time.sleep(.5)
+        raise AssertionError((expected, chapter, sessions[:3500]))
+
+    # flutter_tts connects to the default engine at process startup.
+    adb("install", "build/test-voice.apk", timeout=90)
+    try:
+        shell("am", "force-stop", APP)
+        shell("settings", "put", "secure", setting, voice)
+        assert shell("settings", "get", "secure", setting) == voice
+        launch()
+        uri = shared_uri("txt", "text/plain")
+        try:
+            adb("shell", "-T", "content", "write", "--uri", uri, data=data)
+            assert adb("exec-out", "content", "read", "--uri", uri) == data
+            shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
+                  "-d", uri, "-t", "text/plain", "-p", APP)
+            locate("导入分享文件")
+            locate("^导入$", tap=True)
+            locate(labels["click_regional_config"])
+            back()
+            page = locate(r"^1 / (\d+), (.+)$")
+            assert int(page[1]) >= 3, page[0]
+            chapter = page[2]
+            screen("tts-first")
+            width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+            shell("input", "tap", width // 2, height // 2)
+            locate("^" + labels["help"] + "$")
+            back()
+            locate("^" + labels["read_aloud"] + "$", tap=True)
+            wait_for_event("paragraph")
+            state("PLAYING|3")
+            moved = locate(r"^(\d+) / " + page[1] + ", " + re.escape(chapter) + "$", timeout=30)
+            # The service sends a range marker one second into the silence.
+            if moved[1] == "1":
+                moved = locate(r"^([2-9]|[1-9]\d+) / " + page[1] + ", " + re.escape(chapter) + "$")
+            assert int(moved[1]) > 1, moved[0]
+            screen("tts-range")
+            shell("input", "keyevent", "HOME")
+            state("PLAYING|3")
+            shell("cmd", "media_session", "dispatch", "pause")
+            state("PAUSED|2")
+            shell("cmd", "media_session", "dispatch", "play")
+            wait_for_event("paragraph", 2)
+            state("PLAYING|3")
+            shell("cmd", "media_session", "dispatch", "next")
+            wait_for_event("synthesis-error")
+            wait_for_event("next-paragraph")
+            state("PLAYING|3")
+            shell("cmd", "media_session", "dispatch", "stop")
+            for _ in range(30):
+                if not has_media_session(shell("dumpsys", "media_session"), APP, "PLAYING|3", chapter):
+                    break
+                time.sleep(.5)
+            else:
+                raise AssertionError("TTS is still playing")
+            print("Verified Android TTS range, background pause/resume, skip, error recovery and stop",
+                  page[0], moved[0], events(), flush=True)
+        finally:
+            shell("content", "delete", "--uri", uri)
+    finally:
+        (OUT / "tts-events.txt").write_text("\n".join(events()))
+        shell("am", "force-stop", APP)
+        if previous == "null":
+            shell("settings", "delete", "secure", setting)
+        else:
+            shell("settings", "put", "secure", setting, shlex.quote(previous))
+        adb("uninstall", voice, timeout=60)
+
+
 def offline_audio():
     url = seed_offline_media(audio=True)
     locate("^音频", tap=True)
@@ -3856,6 +3949,10 @@ def run():
             compare_imports()
         else:
             compare_books()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
+    if "--tts-check" in sys.argv:
+        check_system_tts()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--audio-compare" in sys.argv or "--manga-compare" in sys.argv:
