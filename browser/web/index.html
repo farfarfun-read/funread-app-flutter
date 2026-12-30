@@ -13,6 +13,16 @@
     }
     /* The engine supplies the full field bounds, including native padding and borders. */
     flt-semantics[role="dialog"] input, flt-semantics textarea { box-sizing: border-box; }
+    /* A 31px line is centered in a 32px row. Keep the visual border on
+       the pixel grid while aligning the browser's transparent input. */
+    flt-semantics textarea { translate: 0 min(0px, 50% - 16px); }
+    /* A number input shares its frame with two 34px controls and 8px of padding on each side. */
+    flt-semantics[flt-semantics-identifier^="source-number-"] input {
+      box-sizing: border-box;
+      margin: 1px 42px;
+      max-width: calc(100% - 84px);
+      max-height: calc(100% - 2px);
+    }
     /* Keep small reader images at the top of the platform view's line box. */
     flt-platform-view > img { display: block; }
     /* Visual glyphs only. Flutter already exposes the accessible link text. */

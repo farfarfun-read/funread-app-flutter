@@ -436,7 +436,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       'Number' => _SourceNumber(focus: focus,
         title: spec['title'], initial: number, changed: change, decoration: decoration(null),
         color: subtle, fill: lightFill),
-      _ => _SourceText(focus: focus, value: value?.toString() ?? '', color: subtle, changed: change,
+      _ => _SourceText(focus: focus, value: value?.toString() ?? '', color: subtle, surface: surface, changed: change,
         hint: hint, size: fieldSizes.putIfAbsent(spec, _SourceTextSize.new),
         decoration: decoration(null, multiline: true).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
     };
@@ -447,7 +447,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           onTap: activate, child: Padding(padding: const EdgeInsets.only(right: 12), child: fieldLabel(spec))),
         Expanded(child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 32),
           child: Align(alignment: Alignment.bottomLeft, heightFactor: 1,
-            child: Semantics(container: true, label: spec['title'], child: input)))),
+            child: Semantics(container: true, label: spec['title'],
+              identifier: spec['type'] == 'Number' ? 'source-number-$id' : null, child: input)))),
       ]));
   }
 
@@ -465,17 +466,20 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   final heldKeys = <String, String>{};
   final intercepted = <String>{};
   ValueChanged<List<String>>? capture;
-  late List<List<String>> bindings = readBindings();
+  late List<List<String>> bindings;
 
   List<List<String>> readBindings() {
     const key = 'funread_web_hotkeys';
     final raw = storage.getItem(key);
     if (raw != null) {
       try {
-        final items = jsonDecode(raw) as List;
-        return List.generate(actions.length, (i) => (items[i] as List).cast<String>().toList());
+        final items = jsonDecode(raw);
+        if (items is List && items.isNotEmpty) {
+          return List.generate(actions.length, (i) => (items[i] as List).cast<String>().toList());
+        }
       } catch (_) {
         storage.removeItem(key);
+        message('快捷键配置错误');
       }
     }
     return List.generate(actions.length, (_) => <String>[]);
@@ -522,6 +526,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       final item = parseEditor();
       if (item != null) showEditor(item);
     });
+    // Check persisted bindings as soon as the editor mounts, including
+    // when the user never opens the shortcut dialog or presses a key.
+    bindings = readBindings();
     shortcut = onShortcut.toJS;
     clearShortcuts = ((web.Event _) {
       heldKeys.clear();
@@ -1200,12 +1207,12 @@ class _SourceTextSize {
 
 class _SourceText extends StatefulWidget {
   const _SourceText({required this.focus, required this.value, required this.color, required this.changed,
-    required this.decoration, required this.size, this.hint});
+    required this.decoration, required this.size, required this.surface, this.hint});
   final FocusNode focus;
   final _SourceTextSize size;
   final String value;
   final String? hint;
-  final Color color;
+  final Color color, surface;
   final ValueChanged<String> changed;
   final InputDecoration decoration;
   @override
@@ -1257,27 +1264,33 @@ class _SourceTextState extends State<_SourceText> {
     size.viewportWidth = width;
   }
 
-  InputDecoration get decoration {
+  InputDecoration decoration(double width) {
     final hint = widget.hint;
     if (hint == null) return widget.decoration;
-    // Keep sample URLs together when wrapping. The accessible hint retains
-    // the literal text, even if a resized textarea shows only the first row.
+    // Match the browser's line breaks and placeholder baseline when the
+    // textarea grows automatically. A manual resize clips to whole lines.
+    if (size.height == null) {
+      return widget.decoration.copyWith(hint: Transform.translate(offset: const Offset(0, 1),
+        child: SystemLabel(hint, 14, widget.decoration.hintStyle!.color!,
+          widget.surface, preWrap: true, height: 1.5,
+          maxWidth: max(0.0, width - widget.decoration.contentPadding!.horizontal))));
+    }
     return widget.decoration.copyWith(hint: Text(wrappedHint!,
       semanticsLabel: hint, style: widget.decoration.hintStyle?.copyWith(height: 1.5),
-      maxLines: size.height == null ? null : rows(size.height!), overflow: TextOverflow.clip));
+      maxLines: rows(size.height!), overflow: TextOverflow.clip));
   }
 
   @override
   Widget build(BuildContext context) => _ResizeArea(minimum: 31, resized: (value) => setState(() => size.height = value),
-    child: SizedBox(height: size.height, child: TextFormField(focusNode: widget.focus, initialValue: widget.value, maxLines: null,
-      expands: size.height != null, textAlignVertical: TextAlignVertical.top,
-      keyboardType: TextInputType.multiline, decoration: decoration,
+    child: LayoutBuilder(builder: (_, constraints) => SizedBox(height: size.height, child: TextFormField(
+      focusNode: widget.focus, initialValue: widget.value, maxLines: null, expands: size.height != null, textAlignVertical: TextAlignVertical.top,
+      keyboardType: TextInputType.multiline, decoration: decoration(constraints.maxWidth),
       style: style,
       onChanged: (value) {
         if (size.height != null && !keepHeight(value)) setState(() => size.height = null);
         if (size.height == null) measureContent();
         widget.changed(value);
-      })));
+      }))));
 }
 
 class _ResizeArea extends StatefulWidget {

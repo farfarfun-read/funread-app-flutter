@@ -116,14 +116,14 @@ class _BrowserTitleState extends State<BrowserTitle> {
 class SystemLabel extends StatefulWidget {
   const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
     this.width, this.maxWidth, this.center = false, this.serif = false, this.letterSpacing = 0,
-    this.transition, this.headingLevel, this.snapHeight = false});
+    this.transition, this.headingLevel, this.snapHeight = false, this.preWrap = false});
 
   final String text;
   final double size;
   final Color color, background;
   final int weight;
   final double? height, width, maxWidth;
-  final bool center, serif, snapHeight;
+  final bool center, serif, snapHeight, preWrap;
   final String? transition;
   final int? headingLevel;
   final double letterSpacing;
@@ -147,6 +147,11 @@ class _SystemLabelState extends State<SystemLabel> {
       ..setAttribute('aria-hidden', 'true')
       ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
       ..setAttribute('data-system-label', widget.text);
+    if (widget.preWrap) {
+      label.style
+        ..whiteSpace = 'pre-wrap'
+        ..overflowWrap = 'break-word';
+    }
     if (widget.maxWidth != null) label.style.maxWidth = '${widget.maxWidth}px';
     if (widget.transition != null) label.style.transition = widget.transition!;
   }
@@ -181,7 +186,8 @@ class _SystemLabelState extends State<SystemLabel> {
       widget.maxWidth != oldWidget.maxWidth || widget.size != oldWidget.size ||
       widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
       widget.center != oldWidget.center || widget.serif != oldWidget.serif ||
-      widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight;
+      widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight ||
+      widget.preWrap != oldWidget.preWrap;
     if (changed) measure();
     if (element == null) return;
     if (changed || widget.transition != oldWidget.transition) {

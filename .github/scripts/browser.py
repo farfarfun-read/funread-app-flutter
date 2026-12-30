@@ -20,6 +20,7 @@ book = dict(name="离线山海", author="林雪", bookUrl="https://source.invali
 inline_bounds = {}
 endpoint_bounds = {}
 source_link_bounds = {}
+source_field_bounds = {}
 responses = {
     "/saveBook": "", "/deleteBook": "",
     "/deleteBookSources": "", "/deleteRssSources": "",
@@ -207,6 +208,20 @@ def replay(browser, version, checkout):
             # wrap around the strip and keep the new tab focused.
             basic = page.get_by_role("tab", name="基础", exact=True)
             expect(basic).to_be_visible()
+
+            def check_field(key, field):
+                box = field.bounding_box()
+                assert box, key
+                source_field_bounds[name, key, version] = box
+                expected = source_field_bounds[name, key, "original-diagnostic"]
+                assert all(abs(box[k] - expected[k]) <= 0.25 for k in expected), (name, key, expected, box)
+
+            fields = page.locator("flt-semantics textarea" if flutter else "#source-edit textarea:visible")
+            check_field("url", fields.first)
+            if name == "rssSource":
+                # The two-line sort URL placeholder must not collapse its newline.
+                check_field("sortUrl", fields.nth(5))
+                assert fields.nth(5).bounding_box()["height"] == 52
             for label in ["趣读", "书源", "订阅源"]:
                 page.keyboard.press("Tab")
                 expect(page.get_by_role("link", name=label, exact=True)).to_be_focused()
@@ -240,6 +255,7 @@ def replay(browser, version, checkout):
                     page.keyboard.press("Shift+Tab")
                     number = page.locator("input:focus")
                     expect(number).to_be_visible()
+                    check_field("customOrder", number)
                     for keypress, expected in [("ArrowUp", "1"), ("ArrowUp", "2"), ("ArrowDown", "1")]:
                         page.keyboard.press(keypress)
                         expect(number).to_have_value(expected)
@@ -326,10 +342,23 @@ def replay(browser, version, checkout):
             print(version, name, "source layout, selection and dropdown matched")
 
     def check_editor_history():
+        # The editor reports damaged bindings as soon as it opens, without
+        # needing a keystroke or a visit to the shortcut dialog.
+        previous = page.evaluate("""() => {
+            const saved = localStorage.getItem('funread_web_hotkeys')
+            localStorage.setItem('funread_web_hotkeys', '{broken')
+            return saved
+        }""")
         page.goto("about:blank")
         routes = base + ("/flutter/#/" if flutter else "/vue/index.html#/")
         page.goto(routes + "bookSource")
         expect(page).to_have_title("书源管理")
+        page.wait_for_function("""() => [...document.querySelectorAll('flt-semantics, .el-message')]
+            .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('快捷键配置错误'))""")
+        assert page.evaluate("localStorage.getItem('funread_web_hotkeys')") is None
+        if previous is not None:
+            page.evaluate("saved => localStorage.setItem('funread_web_hotkeys', saved)", previous)
+        print(version, "broken shortcut settings reported and removed")
         debug = page.get_by_role("tab", name="调试源", exact=True)
         debug.click()
         expect(debug).to_have_attribute("aria-selected", "true")
