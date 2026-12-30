@@ -136,12 +136,13 @@ class _SystemBadge extends CustomClipper<Path> {
 /// Both hosts show system engines first and identify online engines by id.
 class AloudEngineList extends StatelessWidget {
   const AloudEngineList({super.key, required this.config, required this.toolbar,
-      required this.activate, required this.finish});
+      required this.activate, required this.finish, this.chooseVoice});
 
   final Map config;
   final Widget toolbar;
   final void Function(Map, String) activate;
   final ValueChanged<String> finish;
+  final VoidCallback? chooseVoice;
 
   @override
   Widget build(BuildContext context) {
@@ -159,13 +160,20 @@ class AloudEngineList extends StatelessWidget {
         final item = items[index];
         final String id = item['id'];
         return Padding(key: ValueKey(id), padding: const EdgeInsets.all(8), child: Row(children: [
-          Expanded(child: MergeSemantics(child: InkWell(onTap: () => activate(item, 'select'), child: Row(children: [
-            SizedBox(width: 32, height: 36, child: Radio<String>(value: id, activeColor: accent,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
-            Expanded(child: Text(item['title'], style: TextStyle(color: text, fontSize: 14))),
-          ])))),
-          if (id.startsWith('sys:') || id.startsWith('voice:'))
-            SizedBox.square(dimension: 36, child: ClipPath(
+          Expanded(child: MergeSemantics(child: Semantics(
+            onLongPressHint: id == 'sys:' && chooseVoice != null ? '选择本次系统音色' : null,
+            child: InkWell(
+              onTap: () => activate(item, 'select'), onLongPress: id == 'sys:' ? chooseVoice : null,
+              child: Row(children: [
+                SizedBox(width: 32, height: 36, child: Transform.scale(scale: 10 / 9, child:
+                  Radio<String>(value: id, activeColor: accent, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap))),
+                Expanded(child: Text(item['title'], style: TextStyle(
+                    color: text, fontSize: 14, height: 22 / 14, letterSpacing: 0))),
+              ]),
+            ),
+          ))),
+          if (id.startsWith('sys:'))
+            ExcludeSemantics(child: SizedBox.square(dimension: 36, child: ClipPath(
               clipper: const _SystemBadge(),
               child: ColoredBox(color: accent, child: Transform.translate(
                 offset: const Offset(6, -6), child: Transform.rotate(angle: pi / 4,
@@ -175,7 +183,7 @@ class AloudEngineList extends StatelessWidget {
                   ))),
                 ),
               )),
-            ))
+            )))
           else
             for (final action in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: config['labels'][action], padding: const EdgeInsets.all(6), color: text,
@@ -190,7 +198,8 @@ class AloudEngineList extends StatelessWidget {
     Widget button(String key) => InkWell(
       onTap: () => finish(key),
       child: Padding(padding: const EdgeInsets.all(12), child: Text(config['labels'][key],
-        style: TextStyle(color: key == 'cancel' ? Color(config['secondary']) : accent, fontSize: 14))),
+        style: TextStyle(color: key == 'cancel' ? Color(config['secondary']) : accent,
+          fontSize: 14, height: 22 / 14, letterSpacing: 0))),
     );
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

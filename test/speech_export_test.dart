@@ -209,7 +209,14 @@ void main() {
         await _wait(tester, find.text('朗读引擎'));
         await _tap(tester, find.text('朗读引擎'));
         await _wait(tester, find.text('系统引擎'));
+        expect(find.textContaining('临时音色'), findsNothing);
+        await tester.longPress(find.text('系统默认'));
+        await tester.pumpAndSettle();
+        expect(find.text('系统音色（仅本次）'), findsOneWidget);
         expect(find.textContaining('临时音色'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.textContaining('临时音色'), findsNothing);
       } else {
         await tester.tap(find.text('在线朗读'));
       }
@@ -252,6 +259,15 @@ void main() {
         expect(copied, hasLength(1));
       }
       expect(calls, reader ? ['getVoices', 'getEngines'] : isEmpty);
+      if (reader) {
+        await tester.longPress(find.text('系统默认'));
+        await tester.pumpAndSettle();
+        await _tap(tester, find.textContaining('临时音色'));
+        expect(calls, ['getVoices', 'getEngines', 'setVoice']);
+        expect(find.byType(SpeechEnginePicker), findsNothing);
+        final saved = await tester.runAsync(() => db.book(book!));
+        expect(jsonDecode(saved!['readConfig'] ?? '{}')['ttsEngine'], isNull);
+      }
       expect(styles.where((style) => style['ttsEngine'] != null), isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
     });

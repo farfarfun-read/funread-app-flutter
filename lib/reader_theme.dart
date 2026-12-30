@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 
 import 'api.dart';
@@ -175,13 +176,63 @@ Widget readerAlert(Map colors, String title, Widget content, List<Widget> action
       ),
     );
 
-Widget preferenceValue(Map colors, String title) => Container(
-  decoration: BoxDecoration(color: Color(colors['text']).withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(18)),
-  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-  child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 14, height: 22 / 14, letterSpacing: 0, color: Color(colors['text']))),
-);
+// XML textSize resolves to whole physical pixels after Android's nonlinear sp scaling.
+double readerTextSize(BuildContext context, double sp) {
+  final density = MediaQuery.devicePixelRatioOf(context);
+  return (MediaQuery.textScalerOf(context).scale(sp) * density).round() / density;
+}
+
+// Android centers child views with integer pixel offsets. Snap only the painted
+// artwork, keeping the full row and navigation hit areas unchanged.
+Widget readerPixelAlign(Widget child) => _PixelAlign(child: child);
+
+class _PixelAlign extends SingleChildRenderObjectWidget {
+  const _PixelAlign({required super.child});
+
+  @override
+  _AlignedPaint createRenderObject(BuildContext context) => _AlignedPaint(MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _AlignedPaint renderObject) {
+    renderObject
+      ..density = MediaQuery.devicePixelRatioOf(context)
+      ..markNeedsPaint();
+  }
+}
+
+class _AlignedPaint extends RenderProxyBox {
+  _AlignedPaint(this.density);
+  double density;
+
+  // Shaped glyph advances can land just below an integer pixel.
+  double _snap(double value) => (value * density + .001).floor() / density;
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      super.paint(context, Offset(_snap(offset.dx), _snap(offset.dy)));
+}
+
+// TextView rounds the Noto Sans CJK ascent and descent separately.
+double? _preferenceHeight(double size) =>
+    size == 0 ? null : ((1.16 * size).ceil() + (.288 * size).ceil()) / size;
+
+Color _preferenceText(Map colors) => switch (colors['background']) {
+  0xfff6f7fb => const Color(0xde000000),
+  0xff161b29 => Colors.white,
+  _ => Color(colors['text']),
+};
+
+Widget preferenceValue(Map colors, String title) => Builder(builder: (context) {
+  final size = readerTextSize(context, 14);
+  final night = Theme.of(context).brightness == Brightness.dark;
+  return readerPixelAlign(Container(
+    decoration: BoxDecoration(color: Color(night ? 0x634d4d4d : 0x63acacac),
+        borderRadius: BorderRadius.circular(16)),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+    child: Text(title, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: size, height: 1.4, letterSpacing: 0, color: _preferenceText(colors))),
+  ));
+});
 
 Widget preferenceSwitch(Map colors, String title, String summary, bool value, ValueChanged<bool>? change,
     {Widget? leading, VoidCallback? hold}) =>
@@ -199,17 +250,16 @@ Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     child: Row(children: [
       if (leading != null) ...[
-        SizedBox.square(dimension: 24, child: leading),
+        readerPixelAlign(SizedBox.square(dimension: 24,
+          child: Padding(padding: const EdgeInsets.only(top: 1), child: leading))),
         const SizedBox(width: 16),
       ],
       Expanded(child: Builder(builder: (context) {
-        final scaler = MediaQuery.textScalerOf(context);
-        final titleSize = scaler.scale(16);
-        final summarySize = scaler.scale(13);
-        // Keep the 4 dp font padding outside the scaled title line.
-        final label = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 16, height: titleSize > 0 ? 1.25 + 4 / titleSize : null,
-                letterSpacing: 0, color: titleColor ?? Color(colors['text'])));
+        final titleSize = readerTextSize(context, 16);
+        final summarySize = readerTextSize(context, 13);
+        final label = Text(title, textScaler: TextScaler.noScaling, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: titleSize, height: _preferenceHeight(titleSize),
+                letterSpacing: 0, color: titleColor ?? _preferenceText(colors)));
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (summary.isEmpty && trailing is ReaderSwitch)
             Transform.translate(offset: const Offset(0, -1), child: label)
@@ -217,10 +267,9 @@ Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap
             label,
           if (summary.isNotEmpty) ...[
             const SizedBox(height: 3),
-            // Round once so Latin runs in a CJK summary don't add an extra pixel.
-            Text(summary, style: TextStyle(fontSize: 13, letterSpacing: 0,
+            Text(summary, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: summarySize, letterSpacing: 0,
                 height: summary.codeUnits.every((unit) => unit < 128) ? 1.38
-                    : summarySize > 0 ? (summarySize * 1.5).roundToDouble() / summarySize : 1.5,
+                    : _preferenceHeight(summarySize),
                 color: switch (colors['background']) {
                   0xfff6f7fb => const Color(0xff616670),
                   0xff161b29 => const Color(0xffb3b3b3),

@@ -178,7 +178,8 @@ class _NarrationPanelState extends State<NarrationPanel> {
         ]),
       ]),
     );
-    return Material(color: widget.background, child: Stack(alignment: Alignment.center, children: [
+    return Material(color: widget.background, elevation: 8, shadowColor: const Color(0xcc000000),
+        surfaceTintColor: Colors.transparent, child: Stack(alignment: Alignment.center, children: [
       controls,
       // Like an Android toast, this feedback must not intercept panel taps.
       if (_saved != null) Positioned.fill(child: IgnorePointer(child: Center(child: Semantics(

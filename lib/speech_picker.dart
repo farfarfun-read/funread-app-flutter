@@ -4,6 +4,7 @@ import 'aloud_config.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'library_rules.dart' show editSpeechEngine, speechEngineMenu;
+import 'reader_choice.dart' show readerChoice;
 import 'selection_bar.dart';
 import 'source_login.dart' show showSpeechLogin;
 import 'source_session.dart' show clearSpeechLogin;
@@ -34,6 +35,14 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
   late String _selected = widget.selected;
   bool _busy = false;
   String? _error;
+
+  Future<void> _chooseVoice() async {
+    final names = [for (final voice in widget.voices) "${voice['locale']}  ${voice['name']}（本次）"];
+    final index = await readerChoice(context, '系统音色（仅本次）', names, colors: widget.colors);
+    if (!mounted || index == null) return;
+    final SpeechEngineSelection choice = (value: index, title: names[index], onlyBook: false);
+    Navigator.pop(context, choice);
+  }
 
   Future<void> _manage(String action, [Map? engine]) async {
     if (_busy) return;
@@ -83,26 +92,30 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
       for (final package in widget.packages.entries)
         item('sys:${package.key}', package.value, package.key),
       for (final engine in _engines) item('${engine['id']}', engine['name'], engine),
-      for (final (index, voice) in widget.voices.indexed)
-        item('voice:$index', "${voice['locale']}  ${voice['name']}（本次）", index),
     ];
     void finish(Map row, bool onlyBook) {
       final SpeechEngineSelection result = (value: row['value'], title: row['title'], onlyBook: onlyBook);
       Navigator.pop(context, result);
     }
-    return FractionallySizedBox(widthFactor: 1, heightFactor: .9, child: Material(
+    // Android's 90% dialog window includes 16 dp of decor on every edge.
+    return FractionallySizedBox(widthFactor: 1, heightFactor: .9, child: Padding(
+      padding: const EdgeInsets.all(16), child: Material(
       color: Color(colors['background']),
+      elevation: 8, shadowColor: const Color(0xcc000000),
+      clipBehavior: Clip.antiAlias, borderRadius: BorderRadius.circular(2),
       child: Column(children: [
         if (_error != null) Text(_error!, maxLines: 3, overflow: TextOverflow.ellipsis),
         Expanded(child: AbsorbPointer(absorbing: _busy, child: AloudEngineList(
+          chooseVoice: widget.voices.isEmpty ? null : _chooseVoice,
           toolbar: SizedBox(height: kToolbarHeight, child: AppBar(
-            automaticallyImplyLeading: false, primary: false, elevation: 0,
-            title: Text(context.label('speak_engine', '朗读引擎')),
+            automaticallyImplyLeading: false, primary: false, elevation: 0, titleSpacing: 16,
+            title: Text(context.label('speak_engine', '朗读引擎'), style: const TextStyle(
+              fontSize: 20, height: 1.5, letterSpacing: 0, fontWeight: FontWeight.w500)),
             actions: [
               IconButton(tooltip: context.label('add', '添加'),
                 icon: const ImageIcon(AssetImage('assets/navigation/add.png')), onPressed: () => _manage('edit')),
-              speechEngineMenu(widget.db, colors, _engines,
-                  importRules: widget.importRules == null ? null : _manage),
+              SizedBox(width: 40, child: speechEngineMenu(widget.db, colors, _engines,
+                  importRules: widget.importRules == null ? null : _manage)),
             ],
           )),
           config: {
@@ -117,8 +130,6 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
           activate: (row, action) {
             if (action != 'select') {
               _manage(action, row['value']);
-            } else if (row['value'] is int) {
-              finish(row, false);
             } else {
               setState(() => _selected = row['id']);
               final engine = row['value'];
@@ -138,6 +149,6 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
           },
         ))),
       ]),
-    ));
+    )));
   }
 }

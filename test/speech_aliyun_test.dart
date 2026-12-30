@@ -178,6 +178,9 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(fields, findsNWidgets(3));
+    expect(tester.widgetList<TextField>(find.byType(TextField)).map((field) => field.decoration!.labelText),
+        ['AppKey', 'AccessKeyId', 'AccessKeySecret']);
+    expect(tester.widgetList<EditableText>(fields).every((field) => field.controller.text.isEmpty), isTrue);
     expect(tester.widget<EditableText>(fields.last).obscureText, true);
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();

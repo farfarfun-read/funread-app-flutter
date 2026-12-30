@@ -66,6 +66,8 @@ void main() {
       ))));
       final title = tester.getRect(find.text('书源管理'));
       expect(title.left, 56);
+      expect(tester.widget<Text>(find.text('书源管理')).style!.fontSize, scale == 1 ? 16 : 21);
+      expect(tester.widget<Text>(find.text('配置 TXT 目录规则')).style!.fontSize, scale == 1 ? 13 : 17);
       expect(tester.getTopLeft(find.text('新建、导入、编辑或管理书源')).dy - title.bottom, 3);
       final summary = tester.getSize(find.text('新建、导入、编辑或管理书源')).height;
       expect(tester.getSize(find.text('配置 TXT 目录规则')).height, summary);

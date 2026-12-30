@@ -1,7 +1,7 @@
 name: funread_app_flutter
 description: Offline FunRead reader for Android
 publish_to: none
-version: 0.0.4+10020
+version: 0.0.5+10021
 
 environment:
   sdk: ^3.13.0

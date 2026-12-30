@@ -46,9 +46,17 @@ class _ShelfViewState extends State<ShelfView> {
     final layout = data['layout'] as int;
     final tabs = data['tabs'] as List;
     final background = config['transparentPage'] == 1 ? Colors.transparent : color('background');
+    final size = readerTextSize(context, 14);
+    final dark = readerBrightness(color('primary')) == Brightness.dark;
+    final secondary = switch (config['background']) {
+      0xfff6f7fb => Colors.black54,
+      0xff161b29 => Colors.white70,
+      _ => color('secondary'),
+    };
     Widget body = items.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(16),
-            child: Text(label('empty'), textAlign: TextAlign.center, style: TextStyle(fontSize: 14, letterSpacing: 0, color: color('secondary')))))
+            child: Text(label('empty'), textAlign: TextAlign.center, textScaler: TextScaler.noScaling,
+              style: TextStyle(fontSize: size, height: 1.4, letterSpacing: 0, color: secondary))))
         : _list(items, layout);
     if (items.isNotEmpty && data['fast'] == true) {
       body = Scrollbar(controller: scroll, interactive: true, child: body);
@@ -83,12 +91,15 @@ class _ShelfViewState extends State<ShelfView> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           titleSpacing: tabs.isEmpty ? 16 : 12,
-          title: _title(data, tabs),
+          title: _title(data, tabs, size, dark),
           actions: [
-            IconButton(tooltip: label('search'), icon: config['icon'] == null ? const Icon(Icons.search) : ImageIcon(MemoryImage(config['icon'])),
+            IconButton(tooltip: label('search'), icon: config['icon'] == null
+                ? const ImageIcon(AssetImage('assets/navigation/search.png')) : ImageIcon(MemoryImage(config['icon'])),
               onPressed: () => invoke('item', config['search'])),
             SizedBox(width: 40, child: readerMenuButton<int>(
               tooltip: label('more'),
+              icon: Transform.translate(offset: const Offset(-2, 0),
+                child: Icon(Icons.more_vert, color: dark ? Colors.white70 : Colors.black54)),
               onSelected: (id) => invoke('item', id),
               itemBuilder: (_) => [
                 for (final action in actions.entries)
@@ -111,13 +122,12 @@ class _ShelfViewState extends State<ShelfView> {
     );
   }
 
-  Widget _title(Map data, List tabs) {
+  Widget _title(Map data, List tabs, double size, bool dark) {
     if (tabs.isEmpty) {
       final folder = data['folderTitle'] as String;
       return Text(folder.isEmpty ? label('title') : "${label('title')}($folder)",
         maxLines: 1, overflow: TextOverflow.ellipsis);
     }
-    final dark = readerBrightness(color('primary')) == Brightness.dark;
     final selected = dark ? Colors.white : Colors.black87;
     return DefaultTabController(
       key: ValueKey(data['position']),
@@ -129,7 +139,8 @@ class _ShelfViewState extends State<ShelfView> {
         indicatorSize: TabBarIndicatorSize.label,
         indicatorColor: color('accent'),
         labelColor: selected,
-        labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        textScaler: TextScaler.noScaling,
+        labelStyle: TextStyle(fontSize: size, height: 1.4, letterSpacing: 0, fontWeight: FontWeight.bold),
         unselectedLabelColor: dark ? Colors.white70 : Colors.black54,
         onTap: (index) => tab(tabs[index]['id']),
         tabs: [

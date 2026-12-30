@@ -82,7 +82,7 @@ part 'library_intents.dart';
 const _assets = 'android/app/src/main/assets';
 const _cover = 'assets/image_cover_default.jpg';
 const _project = 'https://github.com/farfarfun-read/funread-app-flutter';
-const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.4');
+const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.5');
 const _dictRules = '$_assets/defaultData/dictRules.json';
 
 int releaseApk(List assets, Abi platform) {
@@ -1779,13 +1779,16 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
 
   Widget _profile({required bool transparent}) {
     final accent = Color(_colors['accent']!);
+    // Bilinear filtering keeps the transparent edges clear at fractional positions.
+    Widget icon(String asset) => Image.asset('assets/navigation/$asset.png', color: accent,
+        fit: BoxFit.contain, filterQuality: FilterQuality.low, excludeFromSemantics: true);
     Widget option(String asset, String title, String summary, VoidCallback tap) =>
-        preferenceRow(_colors, title, summary, tap,
-            leading: ImageIcon(AssetImage('assets/navigation/$asset.png'), color: accent));
+        preferenceRow(_colors, title, summary, tap, leading: icon(asset));
     return Scaffold(
       backgroundColor: transparent ? Colors.transparent : Color(_colors['background']!),
       appBar: AppBar(
-        title: Text(_label('my', '我的')),
+        title: readerPixelAlign(Text(_label('my', '我的'), textScaler: TextScaler.noScaling,
+            style: TextStyle(fontSize: readerTextSize(context, 20), letterSpacing: 0, height: 1.45))),
         actions: [
           IconButton(tooltip: _label('help', '帮助'), onPressed: () => _showText('帮助', 'web/help/md/appHelp.md'), icon: const ImageIcon(AssetImage('assets/navigation/help.png'))),
         ],
@@ -1812,10 +1815,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           '0': _label('theme_mode_0', '跟随系统'), '1': _label('theme_mode_1', '亮色主题'),
           '2': _label('theme_mode_2', '暗色主题'), '3': _label('theme_mode_3', 'E-Ink(墨水屏)'),
         }, summary: _label('theme_mode_desc', '选择主题模式'),
-          leading: ImageIcon(const AssetImage('assets/navigation/brightness.png'), color: accent)),
+          leading: icon('brightness')),
         preferenceSwitch(_colors, _label('web_service', '局域网 Web 服务'),
             _web?.address ?? _label('web_service_desc', '用浏览器写源或看书'), _web != null, (_) => _webPanel(),
-            leading: ImageIcon(const AssetImage('assets/navigation/cfg_web.png'), color: accent),
+            leading: icon('cfg_web'),
             hold: _web == null ? null : _webAddress),
         _section(_label('setting', '设置')),
         option('cfg_backup', _label('backup_restore', '备份与恢复'),

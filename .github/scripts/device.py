@@ -1955,10 +1955,16 @@ def compare_reader(*, dictionary=False):
             back()
             # Open the bundled form offline. Never type or submit credentials.
             locate(r"^2\.阿里云语音$", tap=True)
-            locate("AccessKeySecret")
-            form = (OUT / "last.xml").read_text()
-            for field in ("AppKey", "AccessKeyId", "AccessKeySecret"):
-                assert field in form, field
+            locate(re.escape(labels["login_source"].replace("%s", "2.阿里云语音")))
+            # UIAutomator omits Android hintText on empty Flutter fields. Check
+            # the controls here and their exact loginUi schema in the DB copy.
+            fields = [n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                      if n.get("class") == "android.widget.EditText" and n.get("enabled") == "true"]
+            assert len(fields) == 3, len(fields)
+            for field, name in zip(fields, ("AppKey", "AccessKeyId", "AccessKeySecret")):
+                assert field.get("text", "") in ("", name), name
+            if version == "flutter":
+                assert [field.get("password") for field in fields] == ["false", "false", "true"]
             screen(version + "-reader-aloud-login")
             back()
             locate("^系统默认$")
@@ -2372,6 +2378,10 @@ def compare_pdf(*, fresh=False):
                     assert row == ((1, "分段_1", 7) if original else (11, "第 12 页", 0)), row
                     if fresh:
                         assert db.execute("SELECT charset FROM books WHERE lower(originName) LIKE '%.pdf'").fetchall() == [("UTF-8",)]
+                    else:
+                        form, = db.execute("SELECT loginUi FROM httpTTS WHERE id=-29").fetchone()
+                        assert [row["name"] for row in json.loads(form)] == ["AppKey", "AccessKeyId", "AccessKeySecret"]
+                        print("Verified bundled speech login fields and cancellation", version, flush=True)
                     if not original:
                         titles = dict(db.execute("SELECT originName,name FROM books"))
                         assert titles["funread-shared.pdf"] == "funread-shared", titles
@@ -4813,7 +4823,7 @@ def run():
     check("local-backup", local_backup)
     check("export-rules", export_rules)
     check("export-encoding", export_encoding)
-    label = os.environ.get("RELEASE_TAG") or "v0.0.4"
+    label = os.environ.get("RELEASE_TAG") or "v0.0.5"
     if label.startswith("v."):
         label = "v" + label[2:]
     check("about", lambda: profile(labels["about"] + " FunRead", rf"^趣读\n{re.escape(label)}\nGPL-3\.0\n"))

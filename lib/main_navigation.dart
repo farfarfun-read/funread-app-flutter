@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'reader_theme.dart';
+
 class MainNavigation extends StatefulWidget {
   const MainNavigation({
     super.key,
@@ -76,11 +78,12 @@ class _MainNavigationState extends State<MainNavigation> {
               child: InkResponse(
                 onTap: index == selected ? null : () => widget.controller.jumpToPage(index),
                 onDoubleTap: index == selected ? () => widget.reselect(index) : null,
-                child: Center(child: IconTheme(
-                  data: IconThemeData(size: 24,
-                    color: index == selected ? widget.accent : Theme.of(context).colorScheme.onSurface.withValues(alpha: .54)),
+                child: Center(child: readerPixelAlign(IconTheme(
+                  data: IconThemeData(size: 24, color: index == selected ? widget.accent
+                      : (widget.background ?? Theme.of(context).canvasColor).computeLuminance() >= .5
+                          ? Colors.black54 : Colors.white70),
                   child: index == selected ? tab.activeIcon : tab.icon,
-                )),
+                ))),
               ),
             )),
         ]))),

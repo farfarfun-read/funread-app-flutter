@@ -1049,8 +1049,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (!mounted || !current()) return;
       final saved = speechChoice(_bookSpeech ?? _style['ttsEngine']);
       final id = saved == null ? 'sys:' : int.tryParse(saved) != null ? saved : "sys:${jsonDecode(saved)['value']}";
-      final result = await readerDialog<SpeechEngineSelection>(
-        context: context,
+      // Keep this window dimmed while its transparent overflow menu is open.
+      final result = await showDialog<SpeechEngineSelection>(
+        context: context, barrierColor: const Color(0x99000000),
         builder: (_) => SpeechEnginePicker(
           db: db, colors: _dialogColors, selected: id,
           packages: packages, voices: voices, engines: engines, importRules: widget.onImportSpeech,
@@ -3007,6 +3008,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
     if (_active) _bars(!_menu);
     final keepCutouts = _menu || _style['readBodyToLh'] == false || _style['paddingDisplayCutouts'] == true;
+    final keepBottom = keepCutouts || _style['hideNavigationBar'] != true;
+    final insets = MediaQuery.paddingOf(context);
     final barColor = _followPaper ? _menuColor : Theme.of(context).primaryColor;
     final addition = !_menu || _style['showReadTitleAddition'] == false ? null : chapterBar(context, db, _book, _chapter, _source,
       external: _style['readUrlInBrowser'] == true,
@@ -3055,12 +3058,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                   : _paper['darkStatusIcon'] ?? ThemeData.estimateBrightnessForColor(Color(_paper['background'])) == Brightness.light)
                   ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
               child: DecoratedBox(
-                decoration: BoxDecoration(border: _menu && MediaQuery.paddingOf(context).top > 0
-                    ? Border(top: BorderSide(color: barColor, width: MediaQuery.paddingOf(context).top))
-                    : null),
+                decoration: BoxDecoration(border: _menu && insets.top > 0
+                    ? Border(top: BorderSide(color: barColor, width: insets.top))
+                    : _speechPanel && keepBottom && insets.bottom > 0
+                        ? Border(bottom: BorderSide(color: _panelColor, width: insets.bottom))
+                        : null),
                 child: SafeArea(left: keepCutouts, right: keepCutouts,
                   top: keepCutouts || _style['hideStatusBar'] != true,
-                  bottom: keepCutouts || _style['hideNavigationBar'] != true, child: Stack(
+                  bottom: keepBottom, child: Stack(
                 children: [
                   if (_menu) Positioned.fill(child: ColoredBox(color: Color(_paper['background']))),
                   if (_paper['image'] != null)
