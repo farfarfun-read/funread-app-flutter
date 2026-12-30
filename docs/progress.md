@@ -1,5 +1,19 @@
 # 迁移记录
 
+## 2026-12-30 独立版双版回放
+
+对照基准是 Android v1.3.1。下表对应 Flutter `6654b2c1`，设备使用简体中文。45 个 Activity 入口已找到对应实现。旧宿主的 497 项记录、测试用例数量和截图数量各有自己的范围，不能据此计算独立版的总完成率。
+
+| 实测范围 | 可复核结果 |
+| --- | --- |
+| [在线书源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52675954521) | 用回环 HTTP 书库验证搜索、详情、分组、试读、换源和单章替换。Flutter 另测 404 重试后返回空段及连续八个 `&amp;nbsp;`。换章、重开和强停冷启动均显示正文，SQLite 中的替换内容、原缓存及插图索引分别核对。未采集真实用户书源。 |
+| [文件书源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52675266350) | 两版按相同顺序请求文件，选择文件夹后复用探测结果，压缩包内选书后核对落盘字节。 |
+| [阅读器](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52675950774) | 同一 TXT 验证正文、目录、选区、设置、纸张和字体等操作，保留 44 组原图。 |
+| [显示模式](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52675957672) 和 [配置导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52675961212) | 检查夜间、大字号、宽屏和七类导入的选择与取消。各页仍需逐项核对文字、布局、触控和动态状态。 |
+| [同机双向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52675947394) | 原版读回 Flutter 生成的分组和用户明确勾选的加密 WebDAV 服务器，未连接服务器。该次整套检查有两处失败，分别为取色器无障碍区域高度为零、中文输入法输入全角分卷连字符。 |
+
+[Rust API 验证](https://github.com/farfarfun-read/funread-app-api/actions/runs/52680040149)对应 `4682343`。本地书换在线源须确认类型变化，取消和事务失败保留原书及书签。音频章节时长与进度一起更新，不能改写本地 TXT 的字节范围。
+
 ## 2026-12-29 书源导入、搜索和阅读操作
 
 - [七类配置导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52489140557)对照书源、订阅源、替换、TXT 目录、字典、在线朗读和主题的预览与取消。363 项测试通过。按原版透明入口、工具栏和分组布局调整了遮罩、选中项、分组输入和菜单。另见[大字体、宽屏、夜间与分组回放](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52488740856)。
