@@ -73,6 +73,12 @@ const defaultPapers = [
   {'name': '夜间', 'background': 0xff171a21, 'color': 0xffbec5d0},
 ];
 
+double? readerScreenBrightness(Map style, bool dark) {
+  if (style['brightnessAuto'] != false || style['showBrightnessView'] == false) return null;
+  final int value = style[dark ? 'nightBrightness' : 'brightness'] ?? 100;
+  return value.clamp(1, 255) / 255;
+}
+
 const readerDirections = <String, List<DeviceOrientation>>{
   '0': [],
   '1': [DeviceOrientation.portraitUp],
@@ -1189,9 +1195,11 @@ class _ReadingPanelState extends State<ReadingPanel> {
             () => Navigator.pop(context, {..._draft, 'readerAction': id})),
       _switch('tocUiUseReplace', '目录标题使用净化规则', false),
       _switch('underline', '正文下划线', false),
-      _switch('brightnessAuto', '亮度跟随系统', true),
-      if (_draft['brightnessAuto'] == false)
-        _slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 255),
+      if (_draft['showBrightnessView'] != false) ...[
+        _switch('brightnessAuto', '亮度跟随系统', true),
+        if (_draft['brightnessAuto'] == false)
+          _slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 255),
+      ],
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
         child: readingSlider(_controls, '翻页秒数', (_draft['seconds'] ?? 10) - 1, 299,
             (n) => _action('seconds', n + 1), offset: 1)),

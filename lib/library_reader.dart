@@ -8,6 +8,7 @@ import 'package:screen_brightness/screen_brightness.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 import 'screen_awake.dart';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
@@ -310,7 +311,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Timer? _screenTimer;
   Timer? _backupTimer;
   bool _awake = false;
-  bool? _barsHidden;
+  (bool, bool)? _barsHidden;
 
   void _setAwake(bool value) {
     if (_awake == value) return;
@@ -329,10 +330,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _bars(bool hide) {
-    if (!Platform.isAndroid || _barsHidden == hide) return;
-    _barsHidden = hide;
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     final top = hide && _style['hideStatusBar'] == true;
     final bottom = hide && _style['hideNavigationBar'] == true;
+    if (_barsHidden == (top, bottom)) return;
+    _barsHidden = (top, bottom);
     unawaited(SystemChrome.setEnabledSystemUIMode(
       top && bottom ? SystemUiMode.immersiveSticky : top || bottom ? SystemUiMode.manual : SystemUiMode.edgeToEdge,
       overlays: [if (!top) SystemUiOverlay.top, if (!bottom) SystemUiOverlay.bottom],
@@ -340,10 +342,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _screen({bool reset = false}) {
+    if (reset || _active) _bars(!reset && !_menu);
     if (!Platform.isAndroid) return;
     _keepLight();
-    _barsHidden = null;
-    _bars(!reset && !_menu);
     final direction = reset ? '0' : _style['screenOrientation'];
     unawaited(SystemChrome.setPreferredOrientations(readerDirections[direction] ?? const [])
         .catchError((Object error) => _message('$error')));
@@ -354,11 +355,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   void _brightness({bool reset = false}) {
     if (!Platform.isAndroid) return;
-    final int brightness = _style[_brightnessKey] ?? 100;
+    final brightness = reset ? null : readerScreenBrightness(_style, _dark);
     final screen = ScreenBrightness.instance;
-    unawaited((reset || _style['brightnessAuto'] != false
+    unawaited((brightness == null
         ? screen.resetApplicationScreenBrightness()
-        : screen.setApplicationScreenBrightness(brightness.clamp(1, 255) / 255))
+        : screen.setApplicationScreenBrightness(brightness))
         .catchError((Object error) => _message('$error')));
   }
 
@@ -405,11 +406,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _active = state == AppLifecycleState.resumed;
-    _screen(reset: !_active);
     if (_active) {
+      _screen();
       _start();
       _checkProgressOnResume();
     } else {
+      // A system prompt takes focus without closing the reader or its immersive window.
+      _keepLight();
       _stop();
     }
   }
@@ -2757,7 +2760,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       );
     }
-    _bars(_active && !_menu);
+    if (_active) _bars(!_menu);
     final keepCutouts = _menu || _style['readBodyToLh'] == false || _style['paddingDisplayCutouts'] == true;
     final barColor = _followPaper ? _menuColor : Theme.of(context).primaryColor;
     final addition = !_menu || _style['showReadTitleAddition'] == false ? null : chapterBar(context, db, _book, _chapter, _source,

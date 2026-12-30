@@ -1655,6 +1655,52 @@ void main() {
     expect(find.byType(AppBar), findsNothing);
   });
 
+  test('隐藏亮度调节控件时跟随系统，重新显示仍使用独立的日夜亮度', () {
+    final style = <String, dynamic>{'brightnessAuto': false, 'brightness': 84, 'nightBrightness': 0};
+    expect(readerScreenBrightness({}, false), isNull);
+    expect(readerScreenBrightness(style, false), 84 / 255);
+    expect(readerScreenBrightness(style, true), 1 / 255);
+    style['showBrightnessView'] = false;
+    expect(readerScreenBrightness(style, false), isNull);
+    expect(readerScreenBrightness(style, true), isNull);
+    style['showBrightnessView'] = true;
+    expect(readerScreenBrightness(style, false), 84 / 255);
+    expect(readerScreenBrightness(style, true), 1 / 255);
+    expect(style['nightBrightness'], 0);
+  });
+
+  testWidgets('正文短暂失焦不反复切换沉浸模式，菜单开关和离页更新系统栏', (tester) async {
+    final modes = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setEnabledSystemUIMode') modes.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(_reader(_Books(), layout: const {
+      'hideStatusBar': true, 'hideNavigationBar': true, 'showBrightnessView': false, 'brightnessAuto': false,
+    }));
+    await tester.pumpAndSettle();
+    final full = SystemUiMode.immersiveSticky.toString(), bars = SystemUiMode.edgeToEdge.toString();
+    expect(modes.last, full);
+    modes.clear();
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await tester.pumpAndSettle();
+    }
+    expect(modes, isEmpty);
+    final center = tester.getCenter(find.byType(ReadingPages));
+    await tester.tapAt(center);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('开启自动亮度'), findsNothing);
+    expect(modes, [bars]);
+    await tester.tapAt(center);
+    await tester.pumpAndSettle();
+    expect(modes, [bars, full]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(modes, [bars, full, bars]);
+  });
+
   testWidgets('阅读菜单切换亮度位置和自动亮度后保存', (tester) async {
     final styles = <Map>[];
     await tester.pumpWidget(_reader(_Books(), style: styles.add));
