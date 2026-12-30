@@ -18,6 +18,7 @@ import 'web_icon.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
+  bindBrowserLinks();
   runApp(MaterialApp.router(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
@@ -445,17 +446,20 @@ class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
         const SizedBox(height: 28), history, const SizedBox(height: 24), status,
         const Spacer(),
         Row(children: [
-          BrowserTitle('GitHub', child: Semantics(link: true, label: 'FunRead GitHub',
+          BrowserTitle('GitHub', child: BrowserLink(projectUrl, label: 'FunRead GitHub',
             child: TextButton(style: chip.copyWith(side: const WidgetStatePropertyAll(BorderSide.none),
               minimumSize: const WidgetStatePropertyAll(Size.square(34)), padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
-              onPressed: () => web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer'),
+              onPressed: () => openBrowserTab(projectUrl),
               child: const Icon(WebIcons.github, size: 22)))),
           const SizedBox(width: 10),
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
-            Padding(padding: const EdgeInsets.only(right: 10), child: OutlinedButton(
-              style: chip,
-              onPressed: () => Navigator.pushNamed(context, '/${link.key}'),
-              child: Text(link.value))),
+            Padding(padding: const EdgeInsets.only(right: 10),
+              child: BrowserLink('#/${link.key}', child: OutlinedButton(
+                style: chip,
+                onPressed: () {
+                  if (!modifiedLink) Navigator.pushNamed(context, '/${link.key}');
+                },
+                child: Text(link.value)))),
         ]),
       ],
     ]);

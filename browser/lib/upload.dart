@@ -290,7 +290,8 @@ class _UploadBooksState extends State<UploadBooks> {
                 Padding(padding: EdgeInsets.only(top: math.max(0, title.baseline - subtitle.baseline)),
                   child: SystemLabel('FunRead 局域网传输', 13, secondary, background, width: subtitle.width * labelScale)),
               ]),
-              button(_Action.back, TextButton(onPressed: () {
+              BrowserLink('#/navigation', child: button(_Action.back, TextButton(onPressed: () {
+                if (modifiedLink) return;
                 if (Navigator.canPop(context)) {
                   Navigator.pop(context);
                 } else {
@@ -302,7 +303,7 @@ class _UploadBooksState extends State<UploadBooks> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   minimumSize: Size.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   textStyle: const TextStyle(fontSize: 13, letterSpacing: 0)),
-                child: SystemLabel('返回导航', 13, accent, Colors.transparent, weight: 500, width: back.width * scale))),
+                child: SystemLabel('返回导航', 13, accent, Colors.transparent, weight: 500, width: back.width * scale)))),
             ]),
             card(InkWell(
               key: zone, onFocusChange: (value) => setState(() => zoneFocused = value),

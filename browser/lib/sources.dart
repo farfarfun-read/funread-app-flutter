@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
 import 'empty.dart';
+import 'navigation.dart';
 import 'notice.dart';
 import 'service.dart';
 import 'source_choice.dart';
@@ -869,6 +870,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         'debugHelp': '书源调试说明', 'httpTTSHelp': '在线朗读规则', 'webDavBookHelp': 'WebDav书籍简明使用教程',
         'webDavHelp': 'WebDav备份教程', 'regexr': '正则表达式在线验证工具',
       };
+      String linkUrl(String topic) => topic == 'regexr' ? 'https://regexr-cn.com/' : 'help/$topic.html';
       const hints = {
         r'^$()[]{}.?+*|': '这些是 Java 正则特殊符号，匹配需转义',
         '(?s)': '前缀表示跨行解析', '(?m)': '前缀表示逐行匹配', '(?i)': '前缀表示忽略大小写',
@@ -877,9 +879,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         physics: stackedHeight == null ? null : const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6), children: [
         for (final entry in links.entries) Padding(padding: const EdgeInsets.only(bottom: 8),
-          child: Align(alignment: Alignment.centerLeft, child: Semantics(link: true, child: InkWell(
-            onTap: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : 'help/${entry.key}.html',
-              '_blank', 'noopener,noreferrer'),
+          child: Align(alignment: Alignment.centerLeft, child: Semantics(
+            container: true, link: true, linkUrl: Uri.parse(linkUrl(entry.key)), child: InkWell(
+            onTap: () => openBrowserTab(linkUrl(entry.key)),
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(WebIcons.link, size: 14, color: subtle),
@@ -951,7 +953,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
         child: Row(children: [
-          InkWell(onTap: () {
+          Semantics(link: true, linkUrl: Uri.parse('#/'), child: InkWell(onTap: () {
+            if (modifiedLink) return;
             final navigator = Navigator.of(context);
             var shelf = false;
             navigator.popUntil((route) {
@@ -961,7 +964,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             if (!shelf) navigator.pushNamed('/');
           },
             child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
-              fontSize: 17, height: 25/17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329)))),
+              fontSize: 17, height: 25/17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329))))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text('/', style: TextStyle(color: placeholder, fontSize: 16, height: 1.5))),
           Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
@@ -972,17 +975,18 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
               for (final book in [true, false]) DecoratedBox(decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),
                 boxShadow: book == widget.book ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2)] : null),
-                child: TextButton(onPressed: () {
-                  if (book != widget.book) {
-                    Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
-                      arguments: session);
-                  }
-                }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
-                  minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-                  child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,
-                    color: book == widget.book ? blue : secondary, fontSize: 12)))),
+                child: BrowserLink(book ? '#/bookSource' : '#/rssSource',
+                  child: TextButton(onPressed: () {
+                    if (!modifiedLink && book != widget.book) {
+                      Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
+                        arguments: session);
+                    }
+                  }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
+                    minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+                    child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,
+                      color: book == widget.book ? blue : secondary, fontSize: 12))))),
             ])),
           const Spacer(),
           Padding(padding: const EdgeInsets.only(top: 2),

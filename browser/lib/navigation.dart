@@ -6,6 +6,41 @@ import 'package:web/web.dart' as web;
 
 import 'system_text.dart';
 
+const projectUrl = 'https://github.com/farfarfun-read/funread-app';
+
+// A real href enables the native context menu, middle click and modified
+// clicks. Flutter owns ordinary activations, including Enter on a link.
+bool get modifiedLink {
+  final keys = HardwareKeyboard.instance;
+  return keys.isControlPressed || keys.isMetaPressed || keys.isShiftPressed || keys.isAltPressed;
+}
+
+void bindBrowserLinks() {
+  web.document.addEventListener('click', ((web.MouseEvent event) {
+    final target = event.target;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        target == null || !target.isA<web.Element>()) return;
+    if ((target as web.Element).closest('flutter-view a[href]:not([download])') != null) event.preventDefault();
+  }).toJS, true.toJS);
+}
+
+void openBrowserTab(String url) {
+  if (!modifiedLink) web.window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+// A material button normally publishes a separate semantics node. A link
+// must own its child's focus and activation as well as its destination.
+class BrowserLink extends StatelessWidget {
+  const BrowserLink(this.url, {super.key, this.label, required this.child});
+  final String url;
+  final String? label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(link: true, linkUrl: Uri.parse(url), label: label, child: child));
+}
+
 class ServiceIcon extends CustomPainter {
   const ServiceIcon(this.route, this.color);
   final String route;
@@ -47,33 +82,6 @@ class ServiceNavigation extends StatefulWidget {
 
 class _ServiceNavigationState extends State<ServiceNavigation> {
   String? hover, focus;
-  late final JSFunction clicks;
-
-  // A native anchor exposes the real destination to keyboard and context
-  // menus. Flutter owns normal taps, the browser owns modified clicks.
-  bool get modified {
-    final keys = HardwareKeyboard.instance;
-    return keys.isControlPressed || keys.isMetaPressed || keys.isShiftPressed || keys.isAltPressed;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    clicks = ((web.MouseEvent event) {
-      final target = event.target;
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
-          target == null || !target.isA<web.Element>() || ModalRoute.of(context)?.isCurrent != true) return;
-      if ((target as web.Element).closest('a[href]') != null) event.preventDefault();
-    }).toJS;
-    web.document.addEventListener('click', clicks, true.toJS);
-  }
-
-  @override
-  void dispose() {
-    web.document.removeEventListener('click', clicks, true.toJS);
-    super.dispose();
-  }
-
   static const entries = [
     ('/', '网页书架', '浏览同步书架、搜索在线书籍，在电脑或平板浏览器中沉浸阅读'),
     ('/bookSource', '书源管理', '可视化编辑、导入导出与实时调试书源规则，支持快捷键高效操作'),
@@ -116,7 +124,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
           onHover: (value) => setState(() => hover = value ? route : null),
           onFocusChange: (value) => setState(() => focus = value ? route : null),
           onTap: () async {
-            if (modified) return;
+            if (modifiedLink) return;
             await Navigator.pushNamed(context, route);
             if (mounted) web.document.title = '趣读 · FunRead Web 服务';
           },
@@ -164,14 +172,13 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
               Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 18, children: [
                 for (final (label, url) in [
                   ('帮助文档', 'help/index.html'),
-                  ('FunRead GitHub', 'https://github.com/farfarfun-read/funread-app'),
+                  ('FunRead GitHub', projectUrl),
                   ('farfarfun', 'https://github.com/farfarfun'),
                 ]) Semantics(link: true, linkUrl: Uri.parse(url), child: InkWell(hoverColor: Colors.transparent,
                   onHover: (value) => setState(() => hover = value ? url : null), onTap: () {
-                  if (modified) return;
                   if (url.startsWith('https:')) {
-                    web.window.open(url, '_blank', 'noopener,noreferrer');
-                  } else {
+                    openBrowserTab(url);
+                  } else if (!modifiedLink) {
                     web.window.location.assign(url);
                   }
                 }, child: SystemLabel(label, 13, hover == url ? accent : secondary, background, transition: 'color .15s ease'))),

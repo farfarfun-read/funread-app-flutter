@@ -27,6 +27,14 @@ responses = {
 }
 
 
+def checked_link(page, name, href):
+    link = page.get_by_role("link", name=name, exact=True)
+    expect(link).to_have_attribute("href", href)
+    # Focus and activation belong to the same node as the destination.
+    expect(link.get_by_role("button")).to_have_count(0)
+    return link
+
+
 def replay(browser, version, checkout):
     assets = checkout if version == "current" else checkout / "android/app/src/main/assets/web/vue"
     pictures = []
@@ -229,10 +237,7 @@ def replay(browser, version, checkout):
 
         for book_mode in [False, True]:
             label = "书源" if book_mode else "订阅源"
-            if flutter:
-                page.get_by_role("button", name=label, exact=True).click()
-            else:
-                page.get_by_role("link", name=label, exact=True).click()
+            checked_link(page, label, "#/bookSource" if book_mode else "#/rssSource").click()
             check_mode(book_mode)
         length = page.evaluate("history.length")
         for move in [page.go_back, page.go_forward]:
@@ -240,6 +245,13 @@ def replay(browser, version, checkout):
                 move(wait_until="commit")
                 check_mode(book_mode)
                 assert page.evaluate("history.length") == length
+        for book_mode in [False, True]:
+            label = "书源" if book_mode else "订阅源"
+            link = checked_link(page, label, "#/bookSource" if book_mode else "#/rssSource")
+            link.focus()
+            expect(link).to_be_focused()
+            page.keyboard.press("Enter")
+            check_mode(book_mode)
         print(version, "editor back, forward and debug keyword matched")
 
     def check_shortcut_chords():
@@ -283,15 +295,13 @@ def replay(browser, version, checkout):
         # generated JSON. The new field value has not been generated or saved.
         page.locator(form).first.click()
         type_field("未保存地址", replace=True)
+        checked_link(page, "趣读", "#/")
         if flutter:
             page.mouse.click(37, 26)
         else:
             page.locator(".brand-link").click()
         expect(page).to_have_title("书架")
-        if flutter:
-            page.get_by_role("button", name="书源管理", exact=True).click()
-        else:
-            page.locator('a[href$="/bookSource"]').first.click()
+        checked_link(page, "书源管理", "#/bookSource").click()
         expect(page).to_have_title("书源管理")
         page.locator(form).first.click()
         expect(page.locator("textarea:focus").first).to_have_value("未保存地址")
@@ -520,6 +530,9 @@ def replay(browser, version, checkout):
                 [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\n')[0] === title))""", arg=title)
 
     def shelf_layouts():
+        checked_link(page, "FunRead GitHub", "https://github.com/farfarfun-read/funread-app")
+        checked_link(page, "书源管理", "#/bookSource")
+        checked_link(page, "订阅源", "#/rssSource")
         page.mouse.move(470, 83)
         page.wait_for_timeout(350)
         page.screenshot(path=out / f"{version}-shelf-hover.png")
@@ -672,6 +685,14 @@ def replay(browser, version, checkout):
             page.get_by_role("tab", name="帮助信息", exact=True).click()
             expect(page.locator(".tips-title")).to_have_text("常用正则提示")
             expect(page.locator(".help-links a")).to_have_count(11)
+        for topic, label in [
+            ("appHelp", "APP帮助文档"), ("ruleHelp", "书源制作教程"), ("jsHelp", "js变量和函数"),
+            ("xpathHelp", "xpath语法教程"), ("regexHelp", "正则表达式教程"), ("txtTocRuleHelp", "txt目录正则说明"),
+            ("debugHelp", "书源调试说明"), ("httpTTSHelp", "在线朗读规则"),
+            ("webDavBookHelp", "WebDav书籍简明使用教程"), ("webDavHelp", "WebDav备份教程"),
+        ]:
+            checked_link(page, label, f"help/{topic}.html" if flutter else f"/help/#{topic}")
+        checked_link(page, "正则表达式在线验证工具", "https://regexr-cn.com/")
         page.mouse.move(0, 0)
         page.wait_for_timeout(350)
         page.screenshot(path=out / f"{version}-{name}-help.png", caret="hide")
@@ -1232,7 +1253,7 @@ def replay(browser, version, checkout):
                 assert deleted.value.post_data_json == [item]
                 page.wait_for_timeout(300)
                 for target in ["订阅源" if name == "bookSource" else "书源", "书源" if name == "bookSource" else "订阅源"]:
-                    page.get_by_role("button", name=target, exact=True).click()
+                    checked_link(page, target, "#/bookSource" if target == "书源" else "#/rssSource").click()
                     expect(page).to_have_title(target + "管理")
                     page.wait_for_timeout(450)
                 page.mouse.click(833, 109)
@@ -1759,8 +1780,9 @@ def upload(browser, flutter):
         for level, title in enumerate(("WiFi 传书", "拖拽电子书文件到此处，或点击选择文件", "传输列表"), start=1):
             expect(page.get_by_role("heading", name=title, level=level, exact=True)).to_be_visible()
         # Decorative panels and the drop zone description must not introduce Tab stops.
+        back = checked_link(page, "返回导航", "#/navigation" if flutter else "../index.html")
         for role, name in [
-            ("button" if flutter else "link", "返回导航"),
+            ("link", "返回导航"),
             ("button", "选择或拖拽电子书文件上传"),
             ("button", "选择书籍文件"),
         ]:
@@ -1867,10 +1889,8 @@ def upload(browser, flutter):
             assert page.evaluate("window.fileClicks") == clicks + 1
             expect(zone).to_be_focused()
         assert page.evaluate("window.forms") == forms
-        if flutter:
-            page.get_by_role("button", name="返回导航", exact=True).click()
-        else:
-            page.locator(".back-link").click()
+        back.click()
+        expect(page).to_have_url(base + ("/flutter/#/navigation" if flutter else "/index.html"))
         expect(page).to_have_title("趣读 · FunRead Web 服务")
         visible("网页书架")
         assert requests == ["POST"] * 8
