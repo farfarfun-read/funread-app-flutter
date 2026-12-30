@@ -8,6 +8,7 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/audio.dart';
 import 'package:funread_app_flutter/library_audio.dart';
+import 'package:funread_app_flutter/source_reader.dart' show audioStreamHeaders, defaultUserAgent, sourceUserAgent;
 
 class _AudioShelf extends Fake implements Library {
   final entries = <Map>[{'index': 0, 'title': '第一回 海上', 'url': '1', 'end': 120000}];
@@ -132,6 +133,24 @@ void main() {
     expect(find.textContaining('音频来源已删除'), findsOneWidget);
     await open(true);
     expect(find.textContaining('音频来源已删除'), findsOneWidget);
+  });
+
+  test('音频流播沿用书源公开请求头，重定向或分段播放不附带来源凭据和自定义 Range', () {
+    addTearDown(() => sourceUserAgent = defaultUserAgent);
+    sourceUserAgent = 'Reader/2';
+    expect(audioStreamHeaders(const {}), {'user-agent': 'Reader/2'});
+    expect(audioStreamHeaders(const {'header': '@js:throw Error()'}), {'user-agent': 'Reader/2'});
+    const headers = {
+      'User-Agent': 'Reader/3', 'Accept': 'audio/*', 'Accept-Language': 'zh-CN',
+      'Cookie': 'sid=private', 'AUTHORIZATION': 'Bearer private', 'Proxy-Authorization': 'private',
+      'Range': 'bytes=1-99', 'Host': 'another.invalid', 'X-Private': 'private',
+    };
+    for (final value in [headers, jsonEncode(headers)]) {
+      expect(audioStreamHeaders({'header': value, #session: true}), {
+        'user-agent': 'Reader/3', 'accept': 'audio/*', 'accept-language': 'zh-CN',
+      });
+    }
+    expect(() => audioStreamHeaders(const {'header': {'Accept': 'audio/*\r\nCookie: sid=private'}}), throwsFormatException);
   });
 
   test('有声书速率按 0.1 调整，进度保留毫秒并限制在章节时长内', () {

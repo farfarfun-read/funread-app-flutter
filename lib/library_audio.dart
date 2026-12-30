@@ -385,7 +385,9 @@ Future<int> reverseAudioToc(Library db, Map book, int index, String key, bool re
 class _Player extends BaseAudioHandler {
   Narration? narration;
   final _artwork = PlaybackArtwork();
-  final player = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+  final player = AudioPlayer(
+    handleInterruptions: false, handleAudioSessionActivation: false, useProxyForRequestHeaders: false,
+  );
   late final _resources = PlaybackResources(
     pause: (transient) => _pauseAudio(transient),
     resume: play,
@@ -578,6 +580,7 @@ class _Player extends BaseAudioHandler {
       mediaItem.add(meta);
       final duration = await player.setUrl(
         uri.toString(),
+        headers: offline ? null : audioStreamHeaders(source!),
         initialPosition: Duration(milliseconds: max(0, offset)),
       );
       if (generation != _generation) return;

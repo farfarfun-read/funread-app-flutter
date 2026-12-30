@@ -537,6 +537,27 @@ class SourceRequestGroup {
   }
 }
 
+Map _sourceRequestPlan(Map source, String kind, String method, {Map options = const {}, bool withoutUserAgent = false}) =>
+    _plan({
+      'action': 'request',
+      'kind': kind,
+      'method': method,
+      'headers': [
+        if (!withoutUserAgent) ['User-Agent', sourceUserAgent],
+        for (final headers in [_map(source['header']), _map(options['headers'])])
+          for (final entry in headers.entries) [entry.key.toString(), entry.value.toString()],
+      ],
+    });
+
+// The native player may follow redirects and request HLS segments from
+// other origins. Pass only the public headers, never a source session.
+Map<String, String> audioStreamHeaders(Map source) {
+  final header = source['header'];
+  // A direct audio URL can play without evaluating a dynamic header rule.
+  final dynamicRule = header is String && _script.matchAsPrefix(header.trimLeft()) != null;
+  return Map<String, String>.from(_sourceRequestPlan(dynamicRule ? const {} : source, 'audio', 'GET')['headers']);
+}
+
 Future<_Response> _request(
   String path, {
   required Map source,
@@ -567,16 +588,8 @@ Future<_Response> _request(
       : bookFile
       ? 'book'
       : 'document';
-  final plan = _plan({
-    'action': 'request',
-    'kind': kind,
-    'method': metadata != null ? 'HEAD' : (options['method'] ?? 'GET').toString(),
-    'headers': [
-      if (!withoutUserAgent) ['User-Agent', sourceUserAgent],
-      for (final headers in [_map(source['header']), _map(options['headers'])])
-        for (final entry in headers.entries) [entry.key.toString(), entry.value.toString()],
-    ],
-  });
+  final plan = _sourceRequestPlan(source, kind, metadata != null ? 'HEAD' : (options['method'] ?? 'GET').toString(),
+      options: options, withoutUserAgent: withoutUserAgent);
   final int limit = plan['limit'];
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   if (withoutUserAgent) client.userAgent = null;
