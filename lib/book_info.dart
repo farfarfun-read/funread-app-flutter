@@ -272,6 +272,8 @@ class BookInfoScreen extends StatelessWidget {
       child: InkWell(
         onTap: () => onAction(method),
         onLongPress: method == 'read' && offlineAction != null ? () => onAction(offlineAction!) : null,
+        highlightColor: shelf ? null : const Color(0x1a000000),
+        splashFactory: shelf ? null : NoSplash.splashFactory,
         child: Container(
           constraints: BoxConstraints(minHeight: minHeight),
           padding: landscape ? EdgeInsets.symmetric(horizontal: large ? 0 : 5)
@@ -280,8 +282,10 @@ class BookInfoScreen extends StatelessWidget {
           child: Center(widthFactor: 1, child: Text(title, textAlign: TextAlign.center,
             style: TextStyle(color: shelf ? color('text') : lightText ? Colors.white : Colors.black,
                 fontSize: fontSize, letterSpacing: 0,
-                // Match Android's light-on-dark glyph coverage without changing advances.
-                shadows: (!large || landscape) && lightText ? const [Shadow(color: Color(0xe6ffffff))] : null,
+                // SkParagraph skips zero-offset unblurred shadows. A subpixel offset retains
+                // the extra white coverage of Android's light-on-dark glyphs without shifting them.
+                shadows: (!large || landscape) && lightText
+                    ? const [Shadow(color: Color(0xe8ffffff), offset: Offset(0, 1 / 64))] : null,
                 fontWeight: large && !landscape ? FontWeight.bold : FontWeight.normal))),
       )),
     );

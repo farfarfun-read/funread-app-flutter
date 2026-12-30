@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/book_info.dart';
 import 'package:funread_app_flutter/api.dart' show Library;
@@ -281,7 +283,40 @@ void main() {
         final button = tester.widget<Text>(find.text(label));
         expect(button.style!.fontSize, 12);
         expect(button.style!.color, Colors.white);
-        expect(button.style!.shadows!.single.offset, Offset.zero);
+        final ink = tester.widget<InkWell>(find.widgetWithText(InkWell, label));
+        expect(ink.highlightColor, const Color(0x1a000000));
+        expect(ink.splashFactory, NoSplash.splashFactory);
+      }
+      if (ratio == 1) {
+        final style = tester.widget<Text>(find.text('换源')).style!.copyWith(fontFamily: 'ButtonDigits');
+        await tester.runAsync(() async {
+          // Use the bundled Roboto digits for antialiased edges instead of the test font's solid boxes.
+          await (FontLoader('ButtonDigits')..addFont(rootBundle.load('android/app/src/main/assets/font/number.ttf'))).load();
+          final recorder = ui.PictureRecorder();
+          final canvas = Canvas(recorder);
+          for (final (i, sample) in [style.copyWith(shadows: const []), style].indexed) {
+            final painter = TextPainter(text: TextSpan(text: '2468', style: sample), textDirection: TextDirection.ltr)
+              ..layout();
+            painter.paint(canvas, Offset(2, 24.0 * i));
+            painter.dispose();
+          }
+          final picture = recorder.endRecording();
+          final image = await picture.toImage(48, 48);
+          picture.dispose();
+          try {
+            final bytes = (await image.toByteData())!;
+            var edges = 0;
+            for (var i = 3; i < 48 * 24 * 4; i += 4) {
+              final before = bytes.getUint8(i);
+              final after = bytes.getUint8(i + 48 * 24 * 4);
+              if (before > 0 && before < 255) edges++;
+              expect(after, closeTo(before + .91 * before * (255 - before) / 255, 2));
+            }
+            expect(edges, greaterThan(16));
+          } finally {
+            image.dispose();
+          }
+        });
       }
     }
   });
