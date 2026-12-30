@@ -47,6 +47,11 @@ on:
         type: boolean
         default: false
 
+      dict_compare:
+        description: 对照双版覆盖导入词典、长按查词、禁用规则和标签切换
+        type: boolean
+        default: false
+
       dav_check:
         description: 在隔离的 Release 模拟器中回放 HTTPS 阅读进度，不上传安装包
         type: boolean
@@ -406,7 +411,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.tts_check && '--tts-check' || inputs.audio_compare && '--audio-compare' || inputs.manga_compare && '--manga-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.dict_compare && '--dict-compare' || inputs.tts_check && '--tts-check' || inputs.audio_compare && '--audio-compare' || inputs.manga_compare && '--manga-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

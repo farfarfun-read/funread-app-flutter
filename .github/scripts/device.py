@@ -1679,7 +1679,110 @@ def choose_speech_timer():
     locate("^设定时间$")
 
 
-def compare_reader():
+def open_shared_txt(version, app, uri):
+    shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
+          "-d", uri, "-t", "text/plain", "-p", app)
+    if version == "flutter":
+        locate("导入分享文件")
+        locate("^导入$", tap=True)
+    else:
+        original_book_folder()
+    locate(labels["click_regional_config"])
+
+
+def select_reader_word(version, width, height):
+    # Both editions show the first line of the second paragraph at this height.
+    x, y = width * 3 // 8, height * 26 // 100
+    shell("input", "swipe", x, y, x, y, 1200)
+    if version == "original":
+        # TextActionMenu is a non-focusable PopupWindow outside the dumped accessibility tree.
+        locate("^" + labels["select_end"] + "$")
+        handle = next(n for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                      if n.get("content-desc") == labels["select_end"])
+        left, _, _, bottom = map(int, re.findall(r"\d+", handle.get("bounds")))
+        return left, bottom
+    locate("^" + labels["dict"] + "$")
+
+
+def check_dictionary(version, app, uri):
+    original = version == "original"
+    requests = []
+
+    class Dictionary(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(unquote(self.path))
+            body = ('<div id="poem-list-items"><div id="right-panel">忽略甲</div><b>停顿符号</b>'
+                    f'<a href="{base}/detail">详解</a></div>'
+                    '<div id="cy"><div id="header">忽略乙</div><b>句中短暂停顿</b></div>').encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Dictionary) as server:
+        base = f"http://10.0.2.2:{server.server_port}"
+        rules = json.loads(Path("android/app/src/main/assets/defaultData/dictRules.json").read_text())
+        for index, row in enumerate(rules):
+            row.update(urlRule=base + f"/{index}?q=" + "{{key}}", enabled=index != 1, sortNumber=index)
+        link = "funread://source/dictRule?" + urlencode({"src": json.dumps(rules, separators=(",", ":"))})
+        shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-p", app, "-d", link)
+        locate(labels["import_dict_rule"])
+        locate("全选（0/3）", tap=True)
+        locate("取消全选（3/3）")
+        screen(version + "-dict-replace")
+        locate("^确认$", tap=True)
+        locate("^搜索$")
+        # Check the entire table before any lookup, so the device never contacts the public sites.
+        if original:
+            switch_adb_user("0")
+        try:
+            db = sqlite3.connect(copy_device_database(original=original))
+            try:
+                saved = db.execute("SELECT name,urlRule,enabled,sortNumber FROM dictRules ORDER BY sortNumber").fetchall()
+                assert saved == [(r["name"], r["urlRule"], r["enabled"], r["sortNumber"]) for r in rules], saved
+            finally:
+                db.close()
+        finally:
+            if original:
+                switch_adb_user("2000")
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            if original:
+                shell("am", "start", "-W", "-n", f"{app}/.ui.welcome.WelcomeActivity")
+            else:
+                launch()
+            locate("^搜索$")
+            open_shared_txt(version, app, uri)
+            back()
+            locate("前言")
+            width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+            handle = select_reader_word(version, width, height)
+            if original:
+                left, bottom = handle
+                shell("input", "tap", min(width - 224, left) + 176, bottom + 20)
+            else:
+                locate("^" + labels["dict"] + "$", tap=True)
+            locate("停顿符号")
+            xml = (OUT / "last.xml").read_text()
+            assert "海词英文" not in xml and "忽略甲" not in xml and "详解" in xml and "百度汉语" in xml
+            assert requests == ["/0?q=，"], requests
+            screen(version + "-dict-first")
+            locate("海词中文", tap=True)
+            locate("句中短暂停顿")
+            xml = (OUT / "last.xml").read_text()
+            assert "忽略乙" not in xml and "停顿符号" not in xml
+            assert requests == ["/0?q=，", "/2?q=，"], requests
+            screen(version + "-dict-second")
+            back()
+            locate("前言")
+            print("Verified dictionary order, disabled rule, selection, automatic and second tab", version, requests, flush=True)
+        finally:
+            server.shutdown()
+            shell("am", "force-stop", app)
+
+
+def compare_reader(*, dictionary=False):
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
     # Both selection menus must see the same installed PROCESS_TEXT handlers.
@@ -1700,14 +1803,10 @@ def compare_reader():
                 shell("am", "start", "-W", "-n", f"{app}/.ui.welcome.WelcomeActivity")
                 first_run(version)
                 locate("^搜索$")
-            shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "--grant-read-uri-permission",
-                  "-d", uri, "-t", "text/plain", "-p", app)
-            if version == "flutter":
-                locate("导入分享文件")
-                locate("^导入$", tap=True)
-            else:
-                original_book_folder()
-            locate(labels["click_regional_config"])
+            if dictionary:
+                check_dictionary(version, app, uri)
+                continue
+            open_shared_txt(version, app, uri)
             screen(version + "-reader-grid")
             locate("^" + labels["menu"] + "$", tap=True)
             locate(labels["select_action"])
@@ -1754,15 +1853,9 @@ def compare_reader():
             locate("^目录")
             shell("input", "tap", width // 2, height // 2)
             time.sleep(.6)
-            # Both editions show the first line of the second paragraph at this height.
-            x, y = width * 3 // 8, height * 26 // 100
-            shell("input", "swipe", x, y, x, y, 1200)
+            handle = select_reader_word(version, width, height)
             if version == "original":
-                # TextActionMenu is a non-focusable PopupWindow outside the dumped accessibility tree.
-                locate("^" + labels["select_end"] + "$")
-                handle = next(n for n in ElementTree.parse(OUT / "last.xml").iter("node")
-                              if n.get("content-desc") == labels["select_end"])
-                left, _, _, bottom = map(int, re.findall(r"\d+", handle.get("bounds")))
+                left, bottom = handle
                 screen(version + "-reader-selection")
                 # At mdpi the five 14sp labels occupy 190dp, plus the 24dp menu button and 10dp padding.
                 shell("input", "tap", min(width, left + 224) - 17, bottom + 20)
@@ -4297,6 +4390,10 @@ def run():
         compare_media(manga="--manga-compare" in sys.argv)
         if "--manga-compare" in sys.argv and APP.endswith(".debug"):
             offline_manga()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
+    if "--dict-compare" in sys.argv:
+        compare_reader(dictionary=True)
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--reader-compare" in sys.argv or "--pdf-compare" in sys.argv:
