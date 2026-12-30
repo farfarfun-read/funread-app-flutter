@@ -331,6 +331,19 @@ class Library {
   Future<List<Map>> allSources(bool rss) => rss ? rssSources() : _read('bookSources');
   Future<List<Map>> usedBookSources() => _read('usedBookSources');
   Future<List<Map>> candidates(String name) => _read('candidates', [name]);
+  Future<void> clearCandidates(List<Map> rows) => _call('clearCandidates', [
+    for (final row in rows) [row['bookUrl'], row['origin'], row['time']],
+  ]);
+  Future<List<Map>> updateCandidates(Map source, String name, int started, List<Map> rows) async {
+    if (rows.isEmpty) return [];
+    final origin = source['bookSourceUrl'];
+    final count = await _call('updateCandidates', [origin, source['lastUpdateTime'], name, started, rows]);
+    if (count == rows.length) return [for (final row in rows) {...row, 'time': started}];
+    // A parallel search already saved a newer copy. Keep its fields and version.
+    final urls = rows.map((row) => row['bookUrl']).toSet();
+    return (await candidates(name)).where((row) => row['origin'] == origin && urls.contains(row['bookUrl'])).toList();
+  }
+
   Future<int> sourceChapter(int index, int total, String title, List<Map> chapters) async =>
       await _call('sourceChapter', [index, total, title, [for (final chapter in chapters) chapter['title']]]);
   Future<bool> hasChapterEdits(String url) async => await _call('hasChapterEdits', [url]);

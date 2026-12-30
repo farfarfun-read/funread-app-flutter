@@ -130,14 +130,15 @@ void main() {
     await waitFor(() => closed.contains('/search'));
   });
 
-  Future<void> showResults(WidgetTester tester, {bool single = false}) async {
+  Future<void> showResults(WidgetTester tester, {bool single = false, Library? library}) async {
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-      library: _WaitingSource(origin), settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      library: library ?? _WaitingSource(origin), settings: const {'checkAuthor': true},
+      save: (_) async {}, manage: () async {}, edit: (_) async {},
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'old'},
       chapter: single ? const {'title': '旧章节', 'index': 0} : null,
     )));
-    await tester.pumpAndSettle();
+    await waitFor(() => find.text('本地书源').evaluate().isNotEmpty, tester);
     await tester.tap(find.text('本地书源'));
     await tester.pump();
   }
@@ -156,8 +157,21 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('返回取消换源目录，停止断开搜索请求并恢复原候选', (tester) async {
-    await showResults(tester);
+  testWidgets('返回取消目录，重搜和停止只清理筛选内候选，再次搜索保存新结果', (tester) async {
+    const title = '山中来信';
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('fr-change-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    await tester.runAsync(() async {
+      final sample = _WaitingSource(origin);
+      await db.importSources(false, false, await sample.allSources(false));
+      await db.cacheCandidates(await db.source(false, origin), title, [
+        ...await sample.candidates(title),
+        {'origin': origin, 'bookUrl': '$origin/other', 'name': title, 'author': '南山'},
+      ]);
+    });
+    await showResults(tester, library: db);
     await waitFor(() => opened.contains('/toc'), tester);
     expect(find.text('加载目录'), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -169,8 +183,15 @@ void main() {
     await tester.tap(find.byTooltip('停止'));
     await waitFor(() => closed.contains('/search'), tester);
     await tester.pumpAndSettle();
-    expect(find.text('本地书源'), findsOneWidget);
+    expect(find.text('本地书源'), findsNothing);
+    expect((await tester.runAsync(() => db.candidates(title)))!.single['author'], '南山');
     expect(find.byTooltip('刷新'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
+    replies['/search'] = '<h1>山中来信</h1><b>林舟</b><a href="/toc">目录</a>';
+    await tester.tap(find.byTooltip('刷新'));
+    await waitFor(() => find.text('本地书源').evaluate().isNotEmpty, tester);
+    final saved = (await tester.runAsync(() => db.candidates(title)))!;
+    expect(saved.map((row) => row['bookUrl']), unorderedEquals(['$origin/other', '$origin/search']));
+    expect(saved.every((row) => row['time'] is int), isTrue);
   });
 }

@@ -415,10 +415,16 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final origins = _sources.keys.where((origin) =>
         (only == null || only == origin) && _inGroup(_sources[origin]!) &&
         (refreshList ? previous.containsKey(origin) : const SearchScope().accepts(_sources[origin]!))).toList();
+    final stale = <Map>[];
     _refreshing.clear();
     for (final row in _rows) {
       if ((only == null || only == row['origin']) && (!missingWords || row['chapterWordCountText'] == null)) {
-        _refreshing.add(row['bookUrl']);
+        if (refreshList) {
+          _refreshing.add(row['bookUrl']);
+        } else {
+          _items.remove(row['bookUrl']);
+          stale.add(row);
+        }
       }
     }
     _loading = true;
@@ -427,6 +433,23 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _total = origins.length;
     _last = '';
     _update();
+    // A full search forgets the visible candidates even when the user stops it.
+    // Refreshing details and re-searching a single edited source keep the cache.
+    if (only == null && stale.isNotEmpty) {
+      try {
+        await db.clearCandidates(stale);
+      } catch (error) {
+        if (_active(id)) {
+          for (final row in stale) {
+            _items[row['bookUrl']] = row;
+          }
+          _error = '$error';
+          _finish();
+        }
+        return;
+      }
+      if (!_active(id)) return;
+    }
     var cursor = 0;
     Future<void> worker() async {
       while (_active(id) && cursor < origins.length) {
@@ -437,34 +460,29 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         var searching = true;
         bool active() => searching && _active(id) && _sources.containsKey(origin);
         try {
+          final started = DateTime.now().millisecondsSinceEpoch;
           final source = await db.runtimeSource(raw);
           if (!active()) continue;
           final rows = await _searchRequests.run(() async {
             final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
             final matches = <Map>[];
-            for (final row in results.where((r) => r['name'] == _name)) {
+            for (final row in results.where(_matches)) {
               if (!active()) break;
               final detail = refreshList || _words || _options['loadInfo'] == true || _options['loadToc'] == true;
-              final data = detail && _matches(row) ? await _enrich(active, source, row) : row;
-              if (data['name'] == _name) matches.add(data);
+              final data = detail ? await _enrich(active, source, row) : row;
+              if (_matches(data)) matches.add(data);
             }
             return matches;
           }, timeout: const Duration(minutes: 1));
           if (!active()) continue;
-          if (refreshList) {
-            final selected = previous[origin]!.map((row) => row['bookUrl']).toSet();
-            rows.addAll(_items.values.where((r) => r['origin'] == origin && !selected.contains(r['bookUrl'])));
-          }
-          await db.cacheCandidates(raw, _name, rows);
+          final saved = await db.updateCandidates(raw, _name, started, rows);
           if (!active()) continue;
-          _items.removeWhere((_, row) => row['origin'] == origin);
-          for (final row in rows) {
+          for (final row in saved) {
             _items[row['bookUrl']] = row;
           }
         } catch (error) {
           if (!active()) continue;
           _error = "${raw['bookSourceName']}  ${_reason(error)}";
-          if (!refreshList) _items.removeWhere((_, row) => row['origin'] == origin);
         } finally {
           searching = false;
           if (_active(id)) {

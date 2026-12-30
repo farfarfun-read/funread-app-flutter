@@ -9,6 +9,7 @@ import 'package:funread_app_flutter/library_backup.dart' show androidConfig, and
 class _Books extends Fake implements Library {
   final requests = <String>[];
   final sourceActions = <String>[];
+  final cleared = <String>[];
   final orders = <String, int>{};
   Completer<Map>? pending;
   int revision = 1;
@@ -35,6 +36,11 @@ class _Books extends Fake implements Library {
       if (i == 0) 'chapterWordCountText': '[1] 早春\n字数：300',
     },
   ];
+
+  @override
+  Future<void> clearCandidates(List<Map> rows) async {
+    cleared.addAll(rows.map((row) => row['bookUrl'] as String));
+  }
 
   @override
   int sourceWorkers(int count) => count;
@@ -432,16 +438,24 @@ void main() {
       await tester.tap(find.byTooltip('停止'));
       db.pending!.complete({});
       await tester.pumpAndSettle();
-      expect(find.text('书源1'), findsOneWidget);
+      expect(db.cleared, ['book1']);
+      expect(find.text('书源1'), findsNothing);
       expect(find.byTooltip('刷新'), findsOneWidget);
-      await tester.longPress(find.text('书源1'));
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('分组').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('小说'));
+      await tester.pumpAndSettle();
+      expect(find.text('书源0'), findsOneWidget);
+      await tester.longPress(find.text('书源0'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('删除源'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('是'));
       await tester.pumpAndSettle();
-      expect(db.sourceActions, ['删除origin1']);
-      expect(find.text('书源1'), findsNothing);
+      expect(db.sourceActions, ['删除origin0']);
+      expect(find.text('书源0'), findsNothing);
     });
   }
 }
