@@ -46,7 +46,7 @@ PreferredSizeWidget chapterBar(BuildContext context, Library db, Map book, Map c
       if (external) {
         await openAndroidPage(uri);
       } else {
-        await openWeb(context, db, title, uri.toString(), record: false);
+        await openWeb(context, db, title, uri.toString(), source: chapterWebSource(source, uri), record: false);
       }
     } catch (error) {
       if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));

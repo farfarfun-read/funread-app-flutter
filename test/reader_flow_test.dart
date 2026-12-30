@@ -11,6 +11,9 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/library_audio.dart';
 import 'package:funread_app_flutter/library_manga.dart';
+import 'package:funread_app_flutter/manga_pages.dart';
+import 'package:funread_app_flutter/manga_settings.dart';
+import 'package:funread_app_flutter/number_picker.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
@@ -35,6 +38,7 @@ class _Books extends Fake implements Library {
   final saved = <(int, int)>[];
   final bookmarks = <Map<String, dynamic>>[];
   bool failRead = false;
+  int? visible;
   Completer<void>? pending;
 
   @override
@@ -45,7 +49,7 @@ class _Books extends Fake implements Library {
       if (entries.isNotEmpty) 'chapter': entries[index],
       'count': entries.length,
       'index': index,
-      'visible': entries.length,
+      'visible': visible ?? entries.length,
       'position': position,
     };
   }
@@ -66,8 +70,9 @@ class _Books extends Fake implements Library {
   @override
   Future<List<String>> filtered(Map book, List<String> text, {bool title = false, String chapter = ''}) async => text;
   @override
-  Future<({String text, List<int> effective, int? titleOffset})> filteredChapter(Map book, Map row, String text) async =>
-      (text: text, effective: <int>[], titleOffset: null);
+  Future<({String text, List<int> effective, int? titleOffset, List<int> anchors})> filteredChapter(
+      Map book, Map row, String text, {List<int> anchors = const [], bool useReplace = true}) async =>
+      (text: text, effective: <int>[], titleOffset: null, anchors: anchors);
   @override
   Future<String> localChapter(Map entry) async {
     if (failRead) throw const FormatException('章节暂不可用');
@@ -98,6 +103,20 @@ class _Books extends Fake implements Library {
       'content': note,
     });
   }
+}
+
+class _SearchBooks extends _Books {
+  Completer<void>? waitForOtherChapters;
+  @override
+  Future<String> localChapter(Map entry) async {
+    if (entry['index'] > 0) await waitForOtherChapters?.future;
+    return super.localChapter(entry);
+  }
+
+  @override
+  Future<({String text, List<int> effective, int? titleOffset, List<int> anchors})> filteredChapter(
+      Map book, Map row, String text, {List<int> anchors = const [], bool useReplace = true}) async =>
+      (text: useReplace ? text.replaceAll('雪', '霜') : text, effective: <int>[], titleOffset: null, anchors: anchors);
 }
 
 class _OnlineBooks extends _Books {
@@ -152,6 +171,18 @@ class _OnlineBooks extends _Books {
     if (failRead) throw const FormatException('这个书源无法读取正文');
     await pending!.future;
     return edit ?? '正😀文';
+  }
+}
+
+class _CachedSearchBooks extends _OnlineBooks {
+  final cachedRead = Completer<void>();
+
+  @override
+  Future<String?> cachedText(Map chapter) async {
+    if (chapter['index'] != 0) return super.cachedText(chapter);
+    reads.add(0);
+    await cachedRead.future;
+    return '雪';
   }
 }
 
@@ -210,6 +241,39 @@ void main() {
     expect(await const FlutterSecureStorage().read(key: 'funread.webdav'), isNull);
   });
 
+  testWidgets('本地密码不回显或供输入法学习，取消与空白确认保留原值，提交后可显式清除', (tester) async {
+    const storage = FlutterSecureStorage();
+    const key = 'funread.localPassword';
+    const colors = {'primary': 0xff2345ab, 'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa};
+    FlutterSecureStorage.setMockInitialValues({key: 'old'});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => editBackupPassword(context, colors), child: const Text('设置'),
+    )))));
+    Future<void> tap(String label) => _tap(tester, find.text(label));
+    await tap('设置');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.obscureText, true);
+    expect(field.enableIMEPersonalizedLearning, false);
+    expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, isEmpty);
+    await tester.enterText(find.byType(TextField), 'cancelled');
+    await tap('取消');
+    expect(await storage.read(key: key), 'old');
+    await tap('设置');
+    await tap('OK');
+    expect(await storage.read(key: key), 'old');
+    await tap('设置');
+    await tester.enterText(find.byType(TextField), 'new secret');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(await storage.read(key: key), 'new secret');
+    await tap('设置');
+    await tap('清除密码');
+    expect(await storage.read(key: key), isNull);
+  });
+
   testWidgets('WebDav 取消编辑保留密码，确认换地址后清除密码', (tester) async {
     FlutterSecureStorage.setMockInitialValues({
       'funread.webdav': '["https://old.example/", "reader", "secret", false]',
@@ -223,6 +287,9 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     expect(find.text('secret'), findsNothing);
     expect(find.text('******'), findsOneWidget);
+    await _tap(tester, find.text('WebDav 密码'));
+    expect(tester.widget<TextField>(find.byType(TextField)).enableIMEPersonalizedLearning, isFalse);
+    await _tap(tester, find.text('取消'));
     for (final action in ['取消', '确定']) {
       await tester.tap(find.text('WebDav 服务器地址'));
       await tester.pumpAndSettle();
@@ -393,6 +460,25 @@ void main() {
     expect(db.saved.last, (1, 3));
   });
 
+  testWidgets('墨水屏下全文搜索为章节名和关键词加下划线，当前章节的摘要加粗', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db, ink: true));
+    await tester.pumpAndSettle();
+    _pages(tester).onSelection(ReaderSelection.search, 2, '雪');
+    await tester.pumpAndSettle();
+    final entries = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect(entries, hasLength(3));
+    for (final entry in entries) {
+      final title = entry.title as Text, excerpt = entry.subtitle as Text;
+      expect(title.style!.decoration, TextDecoration.underline);
+      expect(excerpt.style?.fontWeight, title.data == '第一章' ? FontWeight.bold : null);
+      final keyword = (excerpt.textSpan! as TextSpan).children![1];
+      expect(keyword.toPlainText(), '雪');
+      expect(keyword.style!.decoration, TextDecoration.underline);
+      expect(keyword.style!.color, isNull);
+    }
+  });
+
   testWidgets('全文搜索后返回询问是否恢复原位置，选择否保留命中位置', (tester) async {
     final db = _Books();
     await tester.pumpWidget(_reader(db));
@@ -408,6 +494,104 @@ void main() {
     await _tap(tester, find.text('否'));
     expect(_pages(tester).highlight, isNull);
     expect(db.saved.last, (0, 2));
+  });
+
+  testWidgets('搜索默认看原文，退出恢复正文净化，开关单独生效并能返回上次选中的结果', (tester) async {
+    final db = _SearchBooks();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).text, '😀霜正落');
+    await _menu(tester, '搜索正文与离线管理');
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('找到 3 处'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(ListTile, '第一章'));
+    expect(_pages(tester).text, '😀雪正落');
+    expect(_pages(tester).highlight, const TextRange(start: 2, end: 3));
+    await _tap(tester, find.byTooltip('关闭搜索'));
+    expect(_pages(tester).text, '😀霜正落');
+    await _menu(tester, '搜索正文与离线管理');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '雪');
+    await _tap(tester, find.byTooltip('搜索选项'));
+    expect(find.text('使用替换'), findsOneWidget);
+    await _tap(tester, find.byType(CheckedPopupMenuItem<void>));
+    await tester.enterText(find.byType(TextField), '霜');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('找到 3 处'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(ListTile, '第一章'));
+    await _tap(tester, find.byTooltip('下一处'));
+    expect(_pages(tester).text, '山中有霜，海上有霜');
+    await _tap(tester, find.byTooltip('搜索结果'));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '霜');
+    final selected = tester.widgetList<ListTile>(find.byType(ListTile)).where((row) => row.selected).single;
+    expect((selected.title as Text).data, '第二章');
+  });
+
+  testWidgets('正文不含章节名时也能搜索并高亮页首标题，关闭还原隐藏标题设置', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(_reader(db, layout: const {'titleMode': 2}));
+    await tester.pumpAndSettle();
+    expect(_pages(tester).heading, isNull);
+    await _menu(tester, '搜索正文与离线管理');
+    await tester.enterText(find.byType(TextField), '二章');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.widgetWithText(ListTile, '第二章'));
+    expect(db.saved.last, (1, 0));
+    expect(_pages(tester).highlight, isNull);
+    final span = tester.widget<RichText>(find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText() == '第二章' && w.text is TextSpan &&
+            (w.text as TextSpan).children?.length == 3)).text as TextSpan;
+    expect(span.children![1].toPlainText(), '二章');
+    expect(span.children![1].style!.backgroundColor, isNotNull);
+    await _tap(tester, find.byTooltip('关闭搜索'));
+    expect(_pages(tester).heading, isNull);
+  });
+
+  testWidgets('离线搜索加载其他章节期间可直接点选，迟到的命中不会改变当前页', (tester) async {
+    final db = _SearchBooks()..waitForOtherChapters = Completer<void>();
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await _menu(tester, '搜索正文与离线管理');
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('停止'), findsOneWidget);
+    expect(find.text('找到 1 处'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(ListTile, '第一章'));
+    db.waitForOtherChapters!.complete();
+    await tester.pumpAndSettle();
+    expect(find.descendant(
+      of: find.ancestor(of: find.byTooltip('下一处'), matching: find.byType(Row)),
+      matching: find.text('1 / 1'),
+    ), findsOneWidget);
+    expect(_pages(tester).highlight, const TextRange(start: 2, end: 3));
+  });
+
+  testWidgets('320dp 放大文字下，全文搜索不截断第一千条后的结果，末条可直接定位并返回', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 760);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final db = _Books();
+    db.bodies.first = '雪' * 1001;
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    _pages(tester).onSelection(ReaderSelection.search, 0, '雪');
+    await tester.pumpAndSettle();
+    expect(find.text('找到 1003 处'), findsOneWidget);
+    await _tap(tester, find.byTooltip('末条结果'));
+    await _tap(tester, find.widgetWithText(ListTile, '第二章').last);
+    expect(db.saved.last, (1, 8));
+    expect(find.text('1003 / 1003'), findsOneWidget);
+    await _tap(tester, find.byTooltip('搜索结果'));
+    final selected = find.byWidgetPredicate((w) => w is ListTile && w.selected);
+    expect(selected.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('大行距下标题与正文之间仍保留可调的下距', (tester) async {
@@ -451,6 +635,35 @@ void main() {
       expect(find.byTooltip('停止朗读'), findsNothing);
       expect(find.byTooltip('朗读'), findsOneWidget);
     }
+  });
+
+  testWidgets('朗读设置显示本书的引擎，进入选择页不会提前授权或发送正文', (tester) async {
+    final db = _Books();
+    db.bookInfo['readConfig'] = '{"ttsEngine":"123"}';
+    const channel = MethodChannel('flutter_tts');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'getVoices' || call.method == 'getEngines' ? [] : 1;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(_reader(db));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
+    await tester.longPress(find.byTooltip('朗读'));
+    await tester.pumpAndSettle();
+    expect(find.text('朗读设置'), findsOneWidget);
+    expect(find.text('受限语音'), findsOneWidget);
+    expect(calls, isEmpty);
+    await _tap(tester, find.text('朗读引擎'));
+    expect(find.text('仅本书使用此引擎'), findsOneWidget);
+    expect(calls, ['getVoices', 'getEngines']);
+    await _tap(tester, find.text('受限语音'));
+    expect(find.textContaining('确认信任此规则和服务'), findsOneWidget);
+    await _tap(tester, find.text('取消'));
+    expect(calls, ['getVoices', 'getEngines']);
+    expect(find.byTooltip('停止朗读'), findsNothing);
   });
 
   testWidgets('localized reader menu and grid keep the same action indexes', (tester) async {
@@ -514,7 +727,13 @@ void main() {
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('第一章')), findsOneWidget);
     await _tap(tester, find.text('否'));
     expect(find.byType(SnackBar), findsNothing);
+    await _tap(tester, find.text('中文书库'));
+    await _tap(tester, find.text('购买'));
     db.entries.first['isPay'] = 1;
+    await _tap(tester, find.text('是'));
+    expect(find.textContaining('购买状态已变更'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await _tap(tester, find.text('中文书库'));
     expect(find.text('购买'), findsNothing);
     await _tap(tester, find.text('禁用书源'));
@@ -693,6 +912,60 @@ void main() {
     await _tap(tester, find.text('下载缺失'));
     expect(db.reads, [0, 1, 2]);
     expect(find.textContaining('已离线 3/3'), findsOneWidget);
+  });
+
+  testWidgets('阅读器搜索与下载范围和取消操作互不影响，下载进度同步到结果页', (tester) async {
+    final db = _CachedSearchBooks()..range = ['b', 'c']..pending = Completer<void>();
+    db.bookInfo['origin'] = 'remote';
+    await tester.pumpWidget(MaterialApp(home: OfflineBook(library: db, book: db.bookInfo)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('范围 2 – 3'), findsOneWidget);
+    await _tap(tester, find.text('下载缺失'));
+    expect(db.reads, [1]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: OfflineBook(
+        library: db, book: db.bookInfo, query: '雪', onMatches: (_) {})));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('范围 1 – 3'), findsOneWidget);
+    expect(db.reads, [1, 0]);
+    await _tap(tester, find.text('停止'));
+    db.cachedRead.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('停止下载'), findsOneWidget);
+    expect(find.textContaining('找到'), findsNothing);
+    await _tap(tester, find.byIcon(Icons.search));
+    expect(find.text('找到 1 处'), findsOneWidget);
+    db.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(db.reads, [1, 0, 0, 2]);
+    expect(find.textContaining('已离线 3/3'), findsOneWidget);
+    expect(find.text('停止下载'), findsNothing);
+    expect(find.text('找到 1 处'), findsOneWidget);
+  });
+
+  testWidgets('阅读器取消下载保留当前搜索，失败的下载不会清除搜索结果', (tester) async {
+    final db = _CachedSearchBooks()..pending = Completer<void>();
+    db.bookInfo['origin'] = 'remote';
+    await tester.pumpWidget(MaterialApp(home: OfflineBook(
+        library: db, book: db.bookInfo, onMatches: (_) {})));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('下载缺失'));
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('停止下载'));
+    expect(find.text('停止'), findsOneWidget);
+    db.cachedRead.complete();
+    db.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(db.reads, [1, 0]);
+    expect(find.text('找到 1 处'), findsOneWidget);
+    db.failRead = true;
+    await _tap(tester, find.text('下载缺失'));
+    await _tap(tester, find.byIcon(Icons.search));
+    expect(find.text('找到 1 处'), findsOneWidget);
+    expect(find.text('下载失败 2 章'), findsOneWidget);
+    expect(find.textContaining('这个书源无法读取正文'), findsOneWidget);
   });
 
   for (final cancel in [false, true]) {
@@ -1097,10 +1370,19 @@ void main() {
     await _tap(tester, find.byType(ReadingPages));
     await tester.longPress(find.byTooltip('朗读'));
     await tester.pumpAndSettle();
+    await _tap(tester, find.text('媒体按钮•上一首|下一首'));
     await _tap(tester, find.text('按页分段朗读'));
-    await _tap(tester, find.descendant(of: find.byType(BottomSheet), matching: find.byType(Slider)));
+    await _tap(tester, find.text('流式播放音频'));
+    final timer = find.descendant(of: find.byType(BottomSheet), matching: find.byType(Slider));
+    await tester.ensureVisible(timer);
+    await tester.pumpAndSettle();
+    await _tap(tester, timer);
+    await tester.ensureVisible(find.text('应用'));
+    await tester.pumpAndSettle();
     await _tap(tester, find.text('应用'));
     expect(styles.single['readAloudByPage'], true);
+    expect(styles.single['mediaButtonPerNext'], true);
+    expect(styles.single['streamReadAloudAudio'], true);
     expect(styles.single['ttsTimer'], 90);
   });
 
@@ -1145,6 +1427,106 @@ void main() {
     }
     await _tap(tester, find.byType(ReadingPages));
     expect(find.byTooltip('自动翻页'), findsOneWidget);
+  });
+
+  test('manga switches respect Android defaults and never restore live motion', () {
+    expect(readerTarget(32 | 64, true), 1);
+    expect(readerTarget(64 | 256, true), 0);
+    expect(readerTarget(64, false), 0);
+    expect(readerTarget(64, true), 2);
+    expect(mangaOptions({}), defaultMangaFlags);
+    expect(mangaOptions({'hideMangaTitle': true}), 128 | 512);
+    for (final flags in [0, 128, 4 | 32 | 64, 512 | 256, 1020]) {
+      final values = androidPreferences(androidConfig({'mangaFlags': flags | 1}));
+      expect(values['mangaFlags'], flags);
+      expect(portableSettings({'mangaFlags': flags | 2})['mangaFlags'], flags);
+    }
+    expect(portableSettings({'mangaFlags': -1, 'mangaSpeed': 0, 'mangaPreDownloadNum': 10000}), isEmpty);
+    expect(mangaPreload(10, 21, [[30, 2], [10, 2], [20, 2]], 2), [31, 30]);
+  });
+
+  testWidgets('manga settings limit automatic motion to one session and keep the current volume', (tester) async {
+    final db = _Books();
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    final flags = <int>[];
+    final saves = <String, Object>{};
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', chapter: 1, flags: 128 | 2,
+      settings: const {}, save: (k, v) => saves[k] = v, onFlags: flags.add,
+    )));
+    await tester.pumpAndSettle();
+    MangaPages pages() => tester.widget<MangaPages>(find.byType(MangaPages));
+    Finder toggle(String label) => find.ancestor(
+      of: find.text(label), matching: find.byType(CheckedPopupMenuItem<int>),
+    );
+    expect(pages().state['flags'], 128);
+    expect(pages().state['threshold'], 150);
+    expect(pages().state['speed'], 3);
+    await _tap(tester, find.byType(MangaPages));
+    await _tap(tester, find.byTooltip('更多选项'));
+    expect(find.text('预下载10页'), findsOneWidget);
+    expect(find.text('翻页速度 3'), findsNothing);
+    expect(find.text('禁用水平翻页效果'), findsNothing);
+    await _tap(tester, toggle('开启自动翻页'));
+    expect(flags, isEmpty);
+    expect(pages().state['mode'], 0);
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, find.text('翻页速度 3'));
+    final picker = tester.widget<ReaderNumberPicker>(find.byType(ReaderNumberPicker));
+    expect(picker.config['min'], 1);
+    expect(picker.config['max'], 9999);
+    picker.onResult(121);
+    await tester.pumpAndSettle();
+    expect(saves['mangaSpeed'], 121);
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, toggle('开启滚动'));
+    expect(pages().state['flags'], 128 | 2);
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, toggle('水平滚动'));
+    expect(flags, [128 | 16]);
+    expect(pages().state['snap'], isFalse);
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, find.text('预下载10页'));
+    final download = tester.widget<ReaderNumberPicker>(find.byType(ReaderNumberPicker));
+    expect(download.config['min'], 0);
+    expect(download.config['max'], 9999);
+    download.onResult(0);
+    await tester.pumpAndSettle();
+    expect(saves['mangaPreDownloadNum'], 0);
+    await _tap(tester, find.byTooltip('更多选项'));
+    await _tap(tester, toggle('开启滚动'));
+    await _tap(tester, find.byTooltip('更多选项'));
+    expect(find.text('禁用水平翻页效果'), findsOneWidget);
+    await _tap(tester, toggle('禁用翻页动画'));
+    await _tap(tester, find.byTooltip('更多选项'));
+    expect(find.text('禁用水平翻页效果'), findsNothing);
+    await _tap(tester, toggle('开启自动翻页'));
+    await tester.tapAt(tester.getCenter(find.byType(MangaPages)));
+    await tester.pumpAndSettle();
+    expect(pages().state['mode'], 1);
+    expect(pages().state['millis'], 121000);
+    expect(db.saved.last, (1, 0));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manga never queues a volume outside the simulated daily limit', (tester) async {
+    final db = _Books()..visible = 1;
+    for (final row in db.entries) {
+      row['isVolume'] = 1;
+    }
+    await tester.pumpWidget(MaterialApp(home: LibraryManga(
+      library: db, url: 'comic', flags: defaultMangaFlags,
+      settings: const {}, save: (_, _) {}, onFlags: (_) {},
+    )));
+    await tester.pumpAndSettle();
+    final view = tester.widget<MangaPages>(find.byType(MangaPages));
+    expect(view.rows.length, 1);
+    expect(view.state['tail'], 'end');
+    await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeDown);
+    await tester.pumpAndSettle();
+    expect(db.saved.last, (0, 0));
   });
 
   testWidgets('a manga volume heading is readable without image downloads or the original source', (tester) async {

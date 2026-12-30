@@ -99,11 +99,11 @@ Future<Uint8List> epubCover(Library db, String url) async {
 
 class PhotoPanel extends StatefulWidget {
   const PhotoPanel({super.key, required this.load, this.decode = renderSvg, this.label = '预览',
-      this.fill = false, this.previewOnTap = false, this.onSize, this.onHold});
+      this.fill = false, this.previewOnTap = false, this.antiAlias = false, this.onSize, this.onHold});
   final Future<Uint8List> Function() load;
   final Future<Uint8List> Function(Uint8List) decode;
   final String label;
-  final bool fill, previewOnTap;
+  final bool fill, previewOnTap, antiAlias;
   final ValueChanged<Size>? onSize;
   final void Function(Offset, PhotoState)? onHold;
 
@@ -351,6 +351,7 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
             image: data.image,
             fit: BoxFit.fill,
             filterQuality: FilterQuality.low,
+            isAntiAlias: widget.antiAlias,
             excludeFromSemantics: true,
             frameBuilder: (_, child, frame, _) =>
                 frame == null ? const SizedBox.shrink() : Semantics(image: true, label: data.label, child: child),

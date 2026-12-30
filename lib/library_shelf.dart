@@ -38,8 +38,7 @@ Future<Map?> bookSourceForUrl(Uri target, List<Map> sources) async {
   return evaluateSource<Map?>(const {}, (_) {
     for (final row in patterns) {
       try {
-        final pattern = RegExp('^(?:${row['bookUrlPattern']})\$');
-        if (pattern.hasMatch(url)) return row;
+        if (matchesBookUrl(row['bookUrlPattern'], url)) return row;
       } on FormatException {
         continue;
       }
@@ -142,11 +141,7 @@ extension _ShelfActions on _LibraryHomeState {
     final data = shelfList(books);
     if (data.isEmpty) throw const FormatException('当前书架没有可导出的书籍');
     if (!mounted || !await _confirm('导出 ${data.length} 本书的书名、作者和简介？不包含正文和阅读进度。')) return;
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile.fromData(utf8.encode(jsonEncode(data)), mimeType: 'application/json')],
-      fileNameOverrides: ['books.json'],
-      title: '导出书单',
-    ));
+    if (mounted) await shareJson(context, 'books.json', utf8.encode(jsonEncode(data)), '导出书单');
   }
 
   Future<void> _pickList() async {
@@ -172,14 +167,14 @@ extension _ShelfActions on _LibraryHomeState {
     if (!mounted || value == null) return;
     var text = value;
     if (text.isEmpty) {
-      final file = await openFile(acceptedTypeGroups: [const XTypeGroup(label: '书单', extensions: ['json', 'txt'])]);
+      final file = await openFile(acceptedTypeGroups: [const XTypeGroup(label: '书单', extensions: ['json', 'txt', 'zip'])]);
       if (file == null) return;
       if (await file.length() > 8 << 20) throw const FormatException('书单过大');
-      text = await file.readAsString();
+      text = await sharedJsonDocument(await file.readAsBytes());
     } else if (!text.startsWith('[')) {
       final url = sourceUri(text);
       if (!await _confirm('从 $url 下载书单？')) return;
-      text = (await sourceDocument(url.toString())).$2;
+      text = await sourceJson(url.toString());
     }
     if (text.length > 8 << 20) throw const FormatException('书单过大');
     final data = jsonDecode(text);
@@ -272,46 +267,31 @@ extension _ShelfActions on _LibraryHomeState {
     ),
   );
 
-  Future<String?> _changeSource(Map previous, {bool reading = false, SourcePick? chosen}) async {
+  Future<String?> _changeSource(Map previous, {bool reading = false, SourcePick? chosen, BatchSourceChange? batch}) async {
     final selection = chosen ?? await _pickSource(previous, reading: reading);
-    if (!mounted || selection == null) return null;
+    if (!mounted || selection == null || batch?.stopped == true) return null;
     final book = selection.book;
     final edited = await db.hasChapterEdits(previous['bookUrl']);
     final variables = previous['origin'] != book['origin'] &&
         !const [null, '', '{}'].contains(previous['variable']);
-    if (!mounted) return null;
+    if (!mounted || batch?.stopped == true) return null;
     if (edited || variables) {
       final lost = [if (edited) '本地章节修改', if (variables) '原书籍变量'].join('和');
       final ok = await showDialog<bool>(
         context: context,
         barrierColor: const Color(0x99000000),
         builder: (dialog) => readerAlert(_colors, _label('draw', '提醒'),
-          Text("换源会清除$lost，是否切换至「${book['originName']}」？"), [
+          Text("《${previous['name']}》换源会清除$lost，是否切换至「${book['originName']}」？"), [
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_cancel', '取消'))),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(_label('dialog_confirm', '确定'))),
         ]),
       );
-      if (ok != true || !mounted) return null;
+      if (ok != true || !mounted || batch?.stopped == true) return null;
     }
     await db.switchOnline(previous, book, selection.chapters, selection.source['lastUpdateTime'],
         discardEdits: edited, changeType: (previous['type'] as int) & 488 != sourceBookType(selection.source));
     return book['bookUrl'];
   }
-
-  Future<String?> _chooseCover(Map book) => Navigator.push<String>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => ReaderTheme(
-        config: _colors,
-        child: OnlineSearch(
-          library: db,
-          read: _read,
-          term: book['name'],
-          chooseCover: true,
-        ),
-      ),
-    ),
-  );
 
   Future<String?> _pickCover() async {
     final file = await pickArtwork(context, _colors);
@@ -509,9 +489,10 @@ extension _ShelfActions on _LibraryHomeState {
           if (book == null || book['canUpdate'] != 1) continue;
           final source = await db.runtimeSource(await db.source(false, book['origin']));
           if (source['enabled'] != 1) continue;
-          final chapters = await onlineDirectory(source, book);
+          final details = await prepareDirectory(source, book, onSourceVariable: (value) => source[#variable] = value);
+          final chapters = await onlineDirectory(source, details);
           await db.onlineBook(
-            book,
+            details,
             chapters,
             source['lastUpdateTime'],
             previous: book['lastCheckTime'],
@@ -533,162 +514,182 @@ extension _ShelfActions on _LibraryHomeState {
     _report('已更新 $updated 本${errors.isEmpty ? '' : '，失败 ${errors.length} 本\n${errors.first}'}');
   }
 
-  Future<void> _manage({required bool groups}) async {
-    Future<List<Map>> load() async {
-      if (groups) return db.groups(all: true);
-      final books = (await db.books()).where((b) => (b['type'] as int) & 1024 == 0).toList();
-      books.sort((a, b) => (a['order'] as int).compareTo(b['order']));
-      return books;
-    }
-
-    var rows = await load();
-    if (!mounted) return;
-    final selected = <Map>{};
-    bool busy = false, dirty = false;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (route) => ReaderTheme(
-          config: _colors,
-          child: StatefulBuilder(
-            builder: (context, update) {
-              Future<void> execute(String action, {Map? item}) async {
-                if (busy) return;
-                update(() => busy = true);
-                try {
-                  final books = selected.toList();
-                  switch (action) {
-                    case '导出书单':
-                      await _exportList(books);
-                    case '分组':
-                      await _assign(books);
-                    case '启用更新':
-                    case '关闭更新':
-                      await db.updates([
-                        for (final b in books)
-                          if (b['origin'] != 'loc_book') b['bookUrl'],
-                      ], action == '启用更新');
-                    case '移出书架':
-                      if (!await _confirm('确定将选中的 ${books.length} 本书移出书架？')) return;
-                      await db.removeBooks(books);
-                    case '分组编辑':
-                      await _editGroup(item);
-                    case '显示':
-                      await db.showGroup(item!, item['show'] != 1);
-                    case '排序':
-                      if (groups) {
-                        await db.orderGroups(rows);
-                      } else {
-                        await db.orderBooks(rows);
-                        if (mounted) await _save('sort', 3);
-                      }
-                      dirty = false;
-                  }
-                  rows = await load();
-                  selected.clear();
-                } catch (e) {
-                  _report(e);
-                } finally {
-                  if (route.mounted) update(() => busy = false);
-                }
-              }
-
-              return PopScope(
-                canPop: !busy && !dirty,
-                onPopInvokedWithResult: (done, _) async {
-                  if (!done && !busy && dirty && await _confirm('放弃未保存的排序？') && route.mounted) {
-                    Navigator.pop(route);
-                  }
-                },
-                child: Scaffold(
-                  appBar: AppBar(
-                    title: Text(groups ? '分组管理' : '书架管理 (${selected.length}/${rows.length})'),
-                    actions: [
-                      if (dirty)
-                        IconButton(
-                          tooltip: '保存排序',
-                          onPressed: busy ? null : () => execute('排序'),
-                          icon: const Icon(Icons.save_outlined),
-                        )
-                      else if (groups)
-                        IconButton(
-                          tooltip: '新建分组',
-                          onPressed: busy ? null : () => execute('分组编辑'),
-                          icon: const Icon(Icons.add),
-                        )
-                      else ...[
-                        IconButton(
-                          tooltip: '全选或取消',
-                          icon: const Icon(Icons.select_all),
-                          onPressed: busy
-                              ? null
-                              : () => update(() {
-                                  if (selected.length == rows.length) {
-                                    selected.clear();
-                                  } else {
-                                    selected.addAll(rows);
-                                  }
-                                }),
-                        ),
-                        PopupMenuButton<String>(
-                          enabled: !busy && selected.isNotEmpty,
-                          onSelected: (s) => execute(s),
-                          itemBuilder: (_) => [
-                            for (final label in ['分组', '启用更新', '关闭更新', '导出书单', '移出书架'])
-                              PopupMenuItem(value: label, child: Text(label)),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                  body: busy
-                      ? const Center(child: CircularProgressIndicator())
-                      : rows.isEmpty
-                      ? const Center(child: Text('暂无内容'))
-                      : ReorderableListView.builder(
-                          buildDefaultDragHandles: false,
-                          itemCount: rows.length,
-                          onReorderItem: (from, to) => update(() {
-                            rows.insert(to, rows.removeAt(from));
-                            dirty = true;
-                          }),
-                          itemBuilder: (_, index) {
-                            final row = rows[index];
-                            void toggle() => update(() {
-                              if (!selected.add(row)) selected.remove(row);
-                            });
-                            return ListTile(
-                              key: ValueKey(row[groups ? 'groupId' : 'bookUrl']),
-                              title: Text(row[groups ? 'groupName' : 'name']),
-                              subtitle: groups ? null : Text("${row['author']}  ${row['originName']}"),
-                              leading: groups
-                                  ? Switch(
-                                      value: row['show'] == 1,
-                                      onChanged: dirty ? null : (_) => execute('显示', item: row),
-                                    )
-                                  : Checkbox(
-                                      value: selected.contains(row),
-                                      onChanged: dirty ? null : (_) => toggle(),
-                                    ),
-                              onTap: dirty
-                                  ? null
-                                  : groups
-                                  ? () => execute('分组编辑', item: row)
-                                  : toggle,
-                              trailing: ReorderableDragStartListener(
-                                index: index,
-                                child: const Padding(padding: EdgeInsets.all(10), child: Icon(Icons.drag_handle)),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              );
-            },
-          ),
-        ),
+  Future<void> _manageBooks() async {
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ReaderTheme(
+      config: _colors, child: BookManagement(
+        library: db, colors: _colors, options: _options, group: _group, confirm: _confirm, action: _manageAction,
       ),
-    );
+    )));
+    if (mounted) await _reload();
+  }
+
+  Future<void> _manageAction(String action, List<Map> books) async {
+    switch (action) {
+      case 'info':
+        await _info(books.single['bookUrl']);
+      case 'title':
+        await _save('openBookInfoByClickTitle', _options['openBookInfoByClickTitle'] == false, report: false);
+      case 'groups':
+        await _manageGroups();
+      case 'sources':
+        final rows = await db.usedBookSources();
+        if (rows.isEmpty) throw const FormatException('书架中没有可导出的书源');
+        if (mounted && await _confirm('导出所有书籍使用的 ${rows.length} 个书源？书源规则中可能包含私有网址或请求头，请谨慎分享。') && mounted) {
+          await shareJson(context, 'bookSource.json', utf8.encode(jsonEncode(rows.map(webSource).toList())),
+            _label('export_all_use_book_source', '导出所有书的书源'));
+        }
+      case 'export':
+        await _exportList(books);
+      case 'group':
+        await _assign(books);
+      case 'move':
+      case 'add':
+        final choice = await _pickGroups(0);
+        if (choice != null) await db.assignGroups(books, choice.$1, choice.$2, action == 'add');
+      case 'enable':
+      case 'disable':
+        await db.updates([for (final b in books) b['bookUrl']], action == 'enable');
+      case 'clear':
+        if (await _confirm('清理所选 ${books.length} 本书的离线缓存？本地文件和已编辑的章节会保留。')) {
+          await db.clearSelectedCache(books);
+          await cleanMedia(db);
+          _report(_label('clear_cache_success', '清理缓存成功'));
+        }
+      case 'delete':
+        await _removeBooks(books);
+      case 'change':
+        await _batchSource(books);
+    }
+  }
+
+  Future<bool> _removeBooks(List<Map> books, {bool prompt = true}) async {
+    final copies = <File>[];
+    if (prompt) {
+      for (final book in books) {
+        if (book['origin'] != 'loc_book') continue;
+        final copy = await privateBookFile(_directory, book['bookUrl']);
+        if (copy != null) copies.add(copy);
+      }
+    }
+    if (!mounted) return false;
+    final removeFile = !prompt ? false : await confirmRemoveBook(context, _colors,
+      privateCopy: copies.isNotEmpty, count: books.length);
+    if (removeFile == null) return false;
+    await db.removeBooks(books);
+    if (removeFile) {
+      for (final copy in copies) {
+        if (await db.book(copy.path) == null && await privateBookFile(_directory, copy.path) != null) {
+          await copy.delete();
+        }
+      }
+    }
+    await cleanMedia(db);
+    return true;
+  }
+
+  Future<void> _batchSource(List<Map> books) async {
+    final sources = await db.allSources(false);
+    if (!mounted) return;
+    final row = await pickBatchSource(context, _colors, sources, _options['batchChangeSourceDelay'] ?? 0,
+      (value) => _save('batchChangeSourceDelay', value));
+    if (!mounted || row == null) return;
+    if (!await _confirm('向「${row['bookSourceName']}」发送所选书名并批量换源？仅匹配同名同作者的书籍。'
+        '本地书、同源和类型不同的书会跳过。换源成功后会清除原离线缓存。') || !mounted) {
+      return;
+    }
+    final batch = BatchSourceChange();
+    final progress = ValueNotifier(0);
+    final navigator = Navigator.of(context);
+    final route = DialogRoute<void>(context: context, barrierDismissible: false, builder: (dialog) => PopScope(
+      canPop: false, onPopInvokedWithResult: (done, _) { if (!done) batch.stop(); },
+      child: readerAlert(_colors, _label('change_source_batch', '批量换源'),
+        ValueListenableBuilder<int>(valueListenable: progress, builder: (_, value, _) => Text('$value / ${books.length}')),
+        [TextButton(onPressed: batch.stop, child: Text(_label('cancel', '取消')))]),
+    ));
+    unawaited(navigator.push(route));
+    try {
+      await batch.run(db, books, row, _options['batchChangeSourceDelay'] ?? 0,
+        progress: (value) {
+          if (!mounted || !route.isActive) batch.stop();
+          progress.value = value;
+        },
+        apply: (book, pick) async => await _changeSource(book, chosen: pick, batch: batch) != null,
+      );
+    } finally {
+      if (route.isActive) navigator.removeRoute(route);
+      progress.dispose();
+      if (batch.changed > 0) await cleanMedia(db);
+    }
+    if (mounted) {
+      _report('${batch.stopped ? '已取消，' : ''}成功 ${batch.changed} 本，失败 ${batch.failed} 本，'
+          '跳过 ${batch.skipped} 本${batch.firstFailure == null ? '' : '\n${batch.firstFailure}'}');
+    }
+  }
+
+  Future<void> _manageGroups() async {
+    var rows = await db.groups(all: true);
+    if (!mounted) return;
+    bool busy = false, dirty = false;
+    await Navigator.push<void>(context, MaterialPageRoute(builder: (route) => ReaderTheme(
+      config: _colors,
+      child: StatefulBuilder(builder: (context, update) {
+        Future<void> execute(String action, [Map? item]) async {
+          if (busy) return;
+          update(() => busy = true);
+          try {
+            switch (action) {
+              case '分组编辑':
+                await _editGroup(item);
+              case '显示':
+                await db.showGroup(item!, item['show'] != 1);
+              case '排序':
+                await db.orderGroups(rows);
+                dirty = false;
+            }
+            rows = await db.groups(all: true);
+          } catch (e) {
+            _report(e);
+          } finally {
+            if (route.mounted) update(() => busy = false);
+          }
+        }
+
+        return PopScope(
+          canPop: !busy && !dirty,
+          onPopInvokedWithResult: (done, _) async {
+            if (!done && !busy && dirty && await _confirm('放弃未保存的排序？') && route.mounted) {
+              Navigator.pop(route);
+            }
+          },
+          child: Scaffold(
+            appBar: AppBar(title: Text(_label('group_manage', '分组管理')), actions: [
+              IconButton(tooltip: dirty ? '保存排序' : '新建分组',
+                onPressed: busy ? null : () => execute(dirty ? '排序' : '分组编辑'),
+                icon: Icon(dirty ? Icons.save_outlined : Icons.add)),
+            ]),
+            body: busy ? const Center(child: CircularProgressIndicator())
+              : rows.isEmpty ? const Center(child: Text('暂无内容'))
+              : ReorderableListView.builder(
+                buildDefaultDragHandles: false, itemCount: rows.length,
+                onReorderItem: (from, to) => update(() {
+                  rows.insert(to, rows.removeAt(from));
+                  dirty = true;
+                }),
+                itemBuilder: (_, index) {
+                  final row = rows[index];
+                  return ListTile(
+                    key: ValueKey(row['groupId']), title: Text(row['groupName']),
+                    leading: Switch(value: row['show'] == 1, onChanged: dirty ? null : (_) => execute('显示', row)),
+                    onTap: dirty ? null : () => execute('分组编辑', row),
+                    trailing: ReorderableDragStartListener(index: index,
+                      child: const Padding(padding: EdgeInsets.all(10), child: Icon(Icons.drag_handle))),
+                  );
+                },
+              ),
+          ),
+        );
+      }),
+    )));
     if (mounted) await _reload();
   }
 }

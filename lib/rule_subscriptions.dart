@@ -1,7 +1,29 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'app_labels.dart';
 import 'reader_theme.dart';
+import 'source_reader.dart' show cancellableSourceRequest;
+
+Future<({String data, String expected})> readRuleSubscription(
+  Map row, Future<List<Map>> Function() load, Future<String> Function(String) fetch,
+) async {
+  const types = ['bookSource', 'rssSource', 'replaceRule'];
+  final selected = Map.of(row);
+  final type = selected['type'];
+  if (type is! int || type < 0 || type >= types.length) throw const FormatException('不支持的订阅类型');
+  Future<void> check() async {
+    final current = await load();
+    if (!current.any((item) => ['id', 'name', 'url', 'type'].every((key) => item[key] == selected[key]))) {
+      throw const FormatException('规则订阅已变更，请重新选择');
+    }
+  }
+
+  await check();
+  final data = await fetch(selected['url']);
+  await check();
+  return (data: data, expected: types[type]);
+}
 
 class RuleSubscriptionsScreen extends StatefulWidget {
   const RuleSubscriptionsScreen({
@@ -42,13 +64,25 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
   };
   List<Map> _rows = [];
   int _request = 0;
+  int? _opening;
+  VoidCallback? _cancelOpen;
   bool _moving = false;
   List<int>? _dragOrder;
   String? _error;
 
-  String label(String key) => _labels[key]!;
+  String label(String key) => context.label(switch (key) {
+    'title' => 'rule_subscription',
+    'type' => 'book_type',
+    'more' => 'more_menu',
+    'empty' => 'rule_sub_empty_msg',
+    _ => key,
+  }, _labels[key]!);
   Color color(String key) => Color(widget.colors[key]);
-  static const types = ['书源', '订阅源', '替换规则'];
+  List<String> get types => [
+    context.label('book_source', '书源'),
+    context.label('rss_source', '订阅源'),
+    context.label('replace_rule', '替换规则'),
+  ];
 
   @override
   void initState() {
@@ -62,6 +96,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
   @override
   void dispose() {
     _updates.cancel();
+    _cancelOpen?.call();
     super.dispose();
   }
 
@@ -87,6 +122,20 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally {
       if (mounted) await _load();
+    }
+  }
+
+  Future<void> _open(Map row) async {
+    if (_opening != null) return;
+    setState(() => _opening = row['id']);
+    try {
+      await _send(() => cancellableSourceRequest(() => widget.open(row), (cancel) {
+        if (!mounted || _opening != row['id']) return cancel();
+        _cancelOpen = cancel;
+      }));
+    } finally {
+      _cancelOpen = null;
+      if (mounted) setState(() => _opening = null);
     }
   }
 
@@ -119,6 +168,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                       Flexible(
                         child: DropdownButton<int>(
                           value: type,
+                          isExpanded: true,
                           items: [
                             for (var i = 0; i < types.length; i++)
                               DropdownMenuItem(value: i, child: Text(types[i])),
@@ -204,7 +254,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
       key: ValueKey(row['id']),
       index: index,
       child: InkWell(
-        onTap: () => _send(() => widget.open(row)),
+        onTap: _opening == null ? () => _open(row) : null,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -239,6 +289,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                   ],
                 ),
               ),
+              if (_opening == row['id']) const SizedBox.square(dimension: 20, child: CircularProgressIndicator()),
               SizedBox.square(
                 dimension: 36,
                 child: IconButton(

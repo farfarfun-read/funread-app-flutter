@@ -35,7 +35,7 @@ typedef SaveDocument = Future<void> Function(String name, Uint8List bytes, Strin
 
 Future<void> writeNewFile(Directory folder, String name, Uint8List bytes) async {
   if (!folder.isAbsolute || name.isEmpty || name == '.' || name == '..' || name.contains(RegExp(r'[/\\\x00-\x1f]')) ||
-      await folder.resolveSymbolicLinks() != folder.path) {
+      Directory(await folder.resolveSymbolicLinks()).uri != folder.uri) {
     throw const FileSystemException('文件名或保存目录无效');
   }
   final target = File('${folder.path}/$name');
@@ -48,21 +48,33 @@ Future<void> writeNewFile(Directory folder, String name, Uint8List bytes) async 
   }
 }
 
-Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String? title}) async {
+Map exportColors(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  return context.findAncestorWidgetOfExactType<ReaderTheme>()?.config ?? {
+    'primary': colors.primary.toARGB32(), 'accent': colors.primary.toARGB32(),
+    'background': colors.surface.toARGB32(), 'text': colors.onSurface.toARGB32(),
+  };
+}
+
+Future<(Uri, DirectoryLocation?)?> pickExportDirectory(BuildContext context, Map colors, {
+  String? title, Uri? previous, Future<void> Function()? pickFiles,
+}) async {
   final manual = context.label('manual_input', '手动输入');
   final mode = await fileActions(context, colors, title ?? context.label('select_folder', '选择文件夹'), [
     context.label('sys_folder_picker', '系统文件夹选择器'), context.label('app_folder_picker', '自带文件夹选择器'), manual,
+    if (previous != null) previous.scheme == 'file' ? previous.toFilePath() : previous.toString(),
+    if (pickFiles != null) context.label('sys_file_picker', '系统文件选择器'),
   ]);
   if (!context.mounted || mode == null) return null;
+  if (mode == 3 && previous != null) return (previous, null);
+  if (mode == (previous == null ? 3 : 4) && pickFiles != null) {
+    await pickFiles();
+    return null;
+  }
   if (mode == 0) {
     final directory = await FlutterFileDialog.pickDirectory();
     if (directory == null) return null;
-    return (name, bytes, mime) async {
-      final path = await FlutterFileDialog.saveFileToDirectory(
-        directory: directory, data: bytes, fileName: name, mimeType: mime,
-      );
-      if (path == null) throw const FileSystemException('保存失败，请检查目录和文件名');
-    };
+    return (Uri.parse(directory.toString()), directory);
   }
   final Directory folder;
   if (mode == 1) {
@@ -76,7 +88,20 @@ Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String
     if (!selected.isAbsolute) throw const FormatException('请输入文件夹的完整路径');
     folder = Directory(await selected.resolveSymbolicLinks());
   }
-  return (name, bytes, mime) => writeNewFile(folder, name, bytes);
+  return (folder.uri, null);
+}
+
+Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String? title}) async {
+  final selection = await pickExportDirectory(context, colors, title: title);
+  if (selection == null) return null;
+  final (uri, directory) = selection;
+  if (directory == null) return (name, bytes, mime) => writeNewFile(Directory.fromUri(uri), name, bytes);
+  return (name, bytes, mime) async {
+    final path = await FlutterFileDialog.saveFileToDirectory(
+      directory: directory, data: bytes, fileName: name, mimeType: mime,
+    );
+    if (path == null) throw const FileSystemException('保存失败，请检查目录和文件名');
+  };
 }
 
 Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items, {String? hint}) =>

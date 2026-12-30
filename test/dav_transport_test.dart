@@ -15,19 +15,24 @@ class _TestTrust extends HttpOverrides {
       super.createHttpClient(SecurityContext()..setTrustedCertificates(cert));
 }
 
+Future<(HttpServer, String)> _localDav(Directory dir) async {
+  final cert = '${dir.path}/cert.pem', key = '${dir.path}/key.pem';
+  final result = await Process.run('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert,
+  ]);
+  expect(result.exitCode, 0, reason: result.stderr);
+  final server = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0,
+      SecurityContext()..useCertificateChain(cert)..usePrivateKey(key));
+  addTearDown(() => server.close(force: true));
+  return (server, cert);
+}
+
 void main() {
   test('HTTPS WebDAV preserves concurrent progress and only writes with a strong ETag', () async {
     final dir = await Directory.systemTemp.createTemp('funread-dav-');
     addTearDown(() => dir.delete(recursive: true));
-    final cert = '${dir.path}/cert.pem', key = '${dir.path}/key.pem';
-    final result = await Process.run('openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
-      '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert,
-    ]);
-    expect(result.exitCode, 0, reason: result.stderr);
-    final server = await HttpServer.bindSecure(InternetAddress.loopbackIPv4, 0,
-        SecurityContext()..useCertificateChain(cert)..usePrivateKey(key));
-    addTearDown(() => server.close(force: true));
+    final (server, cert) = await _localDav(dir);
     final db = await Library.open(dir.path, 'zh_CN');
     addTearDown(db.close);
     final file = await File('${dir.path}/books/one/book.txt').create(recursive: true);
@@ -39,16 +44,19 @@ void main() {
     var tag = '"first"', conflict = false;
     final writes = <String?>[];
     final uploaded = <String, String>{};
+    final exports = <String, String>{};
     server.listen((request) async {
       final response = request.response;
       final body = await utf8.decoder.bind(request).join();
       expect(request.headers.value('authorization'), 'Basic ${base64Encode(utf8.encode('ci:secret'))}');
-      if (request.uri.path.startsWith('/dav/books/')) {
+      final exported = request.uri.path.startsWith('/dav/exports/');
+      if (exported || request.uri.path.startsWith('/dav/books/')) {
         if (request.method == 'PUT') {
+          final destination = exported ? exports : uploaded;
           final name = request.uri.pathSegments.last;
           expect(request.headers.value('if-none-match'), '*');
-          response.statusCode = uploaded.containsKey(name) ? 412 : 201;
-          uploaded.putIfAbsent(name, () => body);
+          response.statusCode = destination.containsKey(name) ? 412 : 201;
+          destination.putIfAbsent(name, () => body);
         } else {
           expect(request.method, 'MKCOL');
           response.statusCode = 405;
@@ -85,6 +93,9 @@ void main() {
     final export = await File('${dir.path}/水 月.txt').writeAsString('水月');
     await dav.uploadBook(XFile(export.path));
     expect(uploaded, {'水 月.txt': '水月'});
+    await dav.uploadBook(XFile(export.path), exported: true);
+    expect(exports, {'水 月.txt': '水月'});
+    await expectLater(dav.uploadBook(XFile(export.path), exported: true), throwsFormatException);
     await expectLater(dav.uploadBook(XFile(export.path)), throwsFormatException);
     await expectLater(dav.uploadBook(XFile(cert)), throwsFormatException);
     for (final name in ['../水月.txt', '水月%2f一.txt', '水月.epub', '水月']) {
@@ -110,6 +121,12 @@ void main() {
     expect(writes, ['*']);
     final first = remote!;
     remote = jsonEncode({...jsonDecode(first) as Map, 'durChapterIndex': 1, 'durChapterTitle': '第二章'});
+    await db.bookSimulation((await db.books()).single, 0, 1, true, DateTime.now());
+    await dav.sync(db, (_, _) {}, downloadOnly: true, confirm: (_, _) async {
+      fail('模拟追读尚未解锁的章节不能提示同步');
+    });
+    expect((await db.books()).single['durChapterIndex'], 0);
+    await db.bookSimulation((await db.books()).single, 0, 1, false, DateTime.now());
     await dav.sync(db, (_, _) {}, downloadOnly: true, confirm: (title, offset) async {
       expect([title, offset], ['第二章', 0]);
       return false;
@@ -132,5 +149,94 @@ void main() {
     await sync();
     expect(writes, ['*', '"second"', '"second"']);
     expect(jsonDecode(remote!)['durChapterIndex'], 1);
+  });
+
+  test('书库和启动恢复限定 HTTPS 目录，使用强 ETag 并拒绝过期备份', () async {
+    final root = await Directory.systemTemp.createTemp('funread-dav-library-');
+    addTearDown(() => root.delete(recursive: true));
+    final (server, cert) = await _localDav(root);
+    final origin = 'https://127.0.0.1:${server.port}';
+    final requests = <String>[];
+    var conflict = false;
+    server.listen((request) async {
+      await request.drain<void>();
+      final path = Uri.decodeComponent(request.uri.path);
+      final response = request.response;
+      requests.add('${request.method} $path');
+      expect(request.headers.value('authorization'), 'Basic ${base64Encode(utf8.encode('ci:secret'))}');
+      if (request.method == 'PROPFIND') {
+        expect(request.headers.value('Depth'), '1');
+        final entries = switch (path) {
+          '/dav/funread/books/' => '''
+            <response><href>/dav/funread/books/</href></response>
+            <response><href>/dav/funread/books/子目录/</href><resourcetype><collection/></resourcetype></response>
+            <response><href>/dav/funread/books/book%20A.txt</href><getetag>"txt"</getetag>
+              <getlastmodified>Thu, 01 Jan 1970 00:03:00 GMT</getlastmodified></response>
+            <response><href>/dav/funread/books/雪.ZIP</href><getetag>W/"weak"</getetag></response>
+            <response><href>/dav/funread/books/a.7z</href><getlastmodified>invalid</getlastmodified></response>
+            <response><href>/dav/funread/books/.hidden</href></response>
+            <response><href>/dav/funread/books/sub/越界.epub</href></response>
+            <response><href>/dav/funread/books/a%2fb.txt</href></response>
+            <response><href>/dav/funread/books/file.pdf%252Fbook.epub</href></response>
+            <response><href>https://remote.invalid/dav/funread/books/book.txt</href></response>''',
+          '/dav/funread/books/子目录/' => '''
+            <response><href>/dav/funread/books/子目录/第1本.RAR</href></response>''',
+          '/dav/funread/' => '''
+            <response><href>/dav/funread/backup.zip</href><getetag>"backup"</getetag>
+              <getlastmodified>Thu, 01 Jan 1970 00:04:00 GMT</getlastmodified></response>''',
+          _ => fail('不应读取 $path'),
+        };
+        response.statusCode = 207;
+        response.add(utf8.encode('<multistatus xmlns="DAV:">$entries</multistatus>'));
+      } else {
+        expect(request.method, 'GET');
+        final backup = path == '/dav/funread/backup.zip';
+        if (!backup) expect(path, '/dav/funread/books/book A.txt');
+        expect(request.headers.value('if-match'), backup ? '"backup"' : '"txt"');
+        response.statusCode = conflict ? 412 : 200;
+        if (!conflict) response.add(utf8.encode(backup ? '备份' : '书'));
+      }
+      await response.close();
+    });
+    final dav = HttpOverrides.runWithHttpOverrides(
+        () => Dav('$origin/dav/', 'ci', 'secret', folder: 'funread'), _TestTrust(cert));
+    addTearDown(dav.close);
+    final target = File('${root.path}/file');
+    final result = await dav.remoteBooks(['books']);
+    expect(result.map((row) => row.name), ['子目录', 'a.7z', 'book A.txt', '雪.ZIP']);
+    final txt = result[2];
+    expect(result.first.folder, isTrue);
+    expect(result.last.revision, isNull);
+    expect(result.last.archive, isTrue);
+    expect(txt.modified, 180000);
+    expect((await dav.remoteBooks(['books', '子目录'])).single.archive, isTrue);
+    await expectLater(dav.remoteBooks(['books', '..']), throwsFormatException);
+    await expectLater(dav.downloadBook(['books'], result.first, target), throwsFormatException);
+    await expectLater(dav.downloadBook(['books'], const RemoteFile('folder/book.txt'), target), throwsFormatException);
+    await expectLater(dav.downloadBook(['books'], const RemoteFile('large.pdf', size: 9 << 30), target), throwsFormatException);
+    expect(requests, ['PROPFIND /dav/funread/books/', 'PROPFIND /dav/funread/books/子目录/']);
+    await dav.downloadBook(['books'], txt, target);
+    expect(await target.readAsString(), '书');
+    conflict = true;
+    await expectLater(dav.downloadBook(['books'], txt, target), throwsFormatException);
+    expect(await target.readAsString(), '书');
+    conflict = false;
+    requests.clear();
+    BackupCandidate candidate({String name = 'backup.zip', String tag = 'backup', int minute = 4}) =>
+        dav.backupCandidate('<multistatus xmlns="DAV:"><response><href>/dav/funread/$name</href>'
+            '<getetag>"$tag"</getetag><getlastmodified>Thu, 01 Jan 1970 00:0$minute:00 GMT</getlastmodified>'
+            '</response></multistatus>', 0)!;
+    for (final other in [Dav('$origin/dav/', 'other', 'pass', folder: 'funread'), Dav('$origin/dav/', 'ci', 'secret')]) {
+      await expectLater(other.downloadCheckedBackup(candidate(), target), throwsFormatException);
+      other.close();
+    }
+    expect(requests, isEmpty);
+    await expectLater(dav.downloadCheckedBackup(candidate(minute: 3), target), throwsFormatException);
+    await expectLater(dav.downloadCheckedBackup(candidate(name: 'FunRead-123.zip'), target), throwsFormatException);
+    await expectLater(dav.downloadCheckedBackup(candidate(tag: 'old'), target), throwsFormatException);
+    expect(requests.where((r) => r.startsWith('GET')), isEmpty);
+    await dav.downloadCheckedBackup(candidate(), target);
+    expect(await target.readAsString(), '备份');
+    expect(requests.last, 'GET /dav/funread/backup.zip');
   });
 }

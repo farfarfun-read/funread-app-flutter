@@ -7,6 +7,10 @@ import 'package:mime/mime.dart';
 // FileManageActivity.openFileUri grants the viewer read access to this URI only.
 Future<void> openAndroidFile(File file) => _view(file);
 
+enum _Settings { tts }
+
+Future<void> openAndroidSpeechSettings() => _view(_Settings.tts);
+
 Future<void> openAndroidPage(Uri page) {
   if (!{'http', 'https'}.contains(page.scheme) || page.host.isEmpty || page.userInfo.isNotEmpty) {
     throw const FormatException('只允许 HTTP 或 HTTPS 网页地址');
@@ -30,8 +34,12 @@ Future<void> _view(Object target) async {
       final context = androidApplicationContext..releasedBy(arena);
       final app = type('android/content/Context');
       final intents = type('android/content/Intent');
-      final intent = intents.constructorId('(Ljava/lang/String;)V')(
-          intents, [string(target is String ? 'android.intent.action.WEB_SEARCH' : 'android.intent.action.VIEW')])..releasedBy(arena);
+      final action = switch (target) {
+        _Settings.tts => 'com.android.settings.TTS_SETTINGS',
+        String() => 'android.intent.action.WEB_SEARCH',
+        _ => 'android.intent.action.VIEW',
+      };
+      final intent = intents.constructorId('(Ljava/lang/String;)V')(intents, [string(action)])..releasedBy(arena);
       if (target is File) {
         final package = app.instanceMethodId('getPackageName', '()Ljava/lang/String;')(
             context, JString.type, []).toDartString(releaseOriginal: true);
@@ -46,7 +54,7 @@ Future<void> _view(Object target) async {
       } else if (target is String) {
         intents.instanceMethodId('putExtra', '(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;')(
             intent, JObject.type, [string('query'), string(target)]).release();
-      } else {
+      } else if (target is Uri) {
         final uris = type('android/net/Uri');
         final uri = uris.staticMethodId('parse', '(Ljava/lang/String;)Landroid/net/Uri;')(
             uris, JObject.type, [string(target.toString())])..releasedBy(arena);
@@ -61,6 +69,7 @@ Future<void> _view(Object target) async {
   } on JThrowable catch (error) {
     final missing = error.message.contains('ActivityNotFoundException');
     error.release();
+    if (target == _Settings.tts) throw const FormatException('无法打开系统 TTS 设置');
     if (target is String) throw FormatException(missing ? '没有可用的搜索应用' : '无法搜索所选文字');
     if (target is Uri) throw FormatException(missing ? '没有可用的外部浏览器' : '无法打开此网页');
     throw FileSystemException(missing ? '没有可打开此文件的应用' : '无法打开此文件');

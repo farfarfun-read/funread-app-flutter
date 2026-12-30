@@ -139,70 +139,40 @@ extension _Appearance on _LibraryHomeState {
     ));
   }
 
-  Widget _modePicker({bool toolbar = false}) {
-    final current = displayMode(_options);
-    final modes = [
-      _label('flow_sys', '跟随系统'), _label('day', '日间'),
-      _label('night_theme', '夜间'), _label('eink_theme', '电子墨水屏'),
-    ];
-    return PopupMenuButton<String>(
-      initialValue: current,
-      onSelected: (mode) {
-        _options['night'] = mode == '2';
-        _save('themeMode', mode);
-      },
-      itemBuilder: (_) => [
-        for (final (index, name) in modes.indexed) PopupMenuItem(value: '$index', child: Text(name)),
-      ],
-      child: toolbar
-          ? Center(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(_label('theme_mode', '主题模式'), style: const TextStyle(fontSize: 14))))
-          : preferenceValue(_colors, modes[int.parse(current)]),
-    );
+  Future<void> _setMode(String mode) {
+    _options['night'] = mode == '2';
+    return _save('themeMode', mode);
   }
 
-  Widget _choice(String key, String title, String fallback, Map<String, String> items) {
-    final String current = _options[key] ?? fallback;
-    return PopupMenuButton<String>(
-      initialValue: current,
-      onSelected: (value) async {
-        await _save(key, value);
-        if (mounted && key == 'language') {
-          await _language();
-          if (mounted) _settingsRevision.value++;
-        }
-      },
-      itemBuilder: (_) => [
-        for (final entry in items.entries) PopupMenuItem(value: entry.key, child: Text(entry.value)),
-      ],
-      child: preferenceRow(_colors, title, '', null, trailing: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8), child: preferenceValue(_colors, items[current] ?? items[fallback]!))),
-    );
-  }
+  Widget _choice(String key, String title, String fallback, Map<String, String> items,
+      {Widget? leading, String summary = ''}) {
+    final value = key == 'themeMode' ? displayMode(_options) : _options[key];
+    final current = items.containsKey(value) ? value : fallback;
+    Future<void> choose() async {
+      final index = await readerChoice(context, title, items.values.toList(),
+          colors: _colors, selected: items.keys.toList().indexOf(current));
+      if (index == null || !mounted) return;
+      final next = items.keys.elementAt(index);
+      if (key == 'themeMode') {
+        await _setMode(next);
+        return;
+      }
+      await _save(key, next);
+      if (mounted && key == 'language') {
+        await _language();
+        if (mounted) _settingsRevision.value++;
+      }
+    }
 
-  Future<void> _numberSetting(bool font) async {
-    final key = font ? 'fontScale' : 'barElevation';
-    final fallback = font ? 0 : 4;
-    final int current = _options[key] ?? fallback;
-    final value = await showDialog<int>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(font ? _label('font_scale', '字体大小') : _label('bar_elevation', '导航栏阴影')),
-        children: [
-          SimpleDialogOption(onPressed: () => Navigator.pop(dialog, fallback),
-              child: Text(_label('btn_default_s', '默认'))),
-          for (var n = font ? 8 : 0; n <= (font ? 16 : 32); n++)
-            ListTile(
-              title: Text(font ? (n / 10).toStringAsFixed(1) : '$n'),
-              selected: current == n,
-              onTap: () => Navigator.pop(dialog, n),
-            ),
-        ],
+    return LayoutBuilder(builder: (_, bounds) => preferenceRow(_colors, title, summary, choose,
+      leading: leading, trailing: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
+          child: preferenceValue(_colors, items[current]!),
+        ),
       ),
-    );
-    if (value == null || !mounted) return;
-    await _save(key, value);
-    if (font && mounted) widget.onDisplay(appLanguages[_options['language']], _labels, value);
+    ));
   }
 
   List<Widget> _welcomeRows() => [

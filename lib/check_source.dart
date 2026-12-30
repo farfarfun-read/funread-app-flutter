@@ -1,10 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'api.dart' show sourceCheckKeys, sourceCheckSeconds, sourceChecks;
+import 'app_labels.dart';
 import 'reader_theme.dart';
 
+String checkItemLabel(BuildContext context, String key) => switch (key) {
+  'search' => context.label('search', '搜索'),
+  'discover' => context.label('discovery', '发现'),
+  'info' => context.label('source_tab_info', '详情'),
+  'chapters' => context.label('chapter_list', '目录'),
+  'content' => context.label('main_body', '正文'),
+  _ => throw ArgumentError.value(key),
+};
+
+String checkSourceSummary(BuildContext context, Map options) {
+  final items = [for (final key in sourceCheckKeys) if (options[key] == true) checkItemLabel(context, key)];
+  return context.label('check_source_config_summary', '校验超时：%1\$s秒\n校验项目：%2\$s')
+      .replaceAll(r'%1$s', options['seconds']).replaceAll(r'%2$s', ' ${items.join(' ')}');
+}
+
+Future<String?> sourceCheckKeyword(BuildContext context, Map colors, String keyword, Future<void> Function()? configure) =>
+    showDialog<String>(
+      context: context,
+      builder: (dialog) => readerAlert(colors, context.label('search_book_key', '搜索书名、作者'),
+          TextFormField(
+            initialValue: keyword,
+            decoration: const InputDecoration(hintText: 'search word'),
+            onChanged: (value) => keyword = value,
+            onFieldSubmitted: (value) => Navigator.pop(dialog, value),
+          ), [
+        if (configure != null)
+          TextButton(onPressed: configure, child: Text(context.label('check_source_config', '校验设置'))),
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, keyword), child: Text(context.label('ok', '确认'))),
+      ]),
+    );
+
 class CheckSourcePanel extends StatefulWidget {
-  const CheckSourcePanel({super.key, required this.submit});
+  const CheckSourcePanel({super.key, required this.submit, this.initial = const {}, this.colors});
+  final Map initial;
+  final Map? colors;
   final ValueChanged<Map?> submit;
 
   @override
@@ -12,9 +48,20 @@ class CheckSourcePanel extends StatefulWidget {
 }
 
 class _CheckSourceState extends State<CheckSourcePanel> {
-  static const _keys = ['search', 'discover', 'info', 'chapters', 'content'];
-  final _seconds = TextEditingController(text: '180');
-  final _checked = {for (final key in _keys) key: key != 'discover'};
+  late final _initial = sourceChecks(widget.initial);
+  late final _seconds = TextEditingController(text: _initial['seconds']);
+  late final _checked = {for (final key in sourceCheckKeys) key: _initial[key] as bool};
+  String? _error;
+
+  void _submit() {
+    final seconds = sourceCheckSeconds(_seconds.text);
+    if (seconds == null) {
+      setState(() => _error = _seconds.text.isEmpty
+          ? context.label('cannot_empty', '输入不能为空') : "${context.label('timeout', '超时')} > 0");
+      return;
+    }
+    widget.submit({'seconds': '$seconds', ..._checked});
+  }
 
   @override
   void dispose() {
@@ -38,18 +85,14 @@ class _CheckSourceState extends State<CheckSourcePanel> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final accent = colors.primary;
-    const labels = <String, dynamic>{
-      'title': '校验',
-      'timeout': '每个来源超时（秒）',
-      'items': '校验项',
-      'search': '搜索',
-      'discover': '发现',
-      'info': '详情',
-      'chapters': '目录',
-      'content': '正文',
-      'cancel': '取消',
-      'ok': '确定',
+    final accent = widget.colors == null ? colors.primary : Color(widget.colors!['accent']);
+    final labels = {
+      'title': context.label('check_source_config', '校验设置'),
+      'timeout': context.label('check_source_timeout', '单个书源校验超时（秒）'),
+      'items': context.label('check_source_item', '校验项目'),
+      for (final key in sourceCheckKeys) key: checkItemLabel(context, key),
+      'cancel': context.label('cancel', '取消'),
+      'ok': context.label('ok', '确定'),
     };
     Widget option(String key) {
       final enabled = switch (key) {
@@ -74,7 +117,7 @@ class _CheckSourceState extends State<CheckSourcePanel> {
               ),
               Flexible(
                 child: Text(
-                  labels[key],
+                  labels[key]!,
                   style: TextStyle(fontSize: 14, color: enabled ? colors.onSurface : colors.onSurfaceVariant),
                 ),
               ),
@@ -85,7 +128,7 @@ class _CheckSourceState extends State<CheckSourcePanel> {
     }
 
     return Material(
-      color: colors.surface,
+      color: widget.colors == null ? colors.surface : Color(widget.colors!['background']),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,7 +139,7 @@ class _CheckSourceState extends State<CheckSourcePanel> {
                 primary: false,
                 automaticallyImplyLeading: false,
                 elevation: 0,
-                title: Text(labels['title']),
+                title: Text(labels['title']!),
               ),
             ),
             Padding(
@@ -106,16 +149,17 @@ class _CheckSourceState extends State<CheckSourcePanel> {
                 keyboardType: TextInputType.number,
                 style: TextStyle(fontSize: 18, color: colors.onSurface),
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: ruleInput(labels['timeout'], accent),
+                onChanged: (_) { if (_error != null) setState(() => _error = null); },
+                decoration: ruleInput(labels['timeout']!, accent).copyWith(errorText: _error),
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(labels['items'], style: TextStyle(color: accent, fontSize: 14)),
+              child: Text(labels['items']!, style: TextStyle(color: accent, fontSize: 14)),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Wrap(alignment: WrapAlignment.spaceBetween, children: _keys.map(option).toList()),
+              child: Wrap(alignment: WrapAlignment.spaceBetween, children: sourceCheckKeys.map(option).toList()),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -131,10 +175,8 @@ class _CheckSourceState extends State<CheckSourcePanel> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, height: 1.36),
                       ),
-                      onPressed: () => action == 'cancel'
-                          ? widget.submit(null)
-                          : widget.submit({'seconds': _seconds.text, ..._checked}),
-                      child: Text(labels[action]),
+                      onPressed: action == 'cancel' ? () => widget.submit(null) : _submit,
+                      child: Text(labels[action]!),
                     ),
                 ],
               ),

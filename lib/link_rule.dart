@@ -1,12 +1,93 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_labels.dart';
+import 'direct_link.dart';
 import 'reader_theme.dart';
+import 'share_json.dart';
+
+/// A backup can contain a script and a new upload destination. Restoring
+/// other settings never grants permission to replace this one silently.
+Future<String> restoreDirectLinkRule(BuildContext context, Object? value) async {
+  final labels = context.dependOnInheritedWidgetOfExactType<AppLabels>()?.labels;
+  String status(String key, String fallback) => ' ${labels?[key] ?? fallback}';
+  try {
+    final rule = DirectLinkRule.fromJson(value);
+    if (await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(dialog.label('direct_link_upload_rule', '直链上传规则')),
+        scrollable: true,
+        content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(dialog.label('upload_restore_warning', '备份中包含直链上传规则。恢复后会替换当前规则，只恢复你信任的上传地址和脚本。')),
+          const SizedBox(height: 12),
+          SelectableText(const JsonEncoder.withIndent('  ').convert(rule.toJson())),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('upload_keep', '保留当前规则'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('upload_restore', '恢复上传规则'))),
+        ],
+      ),
+    ) != true || !context.mounted) {
+      return status('upload_kept', '已保留当前直链上传规则。');
+    }
+    await rule.save();
+    return status('upload_restored', '已恢复直链上传规则。');
+  } on FormatException {
+    return status('upload_skipped', '已跳过无效的直链上传规则。');
+  } catch (_) {
+    return status('upload_storage_error', '无法保存直链上传规则，请检查安全存储。');
+  }
+}
+
+Future<void> editDirectLinkRule(BuildContext context, Map colors) async {
+  final defaults = await DirectLinkRule.defaults();
+  DirectLinkRule current;
+  var invalid = false;
+  try {
+    current = await DirectLinkRule.load();
+  } on FormatException {
+    // A malformed local rule must still be repairable. Sharing never falls
+    // back to a different destination on a parse error.
+    current = defaults.first;
+    invalid = true;
+  }
+  if (!context.mounted) return;
+  final config = {
+    ...colors,
+    'current': current.fields,
+    if (invalid) 'warning': context.label('upload_unreadable', '已保存的规则无法读取，暂时显示默认规则。确认保存后才会替换原规则。'),
+    'defaults': [for (final rule in defaults) rule.fields],
+    'labels': {
+      'title': context.label('direct_link_upload_config', '直链上传配置'),
+      'url': context.label('upload_url', '上传 URL'),
+      'rule': context.label('download_url_rule', '下载 URL 规则'),
+      'summary': context.label('summary', '注释'),
+      'compress': context.label('is_compress', '是否压缩'),
+      'test': context.label('test', '测试'),
+      'copy': context.label('copy_rule', '拷贝规则'),
+      'paste': context.label('paste_rule', '粘贴规则'),
+      'defaults': context.label('import_default_rule', '导入默认规则'),
+      'copyText': context.label('copy_text', '拷贝内容'),
+      'more': context.label('more', '更多'),
+      'cancel': context.label('cancel', '取消'),
+      'ok': context.label('ok', '确认'),
+    },
+  };
+  await showDialog<void>(context: context, builder: (dialog) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox(width: 560, child: LinkRulePanel(config: config)),
+  ));
+}
 
 class LinkRulePanel extends StatefulWidget {
-  const LinkRulePanel({super.key, this.cover = false});
+  const LinkRulePanel({super.key, this.cover = false, this.config});
 
   final bool cover;
+  final Map? config;
 
   @override
   State<LinkRulePanel> createState() => _LinkRuleState();
@@ -20,11 +101,13 @@ class _LinkRuleState extends State<LinkRulePanel> {
   bool _checked = false;
   bool _testing = false;
   int _height = 0;
-  late final _config = _channel.invokeMapMethod('config').then((config) async {
+  late final _config = _load();
+  Future<Map?> _load() async {
+    final config = widget.config ?? await _channel.invokeMapMethod('config');
     final row = widget.cover ? await _channel.invokeMapMethod('load') : config?['current'];
     if (mounted && row != null) _fill(row);
     return config;
-  });
+  }
 
   void _fill(Map row) {
     for (final key in ['url', 'rule', if (!widget.cover) 'summary']) {
@@ -47,6 +130,21 @@ class _LinkRuleState extends State<LinkRulePanel> {
   };
 
   Future<void> _menu(String action, List defaults) async {
+    if (widget.config != null && action != 'defaults') {
+      try {
+        if (action == 'copy') {
+          await Clipboard.setData(ClipboardData(text: jsonEncode(DirectLinkRule.fromFields(_values))));
+        } else {
+          final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+          if (text == null || text.length > 256 << 10) throw const FormatException();
+          final rule = DirectLinkRule.fromJson(jsonDecode(text));
+          if (mounted) setState(() => _fill(rule.fields));
+        }
+      } catch (e) {
+        if (mounted) await _error(action == 'paste' ? context.label('upload_paste_error', '剪贴板为空或格式不对') : e);
+      }
+      return;
+    }
     if (action == 'copy') {
       await _channel.invokeMethod('copy', _values);
       return;
@@ -61,22 +159,54 @@ class _LinkRuleState extends State<LinkRulePanel> {
     if (mounted && row != null) setState(() => _fill(row));
   }
 
+  Future<void> _error(Object error) async {
+    if (!mounted) return;
+    await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+      scrollable: true,
+      content: Text(error is FormatException ? error.message : error is String ? error :
+          dialog.label('upload_rule_error', '无法处理直链上传规则')),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('ok', '确认')))],
+    ));
+  }
+
+  Future<void> _save() async {
+    if (widget.config == null) return _channel.invokeMethod('save', _values);
+    if (_testing) return;
+    setState(() => _testing = true);
+    try {
+      await DirectLinkRule.fromFields(_values).save();
+      if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
+    } catch (error) {
+      await _error(error);
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
   Future<void> _test(Map labels) async {
     if (_testing) return;
     setState(() => _testing = true);
     try {
-      final result = await _channel.invokeMethod<String>('test', _values);
+      final result = widget.config == null
+          ? await _channel.invokeMethod<String>('test', _values)
+          : await confirmDirectLink(context, DirectLinkRule.fromFields(_values), 'test.json', utf8.encode('{}'));
       if (result == null || !mounted) return;
       await showDialog<void>(context: context, builder: (context) => AlertDialog(
-        title: const Text('result'), content: SingleChildScrollView(child: Text(result)),
+        title: Text(context.label('upload_result', 'result')), content: SingleChildScrollView(child: Text(result)),
         actions: [
           TextButton(onPressed: () {
-            _channel.invokeMethod('copyText', result);
+            if (widget.config == null) {
+              _channel.invokeMethod('copyText', result);
+            } else {
+              Clipboard.setData(ClipboardData(text: result));
+            }
             Navigator.pop(context);
           }, child: Text(labels['copyText'])),
           TextButton(onPressed: () => Navigator.pop(context), child: Text(labels['ok'])),
         ],
       ));
+    } catch (error) {
+      await _error(error);
     } finally {
       if (mounted) setState(() => _testing = false);
     }
@@ -93,6 +223,7 @@ class _LinkRuleState extends State<LinkRulePanel> {
       final accent = Color(config['accent']);
       final text = Color(config['text']);
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.config != null) return;
         final height = _form.currentContext?.size?.height.ceil();
         if (height != null && height != _height) {
           _height = height;
@@ -108,7 +239,7 @@ class _LinkRuleState extends State<LinkRulePanel> {
           activeColor: accent, dense: true,
           title: Text(labels[_option], style: TextStyle(color: text, fontSize: 14))));
       return ReaderTheme(config: config, child: Material(color: Color(config['background']),
-        child: Column(children: [
+        child: Column(mainAxisSize: widget.config == null ? MainAxisSize.max : MainAxisSize.min, children: [
           SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
             title: Text(labels['title']), actions: [
               if (!widget.cover) PopupMenuButton<String>(tooltip: labels['more'], onSelected: (key) => _menu(key, config['defaults']),
@@ -116,20 +247,22 @@ class _LinkRuleState extends State<LinkRulePanel> {
                   for (final key in ['copy', 'paste', 'defaults']) PopupMenuItem(value: key, child: Text(labels[key])),
                 ]),
             ])),
-          Expanded(child: SingleChildScrollView(child: Padding(key: _form, padding: const EdgeInsets.all(16),
+          Flexible(fit: widget.config == null ? FlexFit.tight : FlexFit.loose,
+              child: SingleChildScrollView(child: Padding(key: _form, padding: const EdgeInsets.all(16),
             child: Column(children: [
+              if (config['warning'] case final String warning) Text(warning),
               if (widget.cover) option,
               for (final field in _fields.entries) Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 1), child: TextField(
                 controller: field.value, maxLines: null, cursorColor: accent, autocorrect: false,
                 style: TextStyle(fontSize: 18, height: 1.17, color: text), decoration: ruleInput(labels[field.key], accent))),
               if (!widget.cover) option,
             ])))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween, overflowAlignment: OverflowBarAlignment.end, children: [
             if (widget.cover) button('reset', () => _channel.invokeMethod('reset'))
             else button('test', _testing ? null : () => _test(labels)),
-            const Spacer(),
-            button('cancel', () => _channel.invokeMethod('cancel')),
-            button('ok', () => _channel.invokeMethod('save', _values)),
+            button('cancel', () => widget.config == null ? _channel.invokeMethod('cancel') : Navigator.pop(context)),
+            button('ok', _testing ? null : _save),
           ])),
         ])));
     },

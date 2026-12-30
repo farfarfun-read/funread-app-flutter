@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'api.dart' show bookCoverPath;
+
 class EditBookScreen extends StatefulWidget {
   const EditBookScreen({
     super.key,
@@ -34,7 +36,7 @@ class _EditBookScreenState extends State<EditBookScreen> {
         : kind & 64 != 0
         ? 2
         : 0;
-    _preview = book['customCoverUrl'] ?? book['coverUrl'] ?? '';
+    _preview = bookCoverPath(book) ?? '';
     _fields['name']!.text = book['name'];
     _fields['author']!.text = book['author'];
     _fields['cover']!.text = _display(_preview);

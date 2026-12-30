@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'book_info.dart';
+import 'change_cover.dart';
 import 'change_source.dart' show SourcePick;
 import 'library_contents.dart';
 import 'library_sources.dart' show editSourceVariable, editVariable;
@@ -18,7 +19,7 @@ import 'reader_theme.dart';
 import 'source_login.dart';
 import 'source_reader.dart';
 
-Future<bool?> confirmRemoveBook(BuildContext context, Map colors, {required bool privateCopy}) {
+Future<bool?> confirmRemoveBook(BuildContext context, Map colors, {required bool privateCopy, int count = 1}) {
   var removeFile = false;
   return showDialog<bool>(
     context: context,
@@ -26,7 +27,7 @@ Future<bool?> confirmRemoveBook(BuildContext context, Map colors, {required bool
     builder: (dialog) => StatefulBuilder(builder: (_, update) => readerAlert(
       colors, context.label('draw', '提醒'),
       Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(context.label('sure_del', '是否确认删除？')),
+        Text(count > 1 ? '确定将选中的 $count 本书移出书架？' : context.label('sure_del', '是否确认删除？')),
         if (privateCopy) CheckboxListTile(
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
@@ -207,6 +208,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       final data = await onlineDetails(source, _match.$2);
       if (!mounted || request != _request) return;
       if ((data['name'] ?? '').trim().isEmpty) throw const FormatException('未识别到书名');
+      if (_match.$2['customCoverUrl'] != null) data['customCoverUrl'] = _match.$2['customCoverUrl'];
       setState(() => _details = data);
       final entries = await onlineDirectory(source, data);
       if (mounted && request == _request) setState(() => _chapters = entries);
@@ -348,6 +350,18 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           if (entries.isEmpty) throw const FormatException('目录为空');
           await db.splitLongChapter(entries.first, !_splitLong);
           await _reloadSaved(book['bookUrl']);
+        case 'cover':
+          final cover = await chooseCover(context, db, book, widget.colors, widget.cover);
+          if (!mounted || cover == null || cover == book['customCoverUrl']) return;
+          if (_saved != null) {
+            await db.saveBookCover(book, cover);
+            await _reloadSaved(book['bookUrl']);
+          } else {
+            setState(() {
+              _match = (_source, {..._match.$2, 'customCoverUrl': cover});
+              if (_details != null) _details = {..._details!, 'customCoverUrl': cover};
+            });
+          }
         case 'photo':
           final image = widget.loadCover(book);
           if (image != null) await showPhoto(context, load: () => image, label: '封面预览');

@@ -2,9 +2,47 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/audio.dart';
+import 'package:funread_app_flutter/library_audio.dart';
 
 void main() {
+  testWidgets('音频菜单按书源提供登录和编辑，播放链接未就绪时禁用复制，离线仍可看日志', (tester) async {
+    final actions = <String?>[];
+    Future<void> open(Map? source, {bool? wakeLock, bool canCopy = false}) async {
+      await tester.pumpWidget(AppLabels(labels: const {'login': 'Login', 'log': 'Logs'}, child: MaterialApp(
+        home: Scaffold(body: Builder(builder: (context) => TextButton(onPressed: () async {
+          final action = await showModalBottomSheet<String>(
+            context: context, isScrollControlled: true,
+            builder: (_) => AudioActions(source: source, canCopy: canCopy, wakeLock: wakeLock),
+          );
+          actions.add(action);
+        }, child: const Text('菜单')))),
+      )));
+      await tester.tap(find.text('菜单'));
+      await tester.pumpAndSettle();
+    }
+    Future<void> choose(String title) async {
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+    }
+    await open({'bookSourceUrl': 'https://example.test', 'loginUrl': '/login'}, wakeLock: true);
+    expect(find.text('编辑书源'), findsOneWidget);
+    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, true);
+    await choose('拷贝播放 URL');
+    expect(actions, isEmpty);
+    await choose('Login');
+    await open({'bookSourceUrl': 'https://example.test', 'loginUrl': ' '}, canCopy: true);
+    expect(find.text('Login'), findsNothing);
+    await choose('编辑书源');
+    await open(null);
+    expect(find.text('Login'), findsNothing);
+    expect(find.text('编辑书源'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await choose('Logs');
+    expect(actions, ['login', 'edit_book_source', 'log']);
+  });
+
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {
     final calls = <MethodCall>[];
     final pixel = base64Decode(

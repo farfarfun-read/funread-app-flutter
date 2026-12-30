@@ -1,14 +1,12 @@
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart' show FontLoader;
-import 'package:jni/jni.dart';
-import 'package:jni_flutter/jni_flutter.dart';
 import 'package:uri_content/uri_content.dart';
 
 import 'api.dart' show sourceManagementOrder;
+import 'document_tree.dart';
 
 const maxFontBytes = 32 << 20;
 
@@ -77,7 +75,9 @@ Future<Map<String, Uri>> fontFiles(Uri folder, Directory? local, {bool persist =
   if (folder.scheme == 'file') {
     await add(Directory.fromUri(folder));
   } else if (folder.scheme == 'content' && folder.pathSegments.firstOrNull == 'tree') {
-    files.addAll(await Isolate.run(() => _treeFonts(folder, persist)));
+    for (final doc in await documentChildren(folder, persist: persist)) {
+      if (!doc.folder && isFontName(doc.name)) files[doc.name] = doc.uri;
+    }
   } else {
     throw const FormatException('请选择字体文件夹');
   }
@@ -86,62 +86,4 @@ Future<Map<String, Uri>> fontFiles(Uri folder, Directory? local, {bool persist =
   final names = files.keys.toList();
   final order = sourceManagementOrder(1, true, List.filled(names.length, 0), names);
   return {for (final i in order.first) names[i]: files[names[i]]!};
-}
-
-// ACTION_OPEN_DOCUMENT_TREE supplies document IDs, not filesystem paths.
-Map<String, Uri> _treeFonts(Uri folder, bool persist) {
-  try {
-    return using((arena) {
-      JClass type(String name) => JClass.forName(name)..releasedBy(arena);
-      JString string(String value) => value.toJString()..releasedBy(arena);
-      final context = androidApplicationContext..releasedBy(arena);
-      final resolver = type('android/content/Context')
-          .instanceMethodId('getContentResolver', '()Landroid/content/ContentResolver;')(
-              context, JObject.type, [])..releasedBy(arena);
-      final provider = type('android/content/ContentResolver');
-      final uris = type('android/net/Uri');
-      final tree = uris.staticMethodId('parse', '(Ljava/lang/String;)Landroid/net/Uri;')(
-          uris, JObject.type, [string(folder.toString())])..releasedBy(arena);
-      final docs = type('android/provider/DocumentsContract');
-      final id = docs.staticMethodId('getTreeDocumentId', '(Landroid/net/Uri;)Ljava/lang/String;')(
-          docs, JString.type, [tree])..releasedBy(arena);
-      const build = '(Landroid/net/Uri;Ljava/lang/String;)Landroid/net/Uri;';
-      final children = docs.staticMethodId('buildChildDocumentsUriUsingTree', build)(
-          docs, JObject.type, [tree, id])..releasedBy(arena);
-      final document = docs.staticMethodId('buildDocumentUriUsingTree', build);
-      final cursor = provider.instanceMethodId('query',
-          '(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;')(
-          resolver, JObject.type, [children, null, null, null, null])..releasedBy(arena);
-      final cursors = type('android/database/Cursor');
-      final files = <String, Uri>{};
-      try {
-        final column = cursors.instanceMethodId('getColumnIndexOrThrow', '(Ljava/lang/String;)I');
-        JValueInt index(String name) => JValueInt(column(cursor, jint.type, [string(name)]));
-        final title = index('_display_name'), key = index('document_id'), mime = index('mime_type');
-        final next = cursors.instanceMethodId('moveToNext', '()Z');
-        final get = cursors.instanceMethodId('getString', '(I)Ljava/lang/String;');
-        while (next(cursor, jboolean.type, [])) {
-          final name = get(cursor, JString.type, [title]).toDartString(releaseOriginal: true);
-          if (!isFontName(name) || get(cursor, JString.type, [mime])
-              .toDartString(releaseOriginal: true) == 'vnd.android.document/directory') {
-            continue;
-          }
-          final path = get(cursor, JString.type, [key]);
-          files[name] = path.use((p) => document(docs, JObject.type, [tree, p]).use((u) => Uri.parse(u.toString())));
-        }
-      } finally {
-        cursors.instanceMethodId('close', '()V')(cursor, jvoid.type, []);
-      }
-      if (persist) {
-        provider.instanceMethodId('takePersistableUriPermission', '(Landroid/net/Uri;I)V')(
-            resolver, jvoid.type, [tree, JValueInt(1)]);
-      }
-      return files;
-    });
-  } on JThrowable catch (error) {
-    error.release();
-    throw const FileSystemException('无法读取字体文件夹，请重新授权');
-  } on JNullError {
-    throw const FileSystemException('字体文件夹不可用');
-  }
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:mime/mime.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -42,8 +41,10 @@ import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
 import 'source_reader.dart';
+import 'speech_stream.dart';
 import 'source_login.dart';
 import 'library_offline.dart';
+import 'manga_cache.dart';
 
 Iterable<(int, String)> narrationSegments(String text, int position, {List<int> pages = const []}) sync* {
   var cursor = position.clamp(0, text.length);
@@ -60,6 +61,21 @@ Iterable<(int, String)> narrationSegments(String text, int position, {List<int> 
   }
 }
 
+// A speech engine may split a long paragraph into several requests. Media
+// buttons still navigate by paragraph, including an optional page boundary.
+Iterable<int> narrationParagraphs(String text, {List<int> pages = const []}) sync* {
+  final readable = RegExp(r'[^\s\p{C}\p{P}\p{Z}\p{S}]', unicode: true);
+  final lines = RegExp(r'[^\n]+');
+  var cursor = 0;
+  for (final end in [...pages, text.length]) {
+    if (end <= cursor || end > text.length) continue;
+    for (final match in lines.allMatches(text.substring(cursor, end))) {
+      if (readable.hasMatch(match[0]!)) yield cursor + match.start;
+    }
+    cursor = end;
+  }
+}
+
 typedef ChapterSourceChange = Future<({String url, String? content})?> Function(Map, Map);
 
 class LibraryReader extends StatefulWidget {
@@ -70,6 +86,12 @@ class LibraryReader extends StatefulWidget {
     this.chapter,
     this.position,
     required this.recordTime,
+    this.antiAlias = false,
+    this.saveAudio,
+    this.mediaButtons,
+    this.cachedCover,
+    this.startReading = false,
+    this.replaceEnableDefault = true,
     required this.fontSize,
     required this.style,
     required this.onStyle,
@@ -92,7 +114,11 @@ class LibraryReader extends StatefulWidget {
   final Library library;
   final String url;
   final int? chapter, position;
-  final bool recordTime;
+  final bool recordTime, antiAlias, replaceEnableDefault;
+  final Future<void> Function(String, bool)? saveAudio;
+  final ReaderMediaButtons? mediaButtons;
+  final Future<Uint8List>? Function(Map)? cachedCover;
+  final bool startReading;
   final double fontSize;
   final Map style;
   final bool dark, ink;
@@ -208,7 +234,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   ReadingText _display = ReadingText('', [], []);
   String _original = '';
   int? _titleOffset;
-  BookMatches? _matches;
+  BookMatches? _matches, _previousSearch;
+  TextRange? _searchRange, _headingRange;
+  bool _rawSearch = false;
   Timer? _auto, _wheel;
   bool _confirmedSeek = false;
   bool? _restoreProgress;
@@ -254,7 +282,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   FlutterTts? _tts;
   int _speech = 0;
   Narration? _narration;
-  Timer? _sleep;
   bool _speaking = false;
   bool get _followSystem => _style['ttsFollowSys'] != false;
   int get _rate => _followSystem ? 10 : (_style['ttsSpeechRate'] as int? ?? 5) + 5;
@@ -322,19 +349,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isAndroid) {
-      _connection = Connectivity().onConnectivityChanged
-          .map((networks) => networks.any((entry) => entry != ConnectivityResult.none))
-          .distinct().skip(1).listen((online) {
-            if (online) _checkProgressOnResume();
-          }, onError: (Object error) => _message('网络状态不可用'));
-    }
-    _screen();
+    widget.mediaButtons?.reader = _startFromMedia;
+    if (Platform.isAndroid) _active = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _connection = onReaderReconnect(_checkProgressOnResume, _message);
+    if (_active) _screen();
     _open();
+  }
+
+  void _startFromMedia() {
+    if (mounted && !_loading && !_speaking && _text != null && ModalRoute.isCurrentOf(context) == true) {
+      unawaited(_speak());
+    }
   }
 
   @override
   void dispose() {
+    if (widget.mediaButtons?.reader == _startFromMedia) widget.mediaButtons?.reader = null;
     _connection?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _active = false;
@@ -367,26 +397,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _text != null && request == _request && offset == _position && ModalRoute.isCurrentOf(context) == true;
     if (_checkingProgress || !current()) return;
     _checkingProgress = true;
-    var accepted = false;
     try {
       await _writes;
-      if (!current()) return;
-      await syncSavedBook(db, _url, opening: true, resumed: true, confirm: (chapter, position) async {
-        if (!mounted || !current()) return false;
-        final choice = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            content: Text('远端进度在「$chapter」位置 $position，比本地更靠前。使用远端进度继续阅读？'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
-            ],
-          ),
-        );
-        accepted = choice == true && current();
-        return accepted;
-      });
-      if (accepted && current()) await _open(resume: true);
+      if (!mounted || !current()) return;
+      if (await resumeReadingProgress(context, db, _url, current)) await _open(resume: true);
     } catch (error) {
       if (current()) _message('同步失败，继续使用本地进度  $error');
     } finally {
@@ -441,6 +455,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final entries = await db.readingDirectory(state['book']);
       if (!mounted || request != _request) return;
       _beforeJump = null;
+      _previousSearch = null;
       _book = state['book'];
       _url = _book['bookUrl'];
       _source = state['source'];
@@ -471,7 +486,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final same = state['chapter']?['url'] == _chapters[index]['url'];
       await _load(index, keepMenu: keepMenu,
           position: jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0));
-      if (!resume && mounted && _text != null && widget.onGridHelp != null) {
+      if (!resume && mounted && _text != null && widget.startReading) {
+        _startFromMedia();
+      } else if (!resume && mounted && _text != null && widget.onGridHelp != null) {
         await _grid();
         if (mounted) widget.onGridHelp!();
       }
@@ -554,7 +571,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       final row = _chapters[index], book = _book;
       final epub = _epub, source = _source, url = _url;
-      final page = epub ? await db.chapterPage(row) : await chapterSource(db, book, source, _chapters, index);
+      final page = epub ? await db.chapterPage(row) : await chapterSource(
+          db, book, source, _chapters, index, live: () => mounted && request == _request);
       if (!mounted || request != _request) return;
       final images = page.images;
       final files = epub || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
@@ -565,21 +583,52 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           if (await file.exists()) return file.readAsBytes();
         }
         if (source == null) throw const FormatException('未找到当前书源');
+        if ((book['type'] as int) & 64 != 0) {
+          return mangaImage(db, url, row['url'], images[i], source, refresh: refresh);
+        }
         return sourceImage(images[i], source);
       }
-      final filtered = await db.filteredChapter(book, row, page.text);
-      final body = filtered.text;
+      var filtered = await db.filteredChapter(book, row, page.text, anchors: page.anchors);
       if (!mounted || request != _request) return;
-      final anchors = body == page.text ? page.anchors : <int>[];
+      TextRange? range, heading;
+      var rawSearch = false;
+      if (matches != null) {
+        final hit = matches.current;
+        final hidden = filtered.titleOffset ?? 0;
+        if (hit.heading) {
+          if (hidden > 0) {
+            final prefix = await ReadingText.create(filtered.text.substring(0, hidden), _style);
+            range = matches.locate(prefix);
+          }
+          if (range == null) heading = matches.locate(ReadingText(hit.title, [], []));
+        } else {
+          final visible = await ReadingText.create(filtered.text, _style, hidden: hidden);
+          range = matches.locate(visible);
+          if (range == null && !matches.useReplace && mounted && request == _request) {
+            final original = await db.filteredChapter(book, row, page.text, anchors: page.anchors, useReplace: false);
+            range = matches.locate(await ReadingText.create(original.text, _style, hidden: original.titleOffset ?? 0));
+            if (range != null) {
+              rawSearch = true;
+              filtered = original;
+            }
+          }
+        }
+        if (!mounted || request != _request) return;
+        if (range == null && heading == null) {
+          _matches = _previousSearch = null;
+          _message('正文已变更，请重新搜索');
+        } else {
+          _previousSearch = matches;
+          _position = position = range?.start ?? 0;
+        }
+      }
+      final body = filtered.text;
+      final anchors = filtered.anchors;
       final imagesOnly = body.trim().isEmpty && anchors.isNotEmpty;
       final String raw = imagesOnly ? '' : body.isEmpty ? _chapter['title'] : body;
-      if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
-        _matches = null;
-        _message('正文已变更，请重新搜索');
-      }
       final offset = filtered.titleOffset ?? 0;
       // A search hit in the hidden title still needs a visible highlight.
-      final display = await _render(raw, _style, _matches != null && position < offset ? 0 : offset, anchors);
+      final display = await _render(raw, _style, range != null && position < offset ? 0 : offset, anchors);
       if (!mounted || request != _request) return;
       setState(() {
         _images = images;
@@ -589,6 +638,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _imageSizes.clear();
         _figures.clear();
         _effective = filtered.effective;
+        _rawSearch = rawSearch;
+        _headingRange = heading;
+        _searchRange = range;
         _titleOffset = filtered.titleOffset;
         _original = raw;
         _display = display;
@@ -612,6 +664,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final display = await ReadingText.create(raw, style, hidden: hidden);
     return _imageStyle == 'TEXT' ? display.withImages(anchors) : display;
   }
+
+  Future<void> _pictures() => showPhotos(context, count: _images.length, load: _loadImage);
 
   Future<void> _pictureAction(int index, Offset point, PhotoState photo) async {
     final request = _request;
@@ -666,6 +720,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       key: ValueKey((url, name, index, request)),
       load: () => _loadImage(index),
       previewOnTap: _style['previewImageByClick'] == true,
+      antiAlias: widget.antiAlias,
       onHold: (point, photo) => _pictureAction(index, point, photo),
       label: '本章插图 ${index + 1} / ${_images.length}',
       fill: _imageStyle != 'DEFAULT',
@@ -680,8 +735,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _endSpeech() {
-    _sleep?.cancel();
-    _sleep = null;
     _narration?.close();
     _narration = null;
     _pauseVoice();
@@ -850,19 +903,96 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _speechRate() async {
+    final saved = speechChoice(_bookSpeech ?? _style['ttsEngine']);
+    String engine = _engine?['name'] ?? _selectedVoice?['name'] ?? '';
+    if (engine.isEmpty && saved != null) {
+      if (int.tryParse(saved) == null) {
+        final choice = jsonDecode(saved);
+        engine = choice['title'].isNotEmpty ? choice['title'] : choice['value'];
+      } else {
+        try {
+          final engines = await db.speechEngines();
+          engine = engines.where((item) => '${item['id']}' == saved).firstOrNull?['name'] ?? '';
+        } catch (error, stack) {
+          diagnostics.record('读取朗读引擎', error, stack);
+        }
+        if (!mounted) return;
+        if (engine.isEmpty) engine = '已保存的语音不可用';
+      }
+    }
     var system = _followSystem;
     var byPage = _style['readAloudByPage'] == true;
+    var byChapter = _style['mediaButtonPerNext'] == true;
+    var streaming = _style['streamReadAloudAudio'] == true;
+    final saveAudio = widget.saveAudio;
+    var ignoreFocus = saveAudio != null && db.ignoreAudioFocus;
+    var pauseForCalls = saveAudio != null && db.pauseReadAloudWhilePhoneCalls;
+    var wakeLock = saveAudio != null && db.readAloudWakeLock;
     int minutes = _style['ttsTimer'] ?? 0;
     int speed = _style['ttsSpeechRate'] ?? 5;
-    final apply = await readerSheet<bool>(
+    final action = await readerSheet<String>(
       context,
       StatefulBuilder(builder: (context, update) => SafeArea(
         child: ListView(shrinkWrap: true, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text(
+            context.label('aloud_config', '朗读设置'), style: Theme.of(context).textTheme.titleMedium,
+          )),
+          if (saveAudio != null)
+            SwitchListTile(
+              title: Text(context.label('ignore_audio_focus_title', '忽略音频焦点')),
+              subtitle: Text(context.label('ignore_audio_focus_summary', '允许与其他应用同时播放音频')),
+              value: ignoreFocus,
+              onChanged: (value) => update(() => ignoreFocus = value),
+            ),
+          if (saveAudio != null && Platform.isAndroid)
+            SwitchListTile(
+              title: Text(context.label('pause_read_aloud_while_phone_calls_title', '来电期间暂停朗读')),
+              subtitle: Text(context.label('pause_read_aloud_while_phone_calls_summary', '忽略音频焦点时，检测到系统响铃或通话音频模式就暂停朗读')),
+              value: pauseForCalls,
+              onChanged: ignoreFocus ? (value) => update(() => pauseForCalls = value) : null,
+            ),
+          if (saveAudio != null && Platform.isAndroid)
+            SwitchListTile(
+              title: Text(context.label('read_aloud_wake_lock', '朗读服务唤醒锁')),
+              subtitle: Text(context.label('read_aloud_wake_lock_summary', '开启朗读时启用唤醒锁')),
+              value: wakeLock,
+              onChanged: (value) => update(() => wakeLock = value),
+            ),
           SwitchListTile(
-            title: const Text('按页分段朗读'),
+            title: Text(context.label('pref_media_button_per_next', '媒体按钮•上一首|下一首')),
+            subtitle: Text(context.label('pref_media_button_per_next_summary', '上一段|下一段/上一章|下一章')),
+            value: byChapter,
+            onChanged: (value) => update(() => byChapter = value),
+          ),
+          SwitchListTile(
+            title: Text(context.label('read_aloud_by_page', '按页分段朗读')),
+            subtitle: Text(context.label('read_aloud_by_page_summary', '及时翻页，翻页时会停顿一下')),
             value: byPage,
             onChanged: (value) => update(() => byPage = value),
           ),
+          SwitchListTile(
+            title: Text(context.label('stream_read_aloud_audio', '流式播放音频')),
+            subtitle: Text(context.label('stream_read_aloud_audio_summary', '边下边播，仅在线语音有效')),
+            value: streaming,
+            onChanged: (value) => update(() => streaming = value),
+          ),
+          ListTile(
+            title: Text(context.label('speak_engine', '朗读引擎')),
+            subtitle: Text(engine.isEmpty ? context.label('system_tts', '系统 TTS') : engine),
+            onTap: () => Navigator.pop(context, 'engine'),
+          ),
+          if (Platform.isAndroid)
+            ListTile(
+              title: Text(context.label('sys_tts_config', '系统 TTS 设置')),
+              subtitle: Text(context.label('sys_tts_config_summary', '打开系统 TTS 设置界面')),
+              onTap: () async {
+                try {
+                  await openAndroidSpeechSettings();
+                } catch (_) {
+                  if (context.mounted) _message(context.label('tip_cannot_jump_setting_page', '无法打开系统 TTS 设置'));
+                }
+              },
+            ),
           Text(minutes == 0 ? '默认不定时' : '默认朗读 $minutes 分钟后停止', textAlign: TextAlign.center),
           Slider(
             semanticFormatterCallback: (value) => '${value.round()} 分钟',
@@ -886,14 +1016,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               onChanged: (value) => update(() => speed = value.round()),
             ),
           ],
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('应用')),
+          TextButton(onPressed: () => Navigator.pop(context, 'apply'), child: const Text('应用')),
         ]),
       )),
     );
-    if (!mounted || apply != true) return;
+    if (!mounted || action == null) return;
     final resume = _speaking;
     if (resume) _pauseSpeech();
     try {
+      if (saveAudio != null) {
+        if (ignoreFocus != db.ignoreAudioFocus) await saveAudio('ignoreAudioFocus', ignoreFocus);
+        if (!mounted) return;
+        if (pauseForCalls != db.pauseReadAloudWhilePhoneCalls) await saveAudio('pauseReadAloudWhilePhoneCalls', pauseForCalls);
+        if (!mounted) return;
+        if (wakeLock != db.readAloudWakeLock) await saveAudio('readAloudWakeLock', wakeLock);
+        if (!mounted) return;
+      }
       final tts = _tts;
       if (system && !_followSystem && tts != null) {
         // Android restores its system rate when the engine is initialized.
@@ -906,9 +1044,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         'ttsSpeechRate': speed,
         'ttsFollowSys': system,
         'readAloudByPage': byPage,
+        'streamReadAloudAudio': streaming,
+        'mediaButtonPerNext': byChapter,
         'ttsTimer': minutes,
       });
       widget.onStyle(_style);
+      if (action == 'engine') await _chooseEngine();
     } catch (error) {
       _message('语速设置失败  $error');
     } finally {
@@ -919,7 +1060,26 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void _pauseSpeech() => _narration?.pause();
 
   Future<void> _skipSpeech(int direction) async {
-    if (!mounted || _loading || _index + direction < 0 || _index + direction >= _chapters.length) return;
+    if (!mounted || _loading || _text == null) return;
+    final chapters = _style['mediaButtonPerNext'] == true;
+    Iterable<int> paragraphs() => narrationParagraphs(_text!,
+        pages: _style['readAloudByPage'] == true && _layout != null ? _starts : const []);
+    if (!chapters) {
+      final starts = paragraphs().toList();
+      final current = _display.rendered(_position);
+      final target = starts.lastIndexWhere((start) => start <= current) + direction;
+      if (target >= 0 && target < starts.length) {
+        _pauseSpeech();
+        _position = _display.original(starts[target]);
+        await _speak();
+        return;
+      }
+    }
+    if (_index + direction < 0) return;
+    if (_index + direction >= _chapters.length) {
+      setState(_endSpeech);
+      return;
+    }
     final voice = _narration;
     _pauseSpeech();
     await _load(_index + direction, speaking: true);
@@ -928,19 +1088,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       setState(_endSpeech);
       return;
     }
+    if (!chapters && direction < 0) _position = _display.original(paragraphs().lastOrNull ?? 0);
     _speak();
   }
 
-  void _sleepIn(int minutes) {
-    _sleep?.cancel();
-    setState(
-      () => _sleep = minutes == 0
-          ? null
-          : Timer(Duration(minutes: minutes), () {
-              if (mounted) setState(_endSpeech);
-            }),
-    );
-  }
+  void _sleepIn(int minutes) => _narration?.timer.set(minutes);
 
   Future<void> _speak() async {
     if (_loading || _text == null) return;
@@ -958,8 +1110,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _matches = null;
         _menu = false;
       });
-      if (_narration == null && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
+      final started = _narration == null;
       final voice = _narration ??= Narration(
+        library: widget.library,
+        onTimer: () {
+          if (mounted) setState(() {});
+        },
         onPause: () {
           if (mounted && _speaking) setState(_pauseVoice);
         },
@@ -971,8 +1127,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         },
         skip: _skipSpeech,
       );
+      if (started && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
       await voice.resume();
       if (!mounted || request != _speech) return;
+      if (started && Platform.isAndroid) voice.cover(widget.cachedCover?.call(_book));
       final engine = _engine;
       final tts = engine == null ? (_tts ??= FlutterTts()) : null;
       await tts?.awaitSpeakCompletion(true);
@@ -1003,21 +1161,30 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             if (!mounted || request != _speech) return;
             if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
           } else {
-            final bytes = await onlineSpeech(engine, text, _rate, (cancel) {
+            final streaming = _style['streamReadAloudAudio'] == true ? OnlineSpeechStream(engine, text, _rate) : null;
+            void register(void Function() cancel) {
               if (request != _speech) {
                 cancel();
               } else {
                 _cancelVoice = cancel;
               }
-            });
-            if (!mounted || request != _speech) return;
-            final player = _voice ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
-            await player.setAudioSource(
-              AudioSource.uri(Uri.dataFromBytes(bytes, mimeType: engine['contentType'] ?? 'audio/mpeg')),
-            );
-            if (!mounted || request != _speech) return;
-            await player.play();
-            if (mounted && request == _speech) await player.pause();
+            }
+            try {
+              if (streaming != null) register(streaming.cancel);
+              final audio = streaming ?? AudioSource.uri(Uri.dataFromBytes(
+                await onlineSpeech(engine, text, _rate, register), mimeType: engine['contentType'] ?? 'audio/mpeg',
+              ));
+              if (!mounted || request != _speech) return;
+              final player = _voice ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+              await player.setAudioSource(audio);
+              if (!mounted || request != _speech) return;
+              await player.play();
+              if (mounted && request == _speech) await player.pause();
+              if (streaming?.failure case final error?) throw error;
+            } finally {
+              streaming?.cancel();
+              if (request == _speech) _cancelVoice = null;
+            }
           }
         }
         if (!mounted || request != _speech) return;
@@ -1217,7 +1384,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _closeSearch() {
-    if ((_titleOffset ?? 0) > _display.hidden) {
+    if (_rawSearch || _headingRange != null || (_titleOffset ?? 0) > _display.hidden) {
       _load(_index, position: _position);
     } else {
       setState(() => _matches = null);
@@ -1346,10 +1513,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     if (_narration != null) setState(_endSpeech);
     if (_auto != null) _automatic();
     BookMatches? matches;
+    final previous = _previousSearch;
+    if (query.isEmpty && previous != null) query = previous.query;
     final result = await Navigator.push<(int, int)>(
       context,
       MaterialPageRoute(
-        builder: (_) => OfflineBook(library: db, book: _book, query: query, onMatches: (selection) => matches = selection),
+        builder: (_) => OfflineBook(library: db, book: _book, query: query, previous: previous,
+            current: _chapter['index'], style: _style, ink: widget.ink, onMatches: (selection) => matches = selection),
       ),
     );
     if (result == null || !mounted) return;
@@ -1363,28 +1533,27 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await _load(index, position: result.$2);
       return;
     }
+    final visible = selection.visibleIn(_chapters);
+    if (visible == null) {
+      _message('目录已变更，请重新搜索');
+      return;
+    }
     _rememberProgress();
-    final visible = {for (final row in _chapters) row['index']};
-    final hits = selection.hits.where((hit) => visible.contains(hit.$1)).toList();
-    await _load(
-      index,
-      position: result.$2,
-      matches: (query: selection.query, hits: hits, selected: hits.indexOf(result)),
-    );
+    await _load(index, position: result.$2, matches: visible);
   }
 
   TextRange? _highlight() {
-    final matches = _matches;
-    if (matches == null) return null;
-    final start = matches.hits[matches.selected].$2;
-    return TextRange(start: _display.rendered(start), end: _display.rendered(start + matches.query.length));
+    final range = _searchRange;
+    if (_matches == null || range == null) return null;
+    return TextRange(start: _display.rendered(range.start), end: _display.rendered(range.end));
   }
 
   Widget _searchControls(BookMatches matches) {
     void select(int selected) {
       final hit = matches.hits[selected];
-      final index = _chapters.indexWhere((row) => row['index'] == hit.$1);
-      _load(index, position: hit.$2, matches: (query: matches.query, hits: matches.hits, selected: selected));
+      final index = _chapters.indexWhere((row) => row['index'] == hit.chapter && row['url'] == hit.url);
+      if (index < 0) return _message('所选章节暂不可阅读');
+      _load(index, position: hit.position, matches: matches.select(selected));
     }
 
     return SafeArea(
@@ -1394,8 +1563,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         child: Row(
           children: [
             const SizedBox(width: 12),
-            Expanded(child: Text(matches.query, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            Text('${matches.selected + 1} / ${matches.hits.length}'),
+            Expanded(child: Tooltip(
+              message: '搜索结果',
+              child: TextButton(
+                onPressed: _loading ? null : () => _search(matches.query),
+                child: Text(matches.query, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            )),
+            Flexible(child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('${matches.selected + 1} / ${matches.hits.length}'),
+            )),
             IconButton(
               tooltip: '上一处',
               onPressed: matches.selected > 0 ? () => select(matches.selected - 1) : null,
@@ -1749,12 +1927,25 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           if (!pay || row['lastUpdateTime'] != _source?['lastUpdateTime']) {
             throw const FormatException('书源已变更，请重新打开');
           }
-          final yes = await chapterPrompt(context, purchase, chapter['title'], context.label('yes', '是'));
+          final selected = {...chapter};
+          final yes = await chapterPrompt(context, purchase, selected['title'], context.label('yes', '是'));
           if (yes != true || !mounted || request != _request) return;
-          final link = await chapterPayment(_source!, _book, chapter);
+          await _writes;
+          if (!mounted || request != _request) return;
+          final state = await db.reader('text', _url);
+          if (!mounted || request != _request) return;
+          final Map? fresh = state['chapter'], source = state['source'];
+          if (source == null || source['bookSourceUrl'] != id ||
+              source['lastUpdateTime'] != row['lastUpdateTime'] || fresh == null ||
+              fresh['index'] != selected['index'] || fresh['url'] != selected['url'] ||
+              fresh['title'] != (selected['rawTitle'] ?? selected['title']) ||
+              fresh['isVip'] != 1 || fresh['isPay'] == 1) {
+            throw const FormatException('书源或章节购买状态已变更，请重新打开');
+          }
+          final link = await chapterPayment(source, state['book'], fresh);
           if (!mounted || request != _request) return;
           if (link != null) {
-            await openWeb(context, db, purchase, link.toString(), record: false);
+            await openWeb(context, db, purchase, link.toString(), source: chapterWebSource(source, link), record: false);
           } else {
             if (widget.onUpdateDirectory != null) await _updateToc();
             if (mounted && _text != null && _chapter['url'] == chapter['url']) await _chapterAction(22);
@@ -1788,7 +1979,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   ));
 
   bool get _epub => _book['origin'] == 'loc_book' && _url.endsWith('.epub');
-  bool get _replace => _config['useReplaceRule'] ?? !_epub;
+  bool get _replace => _config['useReplaceRule'] ?? defaultBookReplacement(_book, widget.replaceEnableDefault);
   int get _tags => _config['delTag'] is int ? _config['delTag'] : 0;
 
   Future<int?> _select(String title, List<String> items) =>
@@ -2198,20 +2389,21 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       _heading = null;
       var headingHeight = 0.0;
-      final String title = _chapter['title'];
+      final selectedHeading = _matches == null ? null : _headingRange;
+      final String title = selectedHeading == null ? _chapter['title'] : _matches!.current.title;
       final inlineTitle = _titleOffset != 0 && _display.hidden == 0 &&
           (_original.startsWith('$title\n') || _original.startsWith('$title\r'));
-      if ((!_imagesOnly || separate) && title.isNotEmpty && _original != title && !inlineTitle &&
+      if (selectedHeading != null || (!_imagesOnly || separate) && title.isNotEmpty && _original != title && !inlineTitle &&
           (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
         final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
         final titleSize = _font + (_style['titleSize'] as int? ?? 4);
         final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
             scaler.scale(titleSize) * spacing / 10;
-        final span = TextSpan(text: title, style: style.copyWith(
+        final span = readingSpan(title, style.copyWith(
           fontWeight: FontWeight.bold,
           fontSize: titleSize,
           decoration: TextDecoration.none,
-        ));
+        ), 0, hit: selectedHeading);
         final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')
           ..layout(maxWidth: width);
         final available = constraints.maxHeight - (separate ? 0 : scaler.scale(_font) * style.height!);
@@ -2226,8 +2418,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             child: Padding(
               padding: EdgeInsets.only(top: padding),
               child: RichText(
-                text: single ? TextSpan(text: title, style: span.style!.copyWith(
-                    height: 1, leadingDistribution: TextLeadingDistribution.even)) : span,
+                text: single ? readingSpan(title, span.style!.copyWith(
+                    height: 1, leadingDistribution: TextLeadingDistribution.even), 0, hit: selectedHeading) : span,
                 textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
                 textAlign: separate || _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
               ),
@@ -2512,9 +2704,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           if (_narration != null)
                             PopupMenuButton<int>(
                               tooltip: '定时停止朗读',
-                              icon: Icon(_sleep == null ? Icons.bedtime_outlined : Icons.bedtime),
+                              icon: Icon(_narration!.timer.minutes == 0 ? Icons.bedtime_outlined : Icons.bedtime),
                               onSelected: _sleepIn,
                               itemBuilder: (_) => [
+                                if (_narration!.timer.minutes > 0)
+                                  PopupMenuItem(enabled: false, child: Text('剩余 ${_narration!.timer.minutes} 分钟')),
                                 for (final n in [0, 5, 10, 15, 20, 30, 60, 90, 120, 180])
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
@@ -2561,7 +2755,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 case 27: _chapterOptions(simulation: true);
                                 case 28: _updateToc();
                                 case 29: _mark();
-                                case 33: showPhotos(context, count: _images.length, load: _loadImage);
+                                case 33: _pictures();
                                 case 37: Navigator.push<void>(context, MaterialPageRoute(
                                   builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
                                 ));

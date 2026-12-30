@@ -27,11 +27,26 @@ class _DropBorder extends CustomPainter {
   bool shouldRepaint(_DropBorder oldDelegate) => color != oldDelegate.color;
 }
 
+// The system font stack gives Latin-only names shorter line boxes than mixed CJK names.
+double _lineHeight(String text, int size, int weight) {
+  final probe = web.HTMLSpanElement()
+    ..style.cssText = 'position:fixed;visibility:hidden;white-space:nowrap;'
+        'font:$weight ${size}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
+        '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif'
+    ..textContent = text;
+  web.document.body!.appendChild(probe);
+  final height = probe.offsetHeight;
+  probe.remove();
+  return height > 0 ? height / size : 1.4;
+}
+
 class _Transfer {
   _Transfer(web.File source) : file = source, name = source.name, bytes = source.size;
 
   web.File? file;
   final String name;
+  late final nameHeight = _lineHeight(name, 14, 500);
+  static final sizeHeight = _lineHeight('1.00 MB', 12, 400);
   final int bytes;
   String message = '等待上传…';
   int progress = 0;
@@ -189,7 +204,8 @@ class _UploadBooksState extends State<UploadBooks> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
           Row(spacing: 12, children: [
             Expanded(child: Tooltip(message: task.name, child: Text(task.name, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w500)))), label(task.size, 12),
+              style: TextStyle(color: ink, fontSize: 14, height: task.nameHeight, fontWeight: FontWeight.w500)))),
+            label(task.size, 12, height: _Transfer.sizeHeight),
           ]),
           TweenAnimationBuilder<double>(
             tween: Tween(begin: 0.0, end: task.progress / 100), duration: const Duration(milliseconds: 150),

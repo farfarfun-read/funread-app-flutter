@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -11,19 +13,116 @@ import 'package:just_audio/just_audio.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'audio.dart';
+import 'diagnostics.dart';
 import 'library_offline.dart';
 import 'library_contents.dart';
+import 'library_sources.dart' show editLibrarySource;
+import 'logs.dart' show DiagnosticLog;
+import 'playback_artwork.dart';
+import 'playback_resources.dart';
+import 'source_login.dart' show showSourceLogin;
 import 'source_reader.dart';
+import 'transfer_locks.dart';
 
 Future<_Player>? _service;
+ReaderMediaButtons? _buttons;
+
+Future<({String url, bool Function() active})?> activePlayback(Library db) async {
+  final handler = await _service;
+  if (handler == null || handler._db != db || handler.narration != null || !handler._ready) return null;
+  final book = handler.book!;
+  return (
+    url: book['bookUrl'] as String,
+    active: () => handler._db == db && handler.narration == null && handler.book == book && handler._ready,
+  );
+}
+
+Future<void> changePlaybackFocus(Library db) async {
+  final owner = await _service;
+  if (owner == null) return;
+  final speech = owner.narration;
+  if ((speech == null ? owner._db : speech.library) != db) return;
+  await (speech?._resources ?? owner._resources).changeFocus(
+    ignoreFocus: db.ignoreAudioFocus, wakeLock: speech == null ? db.audioPlayWakeLock : db.readAloudWakeLock,
+    pauseForCalls: speech != null && db.pauseReadAloudWhilePhoneCalls,
+  );
+}
+
+/// Idle media clicks may start a book. An existing player always keeps its
+/// own pause, resume and skip controls, regardless of the idle preference.
+class ReaderMediaButtons {
+  ReaderMediaButtons(this.openLast);
+  final VoidCallback openLast;
+  VoidCallback? reader;
+  bool enabled = false, afterExit = true;
+  StreamSubscription<bool>? _notifications;
+
+  void watchNotifications(Future<void> Function() open, {Stream<bool>? clicks}) {
+    var opening = false;
+    // The plugin replays the last value when a new activity subscribes.
+    _notifications ??= (clicks ?? AudioService.notificationClicked).skip(1).listen((clicked) async {
+      if (!clicked || opening) return;
+      opening = true;
+      try {
+        await open();
+      } catch (error, stack) {
+        diagnostics.record('打开播放通知', error, stack);
+      } finally {
+        opening = false;
+      }
+    });
+  }
+
+  bool start(AppLifecycleState? state) {
+    if (!enabled || !afterExit && (state == null || state == AppLifecycleState.detached)) return false;
+    (reader ?? openLast)();
+    return true;
+  }
+
+  void configure(Map settings) {
+    enabled = settings['readAloudByMediaButton'] == true;
+    afterExit = settings['mediaButtonOnExit'] != false;
+    _buttons = this;
+    if (Platform.isAndroid && enabled && _service == null) {
+      // Android queues a receiver click until the audio handler connects.
+      unawaited(_audio().then<void>((_) {}, onError: (Object error, StackTrace stack) {
+        diagnostics.record('耳机按键', error, stack);
+      }));
+    }
+  }
+
+  bool handleKey(KeyEvent event) {
+    if (event is! KeyDownEvent || event.synthesized) return false;
+    final button = switch (event.logicalKey) {
+      LogicalKeyboardKey.mediaPlayPause || LogicalKeyboardKey.mediaPlay || LogicalKeyboardKey.headsetHook => MediaButton.media,
+      LogicalKeyboardKey.mediaTrackPrevious => MediaButton.previous,
+      LogicalKeyboardKey.mediaTrackNext => MediaButton.next,
+      _ => null,
+    };
+    if (button == null) return false;
+    final handler = _service;
+    if (handler == null) return button == MediaButton.media && start(WidgetsBinding.instance.lifecycleState);
+    unawaited(handler.then((player) => player.click(button)).catchError((Object error, StackTrace stack) {
+      diagnostics.record('耳机按键', error, stack);
+    }));
+    return true;
+  }
+
+  void dispose() {
+    _notifications?.cancel();
+    reader = null;
+    if (identical(_buttons, this)) _buttons = null;
+  }
+}
 
 Future<_Player> _audio() async {
   final start = _service ??= AudioService.init(
     builder: _Player.new,
-    config: const AudioServiceConfig(
+    config: AudioServiceConfig(
+      androidResumeOnClick: _buttons?.afterExit ?? true,
       androidNotificationChannelId: 'com.farfarfun.funread.audio',
       androidNotificationChannelName: '有声书',
-      androidNotificationIcon: 'mipmap/ic_launcher',
+      androidNotificationIcon: 'drawable/ic_volume_up',
     ),
   );
   try {
@@ -34,18 +133,125 @@ Future<_Player> _audio() async {
   }
 }
 
+/// Both Android services count only whole, unpaused minutes. Adding ten
+/// minutes at the 180-minute limit turns the timer off.
+class PlaybackTimer {
+  PlaybackTimer({required this.playing, required this.changed, required this.elapsed});
+  final bool Function() playing;
+  final VoidCallback changed, elapsed;
+  int _minutes = 0;
+  int get minutes => _minutes;
+  Timer? _clock;
+
+  void addTen() => set(_minutes == 180 ? 0 : _minutes + 10);
+
+  void set(int value) {
+    clear();
+    _minutes = value.clamp(0, 180);
+    if (_minutes > 0) {
+      _clock = Timer.periodic(const Duration(minutes: 1), (clock) {
+        if (!playing()) return;
+        if (--_minutes == 0) clock.cancel();
+        changed();
+        if (_minutes == 0) elapsed();
+      });
+    }
+    changed();
+  }
+
+  void clear() {
+    _clock?.cancel();
+    _clock = null;
+    _minutes = 0;
+  }
+}
+
+class PlaybackNotice {
+  const PlaybackNotice({required this.speech, required this.playing, required this.minutes, this.labels = const {}});
+  final bool speech, playing;
+  final int minutes;
+  final Map labels;
+
+  String _text(String key, String fallback) => labels[key] ?? fallback;
+
+  MediaItem chapter(Map book, Map row, {Uri? artwork}) {
+    // Notification listeners can read the media ID. Never use a signed URL
+    // or the path to an offline copy as the system identifier.
+    final key = jsonEncode([speech, book['bookUrl'], row['url']]);
+    return update(MediaItem(
+      id: sha256.convert(utf8.encode(key)).toString(),
+      title: row['title'] ?? '', album: book['name'], artist: book['author'], artUri: artwork,
+    ));
+  }
+
+  MediaItem update(MediaItem item) {
+    final String status;
+    if (!playing) {
+      status = speech ? _text('read_aloud_pause', '朗读暂停') : _text('audio_pause', '播放暂停');
+    } else if (minutes > 0 && (speech || minutes <= 60)) {
+      final pattern = speech
+          ? _text('read_aloud_timer', '正在朗读（还剩 %d 分钟）')
+          : _text('playing_timer', '正在播放（还剩 %d 分钟）');
+      status = pattern.replaceFirst('%d', '$minutes');
+    } else {
+      status = speech ? _text('read_aloud_t', '正在朗读') : _text('audio_play_t', '正在播放');
+    }
+    final title = '$status: ${item.album ?? ''}';
+    final subtitle = item.title.trim().isNotEmpty
+        ? item.title
+        : speech ? _text('read_aloud_s', '点击打开阅读界面') : _text('audio_play_s', '点击打开播放界面');
+    final description = speech ? _text('read_aloud', '朗读') : _text('audio', '音频');
+    if (item.displayTitle == title && item.displaySubtitle == subtitle && item.displayDescription == description) {
+      return item;
+    }
+    return item.copyWith(displayTitle: title, displaySubtitle: subtitle, displayDescription: description);
+  }
+
+  List<MediaControl> get controls {
+    final timer = _text('set_timer', '定时');
+    final duration = _text('timer_m', '%d 分钟').replaceFirst('%d', '$minutes');
+    return [
+      if (speech) MediaControl.skipToPrevious.copyWith(
+        androidIcon: 'drawable/ic_skip_previous', label: _text('previous_chapter', '上一章'),
+      ),
+      if (playing)
+        MediaControl.pause.copyWith(androidIcon: 'drawable/ic_pause_24dp', label: _text('pause', '暂停'))
+      else
+        MediaControl.play.copyWith(androidIcon: 'drawable/ic_play_24dp', label: _text('resume', '继续')),
+      MediaControl.stop.copyWith(androidIcon: 'drawable/ic_stop_black_24dp', label: _text('stop', '停止')),
+      if (speech) MediaControl.skipToNext.copyWith(
+        androidIcon: 'drawable/ic_skip_next', label: _text('next_chapter', '下一章'),
+      ),
+      MediaControl.custom(
+        androidIcon: 'drawable/ic_time_add_24dp',
+        label: minutes == 0 ? timer : '$timer · $duration',
+        name: speech ? 'ACTION_ADD_TIMER' : 'Timer',
+      ),
+    ];
+  }
+}
+
 class Narration {
-  Narration({required this.onPause, required this.play, required this.stop, required this.skip});
+  Narration({required this.onPause, required this.play, required this.stop, required this.skip, this.library, this.onTimer});
+  final Library? library;
+  final VoidCallback? onTimer;
+  late final timer = PlaybackTimer(playing: () => playing, elapsed: stop, changed: () {
+    if (_closed) return;
+    onTimer?.call();
+    _owner?._notify();
+  });
   final VoidCallback onPause, play, stop;
-  bool _resumeOnGain = false;
   final ValueChanged<int> skip;
   _Player? _owner;
   bool _closed = false;
   int _request = 0;
-  bool playing = false;
-  StreamSubscription<void>? _noisy;
-  StreamSubscription<AudioInterruptionEvent>? _focus;
-  AudioSession? _session;
+  late final _resources = PlaybackResources(
+    pause: (transient) => pause(transient: transient),
+    resume: play,
+    locks: TransferLocks.forService('ReadAloudService'),
+  );
+  bool get playing => _resources.playing;
+  set playing(bool value) => _resources.playing = value;
   Future<void> start() async {
     final owner = await _audio();
     if (_closed) return;
@@ -56,61 +262,51 @@ class Narration {
     await session.configure(const AudioSessionConfiguration.speech().copyWith(androidWillPauseWhenDucked: false));
     if (_closed) return;
     if (generation != owner._generation) throw const FormatException('播放内容已切换');
-    _session = session;
-    _noisy = session.becomingNoisyEventStream.listen((_) => pause());
-    _focus = session.interruptionEventStream.listen((event) => interrupt(event.begin, event.type));
+    _resources.listen(session);
     _owner = owner;
     owner.narration = this;
   }
 
   void interrupt(bool begin, AudioInterruptionType type) {
-    if (_closed || type == AudioInterruptionType.duck) return;
-    if (type == AudioInterruptionType.unknown) {
-      pause();
-    } else if (begin) {
-      if (playing) pause(transient: true);
-    } else if (_resumeOnGain) {
-      _resumeOnGain = false;
-      play();
-    }
+    if (!_closed) _resources.interrupt(begin, type);
   }
 
   Future<void> resume() async {
-    _resumeOnGain = false;
     final request = ++_request;
     if (_owner == null) await start();
     if (_closed || request != _request) return;
-    if (!await _session!.setActive(true)) throw const FormatException('暂时无法获取音频焦点');
-    if (_closed || request != _request) return;
-    playing = true;
+    final active = await _resources.activate(
+      ignoreFocus: library?.ignoreAudioFocus == true, wakeLock: library?.readAloudWakeLock == true,
+      pauseForCalls: library?.pauseReadAloudWhilePhoneCalls == true,
+    );
+    if (!active || _closed || request != _request) return;
     _owner?._notify();
   }
 
   void chapter(Map book, Map chapter) {
-    _owner?.mediaItem.add(
-      MediaItem(id: chapter['url'], title: chapter['title'], album: book['name'], artist: book['author']),
-    );
+    final owner = _owner;
+    if (owner != null) owner.mediaItem.add(owner._notice.chapter(book, chapter, artwork: owner._artwork.uri));
   }
+
+  void cover(Future<Uint8List>? bytes) => _owner?._showCover(bytes);
 
   void pause({bool transient = false}) {
     if (_closed) return;
     _request++;
-    _resumeOnGain = transient && playing;
-    playing = false;
+    _resources.release(transient: transient);
     onPause();
     _owner?._notify();
-    if (!_resumeOnGain) _session?.setActive(false);
   }
 
   void close() {
     _closed = true;
-    _noisy?.cancel();
-    _focus?.cancel();
+    timer.clear();
+    _resources.close();
     final owner = _owner;
     _owner = null;
     if (owner == null || owner.narration != this) return;
     owner.narration = null;
-    _session?.setActive(false);
+    unawaited(owner._artwork.clear());
     owner.mediaItem.add(null);
     owner.playbackState.add(PlaybackState(processingState: AudioProcessingState.idle, playing: false));
   }
@@ -160,7 +356,13 @@ Future<int> reverseAudioToc(Library db, Map book, int index, String key, bool re
 
 class _Player extends BaseAudioHandler {
   Narration? narration;
-  final player = AudioPlayer();
+  final _artwork = PlaybackArtwork();
+  final player = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+  late final _resources = PlaybackResources(
+    pause: (transient) => _pauseAudio(transient),
+    resume: play,
+    locks: TransferLocks.forService('AudioPlayService'),
+  );
   final changes = ValueNotifier<int>(0);
   final _random = Random();
   Library? _db;
@@ -173,10 +375,8 @@ class _Player extends BaseAudioHandler {
   Future<void> _writing = Future.value();
   bool loading = false, _reordering = false;
   String? error, link;
-  Timer? _sleep;
-  DateTime? _until;
-  int get minutes =>
-      _until == null ? 0 : ((_until!.difference(DateTime.now()).inSeconds + 59) ~/ 60).clamp(0, 180);
+  late final _timer = PlaybackTimer(playing: () => player.playing, changed: _notify, elapsed: stop);
+  int get minutes => _timer.minutes;
   int get position => player.position.inMilliseconds;
   int get duration => player.duration?.inMilliseconds ?? 0;
   bool get _ready => book != null && chapters.isNotEmpty && link != null && !loading && error == null;
@@ -202,25 +402,46 @@ class _Player extends BaseAudioHandler {
     player.playbackEventStream.listen(
       (_) => _notify(),
       onError: (Object e) {
+        _resources.release();
         error = '$e';
         _notify();
       },
     );
   }
 
+  void _showCover(Future<Uint8List>? bytes) {
+    if (!Platform.isAndroid) return;
+    unawaited(_artwork.load(bytes).then<void>((uri) {
+      final item = mediaItem.value;
+      if (uri != null && _artwork.uri == uri && item != null) mediaItem.add(item.copyWith(artUri: uri));
+    }, onError: (Object error, StackTrace stack) {
+      diagnostics.record('播放通知封面', error, stack);
+    }));
+  }
+
+  PlaybackNotice get _notice {
+    final voice = narration;
+    return PlaybackNotice(
+      speech: voice != null, playing: voice?.playing ?? player.playing,
+      minutes: voice?.timer.minutes ?? minutes, labels: (voice?.library ?? _db)?.exportLabels ?? const {},
+    );
+  }
+
   void _notify() {
-    final speech = narration;
-    if (speech != null) {
+    final notice = _notice;
+    final item = mediaItem.value;
+    if (item != null) {
+      final updated = notice.update(item);
+      if (!identical(updated, item)) mediaItem.add(updated);
+    }
+    if (notice.speech) {
       playbackState.add(
         PlaybackState(
-          controls: [
-            MediaControl.skipToPrevious,
-            speech.playing ? MediaControl.pause : MediaControl.play,
-            MediaControl.skipToNext,
-            MediaControl.stop,
-          ],
-          androidCompactActionIndices: const [0, 1, 2],
-          playing: speech.playing,
+          controls: notice.controls,
+          // audio_service places custom actions only in the media session.
+          // Older Android versions require indices into the native actions.
+          androidCompactActionIndices: const [1, 2],
+          playing: notice.playing,
           processingState: AudioProcessingState.ready,
         ),
       );
@@ -237,14 +458,9 @@ class _Player extends BaseAudioHandler {
           };
     playbackState.add(
       PlaybackState(
-        controls: [
-          MediaControl.skipToPrevious,
-          player.playing ? MediaControl.pause : MediaControl.play,
-          MediaControl.skipToNext,
-          MediaControl.stop,
-        ],
+        controls: notice.controls,
         systemActions: const {MediaAction.seek},
-        androidCompactActionIndices: const [0, 1, 2],
+        androidCompactActionIndices: const [0, 1],
         playing: player.playing,
         processingState: state,
         updatePosition: player.position,
@@ -261,18 +477,20 @@ class _Player extends BaseAudioHandler {
     final generation = await _reset();
     if (generation != _generation) return;
     final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.speech());
+    await session.configure(const AudioSessionConfiguration.speech().copyWith(androidWillPauseWhenDucked: false));
     final state = await openReader(db, 'audio', url, active: requested);
     final rows = await db.directory(url);
     if (generation != _generation) return;
     final queue = audioQueue(rows, state, position);
     final cache = await savedMedia(db, url);
     if (generation != _generation) return;
+    _resources.listen(session);
     _cache = cache;
     _db = db;
     book = state['book'];
     source = state['source'];
     chapters = queue.chapters;
+    _showCover(null);
     await select(queue.index, offset: queue.offset);
   }
 
@@ -285,6 +503,7 @@ class _Player extends BaseAudioHandler {
     error = null;
     index = at;
     track++;
+    _resources.release();
     _notify();
     try {
       await player.stop();
@@ -296,27 +515,21 @@ class _Player extends BaseAudioHandler {
       final uri = offline
           ? cached.file(0).uri
           : sourceUri(
-              (await onlineMedia(
-                source!,
-                item,
-                audio: true, book: book,
-                nextChapter: index + 1 < chapters.length ? chapters[index + 1]['url'] : null,
+              (await chapterMedia(
+                _db!, book!, source!, item,
+                audio: true, live: () => generation == _generation,
+                nextChapter: chapters[(index + 1) % chapters.length]['url'],
               )).first,
             );
       if (generation != _generation) return;
-      final meta = MediaItem(
-        id: uri.toString(),
-        title: item['title'],
-        album: book!['name'],
-        artist: book!['author'],
-      );
+      final meta = _notice.chapter(book!, item, artwork: _artwork.uri);
       mediaItem.add(meta);
       final duration = await player.setUrl(
         uri.toString(),
         initialPosition: Duration(milliseconds: max(0, offset)),
       );
       if (generation != _generation) return;
-      mediaItem.add(meta.copyWith(duration: duration));
+      mediaItem.add(_notice.update(meta.copyWith(duration: duration, artUri: _artwork.uri)));
       link = uri.toString();
       _lastSave = -1;
       loading = false;
@@ -340,10 +553,20 @@ class _Player extends BaseAudioHandler {
     _writing = _writing.then((_) => db.progress(current, item, ms, time)).catchError((Object e) {
       if (book == current && chapter == item) {
         error = '保存失败  $e';
+        _resources.release();
         player.pause();
         _notify();
       }
     });
+  }
+
+  @override
+  Future<void> click([MediaButton button = MediaButton.media]) async {
+    if (narration != null || _ready) {
+      await super.click(button);
+    } else if (!loading && button == MediaButton.media) {
+      _buttons?.start(WidgetsBinding.instance.lifecycleState);
+    }
   }
 
   @override
@@ -356,14 +579,23 @@ class _Player extends BaseAudioHandler {
     final generation = _generation;
     if (player.processingState == ProcessingState.completed) await seek(Duration.zero);
     if (generation != _generation || !_ready) return;
-    unawaited(
-      player.play().catchError((Object e) {
-        if (generation == _generation) {
-          error = '$e';
-          _notify();
-        }
-      }),
-    );
+    void failed(Object e) {
+      if (generation != _generation) return;
+      _resources.release();
+      error = '$e';
+      _notify();
+    }
+    try {
+      final active = await _resources.activate(ignoreFocus: _db!.ignoreAudioFocus, wakeLock: _db!.audioPlayWakeLock);
+      if (!active || generation != _generation) return;
+      if (!_ready) {
+        _resources.release();
+        return;
+      }
+      unawaited(player.play().catchError(failed));
+    } catch (e) {
+      failed(e);
+    }
   }
 
   @override
@@ -372,6 +604,11 @@ class _Player extends BaseAudioHandler {
       narration!.pause();
       return;
     }
+    await _pauseAudio(false);
+  }
+
+  Future<void> _pauseAudio(bool transient) async {
+    _resources.release(transient: transient);
     await player.pause();
     _save();
     await _writing;
@@ -412,18 +649,15 @@ class _Player extends BaseAudioHandler {
     _notify();
   }
 
-  void sleep(int value) {
-    _sleep?.cancel();
-    _until = null;
-    if (value > 0) {
-      final duration = Duration(minutes: value.clamp(1, 180));
-      _until = DateTime.now().add(duration);
-      _sleep = Timer(duration, () {
-        _until = null;
-        pause();
-      });
+  void sleep(int value) => _timer.set(value);
+
+  @override
+  Future<void> customAction(String name, [Map<String, dynamic>? extras]) async {
+    if (name == 'ACTION_ADD_TIMER') {
+      narration?.timer.addTen();
+    } else if (name == 'Timer' && narration == null && _ready) {
+      _timer.addTen();
     }
-    changes.value++;
   }
 
   @override
@@ -434,8 +668,10 @@ class _Player extends BaseAudioHandler {
   Future<int> _reset({bool save = true}) async {
     final generation = ++_generation;
     narration?.stop();
+    _resources.close();
     if (save) _save();
-    sleep(0);
+    _timer.clear();
+    unawaited(_artwork.clear());
     loading = false;
     link = null;
     await player.stop();
@@ -449,20 +685,58 @@ class _Player extends BaseAudioHandler {
   }
 }
 
+class AudioActions extends StatelessWidget {
+  const AudioActions({super.key, required this.source, required this.canCopy, this.wakeLock});
+  final Map? source;
+  final bool canCopy;
+  final bool? wakeLock;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(String key, String fallback, {bool enabled = true}) => ListTile(
+      title: Text(context.label(key, fallback)),
+      enabled: enabled,
+      onTap: enabled ? () => Navigator.pop(context, key) : null,
+    );
+    final online = (source?['bookSourceUrl'] ?? '').toString().trim().isNotEmpty;
+    return SafeArea(child: ListView(shrinkWrap: true, children: [
+      if (online && (source?['loginUrl'] ?? '').toString().trim().isNotEmpty) option('login', '登录'),
+      option('copy_play_url', '拷贝播放 URL', enabled: canCopy),
+      if (online) option('edit_book_source', '编辑书源'),
+      if (wakeLock != null)
+        CheckboxListTile(
+          title: Text(context.label('audio_play_wake_lock', '音频服务唤醒锁')),
+          subtitle: Text(context.label('audio_play_wake_lock_summary', '播放音频时启用唤醒锁')),
+          value: wakeLock,
+          onChanged: (_) => Navigator.pop(context, 'audioPlayWakeLock'),
+        ),
+      option('log', '日志'),
+      option('bookmark_add', '添加书签'),
+      option('stop', '停止播放'),
+    ]));
+  }
+}
+
 class LibraryAudio extends StatefulWidget {
   const LibraryAudio({
     super.key,
     required this.library,
     required this.url,
     required this.colors,
+    this.saveAudio,
     this.onBookSource,
+    this.returnToPlayback,
+    this.useDefaultCover = false,
     this.chapter,
     this.position,
   });
   final Library library;
   final String url;
   final Map colors;
+  final Future<void> Function(String, bool)? saveAudio;
   final Future<String?> Function(Map)? onBookSource;
+  final bool Function()? returnToPlayback;
+  final bool useDefaultCover;
   final int? chapter, position;
   @override
   State<LibraryAudio> createState() => _LibraryAudioState();
@@ -472,6 +746,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
   _Player? _handler;
   late String _url = widget.url;
   bool _switching = false;
+  bool _opened = false;
   Uint8List? _art;
   String? _error;
 
@@ -487,24 +762,38 @@ class _LibraryAudioState extends State<LibraryAudio> {
       final service = await _audio();
       if (!mounted) return;
       final initial = _url == widget.url;
-      await service.open(widget.library, _url, initial ? widget.chapter : null, initial ? widget.position : null);
+      final returning = _opened ? null : widget.returnToPlayback;
+      _opened = true;
+      if (returning == null) {
+        await service.open(widget.library, _url, initial ? widget.chapter : null, initial ? widget.position : null);
+      } else if (!returning()) {
+        throw const FormatException('播放内容已切换');
+      }
       if (!mounted) return;
       if (service.book?['bookUrl'] != _url) throw const FormatException('播放内容已切换');
       final cover = await rootBundle.load('assets/image_cover_default.jpg');
       if (!mounted) return;
+      if (service.narration != null || service.book?['bookUrl'] != _url || returning?.call() == false) {
+        throw const FormatException('播放内容已切换');
+      }
+      final preview = widget.useDefaultCover ? null : service._artwork.preview;
       setState(() {
         _handler = service;
-        _art = Uint8List.sublistView(cover);
+        _art = preview ?? Uint8List.sublistView(cover);
       });
+      if (widget.useDefaultCover && service._artwork.preview != null) service._showCover(null);
+      if (returning != null || widget.useDefaultCover) return;
       final current = service.book;
-      final String? link = current?['customCoverUrl'] ?? current?['coverUrl'];
-      if (link != null && link.isNotEmpty) {
+      final link = current == null ? null : bookCoverPath(current);
+      if (link != null && link.isNotEmpty && link != 'use_default_cover') {
         try {
           if (!link.startsWith('data:image/') && !await canLoadCover(widget.library.coverOnlyWifi)) return;
           final bytes = link.startsWith('data:image/')
               ? Uri.parse(link).data!.contentAsBytes()
               : await sourceImage(link, service.source ?? const {});
-          if (mounted && service.book == current) setState(() => _art = bytes);
+          if (service.book != current || service.narration != null) return;
+          if (service._ready) service._showCover(Future.value(bytes));
+          if (mounted) setState(() => _art = bytes);
         } on Exception {
           // The bundled cover stays visible if a source image is unavailable.
         }
@@ -547,7 +836,13 @@ class _LibraryAudioState extends State<LibraryAudio> {
         case 'changeSource':
           await _switchBook();
         case 'play':
-          await handler.play();
+          if (!handler._ready && !handler.loading && handler.narration == null) {
+            // The countdown or the system media controls can stop the
+            // service while its screen is still open. Resume saved progress.
+            await handler.open(widget.library, _url, null, null);
+          } else {
+            await handler.play();
+          }
         case 'pause':
           await handler.pause();
         case 'stop':
@@ -589,45 +884,70 @@ class _LibraryAudioState extends State<LibraryAudio> {
 
   Future<void> _menu() async {
     final handler = _handler!;
+    final book = handler.book;
+    bool current() => mounted && handler.book == book && book?['bookUrl'] == _url && handler.narration == null;
+    if (!current()) return;
+    final wakeLock = widget.library.audioPlayWakeLock;
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final title in ['复制音频链接', '添加书签', '停止播放'])
-              ListTile(title: Text(title), onTap: () => Navigator.pop(context, title)),
-          ],
-        ),
+      builder: (context) => AudioActions(
+        source: handler.source, canCopy: handler.link != null,
+        wakeLock: Platform.isAndroid && widget.saveAudio != null ? wakeLock : null,
       ),
     );
-    if (!mounted) return;
+    if (!mounted || action == null || !current()) return;
     try {
-      if (action == '复制音频链接' && handler.link != null) await Clipboard.setData(ClipboardData(text: handler.link!));
-      if (action == '添加书签') {
-        await widget.library.bookmark(handler.chapter, handler.position, handler.chapter['title'], '');
+      switch (action) {
+        case 'login' || 'edit_book_source':
+          final db = widget.library;
+          final String key = book!['origin'];
+          final row = await db.source(false, key);
+          if (!mounted || !current()) return;
+          if (action == 'login') {
+            await showSourceLogin(context, row);
+          } else {
+            await editLibrarySource(context, db, false, row: row);
+          }
+          if (!current()) return;
+          final updated = await db.runtimeSource(await db.source(false, key));
+          if (current()) handler.source = updated;
+        case 'audioPlayWakeLock':
+          if (handler._resources.playing) handler._resources.updateLocks(!wakeLock);
+          await widget.saveAudio!('audioPlayWakeLock', !wakeLock);
+        case 'copy_play_url':
+          if (handler.link != null) await Clipboard.setData(ClipboardData(text: handler.link!));
+        case 'bookmark_add':
+          await widget.library.bookmark(handler.chapter, handler.position, handler.chapter['title'], '');
+        case 'log':
+          await Navigator.push<void>(context, MaterialPageRoute(
+            builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+          ));
+        case 'stop':
+          await _send('stop');
       }
-      if (action == '停止播放') await _send('stop');
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
   Widget _status(String? error) => Scaffold(
-    appBar: AppBar(title: const Text('有声书')),
+    appBar: AppBar(title: Text(context.label('audio', '有声书')), actions: [
+      if (error != null && _handler?.book?['bookUrl'] == _url)
+        IconButton(tooltip: context.label('more_options', '更多选项'), icon: const Icon(Icons.more_vert), onPressed: _menu),
+    ]),
     body: Center(
       child: error == null
           ? const CircularProgressIndicator()
-          : Column(
+          : SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(error),
-                TextButton(onPressed: _open, child: const Text('重试')),
+                TextButton(onPressed: _open, child: Text(context.label('retry', '重试'))),
                 if (widget.onBookSource != null)
                   TextButton(onPressed: _switchBook, child: Text(context.label('change_origin', '换源'))),
               ],
-            ),
+            )),
     ),
   );
 
@@ -647,18 +967,18 @@ class _LibraryAudioState extends State<LibraryAudio> {
             'fallback': _art,
             'labels': {
               if (widget.onBookSource != null) 'changeSource': context.label('change_origin', '换源'),
-              'minutes': '%d 分钟',
-              'more': '更多选项',
-              'cover': '封面',
-              'mode': '播放模式',
-              'timer': '定时停止',
-              'slower': '减速',
-              'faster': '加速',
-              'prev': '上一章',
-              'next': '下一章',
-              'play': '播放',
-              'pause': '暂停',
-              'chapters': '目录',
+              'minutes': context.label('timer_m', '%d 分钟'),
+              'more': context.label('more_options', '更多选项'),
+              'cover': context.label('img_cover', '封面'),
+              'mode': context.label('audio_play_mode', '播放模式'),
+              'timer': context.label('set_timer', '定时停止'),
+              'slower': context.label('fast_rewind', '减速'),
+              'faster': context.label('fast_forward', '加速'),
+              'prev': context.label('previous_chapter', '上一章'),
+              'next': context.label('next_chapter', '下一章'),
+              'play': context.label('audio_play', '播放'),
+              'pause': context.label('pause', '暂停'),
+              'chapters': context.label('chapter_list', '目录'),
             },
             'icons': const {
               'changeSource': Icons.swap_horiz,

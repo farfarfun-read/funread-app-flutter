@@ -49,6 +49,12 @@ Future<(int, int)?> chooseChapter(
   final cached = book['origin'] == 'loc_book' || book['origin'] == null ? null
       : ((book['type'] as int? ?? 0) & 96) != 0
       ? (await savedMedia(db, book['bookUrl'])).keys.toSet() : await db.cachedPages(book['bookUrl']);
+  // The open reader's directory predates text fetched by reading and preloading.
+  if (onReordered != null && cached != null && cached.isNotEmpty && ((book['type'] as int? ?? 0) & 8) != 0) {
+    final fresh = await db.directory(book['bookUrl']);
+    final words = {for (final row in fresh) if (row['wordCount'] != null) row['url']: row['wordCount']};
+    chapters = [for (final row in chapters) words.containsKey(row['url']) ? {...row, 'wordCount': words[row['url']]} : row];
+  }
   if (!context.mounted) return null;
   Future<void> Function()? afterClose;
   final saved = persistOrder && chapters.isNotEmpty && book['lastCheckTime'] is int &&
@@ -63,7 +69,7 @@ Future<(int, int)?> chooseChapter(
     final count = (book['type'] as int) & 32 != 0
         ? await reverseAudioToc(db, book, index, anchor['url'], reversed)
         : await db.reverseToc(book, index, anchor['url'], reversed);
-    changed = flipped;
+    changed = true;
     return count;
   }
   final route = MaterialPageRoute<(int, int)>(
@@ -90,12 +96,14 @@ Future<(int, int)?> chooseChapter(
         index: index,
         load: () => db.marks(book),
         write: bookmarkWriter(db),
-        export: (rows, md) => exportBookmarks(page, rows, md, book: book),
+        export: (rows, format) => exportBookmarks(page, rows, format, book: book),
       ),
     ),
   );
-  final choice = await Navigator.push(context, route);
+  var choice = await Navigator.push(context, route);
   await route.completed;
+  // TocActivity returns the opening index at offset zero on back after a successful reversal.
+  if (changed && afterClose == null) choice ??= (index, 0);
   if (changed && context.mounted && onReordered != null) await onReordered(choice);
   if (context.mounted) await afterClose?.call();
   return changed && onReordered != null ? null : choice;

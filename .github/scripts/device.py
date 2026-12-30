@@ -503,6 +503,60 @@ def pdf_reader():
     back()
 
 
+def export_cached_umd():
+    name = f"FunReadExport{time.time_ns()}"
+    folder = f"/sdcard/Documents/{name}"
+    shell("mkdir", "-p", "/sdcard/Documents")
+    shell("mkdir", folder)
+    try:
+        shell("mkdir", "-p", f"{folder}/Asset/Text")
+        templates = {
+            "Text/chapter.xhtml": "<html><body><h2>自选 {title}</h2>{content}</body></html>",
+            "Text/intro.html": "<html><body>模板 {name} {author}</body></html>",
+            "style.css": "body { color: #123456 }",
+        }
+        for path, data in templates.items():
+            adb("shell", "-T", f"cat > {folder}/Asset/{path}", data=data.encode())
+        locate(labels["more_options"], tap=True)
+        locate(labels["parallel_export_book"], tap=True, scroll=True)
+        locate(labels["more_options"], tap=True)
+        locate(labels["export_type"], tap=True, scroll=True)
+        locate("^epub$", tap=True)
+        locate(labels["more_options"], tap=True)
+        locate(labels["export_folder"], tap=True, scroll=True)
+        locate("^" + labels["sys_folder_picker"] + "$", tap=True)
+        locate("^Documents$", tap=True, scroll=True)
+        locate("^" + name + "$", tap=True, scroll=True)
+        locate("使用[此该]文件夹", tap=True)
+        locate("^允许$", tap=True)
+        locate("UMD")
+        # Several books can be visible. Tap the export button aligned with the UMD.
+        rows = []
+        for node in ElementTree.parse(OUT / "last.xml").iter("node"):
+            text = (node.get("content-desc", "") or node.get("text", "")).strip()
+            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+            if bottom > top and right > left:
+                rows.append((text, (left + right) // 2, (top + bottom) // 2))
+        row = next(y for text, x, y in rows if "UMD" in text)
+        _, x, y = min((abs(row - y), x, y) for text, x, y in rows if text == labels["export"])
+        shell("input", "tap", x, y)
+        locate("已生成 EPUB")
+        screen("offline-epub-system-folder")
+        path, = shell("find", folder, "-maxdepth", 1, "-type", "f").splitlines()
+        assert "UMD" in path and path.endswith(".epub"), path
+        with ZipFile(BytesIO(adb("shell", "-T", f"cat {shlex.quote(path)}"))) as book:
+            assert book.testzip() is None
+            assert book.read("OEBPS/style.css") == templates["style.css"].encode()
+            assert "模板 离线 UMD" in book.read("OEBPS/Text/intro.html").decode()
+            for index, expected in enumerate(("甲😀乙", "第二章", "结束")):
+                html = book.read(f"OEBPS/Text/chapter_{index}.html")
+                text = "".join(ElementTree.fromstring(html).itertext())
+                assert "自选" in text and expected in text, text[:100]
+        print("Verified SAF folder access, EPUB templates, parallel chapters and direct export", flush=True)
+    finally:
+        shell("rm", "-rf", folder)
+
+
 def offline_book():
     locate(labels["more_options"], tap=True)
     locate(labels["cache_export"], tap=True, scroll=True)
@@ -512,6 +566,7 @@ def offline_book():
     locate("批量下载或导出", tap=True)
     locate("导出全部 EPUB", tap=True)
     locate("取消", tap=True)
+    export_cached_umd()
     back()
     locate("UMD", hold=True)
     locate(labels["book_info"])
@@ -521,7 +576,13 @@ def offline_book():
     locate("导出 EPUB")
     screen("offline")
     locate("^EPUB 分卷$", tap=True)
-    locate("生成并分享", tap=True)
+    locate(labels["select_section_export"])
+    screen("offline-epub-sections")
+    locate(labels["export_chapter_index"], tap=True, scroll=True)
+    shell("input", "text", "1-3")
+    if "mInputShown=true" in shell("dumpsys", "input_method"):
+        back()
+    locate("^" + labels["ok"] + "$", tap=True)
     for _ in range(30):
         if any("mCurrentFocus=" in line and "ChooserActivity" in line
                for line in shell("dumpsys", "window", "displays").splitlines()):
@@ -536,7 +597,13 @@ def offline_book():
             data = adb("shell", "-T", f"run-as {APP} cat {shlex.quote(path)}")
             with ZipFile(BytesIO(data)) as archive:
                 assert archive.testzip() is None
-                assert [n for n in archive.namelist() if n.endswith(".xhtml")] == [f"OEBPS/chapter-{index}.xhtml"]
+                chapter = "OEBPS/Text/chapter_0.html"
+                assert [n for n in archive.namelist() if n.startswith("OEBPS/Text/chapter_")] == [chapter]
+                for name in ("Text/cover.html", "Text/intro.html", "Styles/fonts.css", "Styles/main.css",
+                             "Images/logo.png", "Images/cover.jpg"):
+                    assert archive.read("OEBPS/" + name)
+                text = "".join(ElementTree.fromstring(archive.read(chapter)).itertext())
+                assert ("甲😀乙", "第二章", "结束")[index] in text, text[:100]
     back()
     # A fully expanded Android share sheet can collapse before it closes.
     time.sleep(1)
@@ -582,6 +649,23 @@ def shelf_menu():
     locate(FLUTTER_GROUP, tap=True)
     locate("UMD")
     screen("shelf-group")
+    locate(labels["more_options"], tap=True)
+    locate(labels["bookshelf_management"], tap=True, scroll=True)
+    locate(labels["move_to_group"])
+    locate(r"全选（0/1）", tap=True)
+    locate(r"取消全选（1/1）")
+    screen("shelf-managed-selection")
+    locate("^批量操作$", tap=True)
+    locate(labels["check_selected_interval"])
+    locate(labels["change_source_batch"])
+    locate("^" + re.escape(labels["clear_cache"]) + "$", tap=True)
+    locate("本地文件和已编辑的章节会保留")
+    locate("^取消$", tap=True)
+    locate(r"取消全选（1/1）")
+    locate(labels["revert_selection"], tap=True)
+    locate(r"全选（0/1）")
+    back()
+    locate("UMD")
 
 
 def reopen_reader():
@@ -698,6 +782,20 @@ def legacy_restore():
     locate("^WebDav 密码", scroll=True)
     locate("CIWebDAV", scroll=True)
     screen("legacy-account")
+    back()
+    back()
+    locate(labels["more_options"], tap=True)
+    locate("^" + labels["add_remote_book"] + "$", tap=True, scroll=True)
+    locate(labels["server_config"])
+    # Choosing a row must not connect to the fixture server until confirmed.
+    locate("CIWebDAV", tap=True)
+    locate("^" + labels["ok"] + "$")
+    assert "ciSecret" not in (OUT / "last.xml").read_text()
+    screen("remote-server-choice")
+    locate("^" + labels["dialog_cancel"] + "$", tap=True)
+    tab("my")
+    open_backup()
+    locate("CIWebDAV", scroll=True)
     locate("^删除$", tap=True, scroll=True)
     locate("移除「CIWebDAV」")
     locate("^移除$", tap=True)
@@ -720,11 +818,14 @@ def archive_import(name, title):
     shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
     locate(labels["more_options"], tap=True)
     locate("^" + labels["book_local"] + "$", tap=True)
+    locate("^" + labels["sys_file_picker"] + "$", tap=True)
     expected = "导入压缩包内的 1 本书" if title else re.escape(name) + r"\s+压缩包导入失败，\S+"
     pick_document(name, expected)
     screen(name)
     if title:
         locate("确定", tap=True)
+        locate("添加书架成功")
+        back()
         locate(title, tap=True, scroll=True)
         locate("offline book")
         screen(title)
@@ -732,6 +833,7 @@ def archive_import(name, title):
     else:
         # A rejected ZIP must not lead to a confirmation dialog.
         assert "导入压缩包内的" not in (OUT / "last.xml").read_text()
+        back()
         locate(labels["bookshelf"])
     shell("rm", path)
 
@@ -820,7 +922,7 @@ def compare_books():
     requests = []
     pages = {
         "/search?q=314": ('<div class="novel"><a href="/book">山中来信314</a><b>林舟</b>'
-                          '<p>一封寄往山里的信。</p><i>第二章 渡口</i></div>'),
+                          '<p>一封寄往山里的信。</p><i>第二章 渡口</i><img src="/letter.png"></div>'),
         "/book": ('<h1>山中来信314</h1><b>林舟</b><p>一封寄往山里的信。</p><i>第二章 渡口</i>'
                   '<a href="/toc">目录</a>'),
         "/toc": '<li><a href="/1">第一章 山中来信</a></li><li><a href="/2">第二章 渡口</a></li>',
@@ -851,6 +953,7 @@ def compare_books():
             body = pages.get(path)
             if body and mirror:
                 body = body.replace('href="/', 'href="/mirror/')
+                body = body.replace('src="/', 'src="/mirror/')
                 body = body.replace("<b>林舟</b>", "<b>作者：林舟</b>")
                 if path == "/1":
                     body = f"<article>{mirror_text}{mirror_picture}</article>"
@@ -872,7 +975,7 @@ def compare_books():
                 "bookSourceGroup": "中文小说",
                 "searchUrl": base + "/search?q={{key}}",
                 "ruleSearch": {"bookList": "div.novel", "name": "a@text", "author": "b@text",
-                               "bookUrl": "a@href", "intro": "p@text", "lastChapter": "i@text"},
+                               "bookUrl": "a@href", "intro": "p@text", "lastChapter": "i@text", "coverUrl": "img@src"},
                 "ruleBookInfo": {"name": "h1@text", "author": "b@text", "intro": "p@text",
                                  "tocUrl": "a@href", "lastChapter": "i@text"},
                 "ruleToc": {"chapterList": "li", "chapterName": "a@text", "chapterUrl": "a@href"},
@@ -1040,6 +1143,21 @@ def compare_books():
                 locate("目录：第一章", scroll=True)
                 locate("^删除书籍$")
                 screen(version + "-book-switched")
+                locate("^" + labels["img_cover"] + "$", tap=True, scroll=True)
+                locate("^" + labels["change_cover_source"] + "$")
+                locate("默认封面")
+                locate("备用书库")
+                locate("内网书库")
+                screen(version + "-book-covers")
+                locate("内网书库", tap=True)
+                locate("来源：备用书库")
+                locate("^" + labels["img_cover"] + "$", hold=True, scroll=True)
+                if version == "flutter":
+                    locate("^封面预览$")
+                time.sleep(1)
+                screen(version + "-book-cover-photo")
+                back()
+                locate("来源：备用书库")
                 locate("^阅读$", tap=True)
                 if version == "flutter":
                     locate("渡船送来")
@@ -1181,6 +1299,8 @@ def compare_books():
                         saved = conn.execute("SELECT origin,bookUrl,durChapterIndex,type & 1024 FROM books WHERE name=?",
                                              ("山中来信314",)).fetchall()
                         assert saved == [(base + "/mirror", base + "/mirror/book", 0, 0)], saved
+                        assert conn.execute("SELECT customCoverUrl FROM books WHERE name=?",
+                                            ("山中来信314",)).fetchone() == (base + "/letter.png",)
                         assert conn.execute("SELECT count(*) FROM searchBooks WHERE name='山中来信314'").fetchone() == (2,)
                         edits = conn.execute("SELECT key,value FROM caches WHERE key LIKE 'edit:text:%'").fetchall()
                         assert len(edits) == 1 and edits[0][0].endswith(":" + base + "/mirror/1"), edits
@@ -1565,8 +1685,8 @@ def compare_reader():
                         chapter_y.setdefault(title, int(re.findall(r"\d+", node.get("bounds"))[1]))
             assert chapter_y["归来"] < chapter_y["渡口"] < chapter_y["前言"], chapter_y
             screen(version + "-toc-reversed")
+            locate(r"前言\(1/3\)")
             if version == "flutter":
-                locate(r"前言\(3/3\)")
                 locate("^" + labels["more_options"] + "$", tap=True)
                 locate("^" + labels["reverse_toc"] + "$", tap=True)
                 locate(r"前言\(1/3\)")
@@ -1584,12 +1704,12 @@ def compare_reader():
                 screen("reindexed-toc")
                 locate("^" + labels["more_options"] + "$", tap=True)
                 locate("^" + labels["reverse_toc"] + "$", tap=True)
-                locate(r"第一章 山中来信\(3/3\)")
+                locate(r"第一章 山中来信\(1/3\)")
                 back()
-                locate("清晨")
+                locate("院子里亮起了灯")
                 shell("input", "tap", width // 2, height // 2)
                 locate("^目录", tap=True)
-                locate(r"第一章 山中来信\(3/3\)")
+                locate(r"第三章 归来\(1/3\)")
                 locate("^第三章 归来", tap=True)
                 locate("院子里亮起了灯")
                 screen("reversed-first")
@@ -1699,43 +1819,80 @@ def epub_reader():
         shell("content", "delete", "--uri", uri)
 
 
-def offline_audio():
-    # Only the disposable debug install permits run-as. Seed the cache with no live book source.
+def seed_offline_media(*, audio):
+    # Only the disposable debug install permits run-as. Seed a book with no live source.
     assert APP == "com.farfarfun.funread.flutter.debug"
-    shell("am", "force-stop", APP)
-    root = "databases/"
-    db = root + "funread.db"
-    key = "00000000-0000-4000-8000-000000000001"
-    directory = root + "media/" + key
+    path = copy_device_database()
+    db = "databases/funread.db"
+    key = "00000000-0000-4000-8000-00000000000" + ("1" if audio else "2")
+    directory = "databases/media/" + key
     shell("run-as", APP, "mkdir", "-p", directory)
+
     def write_fixture(target, data):
         adb("shell", "-T", "run-as", APP, "sh", "-c", f"'cat > {target}'", data=data)
         assert shell("run-as", APP, "toybox", "sha256sum", target).split()[0] == sha256(data).hexdigest()
 
-    write_fixture(directory + "/0", (FIXTURES / "ci.wav").read_bytes())
-    path = FIXTURES / "funread.db"
-    files = shell("run-as", APP, "ls", root).splitlines()
-    for suffix in ("", "-wal"):
-        if path.name + suffix in files:
-            Path(str(path) + suffix).write_bytes(adb("exec-out", "run-as", APP, "cat", db + suffix))
-    url = "https://audio.example.invalid/book"
+    files = ["ci.wav"] if audio else ["cover.png", "cover.png"]
+    for i, name in enumerate(files):
+        write_fixture(f"{directory}/{i}", (FIXTURES / name).read_bytes())
+    origin = "https://audio.example.invalid" if audio else "https://manga.example.invalid"
+    url = origin + "/book"
     track = url + "/track"
     conn = sqlite3.connect(path)
     try:
         with conn:
-            conn.execute("INSERT INTO books(bookUrl,name,type,origin,totalChapterNum,durChapterPos) VALUES(?,?,32,?,1,65000)",
-                         (url, "OfflineAudio", "https://audio.example.invalid"))
+            conn.execute("INSERT INTO books(bookUrl,name,type,origin,totalChapterNum,durChapterPos) VALUES(?,?,?,?,1,?)",
+                         (url, "OfflineAudio" if audio else "OfflineManga", 32 if audio else 64,
+                          origin, 65000 if audio else 1))
             conn.execute("INSERT INTO chapters(bookUrl,url,title,[index],baseUrl,isVolume,isVip,isPay) VALUES(?,?,?,0,?,0,0,0)",
-                         (url, track, "OfflineTrack", url))
+                         (url, track, "OfflineTrack" if audio else "OfflinePages", url))
             conn.execute("INSERT INTO caches(key,value,deadline) VALUES(?,?,0)",
-                         (f"media:{len(url)}:{url}:{track}", json.dumps([key, 1, True])))
+                         (f"media:{len(url)}:{url}:{track}", json.dumps([key, len(files), audio])))
         assert conn.execute("pragma integrity_check").fetchall() == [("ok",)]
+        assert conn.execute("pragma wal_checkpoint(truncate)").fetchone()[0] == 0
     finally:
         conn.close()
     shell("run-as", APP, "rm", "-f", db + "-shm", db + "-wal")
-    data = path.read_bytes()
-    write_fixture(db, data)
+    write_fixture(db, path.read_bytes())
     launch()
+    return url
+
+
+def offline_manga():
+    url = seed_offline_media(audio=False)
+    locate("^全部", tap=True)
+    locate("OfflineManga", tap=True, scroll=True)
+    locate(r"OfflinePages.*页数2/2.*总进度100[.]0%")
+    screen("offline-manga-page")
+    width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+    shell("input", "tap", width // 2, height // 2)
+    locate(labels["more_options"], tap=True)
+    locate("预下载10页")
+    locate(labels["hide_manga_title"], tap=True, scroll=True)
+    locate("添加书签", tap=True)
+    back()
+    locate(r"OfflinePages.*页数2/2")
+    conn = sqlite3.connect(copy_device_database())
+    try:
+        assert conn.execute("SELECT durChapterIndex, durChapterPos FROM books WHERE bookUrl=?", (url,)).fetchone() == (0, 1)
+        assert conn.execute("SELECT chapterIndex, chapterPos FROM bookmarks WHERE bookName='OfflineManga'").fetchall() == [(0, 1)]
+    finally:
+        conn.close()
+    launch()
+    locate("OfflineManga", tap=True, scroll=True)
+    locate(r"OfflinePages.*页数2/2")
+    shell("input", "tap", width // 2, height // 2)
+    locate(labels["chapter_list"], tap=True)
+    locate("^书签", tap=True)
+    locate("第 2 页")
+    screen("offline-manga-bookmark")
+    back()
+    back()
+    launch()
+
+
+def offline_audio():
+    seed_offline_media(audio=True)
     locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
     def pause_background(*, sleep=False):
@@ -2060,14 +2217,15 @@ def private_http_subscription():
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write('<li><a href="/book">内网书单</a></li>'.encode())
+            self.wfile.write('<li><a href="/book">内网书单</a><section><p>本地订阅正文</p></section></li>'.encode())
 
     # The Android emulator routes 10.0.2.2 to the runner's loopback interface.
     with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             source = {"sourceUrl": f"http://10.0.2.2:{server.server_port}/feed", "sourceName": "内网订阅",
-                      "enabled": True, "ruleArticles": "li", "ruleTitle": "a@text", "ruleLink": "a@href"}
+                      "enabled": True, "ruleArticles": "li", "ruleTitle": "a@text", "ruleLink": "a@href",
+                      "ruleDescription": "section@html"}
             link = "funread://source/rssSource?" + urlencode({"src": json.dumps([source])})
             shell("am", "start", "-a", "android.intent.action.VIEW", "-p", APP, "-d", link)
             locate("导入订阅源")
@@ -2078,6 +2236,24 @@ def private_http_subscription():
             locate("内网订阅", tap=True, scroll=True)
             locate("内网书单")
             screen("private-http-feed")
+            locate("内网书单", tap=True)
+            locate("本地订阅正文")
+            locate("^" + labels["out_favorites"] + "$", tap=True)
+            locate("默认分组")
+            locate("^" + labels["ok"] + "$", tap=True)
+            locate(labels["in_favorites"])
+            locate(labels["more_options"], tap=True)
+            locate(labels["open_in_browser"])
+            back()
+            screen("private-http-article")
+            back()
+            locate(labels["more_options"], tap=True)
+            locate(labels["read_record"], tap=True)
+            locate("内网书单", tap=True)
+            locate("本地订阅正文")
+            locate(labels["in_favorites"], tap=True)
+            locate("^删除$", tap=True)
+            locate("^" + labels["out_favorites"] + "$")
             shell("am", "force-stop", APP)
             launch()
             locate(labels["bookshelf"])
@@ -2632,6 +2808,7 @@ def run():
     check("transfer-timeout", transfer_timeout)
     check("legacy-restore", legacy_restore)
     if APP.endswith(".debug"):
+        check("offline-manga", offline_manga)
         check("offline-audio", offline_audio)
         if Path("build/baseline.apk").exists():
             check("reverse-restore", reverse_restore)

@@ -6,6 +6,30 @@ Future<List> _request(int handle, String action, Object? arguments) => Isolate.r
   return response as List;
 });
 
+const sourceCheckKeys = ['search', 'discover', 'info', 'chapters', 'content'];
+
+int? sourceCheckSeconds(Object? value) {
+  final seconds = value is int ? value : value is String ? int.tryParse(value, radix: 10) : null;
+  // Dart stores the duration as a signed 64-bit count of microseconds.
+  return seconds != null && seconds > 0 && seconds <= 0x7fffffffffffffff ~/ Duration.microsecondsPerSecond
+      ? seconds : null;
+}
+
+Map<String, dynamic> sourceChecks(Object? value) {
+  final options = value is Map ? value : const {};
+  final info = options['info'] != false;
+  final chapters = info && options['chapters'] != false;
+  final discover = options['discover'] != false;
+  return {
+    'seconds': '${sourceCheckSeconds(options['seconds']) ?? 180}',
+    'search': !discover || options['search'] != false,
+    'discover': discover,
+    'info': info,
+    'chapters': chapters,
+    'content': chapters && options['content'] != false,
+  };
+}
+
 const exportCharsets = ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'UTF-16', 'UTF-16LE', 'ASCII'];
 
 String? exportEncoding(Object? value) {
@@ -15,35 +39,80 @@ String? exportEncoding(Object? value) {
   return exportCharsets.contains(name) ? name : null;
 }
 
+// A book's explicit useReplaceRule is resolved from the latest database row.
+bool defaultBookReplacement(Map book, bool enabled) {
+  final type = book['type'] as int? ?? 0;
+  final String name = book['originName'] ?? book['bookUrl'] ?? '';
+  return enabled && (type & 64) == 0 && !(book['origin'] == 'loc_book' && name.toLowerCase().endsWith('.epub'));
+}
+
 String bookAuthor(String value) => value.replaceAll(RegExp(r'^\s*作\s*者[:：\s]+|\s+著'), '').trim();
+
+String? bookCoverPath(Map book) =>
+    (book['customCoverUrl'] ?? '').isEmpty ? book['coverUrl'] : book['customCoverUrl'];
 
 Future<String> exportFilename(String name, String rawAuthor, String script, {int? volume}) async {
   final author = bookAuthor(rawAuthor);
-  final fallback = '$name 作者：$author${volume == null ? "" : " [$volume]"}';
-  if (script.trim().isEmpty || script.length > 4096) return fallback;
+  return await exportFilenameRule(name, author, script, volume: volume) ??
+      '$name 作者：$author${volume == null ? "" : " [$volume]"}';
+}
+
+Future<List<String>?> importFilenameRule(String filename, String script) async {
+  if (script.trim().isEmpty || script.length > 4096 || script.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) {
+    return null;
+  }
+  final dot = filename.lastIndexOf('.');
+  final stem = dot < 0 ? filename : filename.substring(0, dot);
+  return Isolate.run(() {
+    try {
+      final result = sourceScript('globalThis.name = ""; globalThis.author = "";\n$script\n;[name, author]', {'src': stem});
+      if (result is! List || result.length != 2 ||
+          result.any((value) => value != null && value is! String && value is! num)) {
+        return null;
+      }
+      final name = result.first?.toString() ?? '';
+      final author = result.last?.toString() ?? '';
+      if (name.trim().isEmpty || [name, author].any((value) =>
+          value.length > 4096 || utf8.encode(value).length > 4096 || value.contains(RegExp(r'[\x00-\x1f\x7f-\x9f]')))) {
+        return null;
+      }
+      return [name, author.length == stem.length ? '' : author];
+    } on Exception {
+      // Android falls back to the built-in patterns when the filename script fails.
+      return null;
+    }
+  });
+}
+
+Future<String?> exportFilenameRule(String name, String author, String script, {int? volume}) async {
+  if (script.trim().isEmpty || script.length > 4096 || script.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) {
+    return null;
+  }
   return Isolate.run(() {
     try {
       final result = sourceScript('var name=book.name, author=book.author, epubIndex=${jsonEncode(volume ?? "")};\n$script', {
         'book': {'name': name, 'author': author},
       });
       if (result is String && result.trim().isNotEmpty) return result;
+      if (result is num) return result.toString();
     } on FormatException {
-      return fallback;
+      return null;
     } on ScriptRequest {
-      return fallback;
+      return null;
     }
-    return fallback;
+    return null;
   });
 }
 
 enum ChapterRefresh { current, after, all }
 
 class ChapterContent {
-  const ChapterContent(this.text, [this.images = const [], this.anchors = const []]);
+  const ChapterContent(this.text, [this.images = const [], this.anchors = const [], this.changes]);
   ChapterContent.fromList(List row) : this(row[0], List<String>.from(row[1]), List<int>.from(row[2]));
   final String text;
   final List<String> images;
   final List<int> anchors;
+  final Map<String, String?>? changes;
 }
 
 class Library {
@@ -51,22 +120,62 @@ class Library {
   final String directoryPath;
 
   final int _handle;
-  int threadCount = 4;
+  int threadCount = 16;
   int? sourceEditMaxLine;
+  Map<String, dynamic> checkOptions = sourceChecks(null);
+  String checkKeyword = '我的';
   bool coverOnlyWifi = false;
+  bool replaceEnableDefault = true;
+  bool ignoreAudioFocus = false, readAloudWakeLock = false, audioPlayWakeLock = false;
+  bool pauseReadAloudWhilePhoneCalls = false;
+  bool _tocCountWords = true;
+  String bookImportFileName = '';
+  int localBookImportSort = 0;
   String exportCharset = 'UTF-8', bookExportFileName = '', episodeExportFileName = '';
-  bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false;
+  String exportType = 'TXT';
+  String exportIndent = '　　';
+  Map exportLabels = const {};
+  Uri? exportBookPath;
+  bool exportToWebDav = false, parallelExportBook = false;
+  bool precisionSearch = false, exportUseReplace = true, exportNoChapterName = false, exportPictureFile = false;
+  bool enableCustomExport = false;
 
   void preferences(Map values) {
-    threadCount = values['threadCount'] ?? 4;
+    threadCount = switch (values['threadCount']) {
+      final int count when count >= 1 && count <= 999 => count,
+      _ => 16,
+    };
     sourceEditMaxLine = values['sourceEditMaxLine'];
+    checkOptions = sourceChecks(values['checkSource']);
     coverOnlyWifi = values['loadCoverOnlyWifi'] == true;
+    replaceEnableDefault = values['replaceEnableDefault'] != false;
+    ignoreAudioFocus = values['ignoreAudioFocus'] == true;
+    pauseReadAloudWhilePhoneCalls = values['pauseReadAloudWhilePhoneCalls'] == true;
+    readAloudWakeLock = values['readAloudWakeLock'] == true;
+    audioPlayWakeLock = values['audioPlayWakeLock'] == true;
+    _tocCountWords = values['readingStyle']?['tocCountWords'] != false;
     exportCharset = exportEncoding(values['exportCharset']) ?? 'UTF-8';
+    exportType = values['exportType'] == 1 ? 'EPUB' : 'TXT';
+    exportIndent = '　' * switch (values['readingStyle']?['indent']) {
+      final int count when count >= 0 && count <= 4 => count,
+      _ => 2,
+    };
+    exportToWebDav = values['webDavCacheBackup'] == true;
+    parallelExportBook = values['parallelExportBook'] == true;
+    if (values['exportBookPath'] case final String path) {
+      final folder = Uri.tryParse(path);
+      exportBookPath = folder != null && (folder.scheme == 'file' && folder.path.startsWith('/') ||
+          folder.scheme == 'content' && folder.pathSegments.firstOrNull == 'tree') ? folder : null;
+    }
+    bookImportFileName = values['bookImportFileName'] ?? '';
+    localBookImportSort = switch (values['localBookImportSort']) { 1 => 1, 2 => 2, _ => 0 };
     episodeExportFileName = values['episodeExportFileName'] ?? '';
     bookExportFileName = values['bookExportFileName'] ?? '';
     precisionSearch = values['precisionSearch'] == true;
     exportUseReplace = values['exportUseReplace'] != false;
     exportNoChapterName = values['exportNoChapterName'] == true;
+    exportPictureFile = values['exportPictureFile'] == true;
+    enableCustomExport = values['enableCustomExport'] == true;
   }
 
   int sourceWorkers(int count) {
@@ -144,12 +253,20 @@ class Library {
     return Isolate.run(() => storedArticles((id, origin, category)));
   }
 
-  Future<List> syncProgress(Map book, String? remote, {bool preview = false}) async =>
-      await _call(preview ? 'previewProgress' : 'syncProgress', [book, remote, DateTime.now().millisecondsSinceEpoch]);
+  Future<List> syncProgress(Map book, String? remote, {bool preview = false, bool reading = false}) async {
+    final now = DateTime.now();
+    return await _call(preview ? 'previewProgress' : 'syncProgress', [
+      book, remote, now.millisecondsSinceEpoch,
+      if (reading) [now.year, now.month, now.day],
+    ]);
+  }
   Future<List> backupAccounts(String path, String password) async =>
       await _call('backupAccounts', [path, password]);
   Future<String> backupAndroid(Object preferences) async => await _call('backupAndroid', preferences);
   Future<String> backup(Map settings) async => await _call('backup', settings);
+  Future<void> shrinkDatabase() => _call('shrinkDatabase');
+  Future<void> clearExpired(DateTime now, {required bool search}) =>
+      _call('clearExpired', [now.millisecondsSinceEpoch, search]);
   Future<Map> restore(String path, {List<String> exclude = const []}) async => await _call('restore', [path, exclude]);
   Future<List<Map>> books() => _read('books');
   Future<List<Map>> groups({bool all = false}) => _read(all ? 'manageGroups' : 'groups');
@@ -161,6 +278,7 @@ class Library {
   Future<bool> hasDirectory(String url) async => await _call('hasDirectory', [url]);
   Future<List<Map>> directory(String url, [String query = '']) =>
       query.isEmpty ? _read('chapters', [url]) : _read('chapterSearch', [url, query]);
+  Future<Map?> chapterRow(String url, int index) async => (await _read('chapter', [url, index])).firstOrNull;
   Future<Map?> lastRead() async => (await _read('lastRead')).firstOrNull;
   Future<Map?> book(String url) async => (await _read('book', [url])).firstOrNull;
   Future<Map?> named(String name, [String? author]) async =>
@@ -169,12 +287,17 @@ class Library {
   Future<List<Map>> history({bool recent = false, String query = ''}) =>
       query.isEmpty ? _read(recent ? 'recent' : 'history') : _read('searchHistory', [query]);
   Future<List<Map>> allSources(bool rss) => rss ? rssSources() : _read('bookSources');
+  Future<List<Map>> usedBookSources() => _read('usedBookSources');
   Future<List<Map>> candidates(String name) => _read('candidates', [name]);
   Future<int> sourceChapter(int index, int total, String title, List<Map> chapters) async =>
       await _call('sourceChapter', [index, total, title, [for (final chapter in chapters) chapter['title']]]);
   Future<bool> hasChapterEdits(String url) async => await _call('hasChapterEdits', [url]);
-  Future<void> cacheCandidates(Map source, String name, List<Map> rows) => _call('cacheCandidates', [
+  Future<void> cacheCandidates(Map source, String name, List<Map> rows, {bool coverOnly = false}) =>
+      _call(coverOnly ? 'cacheCover' : 'cacheCandidates', [
     source['bookSourceUrl'], source['lastUpdateTime'], name, DateTime.now().millisecondsSinceEpoch, rows,
+  ]);
+  Future<void> cacheSearch(Map source, int started, List<Map> rows) => _call('cacheSearch', [
+    source['bookSourceUrl'], source['lastUpdateTime'], null, started, rows,
   ]);
   Future<Map> source(bool rss, String key) async {
     final rows = await _read(rss ? 'rssSource' : 'bookSource', [key]);
@@ -186,6 +309,8 @@ class Library {
   Future<void> saveVariable(String url, String old, String value) => _call('saveVariable', [url, old, value]);
   Future<void> saveBookVariable(Map book, String value) =>
       _call('saveBookVariable', [..._identity(book), book['variable'], value]);
+  Future<void> saveBookCover(Map book, String cover) =>
+      _call('saveBookCover', [..._identity(book), book['customCoverUrl'], cover]);
   Future<Map> runtimeSource(Map row, {bool session = true}) async {
     final String? url = row['bookSourceUrl'] ?? row['sourceUrl'];
     if (url == null || url.isEmpty) return row;
@@ -196,8 +321,8 @@ class Library {
   Future<void> articleSettings(Map source, int style, {bool clear = false}) =>
       _call(clear ? 'clearArticles' : 'articleStyle', [source['sourceUrl'], source['lastUpdateTime'], style]);
 
-  Future<void> articleContent(Map source, String link, String content) =>
-      _call('articleContent', [source['sourceUrl'], link, source['lastUpdateTime'], content]);
+  Future<void> articleContent(Map source, String link, String content, {String? variable}) =>
+      _call('articleContent', [source['sourceUrl'], link, source['lastUpdateTime'], content, variable, source[#variable]]);
 
   Future<void> saveSubscription(Map? row, String name, String url, int type) => _call('saveSubscription', [
     row,
@@ -344,8 +469,8 @@ class Library {
     [draft['name'].trim(), draft['author'].trim(), draft['type'], draft['cover'].trim(), draft['intro']],
   ]);
   Future<void> removeBooks(List<Map> rows) => _call('removeBooks', rows.map(_identity).toList());
-  Future<void> orderBooks(List<Map> rows) => _call('setOrder', [
-    {for (final (i, row) in rows.indexed) row['bookUrl']: i},
+  Future<void> orderBooks(List<Map> rows) => _call('orderSelectedBooks', [
+    for (final row in rows) [_identity(row), row['order']],
   ]);
   Future<void> showGroup(Map row, bool show) => _call('showGroup', [_group(row), show]);
   Future<void> orderGroups(List<Map> rows) => _call('orderGroups', [
@@ -361,7 +486,7 @@ class Library {
     book,
     entries,
     version,
-    [..._identity(previous), previous['lastCheckTime'], discardEdits, changeType],
+    [..._identity(previous), previous['lastCheckTime'], discardEdits, changeType, previous['variable'] ?? ''],
     DateTime.now().millisecondsSinceEpoch,
   ]);
   Future<void> onlineBook(Map book, List<Map> entries, int version, {int? previous, bool auto = false}) => _call(
@@ -379,6 +504,7 @@ class Library {
   ) async => await _call('subscribe', {
     'origin': source['sourceUrl'],
     'revision': source['lastUpdateTime'],
+    'sourceVariable': ?source[#variable],
     'sort': sort,
     'items': rows,
     'now': DateTime.now().millisecondsSinceEpoch,
@@ -392,6 +518,7 @@ class Library {
       _call('starArticle', [origin, link, DateTime.now().millisecondsSinceEpoch]);
   Future<Map?> favorite(String origin, String link) async => (await _read('favorite', [origin, link])).firstOrNull;
   Future<List<Map>> rssHistory() => _read('rssHistory');
+  Future<Map?> historyArticle(String link) async => (await _read('historyArticle', [link])).firstOrNull;
   Future<List<Map>> rssSources() => _read('rssSources');
   Future<Map?> article(String origin, String link) async => (await _read('article', [origin, link])).firstOrNull;
   Future<List<Map>> servers() => _read('servers');
@@ -399,16 +526,28 @@ class Library {
   Future<List<String>> filtered(Map book, List<String> text, {
     bool title = false, String chapter = '',
   }) async {
-    final args = [book['bookUrl'] ?? '', book['name'], book['origin'], title, text, chapter];
+    final args = [
+      book['bookUrl'] ?? '', book['name'], book['origin'], title, text, chapter,
+      null, defaultBookReplacement(book, replaceEnableDefault),
+    ];
     return List<String>.from(await _call('filteredText', args));
   }
 
-  Future<({String text, List<int> effective, int? titleOffset})> filteredChapter(Map book, Map row, String text) async {
+  Future<({String text, List<int> effective, int? titleOffset, List<int> anchors})> filteredChapter(
+      Map book, Map row, String text, {List<int> anchors = const [], bool useReplace = true}) async {
     final result = await _call('filteredChapter', [
       book['bookUrl'], book['name'], book['origin'], false, [text], row['rawTitle'] ?? row['title'],
-      [row['url'], row['title']],
+      [row['url'], row['rawTitle'] == null || !useReplace ? null : row['title']],
+      defaultBookReplacement(book, replaceEnableDefault),
+      if (anchors.isNotEmpty || !useReplace) anchors,
+      if (!useReplace) false,
     ]);
-    return (text: result[0] as String, effective: List<int>.from(result[1]), titleOffset: result[2] as int?);
+    return (
+      text: result[0] as String,
+      effective: List<int>.from(result[1]),
+      titleOffset: result[2] as int?,
+      anchors: anchors.isEmpty ? anchors : List<int>.from(result[3]),
+    );
   }
 
   Future<List<Map>> readingDirectory(Map book) async {
@@ -458,6 +597,7 @@ class Library {
   Future<List> replacements() async => await _call('replacements');
   Future<List> searchSources(String groups) async => await _call('searchSources', groups);
   Future<void> saveQuery(String term) => _call('recordQuery', [term, DateTime.now().millisecondsSinceEpoch]);
+  Future<void> deleteHistory(Map row) => _call('deleteHistory', [row['word'], row['usage'], row['lastUseTime']]);
   Future<void> clearHistory() => _call('clearHistory');
   Future<void> clearRssHistory() => _call('clearRssHistory');
   Future<void> clearRecords() => _call('clearRecords');
@@ -483,11 +623,24 @@ class Library {
   ]);
 
   Future<List> unpack(String url) async => await _call('unpack', [url]);
-  Future<String> importLocal(String url, String filename, {int? pages, Map? previous}) async =>
-      await _call(previous == null ? 'importLocal' : 'attachLocal', [
-        url, filename, DateTime.now().millisecondsSinceEpoch, pages,
-        if (previous != null) [previous['bookUrl'], previous['name'], previous['author']],
-      ]);
+  Future<String> importLocal(String url, String filename, {
+    int? pages, Map? previous, String? charset, String? archiveName, int? remoteRevision, Map<int, String> groups = const {},
+  }) async {
+    final credits = previous == null ? await importFilenameRule(filename, bookImportFileName) : null;
+    final options = {
+      'credits': ?credits,
+      'charset': ?charset,
+      'remoteRevision': ?remoteRevision,
+      'archiveName': ?archiveName,
+      if (groups.isNotEmpty) 'groups': {for (final group in groups.entries) group.key.toString(): group.value},
+    };
+    return await _call(previous == null ? 'importLocal' : 'attachLocal', [
+      url, filename, DateTime.now().millisecondsSinceEpoch, pages,
+      if (previous != null) [previous['bookUrl'], previous['name'], previous['author']]
+      else if (options.isNotEmpty) null,
+      if (options.isNotEmpty) options,
+    ]);
+  }
   Future<List?> downloadRange(String url) async => await _call('downloadRange', [url]);
   Future<void> saveDownloadRange(String url, String first, String last) =>
       _call('saveDownloadRange', [url, first, last]);
@@ -501,6 +654,7 @@ class Library {
     return _call('editChapter', [
       row['bookUrl'], row['index'], row['url'], previous, body,
       title == original ? null : [original, title],
+      _tocCountWords,
     ]);
   }
 
@@ -541,34 +695,44 @@ class Library {
   Future<List> liveMedia() async => await _call('liveMedia');
   Future<void> cacheMedia(Map source, Map chapter, String info, {ChapterContent? page}) =>
       _cache('cacheMedia', source, chapter, info, page);
+  Future<void> mediaChapter(Map source, Map chapter, Map<String, String?> changes) => _call('mediaChapter', [
+    chapter['bookUrl'], chapter['index'], chapter['url'], source['bookSourceUrl'], source['lastUpdateTime'], changes,
+  ]);
+  Future<bool> prefetchText(Map source, Map chapter, ChapterContent page) async =>
+      await _cache('prefetchText', source, chapter, page.text, page) == 1;
   Future<void> cacheText(Map source, Map chapter, ChapterContent page, {ChapterRefresh? refresh}) =>
       _cache(switch (refresh) {
         ChapterRefresh.after => 'refreshAfter',
         ChapterRefresh.all => 'refreshAll',
         _ => 'cacheText',
       }, source, chapter, page.text, page);
-  Future<void> _cache(String action, Map source, Map chapter, String text, ChapterContent? page) => _call(action, [
+  Future<dynamic> _cache(String action, Map source, Map chapter, String text, ChapterContent? page) => _call(action, [
     chapter['bookUrl'],
     chapter['index'],
     chapter['url'],
     source['bookSourceUrl'],
     source['lastUpdateTime'],
     text,
-    if (page != null && page.images.isNotEmpty) [page.images, page.anchors],
+    if (page != null) [page.images, page.anchors],
+    if (action != 'cacheMedia') _tocCountWords,
+    if (action != 'cacheMedia' && page?.changes != null) page!.changes,
   ]);
+  Future<void> clearPrefetch() => _call('clearPrefetch');
   Future<void> clearText(String url) => _call('clearText', [url]);
+  Future<void> clearSelectedCache(List<Map> books) => _call('clearSelectedCache', books.map(_identity).toList());
   Future<List<List<int>>> epubPlan(String scope, int count, int size) async {
     final List parts = await _call('epubPlan', [scope, count, size]);
     return [for (final List part in parts) List<int>.from(part)];
   }
 
-  Future<String> exportText(Map book, List<Map> chapters, bool epub, String uuid, {int? volume}) async =>
+  Future<String> exportText(Map book, List<Map> chapters, bool epub, String uuid,
+      {int? volume, List<List<String>>? assets, Uint8List? cover, List<String>? textLayout}) async =>
       await _call('exportText', [
         book['bookUrl'],
         book['origin'],
         book['name'],
         book['author'],
-        book['customIntro'] ?? book['intro'] ?? '',
+        (book['customIntro'] ?? '').isEmpty ? book['intro'] ?? '' : book['customIntro'],
         DateTime.now().toUtc().toIso8601String().substring(0, 10),
         uuid,
         epub,
@@ -581,6 +745,15 @@ class Library {
         exportCharset,
         await exportFilename(book['name'], book['author'],
             volume == null ? bookExportFileName : episodeExportFileName, volume: volume),
+        exportPictureFile,
+        bookAuthor(book['author']),
+        assets,
+        cover == null ? null : base64Encode(cover),
+        parallelExportBook,
+        book['kind']?.toString() ?? '',
+        book['wordCount']?.toString() ?? '',
+        defaultBookReplacement(book, replaceEnableDefault),
+        textLayout,
       ]);
   Future<ChapterContent> chapterPage(Map entry) async =>
       ChapterContent.fromList(await _call('chapterPage', [entry['bookUrl'], entry['index'], entry['url']]));

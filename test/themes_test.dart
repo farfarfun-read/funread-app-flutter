@@ -96,6 +96,21 @@ void main() {
     expect(tester.getSize(find.ancestor(of: find.text('显示发现'), matching: find.byType(InkWell))).height, 63);
   });
 
+  testWidgets('Web 服务地址长按打开操作菜单，不触发开关', (tester) async {
+    const url = 'http://192.168.0.20:1122';
+    var held = 0;
+    final changes = <bool>[];
+    await tester.pumpWidget(MaterialApp(home: Material(child: preferenceSwitch(
+      const {'background': 0xfff6f7fb, 'text': 0xff222222}, 'Web 服务', url, true, changes.add,
+      leading: const Icon(Icons.public), hold: () => held++,
+    ))));
+    await tester.longPress(find.text(url));
+    expect(held, 1);
+    expect(changes, isEmpty);
+    await tester.tap(find.text('Web 服务'));
+    expect(changes, [false]);
+  });
+
   testWidgets('WebDav 英文目录与设备名不套用中文说明行高', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Material(child: ListView(children: [
       for (final label in ['funread', 'sdk_gphone64_x86_64', '输入你的服务器地址'])

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,9 +8,12 @@ import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/change_source.dart';
 import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/manga_cache.dart';
+import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/search_scope.dart';
 import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app_flutter/speech_stream.dart';
 
 late final String _origin;
 
@@ -43,6 +47,7 @@ final _source = {
     'chapterList': '-li',
     'chapterName': 'text',
     'chapterUrl': 'a@href',
+    'updateTime': 'a@data-at',
     'isVolume': 'b@text',
     'nextTocUrl': '.next@href',
   },
@@ -52,12 +57,17 @@ final _source = {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late HttpServer server;
+  Completer<void>? speechTail;
   final agents = <String?>[];
   final requests = <({Uri uri, String method, String? cookie, String? authorization, String body})>[];
   late final routes = <String, String>{
+    '/covers': '<li><a href="/a">雪 作者：林</a><b>作者：林 著</b><img src="/a.png"><i>12420</i></li>'
+        '<li><a href="/a">旧版</a></li><li><a href="/b">月</a><img src="file:///private"></li>',
+    '/direct': '<main><h1>春 林 著</h1><b>作者：林</b><i>10000</i><a href="toc">目录</a></main>',
     '/explore': '<a href="/book">雪月</a>',
     '/novel/index': '<main><a href="toc">章节</a><img src="../cover.png"><p>介绍</p></main>',
-    '/novel/toc': '<li><a href="/two">乙</a></li><a class="next" href="page2">下页</a>',
+    '/novel/toc': '<li><a href="/two" data-at="昨天" data-vip="1" data-pay="NO">乙</a></li>'
+        '<a class="next" href="page2">下页</a>',
     '/novel/page2': '<li><a href="/two">重复</a></li><li><a href="/one">甲</a></li><li><b>上卷</b></li>',
     '/one': '<p>广告起</p><a class="next" href="/part2">下页</a>',
     '/part2': '<p>终</p><a class="next" href="/two">下章</a>',
@@ -130,6 +140,26 @@ void main() {
       final response = request.response;
       response.headers.contentType = ContentType.html;
       switch (uri.path) {
+        case '/page.png':
+          response.headers.contentType = ContentType('image', 'png');
+          response.add([...base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='), requests.length]);
+        case '/speech/retry':
+          response.statusCode = 307;
+          response.headers.set('location', '/speech/live');
+        case '/speech/live' || '/speech/cancel':
+          response.bufferOutput = false;
+          response.headers.contentType = ContentType('audio', 'mpeg');
+          response.contentLength = 5;
+          response.add([11, 22, 33]);
+          await response.flush();
+          if (uri.path == '/speech/cancel') {
+            // Leave the response open until the client disconnects.
+            return;
+          }
+          await speechTail?.future;
+          response.add([44, 55]);
+        case '/speech/empty':
+          response.headers.contentType = ContentType('audio', 'mpeg');
         case final path when path.startsWith('/bookProgress/') && request.method == 'PUT':
           response.statusCode = request.headers.value('if-none-match') == '*' ? 201 : 412;
         case '/funread/' when request.method == 'PROPFIND':
@@ -176,6 +206,7 @@ void main() {
   setUp(() {
     agents.clear();
     requests.clear();
+    speechTail = null;
     FlutterSecureStorage.setMockInitialValues({});
   });
   Future<void> connect(Future<void> Function() run) => HttpOverrides.runWithHttpOverrides(
@@ -189,6 +220,99 @@ void main() {
     expect(articleBody({'content': '正文', 'description': '摘要'}), '正文');
     expect(articleBody(null), isEmpty);
   });
+
+  test('自动漫画缓存按登录状态区分，同一本书更换账号或退出后不读取其他账号页面', () => connect(() async {
+    final db = await _library();
+    final source = {..._source, #session: true, 'lastUpdateTime': 1};
+    Future<int> page() async => (await mangaImage(db, '漫画', '章节', '$_origin/page.png', source)).last;
+    expect(await page(), 1);
+    await saveSession(source, 'sid=first');
+    expect(await page(), 2);
+    expect(await page(), 2);
+    await saveSession(source, 'sid=second');
+    expect(await page(), 3);
+    await saveSession(source, null);
+    expect(await page(), 1);
+    expect(requests.map((request) => request.cookie), [null, 'sid=first', 'sid=second']);
+  }));
+
+  test('流式朗读先交付首批语音并保持单次 POST，播放器重试不会重复发送文本', () => connect(() async {
+    final tail = speechTail = Completer<void>();
+    addTearDown(() {
+      if (!tail.isCompleted) tail.complete();
+    });
+    final engine = {
+      'name': '示例',
+      'url': '$_origin/speech/live,{"method":"POST","body":"text={{speakText}}&rate={{speakSpeed}}"}',
+      'header': {'Cookie': 'private', 'Authorization': 'private'},
+      'contentType': 'audio/ogg',
+    };
+    final source = OnlineSpeechStream(engine, 'hello', 12);
+    await expectLater(source.request(4), throwsFormatException);
+    final audio = await source.request(0);
+    expect(audio.rangeRequestsSupported, false);
+    expect(audio.contentType, 'audio/ogg');
+    expect(audio.contentLength, isNull);
+    expect(requests, isEmpty);
+    final chunks = StreamIterator(audio.stream);
+    expect(await chunks.moveNext().timeout(const Duration(seconds: 10), onTimeout: () =>
+        fail('首段音频未到达，服务收到 ${requests.length} 次请求，源错误 ${source.failure}')), true);
+    expect(chunks.current, [11, 22, 33]);
+    expect(requests.single.method, 'POST');
+    expect(requests.single.body, 'text=hello&rate=12');
+    expect(requests.single.cookie, isNull);
+    expect(requests.single.authorization, isNull);
+    await expectLater(source.request(), throwsFormatException);
+    tail.complete();
+    expect(await chunks.moveNext(), true);
+    expect(chunks.current, [44, 55]);
+    expect(await chunks.moveNext(), false);
+    expect(source.failure, isNull);
+    expect(requests.length, 1);
+    expect(await onlineSpeech(engine, 'hello', 12, (_) {}), [11, 22, 33, 44, 55]);
+  }));
+
+  test('朗读中途取消不等待剩余内容，同站 307 也不能重复提交正文', () => connect(() async {
+    OnlineSpeechStream voice(String path) => OnlineSpeechStream({
+      'name': '测试',
+      'url': '$_origin/speech/$path,{"method":"POST","body":"text={{speakText}}"}',
+    }, 'private', 10);
+    final playing = voice('cancel');
+    final chunks = StreamIterator((await playing.request()).stream);
+    expect(await chunks.moveNext().timeout(const Duration(seconds: 10)), true);
+    expect(chunks.current, [11, 22, 33]);
+    playing.cancel();
+    playing.cancel();
+    expect(await chunks.moveNext().timeout(const Duration(seconds: 3)), false);
+    expect(playing.failure, isNull);
+    await expectLater(playing.request(), throwsFormatException);
+    final redirected = voice('retry');
+    await expectLater((await redirected.request()).stream.toList(), throwsFormatException);
+    expect(redirected.failure.toString(), isNot(contains('private')));
+    expect(requests.map((r) => r.uri.path), ['/speech/cancel', '/speech/retry']);
+    expect(requests.every((r) => r.body == 'text=private'), true);
+  }));
+
+  test('流式朗读取消不发起请求，拒绝非 HTTPS、空音频、网页和跨站跳转', () => connect(() async {
+    OnlineSpeechStream create(String url) => OnlineSpeechStream({
+      'name': '示例', 'url': url, 'contentType': 'audio/mpeg\r\nBad: 1',
+    }, 'private', 10);
+    final stopped = create('$_origin/speech/live')..cancel();
+    await expectLater(stopped.request(), throwsFormatException);
+    final paused = create('$_origin/speech/live');
+    final pending = await paused.request();
+    paused.cancel();
+    expect(await pending.stream.toList(), isEmpty);
+    for (final path in ['http://127.0.0.1:1', '$_origin/speech/empty', '$_origin/article', '$_origin/cross']) {
+      final source = create('$path?q={{speakText}}');
+      final audio = await source.request();
+      expect(audio.contentType, 'audio/mpeg');
+      await expectLater(audio.stream.toList(), throwsFormatException);
+      expect(source.failure.toString(), isNot(contains('private')));
+      await expectLater(source.request(), throwsFormatException);
+    }
+    expect(requests.map((r) => r.uri.path), ['/speech/empty', '/article', '/cross']);
+  }));
 
   test('confirmed login sends one POST without saved cookies and refuses even same-origin redirects',
       () => connect(() async {
@@ -209,6 +333,97 @@ void main() {
   test('封面规则解析相对图片地址并拒绝非网页地址', () => connect(() async {
     expect(await lookupCover('$_origin/novel/index', 'img@src', '月'), '$_origin/cover.png');
     await expectLater(lookupCover('file:///data/private', 'img@src', '月'), throwsFormatException);
+  }));
+
+  test('发现复用搜索规则，重名地址先去重再反转，封面搜索仅处理首本有效书', () => connect(() async {
+    final source = {
+      ..._source, 'ruleExplore': {},
+      'ruleSearch': {'bookList': '-li', 'name': 'a@text', 'author': 'b@text',
+        'bookUrl': 'a@href', 'coverUrl': 'img@src', 'wordCount': 'i@text'},
+    };
+    expect(hasSearchCover(_source), isFalse);
+    expect(hasSearchCover(source), isTrue);
+    final list = await onlineResults(source, '/covers', explore: true);
+    expect(list.map((book) => book['name']), ['月', '雪']);
+    expect(list.first['coverUrl'], isEmpty);
+    final book = (await onlineResults(source, '/covers', firstOnly: true)).single;
+    expect(book['name'], '雪');
+    expect(book['author'], '林');
+    expect(book['coverUrl'], '$_origin/a.png');
+    expect(book['wordCount'], '1.2万字');
+  }));
+
+  test('搜索直达详情和空列表回退均复用响应，改名需书源明确开启', () => connect(() async {
+    final rules = {'init': 'main', 'name': 'h1@text', 'author': 'b@text', 'wordCount': 'i@text', 'tocUrl': 'a@href'};
+    final source = {..._source, 'ruleSearch': {'bookList': 'li'}, 'ruleBookInfo': rules};
+    for (final pattern in ['', r'.*/direct']) {
+      final hits = await onlineResults({...source, 'bookUrlPattern': pattern}, '/direct');
+      expect(hits.single['name'], '春');
+      expect(hits.single['author'], '林');
+      expect(hits.single['wordCount'], '10000字');
+      expect(hits.single['bookUrl'], '$_origin/direct');
+      expect(hits.single['tocUrl'], '$_origin/toc');
+    }
+    expect(requests, hasLength(2));
+    expect(await onlineResults({...source, 'bookUrlPattern': r'.*/other'}, '/direct'), isEmpty);
+    final old = {'bookUrl': '$_origin/direct', 'name': '原书', 'author': '旧作者'};
+    final same = await onlineDetails(source, old);
+    expect([same['name'], same['author']], ['原书', '旧作者']);
+    final renamed = await onlineDetails({...source, 'ruleBookInfo': {...rules, 'canReName': '1'}}, old);
+    expect([renamed['name'], renamed['author']], ['春', '林']);
+  }));
+
+  test('预览选择封面不改原图，入架后选择默认图保留进度并拒绝覆盖较新的选择', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.source(false, _origin);
+    final hit = (await onlineResults(source, source['searchUrl'], key: '雪')).single;
+    final details = await onlineDetails(source, hit);
+    final selected = {...details, 'customCoverUrl': '$_origin/chosen.png'};
+    await db.cacheCandidates(source, '雪', [{...hit, 'coverUrl': selected['customCoverUrl']}], coverOnly: true);
+    expect((await db.candidates('雪')).single['coverUrl'], '$_origin/chosen.png');
+    expect(await db.book(hit['bookUrl']), isNull);
+    await db.previewOnline(selected, await onlineDirectory(source, details), source['lastUpdateTime']);
+    final preview = (await db.book(hit['bookUrl']))!;
+    expect(bookCoverPath(preview), '$_origin/chosen.png');
+    await db.finishPreview(preview, true);
+    await db.saveBookCover(preview, 'use_default_cover');
+    await expectLater(db.saveBookCover(preview, '$_origin/stale.png'), throwsFormatException);
+    final saved = (await db.book(hit['bookUrl']))!;
+    expect(bookCoverPath(saved), 'use_default_cover');
+    expect(saved['coverUrl'], '$_origin/cover.png');
+    expect(saved['durChapterTitle'], preview['durChapterTitle']);
+  }));
+
+  test('脚本变量逐书隔离，详情可以沿用和移除，换源缓存不留私有值', () => connect(() async {
+    final db = await _library();
+    final configured = {
+      ..._source,
+      'ruleSearch': {
+        'bookList': 'li',
+        'name': 'a@text@js:book.putVariable("slug",java.getString("a@href")); result',
+        'author': 'b@text@js:java.put("by", result); result',
+        'intro': '作者：@get:{by}',
+        'bookUrl': '@js:book.getVariable("slug")',
+      },
+      'ruleBookInfo': {
+        'intro': '@js:const slug = java.get("slug"); book.putVariable("slug",null); slug',
+        'author': '@get:{by}',
+      },
+    };
+    await db.importSources(false, false, [configured]);
+    final source = await db.source(false, _origin);
+    final hits = await onlineResults(source, '/covers');
+    expect(hits.map((r) => r['bookUrl']), ['$_origin/a', '$_origin/b']);
+    expect(hits.first['intro'], '作者：作者：林 著');
+    expect(hits.last['intro'], '作者：');
+    expect(jsonDecode(hits.last['variable'])['slug'], '/b');
+    final detail = await onlineDetails(source, {...hits.first, 'bookUrl': '$_origin/direct'});
+    expect(detail['intro'], '/a');
+    expect(jsonDecode(detail['variable']), isNot(contains('slug')));
+    expect(jsonDecode(hits.first['variable'])['slug'], '/a');
+    await db.cacheCandidates(source, hits.first['name'], [hits.first]);
+    expect((await db.candidates(hits.first['name'])).single, isNot(contains('variable')));
   }));
 
   test('用户代理可设置，书源请求头优先', () => connect(() async {
@@ -254,6 +469,8 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({
         'funread.webdav': jsonEncode([...account, false, 'funread', '手机', false, true]),
       });
+      expect(await checkSavedBackups(0, enabled: false), isNull);
+      expect(requests, isEmpty);
       expect(await checkSavedBackups(0), ('backup.zip', 180000));
       expect(requests.single.method, 'PROPFIND');
     }, _RealHttp());
@@ -308,6 +525,63 @@ void main() {
     expect(requests.last.body, 'q=%D1%A9+A');
   }));
 
+  test('批量换源跳过本地、同源和异类，失败后继续寻找同名作者并复核旧书', () => connect(() async {
+    final db = await _library();
+    final old = '$_origin/old';
+    routes['/batch'] = jsonEncode({'hits': [
+      {'url': '/foreign', 'title': '雪月', 'author': '其他作者'},
+      {'url': '/book', 'title': '雪月', 'author': '林舟'},
+    ]});
+    await db.importSources(false, false, [
+      {..._source, 'bookSourceUrl': old},
+      {..._source, 'searchUrl': '/batch?q={{key}}'},
+    ]);
+    final source = await db.source(false, _origin);
+    final book = {'bookUrl': old, 'origin': old, 'name': '雪月', 'author': '作者：林舟', 'tocUrl': '$_origin/novel/toc'};
+    await db.onlineBook(book, [
+      {'url': '$_origin/old/one', 'title': '甲', 'volume': false, 'vip': false, 'pay': false},
+    ], (await db.source(false, old))['lastUpdateTime']);
+    expect((await db.usedBookSources()).single['bookSourceUrl'], old);
+    final saved = (await db.book(old))!;
+    final task = BatchSourceChange();
+    final progress = <int>[];
+    await task.run(db, [
+      {...saved, 'origin': 'loc_book'}, {...saved, 'origin': _origin},
+      {...saved, 'type': 64}, {...saved, 'name': '不存在'}, saved,
+    ], source, 0, progress: progress.add, apply: (previous, pick) async {
+      await db.switchOnline(previous, pick.book, pick.chapters, pick.source['lastUpdateTime']);
+      return true;
+    });
+    expect(progress, [1, 2, 3, 4, 5]);
+    expect([task.changed, task.skipped, task.failed], [1, 3, 1]);
+    expect(task.firstFailure, contains('不存在'));
+    expect(await db.book(old), isNull);
+    expect((await db.usedBookSources()).single['bookSourceUrl'], _origin);
+    expect((await db.books()).single['author'], '林舟');
+    expect(requests.map((r) => r.uri.path), ['/batch', '/batch', '/book', '/novel/index', '/novel/toc', '/novel/page2']);
+  }));
+
+  test('批量换源取消后不写入，不等待剩余换源间隔或发送后续请求', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.source(false, _origin);
+    const book = {'bookUrl': 'old', 'name': '雪月', 'author': '1', 'type': 8, 'origin': 'site'};
+    final task = BatchSourceChange();
+    await task.run(db, [book, book], source, 9999, progress: (_) => task.stop(),
+        apply: (_, _) async => fail('已取消')).timeout(const Duration(seconds: 2));
+    expect(requests, isEmpty);
+    final wait = BatchSourceChange();
+    final positions = <int>[];
+    await wait.run(db, [book, book], source, 9999, progress: positions.add, apply: (_, _) async {
+      Future<void>.delayed(const Duration(milliseconds: 10), wait.stop);
+      return false;
+    }).timeout(const Duration(seconds: 5));
+    expect(positions, [1]);
+    expect(wait.stopped, true);
+    expect(wait.skipped, 1);
+    expect(requests.where((r) => r.uri.path == '/search'), hasLength(1));
+  }));
+
   test('自动换源只在书源丢失时尝试，同名同作者且当前章获取成功才切换', () => connect(() async {
     final db = await _library();
     final old = '$_origin/old';
@@ -346,9 +620,192 @@ void main() {
     expect(await db.book(old), isNull);
   }));
 
+  test('目录分页去重后按显示顺序执行 formatJs，gInt 连续，单章脚本错误保留原标题', () => connect(() async {
+    final book = {'bookUrl': '$_origin/book', 'tocUrl': '$_origin/novel/toc'};
+    Future<List> titles(String script, {bool reverse = false}) async {
+      final rows = await onlineDirectory({
+        ..._source, 'ruleToc': {..._source['ruleToc'] as Map, 'formatJs': script},
+      }, {...book, 'readConfig': jsonEncode({'reverseToc': reverse})});
+      return rows.map((row) => row['title']).toList();
+    }
+    const script = 'chapter.isVolume ? title : index + "-" + (++gInt) + ":" + title';
+    expect(await titles(script), ['上卷', '2-1:甲', '3-2:乙']);
+    expect(await titles(script, reverse: true), ['上卷', '2-2:甲', '1-1:乙']);
+    expect(await titles('if (index == 2) throw Error(); chapter.tag || title'), ['上卷', '甲', '昨天']);
+    expect(await titles('java.ajax("/script")'), ['上卷', '甲', '乙']);
+    expect(requests.any((row) => row.uri.path == '/script'), isFalse);
+    final source = {
+      ..._source,
+      'ruleToc': {
+        ..._source['ruleToc'] as Map,
+        'chapterName': 'text@js:chapter.putVariable("original",result); result',
+        'formatJs': '''
+          const name = chapter.getVariable("original");
+          chapter.putVariable("order", index);
+          chapter.putVariable("original", null);
+          if (index === 2) throw Error();
+          chapter.getVariable("order") + ":" + chapter.index + name''',
+      },
+    };
+    final saved = await onlineDirectory(source, {...book, 'readConfig': '{"reverseToc":true}'});
+    expect(saved.map((row) => row['index']), [2, 1, 0]);
+    expect(saved.map((row) => row['title']), ['3:2上卷', '甲', '1:0乙']);
+    expect(saved.map((row) => jsonDecode(row['variable'])), [{'order': '3'}, {'original': '甲'}, {'order': '1'}]);
+    final preview = await onlineDirectory(source, {...book, 'reverseToc': true});
+    expect(preview.map((row) => row['index']), [0, 1, 2]);
+    expect(preview.map((row) => row['title']), ['1:0乙', '甲', '3:2上卷']);
+    expect(preview.every((row) => row['bookUrl'] == book['bookUrl']), isTrue);
+  }));
+
+  test('更新前脚本刷新失效目录地址，只接受原书和同站脚本修改，失败保留原目录', () => connect(() async {
+    final db = await _library();
+    final book = {
+      'bookUrl': '$_origin/book', 'tocUrl': '$_origin/expired',
+      'name': '山海', 'author': '1', 'origin': _origin,
+    };
+    Map rule(String script) => {..._source, 'ruleToc': {..._source['ruleToc'] as Map, 'preUpdateJs': script}};
+    await db.importSources(false, false, [rule('java.refreshTocUrl()')]);
+    final source = await db.source(false, _origin);
+    final String url = book['bookUrl']!;
+    await db.onlineBook(book, [
+      {'url': '$_origin/one', 'title': '甲', 'vip': false, 'pay': false, 'volume': false},
+    ], source['lastUpdateTime']);
+    await updateOnlineDirectory(db, (await db.book(url))!);
+    expect((await db.book(url))!['tocUrl'], '$_origin/novel/toc');
+    expect((await db.directory(url)).map((row) => row['title']), ['上卷', '甲', '乙']);
+    expect((await prepareDirectory(rule('java.reGetBook()'), book))['tocUrl'], '$_origin/novel/toc');
+    final replay = await prepareDirectory(rule('''
+      const reply = java.ajax("/script");
+      java.refreshTocUrl();
+      if (!book.tocUrl.endsWith("/novel/toc") || reply !== "脚本回包") throw Error();
+      book.tocUrl += "?next=1";
+    '''), book);
+    expect(replay['tocUrl'], '$_origin/novel/toc?next=1');
+    expect(requests.where((request) => request.uri.path == '/script'), hasLength(1));
+    await expectLater(prepareDirectory(rule('java.refreshTocUrl(); book.tocUrl = "https://other.invalid/"'), book),
+        throwsFormatException);
+    await expectLater(prepareDirectory(rule('for(let i=0;i<4;i++) java.refreshTocUrl()'), book), throwsFormatException);
+    expect((await prepareDirectory(rule('book.tocUrl = "/toc"'), book))['tocUrl'], '$_origin/toc');
+    await expectLater(prepareDirectory(rule('book.tocUrl = "https://other.invalid/"'), book), throwsFormatException);
+    await expectLater(prepareDirectory(rule('java.reGetBook()'), {...book, 'bookUrl': '$_origin/old'}), throwsFormatException);
+    await db.importSources(false, true, [rule('throw Error()')]);
+    await expectLater(updateOnlineDirectory(db, (await db.book(url))!), throwsFormatException);
+    expect((await db.directory(url)).map((row) => row['title']), ['上卷', '甲', '乙']);
+    expect(requests.any((row) => row.uri.path == '/expired'), isFalse);
+  }));
+
+  test('详情脚本可设置新书倒序，格式化、试读入架和刷新方向相同，手动调整后保留选择', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [{
+      ..._source,
+      'ruleBookInfo': {
+        ..._source['ruleBookInfo'] as Map,
+        'name': '@js:book.setReverseToc(true); book.name',
+        'author': '@js:book.getReverseToc() ? "甲" : "乙"',
+      },
+      'ruleToc': {..._source['ruleToc'] as Map, 'formatJs': 'index + title'},
+    }]);
+    final source = await db.source(false, _origin);
+    final url = '$_origin/book';
+    final book = await onlineDetails(source, {'bookUrl': url, 'name': '雪', 'origin': _origin});
+    expect(book['author'], '甲');
+    final entries = await onlineDirectory(source, book);
+    expect(entries.map((row) => row['title']), ['1乙', '2甲', '3上卷']);
+    await db.previewOnline(book, entries, source['lastUpdateTime']);
+    final preview = (await db.book(url))!;
+    expect(jsonDecode(preview['readConfig'])['reverseToc'], true);
+    await db.finishPreview(preview, true);
+    await updateOnlineDirectory(db, (await db.book(url))!);
+    expect((await db.directory(url)).map((row) => row['title']), ['1乙', '2甲', '3上卷']);
+    await db.reverseToc((await db.book(url))!, 0, entries.first['url'], false);
+    await updateOnlineDirectory(db, (await db.book(url))!);
+    expect((await db.directory(url)).map((row) => row['title']), ['1上卷', '2甲', '3乙']);
+  }));
+
+  test('调试输出仅记录同站请求重放后的最终脚本日志', () => connect(() async {
+    final logs = await debugSource({
+      ..._source,
+      'ruleContent': {'content': 'p@text@js:java.log("起始"); java.log(java.ajax("/script")); result'},
+    }, false, '--$_origin/one').toList();
+    expect(logs.where((line) => line == '起始'), hasLength(1));
+    expect(logs.where((line) => line == '脚本回包'), hasLength(1));
+    expect(logs.last, '广告起');
+  }));
+
+  test('网页刷新运行更新前脚本，断开时保留原目录，书籍和章节变量仅在本机存储', () => connect(() async {
+    final db = await _library();
+    final web = LibraryWeb(db, Directory.systemTemp);
+    final url = '$_origin/book';
+    final fields = {'url': [url]};
+    await db.importSources(false, false, [{
+      ..._source,
+      'ruleToc': {
+        ..._source['ruleToc'] as Map,
+        'preUpdateJs': 'if (source.getVariable()) throw Error(); book.tocUrl = "/novel/toc"',
+        'chapterName': 'text@js:chapter.putVariable("note", "private"); result',
+      },
+    }]);
+    await db.saveVariable(_origin, '', 'app-only');
+    await db.onlineBook({
+      'bookUrl': url, 'tocUrl': '$_origin/expired', 'origin': _origin,
+      'name': '春雨', 'author': '水', 'variable': '{"secret":"private"}',
+    }, [
+      {'url': '$_origin/one', 'title': '旧', 'vip': false, 'pay': false, 'volume': false},
+    ], (await db.source(false, _origin))['lastUpdateTime']);
+    await expectLater(web.handle('/refreshToc', fields, '', null, () => requests.isEmpty),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', '连接已断开')));
+    expect((await db.directory(url)).single['title'], '旧');
+    for (final path in ['/refreshToc', '/getChapterList', '/getBookshelf']) {
+      final rows = await web.handle(path, fields, '', null, () => true) as List;
+      expect(rows, hasLength(path == '/getBookshelf' ? 1 : 3));
+      expect(rows.every((row) => !row.containsKey('variable')), true);
+    }
+    expect((await db.book(url))!['variable'], '{"secret":"private"}');
+    expect((await db.directory(url)).first['variable'], '{"note":"private"}');
+    expect(requests.any((request) => request.uri.path == '/expired'), false);
+  }));
+
+  test('目录脚本的 source.setVariable 只作用于当前请求，允许更新目录规则读取，不写用户变量', () => connect(() async {
+    final db = await _library();
+    final source = {
+      ..._source,
+      'ruleToc': {
+        ..._source['ruleToc'] as Map,
+        'preUpdateJs': '''
+          if (source.getVariable() <= 0 || source.getVariable() === "NaN" || book.variable == null) {
+            book.variable = "";
+            source.setVariable(39);
+          }
+          book.putVariable("marker", "新");
+        ''',
+        'chapterName': 'text@js:source.getVariable() + book.getVariable("marker") + result',
+      },
+    };
+    await db.importSources(false, false, [source]);
+    await db.saveVariable(_origin, '', 'NaN');
+    final book = {
+      'bookUrl': '$_origin/book', 'tocUrl': '$_origin/novel/toc',
+      'name': '山海', 'author': '1', 'origin': _origin,
+    };
+    final String url = book['bookUrl']!;
+    await db.onlineBook(book, [
+      {'url': '$_origin/one', 'title': '甲', 'vip': false, 'pay': false, 'volume': false},
+    ], (await db.source(false, _origin))['lastUpdateTime']);
+    await updateOnlineDirectory(db, (await db.book(url))!);
+    expect((await db.directory(url)).map((row) => row['title']), ['39新上卷', '39新甲', '39新乙']);
+    expect(await db.sourceVariable(_origin), 'NaN');
+    expect((await db.book(url))!['variable'], isNull);
+    await expectLater(prepareDirectory({
+      ..._source, 'ruleToc': {'preUpdateJs': 'source.setVariable("书".repeat(24000))'},
+    }, book), throwsFormatException);
+  }));
+
   test('未入架试读可读正文，退出丢弃后可重试，保留后不可被旧退出动作删除', () => connect(() async {
     final db = await _library();
-    await db.importSources(false, false, [_source]);
+    await db.importSources(false, false, [{
+      ..._source,
+      'ruleToc': {..._source['ruleToc'] as Map, 'isVip': 'a@data-vip', 'isPay': 'a@data-pay'},
+    }]);
     final source = await db.runtimeSource(await db.source(false, _origin));
     final result = (await onlineResults(source, source['searchUrl'], key: '雪月')).single;
     final data = await onlineDetails(source, {...result, 'kind': '小说', 'wordCount': '三万字'});
@@ -362,7 +819,12 @@ void main() {
     expect(await db.searchKeys(), isEmpty);
     expect(await db.lastRead(), isNull);
     final toc = await db.directory(url);
+    expect((toc.last['tag'], toc.last['isVip'], toc.last['isPay']), ('昨天', 1, 0));
     expect(await chapterText(db, trial, source, toc, 1), '甲起\n甲终');
+    expect((await db.directory(url))[1]['wordCount'], '5字');
+    db.preferences({'readingStyle': {'tocCountWords': false}});
+    await db.cacheText(source, toc.last, const ChapterContent('文字'));
+    expect((await db.directory(url)).last['wordCount'], isNull);
     await db.finishPreview(trial, false);
     expect(await db.book(url), isNull);
     expect(await db.directory(url), isEmpty);
@@ -436,6 +898,48 @@ void main() {
     await db.saveBookVariable(current, '');
     expect(jsonDecode((await db.book(book['bookUrl']))!['variable']), isNot(contains('custom')));
     expect(await db.sourceVariable(_origin), '本源');
+  }));
+
+  test('清理自动预读不删除已选择离线下载的章节和原有缓存', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final book = {'bookUrl': '$_origin/book', 'tocUrl': '$_origin/novel/toc', 'origin': _origin, 'name': '山', 'author': '林'};
+    final rows = [for (final name in ['one', 'two', 'part2']) {
+      'url': '$_origin/$name', 'title': name, 'volume': false, 'vip': false, 'pay': false,
+    }];
+    await db.onlineBook(book, rows, source['lastUpdateTime']);
+    final chapters = await db.directory(book['bookUrl']!);
+    await db.cacheText(source, chapters[0], const ChapterContent('旧缓存'));
+    await prefetchChapters(db, book, source, chapters, 0, 2, () => true);
+    expect(await db.cachedPages(book['bookUrl']!), {0, 1, 2});
+    await db.saveDownloadRange(book['bookUrl']!, chapters[1]['url'], chapters[1]['url']);
+    await db.clearPrefetch();
+    expect(await db.cachedPages(book['bookUrl']!), {0, 1});
+    expect(await db.cachedText(chapters[0]), '旧缓存');
+    expect(await db.cachedText(chapters[1]), isNotNull);
+    expect(await db.cachedText(chapters[2]), isNull);
+  }));
+
+  test('书源校验独立检查搜索与发现，按需校验详情，书源内的关键词优先', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [_source]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    db.preferences({'checkSource': {'seconds': '900', 'chapters': false}});
+    expect(db.checkOptions['seconds'], '900');
+    await checkSource(source, false, {...db.checkOptions, 'keyword': '自定义'}, () => true);
+    expect(requests.first.uri.queryParameters['q'], '雪&月');
+    expect(requests.where((row) => row.uri.path == '/novel/index'), hasLength(2));
+    expect(requests.map((row) => row.uri.path), isNot(contains('/novel/toc')));
+    requests.clear();
+    final onlySearch = {
+      ...source, 'exploreUrl': null, 'ruleSearch': {..._source['ruleSearch'] as Map, 'checkKeyWord': ''},
+    };
+    await checkSource(onlySearch, false, {...db.checkOptions, 'keyword': '自定义', 'info': false}, () => true);
+    expect(requests.single.uri.queryParameters['q'], '自定义');
+    requests.clear();
+    await checkSource(source, false, db.checkOptions, () => false);
+    expect(requests, isEmpty);
   }));
 
   test(
@@ -528,6 +1032,197 @@ void main() {
     }),
   );
 
+  test('目录每章变量独立，正文标题和变量随翻页、全文替换、章节缓存及书签同步', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [{
+      ..._source,
+      'ruleToc': {
+        ..._source['ruleToc'] as Map,
+        'chapterName': '''text@js:
+          if (chapter.getVariable("name") || chapter.title || chapter.baseUrl !== baseUrl) throw Error();
+          chapter.putVariable("name", result);
+          java.put("shared", "");
+          result''',
+        'chapterUrl': 'a@href@js:if (chapter.title !== java.get("name")) throw Error(); result',
+        'updateTime': '@get:{name}/@get:{shared}/@get:{title}',
+        'isVip': '@js:chapter.tag.startsWith("乙") && !chapter.isVolume',
+        'isPay': '@js:chapter.isVip && chapter.url.endsWith("/two")',
+      },
+      'ruleContent': {
+        'title': 'p@text@js:chapter.getVariable("name") + result.slice(-1) + java.ajax("/script")',
+        'content': '''p@text@js:
+          if (chapter.isVip || chapter.index !== 1 || java.get("shared") !== "书") throw Error();
+          const page = Number(chapter.getVariable("page")) + 1;
+          chapter.putVariable("page", page);
+          if (page === 1) book.putVariable("new", "全书");
+          [title, java.get("page"), book.getVariable("new"), result].join("/")''',
+        'nextContentUrl': '.next@href',
+        'replaceRegex': '@js:chapter.putVariable("name", null); result.replace("广告", java.get("page"))',
+      },
+    }]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final url = '$_origin/book';
+    final book = {
+      'bookUrl': url, 'tocUrl': '$_origin/novel/toc', 'origin': _origin,
+      'name': '冬雪', 'author': '林', 'variable': '{"shared":"书"}',
+    };
+    final entries = await onlineDirectory(source, book);
+    expect(entries.map((e) => e['tag']), ['上卷/书/上卷', '甲/书/甲', '乙/书/乙']);
+    expect(entries.last['vip'], isTrue);
+    expect(entries.last['pay'], isTrue);
+    await db.onlineBook(book, entries, source['lastUpdateTime']);
+    final saved = (await db.book(url))!, rows = await db.readingDirectory(saved);
+    expect(rows[1]['baseUrl'], '$_origin/novel/page2');
+    expect(jsonDecode(rows.last['variable']), {'name': '乙', 'shared': ''});
+    await db.bookmark(rows[1], 2, '摘录', '笔记');
+    await chapterSource(db, saved, source, rows, 1, prefetch: true);
+    expect(await db.cachedText(rows[1]), isNull);
+    expect((await db.book(url))!['variable'], book['variable']);
+    expect(rows[1]['title'], '甲');
+    final page = await chapterSource(db, saved, source, rows, 1);
+    expect(page.text, '甲起脚本回包/1/全书/2起\n甲起脚本回包/2/全书/终');
+    expect((rows[1]['title'], rows[1]['rawTitle']), ('甲起脚本回包', '甲起脚本回包'));
+    expect((await db.marks(saved)).single['chapterName'], '甲起脚本回包');
+    expect(jsonDecode(rows[1]['variable']), {'shared': '', 'page': '2'});
+    expect(jsonDecode(saved['variable']), {'shared': '书', 'new': '全书'});
+    final reopened = (await db.book(url))!;
+    expect(reopened['variable'], saved['variable']);
+    final updated = (await db.directory(url))[1];
+    expect(updated['title'], rows[1]['rawTitle']);
+    expect(updated['variable'], rows[1]['variable']);
+    expect(updated['wordCount'], '${page.text.length}字');
+    expect(await db.cachedText(updated), page.text);
+    await expectLater(db.cacheText(source, updated, page, refresh: ChapterRefresh.all), throwsFormatException);
+    expect(await db.cachedText(updated), page.text);
+    expect(requests.any((r) => r.uri.path == '/two'), isFalse);
+  }));
+
+  test('单独改名后刷新目录和正文保留用户标题，章节变量可更新，恢复原名后可重新接收来源标题', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [{
+      ..._source,
+      'ruleContent': {
+        'title': '@js:chapter.putVariable("token", "fresh"); "来源标题"',
+        'content': 'p@text',
+      },
+    }]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final book = {'bookUrl': '$_origin/book', 'tocUrl': '$_origin/novel/toc', 'origin': _origin,
+      'name': '手动改名', 'author': '林'};
+    final url = book['bookUrl']!;
+    await db.onlineBook(book, await onlineDirectory(source, book), source['lastUpdateTime']);
+    final saved = (await db.book(url))!;
+    final row = (await db.directory(url))[1];
+    await db.bookmark(row, 1, '摘录', '书签');
+    await db.editChapter(row, null, '自定标题', null);
+    expect(await db.hasChapterEdits(url), isTrue);
+    await updateOnlineDirectory(db, saved);
+    final refreshed = (await db.book(url))!;
+    final rows = await db.readingDirectory(refreshed);
+    expect(rows[1]['title'], '自定标题');
+    await chapterSource(db, refreshed, source, rows, 1, refresh: ChapterRefresh.current);
+    expect(rows[1]['title'], '自定标题');
+    expect(jsonDecode(rows[1]['variable']), {'token': 'fresh'});
+    expect((await db.marks(refreshed)).single['chapterName'], '自定标题');
+    await db.editChapter(rows[1], null, '甲', null);
+    expect(await db.hasChapterEdits(url), isFalse);
+    final restored = await db.readingDirectory(refreshed);
+    await chapterSource(db, refreshed, source, restored, 1, refresh: ChapterRefresh.current);
+    expect(restored[1]['title'], '来源标题');
+    expect((await db.marks(refreshed)).single['chapterName'], '来源标题');
+  }));
+
+  test('虚拟分卷显示附注，真实分卷可读，末章不串首章，空分页和可选标题失败均容错', () => connect(() async {
+    final chapter = {'url': '$_origin/one', 'title': '原名', 'isVolume': 1, 'tag': '卷首语'};
+    expect(await onlineChapter(_source, {...chapter, 'url': '$_origin/toc#volume-2'}, null), '卷首语');
+    expect(await onlineChapter({'ruleContent': {}}, chapter, null), chapter['url']);
+    expect(requests, isEmpty);
+    final source = {
+      ..._source, 'ruleContent': {
+        'title': '@put:{"partial":"p@text"}@js:throw Error()',
+        'content': 'p@text@js:if (java.get("partial")) throw Error(); result.endsWith("起") ? "" : title + result',
+        'nextContentUrl': '.next@href',
+      },
+    };
+    expect(await onlineChapter(source, chapter, '$_origin/two'), '\n原名终');
+    expect(requests.map((r) => r.uri.path), ['/one', '/part2']);
+    requests.clear();
+    final legacy = {'baseUrl': '$_origin/novel/page2', 'url': '../one, {"method":"POST"}', 'title': '甲'};
+    expect(await onlineChapter(_source, legacy, 'two'), '甲起\n甲终');
+    expect(requests.map((r) => (r.uri.path, r.method)), [('/one', 'GET'), ('/part2', 'GET')]);
+    expect(await onlineChapter(_source, {'url': '$_origin/two', 'title': '单章'}, '$_origin/two'), '单章禁止串章');
+  }));
+
+  test('正文分段兼容块标签和实体，忽略隐藏脚本并按页补齐延迟加载的图片地址', () => connect(() async {
+    final source = {
+      ..._source,
+      'ruleContent': {
+        'content': """@js:'<article>甲&amp;乙<!--注--><hr><i>丙</i>&#128512;'
+            + '<img data-original="a.jpg?x=1&amp;y=2"><style>隐藏</style></article>&lt;图&gt;'""",
+      },
+    };
+    final page = await onlineChapterPage(source, {'url': '$_origin/novel/index'}, null);
+    expect(page.text, '甲&乙\n丙😀\n<图>');
+    expect(page.images, ['$_origin/novel/a.jpg?x=1&y=2']);
+    expect(page.anchors, [7]);
+  }));
+
+  test('正文规则可选择移除插图，保留原文对象替换字符和其余 UTF-16 锚点', () => connect(() async {
+    final source = {
+      ..._source, 'ruleContent': {
+        'content': 'main@html@js:"\\ufffc" + result',
+        'nextContentUrl': 'a@href',
+        'replaceRegex': r'##<img src="[^"]+\.png">河##河',
+      },
+    };
+    final page = await onlineChapterPage(source, {'url': '$_origin/art'}, null);
+    expect(page.text, '\ufffc广告山😀河舟\n\ufffc雪夜');
+    expect(page.images, ['$_origin/i/winter.png', '$_origin/i/winter.png']);
+    expect(page.anchors, [11, 11]);
+  }));
+
+  test('漫画真实分卷加载多页，正文规则改标题并过滤插图，预载和过期结果不改书籍变量', () => connect(() async {
+    final db = await _library();
+    await db.importSources(false, false, [{
+      ..._source, 'bookSourceType': 2,
+      'ruleContent': {
+        'title': '@js:chapter.isVolume ? "卷头" : "正文"',
+        'content': '''main@html@js:
+          if (title !== "卷头") throw Error();
+          java.put("page", Number(java.get("page")) + 1);
+          book.putVariable("media", "当前卷");
+          result''',
+        'nextContentUrl': 'a@href',
+        'replaceRegex': r'##<img src="[^"]+/i/b">##',
+      },
+    }]);
+    final source = await db.runtimeSource(await db.source(false, _origin));
+    final url = '$_origin/album';
+    await db.onlineBook({
+      'bookUrl': url, 'tocUrl': '$_origin/toc', 'origin': _origin, 'name': '画册', 'author': '林',
+    }, [
+      {'title': '分卷', 'url': '$_origin/images', 'volume': true, 'vip': false, 'pay': false},
+    ], source['lastUpdateTime']);
+    final book = (await db.book(url))!;
+    final row = (await db.directory(url)).single;
+    final stale = {...row};
+    Future<List<String>> read(Map entry, {bool background = false, bool live = true}) =>
+        chapterMedia(db, book, source, entry, audio: false, nextChapter: entry['url'],
+            background: background, live: () => live);
+    expect(await read(row, live: false), ['$_origin/a', '$_origin/i/c']);
+    expect((await db.directory(url)).single['title'], '分卷');
+    expect(await read(row, background: true), ['$_origin/a', '$_origin/i/c']);
+    expect(row['title'], '卷头');
+    expect(jsonDecode(row['variable']), {'page': '3'});
+    expect((await db.book(url))!['variable'], isNull);
+    await expectLater(read(stale), throwsFormatException);
+    expect((await db.book(url))!['variable'], isNull);
+    expect(await read(row), ['$_origin/a', '$_origin/i/c']);
+    expect(jsonDecode((await db.book(url))!['variable']), {'media': '当前卷'});
+    expect(jsonDecode((await db.directory(url)).single['variable']), {'page': '6'});
+    expect(await db.cachedPages(url), isEmpty);
+  }));
+
   test('网络书插图按分页网址和 UTF-16 位置缓存，编辑独立，离线后不需书源', () => connect(() async {
     final db = await _library();
     await db.importSources(false, false, [{
@@ -556,8 +1251,10 @@ void main() {
     expect((await chapterSource(db, saved, null, rows, 1)).images, page.images);
     expect(await chapterText(db, saved, null, rows, 1), page.text);
     await db.editChapter(rows[1], null, rows[1]['title'], '改写');
+    expect((await db.directory(url))[1]['wordCount'], '2字');
     expect((await chapterSource(db, saved, null, rows, 1)).images, isEmpty);
     await db.editChapter(rows[1], '改写', rows[1]['title'], null);
+    expect((await db.directory(url))[1]['wordCount'], '${page.text.length}字');
     expect((await chapterSource(db, saved, null, rows, 1)).anchors, page.anchors);
     expect(requests, isEmpty);
     await db.clearText(url);
@@ -609,6 +1306,105 @@ void main() {
       }
     }),
   );
+
+  test('动态订阅分类按来源版本与变量缓存，手动刷新重算，跳转判断不能发起请求', () => connect(() async {
+    final source = {
+      'sourceUrl': _origin, 'lastUpdateTime': 1, #variable: '甲',
+      'sortUrl': '@js:java.ajax("/script") + source.getVariable() + "::/feed"',
+      'shouldOverrideUrlLoading': 'url.endsWith("/blocked") && source.getVariable() === "甲"',
+    };
+    final cache = RssCategoriesCache();
+    expect(await cache.load(source), {'脚本回包甲': '/feed'});
+    expect(await cache.load(source), {'脚本回包甲': '/feed'});
+    expect(requests, hasLength(1));
+    await cache.load(source, refresh: true);
+    expect(requests, hasLength(2));
+    expect(await cache.load({...source, #variable: '乙'}), {'脚本回包乙': '/feed'});
+    await cache.load({...source, #variable: '乙', 'lastUpdateTime': 2});
+    expect(requests, hasLength(4));
+    final link = Uri.parse('$_origin/blocked');
+    expect(await rssBlocksNavigation(source, link), isTrue);
+    expect(await rssBlocksNavigation(source, Uri.parse('$_origin/allowed')), isFalse);
+    expect(await rssBlocksNavigation({...source, 'shouldOverrideUrlLoading': 'java.ajax("/script")'}, link), isFalse);
+    expect(requests, hasLength(4));
+  }));
+
+  test('订阅页面和图片逐次校验重定向目标，过滤来源凭据并保留自定义用户代理', () => connect(() async {
+    final source = {
+      'sourceUrl': _origin, 'enabledCookieJar': 1, 'lastUpdateTime': 12, #session: true,
+      'header': '{"user-agent":"LocalReader/5.0","Cookie":"forged=1","Authorization":"forged"}',
+      'contentWhitelist': '$_origin/book, $_origin/page.png',
+    };
+    await saveSession(source, 'login=fixture');
+    final safe = rssWebSource(source);
+    expect(safe[#session], isNull);
+    expect(safe['header'], {'User-Agent': 'LocalReader/5.0'});
+    await expectLater(rssWebDocument(Uri.parse('$_origin/book'), safe), throwsFormatException);
+    expect(requests.single.uri.path, '/book');
+    expect(requests.single.cookie, isNull);
+    expect(requests.single.authorization, isNull);
+    expect(agents.single, 'LocalReader/5.0');
+    await expectLater(sourceImage('$_origin/book', safe), throwsFormatException);
+    await expectLater(sourceImage('$_origin/novel/index', safe), throwsFormatException);
+    expect(requests.map((r) => r.uri.path), ['/book', '/book']);
+    expect(await sourceImage('$_origin/page.png', safe), isNotEmpty);
+    final deny = rssWebSource({...source, 'contentBlacklist': '$_origin/ads'});
+    expect((await rssWebDocument(Uri.parse('$_origin/book'), deny)).base.path, '/novel/index');
+    expect(requests.last.cookie, isNull);
+    expect(rssResourceAllowed(deny, Uri.parse('https://user@reader.invalid/img')), isFalse);
+    expect(rssResourceAllowed(deny, Uri.parse('file:///private')), isFalse);
+  }));
+
+  test('分类和单页订阅按配置校验，文章变量与封面按行隔离', () => connect(() async {
+    final db = await _library();
+    final feed = '$_origin/start-rss';
+    routes['/rss-vars'] = '<li><a href="/article" data-tag="A">甲</a><img src="file:///private"></li>'
+        '<li><a href="/second" data-tag="B">乙</a><img src="/b.png"><img src="/hidden.png"></li>'
+        '<li><a href="javascript:alert(1)">错误链接</a></li><b data-page="1" href="file:///unsafe"></b>';
+    addTearDown(() => routes.remove('/rss-vars'));
+    await db.importSources(true, false, [{
+      'sourceName': '变量订阅', 'sourceUrl': feed, 'sourceGroup': '来源分组',
+      'sortUrl': '分类::/rss-vars', 'ruleArticles': '-li',
+      'ruleTitle': '@put:{"tag":"a@data-tag"}a@text', 'rulePubDate': '@get:{tag}',
+      'ruleLink': 'a@href', 'ruleImage': 'img@src', 'ruleNextPage': '@put:{"page":"b@data-page"}b@href',
+      'ruleContent': 'main@text@js:rssArticle.putVariable("saved","yes"); rssArticle.getVariable("tag") + java.get("tag") + result',
+    }]);
+    final source = await db.runtimeSource(await db.source(true, feed));
+    await checkSource(source, true, {}, () => true);
+    expect(requests.last.uri.path, '/rss-vars');
+    final page = await subscriptionPage(source, '分类', '/rss-vars');
+    expect(page.next, isNull);
+    expect(page.items.map((e) => e['title']), ['乙', '甲']);
+    expect(page.items.map((e) => e['pubDate']), ['B', 'A']);
+    expect(page.items.map((e) => e['image']), ['$_origin/b.png', null]);
+    expect(page.items.last['group'], '默认分组');
+    expect(jsonDecode(page.items.last['variable']), {'page': '1', 'tag': 'A'});
+    await db.saveArticles(source, '分类', page.items);
+    final String link = page.items.last['link'];
+    final article = (await db.article(feed, link))!;
+    final result = await articlePage(source, article);
+    expect(result.content, 'AA新闻正文');
+    expect(jsonDecode(result.variable!), {'page': '1', 'tag': 'A', 'saved': 'yes'});
+    await db.starArticle(feed, link);
+    await db.articleContent(source, link, result.content, variable: result.variable);
+    expect((await db.favorite(feed, link))!['variable'], result.variable);
+    final single = {...source, 'singleUrl': 1, 'sortUrl': '@js:"打开::/article"', 'ruleContent': 'main@text'};
+    await checkSource(single, true, {}, () => true);
+    expect(requests.last.uri.path, '/article');
+    expect((await debugSource(single, true, '').toList()).last, '新闻正文');
+    expect((await debugSource(single, true, '', raw: true).toList()).last, '<main>新闻正文</main>');
+    final post = {...single, 'sortUrl': '栏目::/article,{"method":"POST","body":"section=local"}'};
+    final (input, linkOnly) = rssSinglePage(post, rssCategories(post).values.single);
+    expect(linkOnly, '$_origin/article');
+    expect(await articleText(input, {'origin': feed, 'link': linkOnly, 'title': '栏目'}), '新闻正文');
+    expect(requests.last.method, 'POST');
+    expect(requests.last.body, 'section=local');
+    expect((await debugSource(post, true, '').toList()).join(), isNot(contains('section=local')));
+    await db.saveVariable(feed, '', '新频道');
+    await expectLater(db.saveArticles(source, '分类', page.items), throwsFormatException);
+    await expectLater(db.articleContent(source, link, '过期正文'), throwsFormatException);
+    expect((await db.favorite(feed, link))!['content'], result.content);
+  }));
 
   test(
     'feed and article rules resolve links, persist favorites and return dictionary text',

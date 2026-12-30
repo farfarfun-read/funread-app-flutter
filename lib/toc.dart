@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
-import 'reader_theme.dart' show readerMenuButton, readerMenuOption;
+import 'reader_theme.dart' show middleEllipsis, readerMenuButton, readerMenuOption;
 
 import 'bookmarks.dart';
 import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
+import 'toc_search.dart';
 
 class TocScreen extends StatefulWidget {
   const TocScreen({
@@ -38,23 +39,24 @@ class TocScreen extends StatefulWidget {
   final int index;
   final Future<List> Function() load;
   final BookmarkWrite write;
-  final Future<void> Function(List, bool) export;
+  final ExportBookmarks export;
   @override
   State<TocScreen> createState() => _TocScreenState();
 }
 
 class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMixin {
   late final tabs = TabController(length: 2, vsync: this);
-  late final hasCounts = widget.entries.any((row) => (row['wordCount'] ?? '') != '');
   late bool replace = widget.useReplace;
-  String title(Map row) => replace ? row['title'] : row['rawTitle'] ?? row['title'];
+  String rawTitle(Map row) => row['rawTitle'] ?? row['title'];
+  String title(Map row) => replace ? row['title'] : rawTitle(row);
 
-  double get extent {
-    final scale = MediaQuery.textScalerOf(context);
-    return 24 + (words && hasCounts ? scale.scale(14) * 1.5 + scale.scale(12) * 5 / 3
-        : (scale.scale(14) * 1.5).clamp(24.0, double.infinity));
-  }
-  late final scroll = ScrollController(initialScrollOffset: widget.index * extent);
+  late List<(int, Map)> rows;
+  late double shortRow, tallRow;
+  double extent(Map row) => row['isVolume'] != 1 &&
+      ((row['tag'] ?? '') != '' || (words && (row['wordCount'] ?? '') != '')) ? tallRow : shortRow;
+  double offset(int index) => rows.take(index.clamp(0, rows.length))
+      .fold<double>(0, (sum, e) => sum + extent(e.$2));
+  late final scroll = ScrollController(initialScrollOffset: offset(widget.index - 1));
   String query = '';
   bool searching = false, marks = false, reverse = false, reversing = false;
   int? chapterCount;
@@ -84,14 +86,24 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   }
 
   void jump(int index) {
-    if (scroll.hasClients) scroll.jumpTo((index * extent).clamp(0.0, scroll.position.maxScrollExtent));
+    if (scroll.hasClients) scroll.jumpTo(offset(index).clamp(0.0, scroll.position.maxScrollExtent));
   }
 
-  Future<void> action(String value) async {
+  void locateCurrent() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final descending = reverse && chapterCount == null;
+      final at = rows.indexWhere((e) => descending ? e.$1 <= widget.index : choice(e.$1) >= widget.index);
+      jump((at < 0 ? rows.length : at) - 1);
+    });
+  }
+
+  Future<void> action(Object value) async {
     switch (value) {
-      case '导出 JSON' || '导出 Markdown':
+      case final BookmarkExport format:
         try {
-          await widget.export(await widget.load(), value == '导出 Markdown');
+          final rows = await widget.load();
+          if (mounted) await widget.export(rows, format);
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
         }
@@ -113,7 +125,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
           chapterCount = await widget.onReverse?.call(!reverse);
           if (!mounted) return;
           setState(() => reverse = !reverse);
-          jump(0);
+          locateCurrent();
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
         } finally {
@@ -132,6 +144,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   void reset() => setState(() {
     query = '';
     searching = false;
+    locateCurrent();
   });
 
   @override
@@ -141,10 +154,15 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
     final accent = Color(widget.colors?['accent'] ?? theme.colorScheme.primary.toARGB32());
     final background = Color(widget.colors?['background'] ?? theme.scaffoldBackgroundColor.toARGB32());
     final bottom = Color(widget.colors?['bottom'] ?? background.toARGB32());
-    final needle = query.toLowerCase();
-    final hits = widget.entries.indexed.where((e) => needle.isEmpty || title(e.$2).toLowerCase().contains(needle)).toList();
-    final rows = reverse ? hits.reversed.toList() : hits;
-    final current = rows.indexWhere((e) => e.$1 == widget.index);
+    final scale = MediaQuery.textScalerOf(context);
+    shortRow = 24 + (scale.scale(14) * 1.5).clamp(24.0, double.infinity);
+    tallRow = 24 + scale.scale(14) * 1.5 + scale.scale(12) * 5 / 3;
+    final matches = tocSearch(query);
+    final hits = widget.entries.indexed.where((e) => matches(rawTitle(e.$2))).toList();
+    rows = reverse ? hits.reversed.toList() : hits;
+    final current = rows.indexWhere((e) => choice(e.$1) == widget.index);
+    final opening = widget.entries.elementAtOrNull(widget.index);
+    final chapter = widget.entries.elementAtOrNull(choice(widget.index))?['index'];
     return PopScope(
       canPop: !searching && !reversing,
       onPopInvokedWithResult: (popped, _) {
@@ -160,11 +178,11 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                   autofocus: true,
                   style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor),
                   onChanged: (value) {
-                    jump(0);
                     setState(() => query = value);
+                    locateCurrent();
                   },
                 )
-              : TabBar(
+              : Center(child: TabBar(
                   controller: tabs,
                   isScrollable: true,
                   tabAlignment: TabAlignment.center,
@@ -175,7 +193,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                     Tab(text: context.label('chapter_list', '目录')),
                     Tab(text: context.label('bookmark', '书签')),
                   ],
-                ),
+                )),
           actions: [
             if (!searching)
               IconButton(
@@ -183,14 +201,11 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 icon: const Icon(Icons.search),
                 onPressed: () => setState(() => searching = true),
               ),
-            readerMenuButton<String>(
+            readerMenuButton<Object>(
               tooltip: context.label('more_options', '更多选项'),
               onSelected: action,
               itemBuilder: (_) => [
-                if (marks) ...[
-                  PopupMenuItem(value: '导出 JSON', child: Text(context.label('export', '导出'))),
-                  PopupMenuItem(value: '导出 Markdown', child: Text(context.label('export_md', '导出(MD)'))),
-                ] else ...[
+                if (marks) ...bookmarkExportMenu(context) else ...[
                   if (widget.onRule != null)
                     PopupMenuItem(value: 'rule', child: Text(context.label('txt_toc_rule', 'TXT 目录规则'))),
                   if (widget.onSplit != null)
@@ -214,27 +229,44 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 Expanded(
                   child: Material(color: background, child: ListView.builder(
                     controller: scroll,
-                    itemExtent: extent,
+                    itemExtentBuilder: (i, _) => i < rows.length ? extent(rows[i].$2) : null,
                     itemCount: rows.length,
                     itemBuilder: (_, i) {
                       final (index, row) = rows[i];
-                      final selected = index == widget.index;
+                      final selected = choice(index) == widget.index;
+                      final volume = row['isVolume'] == 1;
+                      final String count = !volume && words ? row['wordCount'] ?? '' : '';
+                      final String tag = !volume ? row['tag'] ?? '' : '';
                       return InkWell(
                         onTap: () => Navigator.pop(context, (choice(index), 0)),
+                        onLongPress: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(title(row)))),
                         child: DecoratedBox(
-                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: theme.dividerColor, width: .5))),
+                          decoration: BoxDecoration(
+                            color: !volume ? null : theme.brightness == Brightness.dark
+                                ? const Color(0x634d4d4d) : const Color(0x63acacac),
+                            border: Border(bottom: BorderSide(color: theme.dividerColor, width: 1 / MediaQuery.devicePixelRatioOf(context))),
+                          ),
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+                            if ((row['isVip'] == 1 || row['vip'] == true) && row['isPay'] != 1 && row['pay'] != true)
+                              Padding(padding: const EdgeInsetsDirectional.only(end: 8),
+                                child: Icon(Icons.lock_outline, size: 16, color: theme.textTheme.bodySmall?.color)),
                             Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(title(row), maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: TextStyle(fontSize: 14, color: selected ? accent : null)),
-                                if (words && row['isVolume'] != 1 && (row['wordCount'] ?? '') != '')
-                                  Text('${row['wordCount']}', maxLines: 1, style: theme.textTheme.bodySmall),
+                                if (count.isNotEmpty || tag.isNotEmpty) Row(children: [
+                                  if (count.isNotEmpty) Flexible(child: Padding(
+                                    padding: const EdgeInsetsDirectional.only(end: 18),
+                                    child: Text(count, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                                  )),
+                                  if (tag.isNotEmpty) Flexible(child: Text(tag, maxLines: 1,
+                                      overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+                                ]),
                               ],
                             )),
                             SizedBox.square(dimension: 24, child: selected
-                                ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color)
-                                : row['isVolume'] != 1 && widget.cached?.contains(row['index']) == false
+                                ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: context.label('success', '成功'))
+                                : !volume && widget.cached?.contains(row['index']) == false
                                 ? ImageIcon(const AssetImage('assets/navigation/outline_cloud_24.png'),
                                     size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: '未缓存')
                                 : null),
@@ -249,9 +281,10 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                   child: Row(children: [
                     Expanded(child: InkWell(
                       onTap: current < 0 ? null : () => jump(current),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(current < 0 ? '' : "${title(rows[current].$2)}(${current + 1}/${rows.length})",
-                          style: const TextStyle(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Container(height: 36, alignment: AlignmentDirectional.centerStart,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: middleEllipsis(opening == null ? '' : "${rawTitle(opening)}(${widget.index + 1}/${widget.entries.length})",
+                          const TextStyle(fontSize: 12)),
                       ),
                     )),
                     for (final (key, name, icon) in [
@@ -270,6 +303,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
             BookmarksScreen(
               key: ValueKey(reverse),
               singleBook: true,
+              currentChapter: chapter is int ? original(chapter) : widget.index,
               query: marks ? query : '',
               load: widget.load,
               write: widget.write,

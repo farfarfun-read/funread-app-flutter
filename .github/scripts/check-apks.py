@@ -50,7 +50,7 @@ def check_arm64(path, apk, names):
                             b"Lorg/chromium/net/CronetEngine;", b"Lio/flutter/plugins/camerax/CameraAndroidCameraxPlugin;"):
                 if retired in dex:
                     raise SystemExit(f"Unexpected Android dependency {retired!r}")
-    for file in ("image_funread.png", "image_rss.jpg"):
+    for file in ("image_funread.png", "image_rss.jpg", "image_rss_article.jpg"):
         if "assets/flutter_assets/assets/" + file not in names or any(
             n.startswith("res/drawable") and n.endswith("/" + file) for n in names
         ):

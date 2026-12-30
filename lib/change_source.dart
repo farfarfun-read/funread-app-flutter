@@ -22,6 +22,84 @@ int sourceBookType(Map source) => switch (source['bookSourceType']) {
   _ => 8,
 };
 
+Future<SourcePick?> _preciseSource(Library db, Map row, Map previous, bool Function() active) async {
+  final author = bookAuthor(previous['author'] ?? '');
+  bool matches(Map row) => row['bookUrl'] != previous['bookUrl'] && row['name'] == previous['name'] &&
+      (row['author'] ?? '') == author;
+  final source = await db.runtimeSource(row);
+  if (!active()) return null;
+  final hits = await onlineResults(source, source['searchUrl'], key: previous['name']);
+  final hit = hits.where(matches).firstOrNull;
+  if (hit == null || !active()) return null;
+  final book = (hit['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, hit) : hit;
+  if (!matches(book) || !active()) return null;
+  final chapters = await onlineDirectory(source, book);
+  return active() && chapters.isNotEmpty ? (source: source, book: book, chapters: chapters, content: null) : null;
+}
+
+class BatchSourceChange {
+  int changed = 0, skipped = 0, failed = 0;
+  bool stopped = false;
+  String? firstFailure;
+  VoidCallback? _abort;
+
+  void stop() {
+    stopped = true;
+    _abort?.call();
+  }
+
+  Future<void> run(Library db, List<Map> books, Map row, int seconds, {
+    required ValueChanged<int> progress,
+    required Future<bool> Function(Map, SourcePick) apply,
+  }) async {
+    if (!const SearchScope().accepts(row) || sourceBookType(row) == 128 || seconds < 0 || seconds > 9999) {
+      throw const FormatException('书源或换源间隔无效');
+    }
+    for (final (index, book) in books.indexed) {
+      if (stopped) break;
+      progress(index + 1);
+      if (book['origin'] == 'loc_book' || book['origin'] == row['bookSourceUrl'] ||
+          (book['type'] as int) & 488 != sourceBookType(row)) {
+        skipped++;
+        continue;
+      }
+      try {
+        final pick = await cancellableSourceRequest(
+          () => _preciseSource(db, row, book, () => !stopped),
+          (close) {
+            _abort = close;
+            if (stopped) close();
+          },
+        );
+        _abort = null;
+        if (stopped) break;
+        if (pick == null) throw const FormatException('未找到同名同作者的书籍及目录');
+        if (await apply(book, pick)) {
+          changed++;
+        } else {
+          skipped++;
+        }
+      } catch (error) {
+        if (stopped) break;
+        failed++;
+        firstFailure ??= "《${book['name']}》 $error";
+      } finally {
+        _abort = null;
+      }
+      if (!stopped && seconds > 0 && index + 1 < books.length) {
+        final waiting = Completer<void>();
+        final timer = Timer(Duration(seconds: seconds), waiting.complete);
+        _abort = () {
+          if (!waiting.isCompleted) waiting.complete();
+        };
+        await waiting.future;
+        timer.cancel();
+        _abort = null;
+      }
+    }
+  }
+}
+
 Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() active) async {
   final int kind = (previous['type'] as int) & 488;
   if (kind != 8 && kind != 64 || previous['origin'] == 'loc_book') return null;
@@ -30,23 +108,14 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
       const SearchScope().accepts(s)).toList();
   final result = Completer<SourcePick?>();
   bool running() => !result.isCompleted && active();
-  final author = bookAuthor(previous['author'] ?? '');
-  bool matches(Map row) => row['bookUrl'] != previous['bookUrl'] && row['name'] == previous['name'] &&
-      (row['author'] ?? '') == author;
   var cursor = 0;
   Future<void> worker() async {
     while (running() && cursor < rows.length) {
       final row = rows[cursor++];
       try {
-        final source = await db.runtimeSource(row);
-        if (!running()) return;
-        final hits = await onlineResults(source, source['searchUrl'], key: previous['name']);
-        final hit = hits.where(matches).firstOrNull;
-        if (hit == null || !running()) continue;
-        final book = (hit['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, hit) : hit;
-        if (!matches(book) || !running()) continue;
-        final chapters = await onlineDirectory(source, book);
-        if (!running()) return;
+        final pick = await _preciseSource(db, row, previous, running);
+        if (pick == null || !running()) continue;
+        final (:source, :book, :chapters, content: _) = pick;
         var index = await db.sourceChapter(previous['durChapterIndex'] ?? 0, previous['totalChapterNum'] ?? 0,
             previous['durChapterTitle'] ?? '', chapters);
         if (!running()) return;
@@ -55,13 +124,13 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
         }
         if (index == chapters.length) continue;
         final chapter = chapters[index];
-        final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
+        final String next = chapters[(index + 1) % chapters.length]['url'];
         if (kind == 64) {
           await onlineMedia(source, chapter, audio: false, nextChapter: next, book: book);
         } else {
           await onlineChapterPage(source, chapter, next, book: book);
         }
-        if (running()) result.complete((source: source, book: book, chapters: chapters, content: null));
+        if (running()) result.complete(pick);
       } on Exception {
         // One broken candidate must not cancel the other enabled sources.
         continue;
@@ -291,7 +360,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final heading = '[${i + 1}] ${title.length > 20 ? '${title.substring(0, 20)}…' : title}';
     final watch = Stopwatch()..start();
     try {
-      final text = await onlineChapter(source, chapters[i], i + 1 < chapters.length ? chapters[i + 1]['url'] : null, book: book);
+      final text = await onlineChapter(source, chapters[i], chapters[(i + 1) % chapters.length]['url'], book: book);
       final filtered = await db.filteredChapter(widget.book, chapters[i], text);
       final paragraphs = filtered.text.substring(filtered.titleOffset ?? 0).split('\n')
           .map((line) => line.trim()).where((line) => line.isNotEmpty);
@@ -651,7 +720,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     setState(() => _choosing = true);
     try {
       final entries = choice.chapters;
-      final next = index + 1 < entries.length ? entries[index + 1]['url'] as String : null;
+      final String next = entries[(index + 1) % entries.length]['url'];
       final text = await onlineChapter(choice.source, entries[index], next, book: choice.book);
       if (!mounted || id != _selection) return;
       if (text.trim().isEmpty) throw const FormatException('未找到正文');

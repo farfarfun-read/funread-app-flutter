@@ -8,6 +8,14 @@ import 'package:funread_app_flutter/library_book_info.dart';
 
 class _Books extends Fake implements Library {
   @override
+  Future<List<Map>> candidates(String name) async => [];
+  @override
+  Future<List<Map>> allSources(bool rss) async => [];
+  @override
+  Future<void> saveBookCover(Map book, String cover) async {
+    row = {...book, 'customCoverUrl': cover};
+  }
+  @override
   Future<Map> source(bool rss, String key) async => {
     'bookSourceUrl': key, 'loginUrl': 'https://book.test/login', 'variableComment': '自定义说明',
   };
@@ -54,6 +62,12 @@ void main() {
     ))));
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('封面').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('默认封面'));
+    await tester.pumpAndSettle();
+    expect(books.row!['customCoverUrl'], 'use_default_cover');
+    expect(books.row!['durChapterTitle'], '序言');
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     expect(find.text('登录'), findsOneWidget);
@@ -206,7 +220,9 @@ void main() {
       expect(find.byType(ImageFiltered), landscape ? findsNothing : findsOneWidget);
       final card = find.descendant(of: find.byType(Card), matching: find.byKey(cover));
       expect(tester.getSize(card), landscape ? const Size(130, 182) : const Size(110, 154));
-      await tester.longPress(find.ancestor(of: card, matching: find.byType(InkWell)).first);
+      final coverButton = find.ancestor(of: card, matching: find.byType(InkWell)).first;
+      await tester.tap(coverButton);
+      await tester.longPress(coverButton);
       expect(find.text('3KB'), findsOneWidget);
       expect(find.text('目录：第一章'), findsOneWidget);
       for (final text in ['雪国', '作者：林', '来源：来源', '换源', '设置分组', '查看目录', '删除书籍', '阅读']) {
@@ -222,7 +238,7 @@ void main() {
       expect(tester.getSize(find.byType(PopupMenuItem<String>)).width, 196);
       await tester.tap(find.text('关闭更新'));
       await tester.pumpAndSettle();
-      expect(calls, ['shelf', 'photo', 'name', 'author', 'origin', 'source', 'group', 'toc',
+      expect(calls, ['shelf', 'cover', 'photo', 'name', 'author', 'origin', 'source', 'group', 'toc',
         'shelf', 'read', '分享', '编辑书籍', '关闭更新']);
     });
   }

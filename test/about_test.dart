@@ -131,4 +131,23 @@ void main() {
     await tester.pump();
     expect(calls, ['share', 'scoring', 'check_update', 'update_log', 'project_home', 'privacyPolicy']);
   });
+
+  testWidgets('无匹配 APK 时仅可手动前往发布页，离线日志随应用提供', (tester) async {
+    final calls = <bool>[];
+    await tester.pumpWidget(MaterialApp(home: UpdatePanel(
+      config: const {
+        'primary': 0xff2435c8, 'accent': 0xff105ffa, 'background': 0xfff6f7fb, 'text': 0xff212121,
+        'divider': 0xffe3e3e3, 'secondary': 0xa6000000, 'pill': 0x10000000, 'title': 'hourly-1848',
+        'content': '', 'labels': {'page': '前往发布页', 'download': '下载'},
+      },
+      open: calls.add,
+      link: (_) async {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('下载'), findsNothing);
+    await tester.tap(find.text('前往发布页'));
+    expect(calls, [false]);
+    final bundle = DefaultAssetBundle.of(tester.element(find.byType(UpdatePanel)));
+    expect(await bundle.loadString('android/app/src/main/assets/updateLog.md'), contains('# 更新日志'));
+  });
 }

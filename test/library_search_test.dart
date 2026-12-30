@@ -1,21 +1,29 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_sources.dart';
+
+class _Loopback extends HttpOverrides {}
 
 class _Books extends Fake implements Library {
   final saved = <String>[];
   final pendingSources = Completer<List<Map>>();
   bool cleared = false;
+  Map? removed;
 
   @override
   Future<List<Map>> search(String text) async => text == '雪' ? [{'name': '雪山', 'bookUrl': 'local'}] : [];
 
   @override
   Future<List<Map>> history({bool recent = false, String query = ''}) async =>
-      !cleared && '旧词'.contains(query) ? [{'word': '旧词'}] : [];
+      !cleared && removed == null && '旧词'.contains(query) ? [{'word': '旧词', 'usage': 3, 'lastUseTime': 4}] : [];
+
+  @override
+  Future<void> deleteHistory(Map row) async => removed = row;
 
   @override
   Future<void> clearHistory() async => cleared = true;
@@ -28,6 +36,111 @@ class _Books extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('搜索立即缓存、触底翻页、停止会断开请求，发现失败重试同一页并识别重复结果', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = _Loopback();
+    addTearDown(() => HttpOverrides.global = overrides);
+    final calls = <String>[];
+    var disconnected = false;
+    final server = (await tester.runAsync(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        final path = request.uri.path;
+        calls.add(path);
+        final response = request.response;
+        if (path == '/search/2') {
+          final socket = await response.detachSocket(writeHeaders: false);
+          socket.listen((_) {}, onDone: () {
+            disconnected = true;
+            socket.destroy();
+          });
+          return;
+        }
+        response.headers.contentType = ContentType.html;
+        if (path == '/search/1') {
+          for (var i = 0; i < 12; i++) {
+            response.write('<a href="/snow/$i">雪山$i</a>');
+          }
+          response.write('<a href="/dropped">月</a>');
+        } else if (path == '/explore/1' && calls.where((item) => item == path).length == 1) {
+          response.statusCode = HttpStatus.serviceUnavailable;
+        } else {
+          response.write('<a href="/moon">月</a>');
+        }
+        await response.close();
+      });
+      return server;
+    }))!;
+    addTearDown(() => server.close(force: true));
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('fr-search-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    db.precisionSearch = true;
+    final origin = 'http://127.0.0.1:${server.port}';
+    final source = (await tester.runAsync(() async {
+      await db.importSources(false, false, [{
+        'bookSourceName': '本地书源', 'bookSourceUrl': origin, 'searchUrl': '/search/{{page}}',
+        'ruleSearch': {'bookList': 'a', 'bookUrl': 'href', 'name': 'text'},
+      }]);
+      return db.source(false, origin);
+    }))!;
+    Future<void> waitFor(bool Function() ready) async {
+      for (var i = 0; i < 300 && !ready(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(ready(), isTrue, reason: '请求顺序 $calls');
+    }
+    await tester.pumpWidget(MaterialApp(home: OnlineSearch(
+      library: db, read: (_) async {}, term: '雪',
+    )));
+    await waitFor(() => find.byTooltip('下一页').evaluate().isNotEmpty);
+    expect(find.text('雪山0'), findsOneWidget);
+    expect((await tester.runAsync(() => db.candidates('雪山0')))!.single['bookUrl'], '$origin/snow/0');
+    expect(await tester.runAsync(() => db.candidates('月')), isEmpty);
+    await tester.drag(find.byType(ListView), const Offset(0, -1600));
+    await waitFor(() => calls.contains('/search/2'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('停止'));
+    await waitFor(() => disconnected);
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.textContaining('读取失败'), findsNothing);
+    await tester.pumpWidget(MaterialApp(home: OnlineSearch(
+      key: const ValueKey('explore'), library: db, read: (_) async {},
+      source: source, path: '/explore/{{page}}',
+    )));
+    await waitFor(() => find.textContaining('加载失败').evaluate().isNotEmpty);
+    await tester.tap(find.textContaining('加载失败'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('503'), findsOneWidget);
+    await tester.tap(find.text('重试'));
+    await waitFor(() => find.text('我是有底线的').evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('月'), findsOneWidget);
+    expect((await tester.runAsync(() => db.candidates('月')))!.single['bookUrl'], '$origin/moon');
+    expect(calls, ['/search/1', '/search/2', '/explore/1', '/explore/1', '/explore/2']);
+    expect((await tester.runAsync(() => db.history()))!.single['usage'], 1);
+  });
+
+  testWidgets('长按历史只删除对应的记录，不触发网络搜索或清空全部', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: OnlineSearch(
+      library: db, read: (_) async {}, colors: const {
+        'primary': 0xff1255aa, 'background': 0xffffffff, 'text': 0xff222222, 'secondary': 0xff555555,
+      },
+    )));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('旧词'));
+    await tester.pumpAndSettle();
+    expect(find.text('旧词'), findsNothing);
+    expect(db.removed, {'word': '旧词', 'usage': 3, 'lastUseTime': 4});
+    expect(db.saved, isEmpty);
+    expect(db.cleared, isFalse);
+  });
+
   testWidgets('输入中文书名后点搜索按钮就提交，等待书源时显示进度，无可用书源明确提示', (tester) async {
     final db = _Books();
     await tester.pumpWidget(MaterialApp(home: OnlineSearch(

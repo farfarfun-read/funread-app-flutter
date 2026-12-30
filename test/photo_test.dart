@@ -61,6 +61,7 @@ void main() {
       MaterialApp(
         home: PhotoPanel(
           previewOnTap: true,
+          antiAlias: true,
           onHold: (anchor, photo) {
             selected = photo;
             point = anchor;
@@ -78,6 +79,7 @@ void main() {
       ),
     );
     await waitForPhoto(tester);
+    expect(tester.widget<Image>(find.byType(Image)).isAntiAlias, isTrue);
     expect(requests, ['image', 'decode']);
     await tester.longPressAt(const Offset(50, 60));
     expect(point, const Offset(50, 60));
@@ -100,6 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppBar), findsNothing);
     expect(find.byType(PhotoPanel), findsNWidgets(2));
+    expect(tester.widget<PhotoPanel>(find.byType(PhotoPanel).last).antiAlias, isFalse);
     expect(await tester.widget<PhotoPanel>(find.byType(PhotoPanel).last).load(), same(replacement));
     expect(requests, ['image', 'decode']);
     await tester.binding.handlePopRoute();

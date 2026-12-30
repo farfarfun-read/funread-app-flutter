@@ -154,7 +154,7 @@ class BookInfoScreen extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(landscape ? 5 : 8)),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => onAction(book['shelf'] == true ? '编辑书籍' : 'photo'), onLongPress: () => onAction('photo'),
+              onTap: () => onAction('cover'), onLongPress: () => onAction('photo'),
               child: Semantics(label: context.label('img_cover', '封面'), image: true, child: SizedBox(
                 width: landscape ? 130 : 110, height: landscape ? 182 : 154,
                 child: Builder(builder: cover),

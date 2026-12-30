@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 
 import 'reader_theme.dart';
 
+int visibleShelfGroup(List<Map> groups, Map options) {
+  final current = options['group'];
+  if (current is int && groups.any((g) => g['groupId'] == current)) return current;
+  if (options['folders'] == true) return -100;
+  if (groups.isEmpty) return -1;
+  final position = options['saveTabPosition'];
+  return groups[position is int && position >= 0 && position < groups.length ? position : 0]['groupId'];
+}
+
 class ShelfView extends StatefulWidget {
   const ShelfView({super.key, required this.config, required this.data, required this.scroll, required this.loading,
     this.onNextPage, required this.invoke, required this.cover});

@@ -29,34 +29,46 @@ class _ExportCheck extends CustomPainter {
 }
 
 class ExportSectionPanel extends StatefulWidget {
-  const ExportSectionPanel({super.key});
+  const ExportSectionPanel({super.key, required this.config, required this.preview, required this.save,
+    required this.export, required this.cancel});
+  final Map config;
+  final Future<String> Function(String rule) preview;
+  final Future<void> Function(String rule) save;
+  final Future<bool> Function(String? scope, int size) export;
+  final VoidCallback cancel;
 
   @override
   State<ExportSectionPanel> createState() => _ExportSectionState();
 }
 
 class _ExportSectionState extends State<ExportSectionPanel> {
-  static const _channel = MethodChannel('funread/exportSection');
-  final _config = _channel.invokeMapMethod('config');
   bool _all = false;
   bool _custom = true;
   bool _enabled = true;
   bool _error = false;
+  bool _busy = false;
+  Future<void>? _saving;
   String? _filename;
   String _size = '1';
   String _scope = '';
   String _helper = 'Variable: name, author, epubIndex';
 
   Future<void> _export() async {
-    final ok = await _channel.invokeMethod<bool>('export',
-      _all ? <String, String>{} : {'size': _size, 'scope': _scope});
-    if (mounted && ok == false) setState(() => _error = true);
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await (_saving ?? (_filename == null ? null : widget.save(_filename!)));
+      if (!mounted) return;
+      final ok = await widget.export(_all ? null : _scope, int.tryParse(_size) ?? 1);
+      if (mounted && !ok) setState(() => _error = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(future: _config, builder: (context, snapshot) {
-    final config = snapshot.data;
-    if (config == null) return const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final config = widget.config;
     final labels = config['labels'] as Map;
     final accent = Color(config['accent']);
     final color = Color(config['text']);
@@ -108,17 +120,17 @@ class _ExportSectionState extends State<ExportSectionPanel> {
           choice(false),
           const SizedBox(height: 12),
           Focus(onFocusChange: (focused) {
-            if (!focused && mounted) _channel.invokeMethod<void>('blur', _filename ?? filename);
+            if (!focused && mounted && !_busy && _filename != null) _saving ??= widget.save(_filename!);
           }, child: TextFormField(initialValue: filename, enabled: _enabled, style: fieldStyle,
-            onChanged: (value) => _filename = value,
+            onChanged: (value) { _filename = value; _saving = null; },
             decoration: InputDecoration(labelText: labels['filename'], helperText: _helper,
               labelStyle: labelStyle, floatingLabelStyle: floatingStyle,
               helperStyle: TextStyle(color: secondary, letterSpacing: 0),
               suffixIcon: _enabled ? IconButton(tooltip: 'Execute script',
                 icon: Transform.translate(offset: const Offset(4, 8), child: Icon(Icons.play_arrow, color: secondary)),
                 onPressed: () async {
-                  final value = await _channel.invokeMethod<String>('preview', _filename ?? filename);
-                  if (mounted && value != null) setState(() => _helper = value);
+                  final value = await widget.preview(_filename ?? filename);
+                  if (mounted) setState(() => _helper = value);
                 }) : null))),
           const SizedBox(height: 12),
           TextFormField(initialValue: '1', enabled: _enabled, style: fieldStyle,
@@ -139,9 +151,9 @@ class _ExportSectionState extends State<ExportSectionPanel> {
           for (final key in ['cancel', 'ok'])
             TextButton(style: TextButton.styleFrom(minimumSize: const Size(72, 48),
               padding: const EdgeInsets.symmetric(horizontal: 8)),
-              onPressed: key == 'ok' ? _export : () => _channel.invokeMethod<void>('cancel'),
+              onPressed: _busy ? null : key == 'ok' ? _export : widget.cancel,
               child: Text((labels[key] as String).toUpperCase(), style: TextStyle(color: accent, letterSpacing: 0))),
         ])),
     ]));
-  });
+  }
 }

@@ -1,0 +1,440 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app_flutter/servers.dart';
+
+const _largeId = 4611686018427387906;
+const _serverKey = 'funread.webdav.servers';
+const _accountKey = 'funread.webdav';
+const _colors = {
+  'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff006699,
+};
+
+class _NoNetwork extends HttpOverrides {
+  final requests = <(String, Uri)>[];
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => _Client(requests);
+}
+
+class _Client extends Fake implements HttpClient {
+  _Client(this.requests);
+  final List<(String, Uri)> requests;
+  @override
+  Duration? connectionTimeout;
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    requests.add((method, url));
+    throw const HttpException('未连接到模拟服务器');
+  }
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Shelf extends Fake implements Library {
+  String? archive;
+  @override
+  Future<List<Map>> books() async => [
+    {'origin': 'loc_book', 'originName': '已入架.txt', 'bookUrl': 'private'},
+    {'origin': 'network', 'originName': '第10卷.txt', 'bookUrl': 'remote'},
+    if (archive != null) {'origin': 'loc_book', 'originName': '诗.txt', 'bookUrl': 'archive-book',
+      'readConfig': {'archiveName': archive}},
+  ];
+}
+
+class _Books extends Fake implements Dav {
+  final requests = <String>[];
+  final downloads = <String>[];
+
+  @override
+  Future<List<RemoteFile>> remoteBooks(List<String> names) async {
+    requests.add(names.join('/'));
+    if (names.lastOrNull == '子目录') return [const RemoteFile('诗集.7z')];
+    return const [
+      RemoteFile('子目录', folder: true),
+      RemoteFile('第2卷.txt', size: 1300, modified: 2),
+      RemoteFile('第10卷.txt', modified: 3),
+      RemoteFile('已入架.txt', modified: 1),
+    ];
+  }
+
+  @override
+  Future<void> downloadBook(List<String> names, RemoteFile row, File target) async {
+    downloads.add([...names, row.name].join('/'));
+  }
+}
+
+class _Downloads extends _Books {
+  @override
+  Future<List<RemoteFile>> remoteBooks(List<String> names) async =>
+      const [RemoteFile('晴.txt'), RemoteFile('雨.txt')];
+
+  @override
+  Future<void> downloadBook(List<String> names, RemoteFile row, File target) async {
+    downloads.add(row.name);
+    await target.writeAsString('第一章\n${row.name} 正文');
+  }
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  tearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('Android 与 Flutter 只迁移服务器编号和备份开关，不写出账号', () {
+    final xml = androidConfig({
+      'remoteServerId': _largeId, 'autoCheckNewBackup': false, 'onlyLatestBackup': true,
+      'servers': {'secret': 1}, _accountKey: 'secret',
+    });
+    expect(xml, contains('<long name="remoteServerId" value="$_largeId"'));
+    expect(xml, isNot(contains('secret')));
+    final result = androidPreferences(xml);
+    expect(result['remoteServerId'], _largeId);
+    expect(result['autoCheckNewBackup'], isFalse);
+    expect(result['onlyLatestBackup'], isTrue);
+    expect(portableSettings({'remoteServerId': -2, 'autoCheckNewBackup': 1}), isEmpty);
+    expect(portableSettings({'remoteServerId': -1})['remoteServerId'], -1);
+  });
+
+  test('Room、原版 ZIP 和旧 Flutter 账号的标识稳定且不重复', () {
+    final ids = <String, int>{};
+    final choices = restoredServers([
+      {'id': _largeId, 'type': 'WEBDAV', 'name': '书库甲',
+        'config': jsonEncode({'url': 'https://a.invalid', 'username': 'reader', 'password': 'sample'})},
+      ['书库乙', 'https://b.invalid', 'reader', 'pass', 24],
+      ['书库甲', 'https://ignored.invalid', 'ignore', 'pass', 23],
+      ['重复', 'https://c.invalid', 'reader', 'pass', 24],
+      ['旧版', 'https://d.invalid', 'reader', 'pass'],
+      ['无效', 'http://d.invalid', 'reader', 'pass', 25],
+    ], [], ids: ids);
+    expect(ids, {'书库甲': _largeId, '书库乙': 24, '重复': 24});
+    final servers = {for (final entry in choices.entries) entry.key: <dynamic>[...entry.value, ?ids[entry.key]]};
+    expect(remoteServerIds(servers), isTrue);
+    expect(servers['书库甲']!.last, _largeId);
+    expect(servers['书库乙']!.last, 24);
+    expect(servers.values.map((row) => row.last).toSet(), hasLength(4));
+    final snapshot = jsonEncode(servers);
+    expect(remoteServerIds(servers), isFalse);
+    expect(jsonEncode(servers), snapshot);
+    expect(() => remoteServerIds({'损坏': ['one']}), throwsFormatException);
+  });
+
+  test('远程同名书重新下载按原目录和版本匹配，失败保留旧书，成功迁移书签', () async {
+    final root = await Directory.systemTemp.createTemp('funread-reimport-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    Future<void> save(String path) async {
+      await File(path).writeAsString('第一章 山\n旧版本\n第二章 水\n旧文');
+    }
+    final original = await importPrivateBook(db, root, '山水.txt', save);
+    final before = (await db.book(original))!;
+    final chapters = await db.directory(original);
+    expect(chapters, hasLength(2));
+    await db.bookmark(chapters.last, 1, '旧', '书签');
+    await expectLater(importPrivateBook(db, root, '山水.txt', save, previous: before), throwsFormatException);
+    await expectLater(importPrivateBook(db, root, '山水.txt', save,
+        previous: {...before, 'lastCheckTime': 0}, redownload: true), throwsFormatException);
+    await expectLater(importPrivateBook(db, root, '山水.txt', (path) async {
+      await File(path).writeAsString('第一章 山\n只有一章');
+    }, previous: before, redownload: true), throwsFormatException);
+    expect((await db.books()).single['bookUrl'], original);
+    expect((await db.marks(before)).single['chapterIndex'], 1);
+    expect(await Directory('${root.path}/books').list().length, 1);
+    final next = await importPrivateBook(db, root, '山水.txt', (path) async {
+      await File(path).writeAsString('第一章 山\n新版\n第二章 河\n新增\n第二章 水\n旧文');
+    }, previous: before, redownload: true);
+    expect(next, isNot(original));
+    expect((await db.books()).single['bookUrl'], next);
+    expect((await db.marks((await db.book(next))!)).single['chapterIndex'], 2);
+    expect(await File(original).readAsString(), contains('旧版本'));
+    expect(await File(next).readAsString(), contains('新版'));
+  });
+
+  testWidgets('进入选择页不访问网络，旧账号只迁移一次，切换前可取消且编辑不回填密码', (tester) async {
+    final settings = {'remoteServerId': _largeId};
+    final writes = <Map>[];
+    final saved = jsonEncode(['https://default.invalid/dav', 'test', 'secret', false, '书架', '', false, false]);
+    FlutterSecureStorage.setMockInitialValues({
+      _accountKey: saved,
+      _serverKey: jsonEncode({
+        '书库甲': ['https://a.invalid', 'reader', 'password', _largeId],
+        '书库乙': ['https://b.invalid', 'old', 'password'],
+      }),
+    });
+    final app = MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => BackupScreen(
+          remote: true, colors: _colors, library: _Shelf(), directory: Directory('unused'), settings: settings,
+          onSettings: (values) async => writes.add(values),
+        ),
+      )), child: const Text('打开书库')),
+    )));
+    await tester.pumpWidget(app);
+    await _tap(tester, find.text('打开书库'));
+    const vault = FlutterSecureStorage();
+    final upgraded = (await vault.read(key: _serverKey))!;
+    expect(jsonDecode(upgraded)['书库乙'][3], isA<int>());
+    expect(tester.widget<ServersPanel>(find.byType(ServersPanel)).selected, '书库甲');
+    expect(find.textContaining('/books/'), findsOneWidget);
+    await _tap(tester, find.byTooltip('编辑').first);
+    expect(find.text('https://a.invalid'), findsWidgets);
+    expect(find.text('reader'), findsOneWidget);
+    final password = tester.widget<TextField>(find.byType(TextField).last);
+    expect(password.obscureText, isTrue);
+    expect(password.controller?.text ?? '', isEmpty);
+    await _tap(tester, find.text('取消').last);
+    await _tap(tester, find.text('书库乙'));
+    expect(tester.widget<ServersPanel>(find.byType(ServersPanel)).selected, '书库乙');
+    await _tap(tester, find.text('取消'));
+    expect(writes, isEmpty);
+    await _tap(tester, find.text('打开书库'));
+    expect(tester.widget<ServersPanel>(find.byType(ServersPanel)).selected, '书库甲');
+    expect(await vault.read(key: _serverKey), upgraded);
+    await _tap(tester, find.byTooltip('删除').first);
+    await _tap(tester, find.text('移除'));
+    expect(writes, [{'remoteServerId': -1}]);
+    expect(tester.widget<ServersPanel>(find.byType(ServersPanel)).selected, '');
+    expect(await vault.read(key: _accountKey), saved);
+  });
+
+  testWidgets('只有确认切换后才访问选中目录，切回默认仍使用原备份账号', (tester) async {
+    final guard = _NoNetwork();
+    final settings = <String, dynamic>{'remoteServerId': 10};
+    final account = jsonEncode(['https://127.0.0.1:1/default', 'test', 'secret', false, 'funread', '', false, false]);
+    FlutterSecureStorage.setMockInitialValues({
+      _accountKey: account,
+      _serverKey: jsonEncode({
+        '书库甲': ['https://127.0.0.1:1/a', 'reader', 'password', 10],
+        '书库乙': ['https://127.0.0.1:1/b', 'old', 'password', _largeId],
+      }),
+    });
+    await HttpOverrides.runWithHttpOverrides(() async {
+      await tester.pumpWidget(MaterialApp(home: BackupScreen(
+        remote: true, colors: _colors, library: _Shelf(), directory: Directory('unused'),
+        settings: settings, onSettings: (values) async => settings.addAll(values),
+      )));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('书库乙'));
+      expect(guard.requests, isEmpty);
+      expect(settings['remoteServerId'], 10);
+      await _tap(tester, find.text('确认'));
+      expect(settings['remoteServerId'], _largeId);
+      expect(guard.requests.single, ('PROPFIND', Uri.parse('https://127.0.0.1:1/b/')));
+      await _tap(tester, find.byTooltip('更多选项'));
+      await _tap(tester, find.widgetWithText(PopupMenuItem<int>, '服务器配置'));
+      expect(guard.requests, hasLength(1));
+      await _tap(tester, find.text('默认'));
+      expect(settings['remoteServerId'], -1);
+      expect(guard.requests.last, ('PROPFIND', Uri.parse('https://127.0.0.1:1/default/funread/books/')));
+      expect(guard.requests, hasLength(2));
+      expect(await const FlutterSecureStorage().read(key: _accountKey), account);
+    }, guard);
+  });
+
+  testWidgets('改名保留所选服务器的 64 位编号，改地址必须手动填写密码', (tester) async {
+    final saved = jsonEncode({'甲': ['https://a.invalid', 'reader', 'pass', _largeId]});
+    FlutterSecureStorage.setMockInitialValues({_serverKey: saved});
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      remote: true, colors: _colors, library: _Shelf(), directory: Directory('unused'),
+      settings: const {'remoteServerId': _largeId}, onSettings: (_) async => fail('编号不应更改'),
+    )));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip('编辑'));
+    await tester.enterText(find.byType(TextField).at(1), 'https://b.invalid');
+    await _tap(tester, find.text('验证并保存'));
+    const vault = FlutterSecureStorage();
+    expect(find.text('请填写账号和密码'), findsOneWidget);
+    expect(await vault.read(key: _serverKey), saved);
+    await _tap(tester, find.byTooltip('编辑'));
+    await tester.enterText(find.byType(TextField).first, '山谷');
+    await _tap(tester, find.text('验证并保存'));
+    expect(tester.widget<ServersPanel>(find.byType(ServersPanel)).selected, '山谷');
+    expect(jsonDecode((await vault.read(key: _serverKey))!), {
+      '山谷': ['https://a.invalid', 'reader', 'pass', _largeId],
+    });
+  });
+
+  testWidgets('损坏账号不展示私有地址，不覆盖安全存储，也不触发检查', (tester) async {
+    final saved = jsonEncode({'甲': ['https://reader:secret@127.0.0.1:1/', 'reader', 'password']});
+    FlutterSecureStorage.setMockInitialValues({_serverKey: saved});
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      remote: true, colors: _colors, library: _Shelf(), directory: Directory('unused'),
+      settings: const {}, onSettings: (_) async => fail('损坏配置不应被写入偏好'),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('原有配置已保留'), findsOneWidget);
+    expect(find.textContaining('secret'), findsNothing);
+    expect(await const FlutterSecureStorage().read(key: _serverKey), saved);
+  });
+
+  testWidgets('未保存主账号时选择默认只复位编号，保留其他书库', (tester) async {
+    final writes = <Map>[];
+    final saved = jsonEncode({'书库甲': ['https://a.invalid', 'reader', 'pass', _largeId]});
+    FlutterSecureStorage.setMockInitialValues({_serverKey: saved});
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      remote: true, colors: _colors, library: _Shelf(), directory: Directory('unused'),
+      settings: const {'remoteServerId': _largeId}, onSettings: (values) async => writes.add(values),
+    )));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('默认'));
+    expect(writes, [{'remoteServerId': -1}]);
+    expect(await const FlutterSecureStorage().read(key: _serverKey), saved);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '确认')).onPressed, isNull);
+  });
+
+  testWidgets('启动检查需设备授权，取消不写，启停只变更账号第八项', (tester) async {
+    final original = ['https://demo.invalid', 'reader', 'pass', true, 'funread', '平板', true];
+    final writes = <Map>[];
+    FlutterSecureStorage.setMockInitialValues({_accountKey: jsonEncode(original)});
+    await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      colors: _colors, library: _Shelf(), directory: Directory('unused'),
+      settings: const {'autoCheckNewBackup': true}, onSettings: (values) async => writes.add(values),
+    )));
+    await tester.pumpAndSettle();
+    final title = find.text('自动检查新备份');
+    await tester.scrollUntilVisible(title, 250, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    const vault = FlutterSecureStorage();
+    expect(await checkSavedBackups(0), isNull);
+    for (final action in ['取消', '确定']) {
+      await tester.tap(title);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('https://demo.invalid/funread/'), findsOneWidget);
+      await _tap(tester, find.text(action));
+      if (action == '取消') {
+        expect(writes, isEmpty);
+        expect(jsonDecode((await vault.read(key: _accountKey))!), original);
+      }
+    }
+    expect(jsonDecode((await vault.read(key: _accountKey))!), [...original, true]);
+    expect(await checkSavedBackups(0, enabled: false), isNull);
+    await _tap(tester, title);
+    expect(jsonDecode((await vault.read(key: _accountKey))!), [...original, false]);
+    expect(writes, [{'autoCheckNewBackup': true}, {'autoCheckNewBackup': false}]);
+  });
+
+  testWidgets('远程目录优先，按更新时间和自然名称排序，筛选、反选、已入架阅读和压缩包导入', (tester) async {
+    final dav = _Books();
+    final opened = <String>[];
+    final shelf = _Shelf();
+    await tester.pumpWidget(MaterialApp(home: RemoteBooks(
+      dav: dav, useDefault: true, colors: _colors, library: shelf, directory: Directory('unused'),
+      openBook: (url) async => opened.add(url),
+      importArchive: (save, {archiveName, onImported}) async { await save('unused'); shelf.archive = archiveName; return true; },
+    )));
+    await tester.pumpAndSettle();
+    expect(dav.requests, ['books']);
+    expect(find.text('books/'), findsOneWidget);
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    expect(top('子目录'), lessThan(top('第10卷.txt')));
+    expect(top('第10卷.txt'), lessThan(top('第2卷.txt')));
+    await _tap(tester, find.byTooltip('排序'));
+    await _tap(tester, find.widgetWithText(CheckedPopupMenuItem<int>, '名称排序'));
+    expect(top('第2卷.txt'), lessThan(top('第10卷.txt')));
+    await _tap(tester, find.byTooltip('排序'));
+    await _tap(tester, find.widgetWithText(CheckedPopupMenuItem<int>, '名称排序'));
+    expect(top('第10卷.txt'), lessThan(top('第2卷.txt')));
+    expect(top('子目录'), lessThan(top('第10卷.txt')));
+    await _tap(tester, find.text('已入架.txt'));
+    expect(opened, ['private']);
+    await _tap(tester, find.text('第2卷.txt'));
+    await _tap(tester, find.text('反选'));
+    expect(find.text('全选（1/2）'), findsOneWidget);
+    await _tap(tester, find.text('放入书架'));
+    expect(find.textContaining('下载并加入书架（1）？\n第10卷.txt'), findsOneWidget);
+    await _tap(tester, find.text('取消'));
+    expect(dav.downloads, isEmpty);
+    await tester.enterText(find.byType(TextField), '第2');
+    await tester.pumpAndSettle();
+    expect(find.text('第10卷.txt'), findsNothing);
+    expect(find.text('全选（0/1）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('子目录'));
+    expect(dav.requests.last, 'books/子目录');
+    expect(find.text('books/子目录/'), findsOneWidget);
+    await _tap(tester, find.text('全选（0/1）'));
+    await _tap(tester, find.text('放入书架'));
+    await _tap(tester, find.text('确认'));
+    expect(dav.downloads, ['books/子目录/诗集.7z']);
+    expect(find.text('全选（0/0）'), findsOneWidget);
+    await _tap(tester, find.text('诗集.7z'));
+    expect(opened.last, 'archive-book');
+    expect(dav.downloads, hasLength(1));
+    await _tap(tester, find.text('上级'));
+    expect(dav.requests.last, 'books');
+    await _tap(tester, find.byTooltip('刷新'));
+    expect(dav.requests, ['books', 'books/子目录', 'books', 'books']);
+  });
+
+  testWidgets('多选先确认，另存原文件失败保留书架副本和目录内旧文件', (tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('funread-remote-books-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    final folder = Directory('${root.path}/shared');
+    final conflict = File('${folder.path}/雨.txt');
+    await tester.runAsync(() async {
+      await folder.create();
+      await conflict.writeAsString('已有原件');
+    });
+    final dav = _Downloads();
+    await tester.pumpWidget(MaterialApp(home: RemoteBooks(
+      dav: dav, useDefault: true, colors: _colors, library: db, directory: root, bookFolder: folder.uri,
+    )));
+    Future<void> waitFor(String text) async {
+      for (var i = 0; i < 180; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 20));
+        if (find.text(text).evaluate().isNotEmpty && find.byType(LinearProgressIndicator).evaluate().isEmpty) return;
+      }
+      fail('未等到 $text');
+    }
+    await waitFor('全选（0/2）');
+    await _tap(tester, find.text('全选（0/2）'));
+    await _tap(tester, find.text('放入书架'));
+    expect(find.textContaining('不覆盖同名文件'), findsOneWidget);
+    expect(dav.downloads, isEmpty);
+    await tester.tap(find.text('确认'));
+    await waitFor('全选（0/0）');
+    expect(dav.downloads, unorderedEquals(['晴.txt', '雨.txt']));
+    expect(find.textContaining('书架副本已保留'), findsOneWidget);
+    await tester.runAsync(() async {
+      expect(await conflict.readAsString(), '已有原件');
+      expect(await File('${folder.path}/晴.txt').readAsString(), contains('晴.txt 正文'));
+      final books = await db.books();
+      expect(books, hasLength(2));
+      for (final book in books) {
+        final local = (await privateBookFile(root, book['bookUrl']))!;
+        expect(await local.readAsString(), contains("${book['originName']} 正文"));
+      }
+    });
+  });
+
+  testWidgets('自定义服务器目录按配置原样打开，不附加 books', (tester) async {
+    final dav = _Books();
+    await tester.pumpWidget(MaterialApp(home: RemoteBooks(
+      dav: dav, useDefault: false, colors: _colors, library: _Shelf(), directory: Directory('unused'),
+    )));
+    await tester.pumpAndSettle();
+    expect(dav.requests, ['']);
+    expect(find.text('/'), findsOneWidget);
+    await _tap(tester, find.text('子目录'));
+    expect(dav.requests.last, '子目录');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(dav.requests.last, '');
+  });
+}

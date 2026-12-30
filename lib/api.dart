@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 part 'library.dart';
 
@@ -56,8 +57,13 @@ Map sourcePolicy(Map input) => _process<Map>(39, jsonEncode(input));
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));
 
-Future<List?> renderChapter(String text, int mode, int indent, [String? data]) =>
-    Isolate.run(()=>_process<List?>(35,jsonEncode([text,mode,indent,data])));
+Future<List> renderChapter(String text, int mode, int indent) async {
+  Future<List?> convert([String? data]) =>
+      Isolate.run(() => _process<List?>(35, jsonEncode([text, mode, indent, data])));
+  return await convert() ??
+      await convert(await rootBundle.loadString('assets/chinese/${mode == 1 ? 't2s' : 's2t'}.txt', cache: false)) ??
+      (throw const FormatException('无法载入简繁词典'));
+}
 
 const androidTapActions = {-1: -1, 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 15, 6: 16, 7: 5, 8: 17, 9: 18, 10: 10, 11: 19, 12: 20, 13: 13};
 
@@ -164,19 +170,54 @@ class ScriptRequest implements Exception {
   String toString()=>'此规则需要额外的网络请求';
 }
 
+class ScriptDictionary implements Exception {
+  const ScriptDictionary(this.mode);
+  final int mode;
+}
+
 dynamic sourceScript(String code, Map variables, {
   String library = '',
   bool url = false,
   int page = 1,
   Map replies = const {},
-  void Function(Map<String, String>)? onPut,
+  void Function(Map<String, String?>)? onPut,
+  void Function(Map<String, String?>)? onBookPut,
+  void Function(bool)? onReverseToc,
+  Object? Function(List)? query,
+  List<String>? logs,
 }) {
-  final result = _process<List>(29,jsonEncode({
-    'script':code,'variables':variables,'library':library,'url':url,'page':page,'replies':replies,
-  }));
+  final queries = <String, String>{};
+  var remaining = 8 << 20;
+  final elapsed = Stopwatch()..start();
+  late List result;
+  while (true) {
+    result = _process<List>(29,jsonEncode({
+      'script':code,'variables':variables,'library':library,'url':url,'page':page,'replies':replies,
+      if (queries.isNotEmpty) 'queries': queries,
+      if (logs != null && logs.length < 64) 'debug': true,
+    }));
+    if (result.length != 2 || result.first != 'query') break;
+    final String key = result.last;
+    if (query == null || queries.containsKey(key) || queries.length >= 32 || elapsed.elapsedMilliseconds > 3000) {
+      throw const FormatException('书源脚本本地查询不可用或超出限制');
+    }
+    final args = jsonDecode(key);
+    if (args is! List) throw const FormatException('无效的书源查询');
+    final value = jsonEncode(query(args));
+    remaining -= utf8.encode(key).length + utf8.encode(value).length;
+    if (remaining < 0) throw const FormatException('书源脚本本地查询过大');
+    queries[key] = value;
+  }
+  if (result case ['log', List lines, List output]) {
+    if (logs != null) logs.addAll(lines.cast<String>().take(64 - logs.length));
+    result = output;
+  }
+  if (result case ['dictionary', 's2t' || 't2s']) throw ScriptDictionary(result.last == 's2t' ? 2 : 1);
   if(result.length==2 && result.first=='ajax')throw ScriptRequest(result.last);
-  if (result.length == 3 && result.first == 'variables') {
-    onPut?.call(Map<String, String>.from(result.last));
+  if (result.length >= 3 && result.length <= 5 && result.first == 'variables') {
+    onPut?.call(Map<String, String?>.from(result[2]));
+    if (result.length >= 4) onBookPut?.call(Map<String, String?>.from(result[3]));
+    if (result.length == 5) onReverseToc?.call(result[4]);
     return result[1];
   }
   if(result.isEmpty) throw const FormatException('书源脚本执行失败或超出限制');
@@ -190,6 +231,15 @@ List<int> audioSequence(int mode, int index, int count, int draw) =>
     _process<List>(28,jsonEncode([mode,index,count,draw])).cast<int>();
 
 List<String> utterances(String text) => _process<List>(27,jsonEncode(text)).cast<String>();
+
+@Native<Int32 Function(Int32, Bool)>(symbol: 'funread_reader_target', isLeaf: true)
+external int readerTarget(int kind, bool manga);
+
+@Native<Int32 Function(Int32, Int32)>(symbol: 'funread_manga_toggle', isLeaf: true)
+external int mangaToggle(int flags, int option);
+
+List<int> mangaPreload(int current, int previous, List<List<int>> ranges, int limit) =>
+    _process<List>(47, jsonEncode([current, previous, ranges, limit])).cast<int>();
 
 List mangaChapter(List<String> links, bool volume, bool hide, int position) =>
     _process<List>(26, jsonEncode([links, volume, hide, position]));
@@ -351,6 +401,17 @@ Float32List? turnLayers(int width, double offset, bool forward, bool cover) {
 }
 
 List releaseAssets(List assets)=>_process<List>(6,jsonEncode([false,assets]));
+bool newerRelease(String remote, String local) => _process<bool>(45, jsonEncode([remote, local]));
+Future<Uint8List> diagnosticArchive(String events, String crashes) =>
+    Isolate.run(() => base64Decode(_process<String>(46, jsonEncode([events, crashes]))));
+Future<Uint8List> sharedJsonArchive(Uint8List data, {String? name}) => Isolate.run(() {
+  if (data.length > 8 << 20) throw const FormatException('压缩分享文件超过 8 MB');
+  try {
+    return base64Decode(_process<String>(48, jsonEncode([name, base64Encode(data)])));
+  } on FormatException {
+    throw const FormatException('压缩分享仅支持单个不超过 8 MB 的 JSON 文件');
+  }
+});
 List svgPixels(Uint8List data)=>_process<List>(37,jsonEncode(base64Encode(data)));
 
 Uint8List qrPixels(String text) => base64Decode(_process<String>(34, jsonEncode(text)));

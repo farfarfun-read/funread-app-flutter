@@ -349,7 +349,7 @@ class _LibraryRulesState extends State<LibraryRules> {
           final name = ['exportReplaceRule.json', 'exportTxtTocRule.json', 'exportDictRule.json'][tab];
           if (!mounted || tab != _tab) return;
           if (action == 'share') {
-            await shareJson(name, bytes, '分享所选');
+            await shareJson(context, name, bytes, '分享所选');
           } else {
             final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
               data: bytes, fileName: name, mimeTypesFilter: const ['application/json'],

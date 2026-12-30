@@ -165,7 +165,7 @@ packages:
     dependency: "direct main"
     description:
       name: connectivity_plus
-      sha256: "d7749fd36d8b404a4935612b94eca7c3ce3705377ab678e24ff2a4301436f741"
+      sha256: d7749fd36d8b404a4935612b94eca7c3ce3705377ab678e24ff2a4301436f741
       url: "https://pub.dev"
     source: hosted
     version: "7.3.2"
@@ -186,7 +186,7 @@ packages:
     source: hosted
     version: "0.3.5+5"
   crypto:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
@@ -194,7 +194,7 @@ packages:
     source: hosted
     version: "3.0.8"
   csslib:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: csslib
       sha256: "09bad715f418841f976c77db72d5398dc1253c21fb9c0c7f0b0b985860b2d58e"
@@ -342,14 +342,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.6.0"
-  flutter_dynamic_icon_plus:
-    dependency: "direct main"
-    description:
-      name: flutter_dynamic_icon_plus
-      sha256: "6522c7fef40df5b3c947a0d9ce4bcfe347de02f812117bf154bd72ee4ea71bfb"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.6.0"
   flutter_file_dialog:
     dependency: "direct main"
     description:
@@ -478,7 +470,7 @@ packages:
     source: hosted
     version: "0.15.8"
   http:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: http
       sha256: "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c"
@@ -1267,7 +1259,7 @@ packages:
     source: hosted
     version: "4.14.1"
   webview_flutter_platform_interface:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: webview_flutter_platform_interface
       sha256: "1221c1b12f5278791042f2ec2841743784cf25c5a644e23d6680e5d718824f04"

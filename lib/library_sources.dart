@@ -11,6 +11,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
 
 import 'library_audio.dart' show Narration;
+import 'open_android_file.dart' show openAndroidPage;
 
 import 'api.dart';
 import 'app_labels.dart';
@@ -21,7 +22,7 @@ import 'rss_grid.dart';
 import 'selection_bar.dart';
 import 'explore.dart' show ExploreList;
 import 'diagnostics.dart';
-import 'document.dart';
+import 'rss_document.dart';
 import 'qr_actions.dart';
 import 'reader_form.dart';
 import 'favorites.dart';
@@ -218,7 +219,7 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
     final isFeed = rss;
     Map<String, String> choices = {};
     try {
-      choices = await evaluateSource(row, (input) => sourceCategories(input, isFeed));
+      if (!isFeed) choices = await evaluateSource(row, (input) => sourceCategories(input, false));
     } catch (error) {
       if (context.mounted) _message(context, error);
     }
@@ -296,7 +297,8 @@ typedef OpenOnlineBook = Future<void> Function(List<(Map, Map)> matches);
 
 class LibrarySources extends StatefulWidget {
   const LibrarySources({super.key, required this.importJson, required this.library, this.rssHome, this.help, this.importLink,
-    required this.colors, required this.read, this.manage = false, this.openBook, this.cover});
+    required this.colors, required this.read, this.manage = false, this.openBook, this.cover, this.configureChecks});
+  final Future<void> Function()? configureChecks;
   final Widget Function(Map)? cover;
   final OpenOnlineBook? openBook;
   final Map colors;
@@ -345,6 +347,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   @override
   void dispose() {
     _generation++;
+    _cancelFeed?.call();
     _subscription.cancel();
     _query.dispose();
     super.dispose();
@@ -380,7 +383,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (handler == null) throw const FormatException('无法处理此导入链接');
       await handler(text);
     } else if (uri?.scheme == 'https' || uri?.scheme == 'http') {
-      final (_, data) = await sourceDocument(text);
+      final data = await sourceJson(text);
       await _import(data);
     } else {
       await _import(text);
@@ -394,7 +397,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
           await editLibrarySource(context, db, rss);
         case '管理':
           await _push(context, LibrarySources(importJson: widget.importJson, library: db,
-              rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true));
+              rssHome: widget.rssHome, help: widget.help, colors: widget.colors, read: widget.read, manage: true,
+              configureChecks: widget.configureChecks));
         case '分组管理':
           await _push(context, SourceGroupsPanel(db: db, table: rss ? 'rssSources' : 'book_sources'));
           if (!mounted) return;
@@ -416,12 +420,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         case '文件导入':
           final file = await openFile(
             acceptedTypeGroups: [
-              const XTypeGroup(label: 'JSON', extensions: ['json', 'txt']),
+              const XTypeGroup(label: 'JSON', extensions: ['json', 'txt', 'zip']),
             ],
           );
           if (file == null) return;
           if (await file.length() > 32 << 20) throw const FormatException('来源文件过大');
-          await _import(await file.readAsString());
+          await _import(await sharedJsonDocument(await file.readAsBytes()));
         case '粘贴导入':
           final data = await Clipboard.getData(Clipboard.kTextPlain);
           if (!mounted) return;
@@ -447,38 +451,19 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 if (article == null) throw const FormatException('收藏已删除');
                 if (mounted) await openWeb(context, db, row['title'], row['link'], article: article, onImport: widget.rssHome?.importLink);
               },
-              edit: _favorite,
+              edit: (row) => _editRssFavorite(context, db, row, widget.colors),
               remove: db.removeFavorite,
               deleteGroup: db.deleteFavoriteGroup,
               clear: db.clearFavorites,
             ),
           );
         case '浏览记录':
-          await _push(context, _FeedArchive(db: db, onImport: widget.rssHome!.importLink));
+          await _showFeedArchive(context, db, widget.rssHome!.importLink);
       }
     } catch (error) {
       if (mounted) _message(context, error);
     }
   }
-
-  Future<void> _favorite(Map row) => showDialog<void>(
-    context: context,
-    builder: (dialog) => ReaderForm.favorite(
-      config: {
-        ...widget.colors, 'card': widget.colors['background'], 'group': row['group'], 'title': row['title'],
-        'labels': const {'favorite': '收藏', 'title': '标题', 'groupName': '分组', 'delete': '删除', 'cancel': '取消', 'ok': '确定'},
-      },
-      submit: (action, data) async {
-        if (action == 'save') {
-          final next = favoriteEdit(row, Map<String, String>.from(data));
-          await db.editFavorite(row, next['title'], next['group']);
-        } else if (action == 'delete') {
-          await db.removeFavorite(row);
-        }
-        if (dialog.mounted) Navigator.pop(dialog);
-      },
-    ),
-  );
 
   Widget _tools(List items) {
     if (_checking) {
@@ -557,7 +542,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       if (action == '分享') {
         final name = rss ? 'exportRssSource.json' : 'bookSource.json';
         final bytes = utf8.encode(jsonEncode(rows.map(webSource).toList()));
-        await shareJson(name, bytes, '分享选中源');
+        await shareJson(context, name, bytes, '分享选中源');
         return;
       }
       if (action == '复制') {
@@ -622,15 +607,13 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   }
 
   Future<void> _check(List<Map> rows) async {
-    final options = rss
-        ? {'seconds': '60'}
-        : await showDialog<Map>(
-            context: context,
-            builder: (dialog) => Dialog(child: CheckSourcePanel(submit: (v) => Navigator.pop(dialog, v))),
-          );
-    if (!mounted || options == null) return;
-    final seconds = int.tryParse(options['seconds']);
-    if (seconds == null || seconds < 1 || seconds > 600) throw const FormatException('超时范围为 1 到 600 秒');
+    if (!rss) {
+      final keyword = await sourceCheckKeyword(context, widget.colors, db.checkKeyword, widget.configureChecks);
+      if (!mounted || keyword == null) return;
+      if (keyword.isNotEmpty) db.checkKeyword = keyword;
+    }
+    final options = rss ? const {'seconds': '60'} : {...db.checkOptions, 'keyword': db.checkKeyword};
+    final seconds = int.parse(options['seconds']);
     final token = ++_generation;
     setState(() {
       _checking = true;
@@ -741,27 +724,85 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
     }
   }
 
-  Future<void> _open(Map item) async {
+  Future<void> _feedMenu(BuildContext tile, Map item) async {
     try {
-      final source = await db.runtimeSource(await db.source(rss, item['key']));
-      if (!mounted) return;
-      if (rss && source['singleUrl'] == 1) {
-        await openWeb(context, db, item['name'], item['key'], onImport: widget.rssHome!.importLink);
-        return;
+      final row = await db.source(true, item['key']);
+      if (!mounted || !tile.mounted) return;
+      if (row['enabled'] != 1 || row['sourceName'] != item['name']) throw const FormatException('订阅源已变更');
+      final box = tile.findRenderObject() as RenderBox;
+      final overlay = Overlay.of(tile).context.findRenderObject() as RenderBox;
+      final anchor = box.localToGlobal(Offset(box.size.width / 2 - 25, 66), ancestor: overlay);
+      final action = await showMenu<String>(
+        context: tile,
+        position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size),
+        items: [
+          for (final (value, key) in const [
+            ('置顶', 'to_top'), ('编辑', 'edit'), ('禁用', 'disable_source'), ('删除', 'delete'),
+          ])
+            PopupMenuItem(value: value, child: Text(context.label(key, value == '禁用' ? '禁用源' : value))),
+        ],
+      );
+      if (!mounted || action == null) return;
+      if (action == '编辑') return await editLibrarySource(context, db, true, row: row);
+      if (action == '删除') {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(context.label('draw', '提醒')),
+            content: Text("${context.label('sure_del', '是否确认删除？')}\n${row['sourceName']}"),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
+              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
       }
-      final choices = await evaluateSource(source, (input) => sourceCategories(input, true));
-      if (!mounted) return;
-      final tabs = choices.isEmpty ? <String, String>{'': source['sourceUrl']} : choices;
-      await _push(context, DefaultTabController(
-        length: tabs.length,
-        child: TabBarView(children: [
-          for (final entry in tabs.entries)
-            _Articles(db: db, source: source, category: entry.key, path: entry.value,
-                tabs: tabs.keys, onImport: widget.rssHome!.importLink),
-        ]),
-      ));
+      await db.changeSources(true, [row], action);
     } catch (error) {
       if (mounted) _message(context, error);
+    }
+  }
+
+  bool _openingFeed = false;
+  final _feedCategories = RssCategoriesCache();
+  VoidCallback? _cancelFeed;
+
+  Future<void> _open(Map item) async {
+    if (_openingFeed) return;
+    _openingFeed = true;
+    try {
+      final source = await db.runtimeSource(await db.source(true, item['key']));
+      if (source['enabled'] != 1) throw const FormatException('订阅源已停用');
+      final tabs = await cancellableSourceRequest(() => _feedCategories.load(source), (cancel) {
+        if (!mounted) return cancel();
+        _cancelFeed = cancel;
+      });
+      _cancelFeed = null;
+      if (!mounted) return;
+      await _checkRssSource(db, source);
+      if (!mounted) return;
+      if (singleRss(source)) {
+        final (input, link) = rssSinglePage(source, tabs.values.single);
+        final saved = await db.article(source['sourceUrl'], link);
+        final row = saved ?? {
+          'origin': source['sourceUrl'], 'sort': '', 'title': source['sourceName'], 'link': link,
+          'group': '默认分组', 'read': false,
+        };
+        if (!mounted) return;
+        if (saved == null) await db.saveArticles(source, '', [row]);
+        if (!mounted) return;
+        await openWeb(context, db, row['title'], link, article: row, source: input,
+            onImport: widget.rssHome!.importLink);
+      } else {
+        await _push(context, _FeedChannels(db: db, source: source, tabs: tabs, colors: widget.colors, cache: _feedCategories,
+            onImport: widget.rssHome!.importLink));
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    } finally {
+      _openingFeed = false;
+      _cancelFeed = null;
     }
   }
 
@@ -852,7 +893,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 )
               : RssGrid(
                   items: snapshot.requireData['items'], rulesLabel: context.label('rule_subscription', '规则订阅'),
-                  secondary: Color(colors['secondary']), rules: widget.rssHome!.rules, open: _open, menu: (_, row) => _edit(row),
+                  secondary: Color(colors['secondary']), rules: widget.rssHome!.rules, open: _open, menu: _feedMenu,
                   icon: (row) => _FeedIcon(key: ValueKey((row['key'], row['icon'])), db: db, row: row),
                 ),
         );
@@ -1011,7 +1052,6 @@ class OnlineSearch extends StatefulWidget {
     this.path,
     this.title,
     this.term = '',
-    this.chooseCover = false,
   });
   final Library library;
   final Future<void> Function(String) read;
@@ -1025,12 +1065,11 @@ class OnlineSearch extends StatefulWidget {
   final Map? source;
   final String? path, title;
   final String term;
-  final bool chooseCover;
   @override
   State<OnlineSearch> createState() => _OnlineSearchState();
 }
 
-class _OnlineSearchState extends State<OnlineSearch> {
+class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver {
   List<List<int>> _groups = [];
   Set<String> _shelf = const {};
 
@@ -1039,10 +1078,16 @@ class _OnlineSearchState extends State<OnlineSearch> {
     final keys = await widget.library.searchKeys();
     if (mounted) setState(() => _shelf = keys);
   }
-  bool get _grouped => widget.source == null && !widget.chooseCover;
+  bool get _grouped => widget.source == null;
   final _items = <(Map, Map)>[];
   final _errors = <String>[];
-  final _seen = <String>{};
+  final _seen = <(String, String)>{};
+  final _scroll = ScrollController();
+  final _active = <VoidCallback>{};
+  final _sourceOrder = <String>[];
+  Completer<void>? _resume;
+  bool _foreground = true, _visible = true;
+  bool get _paused => !_foreground || !_visible || _choosing;
   bool _loading = false, _more = false;
   int _request = 0, _page = 0;
   late SearchScope _scope = widget.scope;
@@ -1051,10 +1096,71 @@ class _OnlineSearchState extends State<OnlineSearch> {
 
   @override
   void dispose() {
-    _request++;
+    WidgetsBinding.instance.removeObserver(this);
+    _cancel();
+    _scroll.dispose();
     _focus.dispose();
     _query.dispose();
     super.dispose();
+  }
+
+  int _cancel() {
+    _request++;
+    for (final cancel in _active) {
+      cancel();
+    }
+    _active.clear();
+    _resume?.complete();
+    _resume = null;
+    return _request;
+  }
+
+  void _continueSearch() {
+    if (_paused) return;
+    _resume?.complete();
+    _resume = null;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _continueSearch();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _continueSearch();
+  }
+
+  void _scrollToEnd() {
+    if (!_scroll.hasClients || _paused || _loading || !_more || _groups.isEmpty) return;
+    final position = _scroll.position;
+    if (position.extentAfter == 0 && (!_grouped || position.pixels > 0)) _search(_term, more: true);
+  }
+
+  Future<List<Map>> _load(Map source) async {
+    VoidCallback? close;
+    var cancelled = false;
+    void cancel() {
+      cancelled = true;
+      close?.call();
+    }
+    _active.add(cancel);
+    try {
+      return await cancellableSourceRequest(
+        () => onlineResults(source, widget.path ?? source['searchUrl'],
+            key: _term, page: _page, explore: !_grouped),
+        (abort) {
+          close = abort;
+          if (cancelled) abort();
+        },
+      ).timeout(const Duration(seconds: 30));
+    } finally {
+      _active.remove(cancel);
+      cancel();
+    }
   }
 
   Future<void> _setScope(SearchScope scope) async {
@@ -1097,6 +1203,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scroll.addListener(_scrollToEnd);
     if (_grouped && _term.isEmpty) _focus.requestFocus();
     if (widget.source != null || _term.isNotEmpty) _search(_term);
   }
@@ -1109,7 +1217,11 @@ class _OnlineSearchState extends State<OnlineSearch> {
       }
       _focus.unfocus();
     }
-    final request = ++_request;
+    final request = _cancel();
+    if (!more && _scroll.hasClients) {
+      _more = false;
+      _scroll.jumpTo(0);
+    }
     setState(() {
       _loading = true;
       _term = term.trim();
@@ -1136,43 +1248,72 @@ class _OnlineSearchState extends State<OnlineSearch> {
         if (available != _scope) await _setScope(available);
         if (!mounted || request != _request) return;
       }
-      final sources = widget.source == null ? rows.where(_scope.accepts).toList() : rows;
+      final available = {
+        for (final row in rows)
+          if (!_grouped || _scope.accepts(row)) row['bookSourceUrl'] as String: row,
+      };
+      if (!more) {
+        _sourceOrder..clear()..addAll(available.keys);
+      }
+      final sources = [for (final key in _sourceOrder) ?available[key]];
       if (sources.isEmpty) throw const FormatException('请先导入并启用带搜索规则的书源');
       if (!more) await _refreshKeys();
       if (!mounted || request != _request) return;
       scopeName = _scope.url != null ? sources.first['bookSourceName'] : _scope.groups.join('、');
+      final precise = _grouped && widget.library.precisionSearch;
       var cursor = 0;
+      Future<void>? publishing;
+      Future<void> publish() async {
+        try {
+          int count;
+          do {
+            count = _items.length;
+            final groups = await searchGroups(_term, precise, [
+              for (final (_, row) in _items) [row['name'], row['author'] ?? '', row['origin']],
+            ]);
+            if (!mounted || request != _request) return;
+            setState(() => _groups = groups);
+          } while (_items.length != count);
+        } finally {
+          publishing = null;
+        }
+      }
+
       Future<void> worker() async {
         while (mounted && request == _request && cursor < sources.length) {
+          if (_paused) {
+            await (_resume ??= Completer<void>()).future;
+            continue;
+          }
           var source = sources[cursor++];
           try {
             source = await widget.library.runtimeSource(source);
             if (!mounted || request != _request) return;
-            final rows = await onlineResults(
-              source,
-              widget.path ?? source['searchUrl'],
-              key: _term,
-              page: _page,
-              explore: widget.source != null,
-            );
+            final started = DateTime.now().millisecondsSinceEpoch;
+            final rows = await _load(source);
+            if (!mounted || request != _request) return;
+            if (precise) {
+              rows.removeWhere((row) => !row['name'].contains(_term) && !(row['author'] ?? '').contains(_term));
+            }
+            if (rows.isEmpty) continue;
+            await widget.library.cacheSearch(source, started, rows);
             if (!mounted || request != _request) return;
             final before = _items.length;
             for (final row in rows) {
-              if (widget.chooseCover && (row['coverUrl'] ?? '').isEmpty) continue;
-              if (_seen.add(row['bookUrl'])) _items.add((source, row));
+              if (_seen.add((row['origin'], row['bookUrl']))) _items.add((source, row));
             }
             final count = _items.length;
             if (count == before) continue;
             _more = true;
-            final groups = _grouped
-                ? await searchGroups(_term, widget.library.precisionSearch, [
-                    for (final (_, row) in _items) [row['name'], row['author'] ?? '', row['origin']],
-                  ])
-                : List.generate(count, (i) => [i]);
-            if (mounted && request == _request && _items.length == count) setState(() => _groups = groups);
+            if (_grouped) {
+              await (publishing ??= publish());
+            } else {
+              setState(() => _groups = List.generate(count, (i) => [i]));
+            }
           } catch (error, stack) {
+            if (!mounted || request != _request) return;
             if (diagnostics.debug) diagnostics.record('书源搜索', error, stack);
-            if (mounted && request == _request) _errors.add("${source['bookSourceName']}  $error");
+            _errors.add("${source['bookSourceName']}  $error");
           }
         }
       }
@@ -1182,7 +1323,13 @@ class _OnlineSearchState extends State<OnlineSearch> {
     } catch (error) {
       if (mounted && request == _request) _errors.add('$error');
     } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
+      if (mounted && request == _request) {
+        setState(() {
+          _loading = false;
+          if (!_grouped && _errors.isNotEmpty) _page--;
+        });
+        if (!_grouped && _more) WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToEnd());
+      }
     }
     if (!mounted || request != _request || more || !_grouped || _groups.isNotEmpty || _errors.isNotEmpty ||
         (_scope.url == null && _scope.groups.isEmpty)) {
@@ -1222,7 +1369,10 @@ class _OnlineSearchState extends State<OnlineSearch> {
       } catch (error) {
         if (mounted) _message(context, error);
       } finally {
-        if (mounted) setState(() => _choosing = false);
+        if (mounted) {
+          setState(() => _choosing = false);
+          _continueSearch();
+        }
       }
       return;
     }
@@ -1252,10 +1402,6 @@ class _OnlineSearchState extends State<OnlineSearch> {
 
   Future<void> _details(Map source, Map row) async {
     try {
-      if (widget.chooseCover) {
-        Navigator.pop(context, row['coverUrl']);
-        return;
-      }
       final saved = await widget.library.book(row['bookUrl']);
       if (!mounted) return;
       if (saved != null) return await widget.read(row['bookUrl']);
@@ -1271,8 +1417,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
   }
 
   void _edit(String text) {
+    _cancel();
     setState(() {
-      _request++;
       _loading = false;
       _more = false;
       _page = 0;
@@ -1284,7 +1430,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
   }
 
   Future<void> _historyTap(String word) async {
-    final request = ++_request;
+    final request = _cancel();
     try {
       final submit = _query.text == word || await widget.library.named(word) == null;
       if (!mounted || request != _request) return;
@@ -1294,6 +1440,15 @@ class _OnlineSearchState extends State<OnlineSearch> {
       } else {
         _edit(word);
       }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
+  Future<void> _removeHistory(Map row) async {
+    try {
+      await widget.library.deleteHistory(row);
+      if (mounted) setState(() {});
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -1341,6 +1496,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
           books: query.isEmpty ? const [] : rows.first,
           history: [for (final row in rows.last) row['word']],
           open: (book) => widget.read(book['bookUrl']),
+          remove: (word) => _removeHistory(rows.last.firstWhere((row) => row['word'] == word)),
           search: _historyTap, clear: _clearHistory,
         );
       },
@@ -1402,14 +1558,43 @@ class _OnlineSearchState extends State<OnlineSearch> {
     }
   }
 
+  Widget _exploreFooter() {
+    if (_loading) {
+      return const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
+    }
+    final failed = _errors.isNotEmpty;
+    final text = failed ? context.label('error_load_msg', '加载失败\n%s').replaceFirst('%s', context.label('details', '点击查看详情'))
+        : _more ? context.label('next_page', '下一页')
+        : _groups.isEmpty ? context.label('empty', '空') : context.label('bottom_line', '我是有底线的');
+    return TextButton(
+      onPressed: () async {
+        if (failed) {
+          final retry = await showDialog<bool>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: Text(context.label('error', '错误')),
+              content: SingleChildScrollView(child: SelectableText(_errors.join('\n'))),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('retry', '重试'))),
+              ],
+            ),
+          );
+          if (!mounted || retry != true) return;
+        }
+        if (!_loading) await _search(_term, more: true);
+      },
+      child: Text(text, textAlign: TextAlign.center),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: widget.colors == null ? null : Color(widget.colors!['background']),
     floatingActionButton: !_grouped || (!_loading && !_more) ? null : FloatingActionButton(
-      mini: true, tooltip: _loading ? context.label('stop', '停止') : '下一页',
+      mini: true, tooltip: _loading ? context.label('stop', '停止') : context.label('next_page', '下一页'),
       backgroundColor: widget.colors?['accent'] == null ? null : Color(widget.colors!['accent']),
       onPressed: !_loading ? () => _search(_term, more: true) : () => setState(() {
-        _request++;
+        _cancel();
         _loading = false;
         _more = false;
       }),
@@ -1432,6 +1617,7 @@ class _OnlineSearchState extends State<OnlineSearch> {
               autofocus: _term.isEmpty,
               decoration: const InputDecoration(hintText: '搜索网络书籍'),
               textInputAction: TextInputAction.search,
+              onChanged: _edit,
               onFieldSubmitted: _search,
             )
           : Text(widget.title?.isNotEmpty == true ? widget.title! : widget.source!['bookSourceName']),
@@ -1451,8 +1637,8 @@ class _OnlineSearchState extends State<OnlineSearch> {
     ),
     body: _grouped && widget.colors != null && _page == 0 ? _suggestions(widget.colors!) : Column(
       children: [
-        if (_loading || _choosing) const LinearProgressIndicator(minHeight: 2),
-        if (!_loading && _errors.isNotEmpty)
+        if ((_grouped && _loading) || _choosing) const LinearProgressIndicator(minHeight: 2),
+        if (_grouped && !_loading && _errors.isNotEmpty)
           ListTile(
             title: Text('${_errors.length} 个来源读取失败'),
             subtitle: Text(_errors.first, maxLines: 2),
@@ -1462,18 +1648,15 @@ class _OnlineSearchState extends State<OnlineSearch> {
                   AlertDialog(content: SingleChildScrollView(child: SelectableText(_errors.join('\n')))),
             ),
           ),
-        if (_groups.isEmpty && !_loading && _errors.isEmpty)
+        if (_grouped && _groups.isEmpty && !_loading && _errors.isEmpty)
           Expanded(child: Center(child: Text(_page == 0 ? '请输入书名或作者' : '暂无结果')))
         else
           Expanded(
             child: ListView.builder(
-              itemCount: _groups.length + 1,
+              controller: _scroll,
+              itemCount: _groups.length + (_grouped ? 0 : 1),
               itemBuilder: (context, i) {
-                if (i == _groups.length) {
-                  return _grouped || _loading || _groups.isEmpty
-                      ? const SizedBox.shrink()
-                      : TextButton(onPressed: () => _search(_term, more: true), child: const Text('下一页'));
-                }
+                if (i == _groups.length) return _exploreFooter();
                 final group = _groups[i];
                 final (_, row) = _items[group.first];
                 if (widget.colors != null && widget.cover != null) {
@@ -1520,14 +1703,22 @@ class _FeedIcon extends StatefulWidget {
 
 class _FeedIconState extends State<_FeedIcon> {
   late final _image = _load();
+  VoidCallback? _cancel;
+  @override
+  void dispose() {
+    _cancel?.call();
+    super.dispose();
+  }
+
   Future<Uint8List?> _load() async {
     if (widget.row['icon'] == null) return null;
     final source = await widget.db.source(true, widget.row['key']);
     final url = source['sourceIcon'];
+    if (!mounted || url is! String || url.trim().isEmpty) return null;
     if (url == 'https://farfarfun-read.github.io/funread-cache/dist/assets/logo.svg') {
       return (await rootBundle.load('assets/navigation/source_center.png')).buffer.asUint8List();
     }
-    return sourceImage(url, const {});
+    return rssImage(url, rssWebSource(source), cancel: (cancel) => _cancel = cancel);
   }
 
   @override
@@ -1544,9 +1735,10 @@ class _FeedIconState extends State<_FeedIcon> {
 }
 
 class _FeedImage extends StatefulWidget {
-  _FeedImage(this.source, this.link) : super(key: ValueKey(link));
+  _FeedImage(this.source, this.link, this.style) : super(key: ValueKey(link));
   final Map source;
-  final String link;
+  final String? link;
+  final int style;
 
   @override
   State<_FeedImage> createState() => _FeedImageState();
@@ -1554,7 +1746,7 @@ class _FeedImage extends StatefulWidget {
 
 class _FeedImageState extends State<_FeedImage> {
   void Function()? _cancel;
-  late final _bytes = sourceImage(widget.link, widget.source, cancel: (cancel) => _cancel = cancel);
+  late final _bytes = widget.link == null ? null : rssImage(widget.link!, widget.source, cancel: (cancel) => _cancel = cancel);
 
   @override
   void dispose() {
@@ -1565,120 +1757,128 @@ class _FeedImageState extends State<_FeedImage> {
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: _bytes,
-    builder: (context, result) => result.hasData
-        ? Image.memory(result.requireData, cacheWidth: 720, fit: BoxFit.cover,
-            excludeFromSemantics: true, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined))
-        : const Icon(Icons.image_outlined),
+    builder: (_, result) {
+      final grid = widget.style == 2, compact = !grid && widget.style != 1;
+      Widget placeholder() => grid
+          ? Image.asset('assets/image_rss_article.jpg', height: 272, fit: BoxFit.cover, excludeFromSemantics: true)
+          : const SizedBox.shrink();
+      if (!result.hasData) return placeholder();
+      return Padding(
+        padding: EdgeInsets.only(left: compact ? 16 : 0, bottom: widget.style == 1 ? 12 : 0),
+        child: Image.memory(result.requireData, cacheWidth: 720, fit: BoxFit.cover,
+            width: compact ? 94 : null, height: compact ? 68 : grid ? 272 : 208,
+            excludeFromSemantics: true, errorBuilder: (_, _, _) => placeholder()),
+      );
+    },
   );
 }
 
-class _Articles extends StatefulWidget {
-  const _Articles({required this.db, required this.source, required this.category, required this.path,
-    required this.tabs, required this.onImport});
-  final Iterable<String> tabs;
-  final Future<void> Function(String) onImport;
-  final Library db;
-  final Map source;
-  final String category, path;
-  @override
-  State<_Articles> createState() => _ArticlesState();
+Future<void> _editRssFavorite(BuildContext context, Library db, Map row, [Map? colors]) {
+  final theme = Theme.of(context);
+  final palette = colors ?? {
+    'background': theme.colorScheme.surface.toARGB32(),
+    'primary': theme.primaryColor.toARGB32(),
+    'accent': theme.colorScheme.primary.toARGB32(),
+    'text': theme.colorScheme.onSurface.toARGB32(),
+  };
+  return showDialog<void>(
+    context: context,
+    builder: (dialog) => ReaderForm.favorite(
+      config: {
+        ...palette, 'card': palette['background'], 'group': row['group'], 'title': row['title'],
+        'labels': {
+          'favorite': context.label('favorite', '收藏'), 'title': context.label('title', '标题'),
+          'groupName': context.label('group_name', '分组'), 'delete': context.label('delete', '删除'),
+          'cancel': context.label('cancel', '取消'), 'ok': context.label('ok', '确定'),
+        },
+      },
+      submit: (action, data) async {
+        if (action == 'save') {
+          final next = favoriteEdit(row, Map<String, String>.from(data));
+          await db.editFavorite(row, next['title'], next['group']);
+        } else if (action == 'delete') {
+          await db.removeFavorite(row);
+        }
+        if (dialog.mounted) Navigator.pop(dialog);
+      },
+    ),
+  );
 }
 
-class _ArticlesState extends State<_Articles> {
-  String get origin => widget.source['sourceUrl'];
-  List<Map> _rows = [];
-  String? _error;
-  bool _loading = false;
-  final _pages = <String>[];
-  String? _next;
-  int? _after;
-  bool _retryMore = false;
+Future<void> _checkRssSource(Library db, Map source) async {
+  final row = await db.source(true, source['sourceUrl']);
+  if (row['enabled'] != 1 || row['lastUpdateTime'] != source['lastUpdateTime'] ||
+      (source[#variable] ?? '') != await db.sourceVariable(source['sourceUrl'])) {
+    throw const FormatException('订阅源已变更，请重新打开');
+  }
+}
+
+class _FeedChannels extends StatefulWidget {
+  const _FeedChannels({required this.db, required this.source, required this.tabs,
+    required this.colors, required this.onImport, required this.cache});
+  final Library db;
+  final RssCategoriesCache cache;
+  final Map source, colors;
+  final Map<String, String> tabs;
+  final Future<void> Function(String) onImport;
+  @override
+  State<_FeedChannels> createState() => _FeedChannelsState();
+}
+
+class _FeedChannelsState extends State<_FeedChannels> {
+  late Map _source = widget.source;
+  late Map<String, String> _tabs = widget.tabs;
+  late List<GlobalKey<_ArticlesState>> _keys = _makeKeys();
+  late final StreamSubscription<Set<String>> _changes;
+  int _index = 0;
+  bool _busy = false, _cleared = false;
+  VoidCallback? _cancelCategories;
+  int get _style => _source['articleStyle'] ?? 0;
+  String get _origin => _source['sourceUrl'];
+  List<GlobalKey<_ArticlesState>> _makeKeys() => [for (final _ in _tabs.keys) GlobalKey<_ArticlesState>()];
 
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load({bool refresh = false, bool more = false}) async {
-    if (_loading) return;
-    if (more && (_next == null || _after == null)) return;
-    setState(() {
-      _loading = true;
-      _error = null;
+    _changes = widget.db.changes.listen((tables) {
+      if (!mounted || !(tables.contains('rssReadRecords') || tables.contains('rssArticles'))) return;
+      for (final key in _keys) {
+        key.currentState?._load();
+      }
     });
-    try {
-      var items = await widget.db.articles(origin, widget.category);
-      if (!mounted) return;
-      final bool paged = (widget.source['ruleNextPage'] ?? '').trim().isNotEmpty;
-      if (more || refresh || items.isEmpty || (paged && _pages.isEmpty)) {
-        if (_rows.isEmpty && items.isNotEmpty) setState(() => _rows = items);
-        final page = await subscriptionPage(
-          widget.source,
-          widget.category,
-          more ? _next! : widget.path,
-          previous: more ? _pages : const [],
-        );
-        if (!mounted) return;
-        final cursor = await widget.db.saveArticles(
-          widget.source,
-          widget.category,
-          page.items,
-          paged: paged,
-          after: more ? _after : null,
-          next: page.next,
-        );
-        if (!mounted) return;
-        if (!more) _pages.clear();
-        _pages.add(page.url);
-        _after = cursor.first;
-        _next = cursor.last;
-        items = await widget.db.articles(origin, widget.category);
-      }
-      if (mounted) setState(() => _rows = items);
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = '$error';
-          _retryMore = more;
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
   }
 
-  Future<void> _article(Map item) async {
-    try {
-      final row = await widget.db.article(origin, item['link']);
-      if (row == null) throw const FormatException('文章已变更');
-      if ((row['content'] ?? '').isEmpty && (widget.source['ruleContent'] ?? '').trim().isNotEmpty) {
-        try {
-          final content = await articleText(widget.source, row);
-          if (content.isNotEmpty) {
-            await widget.db.articleContent(widget.source, row['link'], content);
-            row['content'] = content;
-          }
-        } catch (e) {
-          if (mounted) _message(context, '正文提取失败，显示摘要或原文。$e');
-        }
-      }
-      if (!mounted) return;
-      await openWeb(context, widget.db, row['title'], row['link'], article: row, onImport: widget.onImport);
-      if (mounted) await _load();
-    } catch (error) {
-      if (mounted) _message(context, error);
-    }
+  @override
+  void dispose() {
+    _cancelCategories?.call();
+    _changes.cancel();
+    super.dispose();
   }
 
-  late int _style = widget.source['articleStyle'] ?? 0;
+  void _reset(Map source, Map<String, String> tabs, String current, {bool cleared = false}) {
+    setState(() {
+      _source = source;
+      _tabs = tabs;
+      _keys = _makeKeys();
+      final index = tabs.keys.toList().indexOf(current);
+      _index = index < 0 ? 0 : index;
+      _cleared = cleared;
+    });
+  }
 
-  Future<void> _action(String action) async {
+  Future<void> _action(String action, int index) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final current = _tabs.keys.elementAt(index);
     try {
-      if (action == '浏览记录') return await _push(context, _FeedArchive(db: widget.db, onImport: widget.onImport));
-      if (action == '登录') return await showSourceLogin(context, widget.source);
-      final clear = action == '清空文章缓存';
-      if (clear) {
+      if (action == '浏览记录') return await _showFeedArchive(context, widget.db, widget.onImport);
+      if (action == '切换布局') {
+        final style = _style;
+        await widget.db.articleSettings(_source, style);
+        if (mounted) setState(() => _source = {..._source, 'articleStyle': style == 0 ? 1 : style == 1 ? 2 : 0});
+        return;
+      }
+      if (action == '清空文章缓存') {
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (dialog) => AlertDialog(
@@ -1691,27 +1891,224 @@ class _ArticlesState extends State<_Articles> {
           ),
         );
         if (confirmed != true || !mounted) return;
-      }
-      if (_loading) return;
-      setState(() => _loading = true);
-      try {
-        await widget.db.articleSettings(widget.source, _style, clear: clear);
-        if (!mounted) return;
-        if (clear) {
-          _rows = [];
-          _pages.clear();
-          _after = null;
-          _next = null;
-          _error = null;
-        } else {
-          _style = _style == 0 ? 1 : _style == 1 ? 2 : 0;
+        for (final key in _keys) {
+          key.currentState?._cancel();
         }
-      } finally {
-        if (mounted) setState(() => _loading = false);
+        await widget.db.articleSettings(_source, _style, clear: true);
+        if (mounted) _reset(_source, _tabs, current, cleared: true);
+        return;
       }
+      if (action == '登录') {
+        await showSourceLogin(context, _source);
+      } else if (action == '设置源变量') {
+        if (!await editSourceVariable(context, widget.colors, widget.db, _source)) return;
+      } else if (action == '编辑订阅源') {
+        final row = await widget.db.source(true, _origin);
+        if (!mounted) return;
+        await editLibrarySource(context, widget.db, true, row: row);
+      }
+      if (!mounted) return;
+      Map row;
+      try {
+        row = await widget.db.source(true, _origin);
+      } on FormatException {
+        if (mounted) Navigator.pop(context);
+        return;
+      }
+      if (!mounted) return;
+      if (singleRss(row) || row['enabled'] != 1) return Navigator.pop(context);
+      if (action == '编辑订阅源' && row['lastUpdateTime'] == _source['lastUpdateTime']) return;
+      final source = await widget.db.runtimeSource(row);
+      final tabs = await cancellableSourceRequest(() => widget.cache.load(source, refresh: true), (cancel) {
+        if (!mounted) return cancel();
+        _cancelCategories = cancel;
+      });
+      if (!mounted) return;
+      await _checkRssSource(widget.db, source);
+      if (mounted) _reset(source, tabs, current);
     } catch (error) {
       if (mounted) _message(context, error);
+    } finally {
+      _cancelCategories = null;
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    key: ObjectKey(_keys),
+    length: _tabs.length,
+    initialIndex: _index,
+    child: Builder(builder: (context) {
+      final controller = DefaultTabController.of(context);
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(_source['sourceName']),
+          bottom: _tabs.length < 2 ? null : TabBar(
+            isScrollable: true, tabs: [for (final name in _tabs.keys) Tab(text: name)],
+          ),
+          actions: [
+            IconButton(tooltip: '刷新', onPressed: _busy ? null
+                : () => _keys[controller.index].currentState?._load(refresh: true), icon: const Icon(Icons.refresh)),
+            PopupMenuButton<String>(
+              enabled: !_busy,
+              tooltip: context.label('more_options', '更多选项'),
+              onSelected: (action) => _action(action, controller.index),
+              itemBuilder: (_) => [
+                for (final (action, key) in [
+                  if ((_source['loginUrl'] ?? '').trim().isNotEmpty) ('登录', 'login'),
+                  ('刷新分类', 'refresh_sort'), ('设置源变量', 'set_source_variable'), ('编辑订阅源', 'edit_source'),
+                  ('切换布局', 'switchLayout'), ('浏览记录', 'read_record'), ('清空文章缓存', 'clear'),
+                ])
+                  PopupMenuItem(value: action, child: Text(context.label(key, action))),
+              ],
+            ),
+          ],
+        ),
+        body: Column(children: [
+          if (_busy && ModalRoute.of(context)?.isCurrent == true) const LinearProgressIndicator(),
+          Expanded(child: TabBarView(children: [
+            for (final (i, entry) in _tabs.entries.indexed)
+              _Articles(key: _keys[i], db: widget.db, source: _source, category: entry.key, path: entry.value,
+                  cleared: _cleared, onImport: widget.onImport),
+          ])),
+        ]),
+      );
+    }),
+  );
+}
+
+class _Articles extends StatefulWidget {
+  const _Articles({super.key, required this.db, required this.source, required this.category, required this.path,
+    required this.cleared, required this.onImport});
+  final bool cleared;
+  final Future<void> Function(String) onImport;
+  final Library db;
+  final Map source;
+  final String category, path;
+  @override
+  State<_Articles> createState() => _ArticlesState();
+}
+
+class _ArticlesState extends State<_Articles> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  int get _style => widget.source['articleStyle'] ?? 0;
+  int _request = 0;
+  VoidCallback? _cancelRequest;
+  bool _opening = false;
+  String get origin => widget.source['sourceUrl'];
+  List<Map> _rows = [];
+  String? _error;
+  bool _loading = false;
+  final _pages = <String>[];
+  String? _next;
+  int? _after;
+  bool _retryMore = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(refresh: !widget.cleared);
+  }
+
+  void _cancel() {
+    _request++;
+    _cancelRequest?.call();
+    _cancelRequest = null;
+    setState(() => _loading = false);
+  }
+
+  @override
+  void dispose() {
+    _request++;
+    _cancelRequest?.call();
+    super.dispose();
+  }
+
+  Future<void> _load({bool refresh = false, bool more = false}) async {
+    if (_loading) return;
+    if (more && (_next == null || _after == null)) return;
+    final request = ++_request;
+    bool active() => mounted && request == _request;
+    if (refresh || more) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      if (!more) {
+        final cached = await widget.db.articles(origin, widget.category);
+        if (!active()) return;
+        setState(() => _rows = cached);
+        if (!refresh) return;
+      }
+      await _checkRssSource(widget.db, widget.source);
+      if (!active()) return;
+      final page = await cancellableSourceRequest(() => subscriptionPage(
+        widget.source,
+        widget.category,
+        more ? _next! : widget.path,
+        previous: more ? _pages : const [],
+      ), (cancel) {
+        if (!active()) return cancel();
+        _cancelRequest = cancel;
+      });
+      if (!active()) return;
+      final cursor = await widget.db.saveArticles(
+        widget.source,
+        widget.category,
+        page.items,
+        paged: (widget.source['ruleNextPage'] ?? '').trim().isNotEmpty,
+        after: more ? _after : null,
+        next: page.next,
+      );
+      if (!active()) return;
+      if (!more) _pages.clear();
+      _pages.add(page.url);
+      _after = cursor.first;
+      _next = cursor.last;
+      final items = await widget.db.articles(origin, widget.category);
+      if (active()) setState(() => _rows = items);
+    } catch (error) {
+      if (active()) {
+        setState(() {
+          _error = '$error';
+          _retryMore = more;
+        });
+      }
+    } finally {
+      if (active() && _loading) {
+        _cancelRequest = null;
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _article(Map item) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final row = await widget.db.article(origin, item['link']);
+      if (row == null) throw const FormatException('文章已变更');
+      if (!mounted) return;
+      await openWeb(context, widget.db, row['title'], row['link'], article: row, source: widget.source,
+          onImport: widget.onImport);
+      if (mounted) await _load();
+    } catch (error) {
+      if (mounted) _message(context, error);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  bool _scroll(ScrollUpdateNotification event) {
+    if (event.depth == 0 && (event.scrollDelta ?? 0) > 0 && event.metrics.extentAfter <= 64 &&
+        _next != null && !_loading && _error == null) {
+      _load(more: true);
+    }
+    return false;
   }
 
   Widget _item(BuildContext context, int index) {
@@ -1719,99 +2116,101 @@ class _ArticlesState extends State<_Articles> {
       return TextButton(onPressed: () => _load(more: true), child: const Text('下一页'));
     }
     final row = _rows[index];
-    final String? link = row['image'];
-    final image = link == null ? null : _FeedImage(widget.source, link);
-    final title = Text(row['title'], maxLines: 2, overflow: TextOverflow.ellipsis,
-        style: row['read'] == true ? TextStyle(color: Theme.of(context).hintColor) : null);
-    final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodySmall);
-    if (_style != 1 && _style != 2) {
-      return InkWell(
-        onTap: () => _article(row),
-        child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-          Expanded(child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 68),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                DefaultTextStyle.merge(style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold), child: title),
-                Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic)),
-              ]),
-          )),
-          if (image != null) ...[const SizedBox(width: 16), SizedBox(width: 94, height: 68, child: image)],
-        ])),
-      );
-    }
+    final grid = _style == 2, compact = !grid && _style != 1;
+    final image = _FeedImage(widget.source, row['image'], _style);
+    final title = Text(row['title'], maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(
+      color: row['read'] == true ? Theme.of(context).hintColor : null,
+      fontSize: compact ? 16 : grid ? 13 : 15, height: 1.3,
+      fontWeight: grid ? FontWeight.normal : FontWeight.bold,
+    ));
+    final date = Text(row['date'], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(
+      color: Theme.of(context).textTheme.bodySmall?.color,
+      fontSize: compact ? 12 : 11, height: 1.3,
+      fontStyle: compact ? FontStyle.italic : FontStyle.normal,
+    ));
     return InkWell(
       onTap: () => _article(row),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (_style == 2)
-            Expanded(child: image ?? const Icon(Icons.image_outlined))
-          else if (image != null)
-            SizedBox(height: 220, child: image),
-          const SizedBox(height: 8),
-          title,
-          date,
-        ]),
-      ),
+      child: compact
+          ? Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+              Expanded(child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 68),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [title, date]),
+              )),
+              image,
+            ]))
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: grid ? const EdgeInsets.fromLTRB(4, 8, 4, 8) : const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  image,
+                  if (grid) const SizedBox(height: 10),
+                  title,
+                  SizedBox(height: grid ? 8 : 10),
+                  date,
+                ]),
+              ),
+              if (!grid) SizedBox(height: 8, child: ColoredBox(color: Theme.of(context).dividerColor)),
+            ]),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.source['sourceName']),
-      bottom: widget.tabs.length < 2 ? null : TabBar(
-        isScrollable: true, tabs: [for (final name in widget.tabs) Tab(text: name)],
+  Widget build(BuildContext context) {
+    super.build(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    return NotificationListener<ScrollUpdateNotification>(
+      onNotification: _scroll,
+      child: Column(
+        children: [
+          if (_loading) const LinearProgressIndicator(),
+          if (_error != null)
+            ListTile(
+              title: Text(_error!),
+              trailing: const Icon(Icons.refresh),
+              onTap: () => _load(refresh: !_retryMore, more: _retryMore),
+            ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => _load(refresh: true),
+              child: _rows.isEmpty
+                  ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+                      if (!_loading && _error == null) const Center(child: Text('暂无文章')),
+                    ])
+                  : _style == 2
+                  ? GridView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.symmetric(horizontal: 8 / MediaQuery.devicePixelRatioOf(context)),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisExtent: 310 + (2 * scaler.scale(13) + scaler.scale(11)) * 1.3,
+                      ),
+                      itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
+                      itemBuilder: _item,
+                    )
+                  : ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
+                      itemBuilder: _item,
+                    ),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        IconButton(tooltip: '刷新', onPressed: () => _load(refresh: true), icon: const Icon(Icons.refresh)),
-        PopupMenuButton<String>(
-          enabled: !_loading,
-          onSelected: _action,
-          itemBuilder: (_) => [
-            for (final label in ['切换布局', '浏览记录', '登录', '清空文章缓存'])
-              PopupMenuItem(value: label, child: Text(label)),
-          ],
-        ),
-      ],
-    ),
-    body: Column(
-      children: [
-        if (_loading) const LinearProgressIndicator(),
-        if (_error != null)
-          ListTile(
-            title: Text(_error!),
-            trailing: const Icon(Icons.refresh),
-            onTap: () => _load(refresh: !_retryMore, more: _retryMore),
-          ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => _load(refresh: true),
-            child: _rows.isEmpty
-                ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
-                    if (!_loading && _error == null) const Center(child: Text('暂无文章')),
-                  ])
-                : _style == 2
-                ? GridView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 356),
-                    itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
-                    itemBuilder: _item,
-                  )
-                : ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: _rows.length + (_next == null || _loading ? 0 : 1),
-                    itemBuilder: _item,
-                  ),
-          ),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }
+
+Future<void> _showFeedArchive(BuildContext context, Library db, Future<void> Function(String) onImport) =>
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(dialog).width * .05, vertical: 24),
+        constraints: const BoxConstraints(),
+        child: _FeedArchive(db: db, onImport: onImport),
+      ),
+    );
 
 class _FeedArchive extends StatefulWidget {
   const _FeedArchive({required this.db, required this.onImport});
@@ -1823,14 +2222,18 @@ class _FeedArchive extends StatefulWidget {
 
 class _FeedArchiveState extends State<_FeedArchive> {
   late Future<List<Map>> _rows = _load();
+  bool _opening = false;
 
   Future<List<Map>> _load() => widget.db.rssHistory();
 
   Future<void> _open(Map row) async {
+    if (_opening) return;
+    _opening = true;
     try {
-      if (!mounted) return;
       final String link = row['record'] ?? row['link'];
-      await openWeb(context, widget.db, row['title'] ?? link, link, onImport: widget.onImport);
+      final article = await widget.db.historyArticle(link);
+      if (!mounted) return;
+      await openWeb(context, widget.db, row['title'] ?? link, link, article: article, onImport: widget.onImport);
       if (mounted) {
         setState(() {
           _rows = _load();
@@ -1838,21 +2241,24 @@ class _FeedArchiveState extends State<_FeedArchive> {
       }
     } catch (error) {
       if (mounted) _message(context, error);
+    } finally {
+      _opening = false;
     }
   }
 
-  Future<void> _clear() async {
+  Future<void> _clear(int count) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('确定清空浏览记录？'),
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('draw', '提醒')),
+        content: Text("${context.label('sure_del', '是否确认删除？')}\n$count ${context.label('read_record', '浏览记录')}"),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('清空')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     try {
       await widget.db.clearRssHistory();
       if (mounted) {
@@ -1866,31 +2272,57 @@ class _FeedArchiveState extends State<_FeedArchive> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('浏览记录'),
-      actions: [IconButton(tooltip: '清空', onPressed: _clear, icon: const Icon(Icons.delete_outline))],
-    ),
-    body: FutureBuilder<List<Map>>(
-      future: _rows,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final rows = snapshot.requireData;
-        if (rows.isEmpty) return const Center(child: Text('暂无记录'));
-        return ListView.builder(
-          itemCount: rows.length,
-          itemBuilder: (context, i) {
-            final row = rows[i];
-            return ListTile(
-              title: Text(row['title'] ?? row['record']),
-              subtitle: Text(row['group'] ?? row['record']),
-              onTap: () => _open(row),
-            );
-          },
-        );
-      },
-    ),
+  Widget build(BuildContext context) => FutureBuilder<List<Map>>(
+    future: _rows,
+    builder: (context, snapshot) {
+      final rows = snapshot.data ?? const <Map>[];
+      final palette = Theme.of(context).colorScheme;
+      final line = (MediaQuery.textScalerOf(context).scale(14) * 1.35).ceilToDouble();
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(height: kToolbarHeight, child: AppBar(
+          primary: false,
+          automaticallyImplyLeading: false,
+          title: Text(context.label('read_record', '浏览记录')),
+          actions: [TextButton(
+            onPressed: rows.isEmpty ? null : () => _clear(rows.length),
+            child: Text(context.label('clear', '清空'), style: TextStyle(
+              color: Theme.of(context).appBarTheme.foregroundColor ?? palette.onSurface,
+            )),
+          )],
+        )),
+        if (snapshot.hasError)
+          Padding(padding: const EdgeInsets.all(16), child: Text('${snapshot.error}'))
+        else if (!snapshot.hasData)
+          const LinearProgressIndicator()
+        else if (rows.isEmpty)
+          const Padding(padding: EdgeInsets.all(16), child: Text('暂无记录'))
+        else
+          Flexible(child: ListView.builder(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            itemExtent: 2 * line + 12,
+            itemCount: rows.length,
+            itemBuilder: (context, i) {
+              final row = rows[i];
+              final String record = row['record'];
+              return InkWell(
+                onTap: () => _open(row),
+                child: Padding(padding: const EdgeInsets.all(6), child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (text, link) in [(row['title'] as String? ?? record, false), (record, true)])
+                      SingleChildScrollView(scrollDirection: Axis.horizontal, child: Text(
+                        text, maxLines: 1, style: TextStyle(fontSize: 14, height: 1.35,
+                          color: link ? palette.primary : palette.onSurfaceVariant,
+                          decoration: link ? TextDecoration.underline : null),
+                      )),
+                  ],
+                )),
+              );
+            },
+          )),
+      ]);
+    },
   );
 }
 
@@ -1901,15 +2333,49 @@ bool sourceImportLink(String value) {
       {'bookSource', 'rssSource'}.contains(importRoute(uri));
 }
 
+// Legacy links are recognized only inside the RSS reader, then sent through
+// the same source-only confirmation flow as the current app scheme.
+String? _rssImportAddress(String value) {
+  try {
+    final uri = Uri.parse(value);
+    if (!{'funread', 'legado', 'yuedu'}.contains(uri.scheme) || uri.hasPort) return null;
+    final normalized = uri.replace(scheme: 'funread').toString();
+    if (!sourceImportLink(normalized)) return null;
+    final targets = uri.queryParametersAll['src'];
+    if (targets == null || targets.length != 1) return null;
+    final target = targets.single.trim();
+    if (!target.startsWith('[') && !target.startsWith('{')) sourceUri(target);
+    return normalized;
+  } on FormatException {
+    return null;
+  }
+}
+
 Future<void> openWeb(BuildContext context, Library db, String title, String url, {
-  Map? article, Future<void> Function(String)? onImport, bool record = true,
+  Map? article, Map? source, Future<void> Function(String)? onImport, bool record = true,
 }) async {
   final uri = sourceUri(url);
   final saved = article == null ? null : await db.favorite(article['origin'], url);
+  if (article != null && source == null) {
+    try {
+      final row = await db.source(true, article['origin']);
+      if (row['enabled'] == 1) {
+        source = await db.runtimeSource(row);
+        if (singleRss(row)) source = {...source, #rssArchived: true};
+      }
+    } on FormatException {
+      // Removing a source leaves its archived favorites readable offline.
+    }
+  }
+  if (saved != null) {
+    title = saved['title'];
+    article = {...saved, if (articleBody(saved).isEmpty && articleBody(article).isNotEmpty) 'content': articleBody(article)};
+  }
   if (!context.mounted) return;
   if (record) await db.readArticle(url, title);
   if (context.mounted) {
-    await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, starred: saved != null, onImport: onImport));
+    await _push(context, _WebPage(db: db, uri: uri, title: title, article: article, source: source,
+        starred: saved != null, onImport: onImport));
   }
 }
 
@@ -1919,6 +2385,7 @@ class _WebPage extends StatefulWidget {
     required this.uri,
     required this.title,
     required this.article,
+    required this.source,
     required this.starred,
     this.onImport,
   });
@@ -1926,7 +2393,7 @@ class _WebPage extends StatefulWidget {
   final Library db;
   final Uri uri;
   final String title;
-  final Map? article;
+  final Map? article, source;
   final bool starred;
   @override
   State<_WebPage> createState() => _WebPageState();
@@ -1934,10 +2401,25 @@ class _WebPage extends StatefulWidget {
 
 class _WebPageState extends State<_WebPage> {
   WebViewController? _controller;
+  late final Map _webSource = rssWebSource(widget.source);
+  Uri? _filteredUri;
+  Uri? get _baseUrl => _filteredUri ?? ([0, false].contains(widget.source?['loadWithBaseUrl']) ? null : widget.uri);
   late bool _starred = widget.starred;
-  bool _saving = false, _canBack = false;
-  late final String _body = articleBody(widget.article);
-  late final _parts = articleSpeech(_body);
+  bool _saving = false, _canBack = false, _loading = false;
+  late String _title = widget.title;
+  String? _webTitle;
+  int _page = 0;
+  late String _body = articleBody(widget.article);
+  late String? _variable = widget.article?['variable'];
+  late List<String> _parts = articleSpeech(_body);
+  int _navigation = 0;
+  VoidCallback? _cancelSpeech, _cancelArticle;
+  bool _importing = false;
+  bool get _extract => widget.article != null && (widget.source?[#rssArchived] == true ||
+      widget.source?[#rssRequest] != null || (widget.source?['ruleContent'] ?? '').trim().isNotEmpty);
+  bool get _returnToArticle => _body.isNotEmpty && (_controller != null || _error != null);
+
+  Future<Uri> _address() async => _filteredUri ?? sourceUri(await _controller?.currentUrl() ?? widget.uri.toString());
   Narration? _voice;
   FlutterTts? _tts;
   int _part = 0, _generation = 0;
@@ -1945,6 +2427,8 @@ class _WebPageState extends State<_WebPage> {
 
   void _pause() {
     _generation++;
+    _cancelSpeech?.call();
+    _cancelSpeech = null;
     _tts?.stop();
     _speaking = false;
   }
@@ -1958,21 +2442,36 @@ class _WebPageState extends State<_WebPage> {
 
   @override
   void dispose() {
+    _navigation++;
+    _cancelArticle?.call();
     _stop();
     super.dispose();
   }
 
   Future<void> _read() async {
-    if (_speaking) return;
+    if (!mounted || _speaking) return;
     final request = ++_generation;
     setState(() => _speaking = true);
     try {
+      if (_controller != null && _parts.isEmpty) {
+        final url = await _address();
+        if (!mounted || request != _generation) return;
+        final (_, body) = await cancellableSourceRequest(() => sourceDocument(url.toString(), source: _webSource), (cancel) {
+          if (!mounted || request != _generation) return cancel();
+          _cancelSpeech = cancel;
+        });
+        if (!mounted || request != _generation) return;
+        _cancelSpeech = null;
+        _parts = articleSpeech(body);
+      }
       if (_parts.isEmpty) throw const FormatException('没有可朗读的文字');
       final voice = _voice ??= Narration(
-        onPause: () => setState(_pause),
+        library: widget.db,
+        onPause: () { if (mounted) setState(_pause); },
         play: _read,
-        stop: () => setState(_stop),
+        stop: () { if (mounted) setState(_stop); },
         skip: (step) {
+          if (!mounted) return;
           final next = _part + step;
           if (next < 0 || next >= _parts.length) return;
           _pause();
@@ -1982,7 +2481,7 @@ class _WebPageState extends State<_WebPage> {
       );
       await voice.resume();
       if (!mounted || request != _generation) return;
-      voice.chapter({'name': widget.uri.host, 'author': ''}, {'title': widget.title, 'url': widget.uri.toString()});
+      voice.chapter({'name': widget.uri.host, 'author': ''}, {'title': _webTitle ?? _title, 'url': widget.uri.toString()});
       final tts = _tts ??= FlutterTts();
       await tts.awaitSpeakCompletion(true);
       while (mounted && request == _generation && _part < _parts.length) {
@@ -2003,48 +2502,220 @@ class _WebPageState extends State<_WebPage> {
   @override
   void initState() {
     super.initState();
-    if (_body.isEmpty) _web(widget.uri);
+    if (_body.isEmpty) {
+      if (_extract) {
+        _refresh();
+      } else {
+        _web(widget.uri);
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_loading) return;
+    _stop();
+    if (_filteredUri case final uri?) return _filtered(uri);
+    setState(() => _loading = true);
+    try {
+      final web = _controller;
+      if (web != null) {
+        _parts = [];
+        setState(() => _error = null);
+        await web.reload();
+        return;
+      }
+      if (!_extract) {
+        if (_body.isEmpty) return await _web(widget.uri);
+        final article = widget.article!;
+        final String origin = article['origin'], link = article['link'];
+        final current = await widget.db.favorite(origin, link) ?? await widget.db.article(origin, link);
+        final content = articleBody(current);
+        if (!mounted || content.isEmpty) return;
+        setState(() {
+          _body = content;
+          _parts = articleSpeech(content);
+          _error = null;
+        });
+        return;
+      }
+      final source = widget.source!;
+      await _checkRssSource(widget.db, source);
+      if (!mounted) return;
+      final article = widget.article!;
+      final result = await cancellableSourceRequest(
+        () async {
+          var input = source;
+          if (source[#rssArchived] == true) {
+            // Only the current source can supply POST options, never a saved link.
+            final tabs = await evaluateSource(source, rssCategories);
+            final (resolved, link) = rssSinglePage(source, tabs.values.single);
+            if (link != article['link']) throw const FormatException('单页地址已变更，请从订阅源重新打开');
+            if (resolved[#rssRequest] == null && (resolved['ruleContent'] ?? '').trim().isEmpty) return null;
+            input = resolved;
+          }
+          if (!mounted) return null;
+          return articlePage(input, {...article, 'title': _title, 'variable': _variable});
+        },
+        (cancel) {
+          if (!mounted) return cancel();
+          _cancelArticle = cancel;
+        },
+      );
+      if (!mounted) return;
+      if (result == null) return await _web(widget.uri);
+      final (:content, :variable) = result;
+      if (content.trim().isEmpty) throw const FormatException('未找到正文');
+      await widget.db.articleContent(source, article['link'], content, variable: variable);
+      if (!mounted) return;
+      setState(() {
+        _body = content;
+        _variable = variable;
+        _parts = articleSpeech(content);
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      if (_body.isEmpty && _controller == null) {
+        setState(() => _error = '正文提取失败  $error');
+      } else {
+        _message(context, '刷新正文失败  $error');
+      }
+    } finally {
+      _cancelArticle = null;
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _back() {
+    if (_canBack) {
+      _controller?.goBack();
+    } else if (_returnToArticle) {
+      _stop();
+      setState(() {
+        _navigation++;
+        _controller = null;
+        _webTitle = null;
+        _error = null;
+        _parts = articleSpeech(_body);
+      });
+    }
+  }
+
+  Future<void> _import(String url) async {
+    if (_importing) return;
+    _importing = true;
+    try {
+      await widget.onImport!(url);
+    } catch (error) {
+      if (mounted) _message(context, error);
+    } finally {
+      _importing = false;
+    }
+  }
+
+  // The platform WebView cannot intercept every subresource. With source filters,
+  // use the application's checked HTTP client for the page, links and images.
+  Future<void> _filtered(Uri uri) async {
+    setState(() => _loading = true);
+    try {
+      final page = await cancellableSourceRequest(() => rssWebDocument(uri, _webSource), (cancel) {
+        if (!mounted) return cancel();
+        _cancelArticle = cancel;
+      });
+      if (!mounted) return;
+      setState(() {
+        _filteredUri = page.base;
+        _webTitle = page.title.isEmpty || page.base.toString().contains(page.title) ? null : page.title;
+        _parts = articleSpeech(page.body);
+        _body = page.body;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      _cancelArticle = null;
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _web(Uri uri) async {
     _stop();
+    if (_webSource[#rssFilter] == true) {
+      if (_body.isEmpty) return _filtered(uri);
+      return _push(context, _WebPage(db: widget.db, uri: uri, title: _title, article: null,
+          source: widget.source, starred: false, onImport: widget.onImport));
+    }
+    final navigation = ++_navigation;
+    bool active() => mounted && navigation == _navigation;
+    _parts = [];
     try {
       final web = WebViewController();
       await web.setJavaScriptMode(JavaScriptMode.disabled);
+      await web.setUserAgent(_webSource['header']['User-Agent']);
       await web.setNavigationDelegate(
         NavigationDelegate(
-          onNavigationRequest: (request) {
-            if (mounted && request.isMainFrame && widget.onImport != null && sourceImportLink(request.url)) {
-              unawaited(widget.onImport!(request.url));
-              return NavigationDecision.prevent;
+          onNavigationRequest: (request) async {
+            if (!active()) return NavigationDecision.prevent;
+            if (request.isMainFrame && widget.onImport != null) {
+              final address = _rssImportAddress(request.url);
+              if (address != null) {
+                unawaited(_import(address));
+                return NavigationDecision.prevent;
+              }
             }
             try {
-              sourceUri(request.url);
+              final destination = sourceUri(request.url);
+              if (request.isMainFrame && await rssBlocksNavigation(widget.source, destination)) {
+                return NavigationDecision.prevent;
+              }
+              if (!active()) return NavigationDecision.prevent;
               return NavigationDecision.navigate;
             } on FormatException {
               return NavigationDecision.prevent;
             }
           },
-          onProgress: (value) {
-            if (mounted) setState(() => _progress = value);
+          onPageStarted: (_) {
+            if (!active()) return;
+            _page++;
+            _stop();
+            setState(() {
+              _webTitle = null;
+              _parts = [];
+              _error = null;
+            });
           },
-          onPageFinished: (_) async {
-            final back = await web.canGoBack();
-            if (mounted) setState(() => _canBack = back);
+          onProgress: (value) {
+            if (active()) setState(() => _progress = value);
+          },
+          onPageFinished: (url) async {
+            if (!active()) return;
+            final page = _page;
+            try {
+              final back = await web.canGoBack();
+              if (!active() || page != _page) return;
+              setState(() => _canBack = back);
+              final title = (await web.getTitle())?.trim() ?? '';
+              if (!active() || page != _page) return;
+              setState(() => _webTitle = title.isEmpty || url == 'about:blank' || url.contains(title) ? null : title);
+            } on PlatformException {
+              // A page can be dismissed while the platform is returning its title.
+            }
           },
           onWebResourceError: (error) {
-            if (mounted && error.isForMainFrame == true) setState(() => _error = error.description);
+            if (active() && error.isForMainFrame == true) setState(() => _error = error.description);
           },
         ),
       );
-      if (!mounted) return;
+      if (!active()) return;
       setState(() {
         _controller = web;
+        _canBack = false;
+        _progress = 0;
         _error = null;
       });
       await web.loadRequest(uri);
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (active()) setState(() => _error = '$error');
     }
   }
 
@@ -2052,12 +2723,24 @@ class _WebPageState extends State<_WebPage> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      if (_starred) {
-        await widget.db.removeFavorite(widget.article!);
-      } else {
-        await widget.db.starArticle(widget.article!['origin'], widget.article!['link']);
+      final article = widget.article!;
+      final String origin = article['origin'], link = article['link'];
+      var saved = await widget.db.favorite(origin, link);
+      if (saved == null) {
+        await widget.db.starArticle(origin, link);
+        saved = await widget.db.favorite(origin, link);
       }
-      if (mounted) setState(() => _starred = !_starred);
+      if (!mounted || saved == null) return;
+      setState(() => _starred = true);
+      await _editRssFavorite(context, widget.db, saved);
+      final current = await widget.db.favorite(origin, link);
+      final row = current ?? await widget.db.article(origin, link);
+      if (mounted) {
+        setState(() {
+          _starred = current != null;
+          _title = row?['title'] ?? _title;
+        });
+      }
     } catch (error) {
       if (mounted) _message(context, error);
     } finally {
@@ -2065,75 +2748,103 @@ class _WebPageState extends State<_WebPage> {
     }
   }
 
+  Future<void> _action(String action) async {
+    try {
+      switch (action) {
+        case '阅读原文':
+          await _web(widget.uri);
+        case '朗读':
+          await _read();
+        case '暂停朗读':
+          if (_voice == null) {
+            setState(_pause);
+          } else {
+            _voice!.pause();
+          }
+        case '停止朗读':
+          setState(_stop);
+        case '登录':
+          await showSourceLogin(context, widget.source!);
+          if (mounted) await _refresh();
+        case '浏览器打开':
+          await openAndroidPage(await _address());
+        case '分享':
+          final link = await _address();
+          await SharePlus.instance.share(ShareParams(text: '$_title\n$link'));
+        case '复制链接':
+          await Clipboard.setData(ClipboardData(text: (await _address()).toString()));
+      }
+    } catch (error) {
+      if (mounted) _message(context, error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final web = _controller;
+    final width = MediaQuery.sizeOf(context).width;
+    final speech = _speaking ? '暂停朗读' : '朗读';
+    final actions = [
+      ('分享', context.label('share', '分享'), Icons.share, width >= 360),
+      if (!_loading && _error == null && (web != null || _body.isNotEmpty))
+        (speech, _speaking ? speech : context.label('read_aloud', speech), _speaking ? Icons.pause : Icons.volume_up, width >= 412),
+      if (!_loading && web == null && _filteredUri == null && (_body.isNotEmpty || (_error != null && _extract)))
+        ('阅读原文', '阅读原文', Icons.open_in_browser, width >= 460),
+    ];
     return PopScope(
-      canPop: !_canBack,
+      canPop: !_canBack && !_returnToArticle,
       onPopInvokedWithResult: (done, _) {
-        if (!done && web != null) web.goBack();
+        if (!done) _back();
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.title),
+          title: Text(_webTitle ?? _title, maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
+            IconButton(
+              tooltip: context.label('refresh', '刷新'),
+              icon: const Icon(Icons.refresh),
+              onPressed: _loading ? null : _refresh,
+            ),
             if (widget.article != null)
               IconButton(
-                tooltip: _starred ? '取消收藏' : '收藏',
+                tooltip: _starred ? context.label('in_favorites', '编辑收藏') : context.label('out_favorites', '收藏'),
                 onPressed: _saving ? null : _star,
                 icon: Icon(_starred ? Icons.star : Icons.star_border),
               ),
-            if (web == null && _body.isNotEmpty)
-              IconButton(
-                tooltip: '阅读原文',
-                onPressed: () => _web(widget.uri),
-                icon: const Icon(Icons.open_in_browser),
-              ),
-            if (web == null && _body.isNotEmpty)
-              IconButton(
-                tooltip: _speaking ? '暂停朗读' : '朗读',
-                icon: Icon(_speaking ? Icons.pause : Icons.record_voice_over),
-                onPressed: _speaking ? () => _voice?.pause() : _read,
-              ),
+            for (final (action, label, icon, visible) in actions)
+              if (visible) IconButton(tooltip: label, icon: Icon(icon), onPressed: () => _action(action)),
             PopupMenuButton<String>(
-              onSelected: (action) async {
-                if (action == '停止朗读') {
-                  setState(_stop);
-                  return;
-                }
-                try {
-                  final link = sourceUri(await web?.currentUrl() ?? widget.uri.toString()).toString();
-                  if (action == '分享') {
-                    await SharePlus.instance.share(ShareParams(text: '${widget.title}\n$link'));
-                  } else {
-                    await Clipboard.setData(ClipboardData(text: link));
-                  }
-                } catch (error) {
-                  if (context.mounted) _message(context, error);
-                }
-              },
+              tooltip: context.label('more_options', '更多选项'),
+              onSelected: _action,
               itemBuilder: (_) => [
-                for (final label in ['复制链接', '分享', if (_voice != null) '停止朗读'])
-                  PopupMenuItem(value: label, child: Text(label)),
+                for (final (action, label, _, visible) in actions)
+                  if (!visible) PopupMenuItem(value: action, child: Text(label)),
+                if ((widget.source?['loginUrl'] ?? '').trim().isNotEmpty)
+                  PopupMenuItem(value: '登录', child: Text(context.label('login', '登录'))),
+                PopupMenuItem(value: '浏览器打开', child: Text(context.label('open_in_browser', '浏览器打开'))),
+                const PopupMenuItem(value: '复制链接', child: Text('复制链接')),
+                if (_voice != null) const PopupMenuItem(value: '停止朗读', child: Text('停止朗读')),
               ],
             ),
           ],
         ),
         body: SafeArea(
-          child: _error != null
+          child: _loading && web == null
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(_error!),
-                      TextButton(onPressed: () => _web(widget.uri), child: const Text('重试')),
+                      TextButton(onPressed: _refresh, child: const Text('重试')),
                     ],
                   ),
                 )
               : web != null
               ? Column(
                   children: [
-                    if (_progress < 100) LinearProgressIndicator(value: _progress / 100),
+                    if (_progress < 100) LinearProgressIndicator(value: _progress / 100, minHeight: 1),
                     Expanded(child: WebViewWidget(controller: web)),
                   ],
                 )
@@ -2144,14 +2855,18 @@ class _WebPageState extends State<_WebPage> {
                   child: SelectionArea(
                     child: HtmlWidget(
                       _body,
-                      baseUrl: widget.uri,
-                      factoryBuilder: DocumentFactory.new,
+                      baseUrl: _baseUrl,
+                      factoryBuilder: () => RssDocumentFactory(_webSource, style: widget.source?['style'] ?? ''),
                       onTapUrl: (url) async {
                         try {
-                          if (widget.onImport != null && sourceImportLink(url)) {
-                            await widget.onImport!(url);
+                          final address = widget.onImport == null ? null : _rssImportAddress(url);
+                          if (address != null) {
+                            await _import(address);
                           } else {
-                            await _web(sourceUri(url, widget.uri));
+                            final destination = sourceUri(url, _baseUrl);
+                            if (!await rssBlocksNavigation(widget.source, destination) && mounted) {
+                              await _web(destination);
+                            }
                           }
                         } on FormatException catch (error) {
                           if (context.mounted) _message(context, error);

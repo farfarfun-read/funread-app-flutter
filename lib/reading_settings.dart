@@ -221,7 +221,7 @@ Map readingSettings(Map data) {
       'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
       'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu', 'useZhLayout',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
-      'ttsFollowSys', 'readAloudByPage',
+      'ttsFollowSys', 'readAloudByPage', 'mediaButtonPerNext', 'streamReadAloudAudio',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
@@ -287,15 +287,7 @@ class ReadingText {
     text = text.substring(hidden);
     final int mode = style['converter'] ?? 0, indent = style['indent'] ?? 0;
     if (mode == 0 && indent == 0) return ReadingText(text, [], [], hidden: hidden);
-    final data =
-        await renderChapter(text, mode, indent) ??
-        await renderChapter(
-          text,
-          mode,
-          indent,
-          await rootBundle.loadString('assets/chinese/${mode == 1 ? 't2s' : 's2t'}.txt', cache: false),
-        );
-    if (data == null) throw const FormatException('无法载入简繁词典');
+    final data = await renderChapter(text, mode, indent);
     return ReadingText(data[0], data[1], data[2], hidden: hidden);
   }
 

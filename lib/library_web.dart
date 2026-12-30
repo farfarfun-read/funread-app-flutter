@@ -9,10 +9,14 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:quick_settings_with_flutter_plugins/quick_settings.dart';
 
 import 'api.dart';
+import 'diagnostics.dart';
 import 'library_offline.dart';
 import 'photo.dart';
 import 'source_reader.dart';
+import 'transfer_locks.dart';
 import 'transfers.dart';
+
+Map _webEntry(Map row) => {...row}..remove('variable');
 
 Map webSource(Map row) {
   final result = {...row}..removeWhere((key, _) => key.toString().startsWith('#'));
@@ -35,9 +39,12 @@ Map webSource(Map row) {
 }
 
 class LibraryWeb {
-  LibraryWeb(this.db, this.directory);
+  LibraryWeb(this.db, this.directory, {this.wakeLock = false, TransferLocks? locks})
+      : _locks = locks ?? TransferLocks();
   final Library db;
   final Directory directory;
+  final bool wakeLock;
+  final TransferLocks _locks;
   final _active = <int>{};
   late final String token = _token();
   static String _token() {
@@ -47,38 +54,69 @@ class LibraryWeb {
 
   late String address;
   bool _running = false;
+  Future<void>? _closing;
+  int _generation = 0;
+  String? _stopReason;
   VoidCallback? expired;
+
+  // Background transfers acquire their own locks in the foreground service.
+  void foreground(bool visible) =>
+      _locks.set(_running && wakeLock && visible ? TransferLock.cpuAndWifi : TransferLock.none);
 
   void timeout() {
     if (!_running) return;
-    unawaited(stop().catchError((Object error) => debugPrint('关闭传书服务失败 $error')));
-    expired?.call();
+    unawaited(_expire());
   }
 
-  Future<void> start(String address, int port) async {
+  Future<void> _expire() async {
+    try {
+      await stop();
+    } catch (error, stack) {
+      diagnostics.record('关闭传书服务', error, stack);
+    }
+    // Let the panel offer a restart only after the listener ports are free.
+    if (!_running) expired?.call();
+  }
+
+  Future<void> start(String address, int port, {bool visible = true}) async {
+    if (_running) throw const FormatException('传书服务已开启');
+    await _closing;
+    _closing = null;
     final cache = await Directory('${directory.path}/uploads').create(recursive: true);
     await webService(token, 'start', [address, port, cache.path]);
     this.address = 'http://$address:$port/';
+    _stopReason = null;
     _running = true;
-    unawaited(_serve());
+    try {
+      foreground(visible);
+    } catch (_) {
+      await stop();
+      rethrow;
+    }
+    unawaited(_serve(++_generation));
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _closing ??= _stop();
+
+  Future<void> _stop() async {
     _running = false;
-    watchWebTransfer(token, false);
     _active.clear();
     try {
-      await webService(token, 'stop');
+      try {
+        foreground(false);
+      } finally {
+        await webService(token, 'stop');
+      }
     } finally {
       await setTransfer(this, null);
     }
   }
 
-  Future<void> _serve() async {
+  Future<void> _serve(int generation) async {
     try {
-      while (_running) {
+      while (_running && _generation == generation) {
         final event = await webService(token, 'next');
-        if (!_running) break;
+        if (!_running || _generation != generation) break;
         if (event == false) {
           timeout();
           break;
@@ -92,8 +130,11 @@ class LibraryWeb {
         _active.add(id);
         unawaited(_request(id, event[1], event[2], event[3], event[4], event[5]));
       }
-    } finally {
-      if (_running) await stop();
+    } catch (error, stack) {
+      if (!_running || _generation != generation) return;
+      diagnostics.record('局域网 Web 服务', error, stack);
+      _stopReason = '传书服务已中断，请重新开启';
+      timeout();
     }
   }
 
@@ -126,7 +167,7 @@ class LibraryWeb {
                 if (!await send(
                   0,
                   jsonEncode([
-                    for (final r in rows) {...r, 'respondTime': source['respondTime']},
+                    for (final r in rows) {..._webEntry(r), 'respondTime': source['respondTime']},
                   ]),
                 )) {
                   return;
@@ -189,7 +230,7 @@ class LibraryWeb {
     guard();
     switch (path) {
       case '/getBookshelf':
-        return db.books();
+        return (await db.books()).map(_webEntry).toList();
       case '/getReadConfig':
         if (!await config.exists()) throw const FormatException('没有配置');
         return config.readAsString();
@@ -242,15 +283,14 @@ class LibraryWeb {
         final local = book['origin'] == 'loc_book';
         final source = local ? null : await db.source(false, book['origin']);
         if (path == '/refreshToc' && source != null) {
-          final rows = await onlineDirectory(source, book);
-          guard();
-          await db.onlineBook(book, rows, source['lastUpdateTime'], previous: book['lastCheckTime']);
+          // Web requests use the saved rules without the app's private login session.
+          await updateOnlineDirectory(db, book, source: source, guard: guard);
         }
         final rows = await db.readingDirectory(book);
-        if (path != '/getBookContent') return rows;
+        if (path != '/getBookContent') return rows.map(_webEntry).toList();
         final index = rows.indexWhere((r) => r['index'] == int.tryParse(field('index')));
         if (index < 0) throw const FormatException('未找到章节');
-        return chapterText(db, book, source, rows, index);
+        return chapterText(db, book, source, rows, index, hideTitle: true);
       case '/saveBookProgress':
         final book = await db.named(data['name'], data['author']);
         if (book == null) throw const FormatException('未找到书籍');
@@ -264,7 +304,7 @@ class LibraryWeb {
         return '';
       case '/saveBook':
         final source = await db.source(false, data['origin']);
-        final details = await onlineDetails(source, data);
+        final details = await onlineDetails(source, _webEntry(data));
         final rows = await onlineDirectory(source, details);
         guard();
         await db.onlineBook(details, rows, source['lastUpdateTime']);
@@ -282,7 +322,10 @@ class LibraryWeb {
       case '/cover' || '/image':
         final image = field('path');
         final book = await db.book(url.isEmpty ? image : url);
-        final link = path == '/cover' && book != null ? (book['customCoverUrl'] ?? book['coverUrl'] ?? '') : image;
+        final link = path == '/cover' && book != null ? bookCoverPath(book) ?? '' : image;
+        if (path == '/cover' && link == 'use_default_cover') {
+          return Uint8List.sublistView(await rootBundle.load('assets/image_cover_default.jpg'));
+        }
         if (path == '/cover' &&
             book != null &&
             book['origin'] == 'loc_book' &&
@@ -354,8 +397,10 @@ class WebPanel extends StatefulWidget {
     required this.onKeep,
     required this.port,
     required this.savePort,
+    this.wakeLock = false,
   });
   final int port;
+  final bool wakeLock;
   final ValueChanged<int> savePort;
   final LibraryWeb? running;
   final ValueChanged<LibraryWeb?> onKeep;
@@ -365,7 +410,7 @@ class WebPanel extends StatefulWidget {
   State<WebPanel> createState() => _WebPanelState();
 }
 
-class _WebPanelState extends State<WebPanel> {
+class _WebPanelState extends State<WebPanel> with WidgetsBindingObserver {
   late LibraryWeb? _service = widget.running;
   late bool _keep = widget.running != null;
   String? get _address => _service?.address;
@@ -376,7 +421,23 @@ class _WebPanelState extends State<WebPanel> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _service?.expired = _expired;
+  }
+
+  bool get _visible => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.detached || AppLifecycleState.hidden || AppLifecycleState.paused => false,
+    _ => true,
+  };
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_keep || !mounted) return;
+    try {
+      _service?.foreground(_visible);
+    } on FormatException catch (error) {
+      setState(() => _error = error.message);
+    }
   }
 
   void _expired() {
@@ -384,19 +445,21 @@ class _WebPanelState extends State<WebPanel> {
       widget.onKeep(null);
       setState(() {
         _keep = false;
+        _error = _service?._stopReason ?? '后台传输超时，服务已关闭';
         _service = null;
-        _error = '后台传输超时，服务已关闭';
       });
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_keep) {
       final clear = widget.onKeep;
       _service?.expired = () => clear(null);
     } else {
-      _service?.stop();
+      unawaited(_service?.stop().catchError((Object error, StackTrace stack) =>
+          diagnostics.record('关闭传书服务', error, stack)));
     }
     super.dispose();
   }
@@ -424,11 +487,29 @@ class _WebPanelState extends State<WebPanel> {
       _error = null;
     });
     try {
-      await setTransfer(service, value ? '局域网 Web 服务' : null, onTimeout: service.timeout);
-      if (!mounted) return;
-      watchWebTransfer(service.token, value);
-      _keep = value;
-      widget.onKeep(value ? service : null);
+      if (!value) {
+        try {
+          await setTransfer(service, null);
+        } finally {
+          // Transfers removes an owner even when the service notification
+          // cannot be updated. The visible panel must take the locks back.
+          if (mounted && _service == service) {
+            _keep = false;
+            widget.onKeep(null);
+            service.foreground(_visible);
+          }
+        }
+        return;
+      }
+      await setTransfer(service, '局域网 Web 服务', onTimeout: service.timeout,
+          webToken: service.token, wakeLock: service.wakeLock);
+      if (!mounted || _service != service) {
+        await service.stop();
+        return;
+      }
+      _keep = true;
+      widget.onKeep(service);
+      service.foreground(false);
     } catch (error) {
       _error = '$error';
     } finally {
@@ -445,8 +526,10 @@ class _WebPanelState extends State<WebPanel> {
       if (_service != null) {
         if (_keep) widget.onKeep(null);
         _keep = false;
-        await _service!.stop();
+        final service = _service!;
         _service = null;
+        service.expired = null;
+        await service.stop();
       } else {
         final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
         final ip = interfaces
@@ -455,14 +538,15 @@ class _WebPanelState extends State<WebPanel> {
             .where((ip) => RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)').hasMatch(ip))
             .firstOrNull;
         if (ip == null) throw const FormatException('请先连接可信的局域网');
-        final service = LibraryWeb(widget.db, widget.directory);
+        final service = LibraryWeb(widget.db, widget.directory, wakeLock: widget.wakeLock);
         final port = int.parse(_port);
         if (!mounted) return;
-        await service.start(ip, port);
+        await service.start(ip, port, visible: _visible);
         if (!mounted) {
           await service.stop();
           return;
         }
+        if (!service._running) throw FormatException(service._stopReason ?? '传书服务未能启动');
         service.expired = _expired;
         _service = service;
         widget.savePort(port);

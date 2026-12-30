@@ -6,7 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 import 'source_session.dart';
-import 'source_reader.dart' show loginPost, scriptUri, submitLogin, verificationImage;
+import 'source_reader.dart' show loginPost, scriptQuery, scriptSource, scriptUri, submitLogin, verificationImage;
 import 'verification.dart';
 
 import 'notice.dart';
@@ -124,6 +124,7 @@ class _LoginState extends State<SourceLoginFields> {
                                 obscureText: secret,
                                 autocorrect: false,
                                 enableSuggestions: !secret,
+                                enableIMEPersonalizedLearning: !secret,
                                 maxLines: secret ? 1 : null,
                                 cursorColor: accent,
                                 style: TextStyle(fontSize: 18, height: 1.17, color: text, letterSpacing: 0),
@@ -366,10 +367,10 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
       $action
       ;loginHeader
     ''', {
-      'source': {'variable': source[#variable] ?? ''},
+      'source': scriptSource(source),
       'result': fields,
       'baseUrl': origin.toString(),
-    }, library: source['jsLib'] ?? '', replies: replies ?? const {});
+    }, library: source['jsLib'] ?? '', replies: replies ?? const {}, query: scriptQuery);
     if (header is Map && header.length == 1) {
       return cookieHeader(header['Cookie'] ?? header['cookie']);
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,43 @@ import 'package:funread_app_flutter/manga_pages.dart';
 import 'package:funread_app_flutter/manga_status.dart';
 
 void main() {
+  test('manga preload reuses active requests and drops old responses within the byte limit', () async {
+    final calls = <int, Completer<Uint8List>>{};
+    final cancelled = <int>[], adopted = <int>[];
+    final cache = MangaPreloader((id, token) {
+      expect(token, -id);
+      return (calls[id] = Completer<Uint8List>()).future;
+    }, cancelled.add, 3);
+    cache.plan([4, 5, 6]);
+    expect(calls.keys, [4]);
+    calls[4]!.complete(Uint8List(3));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.keys, [4]);
+    expect(await cache.take(4, adopted.add), hasLength(3));
+    expect(calls.keys, [4, 5]);
+    final visible = cache.take(5, adopted.add);
+    expect(adopted, [-5]);
+    expect(calls.keys, [4, 5, 6]);
+    cache.plan([3, 2]);
+    expect(cancelled, [-6]);
+    calls[5]!.complete(Uint8List(1));
+    calls[6]!.complete(Uint8List(2));
+    expect(await visible, hasLength(1));
+    await Future<void>.delayed(Duration.zero);
+    expect(cache.take(6, adopted.add), isNull);
+    calls[3]!.completeError(const FormatException('offline'));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls.keys, [4, 5, 6, 3, 2]);
+    calls[2]!.complete(Uint8List(4));
+    await Future<void>.delayed(Duration.zero);
+    expect(cache.take(2, adopted.add), isNull);
+    expect(cache.take(3, adopted.add), isNull);
+    cache.plan([1]);
+    cache.plan([]);
+    expect(cancelled, [-6, -1]);
+    calls[1]!.complete(Uint8List(1));
+  });
+
   const channel = MethodChannel('funread/mangaStatus');
   const codec = StandardMethodCodec();
   const volumes = [

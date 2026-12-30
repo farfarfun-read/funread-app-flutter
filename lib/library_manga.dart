@@ -3,15 +3,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:screen_brightness/screen_brightness.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
 import 'chapter_bar.dart';
+import 'library_backup.dart' show onReaderReconnect, resumeReadingProgress;
 import 'library_contents.dart';
 import 'library_offline.dart';
+import 'manga_cache.dart';
 import 'manga_footer.dart';
 import 'manga_settings.dart';
 import 'manga_pages.dart';
+import 'number_picker.dart';
 import 'photo.dart';
 import 'source_reader.dart';
 
@@ -24,6 +28,7 @@ class LibraryManga extends StatefulWidget {
     required this.settings,
     required this.save,
     required this.onFlags,
+    this.colors,
     this.onInfo,
     this.onBookSource,
     this.onMissingSource,
@@ -34,6 +39,7 @@ class LibraryManga extends StatefulWidget {
   final String url;
   final int flags;
   final Map settings;
+  final Map? colors;
   final void Function(String, Object) save;
   final ValueChanged<int> onFlags;
   final ReaderDetails? onInfo;
@@ -49,6 +55,9 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   late String _url = widget.url;
   final _pages = GlobalKey<MangaPagesState>();
   final _downloads = <int, VoidCallback>{};
+  late final _prefetch = MangaPreloader(_image, (token) => _downloads.remove(token)?.call(),
+      PaintingBinding.instance.imageCache.maximumSizeBytes);
+  int _previous = -1;
   final _sections = <int, Map>{};
   final _pending = <int>{};
   final _failed = <int>{};
@@ -61,75 +70,117 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   int _generation = 0;
   late String _footer = widget.settings['mangaFooter'] ?? '';
   late String _color = widget.settings['mangaColor'] ?? '';
-  late int _speed = widget.settings['mangaSpeed'] ?? 10;
-  late int _threshold = widget.settings['mangaThreshold'] ?? 128;
+  late int _speed = widget.settings['mangaSpeed'] ?? 3;
+  late int _preload = widget.settings['mangaPreDownloadNum'] ?? 10;
+  late int _threshold = widget.settings['mangaThreshold'] ?? 150;
+  late int _flags = widget.flags & savedMangaFlags;
+  bool get _hideTitle => _flags & (1 << 9) != 0;
+  int? _sessionBrightness;
+  Timer? _clock;
+  StreamSubscription<bool>? _connection;
+  bool _checkingProgress = false;
 
-  void _adjust() {
+  void _brightness(int? value) {
+    if (!Platform.isAndroid) return;
+    final screen = ScreenBrightness.instance;
+    unawaited((value == null
+        ? screen.resetApplicationScreenBrightness()
+        : screen.setApplicationScreenBrightness(value / 255)).catchError((Object error) {
+      _message('$error');
+    }));
+  }
+
+  Future<void> _number(bool speed) async {
+    final palette = Theme.of(context).colorScheme;
+    final result = await showNumberPicker(context, widget.colors ?? {
+      'primary': palette.primary.toARGB32(),
+      'accent': palette.primary.toARGB32(),
+      'background': palette.surface.toARGB32(),
+      'text': palette.onSurface.toARGB32(),
+      'secondary': palette.onSurfaceVariant.toARGB32(),
+    }, {
+      'title': speed ? context.label('setting_manga_auto_page_speed', '设置自动翻页速度') : context.label('pre_download', '预下载'),
+      'min': speed ? 1 : 0, 'max': 9999, 'value': speed ? _speed : _preload,
+      'ink': widget.settings['themeMode'] == '3',
+      'labels': {'ok': context.label('ok', '确认'), 'cancel': context.label('cancel', '取消')},
+    });
+    if (!mounted || result is! int) return;
+    setState(() {
+      if (speed) {
+        _speed = result;
+      } else {
+        _preload = result;
+      }
+    });
+    widget.save(speed ? 'mangaSpeed' : 'mangaPreDownloadNum', result);
+    if (!speed) _warmImages();
+  }
+
+  void _adjust(bool ink) {
     final colors = mangaColors(_color);
     showModalBottomSheet<void>(
       context: context,
+      barrierColor: Colors.transparent,
       useSafeArea: true,
       builder: (context) => StatefulBuilder(
         builder: (context, update) {
-          Widget slider(String name, int current, int min, int max, ValueChanged<int> change, VoidCallback save) =>
-              Row(
-                children: [
-                  Text(name),
-                  Expanded(
-                    child: Slider(
-                      min: min.toDouble(),
-                      max: max.toDouble(),
-                      value: current.toDouble(),
-                      divisions: max - min,
-                      onChanged: (value) {
-                        setState(() => change(value.round()));
-                        update(() {});
-                      },
-                      onChangeEnd: (_) => save(),
-                    ),
-                  ),
-                  Text('$current'),
-                ],
-              );
+          Widget slider(String label, int current, ValueChanged<int> change) => Row(
+            children: [
+              Text(label),
+              Expanded(
+                child: Slider(
+                  max: 255, value: current.toDouble(), divisions: 255,
+                  onChanged: (value) {
+                    setState(() => change(value.round()));
+                    update(() {});
+                  },
+                ),
+              ),
+              Text('$current'),
+            ],
+          );
           return SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  slider('自动翻页间隔', _speed, 1, 120, (v) => _speed = v, () => widget.save('mangaSpeed', _speed)),
-                  slider(
-                    '墨水屏阈值',
-                    _threshold,
-                    0,
-                    255,
-                    (v) => _threshold = v,
-                    () => widget.save('mangaThreshold', _threshold),
-                  ),
-                  for (final (i, name) in ['红', '绿', '蓝', '透明度'].indexed)
-                    slider(name, colors[i + 1], 0, 255, (v) {
-                      colors[i + 1] = v;
-                      _color = mangaColorJson(colors);
-                    }, () => widget.save('mangaColor', _color)),
-                  TextButton(
-                    onPressed: () {
-                      colors.fillRange(0, colors.length, 0);
-                      setState(() => _color = '');
-                      update(() {});
-                      widget.save('mangaColor', _color);
-                    },
-                    child: const Text('重置滤镜'),
-                  ),
+                  Text(ink ? context.label('manga_epaper_stting', '墨水屏设置') : context.label('manga_color_filter', '滤镜'),
+                    style: Theme.of(context).textTheme.titleMedium),
+                  if (ink)
+                    slider(context.label('manga_epaper_value', '阈值'), _threshold, (v) => _threshold = v)
+                  else ...[
+                    for (final (i, name) in [context.label('brightness', '亮度'), 'R', 'G', 'B', 'A'].indexed)
+                      slider(name, colors[i], (v) {
+                        colors[i] = v;
+                        _color = mangaColorJson(colors);
+                        if (i == 0) {
+                          _sessionBrightness = v;
+                          if (_visible) _brightness(v);
+                        }
+                      }),
+                    TextButton(
+                      onPressed: () {
+                        colors.fillRange(0, colors.length, 0);
+                        setState(() => _color = '');
+                        update(() {});
+                        if (_sessionBrightness != null) _brightness(null);
+                        _sessionBrightness = null;
+                      },
+                      child: Text(context.label('reset', '重置')),
+                    ),
+                  ],
                 ],
               ),
             ),
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      if (mounted) widget.save(ink ? 'mangaThreshold' : 'mangaColor', ink ? _threshold : _color);
+    });
   }
 
-  late int _flags = widget.flags;
   bool _menu = false, _visible = true;
   String? _error;
   Future<void> _writes = Future.value();
@@ -138,18 +189,33 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _connection = onReaderReconnect(_checkProgressOnResume, _message);
+    _tick();
     _open();
+  }
+
+  void _tick() {
+    final now = DateTime.now();
+    _clock = Timer(Duration(seconds: 60 - now.second, milliseconds: -now.millisecond), () {
+      if (_visible && !_menu) setState(() {});
+      _tick();
+    });
   }
 
   @override
   void dispose() {
     _generation++;
+    _connection?.cancel();
+    _clock?.cancel();
+    if (_sessionBrightness != null && _visible) _brightness(null);
     WidgetsBinding.instance.removeObserver(this);
     _cancelDownloads();
     super.dispose();
   }
 
   void _cancelDownloads() {
+    _prefetch.plan(const []);
+    _previous = -1;
     for (final cancel in _downloads.values) {
       cancel();
     }
@@ -157,8 +223,36 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      setState(() => _visible = state == AppLifecycleState.resumed);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed;
+    if (_visible == visible) return;
+    setState(() => _visible = visible);
+    if (_sessionBrightness != null) _brightness(visible ? _sessionBrightness : null);
+    _warmImages();
+    if (_visible) _checkProgressOnResume();
+  }
+
+  void _message(String message) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _checkProgressOnResume() async {
+    final generation = _generation, image = _current;
+    bool current() => mounted && _visible && !_switching && !_menu && _flags & 3 == 0 &&
+        _sections.containsKey(_index) && generation == _generation && image == _current &&
+        ModalRoute.isCurrentOf(context) == true;
+    if (_checkingProgress || !current()) return;
+    _checkingProgress = true;
+    try {
+      await _writes;
+      if (!mounted || !current()) return;
+      if (await resumeReadingProgress(context, db, _url, current)) await _open(resume: true);
+    } catch (error) {
+      if (current()) _message('同步失败，继续使用本地进度  $error');
+    } finally {
+      _checkingProgress = false;
+    }
+  }
 
   Future<void> _open({bool resume = false, (int, int)? jump}) async {
     try {
@@ -170,7 +264,8 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       if (chapters.isEmpty) throw const FormatException('漫画目录为空');
       _book = state['book'];
       _source = state['source'] ?? const {};
-      _chapters = chapters;
+      _chapters = chapters.take(state['visible']).toList();
+      if (_chapters.isEmpty) throw const FormatException('模拟追读暂未解锁章节');
       final int requested = jump?.$1 ?? (resume ? null : widget.chapter) ?? state['index'];
       final at = _chapters.indexWhere((entry) => entry['index'] == requested);
       if (at < 0) throw const FormatException('章节已变更');
@@ -180,7 +275,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     }
   }
 
-  void _go(int index, int position) {
+  void _go(int index, int position, {bool refresh = false}) {
     _generation++;
     _cancelDownloads();
     _pending.clear();
@@ -192,44 +287,49 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       _index = index.clamp(0, _chapters.length - 1);
       _page = position;
     });
-    _fetch(_index, initial: true);
+    _fetch(_index, initial: true, refresh: refresh);
   }
 
-  Future<void> _fetch(int index, {bool initial = false}) async {
+  Future<void> _fetch(int index, {bool initial = false, bool refresh = false}) async {
     if (index < 0 || index >= _chapters.length || _sections.containsKey(index) || !_pending.add(index)) return;
     final generation = _generation;
     final chapter = _chapters[index];
     _failed.remove(index);
     try {
-      final cached = _cache[chapter['index']];
+      final cached = refresh ? null : _cache[chapter['index']];
       final offline = cached != null && !cached.audio && cached.chapter == chapter['url'];
-      final volume = chapter['isVolume'] == 1;
+      final heading = chapter['isVolume'] == 1;
+      final volume = heading && (virtualVolume(chapter) || _source.isEmpty && !offline);
       if (!volume && !offline && _source.isEmpty) throw const FormatException('本章未离线，漫画来源已删除');
       final links = volume
           ? <String>[]
           : offline
           ? [for (int i = 0; i < cached.count; i++) cached.file(i).path]
-          : await onlineMedia(
-              _source,
-              chapter,
-              audio: false, book: _book,
-              nextChapter: index + 1 < _chapters.length ? _chapters[index + 1]['url'] : null,
+          : await chapterMedia(
+              db, _book, _source, chapter,
+              audio: false,
+              live: () => mounted && generation == _generation && (index - _index).abs() <= 1,
+              background: index != _index,
+              nextChapter: _chapters[(index + 1) % _chapters.length]['url'],
             );
       if (!mounted || generation != _generation || (index - _index).abs() > 1) return;
-      final result = mangaChapter(links, volume, false, initial ? _page : 0);
+      final result = mangaChapter(links, heading && links.isEmpty, _hideTitle, initial ? _page : 0);
       final images = [for (final int i in result[3]) links[i]];
-      final first = _nextId;
-      final size = images.isEmpty ? 1 : images.length + 2;
-      _nextId += size;
+      // Reserve both boundary IDs so toggling titles never changes an image ID.
+      final int kind = result[0];
+      final first = _nextId + (kind == 0 ? 1 : 0);
+      _nextId += kind == 2 ? 1 : images.length + 2;
       setState(() {
         _sections[index] = {
-          'kind': result[0],
+          'kind': kind,
           'first': first,
           'title': chapter['title'],
           'count': images.length,
           'offline': offline,
+          'chapter': chapter['url'],
+          'refresh': <int>{if (refresh) for (int i = 0; i < images.length; i++) i},
           'images': images,
-          'end': first + size,
+          'end': _nextId - (kind == 0 ? 1 : 0),
         };
         if (initial) {
           _page = result[1];
@@ -241,6 +341,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
         _save();
         _nearby();
       }
+      _warmImages();
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -261,21 +362,53 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
   MapEntry<int, Map>? _section(int id) =>
       _sections.entries.where((entry) => entry.value['first'] <= id && id < entry.value['end']).firstOrNull;
 
+  int _firstImage(Map item) => (item['first'] as int) + (item['kind'] == 1 ? 1 : 0);
+
+  int get _currentImage => _firstImage(_sections[_index]!) + _page;
+
+  void _warmImages() {
+    if (!_visible || _preload == 0 || _source.isEmpty || !_sections.containsKey(_index)) {
+      _prefetch.plan(const []);
+      return;
+    }
+    final keys = _sections.keys.toList()..sort();
+    final ranges = <List<int>>[
+      for (final key in keys)
+        [_firstImage(_sections[key]!), _sections[key]!['count'] == 0 ? 1 : _sections[key]!['count']],
+    ];
+    final next = mangaPreload(_currentImage, _previous, ranges, _preload);
+    _prefetch.plan(next.where((id) {
+      final section = _section(id)?.value;
+      return section != null && section['offline'] != true && section['count'] != 0;
+    }));
+  }
+
   Future<Uint8List?> _image(int id, int token) async {
     final item = _section(id)?.value;
     if (item == null) return null;
-    final String link = item['images'][id - (item['first'] as int) - 1];
+    final String link = item['images'][id - _firstImage(item)];
     final generation = _generation;
     try {
       if (item['offline'] == true) return await File(link).readAsBytes();
-      return await sourceImage(
-        link,
-        _source,
+      if (token > 0) {
+        final warm = _prefetch.take(id, (temporary) {
+          final cancel = _downloads.remove(temporary);
+          if (cancel != null) _downloads[token] = cancel;
+        });
+        if (warm != null) return await warm;
+      }
+      final position = id - _firstImage(item);
+      final refresh = item['refresh'] as Set<int>;
+      final data = await mangaImage(
+        db, _url, item['chapter'], link, _source,
+        refresh: refresh.contains(position),
         progress: (value) {
           if (generation == _generation) _pages.currentState?.progress(token, value);
         },
         cancel: (callback) => _downloads[token] = callback,
       );
+      refresh.remove(position);
+      return data;
     } finally {
       if (generation == _generation) _downloads.remove(token);
     }
@@ -289,19 +422,21 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
     final int count = section['count'];
     final changed = _index != entry.key;
     setState(() {
+      _previous = _currentImage;
       _index = entry.key;
       _current = id;
-      _page = count == 0 ? 0 : (id - (section['first'] as int) - 1).clamp(0, count - 1);
+      _page = count == 0 ? 0 : (id - _firstImage(section)).clamp(0, count - 1);
     });
     _save();
     if (changed) _nearby();
+    _warmImages();
   }
 
   void _save() {
     final chapter = _chapters[_index], position = _page;
     final time = DateTime.now().millisecondsSinceEpoch;
     _writes = _writes.then((_) => db.progress(_book, chapter, position, time)).catchError((Object error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('保存失败  $error')));
+      _message('保存失败  $error');
     });
   }
 
@@ -324,7 +459,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       _url = next;
       await _open(resume: true);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _message('$error');
     } finally {
       _switching = false;
     }
@@ -345,7 +480,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       _url = next.url;
       await _open(resume: true, jump: next.jump);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _message('$error');
     }
   }
 
@@ -356,21 +491,77 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       await db.bookmark(chapter, page, '第 ${page + 1} 页', '');
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('书签已保存')));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      _message('$error');
     }
   }
 
   void _option(int option) {
+    switch (option) {
+      case -1:
+        _number(false);
+        return;
+      case -2:
+        _number(true);
+        return;
+      case -3:
+        showModalBottomSheet<void>(
+          context: context, useSafeArea: true,
+          builder: (_) => MangaFooterPanel(
+            saved: _footer,
+            changed: (value) {
+              setState(() => _footer = value);
+              widget.save('mangaFooter', value);
+            },
+          ),
+        );
+        return;
+      case -4:
+      case -5:
+        _adjust(option == -5);
+        return;
+    }
     setState(() {
-      if (option < 3) {
-        _flags = (_flags & ~3) | option;
-      } else if (option == 4 || option == 8) {
-        _flags = (_flags & ~12) | (_flags & option == 0 ? option : 0);
-      } else {
-        _flags ^= option;
+      _flags = mangaToggle(_flags, option);
+      if (option == 9) {
+        for (final item in _sections.values) {
+          if (item['count'] == 0) continue;
+          final first = _firstImage(item);
+          item['kind'] = _hideTitle ? 0 : 1;
+          item['first'] = first - item['kind'];
+          item['end'] = first + item['count'] + item['kind'];
+        }
+        _current = _currentImage;
+        _jump++;
       }
     });
-    widget.onFlags(_flags);
+    if (option >= 2) widget.onFlags(_flags & savedMangaFlags);
+  }
+
+  List<PopupMenuEntry<int>> _options(BuildContext context) {
+    PopupMenuEntry<int> item(int option, String key, String label, [int? value]) {
+      var title = context.label(key, label);
+      if (value != null) title = title.replaceAll(RegExp(r'%(?:1\$)?[sd]'), '$value');
+      return option < 0
+          ? PopupMenuItem(value: option, child: Text(title))
+          : CheckedPopupMenuItem(value: option, checked: _flags & (1 << option) != 0, child: Text(title));
+    }
+    return [
+      item(-1, 'pre_download_m', '预下载%s页', _preload),
+      item(7, 'disable_manga_scale', '禁用漫画缩放'),
+      item(8, 'disable_manga_click_scroll', '禁用点击翻页'),
+      item(0, 'enable_auto_page_scroll', '开启自动翻页'),
+      item(1, 'enable_auto_scroll', '开启滚动'),
+      if (_flags & 3 != 0) item(-2, 'manga_auto_page_speed', '翻页速度 %s', _speed),
+      item(4, 'enable_manga_horizontal_scroll', '水平滚动'),
+      if (_flags & 48 == 16) item(6, 'disable_horizontal_page_snap', '禁用水平翻页效果'),
+      item(5, 'disable_manga_page_anim', '禁用翻页动画'),
+      item(-3, 'manga_footer_config', '页脚配置'),
+      item(-4, 'manga_color_filter', '滤镜'),
+      item(9, 'hide_manga_title', '隐藏漫画列表标题'),
+      item(2, 'manga_epaper', '墨水屏'),
+      if (_flags & 4 != 0) item(-5, 'manga_epaper_stting', '墨水屏设置'),
+      item(3, 'enable_manga_gray', '开启图片灰色'),
+    ];
   }
 
   @override
@@ -410,7 +601,9 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
       },
     );
     if (count == 0) footer['page'] = true;
-    final ratio = ((_index + (count == 0 ? 0 : (_page + 1) / count)) * 100 / _chapters.length).clamp(0, 100);
+    final ratio = count == 0
+        ? _index == 0 ? '0.0%' : '${((_index + 1) * 100 / _chapters.length).toStringAsFixed(1)}%'
+        : pageTips(_index, _chapters.length, _page, count)[2];
     final state = {
       'flags': _flags,
       'visible': _visible,
@@ -458,6 +651,10 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                   rows: rows,
                   state: {...state, ...mangaPresentation(state)},
                   load: _image,
+                  onRetry: (id) {
+                    final item = _section(id)?.value;
+                    if (item != null) (item['refresh'] as Set<int>).add(id - _firstImage(item));
+                  },
                   cancel: (token) => _downloads.remove(token)?.call(),
                   onCenter: _center,
                   onMenu: () => setState(() => _menu = true),
@@ -466,24 +663,18 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
               ),
               if (!_menu && !footer['hidden']!)
                 Positioned(
-                  left: 12,
-                  bottom: 4,
-                  right: 12,
-                  child: IgnorePointer(
-                    child: Text(
-                      mangaLabel(
-                        footer,
-                        const {'page': '页', 'chapter': '章', 'progress': '进度'},
-                        {
-                          'name': _chapters[_index]['title'],
-                          'numbers': [_page, count, _index, _chapters.length],
-                          'ratio': '${ratio.toStringAsFixed(1)}%',
-                        },
-                      ),
-                      textAlign: footer['center']! ? TextAlign.center : TextAlign.start,
-                      maxLines: 1,
-                      style: const TextStyle(color: Colors.white, backgroundColor: Colors.black54),
-                    ),
+                  left: 0, bottom: 0, right: 0, height: 30,
+                  child: MangaFooter(
+                    TimeOfDay.now().format(context), footer['center']!,
+                    mangaLabel(footer, {
+                      'page': context.label('manga_check_page_number', '页数'),
+                      'chapter': context.label('manga_check_chapter', '章节'),
+                      'progress': context.label('manga_check_progress', '总进度'),
+                    }, {
+                      'name': _chapters[_index]['title'],
+                      'numbers': [_page, count, _index, _chapters.length],
+                      'ratio': ratio,
+                    }),
                   ),
                 ),
               if (_menu) ...[
@@ -521,43 +712,19 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                             );
                           },
                         ),
-                      IconButton(tooltip: '速度与滤镜', onPressed: _adjust, icon: const Icon(Icons.tune)),
-                      IconButton(
-                        tooltip: '漫画页脚',
-                        icon: const Icon(Icons.subtitles_outlined),
-                        onPressed: () => showModalBottomSheet<void>(
-                          context: context,
-                          useSafeArea: true,
-                          builder: (_) => MangaFooterPanel(
-                            saved: _footer,
-                            changed: (value) {
-                              setState(() => _footer = value);
-                              widget.save('mangaFooter', value);
-                            },
-                          ),
+                      if (_source.isNotEmpty)
+                        IconButton(
+                          tooltip: context.label('refresh', '刷新'),
+                          icon: const ImageIcon(AssetImage('assets/navigation/refresh_black_24dp.png')),
+                          onPressed: () => _go(_index, _page, refresh: true),
                         ),
+                      IconButton(
+                        tooltip: context.label('chapter_list', '目录'), onPressed: _contents,
+                        icon: const ImageIcon(AssetImage('assets/navigation/toc.png')),
                       ),
                       PopupMenuButton<int>(
-                        onSelected: _option,
-                        itemBuilder: (_) => [
-                          for (final entry in const {
-                            0: '手动翻页',
-                            1: '定时翻页',
-                            2: '自动滚动',
-                            4: '墨水屏',
-                            8: '灰度',
-                            16: '横向翻页',
-                            32: '关闭动画',
-                            64: '取消吸附',
-                            128: '禁用缩放',
-                            256: '禁用点击翻页',
-                          }.entries)
-                            CheckedPopupMenuItem(
-                              value: entry.key,
-                              checked: entry.key < 3 ? _flags & 3 == entry.key : _flags & entry.key != 0,
-                              child: Text(entry.value),
-                            ),
-                        ],
+                        tooltip: context.label('more_options', '更多选项'),
+                        onSelected: _option, itemBuilder: _options,
                       ),
                     ],
                   ),
@@ -578,16 +745,19 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
                             label: '${_page + 1}/$count',
                             onChanged: (value) {
                               setState(() {
+                                _previous = _currentImage;
                                 _page = value.round();
-                                _current = (_sections[_index]!['first'] as int) + 1 + _page;
+                                _current = _currentImage;
                                 _jump++;
                               });
                             },
-                            onChangeEnd: (_) => _save(),
+                            onChangeEnd: (_) {
+                              _save();
+                              _warmImages();
+                            },
                           ),
                         Row(
                           children: [
-                            IconButton(tooltip: '目录', onPressed: _contents, icon: const Icon(Icons.list)),
                             if (count > 0)
                               IconButton(
                                 tooltip: '添加书签',

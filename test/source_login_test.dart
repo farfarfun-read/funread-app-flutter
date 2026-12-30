@@ -312,6 +312,8 @@ void main() {
     await tester.pumpAndSettle();
     final fields = find.byType(EditableText);
     expect(fields, findsNWidgets(3));
+    expect(tester.widget<EditableText>(fields.at(1)).enableIMEPersonalizedLearning, false);
+    expect(tester.widget<EditableText>(fields.first).enableIMEPersonalizedLearning, true);
     expect(tester.getTopLeft(find.byType(TextFormField).first).dx, 7);
     expect(tester.widget<EditableText>(fields.first).style.fontSize, 18);
     final field = tester.widget<TextField>(find.byType(TextField).first);

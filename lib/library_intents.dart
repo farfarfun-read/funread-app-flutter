@@ -95,6 +95,24 @@ extension _Incoming on _LibraryHomeState {
     await _handle(value);
   }
 
+  Uri? get _bookFolder => savedBookFolder(_options['defaultBookTreeUri']);
+
+  Future<Uri?> _chooseBookFolder() async {
+    try {
+      final choice = await pickExportDirectory(context, _colors,
+          title: _label('select_book_folder', '选择保存书籍的文件夹'));
+      if (choice == null) return null;
+      final folder = savedBookFolder(choice.$1.toString());
+      if (folder == null || !await retainBookExportFolder(folder)) {
+        throw const FileSystemException('此文件夹无法保留读写授权，请重新选择');
+      }
+      return folder;
+    } catch (error) {
+      _report(error);
+      return null;
+    }
+  }
+
   Future<void> _document(Uri uri) async {
     if (uri.scheme != 'content' ||
         uri.host.isEmpty ||
@@ -104,16 +122,35 @@ extension _Incoming on _LibraryHomeState {
     }
     var name = uri.pathSegments.lastOrNull?.split('/').last ?? '';
     if (!name.contains('.')) name = '书籍';
+    bool isJson() => RegExp(r'\.json(?:\.zip)?$', caseSensitive: false).hasMatch(name);
+    var folder = _bookFolder;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('导入分享文件'),
         scrollable: true,
-        content: TextFormField(
-          initialValue: name,
-          onChanged: (value) => name = value.trim(),
-          decoration: const InputDecoration(labelText: '文件名（无扩展名时自动识别）', helperText: '请确认文件来自可信应用'),
-        ),
+        content: StatefulBuilder(builder: (context, update) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              initialValue: name,
+              onChanged: (value) => update(() => name = value.trim()),
+              decoration: const InputDecoration(labelText: '文件名（无扩展名时自动识别）', helperText: '请确认文件来自可信应用'),
+            ),
+            if (!isJson()) ...[
+              TextButton.icon(
+                icon: const Icon(Icons.folder_open),
+                label: Text(_label('book_tree_uri_t', '书籍保存位置')),
+                onPressed: () async {
+                  final choice = await _chooseBookFolder();
+                  if (choice != null && context.mounted) update(() => folder = choice);
+                },
+              ),
+              Text(folder == null ? '仅保存到应用内' : '同时保留原文件至 $folder'),
+            ],
+          ],
+        )),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('导入')),
@@ -125,13 +162,17 @@ extension _Incoming on _LibraryHomeState {
       var length = 0;
       await for (final part in UriContent().getContentStream(uri)) {
         length += part.length;
-        if (length > (name.toLowerCase().endsWith('.json') ? 8 : 512) << 20) throw const FormatException('文件过大');
+        if (length > (isJson() ? 8 : 512) << 20) throw const FormatException('文件过大');
         yield part;
       }
     }
 
-    if (name.toLowerCase().endsWith('.json')) {
-      await _importJson(await contents().transform(utf8.decoder).join());
+    if (isJson()) {
+      final data = BytesBuilder(copy: false);
+      await for (final chunk in contents()) {
+        data.add(chunk);
+      }
+      await _importJson(await sharedJsonDocument(data.takeBytes()));
       return;
     }
     final stage = await _directory.createTemp();
@@ -151,13 +192,24 @@ extension _Incoming on _LibraryHomeState {
         }
         name = '$name.$extension';
       }
+      Future<void> saveOriginal(File source) async {
+        final target = folder;
+        if (target == null) return;
+        try {
+          await saveSharedBook(source, name, target);
+          if (target != _bookFolder && mounted) await _save('defaultBookTreeUri', target.toString());
+        } on FileSystemException catch (error) {
+          _report('已导入书架，另存原文件失败。请检查保存位置和同名文件。  $error');
+        }
+      }
       Future<void> move(String path) async {
         await file.rename(path);
       }
       if (archiveExtensions.contains(name.split('.').last.toLowerCase())) {
-        await _importArchive(move);
+        await _importArchive(move, archiveName: name, onImported: saveOriginal);
       } else {
         final url = await importPrivateBook(db, _directory, name, move);
+        await saveOriginal(File(url));
         if (mounted) await _read(url);
       }
     } finally {
@@ -224,7 +276,7 @@ extension _Incoming on _LibraryHomeState {
           await _importLayout(await sourceImage(target, const {}));
           return;
         }
-        final (_, json) = await sourceDocument(target);
+        final json = await sourceJson(target);
         await _importJson(json, expected: expected);
         return;
       }
@@ -252,7 +304,7 @@ extension _Incoming on _LibraryHomeState {
           ]);
           _report('已处理订阅');
         } else {
-          final (_, json) = await sourceDocument(text);
+          final json = await sourceJson(text);
           await _importJson(json);
         }
         return;

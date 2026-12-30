@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/book_search.dart' show searchChapterMatches;
 import 'package:funread_app_flutter/library_manga.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_reader.dart';
@@ -52,6 +53,41 @@ void main() {
     expect(traditional.text, '幹部 乾杯 髮型 發現 𠗣');
     final simplified = await ReadingText.create('書 機車 槃 𠗣', {'converter': 1});
     expect(simplified.text, '书 機車 槃 㓆');
+  });
+
+  test('全文搜索保留简繁扩展字前后的 UTF16 位置，重排后按本章命中序号定位', () async {
+    const row = {'index': 3, 'url': 'chapter'};
+    const style = {'converter': 2, 'indent': 2};
+    final body = await ReadingText.create('标题\n😀㓆雪😀㓆', style, hidden: 3);
+    final hits = searchChapterMatches(row: row, title: '标题', body: body, query: '𠗣');
+    expect([for (var i = 0; i < hits.length; i++) hits[i].position], [5, 9]);
+    final matches = BookMatches('𠗣', hits, 1, false);
+    expect(matches.locate(body), const TextRange(start: 9, end: 10));
+    final edited = await ReadingText.create('标题\n😀㓆😀㓆', style, hidden: 3);
+    expect(matches.locate(edited), const TextRange(start: 8, end: 9));
+    expect(matches.locate(await ReadingText.create('雪', style)), isNull);
+  });
+
+  test('密集搜索按章节保存位置，稀疏摘录避免切断表情，过滤不可见章时保留结果指向', () {
+    const first = {'index': 0, 'url': 'a'}, second = {'index': 1, 'url': 'b'};
+    final hits = searchChapterMatches(row: first, title: '雪', body: ReadingText('雪😀' * 20000, [], []), query: '雪');
+    final rare = searchChapterMatches(row: second, title: '山',
+        body: ReadingText('${'林' * 256}😀${'林' * 19}雪${'林' * 19}😀', [], []), query: '雪');
+    hits.addAll(rare);
+    expect(hits.length, 20002);
+    expect(hits[0].heading, isTrue);
+    expect(hits[1].position, 0);
+    expect(hits[20000].position, 19999 * 3);
+    expect(hits[20000].ordinal, 19999);
+    final matches = BookMatches('雪', hits, 20001, false);
+    expect(matches.current.before, startsWith('😀'));
+    expect(matches.current.after, endsWith('😀'));
+    expect(matches.visibleIn([first]), isNull);
+    final selected = matches.visibleIn([second])!;
+    expect(selected.selected, 0);
+    expect(selected.current, matches.current);
+    expect(selected.hits.length, 1);
+    expect(matches.visibleIn([first, {...second, 'url': 'changed'}]), isNull);
   });
 
   testWidgets('a search offset survives reflow and reopening the Rust library with conversion disabled', (
@@ -249,9 +285,13 @@ void main() {
     await tester.tap(find.byTooltip('更多选项'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('反转目录'));
-    await _waitFor(tester, find.textContaining('(2/2)'));
+    await _waitFor(tester, find.descendant(
+      of: find.ancestor(of: find.text('第二章'), matching: find.byType(InkWell)),
+      matching: find.byIcon(Icons.check),
+    ));
     await tester.pumpAndSettle();
     await _waitForProgress(tester, db, url, (1, 0));
+    expect(find.text('第一章(1/2)'), findsOneWidget);
     await tester.tap(find.text('书签'));
     await _waitFor(tester, find.text('雪落山中'));
     await tester.pumpAndSettle();
@@ -303,7 +343,7 @@ void main() {
         home: LibraryManga(
           library: db,
           url: url,
-          flags: 16 | 128,
+          flags: 16 | 128 | 512,
           settings: const {},
           save: (_, _) {},
           onFlags: (_) {},
@@ -313,10 +353,28 @@ void main() {
     final pages = find.byType(MangaPages);
     await _waitFor(tester, pages);
     final view = tester.widget<MangaPages>(pages);
+    expect(view.rows.length, 2);
     expect(view.rows[view.rows.indexOf(view.state['current'])]['last'], isTrue);
     await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null));
     await tester.tap(pages);
     await tester.pump();
+    for (final size in [4, 2]) {
+      await tester.tap(find.byTooltip('更多选项'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final toggle = find.ancestor(
+        of: find.text('隐藏漫画列表标题'), matching: find.byType(CheckedPopupMenuItem<int>),
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pump();
+      await tester.tap(toggle);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final changed = tester.widget<MangaPages>(pages);
+      expect(changed.rows.length, size);
+      expect(changed.state['current'], view.state['current']);
+      expect(changed.rows[changed.rows.indexOf(changed.state['current'])]['last'], isTrue);
+    }
     await tester.tap(find.byTooltip('添加书签'));
     await _waitFor(tester, find.text('书签已保存'));
     await tester.pump(const Duration(milliseconds: 500));
