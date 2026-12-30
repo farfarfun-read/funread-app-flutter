@@ -184,7 +184,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   String? _error;
   String _query = '', _last = '';
   int _generation = 0, _done = 0, _total = 0;
-  bool _filtering = false, _loading = true, _choosing = false;
+  bool _filtering = false, _loading = true, _choosing = false, _confirming = false;
   // Turning off loading leaves counts on the current Android rows until the next query.
   late bool _showWords = _words;
   Library get db => widget.library;
@@ -505,13 +505,26 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         _rows.isNotEmpty || _choosing || _pick != null || only != null) {
       return;
     }
-    final all = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
-      widget.colors, '搜索结果为空', Text('$_group分组搜索结果为空,是否切换到全部分组'), [
-        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_single ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
-        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(_single ? context.label('yes', '是') : context.label('dialog_confirm', '确定'))),
-      ],
-    ));
-    if (_active(id) && all == true && await _saveOption('group', '')) await _search();
+    final all = await _confirm('搜索结果为空', '$_group分组搜索结果为空,是否切换到全部分组', yesNo: _single);
+    if (_active(id) && all && await _saveOption('group', '')) await _search();
+  }
+
+  // The picker already dims the screen. A second prompt only dims the picker.
+  Future<bool> _confirm(String title, String message, {bool yesNo = false}) async {
+    if (_confirming) return false;
+    setState(() => _confirming = true);
+    try {
+      return await showDialog<bool>(context: context, barrierColor: Colors.transparent,
+        builder: (dialog) => readerAlert(widget.colors, title, Text(message), [
+          TextButton(onPressed: () => Navigator.pop(dialog),
+            child: Text(yesNo ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true),
+            child: Text(yesNo ? context.label('yes', '是') : context.label('dialog_confirm', '确定'))),
+        ]),
+      ) == true;
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
   }
 
   void _stop() {
@@ -616,14 +629,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     try {
       final removedCurrent = action == '删除' && row['bookUrl'] == widget.book['bookUrl'];
       if (action == '删除') {
-        final ok = await showDialog<bool>(context: context, barrierColor: const Color(0x99000000), builder: (dialog) => readerAlert(
-          widget.colors, context.label('draw', '提醒'),
-          Text("${context.label('sure_del', '是否确认删除？')}\n${row['originName']}"), [
-            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
-            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
-          ],
-        ));
-        if (!mounted || ok != true) return;
+        final ok = await _confirm(context.label('draw', '提醒'),
+            "${context.label('sure_del', '是否确认删除？')}\n${row['originName']}", yesNo: true);
+        if (!mounted || !ok) return;
       }
       if (action == '置顶' || action == '置底') {
         await db.changeSources(false, [raw], action);
@@ -706,15 +714,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     try {
       final int current = widget.book['type'] ?? deletedType ?? sourceBookType(_sources[widget.book['origin']] ?? const {});
       if (row != null && !_single && (current & 488) != sourceBookType(_sources[row['origin']]!)) {
-        final change = await showDialog<bool>(
-          context: context, barrierColor: const Color(0x99000000),
-          builder: (dialog) => readerAlert(widget.colors, context.label('book_type_different', '书籍类型不一样'),
-            Text(context.label('soure_change_source', '是否确认换源')), [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
-            ]),
-        );
-        if (!active() || change != true) return;
+        final change = await _confirm(context.label('book_type_different', '书籍类型不一样'),
+            context.label('soure_change_source', '是否确认换源'));
+        if (!active() || !change) return;
       }
       setState(() => _choosing = true);
       for (final candidate in row == null ? _rows : [row]) {
@@ -964,8 +966,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
                   if (_choosing) Center(child: RotatingArcs(_accent)),
                 ])),
               ]))),
-          if (!_single && _choosing) Positioned.fill(child: AbsorbPointer(child: ColoredBox(
-            color: const Color(0x99000000), child: Center(child: Material(color: background, elevation: 8,
+          if (_confirming || !_single && _choosing) Positioned.fill(child: AbsorbPointer(child: ColoredBox(
+            color: const Color(0x99000000), child: _confirming ? null : Center(child: Material(color: background, elevation: 8,
               child: waitMessage(context, context.label('load_toc', '加载目录'), _text, _accent)))))),
         ]),
       ),

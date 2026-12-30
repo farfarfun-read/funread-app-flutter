@@ -170,7 +170,7 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgets('换源分组子菜单贴屏幕边，首层菜单仍贴对话框', (tester) async {
+  testWidgets('换源分组子菜单贴屏幕边，首层菜单和删除确认遮罩限在对话框内', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(home: Dialog(insetPadding: const EdgeInsets.all(16),
@@ -188,6 +188,19 @@ void main() {
     await tester.tap(group);
     await tester.pumpAndSettle();
     expect(tester.getTopRight(group).dx, 320);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('书源1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除源'));
+    await tester.pumpAndSettle();
+    final scrim = find.byWidgetPredicate((w) => w is ColoredBox && w.color == const Color(0x99000000));
+    expect(tester.getRect(scrim), tester.getRect(find.byType(ChangeSourceResults)));
+    expect(tester.widgetList<ModalBarrier>(find.byType(ModalBarrier)).last.color?.a ?? 0, 0);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(scrim, findsNothing);
+    expect(find.text('书源1'), findsOneWidget);
   });
 
   testWidgets('单章编辑返回后重搜全部候选', (tester) async {
