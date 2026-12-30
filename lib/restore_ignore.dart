@@ -112,9 +112,13 @@ class _RestoreIgnoreState extends State<RestoreIgnorePanel> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                 controlAffinity: ListTileControlAffinity.leading,
                 dense: true,
+                checkboxShape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
                 activeColor: colors['accent'] == null ? null : Color(colors['accent']),
                 value: checked[index],
-                title: Text(widget.items[index], style: TextStyle(color: text, fontSize: 18, letterSpacing: 0)),
+                title: Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(widget.items[index], style: TextStyle(color: text, fontSize: 18, letterSpacing: 0)),
+                ),
                 onChanged: (value) {
                   if (_saving.add(index)) _pending = _pending.then((_) => _save(index, value!));
                 },
