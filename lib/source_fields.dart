@@ -630,10 +630,13 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
 
   Widget _editor(BuildContext context) {
     final rows = tabs.values.elementAt(tab).entries.toList();
+    final menuText = _ink ?? Theme.of(context).colorScheme.onSurface;
+    final icon = Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7);
     return Scaffold(
       backgroundColor: widget.colors?['background'] == null ? null : Color(widget.colors!['background']),
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
+        leading: Navigator.canPop(context) ? BackButton(color: icon) : null,
         titleSpacing: widget.rss ? 0 : null,
         title: Text(
           widget.speech
@@ -647,16 +650,18 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           IconButton(
             tooltip: context.label('action_save', '保存'),
             onPressed: busy ? null : () => submit('保存'),
-            icon: const Icon(Icons.save_outlined),
+            icon: const ImageIcon(AssetImage('assets/navigation/save.png')),
           ),
           if (widget.debug != null)
             IconButton(
               tooltip: context.label('debug_source', '调试'),
               onPressed: busy ? null : () => submit('调试'),
-              icon: const Icon(Icons.bug_report_outlined),
+              icon: const Icon(Icons.bug_report),
             ),
-          PopupMenuButton<String>(
+          SizedBox(width: 40, child: readerMenuButton<String>(
             enabled: !busy,
+            icon: Transform.translate(offset: const Offset(-2, 0), child: Icon(Icons.more_vert, color: icon)),
+            color: widget.colors?['background'] == null ? null : Color(widget.colors!['background']),
             tooltip: context.label('more_options', '更多菜单'),
             onSelected: (s) {
               if (s == '自动补全') {
@@ -670,25 +675,26 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
                 const PopupMenuItem(value: '复制', child: Text('复制'))
               else ...[
                 if (widget.login != null && '${edits.first['loginUrl'] ?? data['loginUrl'] ?? ''}'.trim().isNotEmpty)
-                  PopupMenuItem(value: '登录', child: Text(context.label('login', '登录'))),
+                  readerMenuOption(menuText, '登录', context.label('login', '登录')),
                 if (!widget.rss && widget.search != null)
-                  PopupMenuItem(value: '搜索', child: Text(context.label('search', '搜索'))),
+                  readerMenuOption(menuText, '搜索', context.label('search', '搜索')),
                 if (widget.clearCookies != null)
-                  PopupMenuItem(value: '清除 Cookie', child: Text(context.label('cookie', '清除 Cookie'))),
-                CheckedPopupMenuItem(value: '自动补全', checked: complete, child: Text(context.label('auto_complete', '自动补全'))),
-                PopupMenuItem(value: '复制', child: Text(context.label('copy_source', '拷贝源'))),
-                PopupMenuItem(value: '粘贴', child: Text(context.label('paste_source', '粘贴源'))),
+                  readerMenuOption(menuText, '清除 Cookie', context.label('cookie', '清除 Cookie')),
+                readerMenuOption(menuText, '自动补全', context.label('auto_complete', '自动补全'),
+                    checked: complete, checkColor: complete ? _accent : null),
+                readerMenuOption(menuText, '复制', context.label('copy_source', '拷贝源')),
+                readerMenuOption(menuText, '粘贴', context.label('paste_source', '粘贴源')),
                 if (widget.variable != null)
-                  PopupMenuItem(value: '变量', child: Text(context.label('set_source_variable', '设置源变量'))),
+                  readerMenuOption(menuText, '变量', context.label('set_source_variable', '设置源变量')),
                 if (widget.scan != null)
-                  PopupMenuItem(value: '扫码', child: Text(context.label('import_by_qr_code', '二维码导入'))),
-                PopupMenuItem(value: '分享二维码', child: Text(context.label('qr_share', '二维码分享'))),
-                PopupMenuItem(value: '分享文本', child: Text(context.label('str_share', '字符串分享'))),
+                  readerMenuOption(menuText, '扫码', context.label('import_by_qr_code', '二维码导入')),
+                readerMenuOption(menuText, '分享二维码', context.label('qr_share', '二维码分享')),
+                readerMenuOption(menuText, '分享文本', context.label('str_share', '字符串分享')),
                 if (widget.help != null)
-                  PopupMenuItem(value: '帮助', child: Text(context.label('help', '帮助'))),
+                  readerMenuOption(menuText, '帮助', context.label('help', '帮助')),
               ],
             ],
-          ),
+          )),
         ],
       ),
       body: SafeArea(

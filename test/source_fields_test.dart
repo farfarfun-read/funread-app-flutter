@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/reader_form.dart';
+import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 
 void main() {
@@ -112,6 +113,41 @@ void main() {
       expect(saved!['enabled'], isTrue);
     });
   }
+
+  testWidgets('书源编辑菜单按工具栏右边缘对齐，自动补全勾选在右侧，末尾帮助可滚动触达', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const colors = {'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8, 'background': 0xfff6f7fb};
+    var helped = false;
+    await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: colors, child: SourceFieldsPanel(
+      original: const {}, rss: false, colors: colors, save: (_) async {}, debug: (_) async {},
+      search: (_) async {}, variable: (_) async {}, clearCookies: (_) async {}, scan: () async => null,
+      login: (_) async {}, help: (_) async { helped = true; },
+    ))));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byTooltip('保存')).dx, 208);
+    expect(tester.getCenter(find.byTooltip('调试')).dx, 256);
+    expect(tester.getCenter(find.byIcon(Icons.more_vert)).dx, 298);
+    Future<void> open() async {
+      await tester.tap(find.byTooltip('更多菜单'));
+      await tester.pumpAndSettle();
+    }
+    await open();
+    final menu = find.byType(PopupMenuItem<String>);
+    expect(tester.getRect(menu.first), const Rect.fromLTWH(124, 28, 196, 48));
+    expect(find.descendant(of: menu, matching: find.byType(Text)).evaluate().map((e) => (e.widget as Text).data),
+        ['搜索', '清除 Cookie', '自动补全', '拷贝源', '粘贴源', '设置源变量', '二维码导入', '二维码分享', '字符串分享', '帮助']);
+    expect(tester.getCenter(find.byIcon(Icons.check_box_outline_blank)).dx, 288);
+    await tester.tap(find.text('自动补全'));
+    await tester.pumpAndSettle();
+    await open();
+    expect(tester.widget<Icon>(find.byIcon(Icons.check_box)).color, const Color(0xff105ffa));
+    await tester.ensureVisible(find.text('帮助'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('帮助'));
+    await tester.pumpAndSettle();
+    expect(helped, isTrue);
+  });
 
   testWidgets('小屏编辑器遵循原版名称、标签顺序、字段提示和主题色，开关可以横向滚动', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 480));
