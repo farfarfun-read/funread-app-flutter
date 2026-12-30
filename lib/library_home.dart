@@ -894,9 +894,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     return _showInfo(saved: book);
   }
 
-  Future<void> _editOrigin(String id) async {
+  Future<String?> _editOrigin(String id) async {
     final row = await db.source(false, id);
-    if (mounted) await editLibrarySource(context, db, false, row: row);
+    if (!mounted) return null;
+    return editLibrarySource(context, db, false, row: row);
   }
 
   Future<String?> _bookAction(Map book, String choice, {ValueChanged<(int, int)?>? resume}) async {

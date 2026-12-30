@@ -133,7 +133,7 @@ void main() {
   Future<void> showResults(WidgetTester tester, {bool single = false, Library? library}) async {
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
       library: library ?? _WaitingSource(origin), settings: const {'checkAuthor': true},
-      save: (_) async {}, manage: () async {}, edit: (_) async {},
+      save: (_) async {}, manage: () async {}, edit: (_) async => null,
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'old'},
       chapter: single ? const {'title': '旧章节', 'index': 0} : null,

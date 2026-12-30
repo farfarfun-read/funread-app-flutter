@@ -159,7 +159,7 @@ class ChangeSourceResults extends StatefulWidget {
   final bool reading;
   final Future<void> Function(Map) save;
   final Future<void> Function() manage;
-  final Future<void> Function(String) edit;
+  final Future<String?> Function(String) edit;
 
   @override
   State<ChangeSourceResults> createState() => _ChangeSourceState();
@@ -568,7 +568,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
           checkColor: checked && !radio ? _accent : null);
     final choice = await readerToolbarMenu<String>(
       context: context,
-      anchor: box.localToGlobal(Offset(box.size.width, kToolbarHeight / 2)),
+      anchor: Offset(groups ? MediaQuery.sizeOf(context).width : box.localToGlobal(Offset(box.size.width, 0)).dx,
+          box.localToGlobal(const Offset(0, kToolbarHeight / 2)).dy),
       items: groups ? [
         PopupMenuItem(enabled: false, child: Text(context.label('group', '分组'),
             style: TextStyle(fontSize: 14, color: bookSecondary(widget.colors)))),
@@ -635,13 +636,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       }
       final String origin = row['origin'];
       if (action == '编辑') {
-        await widget.edit(origin);
+        final saved = await widget.edit(origin);
         if (!mounted) return;
-        if (!_single) {
-          final edited = await db.source(false, origin);
-          if (edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
+        if (!_single && saved == null) {
+          final edited = await db.findSource(false, origin);
+          if (edited != null && edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
         }
-        if (mounted) await _load(refresh: origin, searchIfEmpty: false);
+        if (mounted) await _load(refresh: saved ?? origin, searchIfEmpty: false);
         return;
       }
       await db.changeSources(false, [raw], action);
@@ -901,8 +902,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               icon: _loading ? Icon(Icons.stop, color: color)
                   : ImageIcon(const AssetImage('assets/navigation/refresh_black_24dp.png'), color: color),
               onPressed: _loading ? _stop : () => _search()),
-          SizedBox(width: 40, child: IconButton(tooltip: context.label('more_options', '更多'),
-              icon: Icon(Icons.more_vert, color: secondary), onPressed: () => _optionsMenu())),
+          SizedBox(width: 40, child: Padding(padding: const EdgeInsets.only(right: 4),
+            child: IconButton(tooltip: context.label('more_options', '更多'),
+                icon: Icon(Icons.more_vert, color: secondary), onPressed: () => _optionsMenu()))),
         ],
       ])));
   }
@@ -911,7 +913,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget build(BuildContext context) {
     final background = Color(widget.colors['background']);
     final String progress = _total == 0 || _single ? widget.book['originName'] ?? ''
-        : '结果 ${_rows.length}, 当前进度 $_done / $_total: $_last';
+        : context.label('change_source_progress', r'结果 %1$d, 当前进度 %2$d / %3$d: %4$s')
+            .replaceFirst(r'%1$d', '${_rows.length}').replaceFirst(r'%2$d', '$_done')
+            .replaceFirst(r'%3$d', '$_total').replaceFirst(r'%4$s', _last);
     final caption = TextStyle(color: _text, fontSize: 12, letterSpacing: 0);
     Widget arrow(String label, IconData icon, String target) => SizedBox.square(dimension: 36,
       child: IconButton(padding: EdgeInsets.zero, tooltip: label,

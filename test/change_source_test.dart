@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/change_source.dart';
 import 'package:funread_app_flutter/library_backup.dart' show androidConfig, androidPreferences, portableSettings;
 
@@ -13,16 +14,21 @@ class _Books extends Fake implements Library {
   final orders = <String, int>{};
   Completer<Map>? pending;
   int revision = 1;
+  String secondUrl = 'origin1';
 
   @override
   Future<List<Map>> allSources(bool rss) async => [
     for (final i in [0, 1, 2]) {
-      'bookSourceName': '书源$i', 'bookSourceUrl': 'origin$i',
+      'bookSourceName': '书源$i', 'bookSourceUrl': i == 1 ? secondUrl : 'origin$i',
       'bookSourceGroup': i == 0 ? '小说' : '散文', 'customOrder': orders['origin$i'] ?? i,
       'lastUpdateTime': revision, 'searchUrl': '搜索',
       'enabled': i == 2 || sourceActions.contains('删除origin$i') || sourceActions.contains('禁用origin$i') ? 0 : 1,
     },
   ];
+
+  @override
+  Future<Map?> findSource(bool rss, String key) async =>
+      (await allSources(rss)).where((row) => row['bookSourceUrl'] == key).firstOrNull;
 
   @override
   Future<Map> source(bool rss, String key) async =>
@@ -80,7 +86,7 @@ void main() {
     testWidgets('更换书籍类型需确认，取消保留原选项和书源 type=$type', (tester) async {
       final db = _Books();
       await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
         colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
         book: {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': type,
           if (type & 256 != 0) 'origin': 'loc_book'},
@@ -109,6 +115,7 @@ void main() {
       edit: (id) async {
         expect(id, 'origin1');
         if (saved) db.revision++;
+        return null;
       },
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
@@ -137,10 +144,56 @@ void main() {
     expect(db.sourceActions, ['置顶origin1', '置底origin1', '禁用origin0']);
   });
 
+  testWidgets('编辑候选更换网址后丢弃旧结果，按新网址重搜并显示本地化进度', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: AppLabels(
+      labels: const {'change_source_progress': r'Result %1$d, Progress %2$d / %3$d: %4$s'},
+      child: ChangeSourceResults(
+        library: db, settings: const {}, save: (_) async {}, manage: () async {},
+        edit: (id) async {
+          expect(id, 'origin1');
+          return db.secondUrl = 'changed';
+        },
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('书源1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑源'));
+    await tester.pumpAndSettle();
+    expect(db.requests, ['changed']);
+    expect(find.text('Result 1, Progress 1 / 1: 书源1'), findsOneWidget);
+    expect(find.text('书源0'), findsOneWidget);
+    expect(find.text('书源1'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('换源分组子菜单贴屏幕边，首层菜单仍贴对话框', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Dialog(insetPadding: const EdgeInsets.all(16),
+      child: ChangeSourceResults(
+        library: _Books(), settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
+        colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
+        book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    final group = find.widgetWithText(PopupMenuItem<String>, '分组');
+    expect(tester.getTopRight(group).dx, 304);
+    await tester.tap(group);
+    await tester.pumpAndSettle();
+    expect(tester.getTopRight(group).dx, 320);
+  });
+
   testWidgets('单章编辑返回后重搜全部候选', (tester) async {
     final db = _Books();
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
       chapter: const {'title': '序章', 'index': 0},
@@ -157,7 +210,7 @@ void main() {
     testWidgets('$action 只移除目标来源，保留其他来源和刷新进度', (tester) async {
       final db = _Books();
       await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
         colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
         book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
       )));
@@ -186,7 +239,7 @@ void main() {
     testWidgets('删除当前源后只尝试同类型的候选，失败后仍可手选（类型 $type，单章 $single）', (tester) async {
       final db = _Books();
       await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
         colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
         book: {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0', 'type': type},
         chapter: single ? const {'title': '序章', 'index': 0} : null,
@@ -209,7 +262,7 @@ void main() {
     testWidgets('目录还在加载时返回只取消加载，迟到结果不关闭换源弹窗（单章 $single）', (tester) async {
       final db = _Books()..pending = Completer<Map>();
       await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+        library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
         colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
         book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
         chapter: single ? const {'title': '序章', 'index': 0} : null,
@@ -231,7 +284,7 @@ void main() {
   testWidgets('加载字数只补缺失的候选，刷新列表才重新加载所有可见结果', (tester) async {
     final db = _Books();
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      library: db, settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
     )));
@@ -261,7 +314,7 @@ void main() {
     Map settings = {'loadWords': true};
     await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false), home: ChangeSourceResults(
       library: db, settings: settings, save: (options) async => settings = options,
-      manage: () async {}, edit: (_) async {},
+      manage: () async {}, edit: (_) async => null,
       colors: const {'primary': 0xff2534c5, 'background': 0xfff6f7fb, 'text': 0xff212121, 'secondary': 0xff737373},
       book: const {'name': '山中来信314', 'author': '林舟', 'bookUrl': 'book0'},
     )));
@@ -313,7 +366,7 @@ void main() {
 
   testWidgets('赞、取消和踩立即更新候选顺序', (tester) async {
     await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
-      library: _Books(), settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async {},
+      library: _Books(), settings: const {}, save: (_) async {}, manage: () async {}, edit: (_) async => null,
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
     )));
@@ -328,7 +381,7 @@ void main() {
   testWidgets('换源评分保存失败时撤回图标并提示', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChangeSourceResults(
       library: _Books(), settings: const {}, save: (_) async => throw const FormatException('评分未保存'),
-      manage: () async {}, edit: (_) async {},
+      manage: () async {}, edit: (_) async => null,
       colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
       book: const {'name': '山中来信', 'author': '林舟', 'bookUrl': 'book0'},
     ))));
@@ -348,7 +401,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: ChangeSourceResults(
         library: db, settings: options,
         save: (value) async => options = value,
-        manage: () async {}, edit: (_) async {},
+        manage: () async {}, edit: (_) async => null,
         colors: const {'primary': 0xff111111, 'background': 0xffffffff, 'text': 0xff111111, 'secondary': 0xff666666},
         book: const {'name': '山中来信', 'author': '作者：林舟', 'bookUrl': 'book0', 'originName': '当前书库'},
         chapter: chapter ? const {'title': '序章', 'index': 0} : null,
