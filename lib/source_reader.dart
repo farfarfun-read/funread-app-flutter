@@ -325,11 +325,29 @@ Future<(Uri, String)> sourceDocument(
   return (reply.base, body);
 }
 
+bool _zipDocument(Uint8List data) =>
+    data.length >= 4 && data[0] == 80 && data[1] == 75 && data[2] == 3 && data[3] == 4;
+
 Future<String> sharedJsonDocument(Uint8List data, {String charset = ''}) async {
-  if (data.length >= 4 && data[0] == 80 && data[1] == 75 && data[2] == 3 && data[3] == 4) {
+  if (_zipDocument(data)) {
     return utf8.decode(await sharedJsonArchive(data));
   }
   return _decode(data, charset);
+}
+
+// A layout and a DirectLinkUpload document may both be ZIPs containing one JSON file.
+Future<({String? json, Map? layout})> sharedConfigArchive(Uint8List data) async {
+  if (!_zipDocument(data) || data.length > 32 << 20) throw const FormatException('配置压缩包无效或过大');
+  try {
+    final package = await readerPackage(data);
+    final Map config = package['config'];
+    if (config.containsKey('textColor') && config.containsKey('textColorNight')) {
+      return (json: null, layout: package);
+    }
+  } on FormatException {
+    // A single shared JSON file can use any leaf name, including readConfig.json.
+  }
+  return (json: await sharedJsonDocument(data), layout: null);
 }
 
 Future<_Response> _importResponse(String path) {
@@ -346,10 +364,19 @@ Future<String> sourceJson(String path) async {
   return sharedJsonDocument(reply.data, charset: reply.charset);
 }
 
+Future<({String? json, Map? layout})> sourceConfigDocument(String path) async {
+  final reply = await _importResponse(path);
+  final mime = reply.contentType?.split(';').first.trim().toLowerCase();
+  if ((mime == 'application/zip' || mime == 'application/octet-stream') && _zipDocument(reply.data)) {
+    return sharedConfigArchive(reply.data);
+  }
+  return (json: await sharedJsonDocument(reply.data, charset: reply.charset), layout: null);
+}
+
 // Some import endpoints return the URL of another document. A site approved
 // by the user cannot authorize the next request on their behalf.
 Future<String?> linkedJsonDocument(String text, Future<bool> Function(String origin) confirm, {
-  Future<String> Function(String url) fetch = sourceJson,
+  Future<String?> Function(String url) fetch = sourceJson,
   String label = '配置',
   bool confirmedFirst = false,
   bool followLinks = true,
@@ -373,7 +400,9 @@ Future<String?> linkedJsonDocument(String text, Future<bool> Function(String ori
     if (!(confirmedFirst && seen.length == 1) && !await confirm(url.origin)) return null;
     await validate?.call();
     try {
-      text = await fetch(url.toString());
+      final data = await fetch(url.toString());
+      if (data == null) return null;
+      text = data;
     } on Exception {
       throw FormatException('下载$label失败');
     }

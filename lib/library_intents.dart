@@ -26,7 +26,7 @@ String importTarget(Uri uri) {
 }
 
 Future<String?> readRuleInput(String text, String? expected, Future<bool> Function(String origin) confirm, {
-  Future<String> Function(String url) fetch = sourceJson,
+  Future<String?> Function(String url) fetch = sourceJson,
   bool confirmedFirst = false,
 }) async {
   if (text.length > 8 << 20) throw const FormatException('导入内容过大');
@@ -171,10 +171,26 @@ bool matchesBookLink(Map source, Uri link) {
 extension _Incoming on _LibraryHomeState {
   Future<void> _importLinked(String text, {String? expected, bool confirmedFirst = false}) async {
     if (!mounted) return;
+    Map? layout;
+    Future<String?> fetch(String url) async {
+      if (expected != null) return sourceJson(url);
+      final result = await sourceConfigDocument(url);
+      layout = result.layout;
+      return result.json;
+    }
     final body = await readRuleInput(text, expected, (origin) async =>
         mounted && await _confirm('从 $origin 下载配置？请确认来源可信。') && mounted,
-        confirmedFirst: confirmedFirst);
-    if (body != null && mounted) await _importJson(body, expected: expected);
+        fetch: fetch, confirmedFirst: confirmedFirst);
+    if (!mounted) return;
+    if (layout != null) return _applyLayout(layout!);
+    if (body != null) await _importJson(body, expected: expected);
+  }
+
+  Future<void> _importConfigArchive(Uint8List data) async {
+    final result = await sharedConfigArchive(data);
+    if (!mounted) return;
+    if (result.layout case final Map package) return _applyLayout(package);
+    await _importJson(result.json!);
   }
 
   bool _transferIntent(Intent? event) =>
@@ -393,7 +409,7 @@ extension _Incoming on _LibraryHomeState {
         if (route == 'readConfig') {
           final origin = sourceUri(target).origin;
           if (!await _confirm('从 $origin 下载排版？请确认来源可信。') || !mounted) return;
-          await _importLayout(await sourceConfigBytes(target));
+          await _applyLayout(await readerPackage(await sourceConfigBytes(target)));
           return;
         }
         await _importLinked(target, expected: expected);
@@ -438,8 +454,8 @@ extension _Incoming on _LibraryHomeState {
     }
   }
 
-  Future<void> _importLayout(Uint8List bytes) async {
-    final package = await readerPackage(bytes);
+  Future<void> _applyLayout(Map package) async {
+    if (!mounted) return;
     final Map config = package['config'], assets = package['assets'];
     final size = config['textSize'];
     final Map current = _options['readingStyle'] ?? const {};

@@ -1846,8 +1846,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               );
               if (file == null) return;
               if (file.name.toLowerCase().endsWith('.zip')) {
-                if (await file.length() > 32 << 20) throw const FormatException('排版压缩包过大');
-                await _importLayout(await file.readAsBytes());
+                if (await file.length() > 32 << 20) throw const FormatException('配置压缩包过大');
+                await _importConfigArchive(await file.readAsBytes());
                 return;
               }
               if (await file.length() > 8 << 20) throw const FormatException('配置过大');

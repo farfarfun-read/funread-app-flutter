@@ -15,6 +15,66 @@ void main() {
   const first = 'https://first.invalid/rules?token=private';
   const second = 'https://second.invalid/list#requestWithoutUA';
   const data = '[{"regex":"甲","replaceSummary":"排版"}]';
+  const paper = {
+    'name': '排版测试', 'textColor': '#010203', 'textColorNight': '#eeeeee',
+    'bgStr': '#ffffff', 'bgType': 0, 'bgTypeNight': 0, 'bgStrNight': '#222222',
+  };
+
+  test('未指定类型的本地配置 ZIP 按内容区分排版与普通 JSON，包括无图片的排版和同名规则文件', () async {
+    for (final images in [<String, Uint8List>{}, {'bgStr': utf8.encode('test-picture')}]) {
+      final document = await sharedConfigArchive(await exportReaderPackage(paper, images));
+      expect(document.layout!['config']['name'], '排版测试');
+      expect(document.layout!['assets'].keys, images.keys);
+      expect(document.json, isNull);
+    }
+    const rule = '{"name":"单条","pattern":"甲"}';
+    for (final name in ['readConfig.json', 'replaceRule.json']) {
+      final zip = await sharedJsonArchive(utf8.encode(rule), name: name);
+      expect(await sharedConfigArchive(zip), (json: rule, layout: null));
+    }
+    for (final invalid in [utf8.encode(data), Uint8List.fromList([80, 75, 3, 4, 0])]) {
+      await expectLater(sharedConfigArchive(invalid), throwsFormatException);
+    }
+  });
+
+  test('一键自动识别 ZIP 和二进制排版，普通 JSON 压缩包仍走规则预览，每条只下载一次', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final site = 'http://127.0.0.1:${server.port}';
+    final layout = await exportReaderPackage(paper, {'textFont': utf8.encode('OTTOtest')});
+    final rules = await sharedJsonArchive(utf8.encode(data), name: 'rules.json');
+    final requests = <(String, String?)>[];
+    server.listen((request) async {
+      final path = request.uri.path;
+      requests.add((path, request.headers.value(HttpHeaders.userAgentHeader)));
+      request.response.headers.contentType = switch (path) {
+        '/zip' || '/rules' => ContentType('application', 'zip'),
+        '/wrong' => ContentType.json,
+        _ => ContentType.binary,
+      };
+      request.response.add(switch (path) {
+        '/rules' => rules, '/plain' => utf8.encode(data), _ => layout,
+      });
+      await request.response.close();
+    });
+    await HttpOverrides.runWithHttpOverrides(() async {
+      for (final path in ['zip', 'binary']) {
+        final document = await sourceConfigDocument('$site/$path#requestWithoutUA');
+        expect(document.json, isNull);
+        expect(document.layout!['config']['name'], paper['name']);
+        expect(document.layout!['assets']['textFont'], base64Encode(utf8.encode('OTTOtest')));
+      }
+      for (final path in ['plain', 'rules']) {
+        expect(await sourceConfigDocument('$site/$path'), (json: data, layout: null));
+      }
+      await expectLater(sourceConfigDocument('$site/wrong'), throwsFormatException);
+      await expectLater(sourceJson('$site/zip'), throwsFormatException);
+    }, _RealHttp());
+    expect(requests, [
+      ('/zip', null), ('/binary', null), ('/plain', sourceUserAgent), ('/rules', sourceUserAgent),
+      ('/wrong', sourceUserAgent), ('/zip', sourceUserAgent),
+    ]);
+  });
 
   test('五类规则入口识别内嵌、普通网址和同类型的一键链接，首个网址以外每级都要求确认', () async {
     for (final (path, kind) in [
