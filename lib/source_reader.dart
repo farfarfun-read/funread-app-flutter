@@ -1311,6 +1311,25 @@ bool hasSearchCover(Map source) => (_map(source['ruleSearch'])['coverUrl'] ?? ''
 bool matchesBookUrl(String pattern, String url) =>
     _plan({'action': 'bookUrl', 'pattern': pattern, 'url': url})['matched'];
 
+// A URL added through a pattern may belong to a different host. Reloading
+// the source for a deferred directory must not restore its original headers.
+Map _linkedBookSource(Map source, Map? book) {
+  final String pattern = source['bookUrlPattern'] ?? '';
+  final String? url = book?['bookUrl'];
+  if (url == null || pattern.isEmpty || pattern == 'NONE') return source;
+  try {
+    final root = Uri.tryParse(source['bookSourceUrl'] ?? '');
+    if (root != null && root.host.isNotEmpty && const {'http', 'https'}.contains(root.scheme) &&
+        root.origin == sourceUri(url).origin) {
+      return source;
+    }
+    if (!matchesBookUrl(pattern, url)) return source;
+  } on FormatException {
+    return source;
+  }
+  return {...source}..remove('header')..remove(#session);
+}
+
 final _bookNameSuffix = RegExp(r'\s+作\s*者.*|\s+\S+\s+著');
 
 ({Uri url, String? type}) webFileTarget(String raw, [Uri? base]) {
@@ -1426,6 +1445,7 @@ Future<List<Map>> onlineResults(
 }
 
 Future<Map> onlineDetails(Map source, Map book) async {
+  source = _linkedBookSource(source, book);
   final (base, body) = await sourceDocument(book['bookUrl'], source: source);
   return evaluateSource(source, (source) => _bookDetails(source, book, base, _document(body)));
 }
@@ -1645,6 +1665,7 @@ Future<List<Map>> shelfDirectory(Map source, Map book) async {
 }
 
 Future<List<Map>> onlineDirectory(Map source, Map book) async {
+  source = _linkedBookSource(source, book);
   if (source['bookSourceType'] == 3) throw const FormatException('请在书籍详情中选择要导入的文件');
   final rules = _map(source['ruleToc']);
   final String list = rules['chapterList'] ?? '';
@@ -1815,6 +1836,7 @@ Future<List<String>> onlineMedia(
   void Function(Map<String, String?>)? onChanges,
   void Function()? onResolved,
 }) async {
+  source = _linkedBookSource(source, book);
   final rules = _map(source['ruleContent']);
   if (virtualVolume(chapter)) return [];
   final state = _ChapterRules(source, chapter, book);
@@ -1850,6 +1872,7 @@ Future<String> onlineChapter(Map source, Map chapter, String? nextChapter, {Map?
     (await onlineChapterPage(source, chapter, nextChapter, book: book)).text;
 
 Future<ChapterContent> onlineChapterPage(Map source, Map chapter, String? nextChapter, {Map? book}) async {
+  source = _linkedBookSource(source, book);
   final rules = _map(source['ruleContent']);
   if (virtualVolume(chapter)) return ChapterContent(chapter['tag'] ?? '');
   if ((rules['content'] ?? '').isEmpty) return ChapterContent(chapter['url']);

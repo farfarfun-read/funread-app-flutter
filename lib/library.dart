@@ -605,6 +605,14 @@ class Library {
       book, entries, version, previous, DateTime.now().millisecondsSinceEpoch,
     ]);
   }
+  Future<void> addShelfBook(Map source, Map book) {
+    final row = {...book, 'tocUrl': book['tocUrl'] ?? ''}..remove('downloadUrls');
+    if (source['bookSourceType'] == 3) {
+      row['tocUrl'] = '';
+      row.remove('variable');
+    }
+    return _call('addShelfBook', [row, const [], source['lastUpdateTime'], null, DateTime.now().millisecondsSinceEpoch]);
+  }
   Future<void> previewOnline(Map book, List<Map> entries, int version) => _call(
     'previewOnline', [book, entries, version, null, DateTime.now().millisecondsSinceEpoch],
   );

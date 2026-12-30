@@ -70,6 +70,7 @@ import 'shelf_settings.dart';
 import 'search_scope.dart';
 import 'source_reader.dart';
 import 'source_share.dart' show sensitiveSourceText;
+import 'wait.dart' show waitMessage;
 import 'web_file.dart';
 import 'welcome.dart';
 
@@ -189,6 +190,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   List? _items;
   String? _error;
   bool _importing = false, _reading = false;
+  ShelfImport? _shelfImport;
   Future<void>? _dailyBackup;
   bool _mediaOpening = false;
   late final _mediaButtons = ReaderMediaButtons(_readFromMedia);
@@ -223,6 +225,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _shelfImport?.stop();
     HardwareKeyboard.instance.removeHandler(_mediaButtons.handleKey);
     _readerPlayback.dispose();
     _mediaButtons.dispose();

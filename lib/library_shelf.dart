@@ -47,6 +47,144 @@ Set<(String, String)> shelfTitles(List rows) {
   return titles;
 }
 
+Future<List?> readShelfList(String text, Future<bool> Function(String origin) confirm, {
+  Future<String> Function(String url) fetch = sourceJson,
+}) async {
+  final seen = <String>{};
+  for (;;) {
+    if (text.length > 8 << 20) throw const FormatException('书单过大');
+    text = text.trim();
+    if (text.startsWith('[')) {
+      try {
+        return jsonDecode(text) as List;
+      } on FormatException {
+        throw const FormatException('书单 JSON 格式无效');
+      }
+    }
+    final Uri url;
+    try {
+      url = sourceUri(text);
+    } on FormatException {
+      throw const FormatException('请选择 JSON 数组格式的书单或 HTTP(S) 地址');
+    }
+    if (!seen.add(url.removeFragment().toString()) || seen.length > 6) {
+      throw const FormatException('书单地址循环或层级过多');
+    }
+    if (!await confirm(url.origin)) return null;
+    try {
+      text = await fetch(url.toString());
+    } on Exception {
+      throw const FormatException('书单下载失败');
+    }
+  }
+}
+
+class ShelfImport {
+  final _requests = SourceRequestGroup();
+  bool stopped = false;
+  int added = 0, ungrouped = 0;
+  int changed = 0, existing = 0, failed = 0;
+
+  void stop() {
+    stopped = true;
+    _requests.cancel();
+  }
+
+  Future<void> addUrls(Library db, Iterable<String> urls, {
+    required ValueChanged<int> progress,
+    required Future<bool> Function(Map previous, SourcePick next) switchBook,
+  }) => _requests.run(() async {
+    final sources = await db.allSources(false);
+    // URL additions are ordered. Two successive URLs may refer to editions
+    // of the same book, in which case the latter migrates the former.
+    for (final url in urls) {
+      if (stopped) return;
+      try {
+        final target = sourceUri(url);
+        if (await db.book(url) != null) {
+          existing++;
+          continue;
+        }
+        final row = await bookSourceForUrl(target, sources);
+        if (row == null) throw const FormatException('未找到匹配的已启用书源');
+        final root = Uri.tryParse(row['bookSourceUrl']);
+        final sameOrigin = root != null && root.host.isNotEmpty &&
+            const {'https', 'http'}.contains(root.scheme) && root.origin == target.origin;
+        final source = await db.runtimeSource(row, session: sameOrigin);
+        if (stopped) return;
+        if (!sameOrigin) source.remove('header');
+        final book = await onlineDetails(source, {
+          'bookUrl': url, 'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'], 'author': '',
+        });
+        if (stopped) return;
+        if ((book['name'] ?? '').trim().isEmpty) throw const FormatException('未解析到书名');
+        final previous = await db.named(book['name'], book['author']);
+        if (stopped) return;
+        if (previous == null) {
+          await db.addShelfBook(source, book);
+          added++;
+        } else if (previous['origin'] == 'loc_book' || savedWebFile(previous) ||
+            (previous['type'] as int) & (256 | 1024) != 0 || source['bookSourceType'] == 3) {
+          existing++;
+        } else {
+          final chapters = await onlineDirectory(source, book);
+          if (stopped) return;
+          if (await switchBook(previous, (source: source, book: book, chapters: chapters, content: null))) {
+            changed++;
+          } else {
+            existing++;
+          }
+        }
+        if (!stopped) progress(added + existing + changed);
+      } on Exception {
+        if (!stopped) failed++;
+      }
+    }
+  });
+
+  Future<void> run(Library db, Set<(String, String)> titles, List<Map> sources, {
+    int? group, List<Map> groups = const [],
+  }) async {
+    // Titles share the configured worker limit. For each title the first
+    // exact match wins in source order, regardless of response speed.
+    final pending = titles.iterator;
+    Future<void> worker() async {
+      while (!stopped && pending.moveNext()) {
+        final (name, author) = pending.current;
+        for (final row in sources) {
+          if (stopped) return;
+          try {
+            final source = await db.runtimeSource(row);
+            if (stopped) return;
+            final hits = await onlineResults(source, source['searchUrl'], key: name);
+            if (stopped) return;
+            final book = hits.where((hit) => hit['name'] == name && (hit['author'] ?? '') == author).firstOrNull;
+            if (book == null) continue;
+            await db.addShelfBook(source, book);
+            added++;
+            if (group != null) {
+              try {
+                final saved = await db.book(book['bookUrl']);
+                if (saved == null || saved['origin'] != book['origin'] ||
+                    saved['name'] != name || (saved['author'] ?? '') != author) {
+                  throw const FormatException('书籍已变更');
+                }
+                await db.assignGroups([saved], groups, group, true);
+              } on Exception {
+                ungrouped++;
+              }
+            }
+            break;
+          } on Exception {
+            continue;
+          }
+        }
+      }
+    }
+    await Future.wait(List.generate(db.sourceWorkers(titles.length), (_) => _requests.run(worker)));
+  }
+}
+
 Future<Map?> bookSourceForUrl(Uri target, List<Map> sources) async {
   final enabled = sources.where((row) => row['enabled'] == 1);
   for (final row in enabled) {
@@ -109,50 +247,69 @@ extension _ShelfActions on _LibraryHomeState {
     if (mounted) await _reload();
   }
 
+  Future<String?> _shelfInput({required bool list}) {
+    var input = '';
+    return showDialog<String>(
+      context: context,
+      barrierColor: const Color(0x99000000),
+      builder: (dialog) => readerAlert(_colors,
+        list ? _label('import_bookshelf', '导入书单') : _label('add_book_url', '添加书籍网址'),
+        SingleChildScrollView(child: TextField(
+          autofocus: true,
+          maxLines: null,
+          onChanged: (text) => input = text.trim(),
+          decoration: InputDecoration(hintText: list ? 'url/json' : 'url'),
+        )), [
+          if (list) TextButton(onPressed: () => Navigator.pop(dialog, ''), child: Text(_label('select_file', '选择文件'))),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () {
+            if (input.isNotEmpty) Navigator.pop(dialog, input);
+          }, child: Text(_label('dialog_confirm', '确定'))),
+        ],
+        contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      ),
+    );
+  }
+
   Future<void> _addByUrl() async {
     if (_importing) return;
-    final text = await inputTextDialog(context, _label('add_book_url', '添加书籍网址'), '', multiline: true);
-    if (text == null || !mounted || text.isEmpty) return;
-    final urls = const LineSplitter().convert(text).map((line) => line.trim()).where((s) => s.isNotEmpty).toSet();
+    final text = await _shelfInput(list: false);
+    if (text == null || !mounted || text.isEmpty || _importing) return;
+    final urls = const LineSplitter().convert(text).map((line) => line.trim()).where((s) => s.isNotEmpty);
+    final batch = _shelfImport = ShelfImport();
+    final progress = ValueNotifier(0);
+    final navigator = Navigator.of(context);
+    final route = DialogRoute<void>(context: context, barrierColor: const Color(0x99000000), builder: (dialog) => PopScope(
+      canPop: false, onPopInvokedWithResult: (done, _) { if (!done) batch.stop(); },
+      child: Center(child: Material(color: Color(_colors['background']!), elevation: 8,
+        child: ValueListenableBuilder<int>(valueListenable: progress, builder: (_, count, _) =>
+            waitMessage(dialog, count == 0 ? '添加中...' : '添加中... ($count)',
+              Color(_colors['text']!), Color(_colors['accent']!))))),
+    ));
+    unawaited(navigator.push(route));
     _setImporting(true);
-    var added = 0, existing = 0;
-    final errors = <String>[];
     try {
-      final sources = await db.allSources(false);
-      for (final url in urls) {
-        if (!mounted) return;
-        try {
-          final target = sourceUri(url);
-          if (await db.book(url) != null) {
-            existing++;
-            continue;
-          }
-          final row = await bookSourceForUrl(target, sources);
-          if (row == null) throw const FormatException('未找到匹配的已启用书源');
-          final root = Uri.tryParse(row['bookSourceUrl']);
-          final sameOrigin = root != null && root.host.isNotEmpty &&
-              const {'https', 'http'}.contains(root.scheme) && root.origin == target.origin;
-          final source = await db.runtimeSource(row, session: sameOrigin);
-          if (!sameOrigin) source.remove('header');
-          final book = await onlineDetails(source, {
-            'bookUrl': url, 'origin': source['bookSourceUrl'], 'originName': source['bookSourceName'], 'author': '',
-          });
-          if ((book['name'] ?? '').trim().isEmpty) throw const FormatException('未解析到书名');
-          final entries = await shelfDirectory(source, book);
-          if (!mounted) return;
-          await db.onlineBook(book, entries, source['lastUpdateTime']);
-          added++;
-        } catch (error) {
-          errors.add('$error');
+      await batch.addUrls(db, urls, progress: (count) => progress.value = count, switchBook: (previous, pick) async {
+        final url = previous['bookUrl'];
+        final cached = (await db.cachedPages(url)).isNotEmpty || (await db.mediaList(url)).isNotEmpty;
+        final type = (previous['type'] as int) & 488 != sourceBookType(pick.source);
+        if (!mounted || batch.stopped) return false;
+        if (cached || type) {
+          final lost = [if (cached) '清除原离线缓存', if (type) '更改书籍类型'].join('和');
+          if (!await _confirm('《${previous['name']}》已在书架，切换至新网址会$lost，是否继续？')) return false;
         }
-      }
+        return mounted && !batch.stopped && await _changeSource(previous, chosen: pick) != null;
+      });
     } finally {
+      if (route.isActive) navigator.removeRoute(route);
+      progress.dispose();
+      _shelfImport = null;
       if (mounted) {
         _setImporting(false);
+        if (batch.changed > 0) await cleanMedia(db);
         await _reload();
-        if (mounted) {
-          _report('已加入 $added 本，已在书架 $existing 本，失败 ${errors.length} 本'
-              '${errors.isEmpty ? '' : '\n${errors.first}'}');
+        if (mounted && !batch.stopped) {
+          _report(batch.added + batch.existing + batch.changed > 0 ? _label('success', '成功') : '添加网址失败');
         }
       }
     }
@@ -167,26 +324,8 @@ extension _ShelfActions on _LibraryHomeState {
   }
 
   Future<void> _pickList() async {
-    var input = '';
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(_label('import_bookshelf', '导入书单')),
-        content: TextField(
-          maxLines: null,
-          autofocus: true,
-          onChanged: (text) => input = text.trim(),
-          decoration: const InputDecoration(hintText: 'url/json'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, ''), child: Text(_label('select_file', '选择文件'))),
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_label('dialog_cancel', '取消'))),
-          TextButton(onPressed: () {
-            if (input.isNotEmpty) Navigator.pop(dialog, input);
-          }, child: Text(_label('dialog_confirm', '确定'))),
-        ],
-      ),
-    );
+    if (_importing) return;
+    final value = await _shelfInput(list: true);
     if (!mounted || value == null) return;
     var text = value;
     if (text.isEmpty) {
@@ -194,15 +333,9 @@ extension _ShelfActions on _LibraryHomeState {
       if (file == null || !mounted) return;
       if (await file.length() > 8 << 20) throw const FormatException('书单过大');
       text = await sharedJsonDocument(await file.readAsBytes());
-    } else if (!text.startsWith('[')) {
-      final url = sourceUri(text);
-      if (!await _confirm('从 $url 下载书单？')) return;
-      text = await sourceJson(url.toString());
     }
-    if (text.length > 8 << 20) throw const FormatException('书单过大');
-    final data = jsonDecode(text);
-    if (data is! List) throw const FormatException('请选择 JSON 数组格式的书单');
-    if (mounted) await _importList(data);
+    final data = await readShelfList(text, (origin) async => mounted && await _confirm('从 $origin 下载书单？'));
+    if (mounted && data != null) await _importList(data);
   }
 
   Future<void> _importList(List rows) async {
@@ -220,50 +353,22 @@ extension _ShelfActions on _LibraryHomeState {
     ) || !mounted) {
       return;
     }
-    final group = _group;
-    var added = 0, ungrouped = 0;
-    var stopped = false;
+    if (_importing) return;
+    final batch = _shelfImport = ShelfImport();
     _setImporting(true);
     final notice = ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('正在匹配 ${titles.length} 本书'),
       duration: const Duration(days: 1),
-      action: SnackBarAction(label: '停止', onPressed: () => stopped = true),
+      action: SnackBarAction(label: '停止', onPressed: batch.stop),
     ));
     try {
-      for (final (name, author) in titles) {
-        for (final row in sources) {
-          if (!mounted || stopped) return;
-          try {
-            final source = await db.runtimeSource(row);
-            final results = await onlineResults(source, source['searchUrl'], key: name);
-            bool matches(Map book) => book['name'] == name && (book['author'] ?? '') == author;
-            final found = results.where(matches).firstOrNull;
-            if (found == null || !mounted || stopped) continue;
-            final book = await onlineDetails(source, found);
-            if (!matches(book) || !mounted || stopped) continue;
-            final chapters = await shelfDirectory(source, book);
-            if (!mounted || stopped) return;
-            await db.onlineBook(book, chapters, source['lastUpdateTime']);
-            added++;
-            if (_userGroup(group)) {
-              try {
-                final saved = await db.book(book['bookUrl']);
-                if (saved != null) await db.assignGroups([saved], _groups, group, true);
-              } on Exception {
-                ungrouped++;
-              }
-            }
-            break;
-          } on Exception {
-            continue;
-          }
-        }
-      }
+      await batch.run(db, titles, sources, group: _userGroup(_group) ? _group : null, groups: _groups);
     } finally {
+      _shelfImport = null;
       if (mounted) {
         notice.close();
-        _report('${stopped ? '已停止，' : ''}已加入 $added 本，未加入 ${titles.length - added} 本'
-            '${ungrouped == 0 ? '' : '，分组失败 $ungrouped 本'}');
+        _report('${batch.stopped ? '已停止，' : ''}已加入 ${batch.added} 本，未加入 ${titles.length - batch.added} 本'
+            '${batch.ungrouped == 0 ? '' : '，分组失败 ${batch.ungrouped} 本'}');
         _setImporting(false);
         await _reload();
       }
