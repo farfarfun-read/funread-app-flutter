@@ -572,33 +572,39 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     ]),
   );
 
-  Widget _tabs() => Material(
-    elevation: 3,
-    color: widget.colors?['background'] == null ? Theme.of(context).colorScheme.surface : Color(widget.colors!['background']),
-    child: Row(children: [
-      for (final (i, label) in tabs.keys.indexed)
-        Expanded(child: Semantics(
-          selected: i == tab,
-          button: true,
-          child: InkWell(
-            onTap: busy ? null : () {
-              FocusManager.instance.primaryFocus?.unfocus();
-              setState(() => tab = i);
-            },
-            child: Container(
-              alignment: Alignment.center,
-              height: 36,
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(width: 2, color: i == tab ? _accent : Colors.transparent)),
-              ),
-              child: Text(context.label(_tabLabels[label] ?? label, label),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w500,
-                    color: i == tab ? _ink : _muted(.7))),
-            ),
-          ),
-        )),
+  Widget _tabs() => DecoratedBox(
+    // Android's raised TabLayout has a soft edge on both sides of the strip.
+    decoration: const BoxDecoration(boxShadow: [
+      BoxShadow(color: Color(0x18000000), blurRadius: .5),
+      BoxShadow(color: Color(0x20000000), blurRadius: 3, offset: Offset(0, 1)),
     ]),
+    child: Material(
+      color: widget.colors?['background'] == null ? Theme.of(context).colorScheme.surface : Color(widget.colors!['background']),
+      child: Row(children: [
+        for (final (i, label) in tabs.keys.indexed)
+          Expanded(child: Semantics(
+            selected: i == tab,
+            button: true,
+            child: InkWell(
+              onTap: busy ? null : () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                setState(() => tab = i);
+              },
+              child: Container(
+                alignment: Alignment.center,
+                height: 36,
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(width: 2, color: i == tab ? _accent : Colors.transparent)),
+                ),
+                child: Text(context.label(_tabLabels[label] ?? label, label),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w500,
+                      color: i == tab ? _ink : _muted(.7))),
+              ),
+            ),
+          )),
+      ]),
+    ),
   );
 
   Widget field(MapEntry<String, Object> entry) {
@@ -638,7 +644,16 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       ),
       onChanged: (v) => edits[index][key] = v,
     );
-    return widget.speech ? field : Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 7), child: field);
+    if (widget.speech) return field;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 7),
+      child: DecoratedBox(
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(
+          color: _muted(.095), width: 1 / MediaQuery.devicePixelRatioOf(context),
+        ))),
+        child: field,
+      ),
+    );
   }
 
   @override
