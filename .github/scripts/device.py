@@ -2276,7 +2276,7 @@ def offline_manga():
 
 
 def offline_audio():
-    seed_offline_media(audio=True)
+    url = seed_offline_media(audio=True)
     locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
     locate("^播放$", tap=True)
@@ -2308,13 +2308,36 @@ def offline_audio():
         locate("^播放$")
         return int(locate(r"01:([0-5]\d)")[1])
 
+    def directory():
+        # On narrow screens the last player button is clipped. The toolbar
+        # offers a second route to the same directory below 364 dp.
+        width = int(re.findall(r"(\d+)x\d+", shell("wm", "size"))[-1])
+        density = int(re.findall(r"\d+", shell("wm", "density"))[-1])
+        if width * 160 < 364 * density:
+            locate("^" + re.escape(labels["more_options"]) + "$", tap=True)
+        locate("^" + re.escape(labels["chapter_list"]) + "$", tap=True)
+        locate("^" + re.escape(labels["bookmark"]))
+
     paused = pause_background()
     assert paused >= 5, paused
     screen("offline-audio-paused")
-    locate("更多选项", tap=True)
+    directory()
+    locate("^" + re.escape(labels["bookmark"]), tap=True)
+    locate("^" + re.escape(labels["bookmark_add"]) + "$", tap=True)
+    locate("OfflineTrack")
+    screen("offline-audio-bookmark")
+    locate(labels["more_options"], tap=True)
     locate("^" + re.escape(labels["stop"]) + "$", tap=True, scroll=True)
     locate("OfflineAudio")
-    shell("am", "force-stop", APP)
+    # copy_device_database force-stops the app before taking the cold-start snapshot.
+    conn = sqlite3.connect(copy_device_database())
+    try:
+        progress = conn.execute("SELECT durChapterIndex,durChapterPos FROM books WHERE bookUrl=?", (url,)).fetchone()
+        marks = conn.execute("SELECT chapterIndex,chapterPos FROM bookmarks WHERE bookName='OfflineAudio'").fetchall()
+        assert progress[0] == 0 and progress[1] // 1000 == 60 + paused, (progress, paused)
+        assert marks == [progress], (marks, progress)
+    finally:
+        conn.close()
     launch()
     locate("^音频", tap=True)
     locate("OfflineAudio", tap=True, scroll=True)
@@ -2322,8 +2345,10 @@ def offline_audio():
     resumed = pause_background(sleep=True)
     assert resumed >= paused, (paused, resumed)
     screen("offline-audio-resumed")
-    locate("更多选项", tap=True)
+    directory()
+    locate(labels["more_options"], tap=True)
     locate("^" + re.escape(labels["stop"]) + "$", scroll=True)
+    back()
     back()
     # AudioPlayActivity also stops on a long press of the play/pause control.
     locate("^" + re.escape(labels["audio_play"]) + "$", hold=True)
@@ -2340,6 +2365,7 @@ def compare_media(*, manga=False):
 
     sound = (FIXTURES / "ci.wav").read_bytes()
     played = []
+    chapters = []
     pages = {}
     panels = {}
     colors = [(23, 161, 187), (232, 149, 47), (109, 64, 194), (32, 172, 85)]
@@ -2356,6 +2382,8 @@ def compare_media(*, manga=False):
                 body = panels[self.path] if panel else pages[self.path].encode()
                 if panel:
                     played.append(self.path)
+                elif self.path.startswith("/chapter/"):
+                    chapters.append(self.path)
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png" if panel else "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -2403,6 +2431,10 @@ def compare_media(*, manga=False):
         locate(labels["manga_footer_config"], tap=True, scroll=True)
         locate(labels["manga_radio_center"])
         capture("footer")
+        title, = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
+                  if labels["manga_footer_config"] in (node.get("text"), node.get("content-desc"))]
+        left, top, _, _ = map(int, re.findall(r"\d+", title.get("bounds")))
+        assert left == 32 and abs(top - 256) <= 2, title.attrib
         back()
         locate(labels["chapter_list"])
         scrub()
@@ -2413,7 +2445,11 @@ def compare_media(*, manga=False):
         capture("toc")
         locate("第二回 港湾", tap=True)
         painted(version + "-manga-second", colors[3], 100000)
+        locate("^" + labels["previous_chapter"] + "$")
+        shell("input", "tap", 206, 446)
+        painted(version + "-manga-second-fullscreen", colors[3], 350000)
         assert {"/1.png", "/2.png", "/4.png"} <= set(played), played
+        assert sorted(chapters) == ["/chapter/1", "/chapter/2"], chapters
         back()
         time.sleep(2)
         original = version == "original"
@@ -2470,8 +2506,8 @@ def compare_media(*, manga=False):
         rows = {}
         for node in ElementTree.parse(OUT / "last.xml").iter("node"):
             labels = (node.get("content-desc", "") + "\n" + node.get("text", "")).splitlines()
-            # The fixture has no login URL, so the menu must not offer login.
-            assert "登录" not in labels, labels
+            # The fixture has no login URL. The player menu ends at Logs.
+            assert not {"登录", "添加书签", "停止"}.intersection(labels), labels
             for title in expected:
                 if title in labels:
                     assert node.get("enabled") == "true", node.attrib
@@ -2543,6 +2579,7 @@ def compare_media(*, manga=False):
             shell("wm", "size", "412x892")
             for version, package in (("original", "com.farfarfun.funread"), ("flutter", APP)):
                 played.clear()
+                chapters.clear()
                 if version == "original":
                     adb("install", "build/baseline.apk", timeout=120)
                     shell("am", "start", "-W", "-n", f"{package}/.ui.welcome.WelcomeActivity")
@@ -3767,6 +3804,9 @@ def run():
         assert book["bookSourceName"] == "FirstSite" and book["enabled"] is False
         assert book["bookSourceUrl"].lower() == "https://firstsite.example.invalid"
         back()
+        # Confirming the export copies its path. Android 15 puts Quick Share over the RSS tab for six seconds.
+        time.sleep(6)
+        locate(labels["bookshelf"])
         tab("rss")
         locate("^订阅源管理$", tap=True)
         locate(r"全选（0/\d+）")
