@@ -1067,6 +1067,8 @@ def copy_device_database(*, original=False):
 
 
 def compare_online_spaces(pages, requests, base):
+    from PIL import Image, ImageChops
+
     lines = ["山里又下起雨。", "木匠撑开了伞。", "小路通往渡口。"]
     expected = "\n\n".join("　　" + line for line in lines)
 
@@ -1076,12 +1078,14 @@ def compare_online_spaces(pages, requests, base):
         body, = [n.get("content-desc") for n in nodes if lines[-1] in n.get("content-desc", "")]
         assert body == expected, repr(body)
         screen(name)
+        with Image.open(OUT / f"{name}.png") as image:
+            return image.convert("RGB").crop((0, 24, image.width, image.height - 24))
 
     original = pages["/1"]
     try:
         pages["/1"] = "<article>" + "<br><br>".join("&amp;nbsp;" * 8 + line for line in lines) + "</article>"
         locate("^" + labels["refresh"] + "$", tap=True)
-        rendered("flutter-online-spaces")
+        online = rendered("flutter-online-spaces")
         # Reopen a pre-fix cache with the site unavailable. Neither deletion nor a refetch should be required.
         path = copy_device_database()
         key = f"text:{len(base + '/book')}:{base}/book:{base}/1"
@@ -1099,7 +1103,8 @@ def compare_online_spaces(pages, requests, base):
         reads = requests.count("/1")
         restore_fixture_database(path)
         locate("山中来信314", tap=True)
-        rendered("flutter-legacy-spaces")
+        offline = rendered("flutter-legacy-spaces")
+        assert online.size == offline.size and ImageChops.difference(online, offline).getbbox() is None
         db = sqlite3.connect(copy_device_database())
         try:
             assert db.execute("SELECT value FROM caches WHERE key=?", (key,)).fetchone() == (legacy,)
@@ -2245,15 +2250,28 @@ def offline_manga():
     url = seed_offline_media(audio=False)
     locate("^全部", tap=True)
     locate("OfflineManga", tap=True, scroll=True)
-    locate(r"OfflinePages.*页数2/2.*总进度100[.]0%")
-    screen("offline-manga-page")
+    painted("offline-manga-image", (0x12, 0x34, 0x56), 90000)
     width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
+    shell("input", "swipe", width // 2, height // 4, width // 2, height // 4, 900)
+    locate("^2 / 2$")
+    locate("^上一张$", tap=True)
+    locate("^1 / 2$")
+    back()
+    try:
+        locate(r"OfflinePages.*页数2/2.*总进度100[.]0%")
+    except AssertionError:
+        print(shell("timeout 4 uiautomator events | cut -c1-150 | head -12"), flush=True)
+        raise
+    screen("offline-manga-page")
     shell("input", "tap", width // 2, height // 2)
     locate(labels["more_options"], tap=True)
     locate("预下载10页")
     locate(labels["hide_manga_title"], tap=True, scroll=True)
-    locate(labels["more_options"], tap=True)
-    locate(labels["bookmark_add"], tap=True, scroll=True)
+    locate(labels["chapter_list"], tap=True)
+    locate("^书签", tap=True)
+    locate(labels["bookmark_add"], tap=True)
+    locate("第 2 页")
+    back()
     back()
     locate(r"OfflinePages.*页数2/2")
     conn = sqlite3.connect(copy_device_database())
@@ -2428,6 +2446,8 @@ def compare_media(*, manga=False):
         locate("预下载10页")
         locate(labels["disable_manga_scale"])
         capture("options")
+        menu = (OUT / "last.xml").read_text()
+        assert labels["bookmark_add"] not in menu and "查看原图" not in menu
         locate(labels["manga_footer_config"], tap=True, scroll=True)
         locate(labels["manga_radio_center"])
         capture("footer")
@@ -2436,6 +2456,32 @@ def compare_media(*, manga=False):
         left, top, _, _ = map(int, re.findall(r"\d+", title.get("bounds")))
         assert left == 32 and abs(top - 256) <= 2, title.attrib
         back()
+
+        def option(key):
+            locate("^更多选项$", tap=True)
+            locate("^" + labels[key] + "$", tap=True, scroll=True)
+
+        option("manga_epaper")
+        option("manga_epaper_stting")
+        locate("^150$")
+        locate("^" + labels["plus"] + "$", tap=True)
+        locate("^151$")
+        capture("threshold")
+        back()
+        option("manga_epaper_stting")
+        locate("^151$")
+        locate("^" + labels["reduce"] + "$", tap=True)
+        locate("^150$")
+        back()
+        option("manga_epaper")
+        option("manga_color_filter")
+        locate("^" + labels["brightness"] + "$")
+        for channel in "RGBA":
+            locate("^" + channel + "$")
+        capture("filter")
+        back()
+        painted(version + "-manga-filter-dismissed", colors[0], 350000)
+        shell("input", "tap", 206, 446)
         locate(labels["chapter_list"])
         scrub()
         painted(version + "-manga-middle", colors[1], 100000)
@@ -2450,6 +2496,10 @@ def compare_media(*, manga=False):
         painted(version + "-manga-second-fullscreen", colors[3], 350000)
         assert {"/1.png", "/2.png", "/4.png"} <= set(played), played
         assert sorted(chapters) == ["/chapter/1", "/chapter/2"], chapters
+        if version == "flutter" and APP.endswith(".debug"):
+            files = shell("run-as", APP, "find", "databases/manga-cache", "-type", "f").splitlines()
+            assert len([f for f in files if f.endswith(".img")]) == 4, files
+            assert sorted(played) == sorted(panels), played
         back()
         time.sleep(2)
         original = version == "original"
@@ -2653,6 +2703,10 @@ def compare_media(*, manga=False):
                 capture("first-again")
                 locate("^播放$", hold=True)
                 locate("^第一回 海上$")
+                # A manual service stop retains the timer and speed badges.
+                locate(rf"^{minutes}m$")
+                locate(r"^1\.0X$")
+                locate("^02:00$")
                 capture("stopped")
                 shell("am", "force-stop", package)
                 print(version, "verified audio playback, timer", minutes, "seek", seek, "tracks", played, flush=True)
@@ -3685,6 +3739,8 @@ def run():
         return
     if "--audio-compare" in sys.argv or "--manga-compare" in sys.argv:
         compare_media(manga="--manga-compare" in sys.argv)
+        if "--manga-compare" in sys.argv and APP.endswith(".debug"):
+            offline_manga()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--reader-compare" in sys.argv or "--pdf-compare" in sys.argv:
@@ -3788,6 +3844,7 @@ def run():
         back()
 
     def export_sources():
+        shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS")
         tab("my")
         locate(labels["book_source_manage"], tap=True, scroll=True)
         if locate("书源管理界面帮助|FirstSite").group() == "书源管理界面帮助":
@@ -3800,7 +3857,20 @@ def run():
         back()
         locate("FirstSite", tap=True)
         locate(r"全选（1/\d+）")
+        # FirstSite has neither a search nor a discovery URL. Android records
+        # the missing rule as a group without issuing any network request.
+        locate("^批量操作$", tap=True)
+        locate("^" + labels["check_select_source"] + "$", tap=True, scroll=True)
+        locate("^" + labels["search_book_key"] + "$")
+        locate("^" + labels["check_source_config"] + "$")
+        screen("check-selected-source")
+        locate("^" + labels["ok"] + "$", tap=True)
+        locate("校验成功")
+        locate("FirstSite .*搜索链接规则为空")
+        transfer_notification(False)
+        screen("check-selected-result")
         book, = export_selected_json("bookSource.json")
+        assert book["bookSourceGroup"] == "搜索链接规则为空" and book["respondTime"] >= 0
         assert book["bookSourceName"] == "FirstSite" and book["enabled"] is False
         assert book["bookSourceUrl"].lower() == "https://firstsite.example.invalid"
         back()
