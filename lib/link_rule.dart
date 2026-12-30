@@ -21,6 +21,7 @@ Future<Map<String, dynamic>?> editCoverRule(BuildContext context, Map colors, Ma
   final config = {
     ...colors,
     'current': {'url': rule['searchUrl'], 'rule': rule['coverRule'], 'enable': rule['enable']},
+    'restore': restore,
     'warning': restore
         ? '备份中包含封面规则。确认后替换当前规则，请核对网址和脚本。启用后会把缺少封面的书名发给该网站。'
         : '启用后，进入没有封面的书籍详情时会将书名发给指定网站。',
@@ -37,9 +38,11 @@ Future<Map<String, dynamic>?> editCoverRule(BuildContext context, Map colors, Ma
   return readerDialog<Map<String, dynamic>>(
     context: context,
     builder: (dialog) => Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(2))),
+      elevation: 20,
       clipBehavior: Clip.antiAlias,
-      child: SizedBox(width: 560, child: LinkRulePanel(cover: true, config: config)),
+      child: SizedBox(width: double.infinity, child: LinkRulePanel(cover: true, config: config)),
     ),
   );
 }
@@ -266,6 +269,8 @@ class _LinkRuleState extends State<LinkRulePanel> {
       final labels = config['labels'] as Map;
       final accent = Color(config['accent']);
       final text = Color(config['text']);
+      final cover = widget.cover && widget.config != null;
+      final warn = !cover || config['restore'] == true || config['current']?['enable'] == true || _checked;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || widget.config != null) return;
         final height = _form.currentContext?.size?.height.ceil();
@@ -275,17 +280,39 @@ class _LinkRuleState extends State<LinkRulePanel> {
         }
       });
       Widget button(String key, VoidCallback? action) => TextButton(
-        onPressed: action, style: TextButton.styleFrom(minimumSize: const Size(40, 40),
-          padding: const EdgeInsets.all(12)), child: Text(labels[key], style: TextStyle(color: accent)));
+        onPressed: action,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(40, 40),
+          padding: const EdgeInsets.all(12),
+          tapTargetSize: cover ? MaterialTapTargetSize.shrinkWrap : null,
+          textStyle: cover ? const TextStyle(fontSize: 14, height: 22 / 14, letterSpacing: 0) : null,
+        ),
+        child: Text(labels[key], style: TextStyle(color: cover && key == 'cancel'
+            ? Color(config['secondary'] ?? 0xa6000000) : accent)),
+      );
+      void enable(bool value) {
+        FocusScope.of(context).unfocus();
+        setState(() => _checked = value);
+        if (value && !warn) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            if (_form.currentContext case final form?) Scrollable.ensureVisible(form);
+          });
+        }
+      }
       final option = ListTileTheme.merge(minLeadingWidth: 32, horizontalTitleGap: 0,
         child: CheckboxListTile(value: _checked, onChanged: (value) => setState(() => _checked = value!),
           contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
           activeColor: accent, dense: true,
           title: Text(labels[_option], style: TextStyle(color: text, fontSize: 14))));
+      final cancel = button('cancel', () => widget.config == null ? _channel.invokeMethod('cancel') : Navigator.pop(context));
+      final ok = button('ok', _testing ? null : _save);
       return ReaderTheme(config: config, child: Material(color: Color(config['background']),
         child: Column(mainAxisSize: widget.config == null ? MainAxisSize.max : MainAxisSize.min, children: [
           SizedBox(height: kToolbarHeight, child: AppBar(primary: false, automaticallyImplyLeading: false,
-            title: Text(labels['title']), actions: [
+            elevation: cover ? 0 : null,
+            title: Text(labels['title'], style: cover
+                ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0) : null), actions: [
               if (!widget.cover) PopupMenuButton<String>(tooltip: labels['more'], onSelected: (key) => _menu(key, config['defaults']),
                 itemBuilder: (_) => [
                   for (final key in ['copy', 'paste', 'defaults']) PopupMenuItem(value: key, child: Text(labels[key])),
@@ -294,23 +321,38 @@ class _LinkRuleState extends State<LinkRulePanel> {
           Flexible(fit: widget.config == null ? FlexFit.tight : FlexFit.loose,
               child: SingleChildScrollView(child: Padding(key: _form, padding: const EdgeInsets.all(16),
             child: Column(children: [
-              if (config['warning'] case final String warning) Text(warning),
-              if (widget.cover) option,
-              for (final field in _fields.entries) Padding(padding: const EdgeInsets.fromLTRB(4, 3, 4, 1), child: TextField(
+              if (config['warning'] case final String warning when warn) Text(warning),
+              if (cover) Align(alignment: AlignmentDirectional.centerStart, child: MergeSemantics(
+                child: InkWell(onTap: () => enable(!_checked), child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox.square(dimension: 32, child: Checkbox(
+                    value: _checked, activeColor: accent, onChanged: (value) => enable(value!),
+                  )),
+                  Flexible(child: Text(labels[_option], style: TextStyle(color: text, fontSize: 14, letterSpacing: 0))),
+                ])),
+              )) else if (widget.cover) option,
+              for (final field in _fields.entries) Padding(padding: EdgeInsets.fromLTRB(4, 3, 4, cover ? 0 : 1), child: TextField(
                 controller: field.value, maxLines: null, cursorColor: accent, autocorrect: false,
-                style: TextStyle(fontSize: 18, height: 1.17, color: text), decoration: ruleInput(labels[field.key], accent))),
+                style: TextStyle(fontSize: 18, height: 1.17, color: text, letterSpacing: cover ? 0 : null),
+                decoration: ruleInput(labels[field.key], accent).copyWith(
+                  alignLabelWithHint: cover ? true : null,
+                  contentPadding: cover ? const EdgeInsets.only(top: 6, bottom: 4.5) : null,
+                  enabledBorder: cover ? UnderlineInputBorder(
+                    borderSide: BorderSide(color: text.withValues(alpha: .55)),
+                  ) : null,
+                ))),
               if (!widget.cover) option,
             ])))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween, overflowAlignment: OverflowBarAlignment.end, children: [
+            alignment: cover && labels['reset'] == null ? MainAxisAlignment.end : MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end, children: [
             if (widget.cover) ...[
               if (labels['reset'] != null)
                 button('reset', () => widget.config == null
                     ? _channel.invokeMethod('reset') : Navigator.pop(context, <String, dynamic>{})),
             ]
             else button('test', _testing ? null : () => _test(labels)),
-            button('cancel', () => widget.config == null ? _channel.invokeMethod('cancel') : Navigator.pop(context)),
-            button('ok', _testing ? null : _save),
+            if (cover) Wrap(alignment: WrapAlignment.end, children: [cancel, ok])
+            else ...[cancel, ok],
           ])),
         ])));
     },
