@@ -2069,16 +2069,15 @@ def navigation(version):
         locate("全部书源")
         screen(version + "-search-menu")
         back()
-        # SearchActivity.finish() clears focus before a second navigation closes the page.
-        for _ in range(2):
-            if version == "original":
-                locate("^转到上一层级$", tap=True)
-            else:
-                back()
-            shell("uiautomator", "dump", "/sdcard/window.xml")
-            if "搜索历史" not in shell("cat", "/sdcard/window.xml"):
-                break
-        locate("^" + labels["my"] + r"(?:\n|$)")
+        # Use toolbar Up in both apps. System Back can be consumed by the keyboard alone.
+        up = "^转到上一层级$" if version == "original" else "^返回$"
+        home = "^" + re.escape(labels["my"]) + r"(?:\n|$)"
+        locate(up, tap=True)
+        if locate(home + r"|^搜索历史(?:\n|$)").group().startswith("搜索历史"):
+            editable_field(focused=False)
+            screen(version + "-search-unfocused")
+            locate(up, tap=True)
+        locate(home)
 
 
 def network_dialog(name):
@@ -2344,11 +2343,13 @@ def coexist():
     shell("am", "force-stop", package)
 
 
-def editable_field():
+def editable_field(*, focused=None):
     # UIAutomator omits Flutter's empty input hint. Inspect the actual editable control.
     field, = [node for node in ElementTree.parse(OUT / "last.xml").iter("node")
               if (node.get("class") == "android.widget.EditText" or node.get("resource-id", "").endswith(":id/search_src_text"))
               and node.get("enabled") == "true"]
+    if focused is not None:
+        assert field.get("focused") == str(focused).lower(), field.attrib
     x, y, right, bottom = map(int, re.findall(r"\d+", field.get("bounds")))
     assert right > x and bottom > y
     return (x + right) // 2, (y + bottom) // 2
