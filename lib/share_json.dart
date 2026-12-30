@@ -10,15 +10,33 @@ import 'app_labels.dart';
 import 'direct_link.dart';
 import 'file_manager.dart' show pickExportFolder;
 
+const speechEngineFile = 'httpTts.json';
+
+// HttpTTS is a Room entity on Android. Do not serialize local session
+// attachments or SQLite's integer representation of its nullable flag.
+const _speechFields = {
+  'id', 'name', 'url', 'contentType', 'concurrentRate', 'loginUrl', 'loginUi',
+  'header', 'jsLib', 'enabledCookieJar', 'loginCheckJs', 'lastUpdateTime',
+};
+
+Map<String, dynamic> speechEngineRecord(Map engine) => {
+  for (final key in _speechFields)
+    if (engine[key] case final value?)
+      key: key == 'enabledCookieJar' ? value == true || value == 1 : value,
+};
+
 /// The public copy excludes runtime variables and credentials. Keep the local
 /// export intact so a private transfer can still restore the original rules.
-Uint8List publicSourceJson(Uint8List bytes) {
+Uint8List publicSourceJson(Uint8List bytes, {bool speech = false}) {
   final rows = jsonDecode(utf8.decode(bytes));
   if (rows is! List || rows.isEmpty) throw const FormatException('没有可分享的来源');
   for (final row in rows) {
-    if (row is! Map || row['bookSourceUrl'] == null && row['sourceUrl'] == null) {
+    if (row is! Map || (speech
+        ? row['id'] is! int || row['name'] is! String || row['url'] is! String
+        : row['bookSourceUrl'] == null && row['sourceUrl'] == null)) {
       throw const FormatException('来源格式无效');
     }
+    if (speech) row.removeWhere((key, _) => !_speechFields.contains(key));
     row.removeWhere((key, _) => key.toString().startsWith('#') || const {
       'variable', 'logininfo', 'cookie', 'cookies', 'cookiejar', 'authorization', 'password',
       'accesstoken', 'refreshtoken', 'token', 'apikey', 'privatekey',
@@ -43,13 +61,15 @@ Uint8List publicSourceJson(Uint8List bytes) {
   return utf8.encode(jsonEncode(rows));
 }
 
-Future<Uint8List> _publicSourcePayload(Uint8List bytes) => Isolate.run(() => publicSourceJson(bytes));
+Future<Uint8List> _publicSourcePayload(Uint8List bytes, bool speech) =>
+    Isolate.run(() => publicSourceJson(bytes, speech: speech));
 
 Future<String?> confirmDirectLink(BuildContext context, DirectLinkRule rule, String name, Uint8List bytes) async {
   final test = name == 'test.json';
-  final sources = name == 'bookSource.json' || name == 'exportRssSource.json';
+  final speech = name == speechEngineFile;
+  final sources = speech || name == 'bookSource.json' || name == 'exportRssSource.json';
   if (bytes.length > 8 << 20) throw const FormatException('上传的 JSON 文件不能超过 8 MB');
-  final payload = sources ? await _publicSourcePayload(bytes) : bytes;
+  final payload = sources ? await _publicSourcePayload(bytes, speech) : bytes;
   return rule.upload(name, payload, confirm: (target) async {
     if (!context.mounted) return false;
     final destination = '${target.origin}${target.path}';

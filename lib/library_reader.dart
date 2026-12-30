@@ -24,7 +24,7 @@ import 'diagnostics.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'effective_rules.dart';
 import 'file_manager.dart';
-import 'library_rules.dart' show editReplacement;
+import 'library_rules.dart' show editReplacement, speechEngineMenu;
 import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
 import 'open_android_file.dart';
@@ -938,11 +938,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       }
       final engines = await db.speechEngines();
       if (!mounted) return;
+      final colors = _dialogColors;
       var onlyBook = _bookSpeech != null;
       final selected = await showDialog<Object>(
         context: context,
         builder: (dialog) => StatefulBuilder(builder: (_, update) => SimpleDialog(
-          title: Text(dialog.label('speak_engine', '朗读引擎')),
+          title: Row(children: [
+            Expanded(child: Text(dialog.label('speak_engine', '朗读引擎'))),
+            speechEngineMenu(db, colors, engines),
+          ]),
           children: [
             SwitchListTile(
               title: const Text('仅本书使用此引擎'),

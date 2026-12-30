@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,6 +64,26 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
   await editor.completed;
   return changed;
 }
+
+// The reader also lists system packages and temporary voices. Only export
+// the database-backed engines, in the order displayed by HttpTTS.all.
+Widget speechEngineMenu(Library db, Map colors, FutureOr<List<Map>> engines) => Builder(
+  builder: (context) => readerMenuButton<String>(
+    tooltip: context.label('more_options', '更多选项'),
+    alignToButton: true,
+    itemBuilder: (_) => [readerMenuOption(Color(colors['text']), 'export', context.label('export', '导出'))],
+    onSelected: (_) async {
+      try {
+        final rows = await db.publishedSources('httpTts', await engines);
+        if (!context.mounted) return;
+        final text = const JsonEncoder.withIndent('  ').convert(rows.map(speechEngineRecord).toList());
+        await exportJson(context, colors, speechEngineFile, utf8.encode(text));
+      } catch (error) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    },
+  ),
+);
 
 class LibraryRules extends StatefulWidget {
   const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, required this.help, this.initialTab, this.selectedRule});
@@ -313,7 +334,7 @@ class _LibraryRulesState extends State<LibraryRules> {
           );
         case 'copy':
           final items = row == null ? await _rows : [row];
-          final published = tab == 4 ? await db.publishedSources('httpTts', items) : items;
+          final published = tab == 4 ? (await db.publishedSources('httpTts', items)).map(speechEngineRecord).toList() : items;
           await Clipboard.setData(
             ClipboardData(text: const JsonEncoder.withIndent('  ').convert(row == null ? published : published.single)),
           );
@@ -557,6 +578,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
         if (!separate || _tab != 0)
           IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
+        if (!separate && _tab == 4) speechEngineMenu(db, widget.colors, _rows),
         if (!separate)
           IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy'))
         else
