@@ -712,7 +712,7 @@ class AudioActions extends StatelessWidget {
         ),
       option('log', '日志'),
       option('bookmark_add', '添加书签'),
-      option('stop', '停止播放'),
+      option('stop', '停止'),
     ]));
   }
 }
@@ -891,6 +891,7 @@ class _LibraryAudioState extends State<LibraryAudio> {
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) => AudioActions(
         source: handler.source, canCopy: handler.link != null,
         wakeLock: Platform.isAndroid && widget.saveAudio != null ? wakeLock : null,

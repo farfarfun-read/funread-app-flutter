@@ -34,11 +34,13 @@ PreferredSizeWidget chapterBar(BuildContext context, Library db, Map book, Map c
   final uri = chapterUri(book, chapter);
   final String title = chapter['title'];
   var foreground = theme.appBarTheme.foregroundColor ?? theme.colorScheme.onPrimary;
-  if (paperText != null) {
+  if (paperText == null) {
+    foreground = foreground.withValues(alpha: .7);
+  } else {
     final hsv = HSVColor.fromColor(paperText);
     foreground = hsv.withValue((hsv.value * 1.1).clamp(0, 1)).withAlpha(.75).toColor();
   }
-  final line = MediaQuery.textScalerOf(context).scale(14) * 20 / 14;
+  final line = MediaQuery.textScalerOf(context).scale(14) * 22 / 14;
   final height = uri == null ? line : line * 2;
   Future<void> open() async {
     if (uri == null) return;
@@ -67,7 +69,7 @@ PreferredSizeWidget chapterBar(BuildContext context, Library db, Map book, Map c
           onLongPress: uri == null ? null : choose,
           child: Container(height: line, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, letterSpacing: 0, height: 20 / 14, color: foreground))),
+              style: TextStyle(fontSize: 14, letterSpacing: 0, height: 22 / 14, color: foreground))),
         ),
     ])),
     if (book['origin'] != 'loc_book') Padding(padding: const EdgeInsets.all(1), child: Material(

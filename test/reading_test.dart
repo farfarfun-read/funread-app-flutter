@@ -10,6 +10,7 @@ import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/manga_pages.dart';
+import 'package:funread_app_flutter/reader_actions.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
 
@@ -1031,6 +1032,11 @@ void main() {
     final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
+    final grips = find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is ReaderCursorPainter);
+    expect(grips, findsNWidgets(2));
+    expect(tester.getSize(grips.first), const Size.square(24));
+    final selectedStyle = DefaultSelectionStyle.of(tester.element(find.text('甲😀\n')));
+    expect(selectedStyle.selectionColor, const Color(0x63858585));
     for (final label in ['替换', '复制', '书签', '朗读', '字典']) {
       expect(find.text(label), findsOneWidget);
     }

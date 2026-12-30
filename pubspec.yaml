@@ -62,6 +62,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: ReaderNumbers
+      fonts:
+        - asset: android/app/src/main/assets/font/number.ttf
   assets:
     - assets/navigation/
     - assets/image_funread.png

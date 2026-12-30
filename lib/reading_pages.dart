@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart' show chineseLines, selectionAnchor;
 import 'app_labels.dart';
+import 'open_android_file.dart';
 import 'reader_actions.dart';
 import 'reader_curl.dart';
 
@@ -223,6 +224,32 @@ enum ReaderSelection {
   final String key, label;
 }
 
+class _ReaderSelectionControls extends MaterialTextSelectionControls with TextSelectionHandleControls {
+  _ReaderSelectionControls(this.color, this.start, this.end);
+  final Color color;
+  final String start, end;
+
+  @override
+  Size getHandleSize(double textLineHeight) => const Size.square(24);
+
+  @override
+  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) => switch (type) {
+    TextSelectionHandleType.left => const Offset(24, 0),
+    TextSelectionHandleType.right => Offset.zero,
+    TextSelectionHandleType.collapsed => super.getHandleAnchor(type, textLineHeight),
+  };
+
+  @override
+  Widget buildHandle(BuildContext context, TextSelectionHandleType type, double textHeight, [VoidCallback? onTap]) {
+    if (type == TextSelectionHandleType.collapsed) return super.buildHandle(context, type, textHeight, onTap);
+    final left = type == TextSelectionHandleType.left;
+    return Semantics(label: left ? start : end, child: GestureDetector(
+      behavior: HitTestBehavior.opaque, onTap: onTap,
+      child: CustomPaint(size: const Size.square(24), painter: ReaderCursorPainter(left, color)),
+    ));
+  }
+}
+
 class ReadingPages extends StatefulWidget {
   const ReadingPages({
     super.key,
@@ -232,6 +259,7 @@ class ReadingPages extends StatefulWidget {
     required this.mode,
     required this.style,
     required this.paper,
+    this.accent,
     required this.onPage,
     required this.onTap,
     required this.onSelection,
@@ -270,17 +298,24 @@ class ReadingPages extends StatefulWidget {
   final int page, mode;
   final TextStyle style;
   final Color paper;
+  final Color? accent;
   final ValueChanged<int> onPage;
   final ValueChanged<Offset> onTap;
   final void Function(ReaderSelection, int, String) onSelection;
   final VoidCallback? onSelectionHold;
   final bool expandTextMenu, useZhLayout;
 
+  TextSelectionControls _controls(BuildContext context) => _ReaderSelectionControls(
+    accent ?? Theme.of(context).colorScheme.primary,
+    context.label('select_start', '文本选择开始位置'), context.label('select_end', '文本选择结束位置'),
+  );
+
   @override
   State<ReadingPages> createState() => _ReadingPagesState();
 }
 
 class _ReadingPagesState extends State<ReadingPages> {
+  late final _textActions = androidTextActions();
   late final _scroll = PageController(initialPage: widget.page, keepPage: false);
   int? _from;
   Offset? _point;
@@ -392,13 +427,14 @@ class _ReadingPagesState extends State<ReadingPages> {
               ? Text.rich(lines.single.span, style: widget.style, textAlign: widget.align, textHeightBehavior: _pageHeight)
               : SelectableText.rich(
                   lines.single.span,
+                  selectionControls: widget._controls(context),
                   enableInteractiveSelection: widget.selectText,
                   style: widget.style,
                   textAlign: widget.align,
                   textHeightBehavior: _pageHeight,
                   onTap: _tap,
                   contextMenuBuilder: (dialog, editable) => _toolbar(
-                    dialog, widget, _offsets[index], editable.textEditingValue.selection,
+                    editable.context, widget, _offsets[index], editable.textEditingValue.selection,
                     editable.contextMenuAnchors, editable.contextMenuButtonItems, editable.hideToolbar,
                   ),
                 ),
@@ -524,10 +560,13 @@ class _ReadingPagesState extends State<ReadingPages> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (event) => _point = event.localPosition,
-    onPointerCancel: (_) => _point = null,
-    child: _gestures(_view()),
+  Widget build(BuildContext context) => DefaultSelectionStyle.merge(
+    selectionColor: Theme.of(context).brightness == Brightness.dark ? const Color(0x63686868) : const Color(0x63858585),
+    child: Listener(
+      onPointerDown: (event) => _point = event.localPosition,
+      onPointerCancel: (_) => _point = null,
+      child: _gestures(_view()),
+    ),
   );
 }
 
@@ -541,9 +580,18 @@ Widget _toolbar(
   }
   final start = offset + range.start;
   final raw = reader.text.substring(start, offset + range.end).replaceAll('\ufffc', ' ');
-  final extra = items.where((item) =>
-      item.type == ContextMenuButtonType.custom && item.label != null && item.onPressed != null).toList();
-  final dark = Theme.of(region?.context ?? context).brightness == Brightness.dark;
+  final resolved = context.findAncestorStateOfType<_ReadingPagesState>()?._textActions;
+  final extra = resolved == null ? items.where((item) =>
+      item.type == ContextMenuButtonType.custom && item.label != null && item.onPressed != null).toList()
+      : [for (final action in resolved) ContextMenuButtonItem(label: action.label, onPressed: () async {
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          try {
+            await processAndroidText(action, raw);
+          } on FormatException catch (error) {
+            if (messenger != null && messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(error.message)));
+          }
+        })];
+  final dark = Theme.of(context).brightness == Brightness.dark;
   final expanded = reader.expandTextMenu;
   final ratio = MediaQuery.devicePixelRatioOf(context);
   final box = region?.context.findRenderObject() as RenderBox?;
@@ -557,7 +605,7 @@ Widget _toolbar(
   const actions = ReaderSelection.values;
   return ReaderActionCard(
     anchor: [top, bottom, end][position], above: position == 0, expanded: expanded,
-    text: dark ? Colors.white : Colors.black87, background: dark ? const Color(0xff1c2233) : Colors.white,
+    text: dark ? Colors.white : const Color(0xde000000), background: dark ? const Color(0xff1c2233) : Colors.white,
     more: context.label('more_menu', '更多菜单'),
     items: [for (final action in actions) context.label(action.key, action.label), for (final item in extra) item.label!],
     hold: reader.onSelectionHold,
@@ -595,10 +643,11 @@ class _SpreadSelectionState extends State<_SpreadSelection> {
 
   @override
   Widget build(BuildContext context) => SelectionArea(
+    selectionControls: widget.reader._controls(context),
     contextMenuBuilder: (dialog, region) {
       final range = _selection.selection.range;
       return _toolbar(
-        dialog, widget.reader, widget.offset,
+        region.context, widget.reader, widget.offset,
         range == null ? null : TextSelection(baseOffset: range.startOffset, extentOffset: range.endOffset),
         region.contextMenuAnchors, region.contextMenuButtonItems, () {
           region.hideToolbar();

@@ -9,7 +9,7 @@ bool showHeader(Map style, bool statusHidden) =>
     style['headerMode'] == 1 || (style['headerMode'] ?? 0) == 0 && statusHidden;
 
 // view_book_page.xml uses a 12sp BatteryView with 3dp top/bottom padding.
-const _tipHeight = 17.0 + 2 * 3;
+double _tipHeight(TextScaler scaler) => (scaler.scale(12) * 17 / 12).roundToDouble() + 2 * 3;
 
 // view_book_page.xml puts each 0.5dp separator outside the tip bar.
 double _separator(Map style, bool header, double density) {
@@ -17,9 +17,9 @@ double _separator(Map style, bool header, double density) {
   return (.5 * density).round().clamp(1, double.infinity) / density;
 }
 
-EdgeInsets readerInsets(Map style, Size size, bool custom, {double density = 1}) {
+EdgeInsets readerInsets(Map style, Size size, bool custom, {double density = 1, TextScaler scaler = TextScaler.noScaling}) {
   double inset(String side) => readingInset(style, 'padding', side).toDouble();
-  double space(String part) => _tipHeight + readingInset(style, part, 'Top') + readingInset(style, part, 'Bottom') +
+  double space(String part) => _tipHeight(scaler) + readingInset(style, part, 'Top') + readingInset(style, part, 'Bottom') +
       _separator(style, part == 'headerPadding', density);
   final top = custom
       ? (showHeader(style, style['hideStatusBar'] == true) ? space('headerPadding') : 0.0) : 32.0;
@@ -33,12 +33,13 @@ EdgeInsets readerInsets(Map style, Size size, bool custom, {double density = 1})
 
 class ReadingTips extends StatefulWidget {
   const ReadingTips({super.key, required this.style, required this.book, required this.chapter,
-    required this.labels, required this.color, required this.statusHidden});
+    required this.labels, required this.color, required this.statusHidden, this.fontFamily});
 
   final Map style;
   final String book, chapter;
   final List<String> labels;
   final Color color;
+  final String? fontFamily;
   final bool statusHidden;
 
   @override
@@ -85,58 +86,63 @@ class _ReadingTipsState extends State<ReadingTips> {
     final time = "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
     final level = _level;
     final [chapters, pages, percent, combined] = widget.labels;
-    Widget slot(String key, MainAxisAlignment align) {
+    final height = _tipHeight(MediaQuery.textScalerOf(context));
+    Widget slot(String key) {
       final int id = style[key] ?? tipSlots[key];
       final battery = level == null ? '' : '$level%';
+      final framed = id == 3 || id == 8;
       final value = switch (id) {
         1 => widget.chapter,
-        2 || 8 => time,
+        2 => time,
+        3 => level == null ? '' : '$level',
         4 => pages,
         5 => percent,
         6 => combined,
         7 => widget.book,
+        8 => level == null ? time : '$time  $level',
         9 => '$time $battery',
         10 => battery,
         11 => chapters,
         _ => '',
       };
-      return Expanded(child: Row(
-        mainAxisAlignment: align,
-        children: [
-          if (value.isNotEmpty) Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: text, fontSize: 12))),
-          if ((id == 3 || id == 8) && level != null)
-            SizedBox(width: 24, height: 12, child: DecoratedBox(
-              decoration: BoxDecoration(border: Border.all(color: text)),
-              child: Padding(padding: const EdgeInsets.all(2), child: FractionallySizedBox(
-                alignment: Alignment.centerLeft, widthFactor: level / 100, child: ColoredBox(color: text),
-              )),
-            )),
-        ],
-      ));
+      if (value.isEmpty) return const SizedBox.shrink();
+      final font = TextStyle(color: text, fontSize: framed ? 11 : 12, letterSpacing: 0,
+          fontFamily: framed ? 'ReaderNumbers' : widget.fontFamily, height: 17 / 12);
+      return CustomPaint(
+        foregroundPainter: !framed || level == null ? null
+            : _BatteryFrame(value, font, MediaQuery.textScalerOf(context)),
+        child: Padding(padding: const EdgeInsets.fromLTRB(4, 3, 6, 3),
+          child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: font)),
+      );
     }
 
     Widget bar(String part) {
       final header = part == 'Header';
       final width = _separator(style, header, MediaQuery.devicePixelRatioOf(context));
       final line = BorderSide(color: switch (style['tipDividerColor'] ?? -1) {
-        -1 => Theme.of(context).dividerColor,
+        -1 => const Color(0x66666666),
         0 => widget.color,
         final value => Color(value),
       }, width: width);
       double inset(String side) => readingInset(style, '${part.toLowerCase()}Padding', side).toDouble();
       return Positioned(
         top: header ? 0 : null, bottom: header ? null : 0, left: 0, right: 0,
-        height: _tipHeight + inset('Top') + inset('Bottom') + width,
+        height: height + inset('Top') + inset('Bottom') + width,
         child: Container(
-          padding: EdgeInsets.fromLTRB(inset('Left') + 4, inset('Top') + 3, inset('Right') + 6, inset('Bottom') + 3),
+          padding: EdgeInsets.fromLTRB(inset('Left'), inset('Top'), inset('Right'), inset('Bottom')),
           decoration: width > 0
               ? BoxDecoration(border: header ? Border(bottom: line) : Border(top: line)) : null,
-          child: Row(children: [
-            slot('tip${part}Left', MainAxisAlignment.start),
-            slot('tip${part}Middle', MainAxisAlignment.center),
-            slot('tip${part}Right', MainAxisAlignment.end),
-          ]),
+          // The title uses all space left beside the trailing tip. The middle
+          // tip is independently centered, even with unequal side labels.
+          child: LayoutBuilder(builder: (_, bounds) => Stack(alignment: Alignment.center, children: [
+            Row(children: [
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: slot('tip${part}Left'))),
+              if ((style['tip${part}Right'] ?? tipSlots['tip${part}Right']) != 0)
+                ConstrainedBox(constraints: BoxConstraints(maxWidth: bounds.maxWidth),
+                  child: Padding(padding: const EdgeInsets.only(left: 3), child: slot('tip${part}Right'))),
+            ]),
+            slot('tip${part}Middle'),
+          ])),
         ),
       );
     }
@@ -146,4 +152,36 @@ class _ReadingTipsState extends State<ReadingTips> {
       if (style['footerMode'] != 1) bar('Footer'),
     ])));
   }
+}
+
+class _BatteryFrame extends CustomPainter {
+  const _BatteryFrame(this.value, this.font, this.scaler);
+  final String value;
+  final TextStyle font;
+  final TextScaler scaler;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final painter = TextPainter(text: TextSpan(text: value, style: font), textScaler: scaler,
+        textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…')..layout(maxWidth: (size.width - 10).clamp(0, double.infinity));
+    try {
+      if (painter.didExceedMaxLines) return;
+      final digits = painter.getBoxesForSelection(TextSelection(
+        baseOffset: value.lastIndexOf(' ') + 1, extentOffset: value.length,
+      ));
+      if (digits.isEmpty) return;
+      final frame = Rect.fromLTRB(2 + digits.first.left, 2, 6 + digits.last.right, size.height - 2);
+      final third = (frame.height / 3).floorToDouble();
+      final paint = Paint()..color = font.color!..strokeWidth = 1..style = PaintingStyle.stroke;
+      canvas.drawRect(frame, paint);
+      paint.style = PaintingStyle.fill;
+      canvas.drawRect(Rect.fromLTRB(frame.right, frame.top + third, frame.right + 2, frame.bottom - third), paint);
+    } finally {
+      painter.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BatteryFrame oldDelegate) =>
+      value != oldDelegate.value || font != oldDelegate.font || scaler != oldDelegate.scaler;
 }

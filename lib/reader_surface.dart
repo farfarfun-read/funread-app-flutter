@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'reader_actions.dart';
 import 'reader_curl.dart';
 import 'reader_menu.dart';
 import 'reader_search.dart';
@@ -404,24 +405,9 @@ class ReaderTextPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     _paintTurn(canvas, size);
     for (final handle in data['handles'] as List<ReaderHandle>) {
-      final left = handle.edge == 0;
-      final top = left ? 4.0 : 4.208;
       canvas.save();
       canvas.translate(handle.bounds.left / scale, handle.bounds.top / scale);
-      canvas.scale(handle.bounds.width / (24 * scale), handle.bounds.height / (24 * scale));
-      if (!left) {
-        canvas.translate(24, 0);
-        canvas.scale(-1, 1);
-      }
-      final path = Path()
-        ..moveTo(12, top)
-        ..lineTo(20, top)
-        ..lineTo(20, top + 8)
-        ..cubicTo(20, top + 12.418, 16.418, top + 16, 12, top + 16)
-        ..cubicTo(7.582, top + 16, 4, top + 12.418, 4, top + 8)
-        ..cubicTo(4, top + 3.582, 7.582, top, 12, top)
-        ..close();
-      canvas.drawPath(path, Paint()..color = Color(data['accent']));
+      ReaderCursorPainter(handle.edge == 0, Color(data['accent'])).paint(canvas, handle.bounds.size / scale);
       canvas.restore();
     }
   }

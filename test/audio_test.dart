@@ -41,6 +41,9 @@ void main() {
     expect(find.byType(CheckboxListTile), findsNothing);
     await choose('Logs');
     expect(actions, ['login', 'edit_book_source', 'log']);
+    await open(null, wakeLock: true);
+    await choose('停止');
+    expect(actions.last, 'stop');
   });
 
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {
@@ -112,6 +115,9 @@ void main() {
     expect(tester.getCenter(find.text('音频')).dx, 160);
     expect(tester.getSize(find.byTooltip('play')).width, 56);
     expect(tester.getCenter(find.byTooltip('play')).dx, 182);
+    await tester.longPress(find.byTooltip('play'));
+    expect(calls.single.method, 'stop');
+    calls.clear();
     expect(tester.getSize(find.byType(Slider)).height, 25);
     Slider seek() => tester.widget<Slider>(find.byType(Slider).first);
     expect(seek().secondaryTrackValue, 23456);

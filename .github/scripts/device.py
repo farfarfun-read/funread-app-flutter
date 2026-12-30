@@ -568,6 +568,21 @@ def export_cached_umd():
         shell("rm", "-rf", folder)
 
 
+def epub_scope_field(tree):
+    # UIAutomator can omit both the hint and floating label of an empty Flutter field.
+    checks = {n.get("content-desc"): n.get("checked") for n in tree.iter("node")
+              if n.get("class") == "android.widget.CheckBox"}
+    assert checks[labels["export_all"]] == "false" and checks[labels["custom_export"]] == "true", checks
+    # The filename, chapters per volume and chapter range appear in that order.
+    _, size, scope = [n for n in tree.iter("node") if n.get("class") == "android.widget.EditText"
+                      and n.get("enabled") == "true" and n.get("clickable") == "true"]
+    assert size.get("text") == "1", size.attrib
+    assert scope.get("text") in ("", labels["export_chapter_index"], "1-5,8,10-18"), scope.attrib
+    x, y, right, bottom = map(int, re.findall(r"\d+", scope.get("bounds")))
+    assert right > x and bottom > y >= int(re.findall(r"\d+", size.get("bounds"))[-1]), scope.attrib
+    return (x + right) // 2, (y + bottom) // 2
+
+
 def offline_book():
     locate(labels["more_options"], tap=True)
     locate(labels["cache_export"], tap=True, scroll=True)
@@ -589,8 +604,13 @@ def offline_book():
     locate("^EPUB 分卷$", tap=True)
     locate(labels["select_section_export"])
     screen("offline-epub-sections")
-    locate(labels["export_chapter_index"], tap=True, scroll=True)
+    shell("input", "tap", *epub_scope_field(ElementTree.parse(OUT / "last.xml")))
+    time.sleep(.5)
     shell("input", "text", "1-3")
+    locate("^1-3$")
+    assert any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true"
+               and n.get("text") == "1-3" for n in ElementTree.parse(OUT / "last.xml").iter("node"))
+    (OUT / "offline-epub-range.xml").write_bytes((OUT / "last.xml").read_bytes())
     if "mInputShown=true" in shell("dumpsys", "input_method"):
         back()
     locate("^" + labels["ok"] + "$", tap=True)
@@ -1946,7 +1966,7 @@ def offline_audio():
     assert paused >= 5, paused
     screen("offline-audio-paused")
     locate("更多选项", tap=True)
-    locate("停止播放", tap=True)
+    locate("^" + re.escape(labels["stop"]) + "$", tap=True, scroll=True)
     locate("OfflineAudio")
     shell("am", "force-stop", APP)
     launch()
@@ -1956,7 +1976,11 @@ def offline_audio():
     assert resumed >= paused, (paused, resumed)
     screen("offline-audio-resumed")
     locate("更多选项", tap=True)
-    locate("停止播放", tap=True)
+    locate("^" + re.escape(labels["stop"]) + "$", scroll=True)
+    back()
+    # AudioPlayActivity also stops on a long press of the play/pause control.
+    locate("^" + re.escape(labels["audio_play"]) + "$", hold=True)
+    locate("OfflineAudio")
 
 
 def navigation(version):

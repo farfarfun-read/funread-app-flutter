@@ -721,6 +721,29 @@ void main() {
     expect(_pages(tester).mode, 5);
   });
 
+  testWidgets('窄屏阅读菜单保留章节行高度和四等分工具栏，亮度条避开快捷按钮', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(_reader(_Books()));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byType(ReadingPages));
+    expect(tester.getSize(find.byType(AppBar)).height, 56 + 22);
+    for (final (i, label) in ['目录', '朗读', '界面', '设置'].indexed) {
+      expect(tester.getCenter(find.text(label)).dx, 40 + 80 * i);
+    }
+    final search = tester.getRect(find.byType(FloatingActionButton).first);
+    expect(search.left, 32);
+    expect(search.width, 40);
+    expect(search.bottom, 640 - 106 - 16);
+    // In Material 3 the tooltip covers the 40dp ink layer inside the 44dp button.
+    final brightness = tester.getRect(find.ancestor(
+        of: find.byTooltip('亮度条移到右侧'), matching: find.byType(IconButton)));
+    expect(brightness.size, const Size.square(44));
+    expect(brightness.bottom, search.top - 16);
+  });
+
   testWidgets('阅读栏显示书源和脱敏地址，长按只保存明确选择，购买先确认且仅未购章节可见', (tester) async {
     final db = _OnlineBooks()..pending = (Completer<void>()..complete());
     const base = 'http://10.0.2.2:8000';

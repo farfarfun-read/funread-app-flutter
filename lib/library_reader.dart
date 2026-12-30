@@ -1222,7 +1222,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     tickMarkShape: SliderTickMarkShape.noTickMark,
     trackShape: const RectangularSliderTrackShape(),
     trackHeight: 2,
-    inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .2),
+    inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .16),
   );
 
   Widget _brightnessBar(double barHeight) {
@@ -1235,19 +1235,25 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       widget.onStyle(_style);
     }
     return Positioned(
-      top: barHeight + 16, bottom: 182, left: right ? null : 16, right: right ? 16 : null, width: 44,
+      top: barHeight + 16, bottom: 178, left: right ? null : 16, right: right ? 16 : null, width: 44,
       child: Material(
         borderRadius: BorderRadius.circular(16),
-        color: _menuColor.withValues(alpha: .85),
+        color: _menuColor.withValues(alpha: .8),
         child: Column(children: [
           IconButton(
-            constraints: const BoxConstraints.tightFor(height: 44),
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
             icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
                 color: automatic ? _accent : theme.disabledColor),
             onPressed: () => toggle('brightnessAuto', !automatic),
           ),
-          Expanded(child: SliderTheme(data: _sliderTheme, child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
+          Expanded(child: SliderTheme(data: _sliderTheme.copyWith(
+            thumbShape: const _BrightnessThumb(),
+            disabledThumbColor: theme.colorScheme.onSurface.withValues(alpha: .26),
+            disabledActiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+            disabledInactiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+          ), child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
             builder: (_, update) => Slider(
               max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
               activeColor: _accent,
@@ -1259,7 +1265,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             ),
           )))),
           IconButton(
-            constraints: const BoxConstraints.tightFor(height: 44),
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
             icon: ImageIcon(const AssetImage('assets/navigation/swap_horiz.png'), color: _menuText),
             onPressed: () => toggle('brightnessVwPos', !right),
@@ -1270,7 +1277,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   bool get _followPaper => _style['readBarStyleFollowPage'] == true && _paper['image'] == null;
-  Color get _menuText => _followPaper ? Color(_paper['color']) : Theme.of(context).colorScheme.onSurface;
+  Color get _menuText => _followPaper ? Color(_paper['color']) :
+      Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xde000000);
   Color get _menuColor => _followPaper ? Color(_paper['background']) : _panelColor;
   Color get _panelColor => Color(_colors?['bottom'] ?? (Theme.of(context).brightness == Brightness.dark
       ? Theme.of(context).scaffoldBackgroundColor.toARGB32() : 0xffebeef7));
@@ -1281,24 +1289,28 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ImageIcon(AssetImage('assets/navigation/$asset.png'), size: size, color: text);
     Widget floating(String asset, String label, VoidCallback action) => FloatingActionButton.small(
       heroTag: null, tooltip: label, backgroundColor: _menuColor,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: const CircleBorder(), elevation: 2, onPressed: action, child: icon(asset, 24),
     );
     Widget entry(String asset, String label, VoidCallback action, {VoidCallback? hold, String? tooltip}) =>
-        Tooltip(message: tooltip ?? label, child: InkWell(
+        Expanded(child: Center(child: Tooltip(message: tooltip ?? label, child: InkWell(
           onTap: action, onLongPress: hold,
           child: SizedBox(width: 60, height: 48, child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon(asset, 20),
               const SizedBox(height: 3),
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: text))),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, height: 1.5, letterSpacing: 0, color: text))),
               const SizedBox(height: 7),
             ],
           )),
-        ));
+        ))));
     Widget chapter(String label, int delta) => Tooltip(message: label, child: TextButton(
       onPressed: _index + delta < 0 || _index + delta >= _chapters.length ? null : () => _load(_index + delta),
-      style: TextButton.styleFrom(foregroundColor: text, disabledForegroundColor: text),
+      style: TextButton.styleFrom(foregroundColor: text, disabledForegroundColor: text,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          textStyle: const TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.normal)),
       child: Text(label),
     ));
     return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1322,7 +1334,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             chapter(context.label('next_chapter', '下一章'), 1),
           ]),
         ),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        Row(children: [
           entry('toc', context.label('chapter_list', '目录'), _contents),
           entry('read_aloud', _speaking ? '停止朗读' : context.label('read_aloud', '朗读'), _speak, hold: _speechRate),
           entry('interface_setting', context.label('interface_setting', '界面'), _settings),
@@ -2350,7 +2362,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Widget _pageView(BuildContext context, BoxConstraints outer) {
-    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context));
+    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context),
+        scaler: MediaQuery.textScalerOf(context));
     final constraints = outer.deflate(insets);
     final metrics = _fontMetrics;
     final ratio = metrics.height;
@@ -2513,6 +2526,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               mode: animation,
               style: style,
               paper: Color(_paper['background']),
+              accent: _accent,
               onSelection: _selection,
               onSelectionHold: _toggleSelectionSpeech,
               expandTextMenu: _style['expandTextMenu'] == true,
@@ -2528,7 +2542,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (_customTips)
           Positioned.fill(child: ReadingTips(
             key: ObjectKey(_style),
-            style: _style, book: _book['name'], chapter: _chapter['title'],
+            style: _style, book: _book['name'], chapter: _chapter['title'], fontFamily: _fontFamily,
             labels: pageTips(_index, _chapters.length, _page, _starts.length),
             color: Color(_paper['color']), statusHidden: _style['hideStatusBar'] == true && !_menu,
           ))
@@ -2712,7 +2726,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           padding: const EdgeInsets.only(left: 16),
                           child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis))),
                         bottom: addition,
-                        leading: BackButton(onPressed: () => Navigator.pop(context)),
+                        leading: BackButton(color: _followPaper ? _menuText
+                            : Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7),
+                            onPressed: () => Navigator.pop(context)),
                         actions: [
                           if (_narration != null)
                             PopupMenuButton<int>(
@@ -2761,8 +2777,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                             icon: const Icon(Icons.bookmark_add_outlined),
                             onPressed: _mark,
                           ),
-                          SizedBox(width: 40, child: readerMenuButton<int>(
+                          SizedBox(width: 40, child: Padding(padding: const EdgeInsets.only(right: 4), child: readerMenuButton<int>(
                             tooltip: '章节操作',
+                            icon: Icon(Icons.more_vert, color: _followPaper ? _menuText
+                                : Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7)),
                             onSelected: (action) {
                               switch (action) {
                                 case 27: _chapterOptions(simulation: true);
@@ -2803,7 +2821,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 if (_images.isNotEmpty) option(33, '', '本章插图'),
                               ];
                             },
-                          )),
+                          ))),
                         ],
                       ),
                     ),
@@ -2819,5 +2837,36 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       ),
     );
+  }
+}
+
+// Android's disabled seek bar uses a small hollow grip while auto-brightness is on.
+class _BrightnessThumb extends RoundSliderThumbShape {
+  const _BrightnessThumb() : super(enabledThumbRadius: 6, disabledThumbRadius: 4, elevation: 0);
+
+  @override
+  void paint(PaintingContext context, Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    if (enableAnimation.value == 0) {
+      context.canvas.drawCircle(center, 3, Paint()
+        ..color = sliderTheme.disabledThumbColor!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2);
+      return;
+    }
+    super.paint(context, center,
+        activationAnimation: activationAnimation, enableAnimation: enableAnimation, isDiscrete: isDiscrete,
+        labelPainter: labelPainter, parentBox: parentBox, sliderTheme: sliderTheme, textDirection: textDirection,
+        value: value, textScaleFactor: textScaleFactor, sizeWithOverflow: sizeWithOverflow);
   }
 }
