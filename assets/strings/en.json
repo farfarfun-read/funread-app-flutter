@@ -1260,6 +1260,8 @@
   "upload_restored": "Restored the direct link upload rule.",
   "upload_skipped": "Skipped an invalid direct link upload rule.",
   "upload_storage_error": "Could not save the direct link upload rule. Check secure storage.",
+  "import_trust": "Only import from trusted sources.",
+  "import_overwrite": "Check the source. Overwrite %d items?",
   "webview_clear_scope": "Clear the in-app browser cache, site storage and cookies. You may need to sign in again.",
   "clear_cache_scope": "Clear prefetched chapters, cached manga pages, cached audio and images in memory. Keep offline downloads, local books and your edits."
 }

@@ -1243,6 +1243,8 @@
   "upload_restored": "A regra de envio por link direto foi restaurada.",
   "upload_skipped": "Uma regra de envio por link direto inválida foi ignorada.",
   "upload_storage_error": "Não foi possível salvar a regra de envio por link direto. Verifique o armazenamento seguro.",
+  "import_trust": "Importe apenas de fontes confiáveis.",
+  "import_overwrite": "Confira a fonte. Substituir %d itens?",
   "webview_clear_scope": "Limpa o cache, os dados de sites e os cookies do navegador integrado. Talvez seja necessário fazer login novamente.",
   "clear_cache_scope": "Limpa os capítulos pré-carregados, as páginas de mangá em cache, o áudio em cache e as imagens na memória. Mantém os downloads offline, os livros locais e suas edições."
 }

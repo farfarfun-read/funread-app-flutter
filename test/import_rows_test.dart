@@ -3,12 +3,39 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('字典覆盖时保留三项原位置，八种语言都能读到来源和覆盖提醒', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const rows = [{'name': '甲'}, {'name': '乙'}, {'name': '丙'}];
+    for (final locale in ['zh', 'zh_TW', 'zh_HK', 'en', 'ja', 'es', 'pt', 'vi']) {
+      final labels = jsonDecode(File('assets/strings/$locale.json').readAsStringSync());
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(locale), theme: ThemeData(useMaterial3: false),
+        home: AppLabels(labels: labels, child: ImportRowsPanel(
+          kind: 'dictRule', options: const {}, previous: {for (final row in rows) row['name']!: row}, rows: rows,
+        )),
+      ));
+      final first = find.text('甲');
+      final before = tester.getCenter(first);
+      final all = (labels['select_all_count'] as String).replaceAll(r'%1$d', '0').replaceAll(r'%2$d', '3');
+      await tester.tap(find.text(all));
+      await tester.pumpAndSettle();
+      final warning = find.text(labels['import_overwrite'].replaceFirst('%d', '3'));
+      expect(warning.hitTestable(), findsOneWidget, reason: locale);
+      expect(tester.renderObject<RenderParagraph>(warning).didExceedMaxLines, isFalse, reason: locale);
+      expect(tester.getBottomLeft(warning).dy, lessThanOrEqualTo(tester.getBottomLeft(find.byType(AppBar)).dy));
+      expect(tester.getCenter(first), before, reason: locale);
+      expect(tester.takeException(), isNull, reason: locale);
+    }
+  });
+
   testWidgets('替换规则预览只显示名称和分组，空名称不会回显查找表达式，编辑时可沿用默认空名', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
       kind: 'replaceRule', previous: {}, options: {}, rows: [

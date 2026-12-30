@@ -1243,6 +1243,8 @@
   "upload_restored": "Se restauró la regla de subida por enlace directo.",
   "upload_skipped": "Se omitió una regla de subida por enlace directo no válida.",
   "upload_storage_error": "No se pudo guardar la regla de subida por enlace directo. Revisa el almacenamiento seguro.",
+  "import_trust": "Importa solo de fuentes de confianza.",
+  "import_overwrite": "Verifica el origen. Se reemplazarán %d.",
   "webview_clear_scope": "Borra la caché, los datos de sitios y las cookies del navegador integrado. Puede que tengas que volver a iniciar sesión.",
   "clear_cache_scope": "Borra los capítulos precargados, las páginas de manga en caché, el audio en caché y las imágenes en memoria. Conserva las descargas sin conexión, los libros locales y tus cambios."
 }

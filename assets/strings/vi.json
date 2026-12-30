@@ -1242,6 +1242,8 @@
   "upload_restored": "Đã khôi phục quy tắc tải lên qua liên kết trực tiếp.",
   "upload_skipped": "Đã bỏ qua quy tắc tải lên qua liên kết trực tiếp không hợp lệ.",
   "upload_storage_error": "Không thể lưu quy tắc tải lên qua liên kết trực tiếp. Hãy kiểm tra bộ nhớ bảo mật.",
+  "import_trust": "Chỉ nhập từ nguồn đáng tin cậy.",
+  "import_overwrite": "Kiểm tra nguồn. Ghi đè %d mục?",
   "webview_clear_scope": "Xóa bộ nhớ đệm, dữ liệu trang web và cookie của trình duyệt tích hợp. Bạn có thể cần đăng nhập lại.",
   "clear_cache_scope": "Xóa các chương tải trước, bộ nhớ đệm trang truyện tranh, bộ nhớ đệm phát âm thanh và hình ảnh trong RAM. Giữ lại các bản tải ngoại tuyến, sách cục bộ và nội dung đã chỉnh sửa."
 }

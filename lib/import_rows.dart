@@ -304,7 +304,13 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       _ => throw const FormatException('未知配置类型'),
     };
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 14;
+    final notice = count > 0
+        ? context.label('import_overwrite', '请确认来源可信。将覆盖 %d 项。').replaceFirst('%d', '$count')
+        : context.label('import_trust', '请确认来源可信。');
+    final subtitle = warning && !source && !replacement && !largeText && MediaQuery.sizeOf(context).width >= 320;
     final compact = widget.rows.length >= 100 && !largeText;
+    final total = widget.rows.length;
+    final all = selected.length == total;
     final side = compact ? 10.0 : 12.0;
     const actionWidth = 48.0;
     final button = TextButton.styleFrom(
@@ -320,8 +326,12 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         title: Padding(padding: const EdgeInsetsDirectional.only(start: 16),
-          child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1,
-            style: const TextStyle(fontSize: 20, letterSpacing: 0, fontWeight: FontWeight.w600)))),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1,
+              style: const TextStyle(fontSize: 20, letterSpacing: 0, fontWeight: FontWeight.w600))),
+            if (subtitle) Text(notice, softWrap: true, maxLines: 2, style: const TextStyle(
+              fontSize: 12, height: 1.1, letterSpacing: 0, fontWeight: FontWeight.normal)),
+          ])),
         actions: [
           if (source || replacement)
             TextButton(onPressed: _group, child: ConstrainedBox(
@@ -357,9 +367,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           )),
         ]),
       body: Column(children: [
-        if (warning) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
-          '请确认来源可信。${count > 0 ? '将覆盖 $count 项。' : ''}',
-          style: Theme.of(context).textTheme.bodySmall,
+        if (warning && !subtitle) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Text(
+          notice, style: Theme.of(context).textTheme.bodySmall,
         )),
         Expanded(child: ListView.builder(
           itemCount: widget.rows.length,
@@ -376,7 +385,11 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           ConstrainedBox(constraints: BoxConstraints(maxWidth: compact && bounds.maxWidth > 3 * actionWidth
               ? bounds.maxWidth - 2 * actionWidth : bounds.maxWidth), child: TextButton(
             style: button, onPressed: () => toggle(widget.rows),
-            child: Text(selectionCount(context, selected.length, widget.rows.length)))),
+            // Reserve the longer label so toggling the last item cannot move the list.
+            child: IndexedStack(index: all ? 1 : 0, alignment: AlignmentDirectional.centerStart, children: [
+              Text(selectionCount(context, all ? 0 : selected.length, total)),
+              Text(selectionCount(context, total, total)),
+            ]))),
           Wrap(children: [
             TextButton(style: button, onPressed: () => Navigator.pop(context),
               child: Text(context.label('cancel', '取消'), style: TextStyle(color: _secondary))),
@@ -389,7 +402,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       SafeArea(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(child: SizedBox(height: 56 + 54.0 * widget.rows.length +
-              (warning ? 28 : 0) + (largeText ? 64 : 0), child: panel)),
+              (warning && !subtitle ? 28 : 0) + (largeText ? 64 : 0), child: panel)),
           footer,
         ],
       )),
