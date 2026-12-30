@@ -912,18 +912,37 @@ def replay(browser, version, checkout):
             return page.evaluate("JSON.parse(localStorage.getItem('funread_web_hotkeys'))")
 
         button("快捷键").click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_have_accessible_name("快捷键设置")
+        expect(dialog).to_have_attribute("aria-modal", "true")
         edit = button("编辑")
         expect(edit).to_have_count(9)
         edit.nth(2).click()
         save = button("保存")
         expect(save).to_be_disabled()
         page.keyboard.press("Control+g")
+        expect(dialog).to_have_accessible_name(re.compile(r"^快捷键设置\s*/\s*录入中$"))
         page.wait_for_timeout(250)
         page.screenshot(path=out / f"{version}-hotkeys.png")
+        # A narrow overlay wraps the shortcut keys and the action labels.
+        # Switching back must leave the recording intact.
+        for width in [390, 1366]:
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_function("""width => document.querySelector('[role="dialog"][aria-modal="true"]')
+                ?.getBoundingClientRect().width === width""", arg=width)
+            expect(edit).to_have_count(9)
+            expect(save).to_be_disabled()
+            boxes = [control.bounding_box() for control in (save, edit.first, edit.nth(2), edit.last)]
+            source_field_bounds["hotkeys", width, version] = boxes
+            expected = source_field_bounds["hotkeys", width, "original-diagnostic"]
+            for before, after in zip(expected, boxes):
+                assert before and after and all(abs(before[k] - after[k]) <= 0.25 for k in before), (width, before, after)
         page.keyboard.press("Escape")
+        expect(dialog).to_have_accessible_name("快捷键设置")
         expect(save).to_be_enabled()
         save.click()
         expect(edit).to_have_count(0)
+        expect(button("快捷键")).to_be_focused()
         saved = stored()
         assert saved == [[], [], ["⌃", "G"], [], [], [], [], [], []], saved
         button("快捷键").click()
@@ -935,6 +954,15 @@ def replay(browser, version, checkout):
         page.mouse.click(40, 140)
         expect(edit).to_have_count(0)
         assert stored() == saved
+        page.wait_for_function("""() => ['BODY', 'FLUTTER-VIEW'].includes(document.activeElement.tagName)""")
+        button("快捷键").click()
+        expect(dialog).to_have_accessible_name("快捷键设置")
+        expect(edit).to_have_count(9)
+        page.keyboard.press("Escape")
+        expect(edit).to_have_count(0)
+        expect(button("快捷键")).to_be_focused()
+        assert stored() == saved
+        print(version, "shortcut dialog title, resize, save and cancellation matched")
         # A previous recording notice would shift the following push result down by one row.
         page.wait_for_function("""() => ![...document.querySelectorAll('flt-semantics, .el-message')]
             .some(n => [n.textContent, n.getAttribute('aria-label')].join(' ').includes('点击空白处结束录入'))""")

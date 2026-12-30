@@ -6,6 +6,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
@@ -68,6 +69,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   static const pretty = JsonEncoder.withIndent('    ');
   final text = TextEditingController();
   final jsonFocus = FocusNode();
+  final shortcutsFocus = FocusNode();
   final fieldFocus = <Json, FocusNode>{};
   final choiceMenus = <Json, MenuController>{};
   final fieldSizes = <Json, _SourceTextSize>{};
@@ -148,6 +150,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       node.dispose();
     }
     jsonFocus.dispose();
+    shortcutsFocus.dispose();
     text.dispose();
     _keyword?.dispose();
     log.dispose();
@@ -567,84 +570,181 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     }
   }
 
+  Widget shortcutBackdrop(double inset) => IgnorePointer(child: ExcludeFocus(child: ExcludeSemantics(
+    child: HtmlElementView.fromTagName(tagName: 'div', key: ValueKey((night, inset)), onElementCreated: (view) {
+      final element = view as web.HTMLDivElement;
+      // Include the area above the dialog in this layer so the recording
+      // notice paints after the dimmed page, even in the canvas renderer.
+      element.style
+        ..pointerEvents = 'none'
+        ..boxSizing = 'border-box'
+        ..paddingTop = '${inset}px';
+      final panel = web.HTMLDivElement();
+      element.appendChild(panel);
+      panel.style
+        ..height = '100%'
+        ..backgroundColor = night ? '#1d1e1f' : 'white'
+        ..borderRadius = '4px'
+        ..boxShadow = '0 12px 32px 4px rgba(0,0,0,${night ? .36 : .04}), '
+          '0 8px 20px rgba(0,0,0,${night ? .72 : .08}), 0 0 0 100vmax rgba(0,0,0,.5)';
+    }))));
+
+  static const shortcutKeyStyle = TextStyle(fontSize: 12, height: 14/12, fontWeight: FontWeight.w600,
+    fontFamily: 'Noto Mono', fontFamilyFallback: ['Symbols', 'Symbols2', 'Roboto']);
+
+  Widget shortcutKey(String key) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(color: lightFill,
+      border: Border.all(color: line), borderRadius: BorderRadius.circular(5),
+      boxShadow: [BoxShadow(color: Color(night ? 0xff636466 : 0xffcdd0d6), offset: const Offset(0, 2))]),
+    child: Text(key, style: shortcutKeyStyle.copyWith(color: ink)));
+
+  late final plusWidth = systemTextMetrics('+', 14, 400).width;
+
+  double shortcutWidth(List<String> keys) {
+    if (keys.isEmpty) return 28;
+    // A word such as "enter" needs more room than a single letter.
+    var width = keys.length > 1 ? 28 + plusWidth : 0.0;
+    final painter = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context));
+    for (final key in keys) {
+      painter.text = TextSpan(text: key, style: shortcutKeyStyle);
+      painter.layout();
+      width = max(width, painter.width + 16);
+    }
+    painter.dispose();
+    return width;
+  }
+
+  Widget shortcutRow(String action, List<String> keys, Widget edit) => LayoutBuilder(builder: (_, box) {
+    // As the dialog narrows, shrink the five-em label before wrapping the
+    // unset text. Each separator stays with its preceding key when possible.
+    const gapAndButton = 14.0 + 78.0;
+    final minimum = shortcutWidth(keys);
+    final room = max(14 + minimum, box.maxWidth - gapAndButton);
+    final label = (room - minimum).clamp(14.0, 70.0).toDouble();
+    final value = keys.isEmpty
+      ? Padding(padding: const EdgeInsets.all(7), child: SystemLabel('未设置', 14, subtle, Colors.transparent,
+          maxWidth: room - label - 14, height: 20/14))
+      : Padding(padding: const EdgeInsets.only(top: 9, bottom: 14), child: Wrap(runSpacing: 16, children: [
+          for (final (i, key) in keys.indexed) Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            shortcutKey(key),
+            if (i + 1 < keys.length) Padding(padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: SystemLabel('+', 14, subtle, Colors.transparent, height: 20/14)),
+          ]),
+        ]));
+    return OverflowBox(alignment: Alignment.topLeft, fit: OverflowBoxFit.deferToChild,
+      minWidth: room + gapAndButton, maxWidth: room + gapAndButton,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: label, child: Padding(padding: const EdgeInsets.only(top: 7),
+          child: Align(alignment: Alignment.centerRight, child: SystemLabel(action, 14, subtle,
+            Colors.transparent, maxWidth: label, height: 20/14)))),
+        const SizedBox(width: 14),
+        Expanded(child: value),
+        edit,
+      ]));
+  });
+
   Future<void> shortcuts() async {
     final draft = readBindings();
+    var outside = false;
+    Future<void>? dismissed;
     heldKeys.clear();
     try {
-      await showDialog<void>(context: context, barrierColor: const Color(0x80000000), builder: (ctx) => StatefulBuilder(builder: (_, redraw) {
+      await showDialog<void>(context: context, barrierColor: Colors.transparent, builder: (ctx) {
+        dismissed = ModalRoute.of<void>(ctx)?.completed;
         final size = MediaQuery.sizeOf(ctx);
-        final enabled = capture == null;
+        final inset = size.height * .15;
+        final ratio = MediaQuery.devicePixelRatioOf(ctx);
+        // The browser snaps painted edges to device pixels but retains
+        // fractional CSS coordinates for the buttons and their hit targets.
+        double snap(double edge) => (edge * ratio).round() / ratio - edge;
+        final left = snap(size.width / 4);
+        final right = snap(size.width * .75);
         final disabled = Color(night ? 0xff6c6e72 : 0xffa8abb2);
-        return PopScope<void>(
-          canPop: enabled,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped) redraw(() => capture = null);
-          },
-          child: Dialog(
-            backgroundColor: Colors.transparent, alignment: Alignment.topCenter, elevation: 0,
-            insetPadding: EdgeInsets.fromLTRB(12, size.height * .15, 12, 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-            constraints: BoxConstraints.tightFor(width: size.width < 640 ? size.width - 24 : size.width / 2),
-            child: Ink(decoration: BoxDecoration(color: overlay, borderRadius: BorderRadius.circular(4), boxShadow: [
-              BoxShadow(color: Color(night ? 0xb8000000 : 0x14000000), offset: const Offset(0, 8), blurRadius: 16.45),
-              BoxShadow(color: Color(night ? 0x5c000000 : 0x0a000000), offset: const Offset(0, 12), blurRadius: 26.85, spreadRadius: 4),
-            ]), child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
-              Row(children: [
-                Expanded(child: Text.rich(TextSpan(text: '快捷键设置', children: [
-                  if (!enabled) TextSpan(text: ' / 录入中', style: TextStyle(fontSize: 14, color: subtle)),
-                ]), style: TextStyle(fontSize: 18, color: ink))),
-                OutlinedButton.icon(onPressed: !enabled ? null : () {
-                  storage.setItem('funread_web_hotkeys', jsonEncode(draft));
-                  bindings = draft;
-                  Navigator.pop(ctx);
-                }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: line),
-                  disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
-                  minimumSize: const Size(80, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                  icon: const Icon(WebIcons.circleCheckFilled, size: 14), label: const Text('保存')),
-              ]),
-              const SizedBox(height: 16),
-              for (var i = 0; i < draft.length; i++) Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(width: 70, height: 34, child: Align(alignment: Alignment.centerRight,
-                  child: Text(actions.keys.elementAt(i), style: TextStyle(color: subtle, fontSize: 14)))),
-                SizedBox(width: draft[i].isEmpty ? 21 : 14),
-                Expanded(child: draft[i].isEmpty
-                  ? Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text('未设置', style: TextStyle(color: subtle, fontSize: 14)))
-                  : Padding(padding: const EdgeInsets.only(top: 9, bottom: 14), child: Wrap(
-                    runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      for (final key in draft[i].indexed) ...[
-                        if (key.$1 > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Text('+', style: TextStyle(color: subtle))),
-                        Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(color: lightFill,
-                            border: Border.all(color: line), borderRadius: BorderRadius.circular(5),
-                            boxShadow: [BoxShadow(color: Color(night ? 0xff636466 : 0xffcdd0d6), offset: const Offset(0, 2))]),
-                          child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12, height: 14/12, fontWeight: FontWeight.w600,
-                            fontFamily: 'Noto Mono', fontFamilyFallback: const ['Symbols', 'Symbols2', 'Roboto']))),
-                      ],
-                    ]))),
-                TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
-                  draft[i] = [];
-                  capture = (pressed) => redraw(() {
-                    if (pressed.length == 1 && pressed.first == 'esc') {
-                      capture = null;
-                    } else {
-                      draft[i] = pressed;
-                    }
-                  });
-                  notify('按ESC键或者点击空白处结束录入', info: true);
-                }), style: TextButton.styleFrom(foregroundColor: subtle,
-                  disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
+        return StatefulBuilder(builder: (_, redraw) {
+          final enabled = capture == null;
+          Widget label(IconData icon, String caption) => Transform.translate(offset: Offset(right, 0),
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+              Icon(icon, size: 14),
+              SystemLabel(caption, 14, enabled ? subtle : disabled, Colors.transparent, height: 1, weight: 500),
+            ]));
+
+          void record(int index) {
+            draft[index] = [];
+            capture = (pressed) => redraw(() {
+              if (pressed.length == 1 && pressed.first == 'esc') {
+                capture = null;
+              } else {
+                draft[index] = pressed;
+              }
+            });
+            notify('按ESC键或者点击空白处结束录入', info: true);
+          }
+
+          final controls = Column(children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Padding(padding: const EdgeInsets.only(top: 3),
+                child: LayoutBuilder(builder: (_, box) => SystemLabel(enabled ? '快捷键设置' : '快捷键设置 ',
+                  18, ink, Colors.transparent, height: 24/18, maxWidth: box.maxWidth,
+                  suffix: enabled ? null : (text: '/ 录入中', size: 14.0, color: subtle))))),
+              OutlinedButton(onPressed: !enabled ? null : () {
+                storage.setItem('funread_web_hotkeys', jsonEncode(draft));
+                bindings = draft;
+                Navigator.pop(ctx);
+              }, style: OutlinedButton.styleFrom(foregroundColor: subtle, side: BorderSide(color: enabled ? line : lightLine),
+                disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
+                minimumSize: const Size(80, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                child: label(WebIcons.circleCheckFilled, '保存')),
+            ]),
+            const SizedBox(height: 16),
+            for (var i = 0; i < draft.length; i++) shortcutRow(actions.keys.elementAt(i), draft[i],
+              TextButton(onPressed: !enabled ? null : () => redraw(() => record(i)),
+                style: TextButton.styleFrom(foregroundColor: subtle, disabledForegroundColor: disabled,
+                  padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
                   minimumSize: const Size(78, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                  icon: const Icon(WebIcons.edit, size: 14), label: const Text('编辑')),
-              ]),
-            ]))),
-          ),
-        );
-      }));
+                child: label(WebIcons.edit, '编辑'))),
+          ]);
+          return PopScope<void>(
+            canPop: enabled,
+            onPopInvokedWithResult: (popped, _) {
+              if (!popped) redraw(() => capture = null);
+            },
+            child: Semantics(namesRoute: true, label: enabled ? '快捷键设置' : '快捷键设置 / 录入中',
+              child: Dialog(
+                backgroundColor: Colors.transparent, alignment: Alignment.topCenter, elevation: 0,
+                insetPadding: EdgeInsets.fromLTRB(12, inset, 12, 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                constraints: BoxConstraints.tightFor(width: size.width / 2),
+                child: TapRegion(
+                  onTapOutside: (_) => outside = enabled,
+                  onTapInside: (_) => outside = false,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Positioned.fill(top: -inset, child: Transform.translate(offset: Offset(left, 0),
+                      child: shortcutBackdrop(inset))),
+                    Material(type: MaterialType.transparency,
+                      child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: controls)),
+                  ])),
+              )),
+          );
+        });
+      });
     } finally {
       dismissNotice();
       capture = null;
       heldKeys.clear();
+      // Resizing while recording can move the launcher into a different pane.
+      // Save and Escape restore it. A click on the backdrop leaves no button
+      // focused once the route's own focus restoration has finished.
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        shortcutsFocus.requestFocus();
+        if (outside) {
+          await dismissed;
+          if (mounted && shortcutsFocus.hasFocus) {
+            shortcutsFocus.unfocus();
+            (web.document.activeElement as web.HTMLElement?)?.blur();
+          }
+        }
+      }
     }
   }
 
@@ -663,6 +763,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       final fill = save ? blue : danger ? Color(night ? 0xff2b1d1d : 0xfffef0f0)
           : debug ? Color(night ? 0xff1e2845 : 0xffe8f0ff) : surface;
       buttons.add(SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton(
+        focusNode: e.key == '快捷键' ? shortcutsFocus : null,
         onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key),
         style: OutlinedButton.styleFrom(
           padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 0),

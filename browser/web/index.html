@@ -27,6 +27,12 @@
     flt-platform-view > img { display: block; }
     /* Visual glyphs only. Flutter already exposes the accessible link text. */
     [data-system-label]::before { content: attr(data-system-label); }
+    [data-system-suffix]::after {
+      content: attr(data-system-suffix);
+      color: var(--suffix-color);
+      font-size: var(--suffix-size);
+      line-height: var(--suffix-height);
+    }
   </style>
   <link rel="icon" href="favicon.ico">
   <title>书架</title>

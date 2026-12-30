@@ -116,7 +116,7 @@ class _BrowserTitleState extends State<BrowserTitle> {
 class SystemLabel extends StatefulWidget {
   const SystemLabel(this.text, this.size, this.color, this.background, {super.key, this.weight = 400, this.height,
     this.width, this.maxWidth, this.center = false, this.serif = false, this.letterSpacing = 0,
-    this.transition, this.headingLevel, this.snapHeight = false, this.preWrap = false});
+    this.transition, this.headingLevel, this.snapHeight = false, this.preWrap = false, this.suffix});
 
   final String text;
   final double size;
@@ -124,6 +124,7 @@ class SystemLabel extends StatefulWidget {
   final int weight;
   final double? height, width, maxWidth;
   final bool center, serif, snapHeight, preWrap;
+  final ({String text, double size, Color color})? suffix;
   final String? transition;
   final int? headingLevel;
   final double letterSpacing;
@@ -147,6 +148,15 @@ class _SystemLabelState extends State<SystemLabel> {
       ..setAttribute('aria-hidden', 'true')
       ..style.cssText = 'pointer-events:none;color:${hex(widget.color)};background:${hex(widget.background)};$font'
       ..setAttribute('data-system-label', widget.text);
+    if (widget.suffix case final suffix?) {
+      label
+        ..setAttribute('data-system-suffix', suffix.text)
+        ..style.setProperty('--suffix-color', hex(suffix.color))
+        ..style.setProperty('--suffix-size', '${suffix.size}px')
+        ..style.setProperty('--suffix-height', widget.height == null ? 'normal' : '${widget.size * widget.height!}px');
+    } else {
+      label.removeAttribute('data-system-suffix');
+    }
     if (widget.preWrap) {
       label.style
         ..whiteSpace = 'pre-wrap'
@@ -187,7 +197,7 @@ class _SystemLabelState extends State<SystemLabel> {
       widget.weight != oldWidget.weight || widget.height != oldWidget.height ||
       widget.center != oldWidget.center || widget.serif != oldWidget.serif ||
       widget.letterSpacing != oldWidget.letterSpacing || widget.snapHeight != oldWidget.snapHeight ||
-      widget.preWrap != oldWidget.preWrap;
+      widget.preWrap != oldWidget.preWrap || widget.suffix != oldWidget.suffix;
     if (changed) measure();
     if (element == null) return;
     if (changed || widget.transition != oldWidget.transition) {
@@ -226,7 +236,7 @@ class _SystemLabelState extends State<SystemLabel> {
   @override
   Widget build(BuildContext context) {
     if (element != null) scheduleAlignment();
-    return Semantics(label: widget.text, headingLevel: widget.headingLevel, excludeSemantics: true,
+    return Semantics(label: widget.text + (widget.suffix?.text ?? ''), headingLevel: widget.headingLevel, excludeSemantics: true,
       child: SizedBox.fromSize(size: size, child: ExcludeFocus(child: IgnorePointer(
         child: HtmlElementView.fromTagName(tagName: 'div', onElementCreated: (view) {
           if (!mounted) return;
