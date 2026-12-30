@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart' show importKind;
 import 'app_labels.dart';
-import 'reader_theme.dart' show readerMenuButton, readerMenuOption, ruleInput;
+import 'reader_theme.dart' show readerMenuButton, ruleInput;
 import 'selection_bar.dart' show selectionCount;
 import 'source_fields.dart' show CodeEditorPanel;
 
@@ -86,6 +86,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   bool _saving = false;
   bool _groupOpen = false;
 
+  Color get _secondary => Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xb3ffffff) : const Color(0xa6000000);
+
   Future<void> _submit() async {
     if (_saving || selected.isEmpty) return;
     final rows = <List<Map?>>[for (final row in widget.rows) if (selected.contains(row)) [old(row), draft(row)]];
@@ -139,6 +142,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     var value = target, add = append;
     final theme = Theme.of(context);
     final accent = theme.textButtonTheme.style?.foregroundColor?.resolve({}) ?? theme.colorScheme.primary;
+    final action = TextButton.styleFrom(textStyle: const TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w500));
     final groups = widget.previous.values.map((row) => row[group]).whereType<String>()
         .expand((text) => text.split(RegExp('[,;，；]'))).map((g) => g.trim()).where((g) => g.isNotEmpty).toSet();
     setState(() => _groupOpen = true);
@@ -147,8 +151,12 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       barrierColor: Colors.transparent,
       builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
         backgroundColor: Theme.of(context).popupMenuTheme.color,
+        elevation: 16,
+        shadowColor: Colors.black87,
+        clipBehavior: Clip.antiAlias,
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        titleTextStyle: theme.textTheme.titleLarge?.copyWith(fontSize: 20, letterSpacing: 0, fontWeight: FontWeight.w500),
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
         contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
         actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
@@ -156,17 +164,20 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         title: Text(context.label('diy_edit_source_group', '输入自定义源分组名称')),
         content: SizedBox(width: 432, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           MergeSemantics(child: InkWell(onTap: () => update(() => add = !add),
-            child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
+            child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(context.label('add_group', '添加分组'), style: const TextStyle(fontSize: 14, height: 19 / 14)),
+                Text(context.label('add_group', '添加分组'), style: const TextStyle(fontSize: 14, height: 22 / 14)),
                 Text(context.label('custom_group_summary', '关闭替换分组/开启添加分组'),
-                  style: TextStyle(fontSize: 14, height: 19 / 14, color: theme.colorScheme.onSurface.withValues(alpha: .65))),
+                  style: TextStyle(fontSize: 14, height: 22 / 14, color: _secondary)),
               ])),
-              Switch(value: add, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (v) => update(() => add = v)),
+              Transform.scale(scale: .9, alignment: AlignmentDirectional.centerEnd,
+                child: Switch(value: add, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  inactiveThumbColor: theme.brightness == Brightness.light ? const Color(0xfff5f5f5) : null,
+                  inactiveTrackColor: theme.brightness == Brightness.light ? const Color(0x42000000) : null,
+                  onChanged: (v) => update(() => add = v))),
             ])),
           )),
-          Padding(padding: const EdgeInsets.fromLTRB(4, 10, 4, 0), child: Autocomplete<String>(
+          Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 0), child: Autocomplete<String>(
             initialValue: TextEditingValue(text: target),
             optionsMaxHeight: 180,
             optionsBuilder: (input) => groups.where((g) => g.contains(input.text.trim())),
@@ -175,6 +186,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               controller: controller, focusNode: focus,
               cursorColor: accent, style: const TextStyle(fontSize: 18),
               decoration: ruleInput(context.label('group_name', '分组名称'), accent).copyWith(
+                alignLabelWithHint: true,
                 contentPadding: const EdgeInsets.only(top: 10),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent))),
               onChanged: (v) => value = v.trim(), onFieldSubmitted: (_) => submit(),
@@ -182,8 +194,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           )),
         ]))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
+          TextButton(style: action, onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
+          TextButton(style: action, onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
         ],
       )),
     );
@@ -223,10 +235,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     final label = (draft(row)[name] ?? row[detail] ?? '').toString();
     final suffix = replacement && (item[group] ?? '').toString().trim().isNotEmpty ? '(${item[group]})' : '';
     final state = old(row) == null ? '新增' : newer(row) ? '更新' : '已有';
-    final style = TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .65),
-      fontSize: 14, letterSpacing: 0);
+    final style = TextStyle(color: _secondary, fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w400);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 3, 20, 3),
+      padding: const EdgeInsets.fromLTRB(8, 3, 18, 3),
       child: Row(children: [
         Expanded(child: MergeSemantics(child: InkWell(
           onTap: () => toggle([row]),
@@ -235,7 +246,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 activeColor: Theme.of(context).textButtonTheme.style?.foregroundColor?.resolve({}),
                 onChanged: (_) => toggle([row]))),
             Flexible(child: Text('$label$suffix', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 14, letterSpacing: 0))),
+              style: style.copyWith(color: Theme.of(context).colorScheme.onSurface))),
             Padding(padding: const EdgeInsets.all(8), child: Text(state, style: style)),
           ]),
         ))),
@@ -244,6 +255,21 @@ class _ImportRowsState extends State<ImportRowsPanel> {
           onPressed: () => _edit(row), child: Text(context.label('open', '打开'), style: style),
         ),
       ]),
+    );
+  }
+
+  PopupMenuItem<String> _menuItem(String key, String label) {
+    final checked = keep[key];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return PopupMenuItem(
+      value: key, padding: const EdgeInsets.fromLTRB(16, 0, 20, 2),
+      textStyle: TextStyle(fontSize: 16, letterSpacing: 0,
+        color: dark ? const Color(0xffb7b7b7) : const Color(0xff383838)),
+      child: Semantics(checked: checked, child: Row(children: [
+        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        if (checked != null) Icon(checked ? Icons.check_box : Icons.check_box_outline_blank,
+          size: 24, color: dark ? Colors.white70 : Colors.black54),
+      ])),
     );
   }
 
@@ -261,8 +287,9 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       'theme' => context.label('import_theme', '导入主题'),
       _ => throw const FormatException('未知配置类型'),
     };
+    final side = widget.rows.length >= 100 ? 10.0 : 12.0;
     final button = TextButton.styleFrom(
-      padding: EdgeInsets.symmetric(horizontal: widget.rows.length >= 100 ? 10 : 12, vertical: 10),
+      padding: EdgeInsets.fromLTRB(side, 11, side, 9),
       minimumSize: const Size(48, 44), textStyle: const TextStyle(fontSize: 14, letterSpacing: 0),
     );
     final panel = Scaffold(
@@ -274,16 +301,19 @@ class _ImportRowsState extends State<ImportRowsPanel> {
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         title: Padding(padding: const EdgeInsetsDirectional.only(start: 16),
-          child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1))),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1,
+            style: const TextStyle(fontSize: 20, letterSpacing: 0, fontWeight: FontWeight.w600)))),
         actions: [
           if (source || replacement)
             TextButton(onPressed: _group, child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .32),
               child: Text(target.isEmpty ? context.label('diy_source_group', '自定义源分组') : "${append ? '+' : ''}【$target】",
                 maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor)),
+                style: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w600,
+                  color: Theme.of(context).appBarTheme.foregroundColor)),
             )),
-          if (source) SizedBox(width: 40, child: readerMenuButton<String>(
+          if (source) SizedBox(width: 44, child: readerMenuButton<String>(
+            icon: Icon(Icons.more_vert, color: Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7)),
             tooltip: context.label('more_options', '更多'),
             alignToButton: true,
             onSelected: (key) {
@@ -295,13 +325,11 @@ class _ImportRowsState extends State<ImportRowsPanel> {
             },
             itemBuilder: (_) => [
               if (!rss) ...[
-                PopupMenuItem(value: 'new', child: Text(context.label('select_new_source', '选中新增源'))),
-                PopupMenuItem(value: 'update', child: Text(context.label('select_update_source', '选中更新源'))),
+                _menuItem('new', context.label('select_new_source', '选中新增源')),
+                _menuItem('update', context.label('select_update_source', '选中更新源')),
               ],
               for (final entry in importOptions.entries)
-                readerMenuOption(Theme.of(context).popupMenuTheme.textStyle?.color ?? Theme.of(context).colorScheme.onSurface,
-                    entry.key, context.label(entry.value.$1, entry.value.$2),
-                    checked: keep[entry.key], checkColor: Theme.of(context).hintColor),
+                _menuItem(entry.key, context.label(entry.value.$1, entry.value.$2)),
             ],
           )),
         ]),
@@ -322,7 +350,7 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 style: button, onPressed: () => toggle(widget.rows),
                 child: Text(selectionCount(context, selected.length, widget.rows.length))))),
               TextButton(style: button, onPressed: () => Navigator.pop(context),
-                child: Text(context.label('cancel', '取消'), style: TextStyle(color: Theme.of(context).textTheme.bodySmall?.color))),
+                child: Text(context.label('cancel', '取消'), style: TextStyle(color: _secondary))),
               TextButton(style: button, onPressed: selected.isEmpty || _saving ? null : _submit,
                 child: Text(context.label('ok', '确认'))),
             ],
@@ -340,6 +368,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       ],
     ]));
     return Dialog(
+      elevation: 16,
+      shadowColor: Colors.black87,
       shape: const RoundedRectangleBorder(),
       clipBehavior: Clip.antiAlias,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),

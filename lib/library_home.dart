@@ -1345,21 +1345,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final text = await rootBundle.loadString('$_assets/$file');
     if (!mounted) return;
     final colors = _colors;
+    final appHelp = file == 'web/help/md/appHelp.md';
     await showDialog<void>(
       context: context,
       barrierColor: const Color(0x99000000),
       builder: (dialog) => ReaderTheme(config: colors, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
         insetPadding: const EdgeInsets.all(16),
+        elevation: appHelp ? 20 : null,
+        shadowColor: appHelp ? Colors.black87 : null,
         backgroundColor: Color(colors['background']!),
         shape: const RoundedRectangleBorder(),
         child: Column(children: [
           AppBar(
-            primary: false, automaticallyImplyLeading: false, title: Text(title),
+            primary: false, automaticallyImplyLeading: false,
+            elevation: appHelp ? 0 : null,
+            title: Text(title, style: appHelp
+                ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0) : null),
             actions: [
               TextButton(
                 style: TextButton.styleFrom(
                     minimumSize: const Size(52, 48), padding: const EdgeInsets.symmetric(horizontal: 12),
-                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0),
+                    textStyle: TextStyle(fontSize: 14, fontWeight: appHelp ? FontWeight.w600 : FontWeight.w500, letterSpacing: 0),
                     foregroundColor: readerBrightness(Color(colors['primary']!)) == Brightness.dark ? Colors.white : Colors.black87),
                 onPressed: () => Navigator.pop(dialog), child: Text(_label('close', '关闭')),
               ),

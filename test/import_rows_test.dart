@@ -1,10 +1,50 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/import_rows.dart';
 
 void main() {
+  testWidgets('中文 320dp 导入预览保持原版标题、菜单和分组输入框的位置', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('zh', 'CN'), supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: ThemeData(useMaterial3: false),
+      home: const ImportRowsPanel(
+        kind: 'bookSource', options: {}, previous: {},
+        rows: [{'bookSourceUrl': 'https://example.test', 'bookSourceName': '书库'}],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    double? size(String label) => tester.widget<RichText>(
+        find.descendant(of: find.text(label), matching: find.byType(RichText))).text.style?.fontSize;
+    expect(tester.getRect(find.byType(AppBar)), const Rect.fromLTWH(16, 241, 288, 56));
+    expect(size('导入书源'), 20);
+    expect(size('自定义源分组'), 14);
+    expect(tester.getCenter(find.byIcon(Icons.more_vert)).dx, 282);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    final checks = find.byIcon(Icons.check_box_outline_blank);
+    expect(checks, findsNWidgets(3));
+    expect(tester.getCenter(checks.first).dx, 272);
+    expect(tester.getCenter(checks.at(1)).dy - tester.getCenter(checks.first).dy, 48);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义源分组'));
+    await tester.pumpAndSettle();
+    expect(size('输入自定义源分组名称'), 20);
+    final field = tester.getRect(find.byType(TextFormField));
+    expect(field.bottom - tester.getCenter(find.text('分组名称')).dy, inInclusiveRange(10, 21));
+    await tester.enterText(find.byType(TextFormField), '甲');
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('分组名称')).dy, lessThan(tester.getCenter(find.text('甲')).dy));
+  });
+
   testWidgets('分组弹窗仅遮住预览，点外部取消后放弃输入并可再次选择', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
       kind: 'bookSource', options: {}, previous: {},

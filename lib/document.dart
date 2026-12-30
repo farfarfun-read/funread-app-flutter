@@ -100,9 +100,16 @@ class _ReaderDocumentState extends State<ReaderDocument> {
                         if (element.localName == 'h2') 'line-height': '1.38',
                       },
                       'ul' || 'ol' => {'padding-left': '24px'},
-                      'h3' || 'strong' => {'font-weight': 'bold'},
+                      'h3' => {
+                        'font-size': '16px', 'line-height': '1.5', 'font-weight': 'bold', 'margin-bottom': '14px',
+                      },
+                      'strong' => {'font-weight': 'bold'},
                       'p' when element.parent?.localName == 'blockquote' => {'margin': '0'},
-                      'blockquote' => {'border-left': '4px solid #ddd', 'margin-left': '4px', 'margin-right': '4px', 'padding-left': '16px'},
+                      // Android's quote span indents only the leading edge of the text.
+                      'blockquote' => {
+                        'border-left': '4px solid #ddd', 'margin-left': '4px', 'margin-right': '0',
+                        'margin-top': '15px', 'padding-left': '16px',
+                      },
                       _ => null,
                     },
                     textStyle: TextStyle(
