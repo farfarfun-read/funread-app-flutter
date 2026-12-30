@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_book_info.dart';
 import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 
@@ -50,12 +52,14 @@ void main() {
     final headers = <String?>[];
     late Completer<void> ready;
     var waiting = false;
+    var brokenDirectory = false;
     setUp(() async {
       opened.clear();
       closed.clear();
       headers.clear();
       ready = Completer<void>();
       waiting = false;
+      brokenDirectory = false;
       FlutterSecureStorage.setMockInitialValues({});
       final overrides = HttpOverrides.current;
       HttpOverrides.global = _Loopback();
@@ -88,9 +92,13 @@ void main() {
                 '<li><a href="/book/$name">$name</a><b>$author</b><i>第二章</i></li>');
           }
         } else if (path.startsWith('/book/')) {
-          response.write('<h1>风雨</h1><b>林舟</b><a href="/toc">目录</a>');
+          response.write('<h1>风雨</h1><b>林舟</b><p>详情简介</p><em>小说</em><a href="/toc">目录</a>');
         } else if (path == '/toc') {
-          response.write('<a href="/one">第一章</a><a href="/two">第二章</a>');
+          if (brokenDirectory) {
+            response.statusCode = 503;
+          } else {
+            response.write('<a href="/one">第一章</a><a href="/two">第二章</a>');
+          }
         } else {
           response.statusCode = 404;
         }
@@ -109,7 +117,8 @@ void main() {
           'searchUrl': '/$route?q={{key}}', 'header': '{"Accept-Language":"local-test"}',
           'ruleSearch': {'bookList': 'li', 'name': 'a@text', 'author': 'b@text',
             'bookUrl': 'a@href', 'lastChapter': 'i@text'},
-          'ruleBookInfo': {'name': 'h1@text', 'author': 'b@text', 'tocUrl': 'a@href'},
+          'ruleBookInfo': {'name': 'h1@text', 'author': 'b@text', 'tocUrl': 'a@href',
+            'intro': 'p@text', 'kind': 'em@text'},
           'ruleToc': {'chapterList': 'a', 'chapterName': 'text', 'chapterUrl': 'href'},
           'ruleContent': {'content': 'p@text'},
         },
@@ -137,6 +146,10 @@ void main() {
       expect(book['origin'], origin);
       expect(await db.hasDirectory(book['bookUrl']), isFalse);
       expect((await openReader(db, 'text', book['bookUrl']))['count'], 2);
+      final updated = (await db.book(book['bookUrl']))!;
+      expect(updated['intro'], '详情简介');
+      expect(updated['kind'], '小说');
+      expect(updated['group'], group);
       expect(opened[5], startsWith('/book/'));
       expect(opened.last, '/toc');
       await openReader(db, 'text', book['bookUrl']);
@@ -190,6 +203,101 @@ void main() {
       await openReader(db, 'text', '$url/book/3');
       expect(opened, ['/book/3', '/toc']);
       expect(headers, [null, null]);
+    });
+
+    Future<Map> seed() async {
+      final url = '$origin/book/4';
+      await db.addShelfBook(sources.first, {
+        'bookUrl': url, 'name': '风雨', 'origin': origin, 'author': '林舟', 'intro': '搜索简介',
+      });
+      return (await db.book(url))!;
+    }
+
+    Future<void> showInfo(WidgetTester tester, Map book) async {
+      await tester.pumpWidget(MaterialApp(home: LibraryBookInfo(
+        library: db, saved: book, matches: const [], loadCover: (_) => null,
+        colors: const {
+          'primary': 0xff000000, 'background': 0xffffffff, 'bottom': 0xffffffff,
+          'text': 0xff333333, 'secondary': 0xff666666, 'summary': 0xff666666, 'accent': 0xff006622,
+        },
+        cover: (_, {background = false}) => const SizedBox.expand(), search: (_) async {}, editOrigin: (_) async {},
+        read: (_, {chapter, position, keepPreview, changed}) async {}, pickGroups: (_) async => null,
+        pickSource: (_) async => null, savedAction: (_, _) async => null,
+      )));
+    }
+
+    Future<void> waitFor(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 300 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(done(), isTrue, reason: '$opened $closed ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data)}');
+    }
+
+    testWidgets('书架详情补全失败保留搜索资料，重试成功显示新简介和章节', (tester) async {
+      final book = (await tester.runAsync(seed))!;
+      brokenDirectory = true;
+      await showInfo(tester, book);
+      final retry = find.textContaining('重试');
+      await waitFor(tester, () => retry.evaluate().isNotEmpty);
+      final saved = (await tester.runAsync(() => db.book(book['bookUrl'])))!;
+      expect(saved['intro'], '搜索简介');
+      expect(saved['tocUrl'], '');
+      expect(saved['totalChapterNum'], 0);
+      await tester.runAsync(() => db.saveBookVariable(saved, '重试前更新'));
+      brokenDirectory = false;
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await waitFor(tester, () => find.textContaining('详情简介').evaluate().isNotEmpty);
+      expect(retry, findsNothing);
+      expect(opened, ['/book/4', '/toc', '/book/4', '/toc']);
+      final current = (await tester.runAsync(() => db.book(book['bookUrl'])))!;
+      expect(current['intro'], '详情简介');
+      expect(current['totalChapterNum'], 2);
+      expect(current['durChapterTitle'], '第一章');
+      expect(current['variable'], contains('重试前更新'));
+    });
+
+    testWidgets('关闭书架详情会断开请求，不再拉目录或改写资料', (tester) async {
+      final book = (await tester.runAsync(seed))!;
+      waiting = true;
+      await showInfo(tester, book);
+      await waitFor(tester, () => opened.isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await waitFor(tester, () => closed.isNotEmpty);
+      expect(opened, ['/book/4']);
+      expect(await tester.runAsync(() => db.book(book['bookUrl'])), book);
+    });
+
+    testWidgets('详情重试采用已在其他入口填好的目录，不重复网络请求', (tester) async {
+      final book = (await tester.runAsync(seed))!;
+      brokenDirectory = true;
+      await showInfo(tester, book);
+      final retry = find.textContaining('重试');
+      await waitFor(tester, () => retry.evaluate().isNotEmpty);
+      brokenDirectory = false;
+      await tester.runAsync(() => updateOnlineDirectory(db, book));
+      final before = List.of(opened);
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await waitFor(tester, () => find.textContaining('详情简介').evaluate().isNotEmpty);
+      expect(retry, findsNothing);
+      expect(opened, before);
+    });
+
+    test('导入后用户编辑变量，旧的详情请求不会覆盖变量或新增目录', () async {
+      final book = await seed();
+      await db.saveBookVariable(book, '用户输入');
+      await expectLater(updateOnlineDirectory(db, book), throwsFormatException);
+      final saved = (await db.book(book['bookUrl']))!;
+      expect(saved['variable'], contains('用户输入'));
+      expect(saved['intro'], '搜索简介');
+      expect(await db.hasDirectory(book['bookUrl']), isFalse);
+      await updateOnlineDirectory(db, saved, auto: true);
+      final fresh = (await db.book(book['bookUrl']))!;
+      expect(fresh['variable'], contains('用户输入'));
+      expect(fresh['intro'], '详情简介');
+      expect(await db.hasDirectory(book['bookUrl']), isTrue);
     });
 
     test('线程数限制同时匹配的书名，停止会断开两个等待中的请求并跳过下一本和备用源', () async {

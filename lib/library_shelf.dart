@@ -628,15 +628,7 @@ extension _ShelfActions on _LibraryHomeState {
           if (book == null || book['canUpdate'] != 1) continue;
           final source = await db.runtimeSource(await db.source(false, book['origin']));
           if (source['enabled'] != 1 || source['bookSourceType'] == 3) continue;
-          final details = await prepareDirectory(source, book, onSourceVariable: (value) => source[#variable] = value);
-          final chapters = await onlineDirectory(source, details);
-          await db.onlineBook(
-            details,
-            chapters,
-            source['lastUpdateTime'],
-            previous: book['lastCheckTime'],
-            auto: true,
-          );
+          await updateOnlineDirectory(db, book, source: source, auto: true);
           updated++;
         } catch (e) {
           errors.add("${book?['name'] ?? key}  $e");

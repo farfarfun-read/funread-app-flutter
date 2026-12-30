@@ -34,14 +34,20 @@ bool canRefreshLocalToc(String url) {
   return bookExtensions.any((ext) => ext != 'pdf' && filename.endsWith('.$ext'));
 }
 
-Future<void> updateOnlineDirectory(Library db, Map book, {Map? source, VoidCallback? guard}) async {
+Future<void> updateOnlineDirectory(Library db, Map book, {Map? source, VoidCallback? guard, bool auto = false}) async {
   final current = source ?? await db.runtimeSource(await db.source(false, book['origin']));
   guard?.call();
+  final initial = book['totalChapterNum'] == 0 && book['tocUrl'] == '';
+  final previousVariable = book['variable'] ?? '';
   final details = await prepareDirectory(current, book, onSourceVariable: (value) => current[#variable] = value);
   guard?.call();
   final chapters = await onlineDirectory(current, details);
   guard?.call();
-  await db.onlineBook(details, chapters, current['lastUpdateTime'], previous: book['lastCheckTime']);
+  // A shelf import may only have a search result. Match the saved identity
+  // even if the details rule normally renames search results.
+  await db.onlineBook(initial ? {
+    ...details, 'name': book['name'], 'author': book['author'], 'initialVariable': previousVariable,
+  } : details, chapters, current['lastUpdateTime'], previous: book['lastCheckTime'], auto: auto);
 }
 
 // A restored book may have no directory yet. Keep failures inside the reader so it can offer 换源.

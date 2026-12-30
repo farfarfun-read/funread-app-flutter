@@ -12,7 +12,7 @@ import 'book_info.dart';
 import 'change_cover.dart';
 import 'change_source.dart' show SourcePick;
 import 'library_contents.dart';
-import 'library_offline.dart' show privateBookFile;
+import 'library_offline.dart' show privateBookFile, updateOnlineDirectory;
 import 'library_sources.dart' show editSourceVariable, editVariable;
 import 'local_book_files.dart' show bookFileSize;
 import 'pdf_chapters.dart';
@@ -132,6 +132,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   late Map _match = widget.matches.first.$2;
   String? _error, _fileSize;
   bool _busy = false;
+  bool _loadingDirectory = false;
   late bool _deleteAlert = widget.deleteAlert;
   Library get db => widget.library;
   bool get _webFile {
@@ -139,6 +140,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     return _source?['bookSourceType'] == 3 || _source == null && _details?['downloadUrls'] != null;
   }
   Map get _book => _saved ?? _details ?? _match;
+  bool get _needsDirectory => _saved?['totalChapterNum'] == 0 && _saved?['origin'] != 'loc_book' && !_webFile;
   bool get _splitLong {
     try {
       final config = jsonDecode(_book['readConfig'] ?? 'null');
@@ -158,6 +160,8 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
       _load(widget.matches.first.$1);
     } else if (_webFile) {
       _loadingFiles = _loadSavedFile(_saved!);
+    } else if (_needsDirectory) {
+      unawaited(_loadSavedDirectory(_saved!));
     } else {
       unawaited(_fillCover());
       _readSource();
@@ -172,6 +176,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
 
   void _cancelRequests() {
     _request++;
+    _loadingDirectory = false;
     _requests.cancel();
     _covers.cancel();
     _files?.cancel();
@@ -244,6 +249,39 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
     }
   }
 
+  Future<void> _loadSavedDirectory(Map book) async {
+    _cancelRequests();
+    final request = _request;
+    bool current() => mounted && request == _request && _saved?['origin'] == book['origin'] &&
+        _saved?['bookUrl'] == book['bookUrl'];
+    setState(() { _loadingDirectory = true; _error = null; });
+    try {
+      final source = await db.runtimeSource(await db.source(false, book['origin']));
+      if (!current()) return;
+      setState(() => _source = source);
+      if (source['enabled'] != 1 || source['bookSourceType'] == 3) {
+        throw const FormatException('书源不可用');
+      }
+      await _requests.run(() => updateOnlineDirectory(db, {...book}, source: source, guard: () {
+        if (!current()) throw const FormatException('已取消');
+      }));
+      if (!current()) return;
+      final saved = await db.book(book['bookUrl']);
+      if (!current() || saved == null) return;
+      setState(() {
+        _saved = saved;
+        _mask = saved['group'] ?? 0;
+      });
+    } on Exception {
+      if (current()) setState(() => _error = context.label('error_load_toc', '加载目录失败'));
+    } finally {
+      if (current()) {
+        setState(() => _loadingDirectory = false);
+        unawaited(_fillCover());
+      }
+    }
+  }
+
   Future<void> _readSource() async {
     final book = _saved;
     if (book == null) return;
@@ -270,6 +308,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
   }
 
   Future<void> _refreshOrigin() async {
+    if (_needsDirectory) return _loadSavedDirectory(_saved!);
     if (_saved != null && _webFile) {
       await (_loadingFiles = _loadSavedFile(_saved!));
       return;
@@ -468,11 +507,17 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
         _source = null;
       }
       if (changed) _fileSize = null;
+      if (changed || book['variable'] != _saved?['variable']) _error = null;
       _saved = book;
+      if (!_needsDirectory) _error = null;
       _groups = groups;
       _mask = book['group'] ?? 0;
     });
     if (keepFiles) return;
+    if (_needsDirectory && _error == null) {
+      unawaited(_loadSavedDirectory(book));
+      return;
+    }
     if (_webFile) {
       await (_loadingFiles = _loadSavedFile(book));
       return;
@@ -486,6 +531,9 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
 
   Future<void> _act(String action) async {
     if (_busy) return;
+    if (_loadingDirectory && const {'read', 'toc', 'shelf', 'source', 'origin'}.contains(action)) {
+      _cancelRequests();
+    }
     setState(() => _busy = true);
     try {
       final book = _book;
@@ -547,7 +595,11 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           await Clipboard.setData(ClipboardData(text: value));
         case '刷新':
         case '更新目录':
-          if (_saved == null || _webFile) {
+          if (_needsDirectory) {
+            _cancelRequests();
+            setState(() => _error = null);
+            await _reloadSaved(book['bookUrl']);
+          } else if (_saved == null || _webFile) {
             await _refreshOrigin();
           } else {
             await widget.savedAction(book, '更新目录');
@@ -608,7 +660,7 @@ class _LibraryBookInfoState extends State<LibraryBookInfo> {
           'group': [for (final group in _groups)
             if ((group['groupId'] > 0 || group['groupId'] == -9223372036854775808) &&
                 _mask & (group['groupId'] as int) != 0) group['groupName']].join(','),
-          'toc': _saved == null || _webFile ? toc : progress['durChapterTitle'] ?? '',
+          'toc': _saved == null || _webFile || _needsDirectory ? toc : progress['durChapterTitle'] ?? '',
           'kinds': [...bookKinds(book), if (local) ?_fileSize],
           'error': _error,
         },
