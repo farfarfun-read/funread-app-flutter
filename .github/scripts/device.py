@@ -220,7 +220,7 @@ def web_sources(api, kind):
     key, label = ("sourceUrl", "sourceName") if kind == "Rss" else ("bookSourceUrl", "bookSourceName")
     source = kind + "Source"
     lookup = "get" + source + "?" + urlencode({"url": url})
-    row = {key: url, label: "测试来源", "enabled": False}
+    row = {key: url, label: "测试来源", "enabled": False, "lastUpdateTime": 42}
     if kind == "Book":
         row["ruleSearch"] = {"name": "h2@text"}
     else:
@@ -234,8 +234,10 @@ def web_sources(api, kind):
     api("save" + source + "s", [changed])
     latest = api(lookup)
     assert latest[label] == changed[label]
+    assert latest["lastUpdateTime"] == saved["lastUpdateTime"] == 42
+    api("delete" + source + "s", [saved], reject=True)
     api("delete" + source + "s", [{**latest, "lastUpdateTime": -1}], reject=True)
-    assert any(r[key] == url for r in api("get" + source + "s"))
+    assert any(r[key] == url and r == latest for r in api("get" + source + "s"))
     api("delete" + source + "s", [latest])
     assert not any(r[key] == url for r in api("get" + source + "s"))
 
@@ -1910,11 +1912,17 @@ def compare_reader():
 
 
 def backup_bytes(path):
-    # The adb exec-out transport does not report remote cat errors.
-    digest = shell("toybox", "sha256sum", path).split()[0]
-    data = adb("shell", "-T", "cat", path)
-    assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {path}"
-    return data
+    # The ZIP is mode 0600. Read its backing file on the disposable emulator without changing permissions.
+    assert path.startswith(f"/sdcard/Android/data/{APP}/files/") and ".." not in Path(path).parts
+    backing = path.replace("/sdcard/", "/data/media/0/", 1)
+    switch_adb_user("0")
+    try:
+        digest = shell("toybox", "sha256sum", backing).split()[0]
+        data = adb("shell", "-T", "cat", backing)
+        assert sha256(data).hexdigest() == digest, f"Incomplete device copy: {path}"
+        return data
+    finally:
+        switch_adb_user("2000")
 
 
 def daily_pdf_backup():
@@ -2188,7 +2196,8 @@ def offline_manga():
     locate(labels["more_options"], tap=True)
     locate("预下载10页")
     locate(labels["hide_manga_title"], tap=True, scroll=True)
-    locate("添加书签", tap=True)
+    locate(labels["more_options"], tap=True)
+    locate(labels["bookmark_add"], tap=True, scroll=True)
     back()
     locate(r"OfflinePages.*页数2/2")
     conn = sqlite3.connect(copy_device_database())
@@ -2467,9 +2476,11 @@ def compare_media(*, manga=False):
             "ruleContent": {"content": "audio@src"},
         }
         if manga:
-            pages["/chapter/1"] = "".join(f'<img src="{base}/{i}.png">' for i in range(1, 4))
-            pages["/chapter/2"] = f'<img src="{base}/4.png">'
-            source.update(bookSourceType=2, bookSourceName="内网漫画526", ruleContent={"content": "img@src"})
+            # Android's BookHelp.flowImages reads image tags, not bare URLs.
+            for chapter, indices in ((1, (1, 2, 3)), (2, (4,))):
+                tags = "".join(f'<img src="{base}/{i}.png">' for i in indices)
+                pages[f"/chapter/{chapter}"] = f"<main>{tags}</main>"
+            source.update(bookSourceType=2, bookSourceName="内网漫画526", ruleContent={"content": "main@html"})
         link = "funread://source/bookSource?" + urlencode({"src": json.dumps([source], separators=(",", ":"))})
         Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -3301,6 +3312,7 @@ def chinese_device():
     # Change the disposable emulator before either application is installed.
     switch_adb_user("0")
     shell("settings", "put", "system", "system_locales", "zh-CN")
+    shell("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
     shell("setprop", "persist.sys.locale", "zh-CN")
     shell("stop")
     shell("setprop", "sys.boot_completed", "0")
