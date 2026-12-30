@@ -23,6 +23,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   static const pretty = JsonEncoder.withIndent('    ');
   final text = TextEditingController();
   final jsonFocus = FocusNode();
+  final outputHeights = <String, double>{};
   bool jsonEdited = false;
   bool emptyObject = false;
   bool formatWarning = false;
@@ -32,9 +33,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   late final schema = rootBundle.loadString('schemas/${widget.book ? 'book' : 'rss'}.json')
       .then((value) => jsonDecode(value) as Json);
   late Json current = empty();
-  late String tab = tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab';
   String section = 'base';
-  late final previous = ModalRoute.settingsOf(context)?.arguments as (String, Set<String>)?;
+  late final previous = ModalRoute.settingsOf(context)?.arguments as (String, Set<String>, String)?;
+  late String tab = previous?.$3 ?? (tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab');
   late String filter = previous?.$1 ?? '';
   final log = TextEditingController();
   final logScroll = ScrollController();
@@ -97,8 +98,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     });
   }
 
-  void select(String key) {
-    storage.setItem('tabName', key);
+  // Manual tab selection follows a source-type switch. Only toolbar actions
+  // that generate, pull or push a source change the next page's default tab.
+  void select(String key, {bool remember = false}) {
+    if (remember) storage.setItem('tabName', key);
     setState(() => tab = key);
   }
 
@@ -214,7 +217,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       switch (action) {
         case '生成源':
           showEditor(current);
-          select('editTab');
+          select('editTab', remember: true);
         case '编辑源':
           final item = parseEditor();
           if (item != null) replace(item);
@@ -230,10 +233,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           final data = await service.request('get${kind}s');
           if (!mounted) return;
           setRows(data);
-          select('editList');
+          select('editList', remember: true);
           message('成功拉取${sources.length}条源', success: true);
         case '推送源':
-          select('editList');
+          select('editList', remember: true);
           if (sources.isEmpty) {
             message('空空如也', info: true);
             return;
@@ -535,6 +538,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     }
   }
 
+  Widget actionLabel(IconData icon, String label) => Row(mainAxisSize: MainAxisSize.min, spacing: 6,
+    children: [Icon(icon, size: 14), Text(label)]);
+
   Widget tools(bool narrow) {
     final buttons = <Widget>[];
     for (final e in {...actions, '快捷键': WebIcons.setting}.entries) {
@@ -546,15 +552,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           : debug ? Color(night ? 0xff9cb9ff : 0xff70a0ff) : line;
       final fill = save ? blue : danger ? Color(night ? 0xff2b1d1d : 0xfffef0f0)
           : debug ? Color(night ? 0xff1e2845 : 0xffe8f0ff) : surface;
-      buttons.add(SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton.icon(
+      buttons.add(SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton(
         onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key),
-        icon: Icon(e.value, size: 14), label: Text(e.key),
         style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.symmetric(horizontal: narrow ? 15 : 0),
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 0),
           visualDensity: VisualDensity.standard,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
           side: BorderSide(color: edge), backgroundColor: fill,
           foregroundColor: save ? Colors.white : debug || danger ? tint : subtle),
+        child: actionLabel(e.value, e.key),
       )));
     }
     final group = Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: buttons);
@@ -633,6 +639,13 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       return inset == null ? child : SizedBox(height: stackedHeight - inset, child: child);
     }
 
+    Widget output({required Widget child, required double inset}) {
+      final key = tab;
+      final height = outputHeights[key] ?? (stackedHeight == null ? null : stackedHeight - inset);
+      return Align(alignment: Alignment.topCenter, heightFactor: 1,
+        child: _ResizeArea(minimum: 30, resized: (value) => setState(() => outputHeights[key] = value),
+          child: SizedBox(height: height, child: child)));
+    }
 
     if (tab == 'editList') {
       final rows = sources.where((row) => ['Name', 'Url', 'Group', 'Comment'].any(
@@ -641,8 +654,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       final checked = [for (final address in selected) if (visible.containsKey(address)) visible[address]!];
       Widget action(String label, IconData icon, VoidCallback? onPressed, {bool danger = false}) {
         const red = Color(0xfff56c6c);
-        return SizedBox(width: 80, height: 32, child: OutlinedButton.icon(
-          onPressed: onPressed, icon: Icon(icon, size: 14), label: Text(label),
+        return SizedBox(width: 80, height: 32, child: OutlinedButton(
+          onPressed: onPressed,
           style: OutlinedButton.styleFrom(
             padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
             textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
@@ -650,7 +663,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             backgroundColor: danger ? red : surface,
             disabledBackgroundColor: danger ? Color(night ? 0xff854040 : 0xfffab6b6) : surface,
             foregroundColor: danger ? Colors.white : subtle,
-            disabledForegroundColor: night ? const Color(0x80ffffff) : danger ? Colors.white : placeholder)));
+            disabledForegroundColor: night ? const Color(0x80ffffff) : danger ? Colors.white : placeholder),
+          child: actionLabel(icon, label)));
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(height: 32, child: TextFormField(initialValue: filter,
@@ -721,7 +735,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           style: TextStyle(fontSize: 14, color: subtle), onSubmitted: (_) => act('调试源', restart: true))),
         const SizedBox(height: 4),
       ],
-      pane(inset: 150, child: ValueListenableBuilder(
+      pane(child: output(inset: 150, child: ValueListenableBuilder(
         valueListenable: log,
         // The web engine leaves an unfocused read-only textarea empty in Chrome's accessibility tree.
         builder: (_, value, child) => Semantics(container: true, explicitChildNodes: true,
@@ -730,9 +744,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           readOnly: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top,
           style: codeStyle, decoration: decoration('这里用于输出调试信息', size: 13)
             .copyWith(contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5))),
-      )),
+      ))),
       // SourceDebug.vue gives both log panes the same height, even without the book search bar.
-      if (stackedHeight == null) SizedBox(height: widget.book ? 4 : 40),
+      if (stackedHeight == null && !outputHeights.containsKey(tab)) SizedBox(height: widget.book ? 4 : 40),
     ]);
     if (tab == 'editHelp') {
       const links = {
@@ -772,16 +786,16 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           ]))),
       ]);
     }
-    final editor = TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,
+    final editor = output(inset: 110, child: TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,
       onChanged: (_) {
         jsonEdited = true;
         emptyObject = false;
       },
       textAlignVertical: TextAlignVertical.top, style: codeStyle,
       decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13, multiline: true)
-        .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 7, 11, 5)));
+        .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 7, 11, 5))));
     if (stackedHeight == null) return editor;
-    return Padding(padding: const EdgeInsets.only(bottom: 4), child: pane(inset: 110, child: editor));
+    return Padding(padding: const EdgeInsets.only(bottom: 4), child: editor);
   }
 
   Widget editor() {
@@ -811,9 +825,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             panel(stackedHeight: height),
           ]));
       }
+      // A manually sized textarea can also use the default bottom margin.
+      final bottom = outputHeights.containsKey(tab) ? 0.0 : 17.0;
       final right = Column(children: [
         strip(tabs, tab, select),
-        Expanded(child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 17), child: panel())),
+        Expanded(child: Padding(padding: EdgeInsets.only(top: 4, bottom: bottom), child: panel())),
       ]);
       return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
         Expanded(child: left), tools(false), Expanded(child: right),
@@ -833,9 +849,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             if (!shelf) navigator.pushNamed('/');
           },
             child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
-              fontSize: 17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329)))),
+              fontSize: 17, height: 25/17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329)))),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text('/', style: TextStyle(color: placeholder))),
+            child: Text('/', style: TextStyle(color: placeholder, fontSize: 16, height: 1.5))),
           Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
           const SizedBox(width: 18),
           Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
@@ -843,11 +859,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               for (final book in [true, false]) DecoratedBox(decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),
-                boxShadow: book == widget.book ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 3)] : null),
+                boxShadow: book == widget.book ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 2)] : null),
                 child: TextButton(onPressed: () {
                   if (book != widget.book) {
                     Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
-                      arguments: (filter, selected));
+                      arguments: (filter, selected, tab));
                   }
                 }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
                   minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -857,10 +873,11 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                     color: book == widget.book ? blue : secondary, fontSize: 12)))),
             ])),
           const Spacer(),
-          DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: line)),
-            child: IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
-              constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
-              icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle))),
+          Padding(padding: const EdgeInsets.only(top: 2),
+            child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: line)),
+              child: IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
+                constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
+                icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle)))),
         ])),
       if (narrow) form else Expanded(child: form),
     ]);
@@ -899,6 +916,7 @@ class _SourceTabsState extends State<_SourceTabs> {
   final scroll = ScrollController(keepScrollOffset: false);
   final nodes = <String, FocusNode>{};
   bool overflow = false;
+  bool measured = false;
   static const duration = Duration(milliseconds: 300);
   static const arrowWidth = 20.0;
 
@@ -959,7 +977,7 @@ class _SourceTabsState extends State<_SourceTabs> {
       return Semantics(role: SemanticsRole.tab, selected: active, child: InkWell(focusNode: node, onTap: () => choose(key),
         child: Padding(padding: EdgeInsets.only(left: key == keys.first ? 0 : 20, right: key == keys.last ? 0 : 20),
           child: Container(alignment: Alignment.center,
-            decoration: active ? BoxDecoration(border: Border(bottom: BorderSide(color: widget.accent, width: 2))) : null,
+            foregroundDecoration: active ? BoxDecoration(border: Border(bottom: BorderSide(color: widget.accent, width: 2))) : null,
             child: Text(widget.labels[key]!, style: TextStyle(
               color: active ? widget.accent : widget.ink, fontSize: 14, fontWeight: FontWeight.w500))))));
     }
@@ -967,12 +985,12 @@ class _SourceTabsState extends State<_SourceTabs> {
       if (overflow) arrow(-1),
       Expanded(child: NotificationListener<ScrollMetricsNotification>(
         onNotification: (notice) {
-          // The arrows take up space only while the labels need scrolling.
-          final needed = notice.metrics.maxScrollExtent > (overflow ? arrowWidth * 2 : 0) + .5;
-          if (needed != overflow) {
-            setState(() => overflow = needed);
-            if (needed) reveal(true);
-          }
+          // Measure the space still available between the page arrows. A resize
+          // preserves the current offset, while an initial selection is revealed.
+          final needed = notice.metrics.maxScrollExtent > .5;
+          if (needed != overflow) setState(() => overflow = needed);
+          if (needed && !measured) reveal(true);
+          measured = true;
           return false;
         },
         child: CallbackShortcuts(bindings: {
@@ -1002,24 +1020,40 @@ class _SourceText extends StatefulWidget {
 
 class _SourceTextState extends State<_SourceText> {
   double? height;
-  double origin = 0;
 
   @override
-  Widget build(BuildContext context) => Stack(fit: StackFit.passthrough, children: [
-    SizedBox(height: height, child: TextFormField(initialValue: widget.value, maxLines: null,
+  Widget build(BuildContext context) => _ResizeArea(minimum: 31, resized: (value) => setState(() => height = value),
+    child: SizedBox(height: height, child: TextFormField(initialValue: widget.value, maxLines: null,
       expands: height != null, textAlignVertical: TextAlignVertical.top,
       keyboardType: TextInputType.multiline, decoration: widget.decoration,
       style: TextStyle(fontSize: 14, height: 1.5, color: widget.color),
       onChanged: (value) {
         if (height != null) setState(() => height = null);
         widget.changed(value);
-      })),
+      })));
+}
+
+class _ResizeArea extends StatefulWidget {
+  const _ResizeArea({required this.minimum, required this.resized, required this.child});
+  final double minimum;
+  final ValueChanged<double> resized;
+  final Widget child;
+
+  @override
+  State<_ResizeArea> createState() => _ResizeAreaState();
+}
+
+class _ResizeAreaState extends State<_ResizeArea> {
+  double origin = 0;
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.passthrough, children: [
+    widget.child,
     Positioned(right: 0, bottom: 0, child: MouseRegion(cursor: SystemMouseCursors.resizeUpDown,
       child: GestureDetector(behavior: HitTestBehavior.opaque, excludeFromSemantics: true,
         onVerticalDragDown: (event) => origin = context.size!.height - event.globalPosition.dy,
-        onVerticalDragUpdate: (event) => setState(() {
-          height = (origin + event.globalPosition.dy).clamp(31.0, double.infinity).toDouble();
-        }),
+        onVerticalDragUpdate: (event) =>
+          widget.resized((origin + event.globalPosition.dy).clamp(widget.minimum, double.infinity).toDouble()),
         child: const CustomPaint(size: Size.square(12), painter: _ResizeGrip())))),
   ]);
 }
