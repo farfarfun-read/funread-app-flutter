@@ -2646,10 +2646,11 @@ def upgrade_artwork():
     shell("run-as", APP, "mkdir", "-p", "shared_prefs", "files/covers")
     day, night = (Path(f"assets/navigation/launcher_{color}.png").read_bytes() for color in ("blue", "white"))
     public = f"/storage/emulated/0/Android/data/{APP}/files/covers"
-    shell("mkdir", "-p", public)
+    # Exercise the application's access to its own external files, including the initial write.
+    shell("run-as", APP, "mkdir", "-p", public)
     day_path = f"{public}/{md5(day, usedforsecurity=False).hexdigest()}.png"
     night_path = f"/data/user/0/{APP}/files/covers/{md5(night, usedforsecurity=False).hexdigest()}.png"
-    adb("shell", "-T", f"cat > {day_path}", data=day)
+    write_fixture(day_path, day)
     write_fixture(night_path, night)
     write_fixture(f"shared_prefs/{APP}_preferences.xml", f"""<map>
         <string name="welcomeImagePath">{day_path}</string>
@@ -2663,8 +2664,10 @@ def upgrade_artwork():
     first_run("upgrade")
     locate(labels["bookshelf"])
     prefs = json.loads(adb("exec-out", "run-as", APP, "cat", "files/preferences.json"))
-    assert all(prefs[key] for key in ("dayWelcomeImage", "nightWelcomeImage", "dayCover", "nightCover", "customWelcome"))
-    assert not prefs["nightLogo"]
+    expected = dict(dayWelcomeImage=True, nightWelcomeImage=True, dayCover=True, nightCover=True,
+                    customWelcome=True, nightLogo=False)
+    actual = {key: prefs.get(key) for key in expected}
+    assert actual == expected, actual
     assert all(path not in json.dumps(prefs) for path in (day_path, night_path))
     for path, data in [("files/welcome-day", day), ("files/welcome-night", night),
                        ("databases/dayCover", night), ("databases/nightCover", day),
@@ -2985,6 +2988,8 @@ def run():
     abi = re.search(r"primaryCpuAbi=(\S+)", package)
     assert abi and abi[1] == "arm64-v8a", package[:1800]
     print("Installed", APK.name, "primaryCpuAbi", abi[1], flush=True)
+    if "--display-compare" in sys.argv:
+        upgrade_artwork()
     shell("pm", "clear", APP)
     launch()
     first_run("flutter")
@@ -2997,7 +3002,6 @@ def run():
         return
     if "--display-compare" in sys.argv:
         compare_display()
-        upgrade_artwork()
         assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         return
     if "--file-compare" in sys.argv:
