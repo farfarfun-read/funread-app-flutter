@@ -111,6 +111,20 @@ Future<Map<String, dynamic>> legacyLocalPreferences(Directory data) async {
   }
 }
 
+Future<Map<String, bool>> legacyRestorePreferences(Directory data) async {
+  try {
+    final file = File('${await data.resolveSymbolicLinks()}/files/restoreIgnore.json');
+    if (!await file.exists() || await file.resolveSymbolicLinks() != file.path || await file.length() > 8192) {
+      return {};
+    }
+    return restoreFlags(jsonDecode(await file.readAsString()));
+  } on FileSystemException {
+    return {};
+  } on FormatException {
+    return {};
+  }
+}
+
 const _legacyArtwork = {
   'welcomeImagePath': 'welcome-day', 'welcomeImagePathDark': 'welcome-night',
   'defaultCover': 'dayCover', 'defaultCoverDark': 'nightCover',
@@ -477,7 +491,7 @@ Map _androidGeometry(Map layout) {
 }
 
 Map androidBackupSettings(Map settings, List defaults) {
-  final values = portableSettings(settings)..remove('bitmapCacheSize');
+  final values = portableSettings(settings);
   final Map style = values['readingStyle'] ?? const {};
   final day = readingPaper(style, false), night = readingPaper(style, true);
   String hex(int color) => '#${color.toRadixString(16).padLeft(8, '0')}';
@@ -521,7 +535,7 @@ Map androidBackupSettings(Map settings, List defaults) {
         config(papers[i], papers[j], papers[i]['layout'] ?? active),
   ];
   return {
-    'xml': androidConfig(values, layout: true),
+    'xml': androidConfig(settings, layout: true),
     'readConfig': [...configs, ...defaults.skip(configs.length)],
     'shareReadConfig': config(day, night, shared ? active : style['sharedLayout'] ?? active),
     if (values['themeConfig'] case final List themes when themes.isNotEmpty) 'themeConfig': themes,
@@ -568,6 +582,7 @@ Map<String, dynamic> androidSettings(Map values) {
 
 String androidConfig(Map settings, {bool layout = false}) {
   final values = portableSettings(settings);
+  final excluded = layout ? _preferenceExclusions(settings) : const <String>{};
   final Map style = values['readingStyle'] ?? const {};
   final Map source = values['changeSource'] ?? const {};
   final fields = <String, dynamic>{
@@ -595,7 +610,7 @@ String androidConfig(Map settings, {bool layout = false}) {
   xml.element('map', nest: () {
     for (final entry in fields.entries) {
       final value = entry.value;
-      if (value == null) continue;
+      if (value == null || excluded.contains(entry.key)) continue;
       if (value is String) {
         xml.element('string', attributes: {'name': entry.key}, nest: value);
       } else {
@@ -605,6 +620,73 @@ String androidConfig(Map settings, {bool layout = false}) {
     }
   });
   return xml.buildDocument().toXmlString();
+}
+
+// These indices belong to earlier Flutter releases, independently of Android's named preferences.
+const _restoreTables = {
+  '书架与目录': ['books', 'chapters', 'book_groups'],
+  '本地书籍文件和目录': ['local'],
+  '书源与订阅源': ['book_sources', 'rssSources'],
+  '规则、辅助按键和朗读引擎': ['replace_rules', 'txtTocRules', 'dictRules', 'keyboardAssists', 'httpTTS', 'ruleSubs'],
+  '书签与收藏': ['bookmarks', 'rssStars'],
+  '阅读记录': ['readRecord'],
+  '阅读与显示设置': ['settings'],
+  '搜索历史': ['search_keywords'],
+};
+
+Set<int> _ignoredTables(Map settings) => {
+  if (settings['restoreIgnore'] case final List indices)
+    for (final index in indices.whereType<int>())
+      if (index >= 0 && index < _restoreTables.length) index,
+};
+
+Set<String> _preferenceExclusions(Map settings) {
+  final flags = restoreFlags(settings['restoreIgnoreConfig']);
+  final plan = backupPlan([for (final entry in flags.entries) if (entry.value) entry.key]);
+  return {
+    ...(plan['excluded'] as List).cast<String>(),
+    if (plan['read'] == true) 'readConfig',
+    if (plan['local'] == true) 'local',
+    if (flags['themeConfig'] == true) 'themeConfig',
+    if (flags['coverConfig'] == true) 'coverConfig',
+  };
+}
+
+Set<String> restoreExclusions(Map settings) => {
+  ..._preferenceExclusions(settings),
+  for (final index in _ignoredTables(settings)) ..._restoreTables.values.elementAt(index),
+};
+
+Map<String, dynamic> restoredSettings(Map raw, Map current, Set<String> excluded, {required bool android}) {
+  if (excluded.contains('settings')) return {};
+  final options = android ? androidSettings(raw) : portableSettings(raw);
+  for (final entry in _androidHome.entries) {
+    if (excluded.contains(entry.value)) options.remove(entry.key);
+  }
+  if (excluded.contains('themeMode')) options..remove('themeMode')..remove('night');
+  if (excluded.contains('themeConfig')) options..remove('dayPalette')..remove('nightPalette');
+  if (excluded.contains('coverConfig')) options..remove('dayCover')..remove('nightCover');
+  if (excluded.contains('readConfig')) {
+    options.remove('fontSize');
+    final style = options.remove('readingStyle');
+    if (style is Map) {
+      // Android stores playback, brightness and other independent preferences outside readConfig.json.
+      final updates = {
+        for (final entry in _androidReading.entries)
+          if (!excluded.contains(entry.value) && style.containsKey(entry.key) &&
+              (!android || raw.containsKey(entry.value))) entry.key: style[entry.key],
+      };
+      final Map previous = current['readingStyle'] ?? const {};
+      // The system typeface is an independent preference. A custom font still takes precedence.
+      if (style.containsKey('systemFont') || style.containsKey('font') && style['font'] != 3) {
+        final family = systemTypeface(style);
+        if (previous['font'] != 3) updates['font'] = family;
+        if (previous['font'] == 3 || previous.containsKey('systemFont')) updates['systemFont'] = family;
+      }
+      if (updates.isNotEmpty) options['readingStyle'] = {...previous, ...updates};
+    }
+  }
+  return options;
 }
 
 Map<String, dynamic> portableSettings(Map values) => {
@@ -1438,38 +1520,37 @@ class BackupScreen extends StatefulWidget {
 }
 
 class _BackupScreenState extends State<BackupScreen> {
-  static const _groups = {
-    '书架与目录': ['books', 'chapters', 'book_groups'],
-    '本地书籍文件和目录': ['local'],
-    '书源与订阅源': ['book_sources', 'rssSources'],
-    '规则、辅助按键和朗读引擎': ['replace_rules', 'txtTocRules', 'dictRules', 'keyboardAssists', 'httpTTS', 'ruleSubs'],
-    '书签与收藏': ['bookmarks', 'rssStars'],
-    '阅读记录': ['readRecord'],
-    '阅读与显示设置': ['settings'],
-    '搜索历史': ['search_keywords'],
-  };
-  late final Set<int> _ignored = {
-    if (widget.settings['restoreIgnore'] case final List indices)
-      for (final index in indices.whereType<int>())
-        if (index >= 0 && index < _groups.length) index,
-  };
-  Future<void> _exclusions() => showModalBottomSheet<void>(
-    context: context,
-    useSafeArea: true,
-    builder: (_) => RestoreIgnorePanel(
-      items: _groups.keys.toList(),
-      initial: List.generate(_groups.length, _ignored.contains),
-      save: (index, value) async {
-        if (value) {
-          _ignored.add(index);
-        } else {
-          _ignored.remove(index);
-        }
-        await widget.onSettings({'restoreIgnore': _ignored.toList()});
-        if (mounted) setState(() {});
+  Future<void> _exclusions() {
+    final flags = restoreFlags(widget.settings['restoreIgnoreConfig']);
+    return restoreIgnoreDialog(context, widget.colors,
+      [for (final key in restorePreferences.keys) flags[key] == true],
+      (index, value) async {
+        final key = restorePreferences.keys.elementAt(index);
+        await widget.onSettings({'restoreIgnoreConfig': {...flags, key: value}});
+        flags[key] = value;
       },
-    ),
-  );
+    );
+  }
+
+  Future<void> _tableExclusions() {
+    final ignored = _ignoredTables(widget.settings);
+    return showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (_) => RestoreIgnorePanel(
+        title: '按数据类型忽略',
+        items: _restoreTables.keys.toList(),
+        initial: List.generate(_restoreTables.length, ignored.contains),
+        save: (index, value) async {
+          final next = {...ignored}..remove(index);
+          if (value) next.add(index);
+          await widget.onSettings({'restoreIgnore': next.toList()});
+          ignored..clear()..addAll(next);
+        },
+      ),
+    );
+  }
+
   Map<String, List<dynamic>> _servers = {};
   String _selected = '';
   bool _serversReadable = true;
@@ -1762,16 +1843,13 @@ class _BackupScreenState extends State<BackupScreen> {
       stopDownloads(widget.library);
       await stopSourceChecks(widget.library);
       if (!mounted) return '';
-      final result = await widget.library.restore(
-        file.path,
-        exclude: [for (final index in _ignored) ..._groups.values.elementAt(index)],
-      );
-      // BackupConfig excludes the image memory budget for this device.
-      final settings = {...result['settings'] as Map}..remove('bitmapCacheSize');
+      final excluded = restoreExclusions(widget.settings);
+      final result = await widget.library.restore(file.path, exclude: excluded.toList());
+      final settings = {...result['settings'] as Map};
       final hasRule = settings.containsKey('directLinkUploadRule');
       final rule = settings.remove('directLinkUploadRule');
       final pending = result['androidLocalPending'];
-      final options = pending == null ? portableSettings(settings) : androidSettings(settings);
+      final options = restoredSettings(settings, widget.settings, excluded, android: pending != null);
       var skipped = 0;
       if (pending == null) {
         for (final key in ['dayCover', 'nightCover']) {
@@ -1784,7 +1862,7 @@ class _BackupScreenState extends State<BackupScreen> {
           }
         }
       }
-      if (pending == null && options['readingStyle'] is Map) {
+      if (pending == null && !excluded.contains('readConfig') && options['readingStyle'] is Map) {
         final style = options['readingStyle'] as Map;
         final restored = <String, bool>{};
         for (final layout in customFontLayouts(style)) {
@@ -2435,6 +2513,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 () => _automaticDav(!_cloudBackup, upload: true),
                 trailing: Switch(value: _cloudBackup,
                     onChanged: _busy ? null : (value) => _automaticDav(value, upload: true))),
+            _row('按数据类型忽略', '选择恢复时跳过的书架、书源、规则等数据', _tableExclusions),
             for (final action in ['本地副本', '保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '远程导入原版账号', '本地读取升级前书库'])
               _row(action, '', () => _run(action)),
             ],

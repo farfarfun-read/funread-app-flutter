@@ -366,6 +366,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           _report('无法导入旧版偏好，已保留原文件  $error');
         }
       }
+      if (Platform.isAndroid && !_options.containsKey('restoreIgnoreConfig')) {
+        final flags = await legacyRestorePreferences(support.parent);
+        if (flags.isNotEmpty) _options['restoreIgnoreConfig'] = flags;
+      }
       if (!mounted) return;
       final Map style = _options['readingStyle'] ?? const {};
       if (!_options.containsKey('fontSize') && !style.keys.any(
@@ -1529,6 +1533,10 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             settings: _options,
             onSettings: (values) async {
               if (!mounted || values.isEmpty) return;
+              if (values.length == 1 && const {'restoreIgnore', 'restoreIgnoreConfig'}.contains(values.keys.first)) {
+                await _save(values.keys.first, values.values.first, report: false);
+                return;
+              }
               if (values.containsKey('night') && !values.containsKey('themeMode')) _options.remove('themeMode');
               if (values['changeSource'] case final Map restored) {
                 values['changeSource'] = {...?_options['changeSource'] as Map?, ...restored};

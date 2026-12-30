@@ -54,6 +54,7 @@ List sourceManagementOrder(int mode, bool ascending, List values, List labels) =
     _process<List>(43, jsonEncode([mode, ascending, values, labels]));
 
 Map sourcePolicy(Map input) => _process<Map>(39, jsonEncode(input));
+Map backupPlan(List<String> groups) => _process<Map>(49, jsonEncode(groups));
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));
 
