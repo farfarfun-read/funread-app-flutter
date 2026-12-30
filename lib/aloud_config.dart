@@ -241,10 +241,7 @@ class AloudPreferences extends StatelessWidget {
             )),
             if (value != null) ...[
               const SizedBox(width: 8),
-              SizedBox(width: 46, child: Switch(value: value,
-                thumbColor: switches.thumbColor, trackColor: switches.trackColor,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: enabled ? (_) => activate(item) : null)),
+              ReaderSwitch(value: value, onChanged: enabled ? (_) => activate(item) : null),
             ],
           ]),
         ),
@@ -252,7 +249,7 @@ class AloudPreferences extends StatelessWidget {
     }
     final background = Color(config['background']);
     return Theme(
-      data: ThemeData(useMaterial3: false, brightness: readerBrightness(background)),
+      data: ThemeData(useMaterial3: false, brightness: readerBrightness(background), switchTheme: switches),
       child: Material(color: background, child: Scrollbar(thickness: 4, radius: Radius.zero,
         child: SingleChildScrollView(
           child: Column(key: contentKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

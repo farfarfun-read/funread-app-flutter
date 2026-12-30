@@ -146,8 +146,9 @@ class _NarrationPanelState extends State<NarrationPanel> {
               onTap: _updating ? null : () => _rate(!widget.followSystem, widget.speed),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(child: Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(follow, style: text))),
-                SizedBox(width: 46, height: 43, child: Switch(value: widget.followSystem, activeThumbColor: widget.accent,
-                  onChanged: _updating ? null : (value) => _rate(value, widget.speed))),
+                SwitchTheme(data: readerSwitchTheme(widget.accent, ink == Colors.white), child:
+                  ReaderSwitch(value: widget.followSystem,
+                    onChanged: _updating ? null : (value) => _rate(value, widget.speed))),
               ]),
             )),
           ],

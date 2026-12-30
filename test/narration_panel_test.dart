@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/narration_panel.dart';
-import 'package:funread_app_flutter/reader_theme.dart' show ReaderSliderThumb;
+import 'package:funread_app_flutter/reader_theme.dart' show ReaderSliderThumb, ReaderSwitch;
 
 class _Voice {
   int minutes = 0, speed = 5;
@@ -55,6 +55,10 @@ void main() {
     expect(tester.getSize(find.text('下一章')).height, 22);
     expect(tester.getCenter(find.text('上一章')).dy, 441);
     expect(tester.getCenter(find.text('0 分钟')).dy, 483);
+    final track = find.descendant(of: find.byType(ReaderSwitch), matching: find.byType(AnimatedContainer));
+    expect(tester.getSize(track), const Size(22, 14));
+    expect(tester.getCenter(track), tester.getCenter(find.byType(Switch)));
+    expect(tester.getSize(find.byType(Switch)), const Size(46, 43));
     final speedStyle = SliderTheme.of(tester.element(find.byType(Slider).last));
     expect(speedStyle.thumbShape, isA<ReaderSliderThumb>());
     expect(speedStyle.disabledActiveTrackColor, speedStyle.disabledInactiveTrackColor);

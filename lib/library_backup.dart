@@ -2449,7 +2449,7 @@ class _BackupScreenState extends State<BackupScreen> {
       _status = '更改尚未保存，请点「保存账号」验证并保存';
     });
     return _row(title, summary, save == null ? null : () => change(!value),
-        trailing: Switch(value: value, onChanged: _busy || save == null ? null : change));
+        trailing: ReaderSwitch(value: value, onChanged: _busy || save == null ? null : change));
   }
 
   @override
@@ -2530,16 +2530,16 @@ class _BackupScreenState extends State<BackupScreen> {
                 label('restore_ignore_summary', '恢复时忽略一些内容不恢复，方便不同手机配置不同'), _exclusions),
             _row(label('only_latest_backup_t', '仅保留最新备份'),
                 label('only_latest_backup_s', '本地备份仅保留最新备份文件'), () => _keepLatest(!_latest),
-                trailing: Switch(value: _latest,
+                trailing: ReaderSwitch(value: _latest,
                     onChanged: _busy ? null : _keepLatest)),
             _row(label('auto_check_new_backup_t', '自动检查新备份'),
                 label('auto_check_new_backup_s', '启动时检查 WebDAV 上是否有更新的备份'),
                 () => _automaticDav(!_checkBackups),
-                trailing: Switch(value: _checkBackups,
+                trailing: ReaderSwitch(value: _checkBackups,
                     onChanged: _busy ? null : _automaticDav)),
             _row('自动备份到 WebDAV', '每天最多一次，仅使用已保存并确认的账号',
                 () => _automaticDav(!_cloudBackup, upload: true),
-                trailing: Switch(value: _cloudBackup,
+                trailing: ReaderSwitch(value: _cloudBackup,
                     onChanged: _busy ? null : (value) => _automaticDav(value, upload: true))),
             _row('按数据类型忽略', '选择恢复时跳过的书架、书源、规则等数据', _tableExclusions),
             for (final action in ['本地副本', '保存账号', '远程恢复', '本地导出原版 ZIP', '本地导入原版账号', '远程导入原版账号', '本地读取升级前书库'])

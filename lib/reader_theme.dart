@@ -28,6 +28,36 @@ SwitchThemeData readerSwitchTheme(Color accent, bool night) {
   return SwitchThemeData(thumbColor: colors(true), trackColor: colors(false));
 }
 
+/// SwitchCompat's 22 dp track is shorter than Flutter's 33 dp Material track.
+/// Leave thumb motion, dragging, focus and semantics to the actual Switch.
+class ReaderSwitch extends StatelessWidget {
+  const ReaderSwitch({super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = SwitchTheme.of(context);
+    final track = theme.trackColor?.resolve({
+      if (value) WidgetState.selected,
+      if (onChanged == null) WidgetState.disabled,
+    });
+    return SizedBox(width: 46, height: 43, child: Stack(alignment: Alignment.center, children: [
+      if (track != null) AnimatedContainer(
+        duration: kThemeAnimationDuration, width: 22, height: 14,
+        decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(7)),
+      ),
+      Positioned.fill(child: Switch(
+        value: value, onChanged: onChanged,
+        thumbColor: theme.thumbColor,
+        trackColor: track == null ? null : const WidgetStatePropertyAll(Colors.transparent),
+        trackOutlineWidth: track == null ? null : const WidgetStatePropertyAll(0),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      )),
+    ]));
+  }
+}
+
 // Android dims the screen once, even when a second dialog opens above the first.
 // Keep the route's hit barrier and the dialog state, and paint only the top scrim.
 Future<T?> readerDialog<T>({
@@ -156,7 +186,7 @@ Widget preferenceValue(Map colors, String title) => Container(
 Widget preferenceSwitch(Map colors, String title, String summary, bool value, ValueChanged<bool>? change,
     {Widget? leading, VoidCallback? hold}) =>
     preferenceRow(colors, title, summary, change == null ? null : () => change(!value), leading: leading, hold: hold,
-        trailing: Switch(value: value, onChanged: change));
+        trailing: ReaderSwitch(value: value, onChanged: change));
 
 // view_preference.xml uses a fixed gap between the title and its wrapping summary.
 Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap, {
@@ -176,11 +206,15 @@ Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap
         final scaler = MediaQuery.textScalerOf(context);
         final titleSize = scaler.scale(16);
         final summarySize = scaler.scale(13);
+        // Keep the 4 dp font padding outside the scaled title line.
+        final label = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, height: titleSize > 0 ? 1.25 + 4 / titleSize : null,
+                letterSpacing: 0, color: titleColor ?? Color(colors['text'])));
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // Keep the 4 dp font padding outside the scaled title line.
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, height: titleSize > 0 ? 1.25 + 4 / titleSize : null,
-                  letterSpacing: 0, color: titleColor ?? Color(colors['text']))),
+          if (summary.isEmpty && trailing is ReaderSwitch)
+            Transform.translate(offset: const Offset(0, -1), child: label)
+          else
+            label,
           if (summary.isNotEmpty) ...[
             const SizedBox(height: 3),
             // Round once so Latin runs in a CJK summary don't add an extra pixel.
@@ -197,7 +231,7 @@ Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap
       })),
       if (trailing != null) ...[
         const SizedBox(width: 8),
-        if (trailing is Switch) SizedBox(width: 46, height: 43, child: trailing) else trailing,
+        trailing,
       ],
     ]),
   ),
