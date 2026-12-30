@@ -466,20 +466,25 @@ Uri? _loginLink(Map source, Uri origin, String address) {
   return null;
 }
 
-Future<void> _showLoginHeader(BuildContext context, Map source, Uri origin) async {
+Future<void> _showLoginHeader(BuildContext context, Map source, Uri origin, {Map? aliyun}) async {
   // Only this user-initiated view may read the current source's saved cookie.
   // Never insert it into the form, a script, or a WebView.
   final active = {...source, #session: true};
-  final cookie = await sourceCookie(active, origin);
+  Future<String?> readHeader() async {
+    if (aliyun != null) return (await AliyunSpeech.read(aliyun))?.loginHeader;
+    final cookie = await sourceCookie(active, origin);
+    return cookie == null ? null : jsonEncode({'Cookie': cookie});
+  }
+  final header = await readHeader();
   if (!context.mounted) return;
-  final header = cookie == null ? null : jsonEncode({'Cookie': cookie});
+  final name = aliyun != null ? 'X-NLS-Token' : 'Cookie';
   var visible = false;
   final copy = await showDialog<bool>(
     context: context,
     builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
       title: Text(context.label('login_header', '登录头')),
       scrollable: true,
-      content: Text(header == null ? '尚未登录' : visible ? header : 'Cookie ••••••\n登录头可用于登录，请勿分享。'),
+      content: Text(header == null ? '尚未登录' : visible ? header : '$name ••••••\n登录头可用于登录，请勿分享。'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('close', '关闭'))),
         if (header != null)
@@ -490,13 +495,21 @@ Future<void> _showLoginHeader(BuildContext context, Map source, Uri origin) asyn
     )),
   );
   if (copy != true || header == null || !context.mounted) return;
-  if (await sourceCookie(active, origin) != cookie) throw const FormatException('登录状态已过期或变更');
+  if (await readHeader() != header) throw const FormatException('登录状态已过期或变更');
   if (context.mounted) await Clipboard.setData(ClipboardData(text: header));
 }
 
 Future<void> showSpeechLogin(BuildContext context, Map engine, {bool ifNeeded = false}) async {
   final source = speechLoginSource(engine);
   if (source == null) throw const FormatException('登录url不能为空');
+  if (await AliyunSpeech.matches(engine)) {
+    if (ifNeeded && await AliyunSpeech.read(engine) != null) return;
+    if (context.mounted) await showSourceLogin(context, source, aliyun: engine);
+    return;
+  }
+  if ((source['loginUrl'] as String).contains('JavaImporter')) {
+    throw const FormatException('此登录脚本需要 Java 扩展，请使用内置规则');
+  }
   if (ifNeeded && await sourceCookie(source, loginOrigin(source)) != null) return;
   if (context.mounted) await showSourceLogin(context, source);
 }
@@ -512,10 +525,11 @@ Future<void> manageSpeechLogin(BuildContext context, Map? engine, String action)
   if (action == 'remove') return clearSpeechLogin(engine);
   final source = speechLoginSource(engine);
   if (source == null) throw const FormatException('尚未登录');
-  await _showLoginHeader(context, source, loginOrigin(source));
+  final trusted = await AliyunSpeech.matches(engine);
+  if (context.mounted) await _showLoginHeader(context, source, loginOrigin(source), aliyun: trusted ? engine : null);
 }
 
-Future<void> showSourceLogin(BuildContext context, Map source) async {
+Future<void> showSourceLogin(BuildContext context, Map source, {Map? aliyun}) async {
   final origin = loginOrigin(source);
   if (![true, 1].contains(source['enabledCookieJar'])) throw const FormatException('请先在来源编辑页启用 Cookie');
   final String login = (source['loginUrl'] ?? '').trim();
@@ -525,7 +539,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
   ));
   final rows = scripted ? loginRows(source['loginUi']) : <Map>[];
   final uri = login.isEmpty || scripted ? origin : _loginLink(source, origin, login);
-  final method = await showDialog<String>(
+  final method = aliyun != null ? 'aliyun' : await showDialog<String>(
     context: context,
     builder: (dialog) => AlertDialog(
       title: const Text('登录到来源'),
@@ -564,7 +578,9 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
         'accent': colors.primary.toARGB32(),
         'button': 0x63acacac,
         'pressed': 0x63858585,
-        'rows': method == 'form' ? rows : const [
+        'rows': method == 'aliyun' ? [
+          for (final row in rows) {...row, if (row['title'] == 'AccessKeySecret') 'type': 'password'},
+        ] : method == 'form' ? rows : const [
           {'index': 0, 'type': 'password', 'title': 'Cookie', 'value': ''},
         ],
       },
@@ -573,7 +589,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
         submitting = true;
         try {
           if (action == 'header') {
-            await _showLoginHeader(dialog, source, origin);
+            await _showLoginHeader(dialog, source, origin, aliyun: aliyun);
             return;
           }
           if (action == 'log') {
@@ -583,11 +599,34 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
             return;
           }
           if (action == 'remove') {
-            await saveSession(source, null);
+            if (aliyun != null) {
+              await clearSpeechLogin(aliyun);
+            } else {
+              await saveSession(source, null);
+            }
             return;
           }
           final List values = data!['values'];
           final int? button = data['index'];
+          if (aliyun != null) {
+            final accepted = await showDialog<bool>(
+              context: dialog,
+              builder: (alert) => AlertDialog(
+                title: const Text('登录阿里云语音'),
+                scrollable: true,
+                content: const Text('仅向阿里云上海节点 nls-meta.cn-shanghai.aliyuncs.com 提交访问密钥 ID 和签名，'
+                    '用于申请临时令牌。访问密钥不会保存。应用标识和令牌加密保存在本机，仅供本引擎合成朗读使用。'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(alert), child: Text(alert.label('cancel', '取消'))),
+                  FilledButton(onPressed: () => Navigator.pop(alert, true), child: Text(alert.label('login', '登录'))),
+                ],
+              ),
+            );
+            if (accepted != true || !dialog.mounted) return;
+            await AliyunSpeech.login(aliyun, values, current: () => dialog.mounted && ModalRoute.isCurrentOf(dialog) == true);
+            if (dialog.mounted) Navigator.pop(dialog);
+            return;
+          }
           if (method == 'form' && button == null && rows.every((row) => row['type'] == 'button')) {
             Navigator.pop(dialog);
             return;
@@ -606,7 +645,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
           await saveSession(source, cookie);
           if (dialog.mounted) Navigator.pop(dialog);
         } catch (e, stack) {
-          diagnostics.record('来源登录', e, stack);
+          if (aliyun == null) diagnostics.record('来源登录', e, stack);
           if (dialog.mounted) {
             await showDialog<void>(
               context: dialog,

@@ -1,10 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
+import 'dart:typed_data' show BytesBuilder;
 
+import 'package:crypto/crypto.dart' show Hmac, sha1;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
 import 'api.dart';
+
+part 'speech_aliyun.dart';
 
 const _storage = FlutterSecureStorage();
 

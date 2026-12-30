@@ -439,9 +439,23 @@ String speechRequest(Map engine, String text, int rate) {
   return request;
 }
 
+Future<_Response> _speechResponse(Map engine, String text, int rate, void Function(void Function()) cancel,
+    {Future<void> Function(List<int>)? receive}) async {
+  final trusted = await AliyunSpeech.matches(engine);
+  final token = trusted ? await AliyunSpeech.read(engine) : null;
+  if (trusted && token == null) throw const FormatException('请先登录阿里云语音');
+  try {
+    final url = token != null ? token.request(text, rate) : await Isolate.run(() => speechRequest(engine, text, rate));
+    return await _request(url, source: engine, optionsAllowed: true, cancel: cancel,
+        speech: true, speechChunk: receive, aliyun: token);
+  } catch (_) {
+    // URLs and provider errors may expose text, account IDs or credentials.
+    throw const FormatException('未能获取完整语音，请检查网络、登录状态或朗读引擎');
+  }
+}
+
 Future<Uint8List> onlineSpeech(Map engine, String text, int rate, void Function(void Function()) cancel) async {
-  final url = await Isolate.run(() => speechRequest(engine, text, rate));
-  final data = (await _request(url, source: engine, optionsAllowed: true, cancel: cancel, speech: true)).data;
+  final data = (await _speechResponse(engine, text, rate, cancel)).data;
   if (data.isEmpty) throw const FormatException('未收到语音数据');
   return data;
 }
@@ -450,8 +464,7 @@ Future<void> streamOnlineSpeech(
   Map engine, String text, int rate, void Function(void Function()) cancel,
   Future<void> Function(List<int> chunk) receive,
 ) async {
-  final url = await Isolate.run(() => speechRequest(engine, text, rate));
-  await _request(url, source: engine, optionsAllowed: true, cancel: cancel, speech: true, speechChunk: receive);
+  await _speechResponse(engine, text, rate, cancel, receive: receive);
 }
 
 Future<Uint8List> sourceImage(
@@ -635,6 +648,7 @@ Future<_Response> _request(
   void Function(HttpHeaders)? metadata,
   bool script = false,
   bool speech = false,
+  AliyunSpeech? aliyun,
   Future<void> Function(List<int> chunk)? speechChunk,
   bool login = false,
   bool optionsAllowed = false,
@@ -655,7 +669,7 @@ Future<_Response> _request(
       : bookFile
       ? 'book'
       : 'document';
-  final loginSource = speech ? speechLoginSource(source) : null;
+  final loginSource = speech && aliyun == null ? speechLoginSource(source) : null;
   if (loginSource != null && loginOrigin(loginSource).origin != url.origin) {
     throw const FormatException('登录后不可切换朗读服务地址');
   }
@@ -705,6 +719,7 @@ Future<_Response> _request(
       for (final entry in (plan['headers'] as Map).entries) {
         request.headers.set(entry.key, entry.value);
       }
+      if (aliyun != null) await aliyun.authorize(request, source);
       final session = plan['session'] && target.origin == url.origin && (!speech || count == 0 && loginSource != null)
           ? await sourceSession(loginSource ?? source, target) : null;
       if (session != null) request.headers.set(HttpHeaders.cookieHeader, session.header);
@@ -725,7 +740,7 @@ Future<_Response> _request(
       }
       // HttpClientResponse.isRedirect only recognizes 303 after a POST.
       if (const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
-        if (login) throw const FormatException('登录表单不允许重定向');
+        if (login || aliyun != null) throw const FormatException('登录请求不允许重定向');
         final next = sourceUri(response.headers.value('location') ?? '', target);
         method = _plan({
           'action': 'redirect',
@@ -739,6 +754,11 @@ Future<_Response> _request(
         target = next;
         await response.drain<void>();
         continue;
+      }
+      if (aliyun != null && (response.statusCode == HttpStatus.unauthorized ||
+          response.headers.contentType?.mimeType == 'application/json')) {
+        await aliyun.checkError(source, response.statusCode, response);
+        throw const FormatException('阿里云语音未返回有效音频');
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('HTTP ${response.statusCode}', uri: target);
@@ -756,7 +776,7 @@ Future<_Response> _request(
         if (!_plan({'action': 'speechContent', 'pattern': source['contentType'] ?? '', 'mime': type})['matched']) {
           throw const FormatException('朗读服务返回的音频类型与规则不符');
         }
-        if ((source['loginCheckJs'] as String?)?.trim().isNotEmpty == true) {
+        if (aliyun == null && (source['loginCheckJs'] as String?)?.trim().isNotEmpty == true) {
           await _checkSpeechLogin(source, target, response.statusCode, response.reasonPhrase, type);
         }
         if (response.contentLength > limit) throw const FormatException('语音数据过大');
