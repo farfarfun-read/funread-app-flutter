@@ -1933,7 +1933,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   Widget _section(String title, {bool divider = true}) => Container(
     margin: EdgeInsets.only(top: divider ? 6 : 0),
     decoration: divider ? BoxDecoration(border: Border(
-        top: BorderSide(color: Color(_colors['accent']!).withValues(alpha: .05)))) : null,
+        top: BorderSide(color: shiftReaderColor(Color(_colors['background']!), _period == 'night' ? 1.05 : .95)
+            .withAlpha(127)))) : null,
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
     child: Text(title, style: TextStyle(fontSize: 13, height: 20 / 13, fontWeight: FontWeight.bold,
         color: Color(_colors['accent']!))),

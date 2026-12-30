@@ -163,20 +163,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
         _channel.invokeMethod('height', height);
       }
     });
-    final night = config['night'] == true;
-    final hsv = HSVColor.fromColor(accent);
-    final active = night ? hsv.withValue((hsv.value * 1.1).clamp(0.0, 1.0)).toColor() : accent;
-    WidgetStateProperty<Color> colors(bool thumb) => WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.disabled)) {
-        if (thumb) return Color(night ? 0xff424242 : 0xffbdbdbd);
-        return Color(night ? 0x1affffff : 0x1f000000);
-      }
-      if (states.contains(WidgetState.selected)) {
-        return thumb ? active : active.withAlpha((active.a * 127.5).round());
-      }
-      if (thumb) return Color(night ? 0xffbdbdbd : 0xfffafafa);
-      return Color(night ? 0x4dffffff : 0x43000000);
-    });
+    final switches = readerSwitchTheme(accent, config['night'] == true);
     Widget preference(Map item) {
       final enabled = item['enabled'] != false;
       final bool? value = item['value'];
@@ -200,7 +187,7 @@ class _AloudConfigState extends State<AloudConfigPanel> {
             if (value != null) ...[
               const SizedBox(width: 8),
               SizedBox(width: 48, child: Switch(value: value,
-                thumbColor: colors(true), trackColor: colors(false),
+                thumbColor: switches.thumbColor, trackColor: switches.trackColor,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 onChanged: enabled ? (_) => _activate(item) : null)),
             ],

@@ -7,6 +7,27 @@ import 'api.dart';
 
 Brightness readerBrightness(Color color) => colorLight(color.toARGB32()) ? Brightness.light : Brightness.dark;
 
+Color shiftReaderColor(Color color, double factor) {
+  final hsv = HSVColor.fromColor(color);
+  return hsv.withValue((hsv.value * factor).clamp(0.0, 1.0)).toColor();
+}
+
+SwitchThemeData readerSwitchTheme(Color accent, bool night) {
+  final active = night ? shiftReaderColor(accent, 1.1) : accent;
+  WidgetStateProperty<Color> colors(bool thumb) => WidgetStateProperty.resolveWith((states) {
+    if (states.contains(WidgetState.disabled)) {
+      if (thumb) return Color(night ? 0xff424242 : 0xffbdbdbd);
+      return Color(night ? 0x1affffff : 0x1f000000);
+    }
+    if (states.contains(WidgetState.selected)) {
+      return thumb ? active : active.withAlpha((active.a * 127.5).round());
+    }
+    if (thumb) return Color(night ? 0xffbdbdbd : 0xfffafafa);
+    return Color(night ? 0x4dffffff : 0x43000000);
+  });
+  return SwitchThemeData(thumbColor: colors(true), trackColor: colors(false));
+}
+
 // Android dims the screen once, even when a second dialog opens above the first.
 // Keep the route's hit barrier and the dialog state, and paint only the top scrim.
 Future<T?> readerDialog<T>({
@@ -46,6 +67,7 @@ class ReaderTheme extends StatelessWidget {
     final primary = Color(config['primary']);
     final navigation = Color(config['navigation'] ?? config['background']);
     final accent = Color(config['accent'] ?? config['primary']);
+    final surface = brightness(background);
     final dark = brightness(primary) == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -57,7 +79,7 @@ class ReaderTheme extends StatelessWidget {
       ),
       child: Theme(
         data: ThemeData(
-          brightness: brightness(background),
+          brightness: surface,
           primaryColor: primary,
           dividerColor: Color(config['divider'] ?? 0x8fe0e0e0),
           useMaterial3: false,
@@ -69,16 +91,7 @@ class ReaderTheme extends StatelessWidget {
             shape: const RoundedRectangleBorder(),
             textStyle: TextStyle(fontSize: 14, color: Color(config['text'] ?? (dark ? 0xffffffff : 0xff212121))),
           ),
-          switchTheme: SwitchThemeData(
-            thumbColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.disabled)) return null;
-              return states.contains(WidgetState.selected) ? accent : null;
-            }),
-            trackColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.disabled)) return null;
-              return states.contains(WidgetState.selected) ? accent.withValues(alpha: .5) : null;
-            }),
-          ),
+          switchTheme: readerSwitchTheme(accent, config['night'] is bool ? config['night'] : surface == Brightness.dark),
           appBarTheme: AppBarThemeData(
             backgroundColor: primary,
             foregroundColor: dark ? Colors.white : Colors.black87,
@@ -137,7 +150,7 @@ Widget preferenceValue(Map colors, String title) => Container(
       borderRadius: BorderRadius.circular(18)),
   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
   child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 14, height: 1.5, color: Color(colors['text']))),
+      style: TextStyle(fontSize: 14, height: 22 / 14, letterSpacing: 0, color: Color(colors['text']))),
 );
 
 Widget preferenceSwitch(Map colors, String title, String summary, bool value, ValueChanged<bool>? change,
