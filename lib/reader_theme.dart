@@ -416,6 +416,19 @@ Future<T?> readerToolbarMenu<T>({
   );
 }
 
+Widget readerSeekBar(Slider slider, {double height = 25}) => SizedBox(height: height, child: SliderTheme(
+  data: SliderThemeData(
+    trackHeight: 2,
+    disabledThumbColor: slider.activeColor,
+    disabledInactiveTrackColor: slider.inactiveColor,
+    trackShape: const RectangularSliderTrackShape(),
+    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
+    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+    tickMarkShape: SliderTickMarkShape.noTickMark,
+  ),
+  child: slider,
+));
+
 Widget readerMenuButton<T>({
   required String tooltip,
   required PopupMenuItemBuilder<T> itemBuilder,

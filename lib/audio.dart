@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'reader_theme.dart' show readerSeekBar;
+
 const _icons = {
   'changeSource': AssetImage('assets/navigation/exchange.png'),
   'play': Icons.play_arrow,
@@ -44,19 +46,6 @@ class _AudioViewState extends State<AudioView> {
     if (action == 'timer' && mounted && minutes != null) _timer(minutes.clamp(0,180));
   }
 
-  Widget _seekBar(Slider slider, {double height = 25}) => SizedBox(height: height, child: SliderTheme(
-    data: SliderThemeData(
-      trackHeight: 2,
-      disabledThumbColor: slider.activeColor,
-      disabledInactiveTrackColor: slider.inactiveColor,
-      trackShape: const RectangularSliderTrackShape(),
-      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
-      overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-      tickMarkShape: SliderTickMarkShape.noTickMark,
-    ),
-    child: slider,
-  ));
-
   void _timer(int minutes) {
     final config = widget.config;
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -76,7 +65,7 @@ class _AudioViewState extends State<AudioView> {
               Text(template.replaceFirst('%d', '$minutes'), style: TextStyle(
                 color: dark ? Colors.white70 : const Color(0xa6000000), fontSize: 14, height: 22 / 14, letterSpacing: 0,
               )),
-              _seekBar(Slider(value: minutes.toDouble(), max: 180, divisions: 180, activeColor: Color(config['accent']),
+              readerSeekBar(Slider(value: minutes.toDouble(), max: 180, divisions: 180, activeColor: Color(config['accent']),
                 inactiveColor: dark ? const Color(0x28ffffff) : const Color(0x28000000),
                 onChanged: (v) {
                   refresh(() => minutes = v.round());
@@ -179,7 +168,7 @@ class _AudioViewState extends State<AudioView> {
                   );
                   return Row(children: [
                     timestamp(_drag ?? _values['position'] ?? 0),
-                    Expanded(child: _seekBar(Slider(
+                    Expanded(child: readerSeekBar(Slider(
                       key: ValueKey(track), max: max, activeColor: accent, inactiveColor: const Color(0x30ffffff),
                       secondaryTrackValue: position(_values['buffer']), secondaryActiveColor: accent.withAlpha(70),
                       value: position(_drag ?? _values['position']),
