@@ -339,10 +339,15 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               _report('无法读取旧版 $key，已保留原文件');
             }
           }
+          final artwork = <String, String>{};
           _options = androidPreferences(await legacy.exists() ? await legacy.readAsString() : '<map/>',
-              configs: configs, local: true);
+              configs: configs, local: true, artwork: artwork);
           _options.addAll(await legacyLocalPreferences(root));
           if (await legacyExportBookFolder(root) case final String folder) _options['exportBookPath'] = folder;
+          if (artwork.isNotEmpty) {
+            _options['customWelcome'] ??= false;
+            _options.addAll(await migrateLegacyArtwork(support, await getExternalStorageDirectory(), artwork));
+          }
         } catch (error) {
           _report('无法导入旧版偏好，已保留原文件  $error');
         }
@@ -2164,7 +2169,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       return Material(
         color: Color(_colors['background']!),
         child: _background == null
-            ? welcome(custom: _options['customWelcome'] == true)
+            ? welcome()
             : Stack(
                 fit: StackFit.expand,
                 children: [

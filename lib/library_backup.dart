@@ -98,7 +98,52 @@ Future<Map<String, dynamic>> legacyLocalPreferences(Directory data) async {
   }
 }
 
-Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}, bool local = false}) {
+const _legacyArtwork = {
+  'welcomeImagePath': 'welcome-day', 'welcomeImagePathDark': 'welcome-night',
+  'defaultCover': 'dayCover', 'defaultCoverDark': 'nightCover',
+};
+
+// v1.3.1 writes both kinds of images to externalFilesDir/covers, falling back to filesDir.
+Future<Map<String, bool>> migrateLegacyArtwork(
+  Directory support, Directory? external, Map<String, String> paths,
+) async {
+  final covers = <String, bool>{};
+  for (final slot in _legacyArtwork.values) {
+    final path = paths[slot];
+    if (path == null) continue;
+    final name = path.split('/').last;
+    if (!RegExp(r'^[0-9a-f]{32}\.[^./\\\x00-\x1f]*$').hasMatch(name)) continue;
+    final root = [support, ?external].where((dir) => path == '${dir.path}/covers/$name').firstOrNull;
+    if (root == null) continue;
+    try {
+      final source = File(path);
+      if (await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.file ||
+          await source.resolveSymbolicLinks() != '${await root.resolveSymbolicLinks()}/covers/$name') {
+        continue;
+      }
+      final cover = slot.endsWith('Cover');
+      final dir = cover ? Directory('${support.parent.path}/databases') : support;
+      if (cover) {
+        await dir.create();
+        if (await dir.resolveSymbolicLinks() != '${await support.parent.resolveSymbolicLinks()}/databases') continue;
+      }
+      final target = File('${dir.path}/$slot');
+      if (await FileSystemEntity.type(target.path, followLinks: false) != FileSystemEntityType.notFound ||
+          await FileSystemEntity.type('${target.path}.tmp', followLinks: false) != FileSystemEntityType.notFound) {
+        continue;
+      }
+      await saveArtwork(target, XFile(path));
+      if (cover) covers[slot] = true;
+    } on Exception catch (error, stack) {
+      diagnostics.record('导入旧版图片 $slot', error, stack);
+    }
+  }
+  return covers;
+}
+
+Map<String, dynamic> androidPreferences(String xml, {
+  Map configs = const {}, bool local = false, Map<String, String>? artwork,
+}) {
   final root = XmlDocument.parse(xml).rootElement;
   if (root.name.local != 'map') throw const FormatException('旧版偏好格式无效');
   final values = <String, Object?>{};
@@ -113,6 +158,8 @@ Map<String, dynamic> androidPreferences(String xml, {Map configs = const {}, boo
         values[name] = int.tryParse(value);
       case 'long' when name == 'remoteServerId':
         values[name] = int.tryParse(value);
+      case 'string' when local && _legacyArtwork.containsKey(name):
+        artwork?[_legacyArtwork[name]!] = node.innerText;
       case 'string' when local && const ['defaultBookTreeUri', 'importBookPath', 'exportBookPath'].contains(name):
         values[name] = _legacyBookFolder(node.innerText);
       case 'string' when const ['mangaFooterConfig', 'mangaColorFilter', 'doubleHorizontalPage', 'screenOrientation', 'keep_light', 'language', 'themeMode', 'defaultHomePage', 'progressBarBehavior', 'prevKeyCodes', 'nextKeyCodes', 'appTtsEngine', 'bookImportFileName', 'bookExportFileName', 'episodeExportFileName', 'exportCharset', 'searchGroup', 'searchScope'].contains(name):
