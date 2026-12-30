@@ -126,6 +126,17 @@ class _Books extends Fake implements Library {
   }
 }
 
+class _SpeechBooks extends _Books {
+  @override
+  Map get exportLabels => const {};
+  @override
+  bool get ignoreAudioFocus => false;
+  @override
+  bool get readAloudWakeLock => false;
+  @override
+  bool get pauseReadAloudWhilePhoneCalls => false;
+}
+
 class _RefreshingBooks extends _Books {
   final refreshes = <String?>[];
 
@@ -227,7 +238,7 @@ class _CachedSearchBooks extends _OnlineBooks {
 }
 
 Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size, bool chapters = false, bool select = true,
-    Future<void> Function()? idleBackup, VoidCallback? onMenuHelp,
+    Future<void> Function()? idleBackup, VoidCallback? onMenuHelp, ReaderMediaButtons? mediaButtons,
     Future<String?> Function(Map)? onBookSource, bool inBookshelf = true,
     Map<String, dynamic> layout = const {}, bool ink = false, ChapterSourceChange? onChapterSource}) => MaterialApp(
   home: LibraryReader(
@@ -236,6 +247,7 @@ Widget _reader(_Books db, {ValueChanged<Map>? style, ValueChanged<double>? size,
     inBookshelf: inBookshelf,
     onIdleBackup: idleBackup,
     onMenuHelp: onMenuHelp,
+    mediaButtons: mediaButtons,
     recordTime: false,
     fontSize: 20,
     style: {...layout, 'seconds': 2, 'selectText': select, if (chapters) 'progressBarBehavior': 'chapter'},
@@ -836,6 +848,107 @@ void main() {
     await tester.pumpAndSettle();
     expect(_pages(tester).heading, isNull);
     expect(_pages(tester).text, db.bodies.first);
+  });
+
+  testWidgets('朗读独立播放和暂停键可重复，后台媒体键按段跳转，返回先暂停，停止后关闭会话', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const files = MethodChannel('plugins.flutter.io/path_provider');
+    const session = MethodChannel('com.ryanheise.audio_session');
+    const tts = MethodChannel('flutter_tts');
+    final root = Directory.systemTemp.createTempSync('funread-voice-');
+    final spoken = <String>[];
+    Completer<int>? active;
+    final buttons = ReaderMediaButtons(() => fail('应使用打开的阅读器'));
+    buttons.configure({'readAloudByMediaButton': true});
+    HardwareKeyboard.instance.addHandler(buttons.handleKey);
+    messenger.setMockMethodCallHandler(files, (call) async => root.path);
+    messenger.setMockMethodCallHandler(session, (call) async => null);
+    messenger.setMockMethodCallHandler(tts, (call) async {
+      if (call.method == 'speak') {
+        expect(active, isNull);
+        spoken.add(call.arguments as String);
+        active = Completer<int>();
+        return active!.future;
+      }
+      if (call.method == 'stop') {
+        active?.complete(0);
+        active = null;
+      }
+      return 1;
+    });
+    addTearDown(() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      HardwareKeyboard.instance.removeHandler(buttons.handleKey);
+      buttons.dispose();
+      messenger.setMockMethodCallHandler(tts, null);
+      messenger.setMockMethodCallHandler(files, null);
+      messenger.setMockMethodCallHandler(session, null);
+      root.deleteSync(recursive: true);
+    });
+    Future<void> key(LogicalKeyboardKey code, PhysicalKeyboardKey physical) async {
+      await tester.sendKeyEvent(code, physicalKey: physical);
+      await tester.pumpAndSettle();
+    }
+    Future<void> play() => key(LogicalKeyboardKey.mediaPlay, PhysicalKeyboardKey.mediaPlay);
+    Future<void> pause() => key(LogicalKeyboardKey.mediaPause, PhysicalKeyboardKey.mediaPause);
+    Future<void> waitForSpeech() async {
+      // Opening a new session clears temporary files outside the fake clock.
+      for (var i = 0; i < 80 && active == null; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await tester.pump();
+      }
+      expect(active, isNotNull);
+    }
+    final db = _SpeechBooks()..bodies.first = '第一段\n第二段';
+    await tester.pumpWidget(_reader(db, mediaButtons: buttons));
+    await tester.pumpAndSettle();
+    await play();
+    await waitForSpeech();
+    expect(spoken, ['第一段']);
+    await play();
+    expect(active, isNotNull);
+    expect(spoken, hasLength(1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await key(LogicalKeyboardKey.mediaTrackNext, PhysicalKeyboardKey.mediaTrackNext);
+    expect(spoken, ['第一段', '第二段']);
+    expect(db.saved.last, (0, 4));
+    await pause();
+    await pause();
+    expect(active, isNull);
+    await play();
+    expect(spoken, ['第一段', '第二段', '第二段']);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReadingPages), findsOneWidget);
+    expect(active, isNull);
+    await play();
+    expect(active, isNotNull);
+    buttons.configure({});
+    await key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);
+    expect(active, isNull);
+    await play();
+    expect(active, isNull);
+    expect(spoken, hasLength(4));
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    buttons.configure({'readAloudByMediaButton': true});
+    final chapters = _SpeechBooks()..bodies.first = '开头\n下一段';
+    await tester.pumpWidget(_reader(chapters, mediaButtons: buttons, layout: const {'mediaButtonPerNext': true}));
+    await tester.pumpAndSettle();
+    await key(LogicalKeyboardKey.mediaPlayPause, PhysicalKeyboardKey.mediaPlayPause);
+    await waitForSpeech();
+    expect(spoken, hasLength(5));
+    expect(spoken.last, '开头');
+    await key(LogicalKeyboardKey.mediaTrackNext, PhysicalKeyboardKey.mediaTrackNext);
+    expect(spoken.last, chapters.bodies[1]);
+    expect(chapters.saved.last, (1, 0));
+    await key(LogicalKeyboardKey.mediaTrackPrevious, PhysicalKeyboardKey.mediaTrackPrevious);
+    expect(spoken.last, '开头');
+    expect(chapters.saved.last, (0, 0));
+    await key(LogicalKeyboardKey.mediaPlayPause, PhysicalKeyboardKey.mediaPlayPause);
+    expect(active, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('restoring a speech rule never grants consent to transmit book text', (tester) async {

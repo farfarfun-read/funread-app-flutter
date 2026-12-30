@@ -54,6 +54,9 @@ void main() {
     expect(buttons.start(AppLifecycleState.paused), true);
     buttons.reader = () => steps.add('reader');
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.sendKeyEvent(LogicalKeyboardKey.mediaPause, physicalKey: PhysicalKeyboardKey.mediaPause);
+    await tester.sendKeyEvent(LogicalKeyboardKey.mediaStop, physicalKey: PhysicalKeyboardKey.mediaStop);
+    expect(steps, ['last']);
     await tester.sendKeyEvent(LogicalKeyboardKey.mediaPlayPause, physicalKey: PhysicalKeyboardKey.mediaPlayPause);
     await tester.sendKeyEvent(LogicalKeyboardKey.mediaTrackNext, physicalKey: PhysicalKeyboardKey.mediaTrackNext);
     buttons.reader = null;
@@ -143,6 +146,23 @@ void main() {
     speech.timer.set(1);
     speech.close();
     await tester.pump(const Duration(minutes: 2));
+    expect(stops, 1);
+  });
+
+  testWidgets('朗读暂停重设每分钟的起点，恢复后不沿用暂停前只剩几秒的定时', (tester) async {
+    var stops = 0;
+    final voice = Narration(onPause: () {}, play: () {}, skip: (_) {}, stop: () => stops++)..playing = true;
+    addTearDown(voice.close);
+    voice.timer.set(1);
+    await tester.pump(const Duration(seconds: 55));
+    voice.pause();
+    await tester.pump(const Duration(seconds: 1));
+    voice.playing = true;
+    await tester.pump(const Duration(seconds: 4));
+    expect(voice.timer.minutes, 1);
+    expect(stops, 0);
+    await tester.pump(const Duration(seconds: 55));
+    expect(voice.timer.minutes, 0);
     expect(stops, 1);
   });
 

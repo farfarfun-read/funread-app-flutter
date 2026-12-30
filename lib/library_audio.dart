@@ -101,16 +101,24 @@ class ReaderMediaButtons {
 
   bool handleKey(KeyEvent event) {
     if (event is! KeyDownEvent || event.synthesized) return false;
-    final button = switch (event.logicalKey) {
-      LogicalKeyboardKey.mediaPlayPause || LogicalKeyboardKey.mediaPlay || LogicalKeyboardKey.headsetHook => MediaButton.media,
-      LogicalKeyboardKey.mediaTrackPrevious => MediaButton.previous,
-      LogicalKeyboardKey.mediaTrackNext => MediaButton.next,
+    final command = switch (event.logicalKey) {
+      LogicalKeyboardKey.mediaPlayPause || LogicalKeyboardKey.headsetHook => MediaAction.playPause,
+      LogicalKeyboardKey.mediaPlay => MediaAction.play,
+      LogicalKeyboardKey.mediaPause => MediaAction.pause,
+      LogicalKeyboardKey.mediaStop => MediaAction.stop,
+      LogicalKeyboardKey.mediaTrackPrevious => MediaAction.skipToPrevious,
+      LogicalKeyboardKey.mediaTrackNext => MediaAction.skipToNext,
       _ => null,
     };
-    if (button == null) return false;
+    if (command == null) return false;
     final handler = _service;
-    if (handler == null) return button == MediaButton.media && start(WidgetsBinding.instance.lifecycleState);
-    unawaited(handler.then((player) => player.click(button)).catchError((Object error, StackTrace stack) {
+    if (handler == null) {
+      return (command == MediaAction.play || command == MediaAction.playPause) &&
+          start(WidgetsBinding.instance.lifecycleState);
+    }
+    unawaited(handler.then((player) async {
+      if (identical(_buttons, this)) await player._hardwareKey(command);
+    }).catchError((Object error, StackTrace stack) {
       diagnostics.record('耳机按键', error, stack);
     }));
     return true;
@@ -313,6 +321,9 @@ class Narration {
     if (_closed) return;
     _request++;
     _resources.release(transient: transient);
+    // BaseReadAloudService restarts its minute tick on pause. Audiobook
+    // playback keeps its existing tick instead.
+    timer..suspend()..start();
     onPause();
     _owner?._notify();
   }
@@ -641,6 +652,30 @@ class _Player extends BaseAudioHandler {
     });
   }
 
+  Future<void> _hardwareKey(MediaAction command) async {
+    final active = narration != null || _ready;
+    switch (command) {
+      case MediaAction.play:
+        if (!active) {
+          await click();
+        } else if (!_notice.playing) {
+          await play();
+        }
+      case MediaAction.pause:
+        if (active) await pause();
+      case MediaAction.stop:
+        if (active || loading) await stop();
+      case MediaAction.skipToPrevious:
+        await click(MediaButton.previous);
+      case MediaAction.skipToNext:
+        await click(MediaButton.next);
+      case MediaAction.playPause:
+        await click();
+      default:
+        break;
+    }
+  }
+
   @override
   Future<void> click([MediaButton button = MediaButton.media]) async {
     if (narration != null || _ready) {
@@ -773,6 +808,8 @@ class _Player extends BaseAudioHandler {
       narration?.timer.addTen();
     } else if (name == 'Timer' && narration == null && _ready) {
       _timer.addTen();
+    } else if (name == 'Stop' && narration == null && (_ready || loading)) {
+      await stop();
     }
   }
 
