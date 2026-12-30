@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart' show importKind;
 import 'app_labels.dart';
+import 'legacy_book_source.dart';
 import 'reader_theme.dart' show readerMenuButton, ruleInput;
 import 'search_scope.dart' show orderedSourceGroups;
 import 'selection_bar.dart' show selectionCount;
@@ -85,7 +86,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   final edits = <Map, Map>{};
   static final _placeholder = RegExp(r'\{\{(?:key|page|speakText|speakSpeed)\}\}');
   static final _script = RegExp(r'@js:|<js>|\{\{|jsLib|loginCheckJs|payAction|javascript:', caseSensitive: false);
-  late final scripted = widget.rows.any((row) => _script.hasMatch(row.toString().replaceAll(_placeholder, '')));
+  bool _hasScript() => widget.rows.any((row) => _script.hasMatch((edits[row] ?? row).toString().replaceAll(_placeholder, '')));
+  late bool scripted = _hasScript();
   late final selected = {for (final row in widget.rows) if (old(row) == null || !replacement && newer(row)) row};
   late final keep = {for (final key in importOptions.keys) key: widget.options[key] == true};
   String target = '';
@@ -224,7 +226,8 @@ class _ImportRowsState extends State<ImportRowsPanel> {
       builder: (_) => Theme(data: theme, child: CodeEditorPanel(
         code: const JsonEncoder.withIndent('  ').convert(edits[row] ?? row),
         save: (text) async {
-          final value = jsonDecode(text);
+          final parsed = jsonDecode(text);
+          final value = widget.kind == 'bookSource' && parsed is Map ? normalizeBookSource(parsed) : parsed;
           if (value is! Map || importIdentity(widget.kind, value) != importIdentity(widget.kind, row)) {
             throw const FormatException('预览时不可更改来源地址或规则标识');
           }
@@ -235,7 +238,11 @@ class _ImportRowsState extends State<ImportRowsPanel> {
               value[group] != null && value[group] is! String) {
             throw const FormatException('请检查来源名称和分组');
           }
-          if (mounted) setState(() => edits[row] = value);
+          if (!mounted) return;
+          setState(() {
+            edits[row] = value;
+            scripted = _hasScript();
+          });
         },
       )),
     ));

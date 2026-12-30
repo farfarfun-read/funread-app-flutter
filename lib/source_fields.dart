@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'keyboard_assists.dart';
+import 'legacy_book_source.dart';
 import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'source_guide.dart';
@@ -170,7 +171,8 @@ Map pastedSource(String text, bool rss) {
   if (text.length > 8 << 20) throw const FormatException('来源配置过大');
   try {
     final data = jsonDecode(text);
-    final row = !rss && data is List ? data.firstOrNull : data;
+    final item = !rss && data is List ? data.firstOrNull : data;
+    final row = !rss && item is Map ? normalizeBookSource(item) : item;
     if (row is! Map || importKind(row.keys.cast<String>().toList()) != (rss ? 'rssSource' : 'bookSource') ||
         row[rss ? 'sourceName' : 'bookSourceName'] is! String ||
         row[rss ? 'sourceUrl' : 'bookSourceUrl'] is! String ||

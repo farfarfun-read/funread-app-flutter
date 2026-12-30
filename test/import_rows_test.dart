@@ -276,6 +276,36 @@ void main() {
     expect(find.text('确认'), findsOneWidget);
   });
 
+  testWidgets('预览编辑兼容旧书源，重新识别脚本且只在确认后提交转换结果', (tester) async {
+    Map? saved;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportRowsPanel(
+        kind: 'bookSource', previous: const {}, options: const {},
+        rows: const [{'bookSourceUrl': 'https://old.invalid', 'bookSourceName': '原名'}],
+        saveSources: (pairs) async { saved = pairs.single.last; },
+      ))), child: const Text('预览'),
+    )))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('预览'));
+    expect(find.text('请确认来源可信。'), findsNothing);
+    await tap(find.text('打开'));
+    await tester.enterText(find.byType(TextField),
+        '{"bookSourceUrl":"https://old.invalid","bookSourceName":"旧书源","ruleSearchUrl":"q=searchKey&p=searchPage-1",'
+        '"ruleSearchName":"@js:result","ruleBookContent":"article@text"}');
+    await tap(find.byTooltip('保存'));
+    expect(saved, isNull);
+    expect(find.text('旧书源'), findsOneWidget);
+    expect(find.text('请确认来源可信。'), findsOneWidget);
+    await tap(find.text('确认'));
+    expect(saved!['searchUrl'], 'q={{key}}&p={{page-1}}');
+    expect(saved!['ruleSearch'], {'name': '@js:result'});
+    expect(saved!['ruleContent'], {'content': 'article@text'});
+    expect(saved!.containsKey('ruleSearchUrl'), isFalse);
+  });
+
   testWidgets('书源和订阅源即时共享保留选项，取消或返回时不写入来源', (tester) async {
     final options = <String, bool>{};
     final changes = <(String, bool)>[];

@@ -86,7 +86,7 @@ Future<List<Map>?> downloadSourceList(List urls, {
       if (type != kind || type != 'bookSource' && type != 'rssSource') {
         throw const FormatException('下载内容与所选订阅类型不一致');
       }
-      rows.add(item);
+      rows.add(normalizeBookSource(item));
     }
   }
   if (rows.isEmpty) throw const FormatException('配置为空');
@@ -459,7 +459,7 @@ extension _Incoming on _LibraryHomeState {
       if (!mounted || batch == null) return;
       rows = batch;
     } else {
-      rows = (data is List ? data : [data]).cast<Map>();
+      rows = (data is List ? data : [data]).cast<Map>().map(normalizeBookSource).toList();
     }
     if (rows.isEmpty) throw const FormatException('配置为空');
     if (expected == null && data is List && rows.every((row) =>

@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_sources.dart';
+import 'package:funread_app_flutter/legacy_book_source.dart';
+import 'package:funread_app_flutter/source_fields.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/source_session.dart';
 
@@ -23,6 +25,70 @@ final class _SourceAssets extends CachingAssetBundle {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  const legacy = {
+    'bookSourceName': '旧音频', 'bookSourceUrl': 'https://old.invalid', 'bookSourceType': 'AUDIO',
+    'serialNumber': 7, 'enable': false, 'httpUserAgent': '测试 UA', 'bookSourceGroup': '甲',
+    'ruleBookUrlPattern': '/books/.*', 'ruleSearchUrl': '/find@q=searchKey&p={searchPage+1}|charset=gbk@Header:{"X":"A"}',
+    'ruleFindUrl': '推荐::/a?p=searchPage&&排行::/b/{{searchPage+2}}?q={{searchKey}}\r\n更多::/c/{a,b}',
+    'ruleSearchList': '-+li|tr', 'ruleSearchName': 'a@text|b@text#(甲|乙)#丙', 'ruleSearchIntroduce': '简介&题记',
+    'ruleSearchNoteUrl': 'a@href', 'ruleFindList': '@CSS:#list|other', 'ruleFindName': 'span&&b@text',
+    'ruleBookInfoInit': '@XPath://a|//b', 'ruleBookName': 'h1@text', 'ruleChapterUrl': 'a@href',
+    'ruleChapterList': '//a|//b', 'ruleChapterName': 'text', 'ruleContentUrl': 'href', 'ruleChapterUrlNext': 'next',
+    'ruleBookContent': r'$article@text', 'ruleBookContentReplace': '##foo|bar##baz',
+    'ruleContentUrlNext': '@js:result + "#literal&x"',
+  };
+  test('旧书源对象或数组首项转换完整规则，经过本机书库再次导出仍能粘贴', () async {
+    final row = pastedSource(jsonEncode(legacy), false);
+    expect(pastedSource(jsonEncode([legacy, {'bookSourceUrl': 'b'}]), false), row);
+    expect(row['bookSourceType'], 1);
+    expect(row['customOrder'], 7);
+    expect(row['enabled'], isFalse);
+    expect(row['enabledExplore'], isTrue);
+    expect(row['bookUrlPattern'], '/books/.*');
+    expect(jsonDecode(row['header']), {'User-Agent': '测试 UA'});
+    expect(row['searchUrl'], startsWith('/find,{\n'));
+    expect(jsonDecode((row['searchUrl'] as String).substring('/find,'.length)),
+        {'headers': '{"X":"A"}', 'charset': 'gbk', 'method': 'POST', 'body': 'q={{key}}&p={{page+1}}'});
+    expect(row['exploreUrl'], '推荐::/a?p={{page}}\n排行::/b/{{page+2}}?q={{key}}\n更多::/c/<a,b>');
+    expect(row['ruleSearch'], {
+      'bookList': '-+li||tr', 'name': 'a@text||b@text##(甲|乙)##丙', 'intro': '简介&&题记', 'bookUrl': 'a@href',
+    });
+    expect(row['ruleExplore'], {'bookList': '@CSS:#list|other', 'name': 'span&&b@text'});
+    expect(row['ruleBookInfo'], {'init': '@XPath://a|//b', 'name': 'h1@text', 'tocUrl': 'a@href'});
+    expect(row['ruleToc'], {'chapterList': '//a|//b', 'chapterName': 'text', 'chapterUrl': 'href', 'nextTocUrl': 'next'});
+    expect(row['ruleContent'], {
+      'content': 'article@text', 'replaceRegex': '##foo|bar##baz', 'nextContentUrl': '@js:result + "#literal&x"',
+    });
+    final root = await Directory.systemTemp.createTemp('source-legacy-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    expect((await saveImportedSources(db, false, [[null, row]], assets: _SourceAssets())).saved, 1);
+    final published = await db.publishedSources('bookSource', await db.allSources(false));
+    final roundTrip = pastedSource(utf8.decode(sourceExportJson(published)), false);
+    for (final key in ['bookSourceName', 'bookSourceType', 'enabled', 'enabledExplore', 'header', 'searchUrl',
+        'exploreUrl', 'ruleSearch', 'ruleExplore', 'ruleBookInfo', 'ruleToc', 'ruleContent']) {
+      expect(roundTrip[key], row[key], reason: key);
+    }
+    expect(roundTrip.containsKey('ruleSearchUrl'), isFalse);
+  });
+
+  test('现代来源和 RSS 不误转，旧格式保留脚本、JSON 路径，格式错误不泄露剪贴板', () {
+    final modern = {'bookSourceUrl': 'a', 'bookSourceName': 'ruleSearchUrl', 'searchUrl': 'x'};
+    final rss = {'sourceUrl': 'b', 'sourceName': 'RSS', 'ruleFindUrl': 'ruleFindUrl'};
+    expect(normalizeBookSource(modern), same(modern));
+    expect(normalizeBookSource(rss), same(rss));
+    expect(pastedSource(jsonEncode([modern, legacy]), false), modern);
+    final row = normalizeBookSource({'bookSourceUrl': 'c', 'ruleSearchUrl': '<js>k=searchKey&p=searchPage</js>',
+      'ruleFindUrl': '@js:result && "searchPage"', 'ruleBookContent': r'$.text'});
+    expect(row['searchUrl'], '<js>k={{key}}&p={{page}}</js>');
+    expect(row['exploreUrl'], '@js:result && "searchPage"');
+    expect(row['ruleContent']['content'], r'$.text');
+    expect(normalizeBookSource({'bookSourceUrl': 'c', 'ruleSearchUrl': 'q=searchPage-1'})['enabledExplore'], isFalse);
+    expect(() => pastedSource(jsonEncode({...legacy, 'ruleSearchUrl': 'private|bad'}), false),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', '书源格式不对')));
+  });
 
   for (final rss in [false, true]) {
     test('确认导入只跳过限制名单的来源，保留原有记录和其余来源顺序 rss=$rss', () async {
@@ -136,6 +202,8 @@ void main() {
       switch (event.uri.path) {
         case '/one':
           response.write('[{"bookSourceUrl":"a","bookSourceName":"甲"}]');
+        case '/legacy':
+          response.write(jsonEncode([legacy]));
         case '/two':
           response.add(await sharedJsonArchive(utf8.encode('[{"bookSourceUrl":"b","bookSourceName":"乙"}]'),
               name: 'sources.json'));
@@ -188,6 +256,13 @@ void main() {
       ('/two', sourceUserAgent), ('/redirect', null), ('/one', null), ('/rss', sourceUserAgent),
       ('/one', null), ('/one', sourceUserAgent),
     ]);
+  }));
+
+  test('多地址导入逐条转换旧书源，保留现代来源顺序，不访问配置中的链接', () => connect(() async {
+    final rows = await downloadSourceList(['$base/one', '$base/legacy'], expected: 'bookSource', confirm: (_) async => true);
+    expect(rows!.first, {'bookSourceUrl': 'a', 'bookSourceName': '甲'});
+    expect(rows.last, pastedSource(jsonEncode(legacy), false));
+    expect(requests.map((r) => r.$1), ['/one', '/legacy']);
   }));
 
   test('多地址中途失败时不返回部分来源，不递归下载、不混入其他来源或规则', () => connect(() async {
