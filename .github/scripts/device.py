@@ -1782,6 +1782,28 @@ def check_dictionary(version, app, uri):
             shell("am", "force-stop", app)
 
 
+def check_reader_keys(version):
+    from PIL import Image, ImageChops
+
+    # The v1.3.1 reading canvas only exposes the chapter title to accessibility.
+    def body(data):
+        frame = Image.open(BytesIO(data)).convert("RGB")
+        return frame.crop((12, 32, frame.width - 12, frame.height - 72))
+
+    first = body((OUT / (version + "-reader.png")).read_bytes())
+    for key, page in (("PAGE_DOWN", 2), ("PAGE_UP", 1)):
+        shell("input", "keyevent", key)
+        if version == "flutter":
+            locate(rf"^{page} / \d+, 前言$")
+        time.sleep(1)
+        screen(version + "-reader-" + key.lower())
+        frame = body((OUT / (version + "-reader-" + key.lower() + ".png")).read_bytes())
+        delta = ImageChops.difference(first, frame).convert("L")
+        changed = sum(delta.histogram()[33:])
+        assert changed > 1000 if page == 2 else changed == 0, (version, key, changed)
+    print("Verified physical page keys after closing the first-open grid", version, flush=True)
+
+
 def compare_reader(*, dictionary=False):
     assert APP.endswith(".debug")
     package = "com.farfarfun.funread"
@@ -1822,6 +1844,7 @@ def compare_reader(*, dictionary=False):
                 assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
             time.sleep(4)
             screen(version + "-reader")
+            check_reader_keys(version)
             width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
             shell("input", "tap", width // 2, height // 2)
             locate("^" + labels["help"] + "$")
