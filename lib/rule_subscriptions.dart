@@ -206,8 +206,15 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     var saving = false;
     String? failure;
     final accent = color('accent');
-    await readerDialog<void>(
-      context: context,
+    final choices = types;
+    final style = TextStyle(fontSize: 16, letterSpacing: 0, color: color('text'));
+    final width = choices.map((name) => TextPainter.computeWidth(
+      text: TextSpan(text: name, style: style), textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )).reduce((a, b) => a > b ? a : b).ceilToDouble();
+    // The type menu is transparent outside its items. Keep the editor's scrim under it.
+    await showDialog<void>(
+      context: context, barrierColor: const Color(0x99000000),
       builder: (dialog) => StatefulBuilder(builder: (_, update) => readerAlert(
         widget.colors, label('title'),
         AbsorbPointer(
@@ -220,34 +227,41 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                   padding: const EdgeInsets.all(3),
                   child: Text(label('type'), style: TextStyle(color: accent, fontSize: 14)),
                 ),
-                Flexible(child: DropdownButtonHideUnderline(child: DropdownButton<int>(
-                  value: type,
-                  isDense: true,
-                  padding: const EdgeInsetsDirectional.only(start: 8, end: 12),
-                  style: TextStyle(color: color('text'), fontSize: 16),
-                  items: [
-                    for (var i = 0; i < types.length; i++)
-                      DropdownMenuItem(value: i, child: Text(types[i], overflow: TextOverflow.ellipsis)),
+                Flexible(child: PopupMenuButton<int>(
+                  position: PopupMenuPosition.over,
+                  tooltip: label('type'),
+                  menuPadding: EdgeInsets.zero,
+                  constraints: BoxConstraints.tightFor(width: width + 16),
+                  onSelected: (value) => update(() => type = value),
+                  itemBuilder: (_) => [
+                    for (final (index, name) in choices.indexed)
+                      PopupMenuItem(value: index, padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(name, style: style)),
                   ],
-                  onChanged: (value) => update(() => type = value!),
-                ))),
+                  child: SizedBox(width: width + 52, child: Row(children: [
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(choices[type], maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+                    const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                  ])),
+                )),
               ]),
-              TextFormField(
-                initialValue: name,
-                maxLines: null,
-                onChanged: (value) => name = value,
-                decoration: ruleInput(label('name'), accent),
-              ),
-              TextFormField(
-                initialValue: url,
-                maxLines: null,
-                autocorrect: false,
-                enableSuggestions: false,
-                smartDashesType: SmartDashesType.disabled,
-                smartQuotesType: SmartQuotesType.disabled,
-                onChanged: (value) => url = value,
-                decoration: ruleInput('Url', accent),
-              ),
+              for (final address in [false, true])
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: TextFormField(
+                    initialValue: address ? url : name,
+                    maxLines: null,
+                    autocorrect: !address,
+                    enableSuggestions: !address,
+                    smartDashesType: address ? SmartDashesType.disabled : null,
+                    smartQuotesType: address ? SmartQuotesType.disabled : null,
+                    style: TextStyle(fontSize: 18, color: color('text')),
+                    textAlignVertical: TextAlignVertical.bottom,
+                    cursorColor: accent,
+                    onChanged: (value) => address ? url = value : name = value,
+                    decoration: ruleInput(address ? 'Url' : label('name'), accent),
+                  ),
+                ),
               if (failure != null)
                 Semantics(
                   liveRegion: true,
@@ -280,8 +294,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
             child: Text(label('ok')),
           ),
         ],
-        fullWidth: true,
-        contentPadding: const EdgeInsets.all(16),
+        contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
       )),
     );
   }

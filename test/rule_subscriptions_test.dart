@@ -192,7 +192,17 @@ void main() {
     });
     await tester.tap(find.byTooltip('添加'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButton<int>));
+    final type = find.widgetWithText(PopupMenuButton<int>, '书源');
+    await tester.tap(type);
+    await tester.pumpAndSettle();
+    final barriers = tester.widgetList<ModalBarrier>(find.byType(ModalBarrier, skipOffstage: false));
+    expect(barriers.where((barrier) => barrier.color == const Color(0x99000000)), hasLength(1));
+    expect(find.byType(PopupMenuItem<int>), findsNWidgets(3));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(actions.last.arguments['name'], '雪😀');
+    await tester.tap(type);
     await tester.pumpAndSettle();
     await tester.tap(find.text('替换规则').last);
     await tester.pumpAndSettle();
