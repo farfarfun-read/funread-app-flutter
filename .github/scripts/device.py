@@ -3770,7 +3770,12 @@ def compare_rule_subscriptions(version):
                 self.send_error(400)
                 return
             hits.append(self.path)
-            body = json.dumps([{"id": 731526, "name": "排版回放526", "pattern": "甲", "replacement": "乙"}]).encode()
+            body = json.dumps([
+                {"id": 731526, "name": "排版回放526", "pattern": "甲", "replacement": "乙"},
+                {"id": 731527, "replaceSummary": "旧排版527", "regex": "丙", "replacement": "丁",
+                 "serialNumber": -9, "useTo": "山河", "isRegex": False, "enable": False},
+                {"id": 731528, "replaceSummary": "无效排版528", "regex": "(", "isRegex": True},
+            ]).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -3819,7 +3824,9 @@ def compare_rule_subscriptions(version):
             screen(version + "-rule-subscription-reopened")
             locate(name, tap=True)
             locate("排版回放526")
-            assert labels["import_replace_rule"] in (OUT / "last.xml").read_text() and hits == ["/rules"], hits
+            preview = (OUT / "last.xml").read_text()
+            assert labels["import_replace_rule"] in preview and hits == ["/rules"], hits
+            assert "旧排版527" in preview and "无效排版528" not in preview, version
             screen(version + "-rule-subscription-import")
             locate("^" + labels["cancel"] + "$", tap=True)
             locate("^" + labels["more_menu"] + "$", tap=True)
