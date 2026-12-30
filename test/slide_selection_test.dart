@@ -10,6 +10,13 @@ const _colors = {
 };
 
 class _Library extends Fake implements Library {
+  final actions = <String>[];
+
+  @override
+  Future<void> changeSources(bool rss, List<Map> rows, String action, {String? group}) async {
+    actions.add('$action ${rows.single[rss ? 'sourceName' : 'bookSourceName']}');
+  }
+
   @override
   Stream<Set<String>> get changes => const Stream.empty();
 
@@ -49,6 +56,55 @@ void main() {
   final list = find.byType(ReorderableListView);
   final boxes = find.descendant(of: list, matching: find.byType(Checkbox));
   for (final (page, title) in ['替换净化', 'TXT 目录', '字典', '书源', '订阅源'].indexed) {
+    testWidgets('$title 窄屏操作菜单按原顺序显示，附加操作有独立入口', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      await open(tester, page);
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      List<String> entries<T>() => tester.widgetList<Text>(find.descendant(
+        of: find.byType(PopupMenuItem<T>), matching: find.byType(Text),
+      )).map((w) => w.data!).toList();
+      if (page <= 2) {
+        expect(tester.getCenter(find.byType(Switch).first).dx, page == 2 ? 210 : 202);
+      }
+      if (page <= 1) {
+        await tap(find.descendant(of: list, matching: find.byTooltip('更多选项')).first);
+        expect(entries<String>(), ['置顶', '置底', '删除', if (page == 0) '更多']);
+        if (page == 0) {
+          await tap(find.text('更多'));
+          expect(entries<String>(), ['测试', '复制']);
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      final button = find.byTooltip('批量操作');
+      await tap(button);
+      expect(entries<int>(), isEmpty);
+      await tap(boxes.first);
+      await tap(button);
+      expect(entries<int>(), [
+        '启用所选', '禁用所选',
+        if (page >= 3) ...['添加分组', '移除分组'],
+        if (page == 3) ...['启用发现', '禁用发现'],
+        if (page == 0 || page >= 3) ...['置顶所选', '置底所选'],
+        '导出所选',
+        if (page >= 3) '分享选中源',
+        if (page == 3) '校验所选',
+        if (page >= 3) '选中所选区间',
+        '更多',
+      ]);
+      final first = tester.getRect(find.byType(PopupMenuItem<int>).first);
+      expect(first.left, 124);
+      expect(first.size, const Size(196, 48));
+      await tap(find.text('更多'));
+      expect(entries<int>(), page < 3 ? ['分享所选', '复制所选'] : [if (page == 4) '校验所选', '复制', '替换全部分组']);
+    });
+
     testWidgets('$title 勾选区滑选、反向取消、无障碍点击与普通滚动互不干扰', (tester) async {
       await open(tester, page);
       Offset box(int i) => tester.getCenter(boxes.at(i));
@@ -83,6 +139,25 @@ void main() {
       check([false, false]);
     });
   }
+
+  testWidgets('打开批量菜单后底层书源列表刷新，旧菜单不会更改新列表', (tester) async {
+    db.actions.clear();
+    await open(tester, 3);
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    await tap(boxes.at(1));
+    await tap(find.byTooltip('批量操作'));
+    tester.widget<TextField>(find.byType(TextField)).onChanged!('条目1');
+    await tester.pumpAndSettle();
+    await tap(find.text('禁用所选'));
+    expect(db.actions, isEmpty);
+    expect(find.text('全选（1/11）'), findsOneWidget);
+    await tap(find.byTooltip('批量操作'));
+    await tap(find.text('禁用所选'));
+    expect(db.actions, ['禁用 条目1']);
+  });
 
   testWidgets('在列表下沿保持滑选可继续滚动并勾选新显示的行，抬手立即停止', (tester) async {
     await open(tester, 3);

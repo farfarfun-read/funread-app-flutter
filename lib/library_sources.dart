@@ -642,8 +642,12 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       '置底': context.label('selection_to_bottom', '置底所选'),
       '导出': context.label('export_selection', '导出所选'),
       '分享': context.label('share_selected_source', '分享选中源'),
-      '校验': context.label('check_select_source', '校验所选'),
+      if (!rss) '校验': context.label('check_select_source', '校验所选'),
       '区间': context.label('check_selected_interval', '选中所选区间'),
+    };
+    final actions = {
+      ...menu,
+      if (rss) '校验': context.label('check_select_source', '校验所选'),
       '复制': '复制',
       '分组': '替换全部分组',
     };
@@ -662,7 +666,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         "count": selectionCount(context, selected.length, items.length),
       },
       mainLabel: context.label('delete', '删除'),
-      menu: menu.values.toList().asMap(),
+      menu: actions.values.toList().asMap(), moreFrom: menu.length,
       send: (action) {
         if (action == 'main') {
           if (selected.isNotEmpty) _batch('删除', selected);
@@ -680,7 +684,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
       },
       onMenu: (index, revision) {
         if (revision != _generation || selected.isEmpty) return;
-        final action = menu.keys.elementAt(index);
+        final action = actions.keys.elementAt(index);
         if (action == '区间') {
           setState(() => selectSourceInterval(items, _selected));
         } else if (page['dbOrder'] != null && (action == '导出' || action == '分享') &&

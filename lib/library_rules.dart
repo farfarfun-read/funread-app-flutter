@@ -416,6 +416,9 @@ class _LibraryRulesState extends State<LibraryRules> {
       if (_tab == 0) 'top': context.label('selection_to_top', '置顶所选'),
       if (_tab == 0) 'bottom': context.label('selection_to_bottom', '置底所选'),
       'export': context.label('export_selection', '导出所选'),
+    };
+    final actions = {
+      ...menu,
       'share': '分享所选',
       'copy': all ? '复制全部' : '复制所选',
     };
@@ -430,7 +433,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         'count': selectionCount(context, selected.length, rows.length),
       },
       mainLabel: context.label('delete', '删除'),
-      menu: menu.values.toList().asMap(),
+      menu: actions.values.toList().asMap(), moreFrom: menu.length,
       send: (action) {
         if (action == 'main') {
           _batch('delete', selected);
@@ -447,7 +450,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         });
       },
       onMenu: (action, revision) {
-        if (revision == _generation) _batch(menu.keys.elementAt(action), selected);
+        if (revision == _generation) _batch(actions.keys.elementAt(action), selected);
       },
     );
   }
@@ -480,18 +483,20 @@ class _LibraryRulesState extends State<LibraryRules> {
                     style: const TextStyle(fontSize: 14, letterSpacing: 0))),
               ]),
             ))),
-            SizedBox(width: 48, height: 36, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
-              onChanged: (_) => _act('switch', row, i))),
-            IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
-                icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
-                onPressed: () => _act('edit', row, i)),
-            if (_tab == 2 || _pattern != null)
-              IconButton(tooltip: context.label('delete', '删除'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
-                  icon: ImageIcon(AssetImage(_pattern == null
-                      ? 'assets/navigation/outline_delete.png' : 'assets/navigation/clear_all.png')),
-                  onPressed: () => _act('delete', row, i))
-            else
-              SizedBox.square(dimension: 36, child: _menu(row, i)),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child:
+              SizedBox(width: 48, height: 36, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
+                onChanged: (_) => _act('switch', row, i)))),
+            SizedBox.square(dimension: 36, child: IconButton(
+              tooltip: context.label('edit', '编辑'), padding: const EdgeInsets.all(6),
+              icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
+              onPressed: () => _act('edit', row, i),
+            )),
+            SizedBox.square(dimension: 36, child: _tab == 2 || _pattern != null ? IconButton(
+              tooltip: context.label('delete', '删除'), padding: const EdgeInsets.all(6),
+              icon: ImageIcon(AssetImage(_pattern == null
+                  ? 'assets/navigation/outline_delete.png' : 'assets/navigation/clear_all.png')),
+              onPressed: () => _act('delete', row, i),
+            ) : _menu(row, i)),
           ])),
           if (_tab == 1)
             Text(row['example'] ?? '',
@@ -501,23 +506,29 @@ class _LibraryRulesState extends State<LibraryRules> {
     );
   }
 
-  Widget _menu(Map row, int i) => PopupMenuButton<String>(
-    tooltip: context.label('more_options', '更多选项'),
-    padding: EdgeInsets.zero,
-    onSelected: (method) => _act(method, row, i),
-    itemBuilder: (_) => [
-      for (final entry in {
-        if (_tab == 0) 'test': '测试',
-        if (_tab == 0 || _tab == 1) ...{
-          'top': context.label('to_top', '置顶'),
-          'bottom': context.label('to_bottom', '置底'),
-        },
-        if (_tab != 1 || widget.initialTab == null) 'copy': '复制',
-        'delete': context.label('delete', '删除'),
-      }.entries)
-        PopupMenuItem(value: entry.key, child: Text(entry.value)),
-    ],
-  );
+  Widget _menu(Map row, int i) {
+    final revision = _generation;
+    final menu = {
+      if (_tab == 0 || _tab == 1) ...{
+        'top': context.label('to_top', '置顶'),
+        'bottom': context.label('to_bottom', '置底'),
+      } else 'copy': '复制',
+      'delete': context.label('delete', '删除'),
+    };
+    return managementMenuButton<String>(
+      tooltip: context.label('more_menu', '更多选项'),
+      text: Color(widget.colors['text']),
+      menu: {
+        ...menu,
+        if (_tab == 0) 'test': context.label('test', '测试'),
+        if (_tab == 0 || (_tab == 1 && widget.initialTab == null)) 'copy': '复制',
+      },
+      moreFrom: menu.length,
+      onSelected: (method) {
+        if (revision == _generation) _act(method, row, i);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -624,7 +635,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                     onReorderItem: _reorder,
                     itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
                       key: ValueKey(rows[i]['id']), index: i,
-                      child: Column(children: [_rule(rows[i], i), const Divider(height: 1)]),
+                      child: Column(children: [_rule(rows[i], i), const ReaderDivider()]),
                     ),
                   );
                   if (_pattern == null) return Column(children: [Expanded(child: list), _selection(rows)]);
