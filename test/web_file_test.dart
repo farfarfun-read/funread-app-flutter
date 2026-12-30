@@ -305,7 +305,8 @@ void main() {
     await f.waitFor(tester, () => f.requests.contains('HEAD /hint'));
     expect(f.requests, ['GET /start', 'GET /folder/detail', 'HEAD /folder/other.unknown',
       'HEAD /folder/book.php?token=temporary', 'HEAD /hint']);
-    final group = tester.getCenter(find.text('设置分组'));
+    final group = tester.getCenter(find.ancestor(of: find.text('设置分组'), matching: find.byType(InkWell)).first);
+    expect(tester.getCenter(find.text('设置分组')).dy, group.dy - .5);
     expect(tester.getCenter(find.text('分组：未分组')).dy, group.dy - .5);
     expect(tester.getTopLeft(find.byType(SelectableText)).dy - group.dy, 79);
     await f.tap(tester, '阅读');

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/book_info.dart';
 import 'package:funread_app_flutter/api.dart' show Library;
@@ -231,6 +232,56 @@ void main() {
   test('详情与搜索按原版顺序显示字数、分类，空标签不占位置', () {
     expect(bookKinds({'wordCount': '12万字', 'kind': '小说,,校园\n青春'}), ['12万字', '小说', '校园', '青春']);
     expect(bookKinds({}), isEmpty);
+  });
+  testWidgets('详情弧线随屏幕密度平滑过渡，图标裁去透明外沿，强调按钮保留字号与文字对比度', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const screen = Key('screen'), cover = Key('cover');
+    for (final ratio in [1.0, 2.0]) {
+      tester.view.devicePixelRatio = ratio;
+      tester.view.physicalSize = const Size(320, 640) * ratio;
+      await tester.pumpWidget(MaterialApp(home: RepaintBoundary(key: screen, child: BookInfoScreen(
+        book: const {
+          'name': '山海', 'by': '林', 'author': '林', 'from': '来源', 'latest': '终章', 'group': '',
+          'kinds': [], 'toc': '前言', 'intro': '', 'shelf': true,
+        },
+        ink: true, colors: colors, cover: (_) => const SizedBox.expand(key: cover),
+        actions: const [], onAction: (_) {},
+      ))));
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(find.byKey(cover)).dy + 90 - 3;
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(screen));
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: ratio);
+        try {
+          final bytes = (await image.toByteData())!;
+          for (final x in [1, 11, 27, 54, 75]) {
+            final column = (x * ratio).round();
+            final t = (column + .5) / image.width;
+            final y = (top + 36 - 72 * t * (1 - t)) * ratio;
+            int value(int row) => bytes.getUint8(4 * (image.width * row + column));
+            expect(value(y.floor() - 1), 0);
+            expect(value(y.floor()), closeTo(255 * (1 - y % 1), 4));
+            expect(value(y.floor() + 1), 255);
+          }
+        } finally {
+          image.dispose();
+        }
+      });
+      for (final asset in ['author', 'web_outline', 'book_last', 'groups', 'folder_open']) {
+        final icon = find.image(AssetImage('assets/navigation/$asset.png'));
+        final bounds = find.ancestor(of: icon, matching: find.byType(ClipRect)).first;
+        expect(tester.getSize(icon), const Size(16, 16));
+        expect(tester.getSize(bounds), const Size(16, 14));
+        expect(tester.getCenter(icon), tester.getCenter(bounds));
+      }
+      for (final label in ['换源', '设置分组', '查看目录']) {
+        final button = tester.widget<Text>(find.text(label));
+        expect(button.style!.fontSize, 12);
+        expect(button.style!.color, Colors.white);
+        expect(button.style!.shadows!.single.offset, Offset.zero);
+      }
+    }
   });
   testWidgets('本地书来源名不可编辑，换源按钮仍然可用', (tester) async {
     final calls = <String>[];

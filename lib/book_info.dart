@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter, TileMode;
+import 'dart:ui' show ImageFilter, TileMode, VertexMode, Vertices;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -163,7 +163,8 @@ class BookInfoScreen extends StatelessWidget {
       SizedBox(
         width: double.infinity, height: landscape ? 206 : 168,
         child: Stack(alignment: Alignment.topCenter, children: [
-          Positioned.fill(top: landscape ? 128 : 90, child: CustomPaint(painter: _Arc(background))),
+          Positioned.fill(top: landscape ? 128 : 90,
+            child: CustomPaint(painter: _Arc(background, MediaQuery.devicePixelRatioOf(context)))),
           Card(
             margin: const EdgeInsets.all(3), elevation: 8,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(landscape ? 5 : 8)),
@@ -221,7 +222,9 @@ class BookInfoScreen extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
-          ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: 16, color: color('summary')),
+          // Impeller GLES can tint the transparent outer rows of an icon at odd pixel offsets.
+          ClipRect(child: Align(heightFactor: 14 / 16, widthFactor: 1,
+            child: ImageIcon(AssetImage('assets/navigation/$glyph.png'), size: 16, color: color('summary')))),
           const SizedBox(width: 6),
           // Android rounds the top of a centered TextView down to a whole pixel.
           Expanded(child: Padding(padding: EdgeInsetsDirectional.only(
@@ -231,7 +234,7 @@ class BookInfoScreen extends StatelessWidget {
           if (action != null) ...[
             const SizedBox(width: 8),
             ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
-              child: _button(action, switch (action) {
+              child: _button(context, action, switch (action) {
               'source' => context.label('change_origin', '换源'),
               'group' => context.label('change_group', '设置分组'),
               _ => context.label('view_toc', '查看目录'),
@@ -242,10 +245,10 @@ class BookInfoScreen extends StatelessWidget {
     );
   }
 
-  Widget _button(String method, String title, bool large) {
+  Widget _button(BuildContext context, String method, String title, bool large) {
     final shelf = method == 'shelf';
     final bg = color(shelf ? 'bottom' : 'accent');
-    final dark = readerBrightness(bg) == Brightness.dark;
+    final lightText = !shelf && bg.computeLuminance() <= .22;
     return Material(
       borderRadius: BorderRadius.circular(large ? 23 : 8),
       color: shelf ? const Color(0x10000000) : bg,
@@ -255,10 +258,13 @@ class BookInfoScreen extends StatelessWidget {
         onLongPress: method == 'read' && offlineAction != null ? () => onAction(offlineAction!) : null,
         child: Container(
           constraints: BoxConstraints(minHeight: large ? 46 : 32),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: EdgeInsets.fromLTRB(10, 4, 10, large ? 4 : 4 + 1 / MediaQuery.devicePixelRatioOf(context)),
           alignment: large ? Alignment.center : null,
           child: Center(widthFactor: 1, child: Text(title, textAlign: TextAlign.center,
-            style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: large ? 15 : 12, letterSpacing: 0,
+            style: TextStyle(color: shelf ? color('text') : lightText ? Colors.white : Colors.black,
+                fontSize: large ? 15 : 12, letterSpacing: 0,
+                // Keep the 12 sp advances while matching Android's light-on-dark glyph coverage.
+                shadows: !large && lightText ? const [Shadow(color: Color(0xe6ffffff))] : null,
                 fontWeight: large ? FontWeight.bold : FontWeight.normal))),
       )),
     );
@@ -270,32 +276,45 @@ class BookInfoScreen extends StatelessWidget {
         0xffe3e3e3 => 0x8fe0e0e0, 0xff444444 => 0xff363636, _ => colors['divider'] ?? 0x8fe0e0e0,
       })),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Row(children: [
-        Expanded(child: _button('shelf', book['shelf']
+        Expanded(child: _button(context, 'shelf', book['shelf']
             ? context.label('remove_from_bookshelf', '删除书籍')
             : context.label('add_to_bookshelf', '放入书架'), true)),
         const SizedBox(width: 10),
         Expanded(child: Semantics(onLongPressHint: offlineAction,
-            child: _button('read', context.label('reading', '阅读'), true))),
+            child: _button(context, 'read', context.label('reading', '阅读'), true))),
       ])),
     ],
   )));
 }
 
 class _Arc extends CustomPainter {
-  const _Arc(this.color);
+  const _Arc(this.color, this.density);
   final Color color;
+  final double density;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(0, 36)
-      ..quadraticBezierTo(size.width / 2, 0, size.width, 36)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
+    // A one-pixel coverage ramp keeps ArcView's quadratic smooth on GLES without MSAA.
+    final positions = <Offset>[], colors = <Color>[], indices = <int>[];
+    final halfPixel = .5 / density;
+    const segments = 64;
+    for (var i = 0; i <= segments; i++) {
+      final t = i / segments, x = size.width * t;
+      final y = 36 - 72 * t * (1 - t);
+      positions.addAll([Offset(x, y - halfPixel), Offset(x, y + halfPixel), Offset(x, size.height)]);
+      colors.addAll([color.withValues(alpha: 0), color, color]);
+      if (i == 0) continue;
+      // Join adjacent columns with two quads, one for the edge and one for the solid fill.
+      for (var row = 0; row < 2; row++) {
+        final n = (i - 1) * 3 + row;
+        indices.addAll([n, n + 1, n + 3, n + 1, n + 4, n + 3]);
+      }
+    }
+    final arc = Vertices(VertexMode.triangles, positions, colors: colors, indices: indices);
+    canvas.drawVertices(arc, BlendMode.dst, Paint());
+    arc.dispose();
   }
 
   @override
-  bool shouldRepaint(_Arc old) => color != old.color;
+  bool shouldRepaint(_Arc old) => color != old.color || density != old.density;
 }
