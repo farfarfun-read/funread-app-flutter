@@ -98,6 +98,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byType(ReaderBackgroundControls)), const Rect.fromLTWH(0, 264, 320, 352));
     expect(tester.getCenter(find.byType(Slider)).dy, 466);
+    await tester.tap(find.byTooltip('导入'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网络导入'));
+    await tester.pumpAndSettle();
+    expect(find.text('输入地址'), findsOneWidget);
+    final address = find.byType(TextFormField);
+    final field = tester.getRect(address);
+    expect(field.left, 28);
+    expect(field.right, 292);
+    expect(tester.widget<TextField>(find.descendant(of: address, matching: find.byType(TextField))).keyboardType,
+        TextInputType.url);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.enterText(address, 'https://example.invalid/read-config.zip');
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderBackgroundControls), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect((await result)!['indent'], 3);

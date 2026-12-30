@@ -662,7 +662,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       ), [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
         TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: Text(context.label('dialog_confirm', '确定'))),
-      ]),
+      ], contentPadding: name == null ? const EdgeInsets.symmetric(horizontal: 20, vertical: 3) : null),
     );
   }
 
