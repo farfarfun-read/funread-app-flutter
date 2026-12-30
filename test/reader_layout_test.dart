@@ -3,9 +3,38 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/read_style.dart';
 import 'package:funread_app_flutter/reader_layout.dart';
 
 void main() {
+  testWidgets('分屏边距滑杆保留加减按钮大小，放大字号时仍可调整并提交数值', (tester) async {
+    const config = {'text': 0xff222222, 'accent': 0xff105ffa, 'labels': {'minus': '减', 'plus': '加'}};
+    final saved = <int>[];
+    var value = 100;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: MediaQuery(
+      data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+      child: SizedBox(width: 200, child: StatefulBuilder(builder: (context, update) =>
+        readingSlider(config, '上边距', value, 200, (n) {
+          update(() => value = n);
+          saved.add(n);
+        }))),
+    )))));
+    await tester.pumpAndSettle();
+    for (final action in ['加', '减']) {
+      final button = find.byTooltip(action);
+      expect(tester.getSize(button), const Size.square(44));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    expect(saved, [101, 100]);
+    final track = find.byType(Slider);
+    expect(tester.getSize(track).width, 28);
+    await tester.drag(track, const Offset(16, 0));
+    await tester.pumpAndSettle();
+    expect(saved.last, 200);
+    expect(find.text('200'), findsOneWidget);
+  });
+
   testWidgets('reader styles send slider units and keep tap, edit and add distinct', (tester) async {
     const channel = MethodChannel('funread/readStyle');
     final messenger = tester.binding.defaultBinaryMessenger;

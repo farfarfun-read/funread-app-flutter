@@ -24,22 +24,29 @@ Widget readingSlider(Map config, String title, int value, int max, ValueChanged<
         : MemoryImage(config[key]), color: Color(config['text'])),
     onPressed: () => commit((value + by).clamp(0, max)),
   ));
-  return Row(children: [
-    SizedBox(width: 60, child: Tooltip(message: title, child: Text(
-      title, style: readingControlText, maxLines: 1, overflow: TextOverflow.ellipsis,
-    ))),
-    step('minus', -1),
-    Expanded(child: SizedBox(height: 28, child: Slider(
-      activeColor: Color(config['accent']),
-      max: max.toDouble(), divisions: max, value: value.toDouble(),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      semanticFormatterCallback: (value) => '$title ${format(value.round())}',
-      onChanged: (value) => (drag ?? commit)(value.round()),
-      onChangeEnd: drag == null ? null : (value) => commit(value.round()),
-    ))),
-    step('plus', 1),
-    SizedBox(width: 60, child: Text(format(value), style: readingControlText, textAlign: TextAlign.right)),
-  ]);
+  return LayoutBuilder(builder: (context, bounds) {
+    // Keep both 44 dp buttons and a usable track when a split window is
+    // narrower than the two 60 dp labels in view_detail_seek_bar.
+    final labelWidth = ((bounds.maxWidth - 2 * 44 - 28) / 2).clamp(0.0, 60.0);
+    return Row(children: [
+      SizedBox(width: labelWidth, child: Tooltip(message: title, child: Text(
+        title, style: readingControlText, maxLines: 1, overflow: TextOverflow.ellipsis,
+      ))),
+      step('minus', -1),
+      Expanded(child: SizedBox(height: 28, child: Slider(
+        activeColor: Color(config['accent']),
+        max: max.toDouble(), divisions: max, value: value.toDouble(),
+        padding: EdgeInsets.symmetric(horizontal: labelWidth < 60 ? 6 : 16),
+        semanticFormatterCallback: (value) => '$title ${format(value.round())}',
+        onChanged: (value) => (drag ?? commit)(value.round()),
+        onChangeEnd: drag == null ? null : (value) => commit(value.round()),
+      ))),
+      step('plus', 1),
+      SizedBox(width: labelWidth, child: FittedBox(
+        alignment: Alignment.centerRight, fit: BoxFit.scaleDown, child: Text(format(value), style: readingControlText),
+      )),
+    ]);
+  });
 }
 
 
