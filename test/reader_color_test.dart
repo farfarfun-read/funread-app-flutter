@@ -176,8 +176,10 @@ void main() {
     await tester.pumpAndSettle();
     final result = pickReaderColor(tester.element(find.text('阅读设置')), theme, 0xff121212);
     await tester.pumpAndSettle();
+    final confirm = tester.widget<TextButton>(find.widgetWithText(TextButton, '确认')).onPressed!;
     await tester.tap(find.text('确认'));
-    await tester.tap(find.text('确认'));
+    // A second callback can already be queued as the dialog starts closing.
+    confirm();
     await tester.pumpAndSettle();
     expect(await result, 0xff121212);
     expect(find.text('阅读设置'), findsOneWidget);

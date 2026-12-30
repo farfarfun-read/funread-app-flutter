@@ -6,6 +6,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_background.dart';
 
 void main() {
+  testWidgets('窄屏放大字号时颜色按钮和导入导出分行，仍能修改名称和恢复布局', (tester) async {
+    final actions = <String>[];
+    await tester.binding.setSurfaceSize(const Size(240, 750));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: MediaQuery(
+      data: const MediaQueryData(textScaler: TextScaler.linear(1.7)),
+      child: ReaderBackgroundControls(
+        config: const {
+          'background': 0xffeceff8, 'primary': 0xff2435c8, 'text': 0xff222222,
+          'secondary': 0xff666666, 'accent': 0xff003344, 'name': '午夜的读书时光',
+          'dark': true, 'underline': false, 'alpha': 80, 'images': [],
+          'labels': {
+            'name': '样式名称：', 'edit': '编辑', 'restore': '恢复', 'dark': '深色状态栏图标',
+            'underline': '文字下划线', 'textColor': '文字颜色', 'bgColor': '背景颜色',
+            'import': '导入', 'export': '导出', 'delete': '删除', 'alpha': '背景透明度',
+            'images': '背景图片', 'image': '选择图片',
+          },
+        },
+        preview: (_) async => null, action: (action, _) async => actions.add(action),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    final foreground = find.text('文字颜色');
+    final background = find.text('背景颜色');
+    expect(tester.getCenter(foreground).dy, tester.getCenter(background).dy);
+    expect(tester.getSize(foreground).width, greaterThan(60));
+    expect(tester.getBottomLeft(background).dy, lessThan(tester.getTopLeft(find.byTooltip('导入')).dy));
+    for (final target in [find.byTooltip('编辑'), find.text('恢复'), foreground, background,
+        find.byTooltip('导入'), find.byTooltip('导出'), find.byTooltip('删除')]) {
+      await tester.tap(target);
+    }
+    expect(actions, ['edit', 'restore', 'textColor', 'bgColor', 'import', 'export', 'delete']);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final comic in [false, true]) {
     testWidgets('background editing, alpha and preset for comic=$comic', (tester) async {
       const channel = MethodChannel('funread/readerBackground');
@@ -46,6 +81,7 @@ void main() {
       final picker = find.byWidgetPredicate((widget) => widget is Image && widget.semanticLabel == 'image');
       expect(tester.widget<Image>(picker).fit, BoxFit.contain);
       expect(tester.getSize(picker).width, 62);
+      expect(tester.getCenter(find.byTooltip('bgColor')).dy, tester.getCenter(find.byTooltip('import')).dy);
       expect(tester.getCenter(find.byTooltip('import')).dy, tester.getCenter(find.byTooltip('delete')).dy);
       expect(tester.getBottomLeft(find.text('alpha')).dy, lessThan(tester.getCenter(find.byType(Slider)).dy));
       if (!comic) {
