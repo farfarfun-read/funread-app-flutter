@@ -3763,21 +3763,27 @@ def compare_rule_subscriptions(version):
     name = "731526"
     empty = re.escape(labels["rule_sub_empty_msg"].splitlines()[0])
     hits = []
+    nested = "/rules-final?token=fixture"
 
     class Rules(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path != "/rules" or self.headers.get("Cookie") or self.headers.get("Authorization"):
+            hits.append(self.path)
+            if self.path not in ("/rules", nested) or self.headers.get("Cookie") or self.headers.get("Authorization"):
                 self.send_error(400)
                 return
-            hits.append(self.path)
-            body = json.dumps([
-                {"id": 731526, "name": "排版回放526", "pattern": "甲", "replacement": "乙"},
-                {"id": 731527, "replaceSummary": "旧排版527", "regex": "丙", "replacement": "丁",
-                 "serialNumber": -9, "useTo": "山河", "isRegex": False, "enable": False},
-                {"id": 731528, "replaceSummary": "无效排版528", "regex": "(", "isRegex": True},
-            ]).encode()
+            if self.path == "/rules":
+                mime = "text/plain"
+                body = f"http://10.0.2.2:{self.server.server_port}{nested}#requestWithoutUA".encode()
+            else:
+                mime = "application/json"
+                body = json.dumps([
+                    {"id": 731526, "name": "排版回放526", "pattern": "甲", "replacement": "乙"},
+                    {"id": 731527, "replaceSummary": "旧排版527", "regex": "丙", "replacement": "丁",
+                     "serialNumber": -9, "useTo": "山河", "isRegex": False, "enable": False},
+                    {"id": 731528, "replaceSummary": "无效排版528", "regex": "(", "isRegex": True},
+                ]).encode()
             self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", mime + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -3823,9 +3829,13 @@ def compare_rule_subscriptions(version):
             assert labels["replace_rule"] in (OUT / "last.xml").read_text() and not hits, hits
             screen(version + "-rule-subscription-reopened")
             locate(name, tap=True)
+            if version == "flutter":
+                locate(re.escape(f"http://10.0.2.2:{server.server_port}") + " 下载订阅配置")
+                assert hits == ["/rules"] and "token=fixture" not in (OUT / "last.xml").read_text(), hits
+                locate("^确定$", tap=True)
             locate("排版回放526")
             preview = (OUT / "last.xml").read_text()
-            assert labels["import_replace_rule"] in preview and hits == ["/rules"], hits
+            assert labels["import_replace_rule"] in preview and hits == ["/rules", nested], hits
             assert "旧排版527" in preview and "无效排版528" not in preview, version
             screen(version + "-rule-subscription-import")
             locate("^" + labels["cancel"] + "$", tap=True)
@@ -3833,7 +3843,7 @@ def compare_rule_subscriptions(version):
             locate("^" + labels["delete"] + "$", tap=True)
             locate(empty)
             back()
-            print("Verified saved subscription type, preview, cancel and deletion", version, flush=True)
+            print("Verified saved subscription type, nested URL, preview, cancel and deletion", version, flush=True)
         finally:
             server.shutdown()
 
