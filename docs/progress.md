@@ -1,5 +1,19 @@
 # 迁移记录
 
+## 2026-12-30 独立版书源正文、文件与设置复验
+
+以下记录来自简体中文 Android 15 模拟器。每项只覆盖列出的操作，界面仍有字体、间距、遮罩及部分操作差异。
+
+| 回放版本和入口 | 已核对的结果 |
+| --- | --- |
+| `ecf2f470` [在线书源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52685425252) | 测试 HTTP 书源包含连续八个 `&amp;nbsp;`。换章、重开和强停冷启动后可读，检查正文及原缓存、单章替换和插图索引。未获取用户实际书源响应。 |
+| `ecf2f470` [备份双向恢复](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52685428790) | 57 项设备检查通过。v1.3.1 读回分组、显式勾选的封面规则和加密 WebDAV 服务器，未连接真实服务器。 |
+| `76eeff67` [文件书源](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52688022039) | 两版选取压缩包条目、保存、阅读及检查不支持的格式，核对请求顺序、文件字节和 710 b 大小，保留 11 组画面。 |
+| `76eeff67` [设置](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52688018642) 和 [导入](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52688025506) | 个人设置、封面规则、帮助、搜索失焦和规则菜单等 41 组画面，七类导入共 12 组画面。空白输入框在设备端检查可编辑节点，字段标签另在控件测试核验。 |
+| `a01c1aca` [欢迎图与显示模式](https://github.com/farfarfun-read/funread-app-flutter/actions/runs/52688749309) | 在调试安装的外部和内部专属目录写入原版格式的样本，升级导入日夜封面和欢迎图，逐个比对四份文件。另对照夜间、1.3 倍字号和宽屏首页。未修改原版安装的数据。 |
+
+[Rust 进度同步](https://github.com/farfarfun-read/funread-app-api/actions/runs/52686231195)区分拉取、双向同步和覆盖，校验目录、可见范围和并发更新。[本地书库](https://github.com/farfarfun-read/funread-app-api/actions/runs/52687154948)保留 PDF 逐页目录，导入、重选与备份时转换书签。PDF 每段内的图片换行偏移另行核对。
+
 ## 2026-12-30 独立版双版回放
 
 对照基准是 Android v1.3.1。下表对应 Flutter `6654b2c1`，设备使用简体中文。45 个 Activity 入口已找到对应实现。旧宿主的 497 项记录、测试用例数量和截图数量各有自己的范围，不能据此计算独立版的总完成率。
