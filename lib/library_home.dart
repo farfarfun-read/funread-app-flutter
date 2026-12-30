@@ -69,6 +69,7 @@ import 'shelf.dart';
 import 'shelf_settings.dart';
 import 'search_scope.dart';
 import 'source_reader.dart';
+import 'source_share.dart' show sensitiveSourceText;
 import 'web_file.dart';
 import 'welcome.dart';
 
@@ -1664,15 +1665,18 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           changes: db.changes,
           move: db.moveSubscription,
           save: (row, name, url, type) async {
-            if (name.trim().isEmpty) throw const FormatException('请填写名称');
-            sourceUri(url);
-            await db.saveSubscription(row, name, url, type);
+            final address = ruleSubscriptionTarget(url, type);
+            if (url.trim() != row?['url'] && sensitiveSourceText(address.target) &&
+                !await _confirm('订阅内容可能包含请求头、脚本或私有地址，将随书库备份保存。是否继续？')) {
+              throw const FormatException('已取消保存');
+            }
+            if (!page.mounted) return;
+            await db.saveSubscription(row, name, url, type, duplicate: _label('url_already', '此 URL 已订阅'));
           },
-          delete: (row) async {
-            if (await _confirm('删除规则订阅「${row['name']}」？已导入的规则会保留。')) await db.deleteSubscription(row);
-          },
+          delete: db.deleteSubscription,
           open: (row) async {
-            final result = await readRuleSubscription(row, () => db.rules('ruleSubs'), sourceJson);
+            final result = await readRuleSubscription(row, () => db.rules('ruleSubs'), sourceJson,
+                confirmLink: (origin) async => page.mounted && await _confirm('从 $origin 下载订阅配置？请确认来源可信。'));
             if (!page.mounted || ModalRoute.of(page)?.isCurrent != true) return;
             await _importJson(result.data, expected: result.expected);
           },

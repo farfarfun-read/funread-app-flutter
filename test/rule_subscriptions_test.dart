@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +11,103 @@ import 'store.dart';
 import 'package:funread_app_flutter/api.dart';
 
 void main() {
+  test('订阅支持三种内嵌配置及书源和订阅源导入链接，保留类型、参数和下载前后的版本核对', () async {
+    final calls = <String>[];
+    Future<String> fetch(String url) async {
+      calls.add(url);
+      return '[]';
+    }
+    const samples = [
+      ('bookSource', {'bookSourceName': '书库', 'bookSourceUrl': 'https://book.invalid'}),
+      ('rssSource', {'sourceName': '资讯', 'sourceUrl': 'https://rss.invalid'}),
+      ('replaceRule', {'name': '替换', 'pattern': 'ab', 'replacement': 'cd'}),
+    ];
+    for (final (type, sample) in samples.indexed) {
+      Future<({String data, String expected})> read(String url) async {
+        final row = {'id': 1, 'name': '回放', 'url': url, 'type': type};
+        return readRuleSubscription(row, () async => [row], fetch);
+      }
+      final inline = jsonEncode(sample.$2);
+      expect(await read('  $inline '), (data: inline, expected: sample.$1));
+      expect(await read('[$inline]'), (data: '[$inline]', expected: sample.$1));
+      if (type == 2) continue;
+      const address = 'https://fixture.invalid/test?q=1%2B2&p=3#requestWithoutUA';
+      const list = '{"sourceUrls":["https://a.invalid","https://b.invalid"]}';
+      expect(await read(list), (data: list, expected: sample.$1));
+      for (final scheme in ['funread', 'legado', 'yuedu']) {
+        String link(String target) => Uri(
+          scheme: scheme, host: 'source', path: '/${sample.$1}', queryParameters: {'src': target},
+        ).toString();
+        final before = calls.length;
+        expect(await read(link(inline)), (data: inline, expected: sample.$1));
+        expect(calls, hasLength(before));
+        expect(await read(link(address)), (data: '[]', expected: sample.$1));
+        expect(calls.last, address);
+      }
+    }
+    expect(calls, hasLength(6));
+  });
+
+  test('包装链接显示实际下载域名，取消或确认期间订阅变动均不下载，下载失败不回显私有参数', () async {
+    const row = {'id': 4, 'name': '书库', 'type': 0,
+      'url': 'legado://source/bookSource?src=https%3A%2F%2Fbook.invalid%2Flist%3Ftoken%3Dsecret'};
+    var current = <Map>[row];
+    var requests = 0;
+    Future<void> read(bool allow, {bool remove = false}) async {
+      await readRuleSubscription(row, () async => current, (url) async {
+        requests++;
+        throw FormatException(url);
+      }, confirmLink: (origin) async {
+        expect(origin, 'https://book.invalid');
+        if (remove) current = [];
+        return allow;
+      });
+    }
+    await expectLater(read(false), throwsFormatException);
+    await expectLater(read(true, remove: true), throwsFormatException);
+    expect(requests, 0);
+    current = [row];
+    await expectLater(read(true), throwsA(isA<FormatException>().having((e) => e.message, 'message', '下载规则订阅失败')));
+    expect(requests, 1);
+  });
+
+  test('拒绝混合订阅、无效协议、凭据和重复 src 参数，不下载也不回显内容', () async {
+    for (final address in [
+      'file:///secret', 'https://user:secret@host.invalid', 'content://secret',
+      'yuedu://import/rssSource?src=https://secret.invalid', 'legado://import/readConfig?src=https://secret.invalid',
+      'funread://source/bookSource?src=https://a.invalid&src=https://secret.invalid',
+      '{"bookSourceName":"secret"', '{"sourceUrls":["file:///secret"]}',
+      '[{"bookSourceName":"书","bookSourceUrl":"a"},{"sourceName":"secret","sourceUrl":"b"}]',
+    ]) {
+      final row = {'id': 1, 'name': '书库', 'url': address, 'type': 0};
+      await expectLater(
+        readRuleSubscription(row, () async => [row], (_) async => fail('无效地址不应发起请求')),
+        throwsA(isA<FormatException>().having((e) => e.toString(), 'message', isNot(contains('secret')))),
+      );
+    }
+  });
+
+  test('订阅编辑、删除校验快照，重复地址提示现有名称，移除订阅不影响已导入来源', () async {
+    final directory = await Directory.systemTemp.createTemp('rule-subs-');
+    addTearDown(() => directory.delete(recursive: true));
+    final db = await Library.open(directory.path, 'zh_CN');
+    addTearDown(db.close);
+    const row = {'bookSourceName': '书库', 'bookSourceUrl': 'https://book.invalid'};
+    await db.importSources(false, false, [row]);
+    final inline = jsonEncode(row);
+    await db.saveSubscription(null, '内嵌', inline, 0);
+    final original = (await db.rules('ruleSubs')).single;
+    await expectLater(db.saveSubscription(null, '重复', inline, 0, duplicate: '此 URL 已订阅'),
+        throwsA(predicate((e) => e.toString().contains('此 URL 已订阅(内嵌)'))));
+    await db.saveSubscription(original, '新名', inline, 0);
+    await expectLater(db.deleteSubscription(original), throwsFormatException);
+    final renamed = (await db.rules('ruleSubs')).single;
+    expect(renamed['name'], '新名');
+    await db.deleteSubscription(renamed);
+    expect(await db.rules('ruleSubs'), isEmpty);
+    expect((await db.source(false, row['bookSourceUrl']!))['bookSourceName'], '书库');
+  });
+
   testWidgets('subscription import, edit, add, reorder and delete use stable ids', (tester) async {
     final changes = StreamController<Set<String>>.broadcast();
     addTearDown(changes.close);
@@ -67,7 +166,8 @@ void main() {
     );
     await waitForOrder();
     expect(tester.getTopLeft(find.text('News')).dy - tester.getTopLeft(find.text('Novels')).dy, 77);
-    expect(find.byIcon(Icons.edit_outlined), findsNWidgets(2));
+    expect(find.byWidgetPredicate((item) => item is ImageIcon &&
+        item.image == const AssetImage('assets/navigation/edit.png')), findsNWidgets(2));
     await tester.tap(find.text('News'));
     await tester.pump();
     expect(actions.single.method, 'open');

@@ -8,6 +8,13 @@ Future<List> _request(int handle, String action, Object? arguments) => Isolate.r
 
 const sourceCheckKeys = ['search', 'discover', 'info', 'chapters', 'content'];
 
+List<String> orderedGroupNames(Iterable<String> groups) {
+  final names = groups.toSet().toList();
+  if (names.length < 2) return names;
+  final order = sourceManagementOrder(1, true, List.filled(names.length, 0), names);
+  return [for (final i in order.first) names[i]];
+}
+
 int? sourceCheckSeconds(Object? value) {
   final seconds = value is int ? value : value is String ? int.tryParse(value, radix: 10) : null;
   // Dart stores the duration as a signed 64-bit count of microseconds.
@@ -261,7 +268,7 @@ class Library {
   }
 
   Future<List<String>> sourceGroups(String table) async =>
-      List<String>.from(await _call('sourceGroups', table));
+      orderedGroupNames((await _call('sourceGroups', table)).cast<String>());
   Future<int> renameSourceGroup(String table, String old, String next) async =>
       await _call('renameSourceGroup', [table, old, next]);
 
@@ -388,13 +395,15 @@ class Library {
   Future<void> articleContent(Map source, String link, String content, {String? variable}) =>
       _call('articleContent', [source['sourceUrl'], link, source['lastUpdateTime'], content, variable, source[#variable]]);
 
-  Future<void> saveSubscription(Map? row, String name, String url, int type) => _call('saveSubscription', [
+  Future<void> saveSubscription(Map? row, String name, String url, int type, {
+    String duplicate = '此 URL 已订阅',
+  }) => _call('saveSubscription', [
     row,
     name.trim(),
     url.trim(),
     type,
     DateTime.now().millisecondsSinceEpoch,
-    '该地址已订阅',
+    duplicate,
   ]);
   Future<void> deleteSubscription(Map row) => _call('deleteSubscription', [row]);
   Future<void> moveSubscription(List<int> ids, int id, int target) => _call('moveSubscription', [ids, id, target]);

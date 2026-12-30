@@ -99,12 +99,14 @@ final _sensitive = RegExp(
   caseSensitive: false,
 );
 
+bool sensitiveSourceText(String text) => _sensitive.hasMatch(text);
+
 Future<void> transferSource(BuildContext context, Map draft, bool rss, SourceTransfer transfer) async {
   final title = rss ? context.label('share_rss_source', '分享 RSS 源') : context.label('share_book_source', '分享书源');
   final share = context.label('share', '分享');
   final copy = transfer == SourceTransfer.copy;
   final json = sourceEditorText(draft, rss);
-  if (_sensitive.hasMatch(json)) {
+  if (sensitiveSourceText(json)) {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(

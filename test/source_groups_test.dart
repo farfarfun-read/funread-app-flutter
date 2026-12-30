@@ -20,6 +20,26 @@ void main() {
     expect(ready(), isTrue);
   }
 
+  test('书源、订阅源和替换规则的分组管理、建议和分组菜单使用相同中文排序', () async {
+    final directory = await Directory.systemTemp.createTemp('source-group-order-');
+    addTearDown(() => directory.delete(recursive: true));
+    final db = await Library.open(directory.path, 'zh_CN');
+    addTearDown(db.close);
+    const names = '雪，阿;西,北；雪';
+    await db.importSources(false, false, [
+      {'bookSourceUrl': 'a', 'bookSourceName': '书库', 'bookSourceGroup': names},
+    ]);
+    await db.importSources(true, false, [
+      {'sourceUrl': 'b', 'sourceName': '书讯', 'sourceGroup': names},
+    ]);
+    await db.importRules('replaceRule', [
+      {'name': '替换', 'pattern': 'a', 'replacement': 'b', 'group': names},
+    ]);
+    for (final table in ['book_sources', 'rssSources', 'replace_rules']) {
+      expect(await db.sourceGroups(table), ['阿', '北', '西', '雪'], reason: table);
+    }
+  });
+
   testWidgets('批量分组按名称或单词开头筛选建议，选择后提交原名称', (tester) async {
     const colors = {'background': 0xfff6f7fb, 'primary': 0xff2438cf, 'accent': 0xff015cff, 'text': 0xff222222};
     String? selected;

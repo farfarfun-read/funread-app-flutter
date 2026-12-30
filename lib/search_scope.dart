@@ -8,12 +8,7 @@ Iterable<String> sourceGroups(Map source) => (source['bookSourceGroup'] as Strin
     .map((item) => item.trim())
     .where((item) => item.isNotEmpty);
 
-List<String> orderedSourceGroups(Iterable<Map> sources) {
-  final names = sources.expand(sourceGroups).toSet().toList();
-  if (names.length < 2) return names;
-  final order = sourceManagementOrder(1, true, List.filled(names.length, 0), names);
-  return [for (final i in order.first) names[i]];
-}
+List<String> orderedSourceGroups(Iterable<Map> sources) => orderedGroupNames(sources.expand(sourceGroups));
 
 class SearchScope {
   const SearchScope({this.url, this.groups = const []});

@@ -1,17 +1,65 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'api.dart' show importKind, importRoute;
 import 'app_labels.dart';
+import 'library_sources.dart' show sourceImportAddress;
 import 'reader_theme.dart';
-import 'source_reader.dart' show cancellableSourceRequest;
+import 'selection_bar.dart' show managementMenuButton;
+import 'source_reader.dart' show cancellableSourceRequest, sourceUri;
+
+const _subscriptionTypes = ['bookSource', 'rssSource', 'replaceRule'];
+
+// RuleSubActivity passes the address through the corresponding import dialog.
+// Only book and RSS source dialogs unwrap an app link. Keep the selected type.
+({String target, String kind, bool inline}) ruleSubscriptionTarget(String value, int type) {
+  if (type < 0 || type >= _subscriptionTypes.length) throw const FormatException('不支持的订阅类型');
+  if (value.length > 8 << 20) throw const FormatException('订阅配置过大');
+  final kind = _subscriptionTypes[type];
+  var target = value.trim();
+  try {
+    if (RegExp(r'^(?:legado|funread|yuedu):', caseSensitive: false).hasMatch(target)) {
+      final link = sourceImportAddress(target);
+      if (link == null) throw const FormatException();
+      final uri = Uri.parse(link);
+      if (importRoute(uri) != kind) throw const FormatException();
+      target = uri.queryParameters['src']!.trim();
+    }
+    final inline = target.startsWith('{') || target.startsWith('[');
+    if (inline) {
+      final data = jsonDecode(target);
+      if (data is Map && data['sourceUrls'] is List && importKind(data.keys.cast<String>().toList()).isEmpty) {
+        final urls = data['sourceUrls'] as List;
+        if (type == 2 || urls.isEmpty) throw const FormatException();
+        for (final url in urls) {
+          if (url is! String) throw const FormatException();
+          sourceUri(url);
+        }
+      } else {
+        final rows = data is List ? data : [data];
+        if (rows.isEmpty || rows.any((row) => row is! Map || importKind(row.keys.cast<String>().toList()) != kind)) {
+          throw const FormatException();
+        }
+      }
+    } else {
+      sourceUri(target);
+    }
+    return (target: target, kind: kind, inline: inline);
+  } on FormatException {
+    // Do not echo private query strings, headers, or parser excerpts.
+    throw const FormatException('订阅地址无效或与所选类型不符');
+  }
+}
 
 Future<({String data, String expected})> readRuleSubscription(
-  Map row, Future<List<Map>> Function() load, Future<String> Function(String) fetch,
-) async {
-  const types = ['bookSource', 'rssSource', 'replaceRule'];
+  Map row, Future<List<Map>> Function() load, Future<String> Function(String) fetch, {
+  Future<bool> Function(String origin)? confirmLink,
+}) async {
   final selected = Map.of(row);
   final type = selected['type'];
-  if (type is! int || type < 0 || type >= types.length) throw const FormatException('不支持的订阅类型');
+  if (type is! int || selected['url'] is! String) throw const FormatException('不支持的订阅类型');
+  final address = ruleSubscriptionTarget(selected['url'], type);
   Future<void> check() async {
     final current = await load();
     if (!current.any((item) => ['id', 'name', 'url', 'type'].every((key) => item[key] == selected[key]))) {
@@ -20,9 +68,19 @@ Future<({String data, String expected})> readRuleSubscription(
   }
 
   await check();
-  final data = await fetch(selected['url']);
+  if (address.inline) return (data: address.target, expected: address.kind);
+  if (confirmLink != null && address.target != selected['url'].trim()) {
+    if (!await confirmLink(Uri.parse(address.target).origin)) throw const FormatException('已取消下载');
+    await check();
+  }
+  final String data;
+  try {
+    data = await fetch(address.target);
+  } catch (_) {
+    throw const FormatException('下载规则订阅失败');
+  }
   await check();
-  return (data: data, expected: types[type]);
+  return (data: data, expected: address.kind);
 }
 
 class RuleSubscriptionsScreen extends StatefulWidget {
@@ -73,6 +131,7 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
   String label(String key) => context.label(switch (key) {
     'title' => 'rule_subscription',
     'type' => 'book_type',
+    'ok' => 'dialog_confirm',
     'more' => 'more_menu',
     'empty' => 'rule_sub_empty_msg',
     _ => key,
@@ -146,90 +205,84 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     String url = row?['url'] ?? '';
     var saving = false;
     String? failure;
-    await showDialog<void>(
+    final accent = color('accent');
+    await readerDialog<void>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          backgroundColor: color('background'),
-          title: Text(label('title')),
-          contentPadding: const EdgeInsets.all(16),
-          content: SingleChildScrollView(
-            child: AbsorbPointer(
-              absorbing: saving,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(3),
-                        child: Text(label('type'), style: TextStyle(color: color('accent'))),
-                      ),
-                      Flexible(
-                        child: DropdownButton<int>(
-                          value: type,
-                          isExpanded: true,
-                          items: [
-                            for (var i = 0; i < types.length; i++)
-                              DropdownMenuItem(value: i, child: Text(types[i])),
-                          ],
-                          onChanged: (value) => update(() => type = value!),
-                        ),
-                      ),
-                    ],
-                  ),
-                  TextFormField(
-                    initialValue: name,
-                    maxLines: null,
-                    onChanged: (value) => name = value,
-                    decoration: InputDecoration(labelText: label('name')),
-                  ),
-                  TextFormField(
-                    initialValue: url,
-                    maxLines: null,
-                    onChanged: (value) => url = value,
-                    decoration: const InputDecoration(labelText: 'Url'),
-                  ),
-                  if (failure != null)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(failure!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                    ),
-                ],
+      builder: (dialog) => StatefulBuilder(builder: (_, update) => readerAlert(
+        widget.colors, label('title'),
+        AbsorbPointer(
+          absorbing: saving,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [
+                Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Text(label('type'), style: TextStyle(color: accent, fontSize: 14)),
+                ),
+                Flexible(child: DropdownButtonHideUnderline(child: DropdownButton<int>(
+                  value: type,
+                  isDense: true,
+                  padding: const EdgeInsetsDirectional.only(start: 8, end: 12),
+                  style: TextStyle(color: color('text'), fontSize: 16),
+                  items: [
+                    for (var i = 0; i < types.length; i++)
+                      DropdownMenuItem(value: i, child: Text(types[i], overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (value) => update(() => type = value!),
+                ))),
+              ]),
+              TextFormField(
+                initialValue: name,
+                maxLines: null,
+                onChanged: (value) => name = value,
+                decoration: ruleInput(label('name'), accent),
               ),
-            ),
+              TextFormField(
+                initialValue: url,
+                maxLines: null,
+                autocorrect: false,
+                enableSuggestions: false,
+                smartDashesType: SmartDashesType.disabled,
+                smartQuotesType: SmartQuotesType.disabled,
+                onChanged: (value) => url = value,
+                decoration: ruleInput('Url', accent),
+              ),
+              if (failure != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(failure!, style: TextStyle(color: Theme.of(dialog).colorScheme.error)),
+                ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: saving ? null : () => Navigator.pop(context),
-              child: Text(label('cancel'), style: TextStyle(color: color('accent'))),
-            ),
-            TextButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (saving) return;
-                      update(() {
-                        saving = true;
-                        failure = null;
-                      });
-                      try {
-                        await widget.save(row, name, url, type);
-                        if (context.mounted) Navigator.pop(context);
-                      } catch (e) {
-                        if (context.mounted) {
-                          update(() {
-                            saving = false;
-                            failure = e is FormatException ? e.message : '$e';
-                          });
-                        }
-                      }
-                    },
-              child: Text(label('ok'), style: TextStyle(color: color('accent'))),
-            ),
-          ],
         ),
-      ),
+        [
+          TextButton(onPressed: saving ? null : () => Navigator.pop(dialog), child: Text(label('cancel'))),
+          TextButton(
+            onPressed: saving ? null : () async {
+              if (saving) return;
+              update(() {
+                saving = true;
+                failure = null;
+              });
+              try {
+                await widget.save(row, name, url, type);
+                if (dialog.mounted) Navigator.pop(dialog);
+              } catch (e) {
+                if (dialog.mounted) {
+                  update(() {
+                    saving = false;
+                    failure = e is FormatException ? e.message : '$e';
+                  });
+                }
+              }
+            },
+            child: Text(label('ok')),
+          ),
+        ],
+        fullWidth: true,
+        contentPadding: const EdgeInsets.all(16),
+      )),
     );
   }
 
@@ -295,18 +348,15 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
                 child: IconButton(
                   tooltip: label('edit'),
                   padding: EdgeInsets.zero,
-                  icon: Icon(Icons.edit_outlined, color: color('text')),
+                  icon: ImageIcon(const AssetImage('assets/navigation/edit.png'), color: color('text')),
                   onPressed: () => _edit(context, row),
                 ),
               ),
               SizedBox.square(
                 dimension: 36,
-                child: PopupMenuButton<String>(
-                  tooltip: label('more'),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(Icons.more_vert, color: color('text')),
-                  itemBuilder: (_) => [PopupMenuItem(value: 'delete', child: Text(label('delete')))],
-                  onSelected: (method) => _send(() => widget.delete(row)),
+                child: managementMenuButton<String>(
+                  tooltip: label('more'), text: color('text'), menu: {'delete': label('delete')},
+                  onSelected: (_) => _send(() => widget.delete(row)),
                 ),
               ),
             ],
@@ -316,36 +366,11 @@ class _RuleSubscriptionsState extends State<RuleSubscriptionsScreen> {
     );
   }
 
-  Widget _url(String url) => LayoutBuilder(
-    builder: (context, constraints) {
-      final style = DefaultTextStyle.of(
-        context,
-      ).style.copyWith(fontSize: 12, height: 17 / 12, letterSpacing: .4, color: color('secondary'));
-      final painter = TextPainter(textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context));
-      bool fits(String value) {
-        painter.text = TextSpan(text: value, style: style);
-        painter.layout();
-        return painter.width <= constraints.maxWidth;
-      }
-
-      var display = url.replaceAll('\n', ' ');
-      if (!fits(display)) {
-        final chars = display.characters.toList();
-        var lo = 0, hi = chars.length;
-        String crop(int n) => '${chars.take((n + 1) ~/ 2).join()}…${chars.skip(chars.length - n ~/ 2).join()}';
-        while (hi - lo > 1) {
-          final mid = (lo + hi) ~/ 2;
-          if (fits(crop(mid))) {
-            lo = mid;
-          } else {
-            hi = mid;
-          }
-        }
-        display = crop(lo);
-      }
-      painter.dispose();
-      return Text(display, semanticsLabel: url, maxLines: 1, style: style);
-    },
+  Widget _url(String url) => middleEllipsis(
+    url.replaceAll('\n', ' '),
+    DefaultTextStyle.of(context).style.copyWith(
+      fontSize: 12, height: 17 / 12, letterSpacing: 0, color: color('secondary'),
+    ),
   );
 
   @override
