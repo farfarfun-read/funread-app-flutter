@@ -57,6 +57,11 @@ on:
         type: boolean
         default: false
 
+      compat_check:
+        description: 在最低版本 Android 7.0 上验证 x86_64 Release 启动、在线书源和离线续读
+        type: boolean
+        default: false
+
       tts_check:
         description: 用本地测试语音服务回放 Android 跨页朗读、后台媒体键和合成错误恢复
         type: boolean
@@ -117,12 +122,12 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.7'
-  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks || inputs.dav_check) && 'release' || 'debug' }}
+  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks || inputs.dav_check || inputs.compat_check) && 'release' || 'debug' }}
   RELEASE_TAG: ${{ inputs.hourly_release && format('hourly-{0}', github.run_number) || github.event.release.tag_name || inputs.publish_tag }}
 
 jobs:
   core:
-    if: ${{ !inputs.device_apk_run && !inputs.release_apks && !inputs.dav_check }}
+    if: ${{ !inputs.device_apk_run && !inputs.release_apks && !inputs.dav_check && !inputs.compat_check }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -191,7 +196,7 @@ jobs:
 
   browser_parity:
     needs: android
-    if: ${{ !cancelled() && !inputs.release_apks && !inputs.dav_check && needs.android.outputs.web == 'success' }}
+    if: ${{ !cancelled() && !inputs.release_apks && !inputs.dav_check && !inputs.compat_check && needs.android.outputs.web == 'success' }}
     uses: ./.github/workflows/web.yml
     with:
       reuse: true
@@ -349,6 +354,8 @@ jobs:
   device:
     needs: android
     if: ${{ !cancelled() && !inputs.dav_check && (github.event_name != 'workflow_dispatch' || inputs.device) && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
+    env:
+      DEVICE_ABI: ${{ inputs.compat_check && 'x86_64' || 'arm64-v8a' }}
     permissions:
       contents: read
       actions: read
@@ -378,17 +385,17 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.device_apk_run || github.run_id }}
-          name: funread-arm64-v8a
+          name: funread-${{ env.DEVICE_ABI }}
           path: build/device-apk
       - name: Fetch the v1.3.1 ARM64 baseline for coexistence or reverse restore
-        if: env.BUILD_MODE == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.search_check)
+        if: "!inputs.compat_check && (env.BUILD_MODE == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.search_check))"
         run: |
           curl -fsSL --retry 3 -o build/baseline.apk https://github.com/farfarfun-read/funread-app/releases/download/v1.3.1/funread_app_1.3.1_arm64-v8a.apk
           echo '2576a3e0f36239e55cd9cbfd0c025a92d251cc096a220fb863850a2b915e9593  build/baseline.apk' | sha256sum -c -
-      - name: Prepare only the ARM64 package and fixtures
+      - name: Prepare the device package and fixtures
         run: |
           # Sign the emulator's private copy of an unsigned Release build with a disposable key.
-          apk=build/device-apk/app-arm64-v8a-app-release.apk
+          apk=build/device-apk/app-$DEVICE_ABI-app-release.apk
           if [[ -f "$apk" ]]; then
             key="$RUNNER_TEMP/emulator.p12"
             keytool -genkeypair -alias emulator -keystore "$key" -storepass ephemeral \
@@ -405,7 +412,7 @@ jobs:
       - name: Run all device checks against the same installation
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ inputs.compat_check && 24 || 35 }}
           # Google APIs provides ARM64 binary translation on the hosted KVM runner.
           target: google_apis
           arch: x86_64
@@ -421,7 +428,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: ${{ !inputs.dav_check && (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release) }}
+    if: ${{ !inputs.dav_check && !inputs.compat_check && (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release) }}
     needs: [core, android, device, browser_parity]
     runs-on: ubuntu-latest
     concurrency:

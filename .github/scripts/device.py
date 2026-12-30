@@ -20,9 +20,11 @@ from urllib.request import urlopen
 from xml.etree import ElementTree
 
 APK, = Path("build/device-apk").glob("*.apk")
+MIN_SDK = APK.name == "app-x86_64-app-release.apk"
 APP = {
     "app-arm64-v8a-app-debug.apk": "com.farfarfun.funread.flutter.debug",
     "app-arm64-v8a-app-release.apk": "com.farfarfun.funread.flutter",
+    "app-x86_64-app-release.apk": "com.farfarfun.funread.flutter",
 }[APK.name]
 OUT = Path("build/device")
 OUT.mkdir(exist_ok=True, parents=True)
@@ -154,7 +156,7 @@ def launch(*, retry_home=True, fresh=False):
     # am start can return while the emulator is still drawing the system launcher.
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        focus = shell("dumpsys", "window", "displays")
+        focus = shell("dumpsys", "window", "windows" if MIN_SDK else "displays")
         if any("mCurrentFocus=" in line and "Application Not Responding: com.google.android.apps.nexuslauncher" in line
                for line in focus.splitlines()):
             locate("^等待$", tap=True, timeout=6)
@@ -174,7 +176,7 @@ def launch(*, retry_home=True, fresh=False):
         # The ARM bridge can take longer than am start -W. Avoid starting UIAutomator
         # while Android is still dispatching focus to the first Flutter frame.
         while time.monotonic() < deadline:
-            log = shell("logcat", "-d", "-s", "ActivityTaskManager:I")
+            log = shell("logcat", "-d", "-s", "ActivityManager:I" if MIN_SDK else "ActivityTaskManager:I")
             if log.rfind(f"Displayed {APP}/") > log.rfind(f"cmp={APP}/{alias}"):
                 break
             time.sleep(1)
@@ -1150,6 +1152,34 @@ def compare_online_spaces(pages, requests, base):
         pages["/1"] = original
 
 
+def check_cached_release(pages, requests):
+    sentence = "清晨，山里的邮差送来一封信。"
+
+    def check_body():
+        locate(sentence)
+        nodes = ElementTree.parse(OUT / "last.xml").iter("node")
+        body, = [n.get("content-desc") for n in nodes if sentence in n.get("content-desc", "")]
+        assert body == "　　" + sentence, repr(body)
+
+    check_body()
+    back()
+    locate("是否将《山中来信314》放入书架")
+    locate("^确定$", tap=True)
+    check_body()
+    back()
+    locate("^删除书籍$")
+    shell("am", "force-stop", APP)
+    reads = requests.count("/1")
+    assert reads > 0, requests
+    pages.clear()
+    launch()
+    locate("山中来信314", tap=True)
+    check_body()
+    assert requests.count("/1") == reads, requests
+    screen("flutter-offline-reading")
+    print("Verified API 24 Release with escaped online spaces and offline cold start", requests, flush=True)
+
+
 def compare_books():
     def check_order(first, second):
         deadline = time.monotonic() + 20
@@ -1177,6 +1207,9 @@ def compare_books():
         "/1": '<article>清晨，山里的邮差送来一封信。</article>',
         "/2": '<article>小船在渡口停靠。</article>',
     }
+
+    if MIN_SDK:
+        pages["/1"] = pages["/1"].replace("<article>", "<article>" + "&amp;nbsp;" * 8)
 
     class Site(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -1277,6 +1310,8 @@ def compare_books():
                     assert "ReadBookActivity" in shell("dumpsys", "window", "displays")
                 time.sleep(2)
                 screen(version + "-book-reading")
+                if MIN_SDK:
+                    return check_cached_release(pages, requests)
                 if version == "flutter":
                     width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
                     shell("input", "tap", width // 2, height // 2)
@@ -4174,7 +4209,10 @@ def chinese_device():
             if shell("settings", "get", "secure", "immersive_mode_confirmations") != "confirmed":
                 shell("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
             switch_adb_user("2000")
-            shell("wm", "dismiss-keyguard")
+            if MIN_SDK:
+                shell("input", "keyevent", "MENU")
+            else:
+                shell("wm", "dismiss-keyguard")
             return
         time.sleep(1)
     raise AssertionError(f"Expected zh-CN: {config}")
@@ -4392,15 +4430,18 @@ def run():
     adb("logcat", "-b", "crash", "-c")
     supported = shell("getprop", "ro.product.cpu.abilist").split(",")
     print("Emulator ABIs", supported, "native bridge", shell("getprop", "ro.dalvik.vm.native.bridge"), flush=True)
-    assert "arm64-v8a" in supported, supported
-    if not APP.endswith(".debug"):
+    expected_abi = "x86_64" if MIN_SDK else "arm64-v8a"
+    assert expected_abi in supported, supported
+    if MIN_SDK:
+        assert shell("getprop", "ro.build.version.sdk") == "24"
+    if not APP.endswith(".debug") and not MIN_SDK:
         print("Checking side-by-side installation with Android v1.3.1", flush=True)
         coexist()
     else:
         adb("install", "-r", APK, timeout=120)
     package = shell("dumpsys", "package", APP)
     abi = re.search(r"primaryCpuAbi=(\S+)", package)
-    assert abi and abi[1] == "arm64-v8a", package[:1800]
+    assert abi and abi[1] == expected_abi, package[:1800]
     print("Installed", APK.name, "primaryCpuAbi", abi[1], flush=True)
     if "--display-compare" in sys.argv:
         upgrade_artwork()
@@ -4409,6 +4450,11 @@ def run():
     first_run("flutter")
     locate(labels["bookshelf"])
     screen("shelf")
+    if MIN_SDK:
+        compare_home()
+        compare_books()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
     if "--profile-compare" in sys.argv:
         compare_home()
         original()
