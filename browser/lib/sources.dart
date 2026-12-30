@@ -57,6 +57,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   Color get subtle => Color(night ? 0xffa3aab8 : 0xff606266);
   Color get surface => Color(night ? 0xff1a1f2b : 0xffffffff);
 
+  TextStyle get codeStyle => TextStyle(fontSize: 13, height: 1.55, color: subtle,
+    fontFamily: 'Noto Mono', fontFamilyFallback: const ['Roboto', 'Emoji']);
+
   Json empty() => widget.book ? {for (final key in ['ruleSearch', 'ruleBookInfo', 'ruleToc', 'ruleContent', 'ruleExplore']) key: <String, dynamic>{}} : {};
   Json copy(Json value) => jsonDecode(jsonEncode(value)) as Json;
 
@@ -424,11 +427,14 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             if (!popped) redraw(() => recording = null);
           },
           child: Dialog(
-            backgroundColor: surface, alignment: Alignment.topCenter, elevation: 6,
+            backgroundColor: Colors.transparent, alignment: Alignment.topCenter, elevation: 0,
             insetPadding: EdgeInsets.fromLTRB(12, size.height * .15, 12, 16),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
             constraints: BoxConstraints.tightFor(width: size.width < 640 ? size.width - 24 : size.width / 2),
-            child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 15), child: Column(children: [
+            child: Ink(decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(4), boxShadow: [
+              BoxShadow(color: Color(night ? 0xb8000000 : 0x14000000), offset: const Offset(0, 8), blurRadius: 16.45),
+              BoxShadow(color: Color(night ? 0x5c000000 : 0x0a000000), offset: const Offset(0, 12), blurRadius: 26.85, spreadRadius: 4),
+            ]), child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
               Row(children: [
                 Expanded(child: Text.rich(TextSpan(text: '快捷键设置', children: [
                   if (!enabled) TextSpan(text: ' / 录入中', style: TextStyle(fontSize: 14, color: subtle)),
@@ -443,33 +449,35 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                   icon: const Icon(WebIcons.circleCheckFilled, size: 14), label: const Text('保存')),
               ]),
               const SizedBox(height: 16),
-              for (var i = 0; i < draft.length; i++) Row(children: [
-                SizedBox(width: 70, child: Text(actions.keys.elementAt(i), textAlign: TextAlign.end,
-                  style: TextStyle(color: subtle, fontSize: 14))),
+              for (var i = 0; i < draft.length; i++) Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 70, height: 34, child: Align(alignment: Alignment.centerRight,
+                  child: Text(actions.keys.elementAt(i), style: TextStyle(color: subtle, fontSize: 14)))),
                 SizedBox(width: draft[i].isEmpty ? 21 : 14),
-                Expanded(child: draft[i].isEmpty ? Text('未设置', style: TextStyle(color: subtle, fontSize: 14))
-                  : Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Expanded(child: draft[i].isEmpty
+                  ? Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text('未设置', style: TextStyle(color: subtle, fontSize: 14)))
+                  : Padding(padding: const EdgeInsets.only(top: 9, bottom: 14), child: Wrap(
+                    runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.center, children: [
                       for (final key in draft[i].indexed) ...[
                         if (key.$1 > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Text('+', style: TextStyle(color: subtle))),
                         Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
                             border: Border.all(color: line), borderRadius: BorderRadius.circular(5),
-                            boxShadow: [BoxShadow(color: line, offset: const Offset(0, 2))]),
+                            boxShadow: [BoxShadow(color: Color(night ? 0xff636466 : 0xffcdd0d6), offset: const Offset(0, 2))]),
                           child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12, height: 14/12, fontWeight: FontWeight.w600,
-                            fontFamilyFallback: const ['Symbols', 'Symbols2']))),
+                            fontFamily: 'Noto Mono', fontFamilyFallback: const ['Symbols', 'Symbols2', 'Roboto']))),
                       ],
-                    ])),
+                    ]))),
                 TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
                   draft[i] = [];
                   recording = i;
                   notify('按ESC键或者点击空白处结束录入', info: true);
                 }), style: TextButton.styleFrom(foregroundColor: subtle,
                   disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
-                  minimumSize: Size(76, draft[i].isEmpty ? 34 : 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  minimumSize: const Size(78, 32), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   icon: const Icon(WebIcons.edit, size: 14), label: const Text('编辑')),
               ]),
-            ])),
+            ]))),
           ),
         );
       }));
@@ -628,20 +636,23 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             decoration: BoxDecoration(color: editing ? Color(night ? 0xff1e2845 : 0xffe8f0ff) : null,
               borderRadius: BorderRadius.circular(4), border: Border.all(
                 color: editing ? blue : marked || failed ? tint : line)),
-            padding: const EdgeInsets.only(right: 18),
+            padding: const EdgeInsets.only(right: 19),
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: Semantics(container: true, enabled: true, checked: marked, label: '$title $address', onTap: toggle,
                 excludeSemantics: true, child: InkWell(onTap: toggle, child: Row(children: [
-                  const SizedBox(width: 12),
-                  Icon(marked ? Icons.check_box : Icons.check_box_outline_blank, color: marked ? tint : line, size: 16),
+                  const SizedBox(width: 11),
+                  Container(width: 14, height: 14, decoration: BoxDecoration(
+                    color: marked ? tint : surface, border: Border.all(color: marked ? tint : line),
+                    borderRadius: BorderRadius.circular(2)),
+                    child: marked ? const Icon(Icons.check, color: Colors.white, size: 11) : null),
                   const SizedBox(width: 8),
                   Expanded(child: Tooltip(message: title, child: Text(title, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: marked || failed ? tint : subtle,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: marked || failed ? tint : subtle,
                       fontFamilyFallback: const ['Emoji'])))),
                 ])))),
               Semantics(container: true, excludeSemantics: true, button: true, label: '编辑 $title', onTap: edit,
-                child: IconButton(tooltip: '编辑 $title', icon: Icon(WebIcons.edit, size: 16, color: subtle),
-                  onPressed: edit)),
+                child: Center(child: SizedBox(width: 44, height: 32, child: IconButton(
+                  tooltip: '编辑 $title', icon: Icon(WebIcons.edit, size: 14, color: subtle), onPressed: edit)))),
             ]));
         })),
       ]);
@@ -659,7 +670,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           liveRegion: true, label: value.text, child: child),
         child: TextField(controller: log, scrollController: logScroll, expands: true,
           readOnly: true, minLines: null, maxLines: null, textAlignVertical: TextAlignVertical.top,
-          style: TextStyle(fontSize: 13, height: 1.55, color: subtle), decoration: decoration('这里用于输出调试信息')
+          style: codeStyle, decoration: decoration('这里用于输出调试信息', size: 13)
             .copyWith(contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5))),
       )),
       // SourceDebug.vue gives both log panes the same height, even without the book search bar.
@@ -682,24 +693,30 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             onTap: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : 'help/${entry.key}.html',
               '_blank', 'noopener,noreferrer'),
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(WebIcons.link, size: 14, color: subtle),
-                Flexible(child: Text(entry.value, style: TextStyle(color: subtle, fontSize: 14, height: 20/14))),
+                Flexible(child: Text(entry.value, style: TextStyle(color: subtle, fontSize: 14, fontWeight: FontWeight.w500, height: 20/14))),
               ])))))),
         Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
             border: Border.all(color: night ? line : const Color(0xffebeef5)), borderRadius: BorderRadius.circular(10)),
           child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-            Text('常用正则提示', style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w600)),
-            for (final tip in hints.entries) Text('${tip.key} ${tip.value}', style: TextStyle(color: subtle, fontSize: 14)),
+            Padding(padding: const EdgeInsets.only(bottom: 2),
+              child: Text('常用正则提示', style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w600))),
+            for (final tip in hints.entries) Text.rich(TextSpan(children: [
+              WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(tip.key, style: codeStyle.copyWith(fontSize: 14, height: 16/14)))),
+              TextSpan(text: ' ${tip.value}'),
+            ]), style: TextStyle(color: subtle, fontSize: 14, height: 24/14)),
           ]))),
       ]);
     }
     return TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,
       onChanged: (_) => jsonEdited = true,
-      textAlignVertical: TextAlignVertical.top, style: TextStyle(fontSize: 13, color: ink),
+      textAlignVertical: TextAlignVertical.top, style: codeStyle,
       decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13)
-        .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 12)));
+        .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 7, 11, 5)));
   }
 
   @override

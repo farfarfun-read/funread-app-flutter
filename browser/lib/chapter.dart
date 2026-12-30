@@ -20,6 +20,8 @@ class Chapter extends StatefulWidget {
 class _ChapterState extends State<Chapter> with NoticeOverlay {
   static final images = RegExp(r'''<img[^>]*src=['"]([^'"]*(?:['"][^>]+\})?)['"][^>]*>''');
   static final single = RegExp(r'^\s*<img[^>]*src[^>]+>$');
+  static final asciiSpace = RegExp(r'[ \t\r\f]+');
+  static final blankParagraph = RegExp(r'^[ \t\r\f]*$');
   final session = web.window.sessionStorage;
   final scroll = ScrollController(keepScrollOffset: false);
   final lines = <({int chapter, int end, GlobalKey key, String? text})>[];
@@ -165,7 +167,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         var offset = -1;
         for (final paragraph in text!.split(RegExp(r'\n+'))) {
           offset += paragraph.replaceAll(images, ' ').length + 1;
-          lines.add((chapter: chapter, end: offset, key: GlobalKey(), text: paragraph));
+          lines.add((chapter: chapter, end: offset, key: GlobalKey(),
+            text: blankParagraph.hasMatch(paragraph) ? '' : paragraph));
         }
         if (!append && pos > offset) pos = 0;
       }
@@ -306,9 +309,18 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   Widget paragraph(String line, TextStyle style, double width) {
     final block = single.hasMatch(line);
     final spans = <InlineSpan>[];
+    // Normal HTML whitespace collapses only in rendered text. Keep the original UTF-16
+    // offsets for progress, the full-width Chinese indent and any spaces in image URLs.
+    void appendText(int start, int end) {
+      if (start == end) return;
+      var text = line.substring(start, end).replaceAll(asciiSpace, ' ');
+      if (start == 0 && text.startsWith(' ')) text = text.substring(1);
+      if (end == line.length && text.endsWith(' ')) text = text.substring(0, text.length - 1);
+      if (text.isNotEmpty) spans.add(TextSpan(text: text));
+    }
     var offset = 0;
     for (final match in images.allMatches(line)) {
-      if (match.start > offset) spans.add(TextSpan(text: line.substring(offset, match.start)));
+      appendText(offset, match.start);
       offset = match.end;
       final src = match[1]!.trim();
       if (src.isEmpty || RegExp(r'^(javascript:|vbscript:|data:(?!image/))', caseSensitive: false).hasMatch(src)) {
@@ -327,7 +339,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       }
       spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: image));
     }
-    if (offset < line.length) spans.add(TextSpan(text: line.substring(offset)));
+    appendText(offset, line.length);
+    if (spans.isEmpty) return const SizedBox.shrink();
     return Text.rich(TextSpan(children: spans), textAlign: TextAlign.justify, style: style);
   }
 
@@ -417,6 +430,23 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     }
     final font = (config['fontSize'] as num).toDouble();
     final spacing = config['spacing'];
+    final titleSize = (font * 1.35).roundToDouble();
+    final paragraphGap = font * (spacing['paragraph'] as num);
+    // Standalone pictures inherit the 18px content font. The margins of adjacent
+    // paragraphs and pictures collapse to the larger value, including after a title.
+    double margin(String text) => single.hasMatch(text) ? 1.2 * 18 : paragraphGap;
+    double gapAfter(int i) {
+      final text = lines[i].text;
+      if (text == '') return 0;
+      var gap = text == null ? 1.75 * titleSize : margin(text);
+      for (var j = i + 1; j < lines.length; j++) {
+        final next = lines[j].text;
+        if (next == null) break;
+        gap = math.max(gap, margin(next));
+        if (next.isNotEmpty) break;
+      }
+      return gap;
+    }
     final family = switch (config['font']) {
       1 => 'Noto Serif CJK SC',
       2 => 'KaiTi',
@@ -447,18 +477,18 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       child: SingleChildScrollView(controller: scroll,
         padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: 64),
         child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (final line in lines)
-            if (line.text == null) Padding(key: line.key, padding: EdgeInsets.only(bottom: (font * 1.35).round() * 1.75),
+          for (final (i, line) in lines.indexed)
+            if (line.text == null) Padding(key: line.key, padding: EdgeInsets.only(bottom: gapAfter(i)),
               child: Text(chapters[line.chapter]['title'], style: TextStyle(height: 1.4,
                 fontFamily: family, fontFamilyFallback: fallbacks,
-                fontSize: (font * 1.35).roundToDouble(), color: color, fontWeight: FontWeight.bold)))
+                fontSize: titleSize, color: color, fontWeight: FontWeight.bold)))
             else if (failedChapter == line.chapter) Column(key: line.key, children: [
               Text(line.text!, style: TextStyle(color: color, fontSize: font)),
               TextButton(onPressed: appending ? null : () => load(line.chapter,
                   append: lines.first.chapter != line.chapter, position: index == line.chapter ? pos : 0, sync: true),
                 child: const Text('重试加载章节')),
             ])
-            else Padding(key: line.key, padding: EdgeInsets.only(bottom: font * (spacing['paragraph'] as num)),
+            else Padding(key: line.key, padding: EdgeInsets.only(bottom: gapAfter(i)),
               child: paragraph(line.text!, TextStyle(fontSize: font, color: color, fontFamily: family, fontFamilyFallback: fallbacks,
                 leadingDistribution: TextLeadingDistribution.even,
                 height: 1.0 + (spacing['line'] as num), letterSpacing: font * (spacing['letter'] as num)), width)),

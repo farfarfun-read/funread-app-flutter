@@ -63,6 +63,7 @@ for family in ["Sans", "Serif"]:
     next(f for f in fonts if f["name"].getDebugName(6) == name).save(f"fonts/{name}.otf")
 PY
 cp "$NOTO_SHARE"/fonts/truetype/noto/NotoColorEmoji.ttf fonts/
+cp "$NOTO_SHARE"/fonts/truetype/noto/NotoMono-Regular.ttf fonts/
 flutter pub get --enforce-lockfile
 flutter analyze --no-pub
 flutter build web --release --no-pub --no-web-resources-cdn --base-href /flutter/
@@ -97,3 +98,4 @@ cp "$art/LICENSE" build/web/COPYRIGHT-ElementPlus-Icons.txt
 cp "$NOTO_SHARE"/doc/fonts-noto-cjk/copyright build/web/COPYRIGHT-CJK.txt
 cp "$NOTO_SHARE"/doc/fonts-noto-color-emoji/copyright build/web/COPYRIGHT-Emoji.txt
 cp "$NOTO_SHARE"/doc/fonts-noto-core/copyright build/web/COPYRIGHT-Symbols.txt
+cp "$NOTO_SHARE"/doc/fonts-noto-mono/copyright build/web/COPYRIGHT-Mono.txt

@@ -278,19 +278,31 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
     final history = tag('最近阅读', recent?['name'] ?? '尚无阅读记录',
       recent == null ? null : () => open(recent!, history: true));
     final status = tag('基本设定', error == null ? '已连接 ${service.base}' : '连接异常', connect, fontSize: 12);
+    final gutter = EdgeInsets.only(right: mobile ? 20 : 0);
+    final hoverFill = Color(night ? 0x1f5e8bff : 0x0f105ffa);
+    final chip = OutlinedButton.styleFrom(
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      visualDensity: VisualDensity.standard, tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(0, 29), padding: const EdgeInsets.symmetric(horizontal: 11),
+    ).copyWith(
+      foregroundColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.hovered) ? accent : secondary),
+      side: WidgetStateProperty.resolveWith((states) => BorderSide(color: states.contains(WidgetState.hovered) ? accent : border)),
+      overlayColor: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.hovered) ? hoverFill : null),
+    );
     final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Padding(padding: gutter, child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Text('趣读', style: TextStyle(color: primary, fontFamily: 'Noto Serif CJK SC',
-          fontWeight: FontWeight.bold, fontSize: 26, height: 38/26, letterSpacing: 1)),
+          fontWeight: FontWeight.bold, fontSize: 26, height: 37/26, letterSpacing: 26 * .04)),
         Material(color: surface, shape: CircleBorder(side: BorderSide(color: border)),
           child: IconButton(onPressed: toggle, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(
             width: 24, height: 24), tooltip: night ? '切换浅色模式' : '切换深色模式',
             icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: secondary))),
-      ]),
+      ])),
       const SizedBox(height: 8),
-      Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, height: 18/13, color: secondary)),
+      Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, height: 19/13, fontWeight: FontWeight.w500, color: secondary)),
       const SizedBox(height: 22),
-      SizedBox(height: 32, child: TextField(controller: search, onSubmitted: online,
+      Padding(padding: gutter, child: SizedBox(height: 32, child: TextField(controller: search, onSubmitted: online,
         style: TextStyle(color: primary, fontSize: 14),
         onChanged: (value) => setState(() {
           if (value.isEmpty && results != null) {
@@ -307,27 +319,28 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
           prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
           prefixIconConstraints: const BoxConstraints.tightFor(width: 33),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border))))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: border)))))),
       if (mobile) ...[
         const SizedBox(height: 16),
-        Row(children: [Expanded(child: history), const SizedBox(width: 16), Expanded(child: status)]),
+        // The connection tag can use the trailing gutter before clipping a long server address.
+        LayoutBuilder(builder: (_, size) => Row(children: [
+          SizedBox(width: math.max(0, (size.maxWidth - 36) / 2), child: history),
+          const SizedBox(width: 16),
+          Expanded(child: status),
+        ])),
       ] else ...[
         const SizedBox(height: 28), history, const SizedBox(height: 24), status,
         const Spacer(),
         Row(children: [
-          IconButton(icon: Icon(WebIcons.github, size: 22, color: secondary),
-            visualDensity: VisualDensity.standard,
-            constraints: const BoxConstraints.tightFor(width: 34, height: 34), padding: EdgeInsets.zero,
-            tooltip: 'GitHub', onPressed: () {
-            web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer');
-          }),
+          Tooltip(message: 'GitHub', child: Semantics(link: true, label: 'FunRead GitHub',
+            child: TextButton(style: chip.copyWith(side: const WidgetStatePropertyAll(BorderSide.none),
+              minimumSize: const WidgetStatePropertyAll(Size.square(34)), padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
+              onPressed: () => web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer'),
+              child: const Icon(WebIcons.github, size: 22)))),
           const SizedBox(width: 10),
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
             Padding(padding: const EdgeInsets.only(right: 10), child: OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: secondary, textStyle: const TextStyle(fontSize: 12),
-                side: BorderSide(color: border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.padded,
-                minimumSize: const Size(0, 37), padding: const EdgeInsets.symmetric(horizontal: 11)),
+              style: chip,
               onPressed: () async {
                 await Navigator.pushNamed(context, '/${link.key}');
                 if (mounted) {
@@ -341,8 +354,8 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
     return Container(width: mobile ? null : 280, decoration: BoxDecoration(
       color: Color(night ? 0xff171b25 : 0xfff1f3f9),
       border: mobile ? Border(bottom: BorderSide(color: border)) : Border(right: BorderSide(color: border))),
-      padding: mobile ? const EdgeInsets.symmetric(horizontal: 20, vertical: 18)
-          : const EdgeInsets.fromLTRB(28, 36, 28, 21),
+      padding: mobile ? const EdgeInsets.fromLTRB(20, 18, 0, 18)
+          : const EdgeInsets.fromLTRB(28, 36, 28, 24),
       child: mobile ? body : LayoutBuilder(builder: (_, size) => SingleChildScrollView(
         child: SizedBox(height: math.max(410, size.maxHeight), child: body))));
   }
@@ -357,7 +370,8 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
     final muted = Color(night ? 0xff8b93a3 : 0xff646a73);
     Widget line(String label, {bool title = false, double size = 13}) =>
       Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: title ? primary : size == 12 ? secondary : muted,
-        fontSize: title ? 16 : size, fontWeight: title ? FontWeight.bold : FontWeight.normal));
+        fontSize: title ? 16 : size, height: title ? 1.5 : null,
+        fontWeight: title ? FontWeight.bold : size == 12 ? FontWeight.w500 : FontWeight.normal));
     final author = book['author'] ?? '';
     final active = hovered == book;
     final radius = BorderRadius.circular(12);
