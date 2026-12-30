@@ -143,7 +143,7 @@ Widget preferenceValue(Map colors, String title) => Container(
 Widget preferenceSwitch(Map colors, String title, String summary, bool value, ValueChanged<bool>? change,
     {Widget? leading, VoidCallback? hold}) =>
     preferenceRow(colors, title, summary, change == null ? null : () => change(!value), leading: leading, hold: hold,
-        trailing: SizedBox(width: 46, height: 43, child: Switch(value: value, onChanged: change)));
+        trailing: Switch(value: value, onChanged: change));
 
 // view_preference.xml uses a fixed gap between the title and its wrapping summary.
 Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap, {
@@ -178,7 +178,10 @@ Widget preferenceRow(Map colors, String title, String summary, VoidCallback? tap
               })),
         ],
       ])),
-      if (trailing != null) ...[const SizedBox(width: 8), trailing],
+      if (trailing != null) ...[
+        const SizedBox(width: 8),
+        if (trailing is Switch) SizedBox(width: 46, height: 43, child: trailing) else trailing,
+      ],
     ]),
   ),
 ));

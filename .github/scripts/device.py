@@ -840,12 +840,19 @@ def pick_document(name, expected):
         locate(expected)
 
 
-def open_backup():
+def open_backup(*, first=False):
     # Only retry the profile entry if the first tap stopped an ongoing fling.
     entry = r"^备份与恢复\nWebDAV"
     locate(entry, tap=True, scroll=True)
-    if locate(r"^WebDav 服务器地址|^(备份与恢复)\nWebDAV").group(1):
+    target = r"^WebDav 服务器地址|WebDav备份教程"
+    result = locate(target + r"|^(备份与恢复)\nWebDAV")
+    if result.group(1):
         locate(entry, tap=True, scroll=True)
+        result = locate(target)
+    if first:
+        locate("WebDav备份教程")
+    elif result.group() == "WebDav备份教程":
+        back()
         locate("^WebDav 服务器地址")
 
 
@@ -1404,6 +1411,8 @@ def compare_books():
                     back()
                     locate("^" + labels["more_options"] + "$", tap=True)
                     locate("^" + labels["book_source_manage"] + "$", tap=True)
+                    locate("书源管理界面帮助")
+                    back()
                     locate("已停用", tap=True)
                     locate("备用书库")
                     assert "已停用" not in (OUT / "last.xml").read_text()
@@ -2249,11 +2258,13 @@ def profile_screens(version):
                 "read_record", "file_manage", "about"):
         print("Capturing", version, labels[key], flush=True)
         if version == "flutter" and key == "backup_restore":
-            open_backup()
+            open_backup(first=True)
         else:
             locate(re.escape(labels[key]) if key == "all_bookmark" else "^" + re.escape(labels[key]), tap=True, scroll=True)
-        if version == "original" and key in ("book_source_manage", "backup_restore"):
+        if key in ("book_source_manage", "backup_restore"):
             locate("^" + labels["help"] + "$")
+            locate("书源管理界面帮助" if key == "book_source_manage" else "WebDav备份教程")
+            screen(version + "-" + key + "-help")
             back()
         if key == "txt_toc_rule":
             locate(r"目录\(去空白\)")
@@ -2270,6 +2281,10 @@ def profile_screens(version):
             locate("WebDav 服务器地址")
             locate("子文件夹")
             locate("设备名称")
+            locate("^" + labels["help"] + "$", tap=True)
+            locate("WebDav备份教程")
+            back()
+            locate("WebDav 服务器地址")
         else:
             time.sleep(1)
         screen(version + "-" + key)

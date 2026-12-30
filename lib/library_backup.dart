@@ -84,6 +84,17 @@ Future<Map<String, dynamic>> legacyLocalPreferences(Directory data) async {
         case ('long', 'lastBackup'):
           final date = int.tryParse(value);
           if (date != null && date > 0 && date <= DateTime.now().millisecondsSinceEpoch) local['lastBackup'] = date;
+        case ('int', 'backupHelpVersion') || ('int', 'bookSourceHelpVersion') || ('int', 'webDavBookHelpVersion'):
+          if ((int.tryParse(value) ?? 0) >= 1) local[key!] = 1;
+        case ('boolean', 'firstBackup') || ('boolean', 'firstOpenBookSources') || ('boolean', 'firstOpenWebDavBook'):
+          if (value == 'false') {
+            final name = switch (key) {
+              'firstBackup' => 'backupHelpVersion',
+              'firstOpenBookSources' => 'bookSourceHelpVersion',
+              _ => 'webDavBookHelpVersion',
+            };
+            local[name] = 1;
+          }
         case ('int', 'readHelpVersion') || ('int', 'readMenuHelpVersion'):
           if ((int.tryParse(value) ?? 0) >= 1) local[key == 'readHelpVersion' ? 'readHelp' : 'readMenuHelp'] = true;
         case ('boolean', 'firstRead') || ('boolean', 'firstReadMenu'):
@@ -1328,6 +1339,7 @@ class BackupScreen extends StatefulWidget {
     this.openBook,
     this.importArchive,
     this.bookHelp,
+    this.backupHelp,
     required this.colors,
     super.key,
     required this.library,
@@ -1337,7 +1349,7 @@ class BackupScreen extends StatefulWidget {
   });
   final Future<void> Function(String)? openBook;
   final RemoteArchiveImporter? importArchive;
-  final Future<void> Function()? bookHelp;
+  final Future<void> Function()? bookHelp, backupHelp;
   final Map<String, int> colors;
   final Library library;
   final Directory directory;
@@ -2214,20 +2226,13 @@ class _BackupScreenState extends State<BackupScreen> {
         backgroundColor: Color(widget.colors['background']!),
         appBar: widget.remote ? AppBar(title: Text(label('add_remote_book', '远程书籍'))) :
             AppBar(title: Text(label('backup_restore', '备份与恢复')), actions: [
-          IconButton(
+          if (widget.backupHelp != null) IconButton(
             icon: const ImageIcon(AssetImage('assets/navigation/help.png')),
             tooltip: label('help', '帮助'),
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: Text(label('help', '帮助')),
-                scrollable: true,
-                content: const Text('输入 HTTPS 服务器地址、账号和授权密码，点「保存账号」验证连接。子文件夹留空可直接使用现有目录。更改同步选项后请再次保存。\n\n长按「恢复」选择本地 ZIP。请只恢复可信文件。备份未加密，请妥善保管。'),
-                actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('确定'))],
-              ),
-            ),
+            onPressed: widget.backupHelp,
           ),
-          PopupMenuButton<String>(
+          SizedBox(width: 40, child: PopupMenuButton<String>(
+            padding: EdgeInsets.zero,
             onSelected: (action) {
               if (action == 'log') {
                 Navigator.push<void>(context, MaterialPageRoute(
@@ -2241,7 +2246,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 PopupMenuItem(value: action, enabled: !_busy, child: Text(action)),
               PopupMenuItem(value: 'log', child: Text(label('log', '日志'))),
             ],
-          ),
+          )),
         ]),
         body: SafeArea(child: Column(children: [
           if (_busy) const LinearProgressIndicator(),

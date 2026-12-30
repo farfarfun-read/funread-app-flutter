@@ -329,12 +329,17 @@ void main() {
 
   testWidgets('新账号默认同步并检查备份，取消保存不会写入账号', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
+    var helped = false;
     await tester.pumpWidget(MaterialApp(home: BackupScreen(
+      backupHelp: () async { helped = true; },
       colors: const {'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa},
       library: _Books(), directory: Directory('unused'), settings: const {}, onSettings: (_) async {},
     )));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+    expect(tester.getSize(find.byType(Switch).first).width, 46);
+    await _tap(tester, find.byTooltip('帮助'));
+    expect(helped, isTrue);
     for (final field in [('WebDav 服务器地址', 'https://example.org/'), ('WebDav 账号', 'reader'), ('WebDav 密码', 'secret')]) {
       await _tap(tester, find.text(field.$1));
       await tester.enterText(find.byType(TextFormField), field.$2);

@@ -41,6 +41,9 @@ void main() {
         <int name="readRecordSort" value="2"/>
         <boolean name="firstReadMenu" value="false"/>
         <int name="readHelpVersion" value="1"/>
+        <boolean name="firstBackup" value="false"/>
+        <int name="webDavBookHelpVersion" value="1"/>
+        <int name="bookSourceHelpVersion" value="1"/>
         <long name="lastBackup" value="123456"/>
         <boolean name="privacyPolicyOk" value="true"/>
         <boolean name="deleteBookOriginal" value="true"/>
@@ -48,6 +51,7 @@ void main() {
     ''');
     expect(await legacyLocalPreferences(data), {
       'recordSort': 2, 'readHelp': true, 'readMenuHelp': true, 'lastBackup': 123456,
+      'backupHelpVersion': 1, 'bookSourceHelpVersion': 1, 'webDavBookHelpVersion': 1,
     });
     await local.writeAsString('<map><int name="readRecordSort" value="8"/><long name="lastBackup" value="-1"/></map>');
     expect(await legacyLocalPreferences(data), isEmpty);

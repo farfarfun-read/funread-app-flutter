@@ -1083,12 +1083,12 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     if (options != null && mounted) await _save('checkSource', options);
   }
 
-  Future<void> _manageSources() => Navigator.push<void>(context, MaterialPageRoute(
+  Future<void> _manageSources() => _pushWithHelp(MaterialPageRoute(
     builder: (_) => ReaderTheme(config: _colors, child: LibrarySources(
       help: _sourceHelp, importLink: _handle, importJson: _importJson, library: db, colors: _colors, read: _read, manage: true,
       configureChecks: _configureSourceChecks,
     )),
-  ));
+  ), 'bookSourceHelpVersion', 'web/help/md/SourceMBookHelp.md');
 
   Future<void> _onlineInfo(List<(Map, Map)> matches) async {
     final row = matches.first.$2;
@@ -1345,11 +1345,27 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _showText(String title, String file) async {
+  Future<void> _pushWithHelp(MaterialPageRoute<void> route, String key, String file, {bool enabled = true}) async {
+    final closed = Navigator.push(context, route);
+    if (enabled && _options[key] != 1) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted && route.isCurrent) {
+        try {
+          await _showText(_label('help', '帮助'), file, owner: route);
+          if (mounted && route.isCurrent) await _save(key, 1);
+        } catch (error) {
+          _report(error);
+        }
+      }
+    }
+    return closed;
+  }
+
+  Future<void> _showText(String title, String file, {Route<void>? owner}) async {
     final text = await rootBundle.loadString('$_assets/$file');
-    if (!mounted) return;
+    if (!mounted || owner?.isCurrent == false) return;
     final colors = _colors;
-    final appHelp = file.startsWith('web/help/md/');
+    final appHelp = file.startsWith('web/help/md/') || file == 'backupHelp.md';
     await readerDialog<void>(
       context: context,
       builder: (dialog) => ReaderTheme(config: colors, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
@@ -1482,8 +1498,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       await _save('defaultBookTreeUri', folder.toString(), report: false);
       if (!mounted) return;
     }
-    await Navigator.push<void>(
-      context,
+    await _pushWithHelp(
       MaterialPageRoute(
         builder: (_) => ReaderTheme(
           config: _colors,
@@ -1492,6 +1507,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             checkedBackup: checkedBackup,
             openBook: _read,
             importArchive: _importArchive,
+            backupHelp: () => _showText(_label('help', '帮助'), 'backupHelp.md'),
             bookHelp: () => _showText(_label('help', '帮助'), 'web/help/md/webDavBookHelp.md'),
             colors: _colors,
             library: db,
@@ -1517,6 +1533,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
           ),
         ),
       ),
+      'backupHelpVersion', 'backupHelp.md', enabled: !remote && checkedBackup == null,
     );
     if (remote && mounted) await _reload();
   }

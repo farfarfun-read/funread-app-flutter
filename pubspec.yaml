@@ -79,6 +79,7 @@ flutter:
     - android/app/src/main/assets/18PlusList.txt
     - android/app/src/main/assets/privacyPolicy.md
     - android/app/src/main/assets/storageHelp.md
+    - android/app/src/main/assets/backupHelp.md
     - android/app/src/main/assets/LICENSE.md
     - android/app/src/main/assets/disclaimer.md
     - android/app/src/main/assets/epub/
