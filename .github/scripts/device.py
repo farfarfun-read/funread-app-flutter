@@ -2270,6 +2270,8 @@ def offline_manga():
     url = seed_offline_media(audio=False)
     locate("^全部", tap=True)
     locate("OfflineManga", tap=True, scroll=True)
+    end_page = r"OfflinePages.*页数2/2.*总进度100[.]0%"
+    locate(end_page)
     painted("offline-manga-image", (0x12, 0x34, 0x56), 90000)
     width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
     shell("input", "swipe", width // 2, height // 4, width // 2, height // 4, 900)
@@ -2278,7 +2280,7 @@ def offline_manga():
     locate("^1 / 2$")
     back()
     try:
-        locate(r"OfflinePages.*页数2/2.*总进度100[.]0%")
+        locate(end_page)
     except AssertionError:
         print(shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|ImmersiveModeConfirmation' | head -10"), flush=True)
         events = shell("timeout 4 uiautomator events | head -20")
