@@ -69,7 +69,8 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero,
             borderSide: BorderSide(color: Color(c['border'] ?? 0x63acacac))),
           contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4)),
-        style: text.copyWith(fontSize: 14), cursorColor: accent,
+        textAlign: simulation && !first ? TextAlign.center : TextAlign.start,
+        style: text.copyWith(fontSize: 14, height: 22 / 14), cursorColor: accent,
         onChanged: (s) {
           if (first) {
             _first = int.tryParse(s);
@@ -87,15 +88,18 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
     );
     Widget fields() {
       final first = row(context.label('start_chapter', '起始章节'), number(true));
-      final daily = row(context.label('daily_chapters', '日更章数'), number(false), width: 69);
+      final label = context.label('daily_chapters', '日更章数');
       final media = MediaQuery.of(context);
       final fontSize = media.textScaler.scale(16);
       if (media.size.width - media.padding.horizontal < 72 + 47 + 42 + 8 * fontSize + 8) {
-        return Column(children: [first, daily]);
+        return Column(children: [first, row(label, number(false), width: 69)]);
       }
       return Row(children: [
-        Expanded(child: first),
-        SizedBox(width: 42 + 5 + 4 * fontSize, child: daily),
+        SizedBox(width: 147, child: first),
+        Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: text))),
+          const SizedBox(width: 5), number(false),
+        ])),
       ]);
     }
     return PopScope<bool>(canPop: !_busy, child: ReaderTheme(config: c, child: AlertDialog(
@@ -105,7 +109,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
       title: Text(simulation ? context.label('simulated_reading', '模拟追读') : context.label('offline_cache', '离线缓存'),
-          style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w500)),
+          style: text.copyWith(fontSize: 20, height: 1.2, fontWeight: FontWeight.w500)),
       contentPadding: EdgeInsets.zero,
       content: SizedBox(width: 560, child: AbsorbPointer(absorbing: _busy, child: Column(children: [
         if (simulation) Padding(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 36),
@@ -116,7 +120,7 @@ class _ChapterOptionsState extends State<ChapterOptionsPanel> {
               runAlignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
               SizedBox(width: 100, child: Text(context.label('start_from', '开始日期'), style: text)),
               InkWell(onTap: _pickDate, child: Container(
-                width: 148, padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                width: 140, margin: const EdgeInsets.symmetric(horizontal: 4), padding: const EdgeInsets.symmetric(vertical: 5),
                 decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Color(c['secondary'] ?? 0x80000000)))),
                 child: Text(_date.toIso8601String().split('T').first, style: text),
               )),

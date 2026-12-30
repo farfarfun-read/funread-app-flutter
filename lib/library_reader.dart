@@ -1817,8 +1817,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ? DateTime(date['year'], date['month'], date['day']) : DateTime.now();
     final book = _book;
     final count = _chapters.length;
-    final result = await showDialog<bool>(
-      context: context, barrierColor: const Color(0x99000000),
+    final result = await readerDialog<bool>(
+      context: context,
       builder: (_) => ChapterOptionsPanel(
         colors: colors ?? {
           'primary': theme.primaryColor.toARGB32(), 'accent': theme.colorScheme.primary.toARGB32(),

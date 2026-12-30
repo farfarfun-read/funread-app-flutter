@@ -37,6 +37,39 @@ class _Library extends Fake implements Library {
 }
 
 void main() {
+  testWidgets('目录导航使用原版工具栏宽度，搜索框先清空内容再关闭', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(useMaterial3: false, appBarTheme: const AppBarThemeData(foregroundColor: Colors.white)),
+      home: TocScreen(
+        entries: const [{'title': '前言', 'index': 0}, {'title': '第一章', 'index': 1}],
+        index: 0, load: () async => [], write: (_, _) async {}, export: (_, _) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byIcon(Icons.search)).dx, 256);
+    expect(tester.getCenter(find.byIcon(Icons.more_vert)).dx, 298);
+    expect(tester.getCenter(find.text('目录')).dx, 118);
+    expect(tester.getCenter(find.text('书签')).dx, 170);
+    expect(tester.widget<Icon>(find.byIcon(Icons.check)).color, const Color(0xa6000000));
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '前言');
+    await tester.pumpAndSettle();
+    expect(find.text('第一章'), findsNothing);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text('第一章'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+
   test('目录和书签筛选与 SQLite LIKE 一样接受通配符，单字符支持表情', () {
     expect(tocSearch('P_RT%2')('Part 42'), isTrue);
     expect(tocSearch('第_章')('第😀章'), isTrue);

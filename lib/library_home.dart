@@ -784,7 +784,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             onHelp: () => _showText(_label('help', '帮助'), 'web/help/md/readMenuHelp.md'),
             onBookSource: book['origin'] == 'loc_book' ? null : switchBook,
             onMissingSource: recover,
-            onTocRule: (rule) => showDialog<String>(
+            onTocRule: (rule) => readerDialog<String>(
               context: context,
               builder: (_) => FractionallySizedBox(
                 widthFactor: .9, heightFactor: .8,
@@ -1345,10 +1345,9 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     final text = await rootBundle.loadString('$_assets/$file');
     if (!mounted) return;
     final colors = _colors;
-    final appHelp = file == 'web/help/md/appHelp.md';
-    await showDialog<void>(
+    final appHelp = file == 'web/help/md/appHelp.md' || file == 'web/help/md/readMenuHelp.md';
+    await readerDialog<void>(
       context: context,
-      barrierColor: const Color(0x99000000),
       builder: (dialog) => ReaderTheme(config: colors, child: FractionallySizedBox(heightFactor: .9, child: Dialog(
         insetPadding: const EdgeInsets.all(16),
         elevation: appHelp ? 20 : null,

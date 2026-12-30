@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_labels.dart';
-import 'reader_theme.dart' show middleEllipsis, readerMenuButton, readerMenuOption;
+import 'reader_theme.dart' show middleEllipsis, readerBrightness, readerMenuButton, readerMenuOption;
 
 import 'bookmarks.dart';
 import 'diagnostics.dart';
@@ -57,6 +57,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   double offset(int index) => rows.take(index.clamp(0, rows.length))
       .fold<double>(0, (sum, e) => sum + extent(e.$2));
   late final scroll = ScrollController(initialScrollOffset: offset(widget.index - 1));
+  final search = TextEditingController();
   String query = '';
   bool searching = false, marks = false, reverse = false, reversing = false;
   int? chapterCount;
@@ -73,6 +74,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
       setState(() {
         marks = tabs.index == 1;
         query = '';
+        search.clear();
         searching = false;
       });
     });
@@ -82,6 +84,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
   void dispose() {
     tabs.dispose();
     scroll.dispose();
+    search.dispose();
     super.dispose();
   }
 
@@ -143,6 +146,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
 
   void reset() => setState(() {
     query = '';
+    search.clear();
     searching = false;
     locateCurrent();
   });
@@ -154,6 +158,16 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
     final accent = Color(widget.colors?['accent'] ?? theme.colorScheme.primary.toARGB32());
     final background = Color(widget.colors?['background'] ?? theme.scaffoldBackgroundColor.toARGB32());
     final bottom = Color(widget.colors?['bottom'] ?? background.toARGB32());
+    final toolbar = theme.appBarTheme.foregroundColor ?? (theme.useMaterial3 ? theme.colorScheme.onSurface : theme.colorScheme.onPrimary);
+    final navigation = toolbar.withAlpha(0xb3);
+    final bottomText = readerBrightness(bottom) == Brightness.dark ? Colors.white : Colors.black87;
+    final dark = theme.brightness == Brightness.dark;
+    final secondary = dark ? Colors.white70 : const Color(0xa6000000);
+    final divider = Color(switch (widget.colors?['divider']) {
+      final int custom when custom != 0xffe3e3e3 && custom != 0xff444444 => custom,
+      _ => dark ? 0xff363636 : 0x8fe0e0e0,
+    });
+    final detail = theme.textTheme.bodySmall?.copyWith(letterSpacing: 0);
     final scale = MediaQuery.textScalerOf(context);
     shortRow = 24 + (scale.scale(14) * 1.5).clamp(24.0, double.infinity);
     tallRow = 24 + scale.scale(14) * 1.5 + scale.scale(12) * 5 / 3;
@@ -171,12 +185,22 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
       child: AbsorbPointer(absorbing: reversing, child: Scaffold(
         backgroundColor: bottom,
         appBar: AppBar(
-          leading: BackButton(onPressed: searching ? reset : () => Navigator.pop(context)),
+          leading: BackButton(color: navigation, onPressed: searching ? reset : () => Navigator.pop(context)),
           titleSpacing: 0,
           title: searching
               ? TextField(
                   autofocus: true,
-                  style: TextStyle(color: Theme.of(context).appBarTheme.foregroundColor),
+                  controller: search, textInputAction: TextInputAction.search,
+                  cursorColor: toolbar, style: TextStyle(color: toolbar, letterSpacing: 0),
+                  decoration: InputDecoration(border: InputBorder.none, suffixIcon: IconButton(
+                    tooltip: context.label('clear', '清空'), icon: Icon(Icons.close, color: toolbar),
+                    onPressed: () {
+                      if (query.isEmpty) return reset();
+                      search.clear();
+                      setState(() => query = '');
+                      locateCurrent();
+                    },
+                  )),
                   onChanged: (value) {
                     setState(() => query = value);
                     locateCurrent();
@@ -189,9 +213,12 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                   indicatorSize: TabBarIndicatorSize.label,
                   indicatorColor: accent,
                   labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  labelColor: toolbar, unselectedLabelColor: navigation,
+                  labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 0),
+                  unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, letterSpacing: 0),
                   tabs: [
-                    Tab(text: context.label('chapter_list', '目录')),
-                    Tab(text: context.label('bookmark', '书签')),
+                    for (final name in [context.label('chapter_list', '目录'), context.label('bookmark', '书签')])
+                      Tab(child: Padding(padding: const EdgeInsets.only(top: 2), child: Text(name))),
                   ],
                 )),
           actions: [
@@ -201,8 +228,9 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 icon: const Icon(Icons.search),
                 onPressed: () => setState(() => searching = true),
               ),
-            readerMenuButton<Object>(
+            SizedBox(width: 40, child: Padding(padding: const EdgeInsets.only(right: 4), child: readerMenuButton<Object>(
               tooltip: context.label('more_options', '更多选项'),
+              icon: Icon(Icons.more_vert, color: navigation),
               onSelected: action,
               itemBuilder: (_) => [
                 if (marks) ...bookmarkExportMenu(context) else ...[
@@ -218,7 +246,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                 ],
                 PopupMenuItem(value: 'log', child: Text(context.label('log', '日志'))),
               ],
-            ),
+            ))),
           ],
         ),
         body: SafeArea(top: false, child: TabBarView(
@@ -244,31 +272,31 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                           decoration: BoxDecoration(
                             color: !volume ? null : theme.brightness == Brightness.dark
                                 ? const Color(0x634d4d4d) : const Color(0x63acacac),
-                            border: Border(bottom: BorderSide(color: theme.dividerColor, width: 1 / MediaQuery.devicePixelRatioOf(context))),
+                            border: Border(bottom: BorderSide(color: divider, width: 1 / MediaQuery.devicePixelRatioOf(context))),
                           ),
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
                             if ((row['isVip'] == 1 || row['vip'] == true) && row['isPay'] != 1 && row['pay'] != true)
                               Padding(padding: const EdgeInsetsDirectional.only(end: 8),
-                                child: Icon(Icons.lock_outline, size: 16, color: theme.textTheme.bodySmall?.color)),
+                                child: Icon(Icons.lock_outline, size: 16, color: secondary)),
                             Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(title(row), maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 14, color: selected ? accent : null)),
+                                    style: TextStyle(fontSize: 14, letterSpacing: 0, color: selected ? accent : null)),
                                 if (count.isNotEmpty || tag.isNotEmpty) Row(children: [
                                   if (count.isNotEmpty) Flexible(child: Padding(
                                     padding: const EdgeInsetsDirectional.only(end: 18),
-                                    child: Text(count, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                                    child: Text(count, maxLines: 1, overflow: TextOverflow.ellipsis, style: detail),
                                   )),
                                   if (tag.isNotEmpty) Flexible(child: Text(tag, maxLines: 1,
-                                      overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+                                      overflow: TextOverflow.ellipsis, style: detail)),
                                 ]),
                               ],
                             )),
                             SizedBox.square(dimension: 24, child: selected
-                                ? Icon(Icons.check, size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: context.label('success', '成功'))
+                                ? Icon(Icons.check, size: 16, color: secondary, semanticLabel: context.label('success', '成功'))
                                 : !volume && widget.cached?.contains(row['index']) == false
                                 ? ImageIcon(const AssetImage('assets/navigation/outline_cloud_24.png'),
-                                    size: 16, color: theme.textTheme.bodySmall?.color, semanticLabel: '未缓存')
+                                    size: 16, color: secondary, semanticLabel: '未缓存')
                                 : null),
                           ])),
                         ),
@@ -284,7 +312,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                       child: Container(height: 36, alignment: AlignmentDirectional.centerStart,
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: middleEllipsis(opening == null ? '' : "${rawTitle(opening)}(${widget.index + 1}/${widget.entries.length})",
-                          const TextStyle(fontSize: 12)),
+                          TextStyle(fontSize: 12, letterSpacing: 0, color: bottomText)),
                       ),
                     )),
                     for (final (key, name, icon) in [
@@ -294,7 +322,7 @@ class _TocScreenState extends State<TocScreen> with SingleTickerProviderStateMix
                       IconButton(
                         constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                         padding: EdgeInsets.zero, tooltip: context.label(key, name),
-                        icon: Icon(icon, size: 36), onPressed: () => action(name),
+                        icon: Icon(icon, size: 36, color: bottomText), onPressed: () => action(name),
                       ),
                   ]),
                 )),
