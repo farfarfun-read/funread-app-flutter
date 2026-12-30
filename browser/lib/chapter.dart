@@ -474,7 +474,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final popup = popupPaper(theme);
     final content = Container(decoration: paper('content',
       [0xfff7f3e9, 0xfff3ebd5, 0xffe6f0e4, 0xffe5f0f5, 0xfff5e4e4, 0xffeaebee, 0xff17191f]),
-      child: SingleChildScrollView(controller: scroll,
+      child: loading ? const LoadingIndicator('正在获取信息') : SingleChildScrollView(controller: scroll,
         padding: EdgeInsets.symmetric(horizontal: mobile ? 20 : 65, vertical: 64),
         child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final (i, line) in lines.indexed)
@@ -497,7 +497,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     BoxDecoration toolEdges({bool last = false}) =>
       BoxDecoration(border: Border(left: edge, right: edge, bottom: last ? edge : seam));
     Widget glyph(int code) => readerGlyph(code, night ? color : const Color(0xff1f2329));
-    Widget tool(String label, int icon, VoidCallback action, {bool last = false}) => Container(
+    Widget tool(String label, int icon, VoidCallback? action, {bool last = false}) => Container(
       width: mobile ? math.min(screen / 5, 78.0) : 60, height: mobile ? 63 : 61,
       foregroundDecoration: mobile ? null : toolEdges(last: last),
       child: InkWell(onTap: action, child: Padding(padding: const EdgeInsets.only(top: 13),
@@ -508,14 +508,14 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     final tools = Flex(direction: mobile ? Axis.horizontal : Axis.vertical,
       mainAxisSize: mobile ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        tool('目录', 58905, catalog), tool('设置', 58971, settings),
+        tool('目录', 58905, loading ? null : catalog), tool('设置', 58971, loading ? null : settings),
         tool('书架', 58892, () => Navigator.maybePop(context)),
-        tool('顶部', 58914, () => jump(0)),
-        tool('底部', 58915, () => jump(scroll.position.maxScrollExtent), last: true),
+        tool('顶部', 58914, loading ? null : () => jump(0)),
+        tool('底部', 58915, loading ? null : () => jump(scroll.position.maxScrollExtent), last: true),
       ]);
     final arrows = mobile ? Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        for (final step in [-1, 1]) TextButton(onPressed: () => turn(step),
+        for (final step in [-1, 1]) TextButton(onPressed: loading ? null : () => turn(step),
           style: TextButton.styleFrom(minimumSize: const Size(92, 67), visualDensity: VisualDensity.standard,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
           child: Row(spacing: 6, children: [
@@ -526,7 +526,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       ])) : Column(mainAxisSize: MainAxisSize.min, children: [
         for (final step in [-1, 1]) Container(width: 44, height: 44, foregroundDecoration: toolEdges(last: step > 0),
           child: IconButton(color: color, padding: const EdgeInsets.only(bottom: 2),
-            tooltip: step < 0 ? '上一章' : '下一章', onPressed: () => turn(step),
+            tooltip: step < 0 ? '上一章' : '下一章', onPressed: loading ? null : () => turn(step),
             icon: glyph(step < 0 ? 58920 : 58913))),
       ]);
     Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
@@ -548,8 +548,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     },
       child: Title(title: title.isEmpty ? name : '$name | $title', color: color,
         child: Scaffold(backgroundColor: background.color,
-          body: loading ? const Center(child: CircularProgressIndicator())
-          : error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          body: error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(error!),
               TextButton(onPressed: () => load(failedIndex, position: failedPosition), child: const Text('重试加载目录')),
               TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('书架')),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
 
+import 'empty.dart';
 import 'notice.dart';
 import 'service.dart';
 import 'system_text.dart';
@@ -45,17 +46,25 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   Set<String> get failedUrls => failures[widget.book]!;
   late final selected = previous?.$2 ?? <String>{};
   bool busy = false;
+  bool pulling = false;
   String get kind => widget.book ? 'BookSource' : 'RssSource';
   String get prefix => widget.book ? 'bookSource' : 'source';
   String get url => '${prefix}Url';
   String get name => '${prefix}Name';
   String get title => widget.book ? '书源管理' : '订阅源管理';
   bool get night => service.config['theme'] == 6;
-  Color get ink => Color(night ? 0xffe5e7eb : 0xff1f2329);
-  Color get line => Color(night ? 0xff2a3142 : 0xffdcdfe6);
+  // The editor uses the Element Plus theme. Only the brand uses shelf text colors.
+  Color get ink => Color(night ? 0xffe5eaf3 : 0xff303133);
+  Color get subtle => Color(night ? 0xffcfd3dc : 0xff606266);
+  Color get secondary => Color(night ? 0xffa3a6ad : 0xff909399);
+  Color get placeholder => Color(night ? 0xff8d9095 : 0xffa8abb2);
+  Color get line => Color(night ? 0xff4c4d4f : 0xffdcdfe6);
+  Color get lightLine => Color(night ? 0xff414243 : 0xffe4e7ed);
+  Color get divider => Color(night ? 0xff363637 : 0xffebeef5);
+  Color get surface => Color(night ? 0xff141414 : 0xffffffff);
+  Color get overlay => Color(night ? 0xff1d1e1f : 0xffffffff);
+  Color get lightFill => Color(night ? 0xff262727 : 0xfff5f7fa);
   Color get blue => Color(night ? 0xff5e8bff : 0xff105ffa);
-  Color get subtle => Color(night ? 0xffa3aab8 : 0xff606266);
-  Color get surface => Color(night ? 0xff1a1f2b : 0xffffffff);
 
   TextStyle get codeStyle => TextStyle(fontSize: 13, height: 1.55, color: subtle,
     fontFamily: 'Noto Mono', fontFamilyFallback: const ['Roboto', 'Emoji']);
@@ -187,7 +196,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       debugDraft = null;
       log.clear();
     }
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      pulling = action == '拉取源';
+    });
     try {
       switch (action) {
         case '生成源':
@@ -268,12 +280,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         _ => reason,
       });
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() {
+        busy = false;
+        pulling = false;
+      });
     }
   }
 
   InputDecoration decoration(String? hint, {double size = 14}) => InputDecoration(isDense: true,
-    hintText: hint, hintStyle: TextStyle(fontSize: size, color: const Color(0xffa8abb2)),
+    hintText: hint, hintStyle: TextStyle(fontSize: size, color: placeholder),
     hintMaxLines: hint?.split('\n').length ?? 1,
     contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 11),
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
@@ -327,15 +342,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
               child: SizedBox.square(dimension: 16)))))),
       'Array' => DropdownButtonFormField<int>(
         initialValue: option != null && option >= 0 && option < choices!.length ? option : null,
-        hint: const Text('Select', style: TextStyle(fontSize: 14, color: Color(0xffa8abb2))),
+        hint: Text('Select', style: TextStyle(fontSize: 14, color: placeholder)),
         decoration: decoration(null).copyWith(contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 11)),
-        icon: const Padding(padding: EdgeInsets.only(right: 11), child: Icon(WebIcons.arrowDown, size: 14, color: Color(0xffa8abb2))),
-        style: TextStyle(fontSize: 14, color: subtle), dropdownColor: surface, isExpanded: true,
+        icon: Padding(padding: const EdgeInsets.only(right: 11), child: Icon(WebIcons.arrowDown, size: 14, color: placeholder)),
+        style: TextStyle(fontSize: 14, color: subtle), dropdownColor: overlay, isExpanded: true,
         items: [for (var i = 0; i < choices!.length; i++) DropdownMenuItem(value: i, child: Text(choices[i]))],
         onChanged: change),
       'Number' => _SourceNumber(
         title: spec['title'], initial: option, changed: change, decoration: decoration(null),
-        color: subtle, fill: night ? line : const Color(0xfff5f7fa)),
+        color: subtle, fill: lightFill),
       _ => _SourceText(value: value?.toString() ?? '', color: subtle, changed: change,
         decoration: decoration(hint).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
     };
@@ -352,7 +367,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
 
   Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
     DecoratedBox(decoration: BoxDecoration(border: Border(bottom: BorderSide(
-      width: 2, color: night ? line : const Color(0xffe4e7ed)))),
+      width: 2, color: lightLine))),
       child: SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, children: [
         for (final e in labels.entries) Padding(padding: const EdgeInsets.only(right: 40),
           child: InkWell(onTap: () => tap(e.key), child: Container(alignment: Alignment.center,
@@ -462,7 +477,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             insetPadding: EdgeInsets.fromLTRB(12, size.height * .15, 12, 16),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
             constraints: BoxConstraints.tightFor(width: size.width < 640 ? size.width - 24 : size.width / 2),
-            child: Ink(decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(4), boxShadow: [
+            child: Ink(decoration: BoxDecoration(color: overlay, borderRadius: BorderRadius.circular(4), boxShadow: [
               BoxShadow(color: Color(night ? 0xb8000000 : 0x14000000), offset: const Offset(0, 8), blurRadius: 16.45),
               BoxShadow(color: Color(night ? 0x5c000000 : 0x0a000000), offset: const Offset(0, 12), blurRadius: 26.85, spreadRadius: 4),
             ]), child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
@@ -492,7 +507,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                         if (key.$1 > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Text('+', style: TextStyle(color: subtle))),
                         Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
+                          decoration: BoxDecoration(color: lightFill,
                             border: Border.all(color: line), borderRadius: BorderRadius.circular(5),
                             boxShadow: [BoxShadow(color: Color(night ? 0xff636466 : 0xffcdd0d6), offset: const Offset(0, 2))]),
                           child: Text(key.$2, style: TextStyle(color: ink, fontSize: 12, height: 14/12, fontWeight: FontWeight.w600,
@@ -604,7 +619,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   }
 
   InputDecoration searchDecoration(String hint) => decoration(hint).copyWith(
-    prefixIcon: const Icon(WebIcons.search, size: 14, color: Color(0xffa8abb2)),
+    prefixIcon: Icon(WebIcons.search, size: 14, color: placeholder),
     prefixIconConstraints: const BoxConstraints.tightFor(width: 34, height: 32),
     contentPadding: EdgeInsets.zero);
 
@@ -615,20 +630,22 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       final visible = {for (final row in rows) row[url]: row};
       final checked = [for (final address in selected) if (visible.containsKey(address)) visible[address]!];
       Widget action(String label, IconData icon, VoidCallback? onPressed, {bool danger = false}) {
-        final red = Color(night ? 0xffe88080 : 0xfff56c6c);
+        const red = Color(0xfff56c6c);
         return SizedBox(width: 80, height: 32, child: OutlinedButton.icon(
           onPressed: onPressed, icon: Icon(icon, size: 14), label: Text(label),
           style: OutlinedButton.styleFrom(
             padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
             textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
-            side: BorderSide(color: danger ? Colors.transparent : line),
-            backgroundColor: danger ? red : surface, disabledBackgroundColor: danger ? red.withAlpha(128) : surface,
-            foregroundColor: danger ? Colors.white : subtle, disabledForegroundColor: danger ? Colors.white : line)));
+            side: BorderSide(color: danger ? Colors.transparent : onPressed == null ? lightLine : line),
+            backgroundColor: danger ? red : surface,
+            disabledBackgroundColor: danger ? Color(night ? 0xff854040 : 0xfffab6b6) : surface,
+            foregroundColor: danger ? Colors.white : subtle,
+            disabledForegroundColor: night ? const Color(0x80ffffff) : danger ? Colors.white : placeholder)));
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(height: 32, child: TextFormField(initialValue: filter,
           decoration: searchDecoration('筛选源'),
-          style: TextStyle(color: ink, fontSize: 14),
+          style: TextStyle(color: subtle, fontSize: 14),
           onChanged: (v) => setState(() => filter = v))),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
@@ -644,18 +661,18 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         ]),
         const SizedBox(height: 4),
         Text(['共 ${sources.length} 条源', if (filter.isNotEmpty) '匹配 ${rows.length} 条',
-          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: const Color(0xff909399), fontSize: 12, height: smallLabelHeight)),
-        if (rows.isEmpty) Text(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源',
-          style: TextStyle(color: ink)),
+          if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: secondary, fontSize: 12, height: smallLabelHeight)),
         const SizedBox(height: 4),
-        Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
+        Expanded(child: rows.isEmpty
+          ? EmptyState(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源', night: night, width: 72)
+          : ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
           final address = row[url] as String;
           final title = row[name] as String;
           final editing = address == current[url];
           final marked = selected.contains(address);
           final failed = failedUrls.contains(address);
-          final tint = failed ? Color(night ? 0xffe88080 : 0xfff56c6c) : blue;
+          final tint = failed ? const Color(0xfff56c6c) : blue;
           void toggle() => setState(() {
             if (!selected.add(address)) selected.remove(address);
           });
@@ -691,7 +708,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     if (tab == 'editDebug') return Column(children: [
       if (widget.book) ...[
         SizedBox(height: 32, child: TextField(controller: keyword, decoration: searchDecoration('搜索书名、作者'),
-          style: TextStyle(fontSize: 14, color: ink), onSubmitted: (_) => act('调试源', restart: true))),
+          style: TextStyle(fontSize: 14, color: subtle), onSubmitted: (_) => act('调试源', restart: true))),
         const SizedBox(height: 4),
       ],
       Expanded(child: ValueListenableBuilder(
@@ -729,8 +746,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                 Flexible(child: Text(entry.value, style: TextStyle(color: subtle, fontSize: 14, fontWeight: FontWeight.w500, height: 20/14))),
               ])))))),
         Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(color: night ? line : const Color(0xfff5f7fa),
-            border: Border.all(color: night ? line : const Color(0xffebeef5)), borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: lightFill,
+            border: Border.all(color: divider), borderRadius: BorderRadius.circular(10)),
           child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
             Padding(padding: const EdgeInsets.only(bottom: 2),
               child: Text('常用正则提示', style: TextStyle(color: ink, fontSize: 13, fontWeight: FontWeight.w600))),
@@ -755,7 +772,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     child: Scaffold(backgroundColor: surface,
       body: SafeArea(child: Stack(fit: StackFit.expand, children: [Column(children: [
         Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: night ? line : const Color(0xffebeef5)))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
           child: Row(children: [
             InkWell(onTap: () {
               final navigator = Navigator.of(context);
@@ -767,13 +784,13 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
               if (!shelf) navigator.pushNamed('/');
             },
               child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
-                fontSize: 17, fontWeight: FontWeight.bold, color: ink))),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 10),
-              child: Text('/', style: TextStyle(color: Color(0xffa8abb2)))),
+                fontSize: 17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329)))),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text('/', style: TextStyle(color: placeholder))),
             Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
             const SizedBox(width: 18),
             Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
-              color: Color(night ? 0xff2a3142 : 0xfff5f7fa), borderRadius: BorderRadius.circular(8)),
+              color: lightFill, borderRadius: BorderRadius.circular(8)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 for (final book in [true, false]) TextButton(onPressed: () {
                   if (book != widget.book) {
@@ -785,7 +802,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                   backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
                   child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,
-                    color: book == widget.book ? blue : const Color(0xff909399), fontSize: 12))),
+                    color: book == widget.book ? blue : secondary, fontSize: 12))),
               ])),
             const Spacer(),
             IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
@@ -823,9 +840,13 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             Expanded(child: left), tools(false), Expanded(child: right),
           ]));
         })),
-      ]), if (notices.isNotEmpty) IgnorePointer(child: Align(alignment: Alignment.topCenter,
-        child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: List.of(notices))))),
+      ]), if (notices.isNotEmpty || pulling) IgnorePointer(ignoring: !pulling,
+        child: Align(alignment: Alignment.topCenter,
+          child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ...notices,
+              if (pulling) noticeBox('加载中……', info: true, onClose: () => setState(() => pulling = false)),
+            ])))),
       ]))));
 }
 

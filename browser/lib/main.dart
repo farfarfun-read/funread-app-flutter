@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import 'chapter.dart';
+import 'empty.dart';
 import 'navigation.dart';
 import 'notice.dart';
 import 'service.dart';
@@ -433,15 +434,18 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         crossAxisCount: mobile ? 1 : math.max(1, (size.maxWidth - 2 * inset + 16) ~/ 336),
         mainAxisExtent: mobile ? 136 : 144, crossAxisSpacing: 16, mainAxisSpacing: mobile ? 10 : 16),
       itemCount: list.length, itemBuilder: (_, i) => card(list[i], mobile)));
+    final items = list.isEmpty ? EmptyState(results == null ? '书架空空如也，试试搜索添加书籍' : '未搜索到相关书籍', night: night) : grid;
     final body = Flex(direction: mobile ? Axis.vertical : Axis.horizontal, crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [navigation(mobile), Expanded(child: Padding(
         padding: EdgeInsets.symmetric(vertical: mobile ? 12 : 32, horizontal: mobile ? 14 : 36),
-        child: loading ? const Center(child: CircularProgressIndicator())
+        child: loading ? Stack(fit: StackFit.expand, children: [
+          IgnorePointer(child: items),
+          const LoadingIndicator('正在获取书籍信息'),
+        ])
           : error != null ? Center(child: results == null
             ? TextButton(onPressed: () => load(settings: true), child: Text(error!))
             : TextButton(onPressed: () => online(search.text), child: Text('$error · 重新搜索')))
-          : list.isEmpty ? Center(child: Text(results == null ? '书架空空如也，试试搜索添加书籍' : '未搜索到相关书籍',
-            style: TextStyle(color: secondary))) : grid))],
+          : items))],
     );
     // Keep one shelf card reachable when a small viewport or the keyboard
     // leaves less room than the navigation, card and vertical padding need.

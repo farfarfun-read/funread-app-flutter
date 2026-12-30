@@ -21,4 +21,10 @@ abstract final class WebIcons {
   static const edit = IconData(0xf010, fontFamily: 'WebIcons');
   static const folder = IconData(0xf011, fontFamily: 'WebIcons');
   static const link = IconData(0xf012, fontFamily: 'WebIcons');
+  static const loading = IconData(0xf013, fontFamily: 'WebIcons');
+  static const close = IconData(0xf014, fontFamily: 'WebIcons');
+  static const infoFilled = IconData(0xf015, fontFamily: 'WebIcons');
+  static const successFilled = IconData(0xf016, fontFamily: 'WebIcons');
+  static const warningFilled = IconData(0xf017, fontFamily: 'WebIcons');
+  static const circleCloseFilled = IconData(0xf018, fontFamily: 'WebIcons');
 }
