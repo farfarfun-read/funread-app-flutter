@@ -27,8 +27,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   final lines = <({int chapter, int end, GlobalKey key, String? text})>[];
   final pdfChapters = <int>{};
   final pendingPages = <GlobalKey>{};
+  final pageImages = <GlobalKey, String>{};
   Size? viewport;
   bool selectingPdfPage = false;
+  bool legacyPdfTitleHidden = false;
+  bool resizingPdf = false;
   int? failedChapter;
   int failedIndex = 0, failedPosition = 0;
   bool appending = false, jumping = false;
@@ -127,11 +130,19 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     return (row['title'] as String).length + 1;
   }
 
-  (int, List<String>)? pdfSection(Json row, String content) {
+  (int, List<String>)? pdfSection(Json row, String content, int position) {
     final heading = pdfHeading(row);
     if (heading == null) return null;
     final pages = content.trim().split(RegExp(r'\n+'));
-    return pages.every(pdfImage.hasMatch) ? (heading, pages) : null;
+    if (!pages.every(pdfImage.hasMatch)) return null;
+    if (row['pdfHeadingLength'] == null) {
+      // v1.3.1 omits the title mode. Only infer a hidden title if the saved
+      // position is a valid page start without a title and cannot be one with it.
+      if (position > 0 && position.isEven && position ~/ 2 < pages.length &&
+          (heading.isOdd || position < heading + 2)) legacyPdfTitleHidden = true;
+      if (legacyPdfTitleHidden) return (0, pages);
+    }
+    return (heading, pages);
   }
 
   int get currentPdfPage => lines.indexWhere((line) =>
@@ -168,9 +179,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   void pdfPageReady(GlobalKey key) {
     if (!pendingPages.remove(key) || pendingPages.isNotEmpty) return;
     final id = generation;
+    final reposition = resizingPdf || lines.last.chapter == index;
+    resizingPdf = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || id != generation || !scroll.hasClients) return;
-      if (pdfChapters.contains(index) && lines.last.chapter == index) showPdfPage(currentPdfPage);
+      if (reposition && pdfChapters.contains(index)) showPdfPage(currentPdfPage);
       checkBottom();
     });
   }
@@ -235,6 +248,8 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       if (!append) {
         lines.clear();
         pendingPages.clear();
+        pageImages.clear();
+        resizingPdf = false;
         pdfChapters.clear();
         index = chapter;
         pos = math.max(0, position);
@@ -245,7 +260,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         lines.add((chapter: chapter, end: 0, key: GlobalKey(), text: failure));
         notify(failure);
       } else {
-        if (pdfSection(chapters[chapter], text!) case (final heading, final pages)) {
+        if (pdfSection(chapters[chapter], text!, position) case (final heading, final pages)) {
           pdfChapters.add(chapter);
           // A page starts after the title and two UTF-16 units for every
           // preceding picture (one placeholder and one newline). Ignore indent.
@@ -454,10 +469,18 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         service.base.resolve('image?path=${Uri.encodeComponent(src)}&url=$url&width=${size.round()}').toString();
       Widget picture(String path) => Image.network(path, fit: BoxFit.contain,
         webHtmlElementStrategy: WebHtmlElementStrategy.prefer, height: block ? null : style.fontSize,
+        gaplessPlayback: pdfPage != null,
         frameBuilder: pdfPage == null ? null : (context, child, frame, _) {
-          if (frame == null) return SizedBox(height: MediaQuery.sizeOf(context).height * .85);
-          pdfPageReady(pdfPage);
-          return child;
+          if (frame == null) {
+            // Retain the previous page while a changed reading width reloads it.
+            if (pendingPages.add(pdfPage)) resizingPdf = true;
+            if (!pageImages.containsKey(pdfPage)) return SizedBox(height: MediaQuery.sizeOf(context).height * .85);
+          } else {
+            pageImages[pdfPage] = path;
+            pdfPageReady(pdfPage);
+          }
+          // A web image's HTML element receives its source at creation time.
+          return KeyedSubtree(key: ValueKey(pageImages[pdfPage]), child: child);
         },
         errorBuilder: (_, _, _) {
           if (path != proxy(width)) return picture(proxy(width));

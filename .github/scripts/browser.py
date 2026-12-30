@@ -203,21 +203,22 @@ def replay(browser, version, checkout):
         # Different page colors let us check the decoded, visible image as well
         # as session storage and the progress sent to the Android service.
         colors = [(207, 45, 55), (28, 124, 79), (56, 108, 209), (164, 71, 196)]
-        images = []
-        for color in colors:
-            data = BytesIO()
-            Image.new("RGB", (800, 1130), color).save(data, format="PNG")
-            images.append(data.getvalue())
+        images = {}
+        for width, height in [(800, 1130), (640, 904)]:
+            for number, color in enumerate(colors):
+                data = BytesIO()
+                Image.new("RGB", (width, height), color).save(data, format="PNG")
+                images[width, number] = data.getvalue()
 
         def serve_pdf(route):
             url = urlsplit(route.request.url)
             query = parse_qs(url.query)
             if url.path == "/image":
                 number = int(query["path"][0])
-                assert 0 <= number < len(images), query
-                assert query == dict(path=[str(number)], url=[pdf["bookUrl"]], width=["800"]), query
+                assert 0 <= number < len(colors), query
+                assert query == dict(path=[str(number)], url=[pdf["bookUrl"]], width=[str(image_width)]), query
                 requested.add(number)
-                return route.fulfill(content_type="image/png", body=images[number])
+                return route.fulfill(content_type="image/png", body=images[image_width, number])
             if url.path not in fixture:
                 return route.fallback()
             if url.path in ("/getChapterList", "/getBookContent"):
@@ -227,24 +228,24 @@ def replay(browser, version, checkout):
             return route.fulfill(json=dict(isSuccess=True, data=fixture[url.path], errorMsg=""))
 
         def expect_page(number, position):
-            reader.wait_for_function("""([number, pos, count]) => {
+            reader.wait_for_function("""([number, pos, count, width]) => {
                 const current = JSON.parse(localStorage.getItem('readingRecent'))
                 const pages = [...document.images].filter(image => new URL(image.src, location.href).pathname === '/image')
-                if (pages.length !== count || !pages.every(image => image.naturalWidth === 800)) return false
+                if (pages.length !== count || !pages.every(image => image.naturalWidth === width)) return false
                 return current?.chapterIndex === 0 && current.chapterPos === pos &&
                     sessionStorage.chapterPos === String(pos) && pages.some(image => {
                         const area = image.getBoundingClientRect()
                         return area.width <= innerWidth && area.top <= innerHeight / 2 && area.bottom > innerHeight / 2 &&
                             new URL(image.src).searchParams.get('path') === String(number)
                     })
-            }""", arg=[number, position, len(images)])
+            }""", arg=[number, position, len(colors), image_width])
             size = reader.viewport_size
             point = dict(x=size["width"] // 2, y=size["height"] // 2, width=1, height=1)
             pixel = Image.open(BytesIO(reader.screenshot(clip=point))).convert("RGB").getpixel((0, 0))
             assert pixel == colors[number], (number, position, pixel)
 
-        for heading in [5, 0, None]:
-            second, third = (2, 4) if heading == 0 else (7, 9)
+        for heading, second, third in [(5, 7, 9), (0, 2, 4), (None, 7, 9), (None, 2, 4)]:
+            image_width = 800
             pdf = dict(book, name="离线画册", author="", bookUrl="file:///本地/画 册.pdf",
                        durChapterTitle="分段_0", latestChapterTitle="分段_0", durChapterPos=second)
             row = dict(index=0, title="分段_0", url="pdf_0", bookUrl=pdf["bookUrl"])
@@ -254,7 +255,7 @@ def replay(browser, version, checkout):
             fixture = {
                 "/getBookshelf": [pdf], "/getReadConfig": '{"jumpDuration":0}',
                 "/getChapterList": [row],
-                "/getBookContent": "\n".join(f'　　<img src="{i}" >' for i in range(len(images))),
+                "/getBookContent": "\n".join(f'　　<img src="{i}" >' for i in range(len(colors))),
             }
             reader = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
             reader.on("pageerror", lambda error: errors.append(error.stack or str(error)))
@@ -268,7 +269,7 @@ def replay(browser, version, checkout):
                 reader.mouse.click(470, 83)
                 expect(reader).to_have_title("离线画册 | 分段_0")
                 expect_page(1, second)
-                assert requested == set(range(len(images))), requested
+                assert requested == set(range(len(colors))), requested
                 with reader.expect_request(base + "/saveBookProgress") as saved:
                     reader.keyboard.press("ArrowDown")
                 expect_page(2, third)
@@ -284,7 +285,17 @@ def replay(browser, version, checkout):
                 expect_page(1, second)
                 reader.keyboard.press("ArrowUp")
                 expect_page(0, 0)
-                print("PDF image, progress and resume matched", heading)
+                if heading == 5:
+                    # This desktop width changes the requested image size. The
+                    # third page must stay centered once the fresh images decode.
+                    reader.keyboard.press("ArrowDown")
+                    expect_page(1, second)
+                    reader.keyboard.press("ArrowDown")
+                    expect_page(2, third)
+                    image_width = 640
+                    reader.set_viewport_size({"width": 780, "height": 1200})
+                    expect_page(2, third)
+                print("PDF image, progress and resume matched", heading, second, third)
             finally:
                 reader.close()
 
