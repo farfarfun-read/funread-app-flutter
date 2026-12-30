@@ -1376,6 +1376,7 @@ def compare_books():
                     locate("小船在渡口停靠")
                     assert "nbsp;" not in (OUT / "last.xml").read_text().lower()
                     locate("第一章 山中来信")
+                    screen("flutter-single-chapter-reopened")
                     conn = sqlite3.connect(copy_device_database())
                     try:
                         assert conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
@@ -1403,6 +1404,7 @@ def compare_books():
                     locate("山中来信314", tap=True)
                     locate("小船在渡口停靠")
                     assert "nbsp;" not in (OUT / "last.xml").read_text().lower()
+                    screen("flutter-single-chapter-cold-start")
                     # Keep the escaped indentation fixture out of the original app's word count.
                     pages["/2"] = body
                     print("Verified escaped online spaces on replacement, reopen and cold start", flush=True)
@@ -3152,7 +3154,10 @@ def run():
         locate(labels["theme_mode"])
         locate(labels["day_color_primary"], tap=True, scroll=True)
         locate("^自定义颜色$", tap=True)
-        locate("亮度")
+        for axis in ("饱和度", "亮度", "色相"):
+            locate(axis)
+            assert any(n.get("class") == "android.widget.SeekBar" and axis in n.get("content-desc", "")
+                       for n in ElementTree.parse(OUT / "last.xml").iter("node")), axis
         screen("custom-color")
         locate("^确认$", tap=True)
         locate(labels["theme_list"], tap=True, scroll=True)

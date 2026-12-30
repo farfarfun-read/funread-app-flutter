@@ -65,6 +65,11 @@ void main() {
       const {'background': 0xffeceff8, 'primary': 0xff2435c8}, 0xffff0000, custom: true);
     await tester.pumpAndSettle();
     expect(find.text('选择颜色'), findsOneWidget);
+    for (final label in ['饱和度', '亮度', '色相']) {
+      final axis = tester.getSemantics(find.bySemanticsLabel(label));
+      expect(axis.rect.height, 283);
+      expect(axis.rect.width, greaterThan(0));
+    }
     await tester.tap(find.bySemanticsLabel('色相'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '00FFFF');

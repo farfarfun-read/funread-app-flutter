@@ -228,7 +228,7 @@ class _ReaderColorState extends State<ReaderColor> with RestorationMixin {
               width: 12, height: 12, child: Container(
                 decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xffdddddd), width: 2)),
                 child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all())))),
-            Row(children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: axis('saturation', _hsv.saturation, (v) => _change(_hsv.withSaturation(v)))),
               Expanded(child: axis('brightness', _hsv.value, (v) => _change(_hsv.withValue(v)))),
             ]),

@@ -139,6 +139,9 @@ class _ExportSectionState extends State<ExportSectionPanel> {
             decoration: InputDecoration(labelText: labels['size'], counterText: '',
               labelStyle: labelStyle, floatingLabelStyle: floatingStyle)),
           TextFormField(enabled: _enabled, style: fieldStyle,
+            // The Chinese IME can commit full-width punctuation even for hardware keys.
+            inputFormatters: [TextInputFormatter.withFunction((_, next) => next.composing.isCollapsed
+                ? next.copyWith(text: next.text.replaceAll('－', '-').replaceAll('，', ',')) : next)],
             onChanged: (value) => setState(() {
               _scope = value;
               _error = false;

@@ -67,6 +67,9 @@ void main() {
     await tester.enterText(fields.last, '4,1-2');
     await tap('OK');
     expect(calls.last.$2, {'size': 123456, 'scope': '4,1-2'});
+    await tester.enterText(fields.last, '4，1－3');
+    await tap('OK');
+    expect(calls.last.$2, {'size': 123456, 'scope': '4,1-3'});
     await tap('CANCEL');
     expect(calls.last.$1, 'cancel');
   });
