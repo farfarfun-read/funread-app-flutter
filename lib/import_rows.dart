@@ -2,9 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import 'api.dart' show importKind;
+import 'api.dart' show importKind, normalizeBookSource;
 import 'app_labels.dart';
-import 'legacy_book_source.dart';
 import 'reader_theme.dart' show readerMenuButton, ruleInput;
 import 'search_scope.dart' show orderedSourceGroups;
 import 'selection_bar.dart' show selectionCount;

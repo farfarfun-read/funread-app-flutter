@@ -434,6 +434,17 @@ Future<Uint8List> exportReaderPackage(Map config, Map<String, Uint8List> assets)
 
 String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
 
+Map normalizeBookSource(Map row) {
+  if (!row.containsKey('bookSourceUrl') || !row.containsKey('ruleSearchUrl') && !row.containsKey('ruleFindUrl')) {
+    return row;
+  }
+  try {
+    return _process<Map>(50, jsonEncode(row));
+  } on FormatException {
+    throw const FormatException('旧书源格式无效');
+  }
+}
+
 // Only call on a worker isolate. Rust waits for both listener threads to exit.
 bool stopWebListeners(String token) => _process<bool>(32, jsonEncode([token, 'stop', null]));
 

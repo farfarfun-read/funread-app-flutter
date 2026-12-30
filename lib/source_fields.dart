@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'app_labels.dart';
 import 'keyboard_assists.dart';
-import 'legacy_book_source.dart';
 import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'source_guide.dart';

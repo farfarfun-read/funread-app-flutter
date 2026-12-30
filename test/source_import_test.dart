@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/legacy_book_source.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 import 'package:funread_app_flutter/source_reader.dart';
 import 'package:funread_app_flutter/source_session.dart';
@@ -42,6 +41,7 @@ void main() {
     final row = pastedSource(jsonEncode(legacy), false);
     expect(pastedSource(jsonEncode([legacy, {'bookSourceUrl': 'b'}]), false), row);
     expect(row['bookSourceType'], 1);
+    expect(row.containsKey('loginUrl'), isFalse);
     expect(row['customOrder'], 7);
     expect(row['enabled'], isFalse);
     expect(row['enabledExplore'], isTrue);
@@ -86,6 +86,10 @@ void main() {
     expect(row['exploreUrl'], '@js:result && "searchPage"');
     expect(row['ruleContent']['content'], r'$.text');
     expect(normalizeBookSource({'bookSourceUrl': 'c', 'ruleSearchUrl': 'q=searchPage-1'})['enabledExplore'], isFalse);
+    for (final invalid in [{'bookSourceUrl': 1}, {'ruleSearchUrl': 'private|bad'}, {'ruleBookName': ['private']}]) {
+      expect(() => normalizeBookSource({...legacy, ...invalid}),
+          throwsA(isA<FormatException>().having((e) => e.message, 'message', '旧书源格式无效')));
+    }
     expect(() => pastedSource(jsonEncode({...legacy, 'ruleSearchUrl': 'private|bad'}), false),
         throwsA(isA<FormatException>().having((e) => e.message, 'message', '书源格式不对')));
   });

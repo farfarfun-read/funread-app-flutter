@@ -33,7 +33,6 @@ import 'check_source.dart';
 import 'change_source.dart';
 import 'library_book_info.dart';
 import 'import_rows.dart';
-import 'legacy_book_source.dart';
 import 'group_edit.dart';
 import 'file_manager.dart';
 import 'export_files.dart' show retainBookExportFolder, savedBookFolder, saveSharedBook;
