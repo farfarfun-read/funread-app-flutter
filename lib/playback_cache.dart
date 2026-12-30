@@ -10,6 +10,22 @@ import 'source_reader.dart';
 import 'source_session.dart';
 
 typedef _Clip = ({File file, int length, String type, DateTime expires});
+typedef _PendingClip = ({File file, RandomAccessFile sink});
+typedef _ByteRange = ({int? first, int? last});
+
+final _range = RegExp(r'^bytes=(\d*)-(\d*)$', caseSensitive: false);
+
+// A seek requests one segment. Reject malformed ranges before they can
+// trigger a full download, even when this is the first request for a track.
+_ByteRange? _parseRange(String value) {
+  final match = _range.firstMatch(value);
+  if (match == null) return null;
+  final first = int.tryParse(match[1]!);
+  final last = int.tryParse(match[2]!);
+  if (first == null && match[1]!.isNotEmpty || last == null && match[2]!.isNotEmpty) return null;
+  if (first == null ? last == null || last == 0 : last != null && last < first) return null;
+  return (first: first, last: last);
+}
 
 String _nonce() {
   final random = Random.secure();
@@ -88,8 +104,12 @@ class PlaybackCache {
 
   Future<void> invalidate() async {
     _revision++;
-    final expired = [for (final clip in _files.values) clip.file, ?_track?._partial];
+    final opening = _track?._partial;
+    final expired = [for (final clip in _files.values) clip.file];
     _files.clear();
+    // Opening in write mode can recreate a just-deleted file. Wait for
+    // that operation only, never for a slow or stalled playback stream.
+    if (await opening case final partial?) expired.add(partial.file);
     for (final file in expired) {
       await _remove(file);
     }
@@ -109,16 +129,26 @@ class PlaybackCache {
     await Future.wait([invalidate(), if (previous != null) previous.close()]);
   }
 
-  Future<File?> _reserve(int size) async {
-    final dir = await _directoryPath;
-    if (dir == null || !await _directory(dir)) return null;
-    var used = _files.values.fold<int>(0, (sum, clip) => sum + clip.length);
-    while (_files.isNotEmpty && (used + size > capacity || _files.length >= 128)) {
-      final oldest = _files.remove(_files.keys.first)!;
-      used -= oldest.length;
-      await _remove(oldest.file);
+  Future<_PendingClip?> _reserve(int size, int revision, Future<void> closed) async {
+    // Closing a chapter cannot depend on the platform directory provider.
+    final dir = await Future.any<Directory?>([_directoryPath, closed.then((_) => null)]);
+    File? file;
+    try {
+      if (dir == null || revision != _revision || !await _directory(dir)) return null;
+      var used = _files.values.fold<int>(0, (sum, clip) => sum + clip.length);
+      while (_files.isNotEmpty && (used + size > capacity || _files.length >= 128)) {
+        if (revision != _revision) return null;
+        final oldest = _files.remove(_files.keys.first)!;
+        used -= oldest.length;
+        await _remove(oldest.file);
+      }
+      if (revision != _revision) return null;
+      file = await File('${dir.path}/track-${_nonce()}.bin').create(exclusive: true);
+      return (file: file, sink: await file.open(mode: FileMode.writeOnly));
+    } on FileSystemException {
+      if (file != null) await _remove(file);
+      return null;
     }
-    return File('${dir.path}/track-${_nonce()}.bin').create(exclusive: true);
   }
 }
 
@@ -135,11 +165,12 @@ class _Track {
     ..findProxy = (_) => 'DIRECT';
   final _path = '/${_nonce()}';
   final _pending = <Future<void>>{};
+  final _closed = Completer<void>();
   late final _key = sha256.convert(utf8.encode(jsonEncode([
     source['bookSourceUrl'], source['lastUpdateTime'], url.toString(), headers,
   ]))).toString();
   bool _writing = false;
-  File? _partial;
+  Future<_PendingClip?>? _partial;
   bool get _live => cache._track == this;
 
   Uri start() {
@@ -153,6 +184,7 @@ class _Track {
   }
 
   Future<void> close() async {
+    _closed.complete();
     _client.close(force: true);
     await server.close(force: true);
     await Future.wait(_pending.toList());
@@ -189,6 +221,7 @@ class _Track {
     // Send even a small first packet immediately. Native seeks and stopping
     // can close the player socket while the origin is still sending bytes.
     out.bufferOutput = false;
+    out.headers.set('cache-control', 'no-store');
     out.done.ignore();
     try {
       if (!_live || request.uri.path != _path || request.uri.hasQuery ||
@@ -200,14 +233,16 @@ class _Track {
         out.statusCode = 405;
         return;
       }
-      final range = request.headers.value('range');
+      final range = request.headers['range']?.join(',');
+      final selection = range == null ? null : _parseRange(range);
       final session = await sourceSession(source, url);
-      final clip = cache._files[_key];
-      if (session == null && clip != null && await _cached(request, clip, range)) return;
-      if (range != null && !_range.hasMatch(range)) {
+      final clip = session == null ? cache._files[_key] : null;
+      if (range != null && selection == null) {
         out.statusCode = 416;
+        if (clip != null) out.headers.set('content-range', 'bytes */${clip.length}');
         return;
       }
+      if (clip != null && await _cached(request, clip, selection)) return;
       if (!_live) return;
       final revision = cache._revision;
       final incoming = await _fetch(request.method, range, session);
@@ -224,9 +259,10 @@ class _Track {
       final lifetime = int.tryParse(RegExp(r'\bmax-age\s*=\s*(\d+)').firstMatch(control)?[1] ?? '') ?? 86400;
       final complete = incoming.statusCode == 200 ||
           incoming.statusCode == 206 && incoming.headers.value('content-range') == 'bytes 0-${length - 1}/$length';
-      if (request.method == 'GET' && complete &&
+      if (request.method == 'GET' && complete && revision == cache._revision &&
           length > 0 && length <= cache.capacity && !_writing && _live &&
-          session == null && incoming.headers['set-cookie'] == null && incoming.headers['content-encoding'] == null &&
+          session == null && incoming.headers['set-cookie'] == null &&
+          (incoming.headers.value('content-encoding') ?? 'identity').toLowerCase() == 'identity' &&
           (type.startsWith('audio/') || type == 'application/octet-stream' || type == 'video/mp4') &&
           lifetime > 0 && !RegExp(r'no-store|no-cache').hasMatch(control)) {
         final expires = DateTime.now().add(Duration(seconds: min(lifetime, 86400)));
@@ -254,9 +290,7 @@ class _Track {
     }
   }
 
-  static final _range = RegExp(r'^bytes=(\d*)-(\d*)$');
-
-  Future<bool> _cached(HttpRequest request, _Clip clip, String? range) async {
+  Future<bool> _cached(HttpRequest request, _Clip clip, _ByteRange? range) async {
     final length = clip.length;
     if (DateTime.now().isAfter(clip.expires) || !await _directory(clip.file.parent) ||
         await FileSystemEntity.type(clip.file.path, followLinks: false) != FileSystemEntityType.file ||
@@ -272,12 +306,8 @@ class _Track {
     out.headers.set('content-type', clip.type);
     var start = 0, end = length;
     if (range != null) {
-      final match = _range.firstMatch(range);
-      final first = int.tryParse(match?[1] ?? '');
-      final last = int.tryParse(match?[2] ?? '');
-      if (match == null || (first == null && last == null) ||
-          first == null && (match[1]!.isNotEmpty || last == 0) ||
-          last == null && match[2]!.isNotEmpty || first != null && (first >= length || last != null && last < first)) {
+      final (:first, :last) = range;
+      if (first != null && first >= length) {
         out.statusCode = 416;
         out.headers.set('content-range', 'bytes */$length');
         return true;
@@ -298,15 +328,31 @@ class _Track {
     var count = 0;
     List<int>? last;
     try {
-      try {
-        file = _partial = await cache._reserve(length);
-        sink = await file?.open(mode: FileMode.writeOnly);
-      } on FileSystemException {
-        // A full cache must not prevent online playback.
-      }
       await for (final chunk in body) {
         if (!_live) return;
         count += chunk.length;
+        // Give the player its first packet before even looking up the cache
+        // directory. Publish a complete clip before exposing EOF to the player.
+        if (count == length) {
+          if (length == chunk.length && length > 1) {
+            // A short response can arrive in a single packet.
+            out.add(chunk.sublist(0, length - 1));
+            await out.flush();
+            last = [chunk.last];
+          } else {
+            last = chunk;
+          }
+        } else {
+          out.add(chunk);
+          await out.flush();
+        }
+        if (!_live) return;
+        if (_partial == null && revision == cache._revision) {
+          _partial = cache._reserve(length, revision, _closed.future);
+          final pending = await _partial;
+          file = pending?.file;
+          sink = pending?.sink;
+        }
         if (sink != null && revision != cache._revision) {
           await sink.close();
           sink = null;
@@ -318,14 +364,6 @@ class _Track {
             await sink.close();
             sink = null;
           }
-        }
-        // Finish publishing before the player sees EOF and selects another
-        // chapter. All preceding packets are immediately available to play.
-        if (count == length) {
-          last = chunk;
-        } else {
-          out.add(chunk);
-          await out.flush();
         }
       }
       if (file != null && sink != null && count == length) {
@@ -340,9 +378,12 @@ class _Track {
       }
       if (last != null) out.add(last);
     } finally {
-      _partial = null;
-      await sink?.close();
-      if (file != null) await _remove(file);
+      try {
+        await sink?.close();
+      } finally {
+        if (file != null) await _remove(file);
+        _partial = null;
+      }
     }
   }
 }

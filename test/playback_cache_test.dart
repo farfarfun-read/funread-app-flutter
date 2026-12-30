@@ -38,6 +38,7 @@ void main() {
     if (path == '/private') out.headers.set('cache-control', 'no-store');
     if (path == '/expired') out.headers.set('cache-control', 'max-age=0');
     if (path == '/html') out.headers.set('content-type', 'text/html');
+    if (path == '/identity') out.headers.set('content-encoding', 'identity');
     if (path == '/cookie') out.headers.set('set-cookie', 'sid=changed; Secure; Path=/');
     if (path == '/redirect') {
       await out.redirect(base.resolve('/elsewhere'));
@@ -61,6 +62,11 @@ void main() {
         out.headers.set('content-range', 'bytes 0-1023/1024');
       }
       if (path != '/chunked') out.contentLength = clip.length;
+      if (path == '/single') {
+        out.add(clip);
+        await out.close();
+        return;
+      }
       if (request.method == 'GET') {
         out.add(clip.sublist(0, 50));
         if (path == '/slow') {
@@ -111,6 +117,7 @@ void main() {
     final response = await load(stream, range: range, method: method, web: web);
     expect(response.statusCode, status);
     expect(response.headers.value('content-range'), responseRange);
+    expect(response.headers.value('cache-control'), 'no-store');
     expect(response.headers.value('set-cookie'), isNull);
     return response.fold<List<int>>([], (all, part) => all..addAll(part));
   }
@@ -148,6 +155,26 @@ void main() {
     await expectLater(load(again), throwsA(isA<IOException>()));
     expect(await read(await open('/one.wav?token=private')), clip);
     expect(calls, hasLength(3));
+  }));
+
+  test('未缓存和已缓存的音频均拒绝空、倒序、多段及整型溢出 Range，不多取整章', () => connect(() async {
+    final stream = await open('/identity');
+    const tooBig = '9223372036854775808';
+    for (final known in [false, true]) {
+      for (final value in [
+        'bytes=-', 'bytes=-0', 'bytes=7-1', 'bytes=1-2,5-6', 'bytes=$tooBig-', 'bytes=0-$tooBig',
+        'bytes=-$tooBig', 'bytes= 2-3', 'units=1-2',
+      ]) {
+        expect(await read(stream, range: value, status: 416, responseRange: known ? 'bytes */1024' : null), isEmpty);
+      }
+      expect(calls, hasLength(known ? 1 : 0));
+      expect(await read(stream), clip);
+    }
+    const largest = '9223372036854775807';
+    for (final value in ['bytes=-$largest', 'BYTES=0-$largest', 'bytes=0-']) {
+      expect(await read(stream, range: value, status: 206, responseRange: 'bytes 0-1023/1024'), clip);
+    }
+    expect(calls, hasLength(1));
   }));
 
   test('透传上游 Range 和 416，仅完整的响应可复用，HEAD 和不可缓存资源不写入', () => connect(() async {
@@ -197,6 +224,59 @@ void main() {
     expect(await folder.list().isEmpty, isTrue);
     expect(await read(await open('/slow')), clip);
     expect(calls, hasLength(2));
+  }));
+
+  test('缓存目录未就绪先播放首包，清理期间完成的目录初始化不能写回旧音频', () => connect(() async {
+    final dir = Completer<Directory>();
+    final started = Completer<void>();
+    cache = PlaybackCache(cache: () {
+      started.complete();
+      return dir.future;
+    });
+    try {
+      final chunks = StreamIterator(await load(await open('/slow')));
+      expect(await chunks.moveNext().timeout(const Duration(seconds: 2)), isTrue);
+      expect(chunks.current, clip.take(50));
+      final received = [...chunks.current];
+      await started.future.timeout(const Duration(seconds: 2));
+      final cleanup = cache.purge();
+      dir.complete(root);
+      await cleanup.timeout(const Duration(seconds: 2));
+      expect(await folder.list().isEmpty, isTrue);
+      release.complete();
+      while (await chunks.moveNext()) {
+        received.addAll(chunks.current);
+      }
+      expect(received, clip);
+      expect(await folder.list().isEmpty, isTrue);
+      expect(calls, hasLength(1));
+    } finally {
+      if (!dir.isCompleted) dir.complete(root);
+    }
+  }));
+
+  test('停止和切章不等待缓存目录，短响应也能立即播放，已取消的音频不落盘', () => connect(() async {
+    final dir = Completer<Directory>();
+    final started = Completer<void>();
+    cache = PlaybackCache(cache: () {
+      started.complete();
+      return dir.future;
+    });
+    try {
+      final body = await load(await open('/single'));
+      final first = await body.first.timeout(const Duration(seconds: 2));
+      expect(first, isNotEmpty);
+      expect(first, clip.take(first.length));
+      await started.future.timeout(const Duration(seconds: 2));
+      await cache.clear().timeout(const Duration(seconds: 2));
+      dir.complete(root);
+      expect(await read(await open('/two')), clip);
+      expect(await folder.list().length, 1);
+      expect(await read(await open('/single')), clip);
+      expect(calls.map((r) => r.path), ['/single', '/two', '/single']);
+    } finally {
+      if (!dir.isCompleted) dir.complete(root);
+    }
   }));
 
   test('播放中手动清理立即移除临时文件，正在传输的音频不中断也不重新写入', () => connect(() async {
