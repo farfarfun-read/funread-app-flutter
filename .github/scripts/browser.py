@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -197,6 +198,95 @@ def replay(browser, version, checkout):
             expect(option).to_be_hidden()
             page.set_viewport_size({"width": 1366, "height": 900})
             print(version, name, "source layout, selection and dropdown matched")
+
+    def check_pdf_reader():
+        # Different page colors let us check the decoded, visible image as well
+        # as session storage and the progress sent to the Android service.
+        colors = [(207, 45, 55), (28, 124, 79), (56, 108, 209), (164, 71, 196)]
+        images = []
+        for color in colors:
+            data = BytesIO()
+            Image.new("RGB", (800, 1130), color).save(data, format="PNG")
+            images.append(data.getvalue())
+
+        def serve_pdf(route):
+            url = urlsplit(route.request.url)
+            query = parse_qs(url.query)
+            if url.path == "/image":
+                number = int(query["path"][0])
+                assert 0 <= number < len(images), query
+                assert query == dict(path=[str(number)], url=[pdf["bookUrl"]], width=["800"]), query
+                requested.add(number)
+                return route.fulfill(content_type="image/png", body=images[number])
+            if url.path not in fixture:
+                return route.fallback()
+            if url.path in ("/getChapterList", "/getBookContent"):
+                assert query["url"] == [pdf["bookUrl"]], query
+            if url.path == "/getBookContent":
+                assert query["index"] == ["0"], query
+            return route.fulfill(json=dict(isSuccess=True, data=fixture[url.path], errorMsg=""))
+
+        def expect_page(number, position):
+            reader.wait_for_function("""([number, pos, count]) => {
+                const current = JSON.parse(localStorage.getItem('readingRecent'))
+                const pages = [...document.images].filter(image => new URL(image.src, location.href).pathname === '/image')
+                if (pages.length !== count || !pages.every(image => image.naturalWidth === 800)) return false
+                return current?.chapterIndex === 0 && current.chapterPos === pos &&
+                    sessionStorage.chapterPos === String(pos) && pages.some(image => {
+                        const area = image.getBoundingClientRect()
+                        return area.width <= innerWidth && area.top <= innerHeight / 2 && area.bottom > innerHeight / 2 &&
+                            new URL(image.src).searchParams.get('path') === String(number)
+                    })
+            }""", arg=[number, position, len(images)])
+            size = reader.viewport_size
+            point = dict(x=size["width"] // 2, y=size["height"] // 2, width=1, height=1)
+            pixel = Image.open(BytesIO(reader.screenshot(clip=point))).convert("RGB").getpixel((0, 0))
+            assert pixel == colors[number], (number, position, pixel)
+
+        for heading in [5, 0, None]:
+            second, third = (2, 4) if heading == 0 else (7, 9)
+            pdf = dict(book, name="离线画册", author="", bookUrl="file:///本地/画 册.pdf",
+                       durChapterTitle="分段_0", latestChapterTitle="分段_0", durChapterPos=second)
+            row = dict(index=0, title="分段_0", url="pdf_0", bookUrl=pdf["bookUrl"])
+            if heading is not None:
+                row["pdfHeadingLength"] = heading
+            requested = set()
+            fixture = {
+                "/getBookshelf": [pdf], "/getReadConfig": '{"jumpDuration":0}',
+                "/getChapterList": [row],
+                "/getBookContent": "\n".join(f'　　<img src="{i}" >' for i in range(len(images))),
+            }
+            reader = browser.new_page(viewport={"width": 1366, "height": 900}, locale="zh-CN", service_workers="block")
+            reader.on("pageerror", lambda error: errors.append(error.stack or str(error)))
+            reader.route("**/*", serve)
+            reader.route(base + "/**", serve_pdf)
+            try:
+                reader.goto(base + "/flutter/#/")
+                reader.wait_for_function("""() => [...document.querySelectorAll('flt-semantics')]
+                    .some(n => n.getBoundingClientRect().x > 280 &&
+                        [n.textContent, n.getAttribute('aria-label')].some(s => s?.split('\\n')[0] === '离线画册'))""")
+                reader.mouse.click(470, 83)
+                expect(reader).to_have_title("离线画册 | 分段_0")
+                expect_page(1, second)
+                assert requested == set(range(len(images))), requested
+                with reader.expect_request(base + "/saveBookProgress") as saved:
+                    reader.keyboard.press("ArrowDown")
+                expect_page(2, third)
+                progress = json.loads(saved.value.post_data)
+                assert progress["name"] == pdf["name"] and progress["author"] == pdf["author"], progress
+                assert progress["durChapterIndex"] == 0 and progress["durChapterTitle"] == "分段_0", progress
+                assert progress["durChapterPos"] == third, progress
+                reader.reload()
+                expect_page(2, third)
+                reader.set_viewport_size({"width": 390, "height": 844})
+                expect_page(2, third)
+                reader.keyboard.press("ArrowUp")
+                expect_page(1, second)
+                reader.keyboard.press("ArrowUp")
+                expect_page(0, 0)
+                print("PDF image, progress and resume matched", heading)
+            finally:
+                reader.close()
 
     def wait_for_card(title):
         # InkWell merges all four book lines into one accessible name.
@@ -1130,6 +1220,7 @@ def replay(browser, version, checkout):
                         .some(n => n.textContent.includes('书架空空如也'))""")
                     assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
             check_source_controls()
+            check_pdf_reader()
             assert not errors, errors
             return snapshots
         if version == "original":
