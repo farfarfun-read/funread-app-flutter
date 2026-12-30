@@ -2069,6 +2069,10 @@ def navigation(version):
         locate("全部书源")
         screen(version + "-search-menu")
         back()
+        # The first Back can hide just the IME, leaving the popup in front.
+        if locate(r"^精准搜索|^搜索历史").group() == "精准搜索":
+            back()
+        locate(r"^搜索历史(?:\n|$)")
         # Use toolbar Up in both apps. System Back can be consumed by the keyboard alone.
         up = "^转到上一层级$" if version == "original" else "^返回$"
         home = "^" + re.escape(labels["my"]) + r"(?:\n|$)"
@@ -2646,11 +2650,12 @@ def upgrade_artwork():
     shell("run-as", APP, "mkdir", "-p", "shared_prefs", "files/covers")
     day, night = (Path(f"assets/navigation/launcher_{color}.png").read_bytes() for color in ("blue", "white"))
     public = f"/storage/emulated/0/Android/data/{APP}/files/covers"
-    # Exercise the application's access to its own external files, including the initial write.
-    shell("run-as", APP, "mkdir", "-p", public)
+    # run-as has no emulated storage mount. Only the launched app can verify its access.
+    shell("mkdir", "-p", public)
     day_path = f"{public}/{md5(day, usedforsecurity=False).hexdigest()}.png"
     night_path = f"/data/user/0/{APP}/files/covers/{md5(night, usedforsecurity=False).hexdigest()}.png"
-    write_fixture(day_path, day)
+    adb("push", "assets/navigation/launcher_blue.png", day_path)
+    assert adb("exec-out", "cat", day_path) == day
     write_fixture(night_path, night)
     write_fixture(f"shared_prefs/{APP}_preferences.xml", f"""<map>
         <string name="welcomeImagePath">{day_path}</string>
@@ -2671,8 +2676,9 @@ def upgrade_artwork():
     assert all(path not in json.dumps(prefs) for path in (day_path, night_path))
     for path, data in [("files/welcome-day", day), ("files/welcome-night", night),
                        ("databases/dayCover", night), ("databases/nightCover", day),
-                       (day_path, day), (night_path, night)]:
+                       (night_path, night)]:
         assert adb("exec-out", "run-as", APP, "cat", path) == data, path
+    assert adb("exec-out", "cat", day_path) == day
     print("Verified day and night covers and welcome images from local Android preferences", flush=True)
 
 
