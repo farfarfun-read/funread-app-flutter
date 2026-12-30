@@ -92,6 +92,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('选择文件'), findsOneWidget);
     expect(find.text('系统'), findsNWidgets(2));
+    final top = tester.getTopLeft(find.byType(FileActionsPanel)).dy;
+    expect(tester.getCenter(find.text('选择文件')).dy - top, 33.5);
+    expect(tester.getCenter(find.text('系统').first).dy - top, 79);
     await tester.tap(find.text('系统').last);
     await tester.pump();
     expect(selected, [2]);

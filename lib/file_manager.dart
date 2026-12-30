@@ -207,7 +207,7 @@ class _FileActionsState extends State<FileActionsPanel> {
               child: Container(
                 height: manual ? 52 : 55,
                 alignment: AlignmentDirectional.centerStart,
-                padding: EdgeInsets.fromLTRB(24, manual ? 12 : 10, 24, 0),
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                 child: Text(
                   config['title'],
                   maxLines: 2,

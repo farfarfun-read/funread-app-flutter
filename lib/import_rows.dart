@@ -275,11 +275,12 @@ class _ImportRowsState extends State<ImportRowsPanel> {
     final checked = keep[key];
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PopupMenuItem(
-      value: key, padding: const EdgeInsets.fromLTRB(16, 0, 20, 2),
+      value: key, padding: const EdgeInsets.only(left: 16, right: 20),
       textStyle: TextStyle(fontSize: 16, letterSpacing: 0,
         color: dark ? const Color(0xffb7b7b7) : const Color(0xff383838)),
       child: Semantics(checked: checked, child: Row(children: [
-        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 2),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis))),
         if (checked != null) Icon(checked ? Icons.check_box : Icons.check_box_outline_blank,
           size: 24, color: dark ? Colors.white70 : Colors.black54),
       ])),

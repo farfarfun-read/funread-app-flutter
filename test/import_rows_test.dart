@@ -34,8 +34,9 @@ void main() {
     await tester.pumpAndSettle();
     final checks = find.byIcon(Icons.check_box_outline_blank);
     expect(checks, findsNWidgets(3));
-    expect(tester.getCenter(checks.first).dx, 272);
-    expect(tester.getCenter(checks.at(1)).dy - tester.getCenter(checks.first).dy, 48);
+    for (var index = 0; index < 3; index++) {
+      expect(tester.getCenter(checks.at(index)), Offset(272, 413 + 48.0 * index));
+    }
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.text('自定义源分组'));
