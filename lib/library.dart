@@ -58,6 +58,14 @@ String bookAuthor(String value) => value.replaceAll(RegExp(r'^\s*作\s*者[:：\
 String? bookCoverPath(Map book) =>
     (book['customCoverUrl'] ?? '').isEmpty ? book['coverUrl'] : book['customCoverUrl'];
 
+// A confirmed WebDAV position may come from a faster clock. Only local reader
+// actions can use the opened snapshot as a floor. Web clients supply their own time.
+int readerProgressTime(Map book) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final int opened = book['durChapterTime'] ?? 0;
+  return now < opened ? opened : now;
+}
+
 Future<String> exportFilename(String name, String rawAuthor, String script, {int? volume}) async {
   final author = bookAuthor(rawAuthor);
   return await exportFilenameRule(name, author, script, volume: volume) ??

@@ -68,7 +68,11 @@ void main() {
         case 'MKCOL':
           response.statusCode = 201;
         case 'PUT':
-          expect(request.headers.value('if-none-match'), '*');
+          if (remote == null) {
+            expect(request.headers.value('if-none-match'), '*');
+          } else {
+            expect(request.headers.value('if-match'), '"edition"');
+          }
           remote = body;
           response.statusCode = 201;
         default:
@@ -106,6 +110,24 @@ void main() {
       }), throwsFormatException);
       expect((await db.book(url))!['durChapterIndex'], 0);
       expect(methods, ['GET', 'GET', 'GET']);
+      // The remote device runs a minute ahead. The accepted position must not
+      // block the very next page save, or let a pre-sync reader overwrite it.
+      final old = (await db.book(url))!;
+      final ahead = now + 60000;
+      remote = jsonEncode({...saved, 'durChapterTime': ahead});
+      await syncSavedBook(db, url, opening: true, confirm: (_, _) async => true);
+      final opened = (await db.reader('text', url))['book'] as Map;
+      expect(opened['durChapterTime'], ahead);
+      expect(opened['durChapterPos'], 1);
+      await expectLater(db.progress(old, toc.first, 0, readerProgressTime(old)), throwsFormatException);
+      await expectLater(db.progress(opened, toc.first, 0, now), throwsFormatException);
+      await db.progress(opened, toc.last, 2, readerProgressTime(opened));
+      expect((await db.reader('text', url))['position'], 2);
+      methods.clear();
+      await pause();
+      expect(methods, ['GET', 'PUT']);
+      expect(jsonDecode(remote!)['durChapterPos'], 2);
+      expect(jsonDecode(remote!)['durChapterTime'], greaterThanOrEqualTo(ahead));
       methods.clear();
       remote = null;
       revoke = true;

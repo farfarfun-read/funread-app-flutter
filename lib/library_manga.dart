@@ -519,7 +519,7 @@ class _LibraryMangaState extends State<LibraryManga> with WidgetsBindingObserver
 
   void _save() {
     final book = _book, chapter = _chapters[_index], position = _page;
-    final time = DateTime.now().millisecondsSinceEpoch;
+    final time = readerProgressTime(book);
     _queue(() => db.progress(book, chapter, position, time));
     _recordTime(reading: true);
   }

@@ -10,7 +10,7 @@ from threading import Thread
 import time
 from urllib.parse import unquote
 
-from device import (APK, APP, OUT, adb, back, chinese_device, compare_media, first_run, labels,
+from device import (APK, APP, OUT, adb, back, chinese_device, compare_import, compare_media, first_run, labels,
                     launch, locate, screen, shared_uri, shell)
 
 events = []
@@ -101,7 +101,7 @@ def exercise_text():
         locate(labels["click_regional_config"])
         back()
         first = locate(r"^1 / (\d+), (.+)$")
-        assert int(first[1]) >= 3
+        assert int(first[1]) >= 4
         page = r" / " + first[1] + ", " + re.escape(first[2]) + "$"
         width, height = map(int, re.findall(r"\d+", shell("wm", "size"))[-2:])
         for number in (2, 3):
@@ -125,10 +125,23 @@ def exercise_text():
             locate("^" + labels["ok" if accept else "cancel"] + "$", tap=True)
             locate(("^3" if accept else "^2") + page)
             assert events[start:] == [("GET", path)] * (3 if accept else 2), events
+        assert "保存失败" not in (OUT / "last.xml").read_text()
         screen("dav-text-resumed")
+        shell("input", "tap", width * 5 // 6, height // 2)
+        locate("^4" + page)
+        assert "保存失败" not in (OUT / "last.xml").read_text()
+        uploaded = pause_and_save(path)
+        assert uploaded["durChapterTime"] >= ahead["durChapterTime"], uploaded
+        assert uploaded["durChapterPos"] > ahead["durChapterPos"], uploaded
+        shell("am", "force-stop", APP)
+        launch()
+        locate("书籍", tap=True)
+        locate("^4" + page)
+        assert "保存失败" not in (OUT / "last.xml").read_text()
+        screen("dav-text-reopened")
         back()
         locate(labels["bookshelf"])
-        print("Verified create, conditional update, cloud conflict, cancel and accepted text offset", flush=True)
+        print("Verified create, conditional update, cloud conflict, cancel, accept, subsequent page and cold start", flush=True)
     finally:
         shell("content", "delete", "--uri", uri)
 
@@ -156,11 +169,21 @@ def main():
             first_run("flutter")
             locate(labels["bookshelf"])
             exercise_text()
+            check_routes()
             compare_media(manga=True, manga_progress=exercise_manga)
+            check_routes()
+            shell("am", "force-stop", APP)
+            compare_import("cold", APP)
+            check_routes()
             assert not failures and "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
         finally:
             server.shutdown()
             (OUT / "dav-events.json").write_text(json.dumps(events, ensure_ascii=False))
+
+
+def check_routes():
+    log = shell("logcat", "-d", "-s", "flutter")
+    assert "_onUnknownRoute" not in log and "Another exception was thrown" not in log, log[-2000:]
 
 
 if __name__ == "__main__":

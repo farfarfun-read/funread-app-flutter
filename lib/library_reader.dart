@@ -587,7 +587,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _save() {
-    final time = _now;
+    final time = readerProgressTime(_book);
     final book = _book, chapter = _savedChapter;
     final offset = _savedOffset;
     _queue(() => db.progress(book, chapter, offset, time));
@@ -2232,7 +2232,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await db.progress(_book, _savedChapter, _savedOffset, _now);
+      await db.progress(_book, _savedChapter, _savedOffset, readerProgressTime(_book));
       if (!mounted || request != _request) return;
       final next = await widget.onInfo!();
       if (!mounted || request != _request) return;
@@ -2362,7 +2362,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await _writes;
       if (!mounted || request != _request) return;
       final current = _text != null && _error == null;
-      if (current) await db.progress(_book, _chapter, _position, _now);
+      if (current) await db.progress(_book, _chapter, _position, readerProgressTime(_book));
       if (!mounted || request != _request) return;
       final url = await widget.onBookSource!(current ? {..._book, 'durChapterIndex': _chapter['index'],
           'durChapterTitle': _chapter['rawTitle'] ?? _chapter['title']} : _book);
@@ -2455,7 +2455,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       } else if (action == 23) {
         await _writes;
         if (!mounted || generation != _request) return;
-        if (_text != null && _error == null) await db.progress(_book, row, _position, _now);
+        if (_text != null && _error == null) await db.progress(_book, row, _position, readerProgressTime(_book));
         final previous = await db.chapterEdit(row);
         if (!mounted || generation != _request) return;
         final result = await widget.onChapterSource!({..._book, 'durChapterIndex': row['index'],

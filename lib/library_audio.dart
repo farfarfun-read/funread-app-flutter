@@ -723,7 +723,7 @@ class _Player extends BaseAudioHandler {
     final remember = length > 0 && length <= 0x7fffffff && item['end'] != length && item['start'] == null &&
         (current['type'] as int) & (8 | 32 | 64 | 128 | 256) == 32;
     _lastSave = ms ~/ 1000;
-    final time = DateTime.now().millisecondsSinceEpoch;
+    final time = readerProgressTime(current);
     _writing = _writing.then((_) async {
       await db.progress(current, item, ms, time, audioDuration: remember ? length : null);
       if (remember) item['end'] = length;
