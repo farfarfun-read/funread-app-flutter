@@ -77,9 +77,11 @@ void main() {
     // Cached futures from a previous test belong to its fake async zone.
     rootBundle.evict('assets/strings/zh.json');
     rootBundle.evict('android/app/src/main/assets/defaultData/readConfig.json');
+    rootBundle.evict('android/app/src/main/assets/defaultData/httpTTS.json');
     await tester.pumpWidget(const FunRead());
     final profile = find.byKey(const PageStorageKey('profile'));
     await waitFor(tester, () => profile.evaluate().isNotEmpty);
+    expect(jsonDecode(prefs.readAsStringSync())['httpTtsVersion'], 6);
     await tester.dragUntilVisible(find.text('主题模式'), profile, const Offset(0, -200));
     await tester.pumpAndSettle();
     return prefs;

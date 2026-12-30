@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app_flutter/library_home.dart';
 import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/source_fields.dart';
@@ -30,7 +31,46 @@ const _engine = {
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('首次安装或旧版升级只补一次默认引擎，不覆盖已有引擎或恢复主动删除的条目', () async {
+    final directory = await Directory.systemTemp.createTemp('speech-defaults-');
+    addTearDown(() => directory.delete(recursive: true));
+    final db = await Library.open(directory.path, 'zh_CN');
+    addTearDown(db.close);
+    final custom = await db.saveSpeech(null, _engine);
+    expect(custom['id'], greaterThan(0));
+    final version = await installSpeechDefaults(db, null);
+    expect(version, 6);
+    final rows = await db.speechEngines();
+    expect(rows.map((row) => row['id']), unorderedEquals([-100, -29, custom['id']]));
+    expect(rows.singleWhere((row) => row['id'] == custom['id']), custom);
+    final baidu = rows.singleWhere((row) => row['id'] == -100);
+    expect(baidu['url'], startsWith('https://tts.baidu.com/'));
+    await db.deleteSpeech(baidu);
+    expect(await installSpeechDefaults(db, 5), version);
+    expect(await db.speechEngines(), hasLength(2));
+    await db.deleteSpeech(rows.singleWhere((row) => row['id'] == -29));
+    expect(await installSpeechDefaults(db, version), isNull);
+    expect(await installSpeechDefaults(db, 7), isNull);
+    expect(await db.speechEngines(), [custom]);
+  });
+
+  test('仅升级完全匹配的旧版内置百度朗读地址，保留用户定义的请求、脚本和登录字段', () async {
+    final defaults = (jsonDecode(await defaultRuleInput('httpTts')) as List).cast<Map>();
+    final baidu = defaults.singleWhere((row) => row['id'] == -100);
+    final old = {...baidu, 'url': baidu['url'].replaceFirst('https://', 'http://'), 'lastUpdateTime': 3};
+    final changes = speechDefaultChanges([old], defaults).single;
+    expect(changes.first, same(old));
+    expect(changes.last, baidu);
+    for (final change in [
+      {'name': '自定义'}, {'header': '{}'}, {'jsLib': 'var test;'}, {'enabledCookieJar': true},
+      {'loginCheckJs': 'result'}, {'url': 'http://example.invalid'}, {'id': -11},
+    ]) {
+      expect(speechDefaultChanges([{...old, ...change}], defaults), isEmpty);
+    }
+  });
 
   test('登录表单使用原版 Map.get 读取字段，删除旧引擎不能删除同编号的新登录', () async {
     final engine = {..._engine, 'loginUrl':
