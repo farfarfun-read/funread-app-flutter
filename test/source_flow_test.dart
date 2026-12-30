@@ -96,6 +96,10 @@ void main() {
         '<link>$_origin/article</link><description>摘要</description></item></channel></rss>',
     '/login': 'sid=fixture',
     '/dict': '{"meaning":"<p>雪花</p>"}',
+    '/definition': '<div id="cy"><span class="title">隐藏</span><b>白雪</b><br>'
+        '<a href="/full">更多</a><a href="file:///private">无效</a>'
+        '<script>tracker</script><img src="/tracker" /></div>'
+        '<div id="poem-list-items"><i>秋月</i><span id="copyright">取消</span></div>',
   };
   setUpAll(() async {
     final directory = await Directory.systemTemp.createTemp('fr-source-tls-');
@@ -1737,6 +1741,32 @@ void main() {
     expect((await db.favorite(feed, link))!['content'], result.content);
   }));
 
+  test('原版三个内置字典按序入库，提取 HTML 释义并移除跟踪资源和无效链接', () => connect(() async {
+    final db = await _library();
+    final raw = await File('android/app/src/main/assets/defaultData/dictRules.json').readAsString();
+    await db.importRules('dictRule', (jsonDecode(raw) as List).cast<Map>());
+    final rules = await db.rules('dictRules');
+    expect(rules.map((rule) => rule['name']), ['海词中文', '海词英文', '百度汉语']);
+    expect(rules.every((rule) => rule['enabled'] == true), isTrue);
+    final before = requests.length;
+    Future<String> lookup(Map rule) =>
+        dictionaryLookup({...rule, 'urlRule': '$_origin/definition?q={{key}}'}, '雪&月');
+    final chinese = await lookup(rules.first);
+    expect(chinese, '<b>白雪</b><br><a href="$_origin/full">更多</a><a>无效</a>');
+    expect(await lookup(rules.last), '<i>秋月</i>');
+    final english = await lookup(rules[1]);
+    expect(english, contains('<b>白雪</b>'));
+    expect(english, isNot(contains('tracker')));
+    expect(await lookup({'showRule': '  '}), english);
+    expect(await lookup({'showRule': '#missing@text'}), isEmpty);
+    expect(requests.skip(before), hasLength(5));
+    for (final request in requests.skip(before)) {
+      expect(request.uri.queryParameters['q'], '雪&月');
+      expect(request.authorization, isNull);
+      expect(request.cookie, isNull);
+    }
+  }));
+
   test(
     'feed and article rules resolve links, persist favorites and return dictionary text',
     () => connect(() async {
@@ -1790,7 +1820,7 @@ void main() {
       expect((await subscribe({'sourceUrl': '$_origin/rss'}, '', '$_origin/rss')).single['title'], '文章');
       expect(
         await dictionaryLookup({'urlRule': '$_origin/dict?q={{key}}', 'showRule': r'$.meaning'}, '雪&月'),
-        '雪花',
+        '<p>雪花</p>',
       );
       expect(requests.last.uri.queryParameters['q'], '雪&月');
     }),

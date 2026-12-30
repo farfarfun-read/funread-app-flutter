@@ -23,6 +23,7 @@ import 'chapter_bar.dart';
 import 'chapter_editor.dart';
 import 'chapter_options.dart';
 import 'diagnostics.dart';
+import 'dict.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'effective_rules.dart';
 import 'file_manager.dart';
@@ -664,44 +665,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _dictionary(String word) async {
-    try {
-      final rules = (await db.rules('dictRules')).where((r) => r['enabled'] == true).toList();
-      if (!mounted) return;
-      if (rules.isEmpty) {
-        _message('请在规则管理中启用词典');
-        return;
-      }
-      final selected = await showDialog<Map>(
-        context: context,
-        builder: (dialog) => SimpleDialog(
-          title: Text('查询「$word」'),
-          children: [
-            for (final rule in rules)
-              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, rule), child: Text(rule['name'])),
-          ],
-        ),
-      );
-      if (!mounted || selected == null) return;
-      final result = dictionaryLookup(selected, word);
-      await showDialog<void>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          scrollable: true,
-          title: Text(word),
-          content: FutureBuilder<String>(
-            future: result,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return Text('${snapshot.error}');
-              if (!snapshot.hasData) return const LinearProgressIndicator();
-              return SelectableText(snapshot.requireData.isEmpty ? '未找到释义' : snapshot.requireData);
-            },
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('关闭'))],
-        ),
-      );
-    } catch (error) {
-      _message('$error');
-    }
+    final request = _request;
+    final rules = (await db.rules('dictRules')).where((rule) => rule['enabled'] == true).toList();
+    if (!mounted || request != _request) return;
+    final colors = _dialogColors;
+    await readerDialog<void>(context: context,
+        builder: (_) => DictPanel(colors: colors, rules: rules, word: word));
   }
 
   Future<void> _loadRow(int index, int position, {bool keepMenu = false}) {

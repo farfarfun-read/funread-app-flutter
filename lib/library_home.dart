@@ -82,12 +82,7 @@ const _assets = 'android/app/src/main/assets';
 const _cover = 'assets/image_cover_default.jpg';
 const _project = 'https://github.com/farfarfun-read/funread-app-flutter';
 const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.3');
-// The independent reader uses CSS selectors instead of Android's Jsoup Java bridge.
-const _defaultDictionaries = [
-  {'name': '海词中文', 'urlRule': 'https://hanyu.dict.cn/{{key}}', 'showRule': '#cy@text'},
-  {'name': '海词英文', 'urlRule': 'https://apii.dict.cn/mini.php?q={{key}}', 'showRule': 'body@text'},
-  {'name': '百度汉语', 'urlRule': 'https://dict.baidu.com/s?wd={{key}}', 'showRule': '#poem-list-items@text'},
-];
+const _dictRules = '$_assets/defaultData/dictRules.json';
 
 int releaseApk(List assets, Abi platform) {
   final abi = switch (platform) {
@@ -465,9 +460,8 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
       if (_options['defaultDict'] != true) {
         final existing = await db.rules('dictRules');
         if (existing.isEmpty) {
-          for (final rule in _defaultDictionaries) {
-            await db.saveRule(false, null, rule);
-          }
+          final rules = jsonDecode(await rootBundle.loadString(_dictRules)) as List;
+          await db.importRules('dictRule', rules.cast<Map>());
         }
         if (!mounted) return;
         await _save('defaultDict', true);
@@ -1710,8 +1704,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
     String? text;
     switch (action) {
       case 'defaults':
-        text = tab == 1 ? await rootBundle.loadString('$_assets/defaultData/txtTocRule.json')
-            : jsonEncode(_defaultDictionaries);
+        text = await rootBundle.loadString(tab == 1 ? '$_assets/defaultData/txtTocRule.json' : _dictRules);
       case 'file':
         final file = await pickJsonFile(context, _colors);
         if (file == null || !mounted) return;

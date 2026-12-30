@@ -1298,12 +1298,47 @@ Future<String> lookupCover(String url, String rule, String name) async {
   return Isolate.run(() => _field(_document(body), rule, base, 'coverUrl'));
 }
 
+// v1.3.1's bundled rules use this Jsoup operation before extracting the definition.
+final _dictJsoup = RegExp(
+  r'^@js:var jsoup = org\.jsoup\.Jsoup\.parse\(result\)\s+'
+  r'jsoup\.select\("([#.\w,-]+)"\)\.remove\(\)\s+jsoup\.select\("([#.\w-]+)"\)\.html\(\)$',
+);
+
+String _dictionaryHtml(String body, String rule, Uri base) {
+  final jsoup = _dictJsoup.firstMatch(rule);
+  String value;
+  if (jsoup != null) {
+    final page = html.parse(body);
+    for (final node in page.querySelectorAll(jsoup[1]!)) {
+      node.remove();
+    }
+    value = page.querySelectorAll(jsoup[2]!).map((node) => node.innerHtml).join('\n');
+  } else {
+    value = rule.isEmpty ? body : _value(_document(body), rule, _Rules(const {}, base));
+  }
+  // Android renders the result as styled text. Don't fetch embedded resources.
+  final content = html.parse(value).body!;
+  for (final node in content.querySelectorAll('script,style,link,base,iframe,object,svg,picture,video,audio,img')) {
+    node.remove();
+  }
+  for (final element in content.querySelectorAll('*')) {
+    final href = element.attributes['href'];
+    element.attributes.removeWhere((name, _) => name != 'color');
+    if (element.localName == 'a' && href != null) {
+      try {
+        element.attributes['href'] = sourceUri(href, base).toString();
+      } on FormatException {
+        // Keep the label of an invalid link as ordinary text.
+      }
+    }
+  }
+  return content.innerHtml;
+}
+
 Future<String> dictionaryLookup(Map rule, String word) async {
   final (base, body) = await sourceDocument(rule['urlRule'], key: word, template: true);
-  return Isolate.run(() {
-    final value = _value(_document(body), rule['showRule'], _Rules(const {}, base));
-    return value.contains('<') ? _text(html.parse(value).body!) : value;
-  });
+  final String show = rule['showRule'] ?? '';
+  return Isolate.run(() => _dictionaryHtml(body, show.trim(), base));
 }
 
 bool hasSearchCover(Map source) => (_map(source['ruleSearch'])['coverUrl'] ?? '').trim().isNotEmpty;

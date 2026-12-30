@@ -1,66 +1,75 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/dict.dart';
 
+const _colors = {
+  'background': 0xffffffff, 'primary': 0xff111111, 'accent': 0xff2244ff,
+  'text': 0xff111111, 'secondary': 0xff555555,
+};
+
 void main() {
   for (final count in [0, 4, 5]) {
-    testWidgets('lookup with $count enabled dictionaries', (tester) async {
-      const channel = MethodChannel('funread/dict');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final searches = <int>[];
-      Map? link;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        switch (call.method) {
-          case 'config':
-            return {
-              'background': 0xffffffff, 'primary': 0xff111111,
-              'accent': 0xff2244ff, 'text': 0xff111111, 'secondary': 0xff555555,
-            };
-          case 'rules':
-            return List.generate(count, (i) => 'Dict $i');
-          case 'search':
-            searches.add(call.arguments['index'] as int);
-            expect(call.arguments['request'], searches.length);
-          case 'link':
-            link = call.arguments as Map;
-        }
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      await tester.pumpWidget(const MaterialApp(home: DictPanel()));
+    testWidgets('查词启用 $count 个标签，切换与返回会终止在途查询，迟到结果不能覆盖', (tester) async {
+      final pending = <Completer<String>>[];
+      final closed = <int>[];
+      final links = <Uri>[];
+      await tester.pumpWidget(MaterialApp(home: DictPanel(
+        colors: _colors, word: '雪&月',
+        rules: [for (var i = 0; i < count; i++) {'name': '字典$i', 'order': i}],
+        lookup: (rule, word) {
+          expect(word, '雪&月');
+          final index = rule['order'] as int;
+          expect(index, pending.length);
+          final request = Completer<String>();
+          pending.add(request);
+          final void Function(VoidCallback) register = Zone.current[#cancelSourceRequest];
+          register(() => closed.add(index));
+          return request.future;
+        },
+        open: (uri) async => links.add(uri),
+      )));
       await tester.pump();
       if (count == 0) {
-        expect(searches, isEmpty);
+        expect(pending, isEmpty);
         expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('请在规则管理中启用词典'), findsOneWidget);
         return;
       }
-      expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, count > 4);
-      expect(tester.widget<TabBar>(find.byType(TabBar)).labelColor, const Color(0xff111111));
+      final bar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(bar.isScrollable, count > 4);
+      expect(bar.labelColor, const Color(0xff111111));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(searches, [0]);
-      await tester.tap(find.text('Dict 0'));
-      await tester.tap(find.text('Dict 1'));
+      expect(pending, hasLength(1));
+      await tester.tap(find.text('字典0'));
+      await tester.tap(find.text('字典1'));
       await tester.pump();
-      expect(searches, [0, 1]);
-      await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('result', {
-          'request': 2, 'parts': [
-            {'text': 'More', 'link': 2, 'underline': true},
-            {'text': ' snow 雪', 'bold': true},
-          ],
-        })), null);
-      await messenger.handlePlatformMessage(channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('result', {
-          'request': 1, 'parts': [{'text': 'Old response'}],
-        })), null);
+      expect(pending, hasLength(2));
+      expect(closed, [0]);
+      pending[1].complete('<a href="https://example.org/word">更多</a><br><b>雪花</b>');
+      pending[0].complete('过期');
       await tester.pumpAndSettle();
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      final text = find.text('More snow 雪');
-      final result = tester.widget<Text>(text).textSpan! as TextSpan;
-      expect(result.children!.last.style!.fontWeight, FontWeight.bold);
-      await tester.tapAt(tester.getTopLeft(text) + const Offset(9, 10));
-      expect(link, {'index': 2, 'request': 2});
+      expect(find.textContaining('过期', findRichText: true), findsNothing);
+      final definition = find.textContaining('雪花', findRichText: true);
+      expect(definition, findsOneWidget);
+      final link = find.textContaining('更多', findRichText: true);
+      await tester.tapAt(tester.getTopLeft(link) + const Offset(8, 10));
+      await tester.pump();
+      expect(links, [Uri.parse('https://example.org/word')]);
+      await tester.tap(find.text('字典2'));
+      await tester.pump();
+      pending[2].completeError(const FormatException('private-query'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('private-query'), findsNothing);
+      expect(find.textContaining('查词失败'), findsOneWidget);
+      await tester.tap(find.text('字典3'));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      expect(closed, contains(3));
+      pending[3].complete('已关闭');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
   }
 }
