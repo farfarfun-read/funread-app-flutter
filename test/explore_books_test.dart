@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app_flutter/explore.dart' show ExploreFooter;
 import 'package:funread_app_flutter/explore_books.dart';
 
 import 'cover_fixture.dart';
@@ -35,6 +36,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ExploreBooksScreen()));
     await tester.pump();
     expect(calls.single.method, 'ready');
+    expect(tester.getSize(find.byType(ExploreFooter)).height, 48);
     await event('books', []);
     await tester.tap(find.text('空'));
     await tester.pump();
@@ -59,6 +61,7 @@ void main() {
     final failed = getRequest();
     await event('error', '离线');
     await event('books', []);
+    expect(tester.getSize(find.byType(ExploreFooter)).height, 48);
     await tester.tap(find.text('点击查看详情'));
     await tester.pumpAndSettle();
     expect(find.text('离线'), findsOneWidget);

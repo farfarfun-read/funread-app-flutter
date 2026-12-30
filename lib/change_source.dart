@@ -528,7 +528,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final box = context.findRenderObject() as RenderBox;
     PopupMenuItem<String> toggle(String key, String title, bool checked, {bool radio = false}) =>
         readerMenuOption(_text, key, title, checked: checked, radio: radio,
-          checkColor: checked ? (radio ? _text : _accent) : bookSecondary(widget.colors));
+          checkColor: checked && !radio ? _accent : null);
     final choice = await readerToolbarMenu<String>(
       context: context,
       anchor: box.localToGlobal(Offset(box.size.width, kToolbarHeight / 2)),

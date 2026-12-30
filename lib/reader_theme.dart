@@ -204,7 +204,7 @@ class ReaderSearchField extends StatelessWidget {
               onPressed: () {
                 controller.clear();
                 onChanged?.call('');
-                FocusScope.of(context).unfocus();
+                focusNode?.requestFocus();
               }, tooltip: config['labels']['clear'],
               constraints: const BoxConstraints.tightFor(width: 32), padding: EdgeInsets.zero,
               icon: Icon(Icons.close, color: fg, size: 24)),
@@ -362,12 +362,12 @@ Future<T?> readerToolbarMenu<T>({
                 BoxShadow(color: Color(0x27000000), blurRadius: 20, offset: Offset(0, 16)),
               ]),
               child: Material(color: color ?? menu.color ?? theme.colorScheme.surface,
-              child: PopupMenuTheme(data: menu.copyWith(textStyle: text), child: SizedBox(
-                width: 196, child: SingleChildScrollView(
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: items),
-                ),
-              ))),
+                child: PopupMenuTheme(data: menu.copyWith(textStyle: text), child: SizedBox(
+                  width: 196, child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: items),
+                  ),
+                ))),
             ),
           ),
         ));
@@ -408,7 +408,8 @@ PopupMenuItem<T> readerMenuOption<T>(Color color, T value, String label, {
       Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
       if (checked != null)
         Icon(radio ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
-            : (checked ? Icons.check_box : Icons.check_box_outline_blank), color: checkColor ?? color, size: 24),
+            : (checked ? Icons.check_box : Icons.check_box_outline_blank), size: 24,
+          color: checkColor ?? (checked ? color : readerBrightness(color) == Brightness.light ? Colors.white70 : Colors.black54)),
     ])),
   );
 }

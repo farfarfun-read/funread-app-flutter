@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'book_info.dart' show bookSecondary;
+import 'explore.dart' show ExploreFooter;
 import 'reader_theme.dart';
 import 'reader_cover.dart';
 import 'search.dart';
@@ -147,14 +149,9 @@ class _ExploreBooksScreenState extends State<ExploreBooksScreen> {
             return SearchResultTile(cover: ReaderCover.row(_channel, config, book), book: book, config: config,
               onTap: () => _channel.invokeMethod('open', book['key']));
           }
-          return InkWell(
-            onTap: _loading ? null : _more,
-            child: SizedBox(height: 50, child: Center(child: _loading
-                ? SizedBox.square(dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(config['accent'])))
-                : Text(_error != null ? config['failure'] : _end
-                    ? labels[_books.isEmpty ? 'empty' : 'end'] : '',
-                    style: TextStyle(color: Color(config['secondary']))))),
+          return ExploreFooter(
+            onTap: _more, loading: _loading, accent: Color(config['accent']), secondary: bookSecondary(config),
+            text: _error != null ? config['failure'] : _end ? labels[_books.isEmpty ? 'empty' : 'end'] : '',
           );
         },
       )),

@@ -269,6 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     final checked = find.byIcon(Icons.check_box);
     expect(tester.getSize(checked), const Size.square(24));
+    expect(tester.widget<Icon>(find.byIcon(Icons.check_box_outline_blank).first).color, Colors.black54);
     expect(tester.getCenter(checked).dx, 288 - 32);
     await tester.tap(find.text('加载字数'));
     await tester.pumpAndSettle();

@@ -9,6 +9,10 @@ import 'package:funread_app_flutter/library_sources.dart';
 
 class _Loopback extends HttpOverrides {}
 
+const _colors = {
+  'primary': 0xff1255aa, 'background': 0xffffffff, 'text': 0xff222222, 'secondary': 0xff555555,
+};
+
 class _Books extends Fake implements Library {
   final saved = <String>[];
   final pendingSources = Completer<List<Map>>();
@@ -95,12 +99,27 @@ void main() {
       expect(ready(), isTrue, reason: '请求顺序 $calls');
     }
     await tester.pumpWidget(MaterialApp(home: OnlineSearch(
-      library: db, read: (_) async {}, term: '雪',
+      library: db, read: (_) async {}, term: '雪', colors: _colors,
     )));
     await waitFor(() => find.byTooltip('下一页').evaluate().isNotEmpty);
     expect(find.text('雪山0'), findsOneWidget);
     expect((await tester.runAsync(() => db.candidates('雪山0')))!.single['bookUrl'], '$origin/snow/0');
     expect(await tester.runAsync(() => db.candidates('月')), isEmpty);
+    await tester.drag(find.byType(ListView), const Offset(0, -105));
+    await tester.pumpAndSettle();
+    final position = tester.getTopLeft(find.text('雪山3'));
+    await tester.tap(find.byType(TextField));
+    await waitFor(() => find.text('搜索历史').evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('雪山3'), findsNothing);
+    expect(find.byTooltip('下一页'), findsNothing);
+    expect(find.byTooltip('搜索'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('搜索历史'), findsNothing);
+    expect(find.byTooltip('搜索'), findsNothing);
+    expect(tester.getTopLeft(find.text('雪山3')), position);
+    expect(calls, ['/search/1']);
     await tester.drag(find.byType(ListView), const Offset(0, -1600));
     await waitFor(() => calls.contains('/search/2'));
     await tester.pump(const Duration(milliseconds: 300));
@@ -126,12 +145,42 @@ void main() {
     expect((await tester.runAsync(() => db.history()))!.single['usage'], 1);
   });
 
+  testWidgets('输入框有焦点时返回先收起输入，清除关键词会重新聚焦，再次返回可退出', (tester) async {
+    final db = _Books();
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+        builder: (_) => OnlineSearch(library: db, read: (_) async {}, colors: _colors),
+      )), child: const Text('进入搜索'),
+    ))));
+    await tester.tap(find.text('进入搜索'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('雪山'), findsOneWidget);
+    expect(find.byTooltip('搜索'), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.tap(find.byTooltip('清除'));
+    await tester.pumpAndSettle();
+    expect(find.text('旧词'), findsOneWidget);
+    expect(find.byTooltip('搜索'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('旧词'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('进入搜索'), findsOneWidget);
+    expect(db.saved, isEmpty);
+  });
+
   testWidgets('长按历史只删除对应的记录，不触发网络搜索或清空全部', (tester) async {
     final db = _Books();
     await tester.pumpWidget(MaterialApp(home: OnlineSearch(
-      library: db, read: (_) async {}, colors: const {
-        'primary': 0xff1255aa, 'background': 0xffffffff, 'text': 0xff222222, 'secondary': 0xff555555,
-      },
+      library: db, read: (_) async {}, colors: _colors,
     )));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('旧词'));
@@ -145,9 +194,7 @@ void main() {
   testWidgets('输入中文书名后点搜索按钮就提交，等待书源时显示进度，无可用书源明确提示', (tester) async {
     final db = _Books();
     await tester.pumpWidget(MaterialApp(home: OnlineSearch(
-      library: db, read: (_) async {}, colors: const {
-        'primary': 0xff1255aa, 'background': 0xffffffff, 'text': 0xff222222, 'secondary': 0xff555555,
-      },
+      library: db, read: (_) async {}, colors: _colors,
     )));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), ' 青春 ');
@@ -169,9 +216,7 @@ void main() {
     final db = _Books();
     String? opened;
     await tester.pumpWidget(MaterialApp(home: OnlineSearch(
-      library: db, read: (url) async => opened = url, colors: const {
-        'primary': 0xff1255aa, 'background': 0xffffffff, 'text': 0xff222222, 'secondary': 0xff555555,
-      },
+      library: db, read: (url) async => opened = url, colors: _colors,
     )));
     await tester.pumpAndSettle();
     expect(find.text('旧词'), findsOneWidget);

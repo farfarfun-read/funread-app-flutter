@@ -1,46 +1,66 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'reader_theme.dart';
 import 'source_buttons.dart';
+import 'wait.dart' show RotatingArcs;
 
 const exploreChannel = MethodChannel('funread/explore');
 
 Map sourceRef(Map item) => {'key': item['key'], 'revision': item['revision']};
 
 Future<String?> homeSourceMenu(
-  BuildContext context, BuildContext tile, Map item, bool explore, String Function(String) label,
-) async {
+  BuildContext context, BuildContext tile, Map item, bool explore, String Function(String) label, {
+  Map? colors,
+}) async {
   final box = tile.findRenderObject()! as RenderBox;
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final origin = explore ? Offset(10, box.size.height) : Offset(box.size.width / 2 - 25, 66);
+  final origin = explore ? Offset(0, box.size.height) : Offset(box.size.width / 2 - 25, 66);
   final anchor = box.localToGlobal(origin, ancestor: overlay);
   final menu = explore
       ? ['edit', 'top', if (item['login'] == true) 'login', 'search', 'refresh', 'delete']
       : ['top', 'edit', 'disable', 'delete'];
-  final action = await showMenu<String>(
-    context: context,
-    position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size),
-    items: [
-      for (final key in menu)
-        PopupMenuItem(value: key, child: Text(label(key))),
-    ],
-  );
+  final items = [for (final key in menu) PopupMenuItem(value: key, child: Text(label(key)))];
+  final action = explore
+      ? await readerToolbarMenu<String>(context: context, anchor: anchor, rowHeight: box.size.height,
+          items: items, color: colors == null ? null : Color(colors['background']))
+      : await showMenu<String>(context: context,
+          position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size), items: items);
   if (!context.mounted || action == null) return null;
   if (action == 'delete') {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(label('prompt')),
-        content: Text('${label('confirm')}\n${item['name']}'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(label('no'))),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(label('yes'))),
-        ],
-      ),
-    );
+    Widget prompt(BuildContext dialog) {
+      final content = Text('${label('confirm')}\n${item['name']}');
+      final actions = [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(label('no'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(label('yes'))),
+      ];
+      return colors == null ? AlertDialog(title: Text(label('prompt')), content: content, actions: actions)
+          : readerAlert(colors, label('prompt'), content, actions);
+    }
+    final confirmed = await readerDialog<bool>(context: context, builder: prompt);
     if (confirmed != true || !context.mounted) return null;
   }
   return action;
+}
+
+class ExploreFooter extends StatelessWidget {
+  const ExploreFooter({super.key, required this.loading, required this.text, required this.onTap,
+    required this.accent, required this.secondary});
+  final bool loading;
+  final String text;
+  final VoidCallback onTap;
+  final Color accent, secondary;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: loading ? null : onTap,
+    child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: Center(
+      child: loading ? RotatingArcs(accent, compact: true)
+          : Padding(padding: const EdgeInsets.all(10), child: Text(text.replaceAll('\n', ' '), textAlign: TextAlign.center,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: secondary, fontSize: 14, height: 22 / 14, letterSpacing: 0))),
+    )),
+  );
 }
 
 class ExploreList extends StatefulWidget {
@@ -160,7 +180,12 @@ class ExploreListState extends State<ExploreList> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.items.isEmpty) return Center(child: Text(widget.empty, style: TextStyle(fontSize: 14, letterSpacing: 0, color: widget.secondary)));
+    if (widget.items.isEmpty) {
+      return Center(child: Padding(padding: const EdgeInsets.all(16),
+        child: Text(widget.empty, textAlign: TextAlign.center, style: TextStyle(
+          fontSize: 14, height: 22 / 14, letterSpacing: 0, color: widget.secondary))));
+    }
+    final night = Theme.of(context).brightness == Brightness.dark;
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -169,11 +194,10 @@ class ExploreListState extends State<ExploreList> {
         final item = widget.items[i];
         final key = item['key'] as String;
         final expanded = key == _expanded;
-        return Column(children: [
+        return Column(key: expanded ? _header : null, children: [
           const SizedBox(height: 12),
           Material(
-            key: expanded ? _header : null,
-            color: const Color(0x10000000), borderRadius: BorderRadius.circular(6),
+            color: Color(night ? 0x10ffffff : 0x10000000), borderRadius: BorderRadius.circular(6),
             child: Builder(builder: (tile) => InkWell(
               onTap: () {
                 if (expanded) return compress();
@@ -184,18 +208,21 @@ class ExploreListState extends State<ExploreList> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Row(children: [
-                  Expanded(child: Text(item['name'], style: TextStyle(fontSize: 14, color: widget.text))),
-                  if (expanded && _kinds == null)
-                    SizedBox.square(dimension: 20, child: CircularProgressIndicator(color: widget.accent, strokeWidth: 1)),
-                  Icon(expanded ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_right,
-                    color: widget.secondary, size: 20),
+                  Expanded(child: Text(item['name'], style: TextStyle(
+                    fontSize: 14, height: 22 / 14, letterSpacing: 0, color: widget.text))),
+                  if (expanded && _kinds == null) ...[
+                    SizedBox.square(dimension: 20, child: FittedBox(child: RotatingArcs(widget.accent, compact: true))),
+                    const SizedBox(width: 4),
+                  ],
+                  RotatedBox(quarterTurns: expanded ? 0 : -1, child: ImageIcon(
+                    const AssetImage('assets/navigation/arrow_down.png'), color: widget.secondary, size: 20)),
                 ]),
               ),
             )),
           ),
           if (expanded && _kinds != null && _kinds!.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+              padding: const EdgeInsets.fromLTRB(11, 11, 11, 3),
               child: LayoutBuilder(builder: (context, constraints) => _categories(constraints.maxWidth)),
             ),
         ]);

@@ -22,8 +22,37 @@ void main() {
     expect(tester.getTopRight(badge).dx, 312);
     expect(tester.getTopRight(badge).dy, tester.getTopLeft(find.byKey(cover)).dy);
     expect(tester.getCenter(find.byIcon(Icons.circle)).dy, tester.getCenter(find.text('山中来信314')).dy);
+    expect(tester.getTopLeft(find.text('山中来信314')).dx, tester.getTopLeft(find.text('作者：林舟')).dx + 16);
     expect(tester.widget<Text>(find.text('作者：林舟')).style!.color, const Color(0xa6000000));
     expect(find.text('小说'), findsOneWidget);
+  });
+
+  testWidgets('发现列表未入架时标题和作者对齐，隐藏的来源徽标仍为长标题和简介留出宽度', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final title = '山中来信' * 8;
+    final intro = '简介：一封寄往山里的信。' * 12;
+    for (final count in [null, 0, 1234]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [
+        SearchResultTile(
+          config: const {'accent': 0xff1762ff, 'text': 0xff212121, 'secondary': 0xff737373},
+          book: {'name': title, 'by': '作者：林舟', 'latest': '最新：第二章 渡口',
+            'kinds': const [], 'intro': intro, 'count': ?count},
+          cover: const SizedBox.expand(), onTap: () {},
+        ),
+      ]))));
+      expect(find.byIcon(Icons.circle), findsNothing);
+      expect(tester.getTopLeft(find.text(title)).dx, tester.getTopLeft(find.text('作者：林舟')).dx);
+      expect(tester.getTopRight(find.text(title)).dx, tester.getTopRight(find.text(intro)).dx);
+      expect(tester.getSize(find.byType(SearchResultTile)).height, 136);
+      if (count == null || count == 0) {
+        expect(find.text('0'), findsNothing);
+        expect(tester.getTopRight(find.text(title)).dx, 286);
+      } else {
+        expect(tester.getTopRight(find.text(title)).dx, lessThan(286));
+        expect(find.text('$count'), findsOneWidget);
+      }
+    }
   });
 
   testWidgets('history shows local matches before searching and respects manual stop', (tester) async {

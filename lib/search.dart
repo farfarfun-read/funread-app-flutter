@@ -432,7 +432,7 @@ class SearchResultTile extends StatelessWidget {
       fontSize: 12, height: 1.5, letterSpacing: 0);
     final latest = (book['latest'] ?? '').toString();
     final kinds = book['kinds'] as List;
-    final lines = 4 - (latest.isEmpty ? 0 : 1) - (kinds.isEmpty ? 0 : 1);
+    final lines = 4 - (latest.isEmpty ? 0 : 1) - (kinds.isEmpty ? 0 : 2);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -442,34 +442,32 @@ class SearchResultTile extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(padding: const EdgeInsets.only(top: 8),
-                child: SizedBox.square(dimension: 8, child: book['inShelf'] == true
-                    ? const Icon(Icons.circle, size: 8, color: Color(0xff43a047), semanticLabel: '已在书架') : null)),
+              if (book['inShelf'] == true) const Padding(padding: EdgeInsets.only(top: 8, right: 8),
+                child: Icon(Icons.circle, size: 8, color: Color(0xff43a047), semanticLabel: '已在书架')),
               Expanded(child: Text(book['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: color('text'), fontSize: 16, fontWeight: FontWeight.bold, height: 1.5, letterSpacing: 0))),
-              if (book['count'] != null) Container(
-                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                margin: const EdgeInsets.only(left: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
-                child: Text('${book['count']}', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, height: 16 / 11, letterSpacing: 0,
-                    color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
-              ),
             ]),
             const SizedBox(height: 4),
-            Padding(padding: EdgeInsets.only(right: book['count'] == null ? 0 : 28),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: bookSecondary(config), fontSize: 13, height: 1.5, letterSpacing: 0)),
-                if (kinds.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: BookLabels(kinds, accent)),
-                if (latest.isNotEmpty) Text(latest, style: summary, maxLines: 1, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(book['intro'], style: summary, maxLines: lines, overflow: TextOverflow.ellipsis),
-              ]),
-            ),
+            Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: bookSecondary(config), fontSize: 13, height: 1.5, letterSpacing: 0)),
+            if (kinds.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 2),
+              child: BookLabels(kinds, accent)),
+            if (latest.isNotEmpty) Text(latest, style: summary, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 3),
+            Text(book['intro'], style: summary.copyWith(height: 14 / 12), maxLines: lines, overflow: TextOverflow.ellipsis),
           ])),
+          // The origin badge becomes invisible in discovery, but still reserves its width.
+          const SizedBox(width: 8),
+          if (book['count'] == null || book['count'] == 0)
+            const SizedBox(width: 18)
+          else Container(
+            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
+            child: Text('${book['count']}', textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, height: 16 / 11, letterSpacing: 0,
+                color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
+          ),
         ]),
       ),
     );

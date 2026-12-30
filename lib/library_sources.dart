@@ -15,12 +15,12 @@ import 'open_android_file.dart' show openAndroidPage;
 
 import 'api.dart';
 import 'app_labels.dart';
-import 'book_info.dart' show bookKinds;
+import 'book_info.dart' show bookKinds, bookSecondary;
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'rss_grid.dart';
 import 'selection_bar.dart';
-import 'explore.dart' show ExploreList, ExploreListState, homeSourceMenu;
+import 'explore.dart' show ExploreFooter, ExploreList, ExploreListState, homeSourceMenu;
 import 'diagnostics.dart';
 import 'rss_document.dart';
 import 'qr_actions.dart';
@@ -749,7 +749,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
         'yes' => context.label('yes', '是'),
         'no' => context.label('no', '否'),
         _ => throw ArgumentError.value(key),
-      });
+      }, colors: widget.colors);
       if (!mounted || action == null) return;
       switch (action) {
         case 'edit':
@@ -888,7 +888,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                   items: (snapshot.requireData['items'] as List).cast<Map>(),
                   empty: _filter.isEmpty ? context.label('explore_empty', '暂无发现书源') : '',
                   eInk: colors['background'] == 0xffffffff, text: Color(colors['text']),
-                  secondary: Color(colors['secondary']), accent: Color(colors['accent']),
+                  secondary: bookSecondary(colors), accent: Color(colors['accent']),
                   key: widget.exploreKey, onMenu: _homeMenu,
                   load: (row) async {
                     final source = await _exploreSource(row);
@@ -1105,6 +1105,8 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
   late SearchScope _scope = widget.scope;
   final _focus = FocusNode();
   late final _query = TextEditingController(text: widget.term);
+  bool get _showSuggestions => _grouped && widget.colors != null &&
+      (_page == 0 || (_focus.hasFocus && !_loading));
 
   @override
   void dispose() {
@@ -1147,7 +1149,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
   }
 
   void _scrollToEnd() {
-    if (!_scroll.hasClients || _paused || _loading || !_more || _groups.isEmpty) return;
+    if (!_scroll.hasClients || _showSuggestions || _paused || _loading || !_more || _groups.isEmpty) return;
     final position = _scroll.position;
     if (position.extentAfter == 0 && (!_grouped || position.pixels > 0)) _search(_term, more: true);
   }
@@ -1204,7 +1206,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
       );
       if (!mounted || scope == null) return;
       await _setScope(scope);
-      if (mounted && (!_grouped || _page > 0)) await _search(_query.text);
+      if (mounted && _page > 0 && !_showSuggestions) await _search(_query.text);
     } catch (error) {
       if (mounted) _message(context, error);
     }
@@ -1217,7 +1219,12 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_scrollToEnd);
-    if (_grouped && _term.isEmpty) _focus.requestFocus();
+    if (_grouped) {
+      _focus.addListener(() {
+        if (mounted) setState(() {});
+      });
+      if (_term.trim().isEmpty) _focus.requestFocus();
+    }
     if (widget.source != null || _term.isNotEmpty) _search(_term);
   }
 
@@ -1348,16 +1355,8 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
       return;
     }
     final precise = widget.library.precisionSearch && widget.setPrecision != null;
-    final retry = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('搜索结果为空'),
-        content: Text('$scopeName分组搜索结果为空，是否${precise ? '关闭精准搜索' : '切换到全部分组'}？'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
-        ],
-      ),
+    final retry = await _confirm(
+      '搜索结果为空', '$scopeName分组搜索结果为空，是否${precise ? '关闭精准搜索' : '切换到全部分组'}？',
     );
     if (retry != true || !mounted || request != _request) return;
     if (precise) {
@@ -1466,19 +1465,24 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
     }
   }
 
+  Future<bool?> _confirm(String title, String message) => readerDialog<bool>(
+    context: context,
+    builder: (dialog) {
+      final actions = [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(dialog.label('no', '否'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('yes', '是'))),
+      ];
+      return widget.colors == null
+          ? AlertDialog(title: Text(title), content: Text(message), actions: actions)
+          : readerAlert(widget.colors!, title, Text(message), actions);
+    },
+  );
+
   Future<void> _clearHistory() async {
-    final clear = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(context.label('draw', '提醒')),
-        content: Text(context.label('sure_clear_search_history', '是否确认清除所有搜索历史记录')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
-          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
-        ],
-      ),
+    final clear = await _confirm(
+      context.label('draw', '提醒'), context.label('sure_clear_search_history', '是否确认清除所有搜索历史记录'),
     );
-    if (clear != true) return;
+    if (!mounted || clear != true) return;
     try {
       await widget.library.clearHistory();
       if (mounted) setState(() {});
@@ -1546,7 +1550,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
         case 'precision':
           final request = _request;
           await widget.setPrecision!(!widget.library.precisionSearch);
-          if (mounted && request == _request && _page > 0) await _search(_term);
+          if (mounted && request == _request && _query.text.trim().isNotEmpty) await _search(_query.text);
         case 'manage':
           widget.manageSources!();
         case 'scope':
@@ -1559,7 +1563,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
             'group' => [action.$2!],
             _ => const [],
           }));
-          if (mounted && _page > 0) await _search(_term);
+          if (mounted && _page > 0 && !_showSuggestions) await _search(_term);
       }
     } catch (error) {
       if (mounted) _message(context, error);
@@ -1567,15 +1571,16 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
   }
 
   Widget _exploreFooter() {
-    if (_loading) {
-      return const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
-    }
     final failed = _errors.isNotEmpty;
     final text = failed ? context.label('error_load_msg', '加载失败\n%s').replaceFirst('%s', context.label('details', '点击查看详情'))
-        : _more ? context.label('next_page', '下一页')
+        : _more ? ''
         : _groups.isEmpty ? context.label('empty', '空') : context.label('bottom_line', '我是有底线的');
-    return TextButton(
-      onPressed: () async {
+    final colors = widget.colors;
+    return ExploreFooter(
+      loading: _loading, text: text,
+      accent: colors?['accent'] == null ? Theme.of(context).colorScheme.primary : Color(colors!['accent']),
+      secondary: colors == null ? Theme.of(context).colorScheme.onSurfaceVariant : bookSecondary(colors),
+      onTap: () async {
         if (failed) {
           final retry = await showDialog<bool>(
             context: context,
@@ -1591,14 +1596,21 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
         }
         if (!_loading) await _search(_term, more: true);
       },
-      child: Text(text, textAlign: TextAlign.center),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_focus.hasFocus,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) _focus.unfocus();
+    },
+    child: _pageView(context),
+  );
+
+  Widget _pageView(BuildContext context) => Scaffold(
     backgroundColor: widget.colors == null ? null : Color(widget.colors!['background']),
-    floatingActionButton: !_grouped || (!_loading && !_more) ? null : FloatingActionButton(
+    floatingActionButton: !_grouped || _showSuggestions || (!_loading && !_more) ? null : FloatingActionButton(
       mini: true, tooltip: _loading ? context.label('stop', '停止') : context.label('next_page', '下一页'),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       backgroundColor: widget.colors?['accent'] == null ? null : Color(widget.colors!['accent']),
@@ -1618,15 +1630,14 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
           ? ReaderSearchField(
               config: {...widget.colors!, 'labels': {
                 'clear': context.label('clear', '清除'),
-                if (_page == 0) 'search': context.label('search', '搜索'),
+                if (_focus.hasFocus) 'search': context.label('search', '搜索'),
               }},
               hint: context.label('search_book_key', '搜索书名、作者'),
               controller: _query, focusNode: _focus, onChanged: _edit, onSubmitted: _search,
             )
           : widget.source == null
           ? TextFormField(
-              controller: _query,
-              autofocus: _term.isEmpty,
+              controller: _query, focusNode: _focus,
               decoration: const InputDecoration(hintText: '搜索网络书籍'),
               textInputAction: TextInputAction.search,
               onChanged: _edit,
@@ -1647,7 +1658,14 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
           ),
       ],
     ),
-    body: _grouped && widget.colors != null && _page == 0 ? _suggestions(widget.colors!) : Column(
+    body: Stack(fit: StackFit.expand, children: [
+      // Keep the results and scroll position while the input help covers them.
+      Offstage(offstage: _showSuggestions, child: _resultsView(context)),
+      if (_showSuggestions) _suggestions(widget.colors!),
+    ]),
+  );
+
+  Widget _resultsView(BuildContext context) => Column(
       children: [
         if ((_grouped && _loading) || _choosing) const LinearProgressIndicator(minHeight: 2),
         if (_grouped && !_loading && _errors.isNotEmpty)
@@ -1676,7 +1694,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
                   final String latest = row['latestChapterTitle'] ?? '';
                   final String intro = (row['intro'] ?? '').trim();
                   final key = author.isEmpty ? row['name'] : "${row['name']}-$author";
-                  return Semantics(label: row['originName'], child: SearchResultTile(
+                  final result = Semantics(label: row['originName'], child: SearchResultTile(
                     config: widget.colors!, cover: widget.cover!(row),
                     book: {
                       'name': row['name'],
@@ -1690,6 +1708,7 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
                     },
                     onTap: () => _openResult(group),
                   ));
+                  return _grouped ? result : Column(children: [result, const ReaderDivider()]);
                 }
                 return ListTile(
                   title: Text(row['name']),
@@ -1701,7 +1720,6 @@ class _OnlineSearchState extends State<OnlineSearch> with WidgetsBindingObserver
             ),
           ),
       ],
-    ),
   );
 }
 
