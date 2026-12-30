@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/app_labels.dart';
 import 'package:funread_app_flutter/narration_panel.dart';
+import 'package:funread_app_flutter/reader_theme.dart' show ReaderSliderThumb;
 
 class _Voice {
   int minutes = 0, speed = 5;
@@ -52,6 +53,11 @@ void main() {
     expect(tester.getSize(find.byType(NarrationPanel)).height, 225);
     expect(tester.getSize(find.text('上一章')).height, 22);
     expect(tester.getSize(find.text('下一章')).height, 22);
+    expect(tester.getCenter(find.text('上一章')).dy, 441);
+    expect(tester.getCenter(find.text('0 分钟')).dy, 483);
+    final speedStyle = SliderTheme.of(tester.element(find.byType(Slider).last));
+    expect(speedStyle.thumbShape, isA<ReaderSliderThumb>());
+    expect(speedStyle.disabledActiveTrackColor, speedStyle.disabledInactiveTrackColor);
     for (final (name, x) in [('上一句', 91), ('暂停', 137), ('停止', 183), ('下一句', 229)]) {
       expect(tester.getCenter(find.byTooltip(name)), Offset(x.toDouble(), 442));
     }

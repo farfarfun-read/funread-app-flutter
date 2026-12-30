@@ -1587,7 +1587,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               onPressed: () => toggle('brightnessAuto', !automatic),
             ),
             Expanded(child: SliderTheme(data: _sliderTheme.copyWith(
-              thumbShape: const _BrightnessThumb(),
+              thumbShape: const ReaderSliderThumb(),
               disabledThumbColor: theme.colorScheme.onSurface.withValues(alpha: .26),
               disabledActiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
               disabledInactiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
@@ -3257,36 +3257,5 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       ),
     );
-  }
-}
-
-// Android's disabled seek bar uses a small hollow grip while auto-brightness is on.
-class _BrightnessThumb extends RoundSliderThumbShape {
-  const _BrightnessThumb() : super(enabledThumbRadius: 6, disabledThumbRadius: 4, elevation: 0);
-
-  @override
-  void paint(PaintingContext context, Offset center, {
-    required Animation<double> activationAnimation,
-    required Animation<double> enableAnimation,
-    required bool isDiscrete,
-    required TextPainter labelPainter,
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required TextDirection textDirection,
-    required double value,
-    required double textScaleFactor,
-    required Size sizeWithOverflow,
-  }) {
-    if (enableAnimation.value == 0) {
-      context.canvas.drawCircle(center, 3, Paint()
-        ..color = sliderTheme.disabledThumbColor!
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2);
-      return;
-    }
-    super.paint(context, center,
-        activationAnimation: activationAnimation, enableAnimation: enableAnimation, isDiscrete: isDiscrete,
-        labelPainter: labelPainter, parentBox: parentBox, sliderTheme: sliderTheme, textDirection: textDirection,
-        value: value, textScaleFactor: textScaleFactor, sizeWithOverflow: sizeWithOverflow);
   }
 }

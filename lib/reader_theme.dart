@@ -433,13 +433,50 @@ Future<T?> readerToolbarMenu<T>({
   );
 }
 
-Widget readerSeekBar(Slider slider, {double height = 25, double? disabledThumbRadius}) => SizedBox(height: height, child: SliderTheme(
+// Android shows a hollow grip when brightness or narration speed follows the system.
+class ReaderSliderThumb extends RoundSliderThumbShape {
+  final Color? background;
+  const ReaderSliderThumb({this.background}) : super(enabledThumbRadius: 6, disabledThumbRadius: 4, elevation: 0);
+
+  @override
+  void paint(PaintingContext context, Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    if (enableAnimation.value == 0) {
+      if (background case final color?) {
+        context.canvas.drawCircle(center, enabledThumbRadius, Paint()..color = color);
+      }
+      context.canvas.drawCircle(center, 3, Paint()
+        ..color = sliderTheme.disabledThumbColor!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2);
+      return;
+    }
+    super.paint(context, center,
+        activationAnimation: activationAnimation, enableAnimation: enableAnimation, isDiscrete: isDiscrete,
+        labelPainter: labelPainter, parentBox: parentBox, sliderTheme: sliderTheme, textDirection: textDirection,
+        value: value, textScaleFactor: textScaleFactor, sizeWithOverflow: sizeWithOverflow);
+  }
+}
+
+Widget readerSeekBar(Slider slider, {double height = 25, Color? disabledThumbBackground}) => SizedBox(height: height, child: SliderTheme(
   data: SliderThemeData(
     trackHeight: 2,
     disabledThumbColor: slider.activeColor,
+    disabledActiveTrackColor: disabledThumbBackground == null ? null : slider.inactiveColor,
     disabledInactiveTrackColor: slider.inactiveColor,
     trackShape: const RectangularSliderTrackShape(),
-    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6, disabledThumbRadius: disabledThumbRadius, elevation: 0),
+    thumbShape: disabledThumbBackground != null ? ReaderSliderThumb(background: disabledThumbBackground)
+        : const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
     overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
     tickMarkShape: SliderTickMarkShape.noTickMark,
   ),

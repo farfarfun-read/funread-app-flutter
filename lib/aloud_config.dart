@@ -118,6 +118,21 @@ class _AloudConfigState extends State<AloudConfigPanel> {
   }
 }
 
+// BevelLabelView draws a 24 dp diagonal across the top-right 36 dp square.
+class _SystemBadge extends CustomClipper<Path> {
+  const _SystemBadge();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..lineTo(size.width * 2 / 3, 0)
+    ..lineTo(size.width, size.height / 3)
+    ..lineTo(size.width, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(_SystemBadge oldClipper) => false;
+}
+
 /// Both hosts show system engines first and identify online engines by id.
 class AloudEngineList extends StatelessWidget {
   const AloudEngineList({super.key, required this.config, required this.toolbar,
@@ -150,12 +165,17 @@ class AloudEngineList extends StatelessWidget {
             Expanded(child: Text(item['title'], style: TextStyle(color: text, fontSize: 14))),
           ])))),
           if (id.startsWith('sys:') || id.startsWith('voice:'))
-            SizedBox.square(dimension: 36, child: ClipRect(child: Transform.translate(
-              offset: const Offset(6, -6), child: Transform.rotate(angle: pi / 4,
-                child: Center(child: Container(color: accent, width: 36, alignment: Alignment.center,
-                  height: 16, child: const Text('SYS', style: TextStyle(color: Colors.white, fontSize: 11)))),
-              ),
-            )))
+            SizedBox.square(dimension: 36, child: ClipPath(
+              clipper: const _SystemBadge(),
+              child: ColoredBox(color: accent, child: Transform.translate(
+                offset: const Offset(6, -6), child: Transform.rotate(angle: pi / 4,
+                  child: const Center(child: SizedBox(width: 26, height: 16, child: FittedBox(
+                    fit: BoxFit.scaleDown, child: Text('SYS', style: TextStyle(
+                      color: Colors.white, fontSize: 11, letterSpacing: 0)),
+                  ))),
+                ),
+              )),
+            ))
           else
             for (final action in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: config['labels'][action], padding: const EdgeInsets.all(6), color: text,
