@@ -92,6 +92,7 @@ class ReaderPlayback {
   GlobalKey _key = GlobalKey();
   _LibraryReaderState? _hidden;
   OverlayEntry? _entry;
+  int _generation = 0;
 
   String? get backgroundUrl => _hidden?._url;
 
@@ -118,6 +119,7 @@ class ReaderPlayback {
 
   // Move the global key back into a route within the same frame.
   void show() {
+    _generation++;
     final state = _hidden;
     _detach();
     _visible.value = true;
@@ -138,6 +140,7 @@ class ReaderPlayback {
   }
 
   void dispose() {
+    _generation++;
     _detach();
     _visible.dispose();
   }
@@ -465,7 +468,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     _backupTimer?.cancel();
     _request++;
     _consent?.$2.complete(false);
-    _endSpeech();
+    // A normal route exit is synced by LibraryHome. A detached session
+    // already scheduled its final update before removing its overlay.
+    _endSpeech(upload: false);
     _voiceProgress?.cancel();
     _voice?.dispose();
     _stop();
@@ -891,12 +896,27 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
   }
 
-  void _endSpeech() {
+  void _publishSpeechProgress() {
+    if (!widget.inBookshelf || _checkingProgress || _loading || _text == null) return;
+    final request = _request, speech = _speech, offset = _position, url = _url;
+    // Stopping from the shelf removes the overlay before disk I/O can
+    // complete. Keep only that final upload valid until the next reader.
+    final host = _backgrounded && _narration == null ? widget.playback : null;
+    final generation = host?._generation;
+    bool current() => host != null ? host._generation == generation :
+        mounted && !_checkingProgress && request == _request && speech == _speech &&
+        url == _url && offset == _position && !_speaking;
+    unawaited(pauseReadingProgress(db, url, _writes, current));
+  }
+
+  void _endSpeech({bool upload = true}) {
     _speechPanel = false;
     _pendingTimer = null;
-    _narration?.close();
+    final voice = _narration;
+    voice?.close();
     _narration = null;
     _pauseVoice();
+    if (voice != null && upload) _publishSpeechProgress();
     if (_backgrounded) widget.playback?._finished(this);
   }
 
@@ -1376,19 +1396,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _menu = false;
       });
       final started = _narration == null;
-      final voice = _narration ??= Narration(
+      late final Narration voice;
+      voice = _narration ??= Narration(
         library: widget.library,
         onTimer: () {
           if (mounted) setState(() {});
         },
         onPause: () {
-          if (mounted && _speaking) setState(_pauseVoice);
+          if (!mounted || _narration != voice || !_speaking) return;
+          setState(_pauseVoice);
+          _publishSpeechProgress();
         },
         play: () {
-          if (mounted && !_speaking) _speak();
+          if (mounted && _narration == voice && !_speaking) _speak();
         },
         stop: () {
-          if (mounted) setState(_endSpeech);
+          if (mounted && _narration == voice) setState(_endSpeech);
         },
         skip: _skipSpeech,
         skipChapter: (direction) => _skipSpeech(direction, byChapter: true),

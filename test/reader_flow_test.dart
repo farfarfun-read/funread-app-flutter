@@ -129,6 +129,14 @@ class _Books extends Fake implements Library {
 }
 
 class _SpeechBooks extends _Books {
+  Completer<void>? committing;
+
+  @override
+  Future<void> progress(Map book, Map chapter, int offset, int time, {int? audioDuration}) async {
+    if (committing != null) await committing!.future;
+    await super.progress(book, chapter, offset, time, audioDuration: audioDuration);
+  }
+
   @override
   Map get exportLabels => const {};
   @override
@@ -137,6 +145,17 @@ class _SpeechBooks extends _Books {
   bool get readAloudWakeLock => false;
   @override
   bool get pauseReadAloudWhilePhoneCalls => false;
+}
+
+// Trace the first account check inside syncSavedBook without making a network
+// request. The HTTPS transport and account checks run in dav_transport_test.
+class _SpeechAccount extends Fake implements Map<String, String> {
+  int checks = 0;
+  @override
+  String? operator [](Object? key) {
+    if (key == 'funread.webdav') checks++;
+    return null;
+  }
 }
 
 class _ReaderSpeech {
@@ -922,7 +941,46 @@ void main() {
     expect(_pages(tester).text, db.bodies.first);
   });
 
-  testWidgets('系统朗读处理播放暂停、段落和章节键、跨页进度和单段错误，停止后忽略迟到事件', (tester) async {
+  // AudioService retains a process-wide session bound to the first widget
+  // test clock. Exercise all playback paths with that same live session.
+  Future<void> checkSpeechSync(_ReaderSpeech voice) async {
+    final tester = voice.tester;
+    final account = _SpeechAccount();
+    FlutterSecureStorage.setMockInitialValues(account);
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    for (final shelved in [true, false]) {
+      final db = _SpeechBooks()..bodies.first = '第一段\n第二段';
+      await tester.pumpWidget(_reader(db, mediaButtons: voice.buttons, inBookshelf: shelved));
+      await tester.pumpAndSettle();
+      await voice.play();
+      await voice.waitForSpeech();
+      account.checks = 0;
+      db.committing = Completer<void>();
+      await voice.key(LogicalKeyboardKey.mediaTrackNext, PhysicalKeyboardKey.mediaTrackNext);
+      await voice.pause();
+      expect(db.saved.last, (0, 0));
+      expect(account.checks, 0);
+      db.committing!.complete();
+      await tester.pumpAndSettle();
+      expect(db.saved.last, (0, 4));
+      await voice.pause();
+      expect(account.checks, shelved ? 1 : 0);
+      db.committing = Completer<void>();
+      await voice.play();
+      await voice.pause();
+      await voice.play();
+      db.committing!.complete();
+      await tester.pumpAndSettle();
+      expect(account.checks, shelved ? 1 : 0);
+      await voice.key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);
+      await voice.key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);
+      await voice.event('onError', 'late error');
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(account.checks, shelved ? 2 : 0);
+    }
+  }
+
+  testWidgets('系统朗读处理播放暂停、段落和章节键、跨页进度和单段错误，停止后忽略迟到事件，朗读暂停和停止仅同步当前书架进度', (tester) async {
     final voice = _ReaderSpeech(tester);
     final db = _SpeechBooks()..bodies.first = '第一段\n第二段';
     await tester.pumpWidget(_reader(db, mediaButtons: voice.buttons));
@@ -1142,23 +1200,42 @@ void main() {
     expect(current, (1, page.starts[page.page]));
     expect(page.highlight!.start, current.$2);
     expect(shelf.saved.last, current);
+    final account = _SpeechAccount();
+    FlutterSecureStorage.setMockInitialValues(account);
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     await _tap(tester, find.byType(ReadingPages));
     await _tap(tester, find.text('后台'));
+    await voice.pause();
+    expect(account.checks, 1);
+    shelf.committing = Completer<void>();
+    await voice.play();
     await voice.key(LogicalKeyboardKey.mediaStop, PhysicalKeyboardKey.mediaStop);
     expect(host.backgroundUrl, isNull);
     expect(voice.active, isNull);
     expect(find.byType(LibraryReader, skipOffstage: false), findsNothing);
+    expect(account.checks, 1);
+    shelf.committing!.complete();
+    await tester.pumpAndSettle();
+    expect(account.checks, 2);
     await open();
     await voice.play();
     await voice.waitForSpeech();
     await _tap(tester, find.byType(ReadingPages));
     await _tap(tester, find.text('后台'));
-    await host.stop();
+    shelf.committing = Completer<void>();
+    await voice.key(LogicalKeyboardKey.mediaTrackNext, PhysicalKeyboardKey.mediaTrackNext);
+    final checks = account.checks;
+    final stopping = host.stop();
+    host.show();
+    shelf.committing!.complete();
+    await stopping;
     await tester.pumpAndSettle();
+    expect(account.checks, checks);
     expect(host.backgroundUrl, isNull);
     expect(voice.active, isNull);
     expect(find.byType(LibraryReader, skipOffstage: false), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    await checkSpeechSync(voice);
   });
 
   testWidgets('restoring a speech rule never grants consent to transmit book text', (tester) async {
