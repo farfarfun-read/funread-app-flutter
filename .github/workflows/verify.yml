@@ -22,6 +22,11 @@ on:
         type: boolean
         default: false
 
+      profile_compare:
+        description: 离线对照首页、个人设置、规则、帮助和封面选项，不导入在线书源
+        type: boolean
+        default: false
+
       import_compare:
         description: 在同一台简体中文设备核对七类导入对话框和选中状态
         type: boolean
@@ -348,7 +353,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

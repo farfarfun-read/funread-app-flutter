@@ -22,6 +22,9 @@ with ZipFile(assets / "backup.zip", "w") as archive:
         durChapterIndex=1, durChapterPos=0, durChapterTitle="第二章", type=264,
     )]))
     archive.writestr("config.xml", "<map/>")
+    archive.writestr("coverRule.json", json.dumps(dict(
+        enable=False, searchUrl="https://example.invalid/cover?q={{key}}", coverRule="img@data-src",
+    )))
     archive.writestr("servers.json", subprocess.check_output(["node", "-e", """
         const crypto = require('node:crypto');
         const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);

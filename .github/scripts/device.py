@@ -826,7 +826,13 @@ def legacy_restore():
     locate(r"^恢复(?:\n|$)", hold=True, scroll=True)
     pick_document("legacy-original.zip", "合并备份")
     locate("^确定$", tap=True)
+    locate("备份中包含封面规则")
+    locate("example.invalid/cover")
+    locate("img@data-src")
+    screen("flutter-restore-cover-rule")
+    locate("^" + labels["ok"] + "$", tap=True)
     locate("原版备份已合并")
+    locate("已恢复封面规则")
     screen("legacy-merge")
     locate("^本地导入原版账号$", tap=True, scroll=True)
     pick_document("legacy-original.zip", "导入原版远程书库")
@@ -2043,7 +2049,7 @@ def navigation(version):
     (OUT / f"{version}-tabs.json").write_text(json.dumps(tabs, indent=2))
     order = sorted(tabs, key=lambda label: tabs[label]["bounds"][0])
     assert order == [labels[k] for k in ("bookshelf", "discovery", "rss", "my")], tabs
-    if "--source-center" in sys.argv:
+    if "--source-center" in sys.argv or "--profile-compare" in sys.argv:
         locate(labels["more_options"], tap=True)
         locate(labels["update_toc"])
         screen(version + "-shelf-menu")
@@ -2137,6 +2143,13 @@ def profile_screens(version):
                 locate(labels[child], tap=True, scroll=True)
                 locate(labels[expected])
                 screen(version + "-" + child)
+                if child == "cover_config":
+                    locate("^" + labels["cover_rule"] + r"(?:\n|$)", tap=True, scroll=True)
+                    locate("^" + labels["enable"] + "$")
+                    locate(labels["rule_cover_url"])
+                    screen(version + "-cover-rule")
+                    locate("^" + labels["cancel"] + "$", tap=True)
+                    locate(labels["use_default_cover"])
                 back()
                 locate(labels["theme_mode"])
         if key == "replace_purify":
@@ -2197,7 +2210,7 @@ def original(*, password=False):
     locate("^" + labels["my"] + "$", tap=True)
     locate(labels["book_source_manage"])
     screen("original-my")
-    if "--source-center" in sys.argv:
+    if "--source-center" in sys.argv or "--profile-compare" in sys.argv:
         profile_screens("original")
     locate("^" + labels["bookshelf"] + "$", tap=True)
     return package
@@ -2207,6 +2220,7 @@ def export_android_copy(name, *, protected=False):
     locate("^本地导出原版 ZIP$", tap=True, scroll=True)
     if protected:
         locate("包含已保存的 WebDAV 账号和远程书库", tap=True, scroll=True)
+        locate("包含自定义封面规则", tap=True, scroll=True)
     locate("^确定$", tap=True)
     # Read the real export while Android's share sheet holds it open.
     for _ in range(30):
@@ -2224,11 +2238,15 @@ def export_android_copy(name, *, protected=False):
         assert any(row["groupName"] == FLUTTER_GROUP for row in json.loads(archive.read("bookGroup.json")))
         if protected:
             assert archive.read("servers.json").startswith(b"v2:")
+            assert json.loads(archive.read("coverRule.json")) == {
+                "enable": False, "searchUrl": "https://example.invalid/cover?q={{key}}", "coverRule": "img@data-src",
+            }
             for member in archive.namelist():
                 contents = archive.read(member)
                 assert b"ciSecret" not in contents and b"84260431" not in contents
         else:
             assert "servers.json" not in archive.namelist()
+            assert "coverRule.json" not in archive.namelist()
         assert b"web_dav_password" not in archive.read("config.xml")
     back()
     time.sleep(1)
@@ -2272,6 +2290,18 @@ def reverse_restore():
     screen("original-restored-flutter-group")
     back()
     restore_android_copy(package, "reverse-protected.zip")
+    locate("^" + labels["my"] + "$", tap=True)
+    locate(labels["theme_setting"], tap=True, scroll=True)
+    locate(labels["cover_config"], tap=True, scroll=True)
+    locate("^" + labels["cover_rule"] + "$", tap=True)
+    locate("example.invalid/cover")
+    locate("img@data-src")
+    screen("original-restored-cover-rule")
+    locate("^" + labels["cancel"] + "$", tap=True)
+    back()
+    back()
+    locate("^" + labels["bookshelf"] + "$", tap=True)
+    print("Verified v1.3.1 restored the opt-in disabled cover rule without requesting a book", flush=True)
     locate(labels["more_options"], tap=True)
     locate("^" + labels["add_remote_book"] + "$", tap=True, scroll=True)
     remote_book_folder("original")
@@ -2640,7 +2670,21 @@ def upgrade_artwork():
     print("Verified day and night covers and welcome images from local Android preferences", flush=True)
 
 
+def compare_home():
+    navigation("flutter")
+    discovery()
+    subscriptions()
+    tab("my")
+    locate(labels["book_source_manage"])
+    screen("flutter-my")
+    if "--profile-compare" in sys.argv:
+        profile_screens("flutter")
+    tab("bookshelf")
+    locate("^搜索$")
+
+
 def compare_display():
+    compare_home()
     compare_import("flutter", APP)
     package = original()
     compare_import("original", package)
@@ -2943,6 +2987,11 @@ def run():
     first_run("flutter")
     locate(labels["bookshelf"])
     screen("shelf")
+    if "--profile-compare" in sys.argv:
+        compare_home()
+        original()
+        assert "FATAL EXCEPTION" not in shell("logcat", "-d", "-b", "crash")
+        return
     if "--display-compare" in sys.argv:
         compare_display()
         upgrade_artwork()
