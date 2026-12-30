@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:uri_content/uri_content.dart';
 
+import 'api.dart' show Library;
+import 'app_labels.dart';
 import 'document_tree.dart';
-import 'library_offline.dart' show archiveExtensions, bookExtensions;
+import 'library_offline.dart' show archiveExtensions, bookExtensions, importPrivateBook;
+import 'reader_choice.dart';
+import 'reader_theme.dart';
 
 bool bookFilename(String name) =>
     name.contains('.') &&
@@ -142,4 +147,90 @@ Future<void> copyLocalBook(StorageDocument doc, String path) async {
     throw const FileSystemException('文件地址无效');
   }
   if (doc.size > 0 && await target.length() != doc.size) throw const FileSystemException('文件长度已变化');
+}
+
+Future<StorageDocument?> savedArchiveDocument(Uri folder, String name) async {
+  final matches = (await documentChildren(folder)).where((doc) => !doc.folder && doc.name == name);
+  if (matches.length > 1) throw const FormatException('书籍目录内有多个同名压缩包');
+  return matches.firstOrNull;
+}
+
+Future<Map?> chooseStoredBook(BuildContext context, List<Map> books) async {
+  if (books.length <= 1) return books.firstOrNull;
+  return showDialog<Map>(
+    context: context,
+    builder: (dialog) => SimpleDialog(
+      title: Text(context.label('start_read', '开始阅读')),
+      children: [
+        for (final row in books)
+          ListTile(title: Text(row['name']), subtitle: Text(row['author'] ?? ''), onTap: () => Navigator.pop(dialog, row)),
+      ],
+    ),
+  );
+}
+
+Future<bool?> confirmArchiveImport(BuildContext context, Map colors, String message) => readerDialog<bool>(
+  context: context,
+  builder: (dialog) => readerAlert(colors, context.label('draw', '提醒'), Text(message), [
+    TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
+    TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
+  ]),
+);
+
+// Local and WebDAV imports can leave only some of the archive's entries on the shelf.
+Future<String?> chooseArchiveBook(
+  BuildContext context, Library db, Directory directory, Map colors, String archiveName,
+  List<Map> stored, Future<void> Function(String) save, {
+  String? charset, Map<int, String> groups = const {}, Future<void> Function(File)? onExtracted,
+}) async {
+  final root = await Directory('${directory.path}/books').create(recursive: true);
+  final stage = await root.createTemp('read-');
+  try {
+    final path = '${stage.path}/archive';
+    await save(path);
+    if (!context.mounted) return null;
+    final List entries;
+    try {
+      entries = await db.unpack(path);
+    } on FormatException {
+      if (!context.mounted) return null;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('无法读取压缩包，使用书架上的副本')));
+      return (await chooseStoredBook(context, stored))?['bookUrl'];
+    }
+    if (!context.mounted) return null;
+    if (entries.isEmpty) {
+      throw FormatException(context.label('unsupport_archivefile_entry', '压缩文件内没有支持的文件'));
+    }
+    await onExtracted?.call(File(path));
+    if (!context.mounted) return null;
+    final index = entries.length == 1 ? 0 : await readerChoice(
+      context, context.label('start_read', '开始阅读'), [for (final row in entries) row[1]], colors: colors,
+    );
+    if (!context.mounted || index == null) return null;
+    final String name = entries[index][1];
+    final matches = [
+      for (final row in await db.books())
+        if (row['originName'] == name && (row['origin'] == 'loc_book' || ((row['type'] ?? 0) as int) & 256 != 0)) row,
+    ];
+    if (!context.mounted) return null;
+    final previous = await chooseStoredBook(context, matches);
+    if (!context.mounted || matches.isNotEmpty && previous == null) return null;
+    if (previous != null) {
+      final String url = previous['bookUrl'];
+      if (!url.startsWith('pending-local:') || bookArchiveName(previous) != archiveName) return url;
+    }
+    final message = previous == null
+        ? context.label('no_book_found_bookshelf', '未在书架上找到所选书籍, 是否重新导入？')
+        : '将「$name」关联到《${previous['name']}》？请确认是原文件。将按章节名或序号匹配阅读进度和书签。';
+    final confirmed = await confirmArchiveImport(context, colors, message);
+    if (!context.mounted || confirmed != true) return null;
+    // Use the staging key, not a substring search on the displayed name.
+    final file = File('${stage.path}/entries/${entries[index][0]}');
+    return await importPrivateBook(db, directory, name, (target) async {
+      await file.rename(target);
+    }, charset: charset, previous: previous, groups: previous == null ? groups : const {},
+        archiveName: previous == null ? archiveName : null);
+  } finally {
+    await stage.delete(recursive: true);
+  }
 }

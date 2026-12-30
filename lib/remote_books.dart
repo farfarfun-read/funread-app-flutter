@@ -230,19 +230,56 @@ class _RemoteBooksState extends State<RemoteBooks> {
     }
   }
 
+  Future<String?> _archiveUrl(RemoteFile row, List<Map> books, Uri folder) async {
+    final doc = await savedArchiveDocument(folder, row.name);
+    if (!mounted) return null;
+    if (doc == null) {
+      final yes = await confirmArchiveImport(context, widget.colors,
+          context.label('archive_not_found', '未能在书籍保存目录找到压缩文件，是否重新导入？'));
+      if (!mounted || yes != true) return null;
+    }
+    return chooseArchiveBook(context, widget.library, widget.directory, widget.colors, row.name, books,
+      (path) => doc == null ? widget.dav.downloadBook(_directory, row, File(path)) : copyLocalBook(doc, path),
+      onExtracted: doc != null ? null : (file) async {
+        try {
+          await saveSharedBook(file, row.name, folder, library: widget.directory);
+        } catch (_) {
+          _message('压缩包无法另存，请检查目录授权或同名文件');
+        }
+      },
+    );
+  }
+
+  Future<void> _openArchive(RemoteFile row, List<Map> books, Uri folder) async {
+    setState(() => _busy = true);
+    try {
+      String? url;
+      try {
+        url = await _archiveUrl(row, books, folder);
+      } on FileSystemException {
+        // Losing the folder grant must not lock the reader out of private copies.
+        if (!mounted) return;
+        final copies = [for (final book in books)
+          if (book['origin'] == 'loc_book' && !(book['bookUrl'] as String).startsWith('pending-local:')) book];
+        if (copies.isEmpty) rethrow;
+        _message('无法访问压缩包，使用书架上的副本');
+        url = (await chooseStoredBook(context, copies))?['bookUrl'];
+      }
+      if (!mounted || url == null) return;
+      await widget.openBook?.call(url);
+      if (mounted) await _readShelf();
+    } on FormatException catch (error) {
+      _message(error.message);
+    } finally {
+      if (mounted) setState(() { _busy = false; _revision++; });
+    }
+  }
+
   Future<void> _open(RemoteFile row, bool reimport) async {
     final books = _shelf[row.name] ?? [];
     if (books.isEmpty || row.archive && reimport) return _add([row]);
-    final book = books.length == 1 ? books.first : await showDialog<Map>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        children: [
-          for (final item in books)
-            ListTile(title: Text(item['name']), subtitle: Text(item['author'] ?? ''),
-                onTap: () => Navigator.pop(dialog, item)),
-        ],
-      ),
-    );
+    if (row.archive && widget.bookFolder != null) return _openArchive(row, books, widget.bookFolder!);
+    final book = await chooseStoredBook(context, books);
     if (!mounted || book == null) return;
     if (reimport || book['origin'] != 'loc_book' || (book['bookUrl'] as String).startsWith('pending-local:')) {
       return _add([row], previous: row.archive ? null : book);
@@ -379,7 +416,8 @@ class _RemoteBooksState extends State<RemoteBooks> {
         ],
         state: {
           'path': "${widget.useDefault ? 'books/' : '/'}${_path.map((name) => '$name/').join()}",
-          'parent': _path.isNotEmpty, 'loading': _loading || _busy, 'sort': _sort.index, 'empty': !_loading && rows.isEmpty,
+          'parent': _path.isNotEmpty, 'loading': _loading || (_busy && ModalRoute.isCurrentOf(context) == true),
+          'sort': _sort.index, 'empty': !_loading && rows.isEmpty,
         },
         selection: {
           'enabled': !_loading && !_busy && _selected.isNotEmpty,

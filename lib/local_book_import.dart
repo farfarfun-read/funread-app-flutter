@@ -11,7 +11,6 @@ import 'file_manager.dart' show pickExportDirectory;
 import 'import_files.dart';
 import 'library_offline.dart';
 import 'local_book_files.dart';
-import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'selection_bar.dart';
 
@@ -324,79 +323,14 @@ class _LocalBookImportState extends State<LocalBookImport> {
     }
   }
 
-  Future<String?> _savedBook(List<Map> books) async {
-    final Map? book = books.length == 1
-        ? books.first
-        : await showDialog<Map>(
-            context: context,
-            builder: (dialog) => SimpleDialog(
-              title: Text(context.label('start_read', '开始阅读')),
-              children: [
-                for (final row in books)
-                  ListTile(
-                    title: Text(row['name']),
-                    subtitle: Text(row['author']),
-                    onTap: () => Navigator.pop(dialog, row),
-                  ),
-              ],
-            ),
-          );
-    return book?['bookUrl'];
-  }
-
-  Future<String?> _archiveBook(StorageDocument doc, List<Map> books) async {
-    final root = await Directory('${widget.directory.path}/books').create(recursive: true);
-    final stage = await root.createTemp('read-');
-    try {
-      final path = '${stage.path}/archive';
-      await copyLocalBook(doc, path);
-      if (!mounted) return null;
-      final List entries;
-      try {
-        entries = await widget.db.unpack(path);
-      } on FormatException {
-        // Existing private copies remain readable if the archive can no longer be decoded.
-        if (!mounted) return null;
-        _message('无法读取压缩包，使用书架上的副本');
-        return await _savedBook(books);
-      }
-      if (!mounted) return null;
-      if (entries.isEmpty) {
-        throw FormatException(context.label('unsupport_archivefile_entry', '压缩文件内没有支持的文件'));
-      }
-      final index = entries.length == 1 ? 0 : await readerChoice(
-        context, context.label('start_read', '开始阅读'), [for (final row in entries) row[1]], colors: widget.colors,
-      );
-      if (!mounted || index == null) return null;
-      final String name = entries[index][1];
-      await _readShelf();
-      if (!mounted) return null;
-      final saved = _shelf[name];
-      if (saved != null) return await _savedBook(saved);
-      final confirmed = await readerDialog<bool>(
-        context: context,
-        builder: (dialog) => readerAlert(widget.colors, context.label('draw', '提醒'),
-          Text(context.label('no_book_found_bookshelf', '未在书架上找到所选书籍, 是否重新导入？')), [
-            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
-            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
-          ]),
-      );
-      if (!mounted || confirmed != true) return null;
-      // Use the staging key, not a substring search on the displayed name.
-      final file = File('${stage.path}/entries/${entries[index][0]}');
-      return await importPrivateBook(widget.db, widget.directory, name, (target) async {
-        await file.rename(target);
-      }, charset: _charset, groups: _groups, archiveName: doc.name);
-    } finally {
-      await stage.delete(recursive: true);
-    }
-  }
-
   Future<void> _open(StorageDocument doc, List<Map> books) async {
     setState(() => _busy = true);
     try {
       final archive = archiveExtensions.contains(doc.name.split('.').last.toLowerCase());
-      final url = archive ? await _archiveBook(doc, books) : await _savedBook(books);
+      final String? url = archive
+          ? await chooseArchiveBook(context, widget.db, widget.directory, widget.colors, doc.name, books,
+              (path) => copyLocalBook(doc, path), charset: _charset, groups: _groups)
+          : (await chooseStoredBook(context, books))?['bookUrl'];
       if (url == null || !mounted) return;
       await widget.open(url);
       if (mounted) await _readShelf();

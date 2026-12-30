@@ -9,6 +9,8 @@ import 'package:funread_app_flutter/library_backup.dart';
 import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/servers.dart';
 
+import 'archive_fixture.dart';
+
 const _largeId = 4611686018427387906;
 const _serverKey = 'funread.webdav.servers';
 const _accountKey = 'funread.webdav';
@@ -85,6 +87,21 @@ class _Downloads extends _Books {
   Future<void> downloadBook(List<String> names, RemoteFile row, File target) async {
     downloads.add(row.name);
     await target.writeAsString('第一章\n${row.name} 正文');
+  }
+}
+
+class _RemoteArchive extends _Books {
+  File? concurrent;
+
+  @override
+  Future<List<RemoteFile>> remoteBooks(List<String> names) async => const [RemoteFile('选集.zip', revision: '"r1"')];
+
+  @override
+  Future<void> downloadBook(List<String> names, RemoteFile row, File target) async {
+    expect(row.revision, '"r1"');
+    downloads.add([...names, row.name].join('/'));
+    await concurrent?.writeAsString('其他程序新建的原件');
+    await target.writeAsString('本地压缩包');
   }
 }
 
@@ -509,6 +526,81 @@ void main() {
     expect(dav.requests.last, 'books');
     await _tap(tester, find.byTooltip('刷新'));
     expect(dav.requests, ['books', 'books/子目录', 'books', 'books']);
+  });
+
+  testWidgets('远程压缩包从目录中选书，缺失时确认后才补下载，保留并发创建的原件', (tester) async {
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('funread-remote-archive-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    const archive = '选集.zip';
+    final folder = Directory('${root.path}/shared');
+    final file = File('${folder.path}/$archive');
+    final original = (await tester.runAsync(() async {
+      await folder.create();
+      await file.writeAsString('本地压缩包');
+      return importPrivateBook(db, root, '山海.txt', (path) async {
+        await File(path).writeAsString('已有的书');
+      }, archiveName: archive);
+    }))!;
+    final dav = _RemoteArchive();
+    final opened = <String>[];
+    final shelf = ArchiveLibrary(db);
+    await tester.pumpWidget(MaterialApp(home: RemoteBooks(
+      dav: dav, useDefault: true, colors: _colors, library: shelf, directory: root, bookFolder: folder.uri,
+      openBook: (url) async => opened.add(url),
+    )));
+    Future<void> tap(String label) async {
+      await waitForPicker(tester, label);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+    await tap(archive);
+    await tap('山海.txt');
+    await waitForPicker(tester, archive);
+    expect(opened, [original]);
+    expect(dav.downloads, isEmpty);
+    await tester.runAsync(file.delete);
+    await tap(archive);
+    await waitForPicker(tester, '未能在书籍保存目录找到压缩文件，是否重新导入？');
+    await tap('否');
+    expect(dav.downloads, isEmpty);
+    await tap(archive);
+    await tap('确定');
+    await tap('子夜.txt');
+    await waitForPicker(tester, '未在书架上找到所选书籍, 是否重新导入？');
+    await tap('确定');
+    await waitForPicker(tester, archive);
+    expect(opened, hasLength(2));
+    expect(dav.downloads, ['books/$archive']);
+    final imported = opened.last;
+    await tester.runAsync(() async {
+      expect(await file.readAsString(), '本地压缩包');
+      expect(await File(imported).readAsString(), '第一章\n子夜.txt 的正文');
+      expect(await File(original).readAsString(), '已有的书');
+      expect(await db.books(), hasLength(2));
+      await file.delete();
+    });
+    dav.concurrent = file;
+    shelf.files = ['子夜.txt'];
+    await tap(archive);
+    await tap('确定');
+    await waitForPicker(tester, archive);
+    expect(find.textContaining('压缩包无法另存'), findsOneWidget);
+    expect(opened, [original, imported, imported]);
+    expect(dav.downloads, hasLength(2));
+    await tester.runAsync(() async {
+      expect(await file.readAsString(), '其他程序新建的原件');
+      expect(await Directory('${root.path}/books').list().length, 2);
+      await folder.rename('${root.path}/moved');
+    });
+    await tap(archive);
+    await tap('山海');
+    await waitForPicker(tester, archive);
+    expect(opened, [original, imported, imported, original]);
+    expect(dav.downloads, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('多选先确认，另存原文件失败保留书架副本和目录内旧文件', (tester) async {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,44 +9,7 @@ import 'package:funread_app_flutter/library_offline.dart';
 import 'package:funread_app_flutter/local_book_files.dart';
 import 'package:funread_app_flutter/local_book_import.dart';
 
-// Linux lacks Android's archive reader. Keep the real import transaction and shelf.
-class _ArchiveLibrary extends Fake implements Library {
-  _ArchiveLibrary(this.db);
-  final Library db;
-  List<String> files = ['山海.txt', '旧子夜.txt', '子夜.txt'];
-
-  @override
-  int get localBookImportSort => 0;
-  @override
-  Future<List<Map>> books() => db.books();
-  @override
-  Future<Map?> book(String url) => db.book(url);
-  @override
-  Future<List> unpack(String url) async {
-    final archive = File(url);
-    expect(await archive.readAsString(), '本地压缩包');
-    final entries = await Directory('${archive.parent.path}/entries').create();
-    for (final (index, name) in files.indexed) {
-      await File('${entries.path}/$index.txt').writeAsString('第一章\n$name 的正文');
-    }
-    return [for (final (index, name) in files.indexed) ['$index.txt', name]];
-  }
-
-  @override
-  Future<String> importLocal(String url, String filename, {
-    int? pages, Map? previous, String? charset, String? archiveName, int? remoteRevision, Map<int, String> groups = const {},
-    Map? webFile,
-  }) => db.importLocal(url, filename, archiveName: archiveName, groups: groups, charset: charset);
-}
-
-Future<void> waitForPicker(WidgetTester tester, String text) async {
-  for (var i = 0; i < 200; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-    await tester.pump(const Duration(milliseconds: 20));
-    if (find.text(text).evaluate().isNotEmpty && find.byType(LinearProgressIndicator).evaluate().isEmpty) return;
-  }
-  fail('未等到 $text，当前 ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data)}');
-}
+import 'archive_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -253,7 +217,7 @@ void main() {
     addTearDown(db.close);
     const archive = '选集.zip';
     final file = File('${folder.path}/$archive');
-    final shelf = _ArchiveLibrary(db);
+    final shelf = ArchiveLibrary(db);
     final (url, group) = (await tester.runAsync(() async {
       await file.writeAsString('本地压缩包');
       await db.saveGroup(null, '选读', 0, true, null);
@@ -311,6 +275,53 @@ void main() {
     await waitForPicker(tester, archive);
     expect(opened, [url, current, current]);
     expect(find.text('开始阅读'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('从旧版书架恢复的压缩包条目需要确认关联，保留作者和章节位置', (tester) async {
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    const archive = '选集.zip';
+    final shelf = ArchiveLibrary(db)..files = ['山海.txt'];
+    final pending = (await tester.runAsync(() async {
+      // Android bookshelf.json only, loc_book::选集.zip / 山海.txt, author 林舟, position 2.
+      final backup = await File('${root.path}/backups/android/backup.zip').create(recursive: true);
+      await backup.writeAsBytes(base64Decode(
+          'UEsDBBQAAAAIAAAAIQDM4Ol/jQAAAK0AAAAOAAAAYm9va3NoZWxmLmpzb26LrlbKL8pMz8xTslLKyU+OT8rPz7ayetnQ+XJ2'
+          'm15VZoGSDlTeLzE3Fajm6caNz7Zu1yupKAHK5CGLAfmJpSUZ+UVAkWfzpr/omA8USSktcs5ILChJLfLMS0mtULIyQBYLyC9W'
+          'sjLSUSpKTUxxzs9Ly0xXsqpWKi7IySzxyc9Lh6pSskpLzClOra2NBQBQSwECFAMUAAAACAAAACEAzODpf40AAACtAAAADgAA'
+          'AAAAAAAAAAAAgAEAAAAAYm9va3NoZWxmLmpzb25QSwUGAAAAAAEAAQA8AAAAuQAAAAAA'));
+      expect((await db.restore(backup.path))['androidLocalPending'], 1);
+      await File('${folder.path}/$archive').writeAsString('本地压缩包');
+      return (await db.books()).single;
+    }))!;
+    expect(pending['bookUrl'], startsWith('pending-local:'));
+    final opened = <String>[];
+    await tester.pumpWidget(MaterialApp(home: LocalBookImport(
+      db: shelf, directory: root, folder: folder.uri,
+      colors: const {'primary': 0xff000000, 'accent': 0xff008800, 'background': 0xffffffff, 'text': 0xff222222},
+      open: (url) async => opened.add(url), save: (_, _) async {}, pickGroups: (_) async => null,
+      archive: (_, _, _, _) async => fail('不能重复添加书籍'),
+    )));
+    for (final answer in ['否', '确定']) {
+      await waitForPicker(tester, archive);
+      expect((await tester.runAsync(db.books))!.single, pending);
+      await tester.tap(find.text(archive));
+      await waitForPicker(tester, '提醒');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('将「山海.txt」关联到《山海》'), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.tap(find.text(answer));
+      await tester.pump();
+    }
+    await waitForPicker(tester, archive);
+    await tester.runAsync(() async {
+      final book = (await db.books()).single;
+      expect(book['bookUrl'], opened.single);
+      expect([book['author'], book['durChapterPos'], bookArchiveName(book)], ['林舟', 2, archive]);
+      expect(await File(opened.single).readAsString(), '第一章\n山海.txt 的正文');
+      expect(await Directory('${root.path}/books').list().length, 1);
+    });
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
