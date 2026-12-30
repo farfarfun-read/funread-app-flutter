@@ -2364,13 +2364,23 @@ def offline_manga():
     launch()
 
 
-def has_media_session(sessions, package, state, chapter):
+def has_media_session(sessions, package, state, chapter, *, chapter_controls=None):
     # Dumpsys includes every player. Match the app, playback state and
     # current chapter in the same session, even if another app is playing.
     for session in re.split(r"(?m)^\s*package=", sessions)[1:]:
         if (session.splitlines()[0].strip() == package
                 and re.search(r"state=PlaybackState .*?state=(?:" + state + r")\b", session)
                 and re.search(r"metadata: .*description=.*" + re.escape(chapter), session)):
+            if chapter_controls is not None:
+                playback = re.search(r"state=PlaybackState .+ actions=(\d+), custom actions=\[(.*?)\], active item", session)
+                if not playback:
+                    continue
+                # On Android 13+ chapter buttons are custom media actions.
+                # Compatibility mode replaces both with standard previous/next.
+                skip = int(playback[1]) & (16 | 32)
+                names = [labels[key] in playback[2] for key in ("previous_chapter", "next_chapter")]
+                if names != [chapter_controls] * 2 or skip != (0 if chapter_controls else 48):
+                    continue
             return True
     return False
 
@@ -2381,7 +2391,7 @@ def check_system_tts():
     setting = "tts_default_synth"
     previous = shell("settings", "get", "secure", setting)
     data = ("第一章 山中来信\n" + "窗外细雨落在河面，岸边的荷叶轻轻摇动。" * 75
-            + "\n合成失败样例\n接续朗读样例\n第二章 渡口\n渡船靠岸。\n").encode()
+            + "\n合成失败样例\n接续朗读样例\n第二章 渡口\n渡船靠岸。接续朗读样例\n").encode()
 
     def events():
         return shell("logcat", "-d", "-v", "raw", "-s", "FunReadTestVoice:I").splitlines()
@@ -2394,10 +2404,10 @@ def check_system_tts():
             time.sleep(.5)
         raise AssertionError((name, count, entries))
 
-    def state(expected):
+    def state(expected, *, chapter_controls=None):
         for _ in range(60):
             sessions = shell("dumpsys", "media_session")
-            if has_media_session(sessions, APP, expected, chapter):
+            if has_media_session(sessions, APP, expected, chapter, chapter_controls=chapter_controls):
                 return
             time.sleep(.5)
         raise AssertionError((expected, chapter, sessions[:3500]))
@@ -2452,7 +2462,14 @@ def check_system_tts():
             locate("^90 分钟$")
             screen("tts-paused")
             locate("^" + labels["set_timer"] + "$", tap=True)
-            state("PAUSED|2")
+            state("PAUSED|2", chapter_controls=True)
+            locate("^" + labels["setting"] + "$", tap=True)
+            locate(labels["aloud_config"])
+            locate(labels["system_media_control_compatibility_change"], tap=True, scroll=True)
+            state("PAUSED|2", chapter_controls=False)
+            locate(labels["system_media_control_compatibility_change"], tap=True, scroll=True)
+            state("PAUSED|2", chapter_controls=True)
+            back()
             locate("^" + labels["audio_play"] + "$", tap=True)
             wait_for_event("paragraph", 2)
             state("PLAYING|3")
@@ -2475,7 +2492,16 @@ def check_system_tts():
             shell("cmd", "media_session", "dispatch", "next")
             wait_for_event("synthesis-error")
             wait_for_event("next-paragraph")
-            state("PLAYING|3")
+            state("PLAYING|3", chapter_controls=True)
+            # The chapter callbacks are independent of headset paragraph skip.
+            shell("input", "keyevent", "KEYCODE_MEDIA_FAST_FORWARD")
+            wait_for_event("next-paragraph", 2)
+            chapter = "第二章 渡口"
+            state("PLAYING|3", chapter_controls=True)
+            shell("input", "keyevent", "KEYCODE_MEDIA_REWIND")
+            wait_for_event("paragraph", 4)
+            chapter = page[2]
+            state("PLAYING|3", chapter_controls=True)
             shell("cmd", "media_session", "dispatch", "stop")
             for _ in range(30):
                 if not has_media_session(shell("dumpsys", "media_session"), APP, "PLAYING|3", chapter):
@@ -2483,7 +2509,7 @@ def check_system_tts():
                 time.sleep(.5)
             else:
                 raise AssertionError("TTS is still playing")
-            print("Verified Android TTS range, controls, timer, shelf continuity, background media keys, error recovery and stop",
+            print("Verified Android TTS range, controls, timer, shelf continuity, system controls, background paragraph and chapter keys, error recovery and stop",
                   page[0], moved[0], events(), flush=True)
         finally:
             shell("content", "delete", "--uri", uri)
