@@ -22,6 +22,11 @@ with ZipFile(assets / "backup.zip", "w") as archive:
         durChapterIndex=1, durChapterPos=0, durChapterTitle="第二章", type=264,
     )]))
     archive.writestr("config.xml", "<map/>")
+    archive.writestr("bookSource.json", json.dumps([{
+        "bookSourceName": "旧版回放527", "bookSourceUrl": "https://legacy.example.invalid",
+        "enable": False, "ruleSearchUrl": "/q?k=searchKey&p=searchPage",
+        "ruleSearchList": "li|article", "ruleSearchName": "a@text#旧#新", "ruleBookContent": "$p@text",
+    }], ensure_ascii=False))
     archive.writestr("coverRule.json", json.dumps(dict(
         enable=False, searchUrl="https://example.invalid/cover?q={{key}}", coverRule="img@data-src",
     )))

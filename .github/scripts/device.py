@@ -144,7 +144,7 @@ def tab(key):
     screen(key)
 
 
-def launch(*, retry_home=True):
+def launch(*, retry_home=True, fresh=False):
     # The launcher alias uses the manifest namespace for both build modes.
     alias = "com.farfarfun.funread.flutter.DEFAULT"
     result = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
@@ -168,8 +168,18 @@ def launch(*, retry_home=True):
         if retry_home and any(re.search(r"nexuslauncher/(?:com\.google\.android\.apps\.nexuslauncher)?\.NexusLauncherActivity", line) for line in current):
             assert not shell("logcat", "-d", "-b", "crash")
             print("System launcher took focus during startup, retrying once", flush=True)
-            return launch(retry_home=False)
+            return launch(retry_home=False, fresh=fresh)
         raise AssertionError(f"Launcher never gained focus for {APP}: {current}")
+    if fresh and b"Status: timeout" in result:
+        # The ARM bridge can take longer than am start -W. Avoid starting UIAutomator
+        # while Android is still dispatching focus to the first Flutter frame.
+        while time.monotonic() < deadline:
+            log = shell("logcat", "-d", "-s", "ActivityTaskManager:I")
+            if log.rfind(f"Displayed {APP}/") > log.rfind(f"cmp={APP}/{alias}"):
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError(f"No first frame for {APP}")
     activity = shell("dumpsys", "activity", "activities")
     assert any(APP in line and ("AudioServiceActivity" in line or alias in line)
                for line in activity.splitlines()), activity[:1800]
@@ -912,6 +922,10 @@ def legacy_restore():
         path = "/sdcard/Download/" + ("legacy-original.zip" if name == "backup.zip" else name)
         adb("push", FIXTURES / name, path)
         shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + path)
+    # Restore in a fresh process after the Android foreground-service timeout.
+    shell("am", "force-stop", APP)
+    launch()
+    locate("^" + labels["bookshelf"] + "$")
     tab("my")
     open_backup()
     locate("^WebDav 密码", tap=True)
@@ -2965,10 +2979,9 @@ def restore_ignore_choices(version):
 
 def legacy_editor(version):
     # Only the old editor's paste/scan route converts flat book-source rules.
-    source = {"bookSourceName": "旧版回放527", "bookSourceUrl": "https://legacy.example.invalid",
-              "enable": False, "ruleSearchUrl": "/q?k=searchKey&p=searchPage",
-              "ruleSearchList": "li|article", "ruleSearchName": "a@text#旧#新", "ruleBookContent": "$p@text"}
-    data = json.dumps([source], ensure_ascii=False).encode()
+    with ZipFile(FIXTURES / "backup.zip") as archive:
+        data = archive.read("bookSource.json")
+    source, = json.loads(data)
     hits = []
 
     class Legacy(BaseHTTPRequestHandler):
@@ -2997,13 +3010,39 @@ def legacy_editor(version):
             shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
             time.sleep(.6)
             shell("input", "text", url)
+            # Use real selection actions. A key combination can be consumed by
+            # the IME, leaving the field unchanged and the clipboard empty.
+            def hold_field():
+                px, py = x + (right - x) // 5, y + (bottom - y) * 2 // 3
+                shell("input", "swipe", px, py, px, py, 1000)
+                time.sleep(.5)
+
+            def hide_keyboard():
+                if "mInputShown=true" in shell("dumpsys", "input_method"):
+                    back()
+
             locate(re.escape(url), focused=True)
-            for key in ("A", "C"):
-                shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_" + key)
-                time.sleep(.3)
-            shell("input", "keyevent", "KEYCODE_MOVE_END")
-            if "mInputShown=true" in shell("dumpsys", "input_method"):
-                back()
+            hold_field()
+            select = r"^(?:全选|选择全部|Select all)$"
+            cut = r"^(?:剪切|剪下|Cut)$"
+            locate(select + "|" + cut)
+            screen(version + "-source-editor-select")
+            # Android can select a complete web address on long press.
+            if re.search(select, "\n".join(
+                    n.get(attr, "") for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                    for attr in ("text", "content-desc")), re.I | re.M):
+                locate(select, tap=True)
+            locate(cut, tap=True)
+            # Cutting and pasting back must reproduce the full URL from an empty field.
+            locate(".*", focused=True)
+            remaining = [n.get("text", "").strip() for n in ElementTree.parse(OUT / "last.xml").iter("node")
+                         if n.get("class") == "android.widget.EditText" and n.get("focused") == "true"]
+            assert len(remaining) == 1 and remaining[0] in ("", labels["source_url"]), remaining
+            hold_field()
+            locate(r"^(?:粘贴|貼上|Paste)$", tap=True)
+            locate(re.escape(url), focused=True)
+            screen(version + "-source-editor-clipboard")
+            hide_keyboard()
             locate("^" + labels["more_options"] + "$", tap=True)
             locate("^" + labels["paste_source"] + "$", tap=True)
             if version == "flutter":
@@ -3012,6 +3051,8 @@ def legacy_editor(version):
                 locate("^" + labels["ok"] + "$", tap=True)
             locate(source["bookSourceName"])
             assert hits == ["/527"], hits
+            hide_keyboard()
+            locate(source["bookSourceName"])
             screen(version + "-source-editor-legacy")
             locate("^" + labels["source_tab_search"] + r"(?:\n|$)", tap=True)
             for value in ("/q?k={{key}}&p={{page}}", "li||article", "a@text##旧##新"):
@@ -3221,6 +3262,12 @@ def export_android_copy(name, *, protected=False):
     exported.write_bytes(adb("exec-out", "run-as", APP, "cat", source))
     with ZipFile(exported) as archive:
         assert any(row["groupName"] == FLUTTER_GROUP for row in json.loads(archive.read("bookGroup.json")))
+        restored, = [row for row in json.loads(archive.read("bookSource.json"))
+                     if row["bookSourceUrl"] == "https://legacy.example.invalid"]
+        assert restored["enabled"] is False and "ruleSearchUrl" not in restored
+        assert restored["searchUrl"] == "/q?k={{key}}&p={{page}}"
+        assert restored["ruleSearch"] == {"bookList": "li||article", "name": "a@text##旧##新"}
+        assert restored["ruleContent"]["content"] == "p@text"
         if protected:
             assert archive.read("servers.json").startswith(b"v2:")
             assert json.loads(archive.read("coverRule.json")) == {
@@ -3298,6 +3345,21 @@ def reverse_restore():
     assert "ciSecret" not in (OUT / "last.xml").read_text()
     screen("original-restored-server")
     print("Verified v1.3.1 restored an opt-in encrypted WebDAV server without connecting", flush=True)
+    switch_adb_user("0")
+    try:
+        db = sqlite3.connect(copy_device_database(original=True))
+        try:
+            row, = db.execute("SELECT enabled,searchUrl,ruleSearch,ruleContent FROM book_sources "
+                              "WHERE bookSourceUrl='https://legacy.example.invalid'").fetchall()
+            assert row[:2] == (0, "/q?k={{key}}&p={{page}}")
+            search = json.loads(row[2])
+            assert search["bookList"] == "li||article" and search["name"] == "a@text##旧##新"
+            assert json.loads(row[3])["content"] == "p@text"
+            print("Verified converted legacy source in v1.3.1 after reverse restore", flush=True)
+        finally:
+            db.close()
+    finally:
+        switch_adb_user("2000")
 
 
 def coexist():
@@ -3311,7 +3373,7 @@ def coexist():
     locate(ORIGINAL_GROUP, scroll=True)
     shell("am", "force-stop", package)
     adb("install", APK, timeout=120)
-    launch()
+    launch(fresh=True)
     first_run("flutter")
     navigation("flutter")
     shell("am", "force-stop", APP)
@@ -3583,6 +3645,75 @@ def compare_import(version, package):
     locate(labels["bookshelf"])
 
 
+def compare_rule_subscriptions(version):
+    # The list should still use the saved replacement type after reopening.
+    name = "731526"
+    empty = re.escape(labels["rule_sub_empty_msg"].splitlines()[0])
+    hits = []
+
+    class Rules(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/rules" or self.headers.get("Cookie") or self.headers.get("Authorization"):
+                self.send_error(400)
+                return
+            hits.append(self.path)
+            body = json.dumps([{"id": 731526, "name": "排版回放526", "pattern": "甲", "replacement": "乙"}]).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    locate(labels["rule_subscription"], tap=True)
+    locate(empty)
+    screen(version + "-rule-subscriptions")
+    locate("^" + labels["add"] + "$", tap=True)
+    locate("^" + labels["book_source"] + "$", tap=True)
+    locate("^" + labels["replace_rule"] + "$")
+    options = (OUT / "last.xml").read_text()
+    assert all(labels[key] in options for key in ("book_source", "rss_source", "replace_rule")), version
+    screen(version + "-rule-subscription-types")
+    locate("^" + labels["replace_rule"] + "$", tap=True)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Rules) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            url = f"http://10.0.2.2:{server.server_port}/rules"
+            for i, value in enumerate((name, url)):
+                locate("^" + labels["dialog_confirm"] + "$")
+                fields = sorted((tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+                                 for node in ElementTree.parse(OUT / "last.xml").iter("node")
+                                 if node.get("class") == "android.widget.EditText" and node.get("enabled") == "true"),
+                                key=lambda box: box[1])
+                assert len(fields) == 2, fields
+                x, y, right, bottom = fields[i]
+                shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+                time.sleep(.5)
+                shell("input", "text", value)
+                locate(re.escape(value), focused=True)
+                if "mInputShown=true" in shell("dumpsys", "input_method"):
+                    back()
+            screen(version + "-rule-subscription-edit")
+            locate("^" + labels["dialog_confirm"] + "$", tap=True)
+            locate(name)
+            back()
+            locate(labels["rule_subscription"], tap=True)
+            locate(name)
+            assert labels["replace_rule"] in (OUT / "last.xml").read_text() and not hits, hits
+            screen(version + "-rule-subscription-reopened")
+            locate(name, tap=True)
+            locate("排版回放526")
+            assert labels["import_replace_rule"] in (OUT / "last.xml").read_text() and hits == ["/rules"], hits
+            screen(version + "-rule-subscription-import")
+            locate("^" + labels["cancel"] + "$", tap=True)
+            locate("^" + labels["more_menu"] + "$", tap=True)
+            locate("^" + labels["delete"] + "$", tap=True)
+            locate(empty)
+            back()
+            print("Verified saved subscription type, preview, cancel and deletion", version, flush=True)
+        finally:
+            server.shutdown()
+
+
 def compare_imports():
     cases = [
         ("bookSource", "import_book_source", "书库", {"bookSourceName": "书库", "bookSourceUrl": "http://book.example.invalid"}),
@@ -3620,6 +3751,8 @@ def compare_imports():
             locate("取消全选（1/1）", tap=True)
             locate("全选（0/1）")
             locate("^取消$", tap=True)
+        locate("^" + labels["rss"] + "$", tap=True)
+        compare_rule_subscriptions(version)
         shell("am", "force-stop", package)
 
 
@@ -3658,7 +3791,7 @@ def upgrade_artwork():
         <boolean name="customWelcome" value="true"/>
         <boolean name="welcomeShowIconDark" value="false"/>
     </map>""".encode())
-    launch()
+    launch(fresh=True)
     first_run("upgrade")
     locate(labels["bookshelf"])
     prefs = json.loads(adb("exec-out", "run-as", APP, "cat", "files/preferences.json"))
@@ -3994,7 +4127,7 @@ def run():
     if "--display-compare" in sys.argv:
         upgrade_artwork()
     shell("pm", "clear", APP)
-    launch()
+    launch(fresh=True)
     first_run("flutter")
     locate(labels["bookshelf"])
     screen("shelf")
