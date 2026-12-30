@@ -28,6 +28,7 @@ void main() {
     expect(shape.borderRadius, BorderRadius.circular(2));
     expect(size('导入书源'), 20);
     expect(size('自定义源分组'), 14);
+    expect(tester.getCenter(find.text('自定义源分组')).dx, 210);
     expect(tester.getCenter(find.byIcon(Icons.more_vert)).dx, 282);
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
@@ -45,6 +46,20 @@ void main() {
     await tester.enterText(find.byType(TextFormField), '甲');
     await tester.pumpAndSettle();
     expect(tester.getCenter(find.text('分组名称')).dy, lessThan(tester.getCenter(find.text('甲')).dy));
+  });
+
+  testWidgets('替换规则没有更多菜单，分组按钮保留末尾边距和完整标题', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(useMaterial3: false), home: const ImportRowsPanel(
+      kind: 'replaceRule', options: {}, previous: {}, rows: [{'name': '排版', 'pattern': 'a'}],
+    )));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(tester.getCenter(find.text('自定义源分组')).dx, 250);
+    expect(tester.getTopLeft(find.text('导入替换规则')).dx, 32);
   });
 
   testWidgets('分组弹窗仅遮住预览，点外部取消后放弃输入并可再次选择', (tester) async {
@@ -192,6 +207,95 @@ void main() {
     expect(find.text('修改后'), findsOneWidget);
     expect(find.text('全选（1/2）'), findsOneWidget);
     expect(find.text('确认'), findsOneWidget);
+  });
+
+  testWidgets('书源和订阅源即时共享保留选项，取消或返回时不写入来源', (tester) async {
+    final options = <String, bool>{};
+    final changes = <(String, bool)>[];
+    var imports = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => Row(children: [
+      for (final rss in [false, true])
+        TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportRowsPanel(
+          kind: rss ? 'rssSource' : 'bookSource', previous: const {}, options: options,
+          rows: rss ? const [{'sourceUrl': 'a', 'sourceName': '甲'}] : const [{'bookSourceUrl': 'b', 'bookSourceName': '乙'}],
+          onOptionChanged: (key, value) {
+            options[key] = value;
+            changes.add((key, value));
+          },
+          saveSources: (_) async { imports++; },
+        ))), child: Text(rss ? '订阅' : '书源')),
+    ])))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('书源'));
+    for (final option in ['保留原名称', '保留分组', '保留启用状态']) {
+      await tap(find.byTooltip('更多'));
+      await tap(find.text(option));
+    }
+    expect(changes, [('importKeepName', true), ('importKeepGroup', true), ('importKeepEnable', true)]);
+    await tap(find.text('取消'));
+    await tap(find.text('订阅'));
+    await tap(find.byTooltip('更多'));
+    expect(find.byIcon(Icons.check_box), findsNWidgets(3));
+    await tap(find.text('保留分组'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(find.text('书源'));
+    await tap(find.byTooltip('更多'));
+    expect(find.byIcon(Icons.check_box), findsNWidgets(2));
+    expect(changes.last, ('importKeepGroup', false));
+    expect(changes, hasLength(4));
+    expect(imports, 0);
+  });
+
+  testWidgets('编辑后更新预览名称和状态，批量选择沿用初始版本，提交时才保留原名', (tester) async {
+    const base = {'bookSourceUrl': 'a', 'bookSourceName': '本地', 'lastUpdateTime': 10};
+    Map? saved;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ImportRowsPanel(
+        kind: 'bookSource', previous: const {'a': base}, options: const {'importKeepName': true},
+        rows: const [{'bookSourceUrl': 'a', 'bookSourceName': '导入', 'lastUpdateTime': 5}],
+        saveSources: (pairs) async { saved = pairs.single.last; },
+      ))), child: const Text('开始'),
+    )))));
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+    await tap(find.text('开始'));
+    expect(find.text('导入'), findsOneWidget);
+    expect(find.text('已有'), findsOneWidget);
+    await tap(find.text('打开'));
+    await tester.enterText(find.byType(TextField), '{"bookSourceUrl":"a","bookSourceName":"预览","lastUpdateTime":11}');
+    await tap(find.byTooltip('保存'));
+    expect(find.text('预览'), findsOneWidget);
+    expect(find.text('更新'), findsOneWidget);
+    expect(find.text('全选（0/1）'), findsOneWidget);
+    await tap(find.byTooltip('更多'));
+    await tap(find.text('选中更新源'));
+    expect(find.text('全选（0/1）'), findsOneWidget);
+    await tap(find.text('预览'));
+    await tap(find.text('确认'));
+    expect(saved!['bookSourceName'], '本地');
+    expect(saved!['lastUpdateTime'], 11);
+  });
+
+  testWidgets('编辑替换规则恢复现有内容后刷新更新标识和分组', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ImportRowsPanel(
+      kind: 'replaceRule', previous: {'42': {'id': 42, 'name': '旧', 'pattern': '甲'}}, options: {},
+      rows: [{'id': 42, 'name': '新', 'pattern': '乙'}],
+    )));
+    expect(find.text('更新'), findsOneWidget);
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '{"id":42,"name":"新","pattern":"甲","group":"分组"}');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('新(分组)'), findsOneWidget);
+    expect(find.text('已有'), findsOneWidget);
+    expect(find.text('全选（0/1）'), findsOneWidget);
   });
 
   testWidgets('写入书源期间不能退出或重复提交，失败保留选择，重试成功后关闭', (tester) async {

@@ -413,6 +413,7 @@ extension _Incoming on _LibraryHomeState {
     late int saved;
     final panel = ReaderTheme(config: _colors, child: ImportRowsPanel(
       kind: kind, rows: rows, options: _options, previous: previous,
+      onOptionChanged: source ? (key, value) => unawaited(_save(key, value)) : null,
       saveSources: source ? (pairs) async { saved = await db.reviewSources(rss, pairs); } : null,
     ));
     // OnLineImportActivity and FileAssociationActivity place activity_translucence behind the dialog.
@@ -425,9 +426,6 @@ extension _Incoming on _LibraryHomeState {
     );
     if (result == null || !mounted) return;
     if (source) {
-      for (final entry in result.$2.entries) {
-        if (mounted && _options[entry.key] != entry.value) await _save(entry.key, entry.value);
-      }
       _report(rss ? '已保存 $saved 个订阅源' : '已保存 $saved 个书源，可在我的 → 书源管理中查看');
       return;
     }

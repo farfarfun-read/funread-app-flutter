@@ -32,12 +32,13 @@ String? importIdentity(String kind, Map row) {
 
 class ImportRowsPanel extends StatefulWidget {
   const ImportRowsPanel({super.key, required this.kind, required this.rows, required this.previous,
-    required this.options, this.saveSources});
+    required this.options, this.onOptionChanged, this.saveSources});
 
   final String kind;
   final List<Map> rows;
   final Map<String, Map> previous;
   final Map options;
+  final void Function(String key, bool value)? onOptionChanged;
   final Future<void> Function(List<List<Map?>>)? saveSources;
 
   @override
@@ -232,9 +233,10 @@ class _ImportRowsState extends State<ImportRowsPanel> {
   Widget _row(Map row) {
     final checked = selected.contains(row);
     final item = edits[row] ?? row;
-    final label = (draft(row)[name] ?? row[detail] ?? '').toString();
+    final label = (item[name] ?? item[detail] ?? '').toString();
     final suffix = replacement && (item[group] ?? '').toString().trim().isNotEmpty ? '(${item[group]})' : '';
-    final state = old(row) == null ? '新增' : newer(row) ? '更新' : '已有';
+    // The adapter displays edits, but batch selection uses the initial version comparison.
+    final state = old(row) == null ? '新增' : newer(item) ? '更新' : '已有';
     final style = TextStyle(color: _secondary, fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w400);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 3, 18, 3),
@@ -312,13 +314,17 @@ class _ImportRowsState extends State<ImportRowsPanel> {
                 style: TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.w600,
                   color: Theme.of(context).appBarTheme.foregroundColor)),
             )),
+          // The final toolbar action has a 12 dp end inset when there is no overflow button.
+          if (replacement) const SizedBox(width: 4),
           if (source) SizedBox(width: 44, child: readerMenuButton<String>(
             icon: Icon(Icons.more_vert, color: Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7)),
             tooltip: context.label('more_options', '更多'),
             alignToButton: true,
             onSelected: (key) {
               if (keep.containsKey(key)) {
-                setState(() => keep[key] = !keep[key]!);
+                final value = !keep[key]!;
+                setState(() => keep[key] = value);
+                widget.onOptionChanged?.call(key, value);
               } else {
                 toggle(widget.rows.where((row) => key == 'new' ? old(row) == null : newer(row)));
               }
