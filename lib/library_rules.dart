@@ -66,15 +66,54 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
   return changed;
 }
 
+Future<void> editSpeechEngine(BuildContext context, Library db, Map? row) async {
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => SourceFieldsPanel(
+        original: row ?? const {},
+        rss: false,
+        speech: true,
+        save: (draft) async {
+          if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://')) {
+            throw const FormatException('请填写名称和 HTTPS 语音地址');
+          }
+          if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map) {
+            throw const FormatException('请求头必须为 JSON 对象');
+          }
+          await db.saveSpeech(row, {
+            ...draft,
+            'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
+            'header': draft['header'].isEmpty ? null : draft['header'],
+          });
+        },
+      ),
+    ),
+  );
+}
+
 // The reader also lists system packages and temporary voices. Only export
 // the database-backed engines, in the order displayed by HttpTTS.all.
-Widget speechEngineMenu(Library db, Map colors, FutureOr<List<Map>> engines) => Builder(
+Widget speechEngineMenu(Library db, Map colors, FutureOr<List<Map>> engines, {
+  Future<void> Function(String)? importRules,
+}) => Builder(
   builder: (context) => readerMenuButton<String>(
     tooltip: context.label('more_options', '更多选项'),
     alignToButton: true,
-    itemBuilder: (_) => [readerMenuOption(Color(colors['text']), 'export', context.label('export', '导出'))],
-    onSelected: (_) async {
+    itemBuilder: (_) => [
+      for (final option in {
+        if (importRules != null) ...{
+          'defaults': context.label('import_default_rule', '导入默认规则'),
+          'file': context.label('import_local', '本地导入'),
+          'url': context.label('import_on_line', '网络导入'),
+        },
+        'export': context.label('export', '导出'),
+      }.entries)
+        readerMenuOption(Color(colors['text']), option.key, option.value),
+    ],
+    onSelected: (action) async {
       try {
+        if (action != 'export') return await importRules!(action);
         final rows = await db.publishedSources('httpTts', await engines);
         if (!context.mounted) return;
         final text = const JsonEncoder.withIndent('  ').convert(rows.map(speechEngineRecord).toList());
@@ -200,32 +239,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       return;
     }
     final tab = _tab;
-    if (tab == 4) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SourceFieldsPanel(
-            original: row ?? const {},
-            rss: false,
-            speech: true,
-            save: (draft) async {
-              if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://')) {
-                throw const FormatException('请填写名称和 HTTPS 语音地址');
-              }
-              if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map) {
-                throw const FormatException('请求头必须为 JSON 对象');
-              }
-              await db.saveSpeech(row, {
-                ...draft,
-                'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
-                'header': draft['header'].isEmpty ? null : draft['header'],
-              });
-            },
-          ),
-        ),
-      );
-      return;
-    }
+    if (tab == 4) return editSpeechEngine(context, db, row);
     if (tab == 3) {
       final draft = await _form(_tabs[tab], row, {'key': '按键文字', 'value': '插入内容'});
       if (draft == null) return;
@@ -571,7 +585,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
         if (!separate || _tab != 0)
           IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
-        if (!separate && _tab == 4) speechEngineMenu(db, widget.colors, _rows),
+        if (!separate && _tab == 4) speechEngineMenu(db, widget.colors, _rows, importRules: _act),
         if (!separate)
           IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy'))
         else

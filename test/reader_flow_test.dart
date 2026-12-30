@@ -22,6 +22,7 @@ import 'package:funread_app_flutter/library_reader.dart';
 import 'package:funread_app_flutter/library_web.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/reading_settings.dart';
+import 'package:funread_app_flutter/speech_picker.dart';
 
 class _Books extends Fake implements Library {
   @override
@@ -1276,12 +1277,23 @@ void main() {
     expect(find.text('受限语音'), findsOneWidget);
     expect(calls, isEmpty);
     await _tap(tester, find.text('朗读引擎'));
-    expect(find.text('仅本书使用此引擎'), findsOneWidget);
+    final picker = find.byType(SpeechEnginePicker);
+    Finder option(String name) => find.descendant(of: picker, matching: find.text(name));
+    expect(option('系统默认'), findsOneWidget);
+    expect(option('SYS'), findsOneWidget);
+    expect(option('书'), findsOneWidget);
+    expect(option('全局'), findsOneWidget);
+    expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, '123');
     expect(calls, ['getVoices', 'getEngines']);
-    await _tap(tester, find.text('受限语音'));
+    await _tap(tester, option('系统默认'));
+    await _tap(tester, option('受限语音'));
+    expect(find.textContaining('确认信任此规则和服务'), findsNothing);
+    await _tap(tester, option('书'));
     expect(find.textContaining('确认信任此规则和服务'), findsOneWidget);
     await _tap(tester, find.text('取消'));
     expect(calls, ['getVoices', 'getEngines']);
+    expect(find.text('朗读设置'), findsOneWidget);
+    expect(db.bookInfo['readConfig'], '{"ttsEngine":"123"}');
     expect(find.byTooltip('停止朗读'), findsNothing);
   });
 

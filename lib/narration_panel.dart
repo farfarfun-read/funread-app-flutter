@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app_labels.dart';
@@ -30,6 +32,21 @@ class NarrationPanel extends StatefulWidget {
 class _NarrationPanelState extends State<NarrationPanel> {
   int? _minutes, _speed;
   bool _updating = false;
+  Timer? _saved;
+
+  @override
+  void dispose() {
+    _saved?.cancel();
+    super.dispose();
+  }
+
+  void _saveTime(int minutes) {
+    widget.onSaveTimer(minutes);
+    _saved?.cancel();
+    setState(() {
+      _saved = Timer(const Duration(seconds: 2), () => setState(() => _saved = null));
+    });
+  }
 
   String _duration(int value) => context.label('timer_m', '%d 分钟').replaceFirst('%d', '$value');
 
@@ -81,7 +98,7 @@ class _NarrationPanelState extends State<NarrationPanel> {
         Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.copyWith(fontSize: 12, height: 1.5)),
       ])),
     )));
-    return Material(color: widget.background, child: SingleChildScrollView(
+    final controls = SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         LayoutBuilder(builder: (context, bounds) {
@@ -103,7 +120,7 @@ class _NarrationPanelState extends State<NarrationPanel> {
           ]);
         }),
         Padding(padding: const EdgeInsets.all(6), child: Row(children: [
-          button(context.label('set_timer', '定时'), asset('time_add_24dp', 30), () => widget.onSaveTimer(minutes)),
+          button(context.label('set_timer', '定时'), asset('time_add_24dp', 30), () => _saveTime(minutes)),
           Expanded(child: readerSeekBar(Slider(
             value: minutes.toDouble(), max: 180, divisions: 180, activeColor: widget.accent, inactiveColor: track,
             semanticFormatterCallback: (value) => _duration(value.round()),
@@ -156,6 +173,17 @@ class _NarrationPanelState extends State<NarrationPanel> {
           entry(context.label('setting', '设置'), asset('settings', 20), widget.onSettings),
         ]),
       ]),
-    ));
+    );
+    return Material(color: widget.background, child: Stack(alignment: Alignment.center, children: [
+      controls,
+      // Like an Android toast, this feedback must not intercept panel taps.
+      if (_saved != null) Positioned.fill(child: IgnorePointer(child: Center(child: Semantics(
+        liveRegion: true, child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(20)),
+          child: const Text('保存设定时间成功！', style: TextStyle(color: Colors.white), textAlign: TextAlign.center),
+        ),
+      )))),
+    ]));
   }
 }

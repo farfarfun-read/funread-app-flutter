@@ -96,7 +96,41 @@ class _AloudConfigState extends State<AloudConfigPanel> {
     }
   }
 
-  Widget _engines(Map config, List<Map> items) {
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
+    final config = _config;
+    if (config == null) return const SizedBox.shrink();
+    if (widget.engines) {
+      return AloudEngineList(
+        config: config, toolbar: DialogToolbar(data: config['toolbar'], channel: _channel),
+        activate: _activate, finish: (key) => _channel.invokeMethod<void>(key),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final height = _content.currentContext?.size?.height.ceil();
+      if (height != null && _height != height) {
+        _height = height;
+        _channel.invokeMethod('height', height);
+      }
+    });
+    return AloudPreferences(config: config, contentKey: _content, activate: _activate);
+  }
+}
+
+/// Both hosts show system engines first and identify online engines by id.
+class AloudEngineList extends StatelessWidget {
+  const AloudEngineList({super.key, required this.config, required this.toolbar,
+      required this.activate, required this.finish});
+
+  final Map config;
+  final Widget toolbar;
+  final void Function(Map, String) activate;
+  final ValueChanged<String> finish;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = (config['items'] as List).cast<Map>();
     final text = Color(config['text']);
     final accent = Color(config['accent']);
     final selected = items.where((item) => item['checked'] == true).firstOrNull;
@@ -104,18 +138,18 @@ class _AloudConfigState extends State<AloudConfigPanel> {
       groupValue: selected?['id'],
       onChanged: (id) {
         final item = items.where((item) => item['id'] == id).firstOrNull;
-        if (item != null) _activate(item);
+        if (item != null) activate(item, 'select');
       },
       child: ListView.builder(padding: EdgeInsets.zero, itemCount: items.length, itemBuilder: (_, index) {
         final item = items[index];
         final String id = item['id'];
         return Padding(key: ValueKey(id), padding: const EdgeInsets.all(8), child: Row(children: [
-          Expanded(child: MergeSemantics(child: InkWell(onTap: () => _activate(item), child: Row(children: [
+          Expanded(child: MergeSemantics(child: InkWell(onTap: () => activate(item, 'select'), child: Row(children: [
             SizedBox(width: 32, height: 36, child: Radio<String>(value: id, activeColor: accent,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)),
             Expanded(child: Text(item['title'], style: TextStyle(color: text, fontSize: 14))),
           ])))),
-          if (id.startsWith('sys:'))
+          if (id.startsWith('sys:') || id.startsWith('voice:'))
             SizedBox.square(dimension: 36, child: ClipRect(child: Transform.translate(
               offset: const Offset(6, -6), child: Transform.rotate(angle: pi / 4,
                 child: Center(child: Container(color: accent, width: 36, alignment: Alignment.center,
@@ -125,19 +159,22 @@ class _AloudConfigState extends State<AloudConfigPanel> {
           else
             for (final action in ['edit', 'delete']) SizedBox.square(dimension: 36, child: IconButton(
               tooltip: config['labels'][action], padding: const EdgeInsets.all(6), color: text,
-              icon: ImageIcon(MemoryImage(config[action])), onPressed: () => _activate(item, action),
+              icon: config[action] == null
+                  ? ImageIcon(AssetImage("assets/navigation/${action == 'edit' ? 'edit' : 'clear_all'}.png"))
+                  : ImageIcon(MemoryImage(config[action])),
+              onPressed: () => activate(item, action),
             )),
         ]));
       }),
     );
     Widget button(String key) => InkWell(
-      onTap: () => _channel.invokeMethod<void>(key),
+      onTap: () => finish(key),
       child: Padding(padding: const EdgeInsets.all(12), child: Text(config['labels'][key],
         style: TextStyle(color: key == 'cancel' ? Color(config['secondary']) : accent, fontSize: 14))),
     );
     return ReaderTheme(config: config, child: Material(color: Color(config['background']),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        DialogToolbar(data: config['toolbar'], channel: _channel),
+        toolbar,
         Expanded(child: list),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Wrap(alignment: WrapAlignment.spaceBetween, children: [
@@ -146,22 +183,6 @@ class _AloudConfigState extends State<AloudConfigPanel> {
           ])),
       ]),
     ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
-    final config = _config;
-    if (config == null) return const SizedBox.shrink();
-    if (widget.engines) return _engines(config, (config['items'] as List).cast<Map>());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final height = _content.currentContext?.size?.height.ceil();
-      if (height != null && _height != height) {
-        _height = height;
-        _channel.invokeMethod('height', height);
-      }
-    });
-    return AloudPreferences(config: config, contentKey: _content, activate: _activate);
   }
 }
 

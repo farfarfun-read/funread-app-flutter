@@ -30,7 +30,15 @@ typedef AndroidTextAction = ({String label, String package, String name});
 // TextActionMenu keeps PackageManager order and duplicate labels. The Flutter
 // engine's process-text channel maps activity class names to labels and loses
 // the resolver order as well as same-class activities from different packages.
-List<AndroidTextAction>? androidTextActions() {
+List<AndroidTextAction>? androidTextActions() => _textComponents(tts: false);
+
+// flutter_tts exposes package names. Android's engine picker displays the
+// localized service label and stores the package as its stable value.
+Map<String, String> androidSpeechLabels() => {
+  for (final service in _textComponents(tts: true) ?? const <AndroidTextAction>[]) service.package: service.label,
+};
+
+List<AndroidTextAction>? _textComponents({required bool tts}) {
   if (!Platform.isAndroid) return null;
   try {
     return using((arena) {
@@ -42,17 +50,20 @@ List<AndroidTextAction>? androidTextActions() {
               context, JObject.type, [])..releasedBy(arena);
       final intents = type('android/content/Intent');
       final intent = intents.constructorId('(Ljava/lang/String;)V')(
-          intents, [string('android.intent.action.PROCESS_TEXT')])..releasedBy(arena);
-      intents.instanceMethodId('setType', '(Ljava/lang/String;)Landroid/content/Intent;')(
-          intent, JObject.type, [string('text/plain')]).release();
+          intents, [string(tts ? 'android.intent.action.TTS_SERVICE' : 'android.intent.action.PROCESS_TEXT')])..releasedBy(arena);
+      if (!tts) {
+        intents.instanceMethodId('setType', '(Ljava/lang/String;)Landroid/content/Intent;')(
+            intent, JObject.type, [string('text/plain')]).release();
+      }
       final matches = type('android/content/pm/PackageManager')
-          .instanceMethodId('queryIntentActivities', '(Landroid/content/Intent;I)Ljava/util/List;')(
+          .instanceMethodId(tts ? 'queryIntentServices' : 'queryIntentActivities', '(Landroid/content/Intent;I)Ljava/util/List;')(
               manager, JObject.type, [intent, JValueInt(0)])..releasedBy(arena);
       final list = type('java/util/List');
       final count = list.instanceMethodId('size', '()I')(matches, jint.type, []);
       final get = list.instanceMethodId('get', '(I)Ljava/lang/Object;');
       final resolve = type('android/content/pm/ResolveInfo');
-      final activity = resolve.instanceFieldId('activityInfo', 'Landroid/content/pm/ActivityInfo;');
+      final info = tts ? resolve.instanceFieldId('serviceInfo', 'Landroid/content/pm/ServiceInfo;')
+          : resolve.instanceFieldId('activityInfo', 'Landroid/content/pm/ActivityInfo;');
       final item = type('android/content/pm/PackageItemInfo');
       final package = item.instanceFieldId('packageName', 'Ljava/lang/String;');
       final name = item.instanceFieldId('name', 'Ljava/lang/String;');
@@ -61,7 +72,7 @@ List<AndroidTextAction>? androidTextActions() {
       final actions = <AndroidTextAction>[];
       for (var i = 0; i < count; i++) {
         final match = get(matches, JObject.type, [JValueInt(i)])..releasedBy(arena);
-        final component = activity.get(match, JObject.type)..releasedBy(arena);
+        final component = info.get(match, JObject.type)..releasedBy(arena);
         final title = label(match, JObject.type, [manager])..releasedBy(arena);
         actions.add((
           label: toString(title, JString.type, []).toDartString(releaseOriginal: true),

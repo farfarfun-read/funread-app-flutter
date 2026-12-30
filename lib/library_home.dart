@@ -804,6 +804,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
             recordTime: _options['record'] != false,
             antiAlias: _options['antiAlias'] == true,
             saveAudio: _save,
+            onImportSpeech: (action) => _importRules(action, 4),
             mediaButtons: _mediaButtons,
             cachedCover: _cachedCover,
             startReading: startReading,

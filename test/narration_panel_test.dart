@@ -70,6 +70,11 @@ void main() {
     expect(voice.saved, isEmpty);
     await tap(tester, find.byTooltip('定时'));
     expect(voice.saved, [180]);
+    expect(find.text('保存设定时间成功！'), findsOneWidget);
+    await tap(tester, find.text('设置'));
+    expect(voice.actions, ['settings']);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('保存设定时间成功！'), findsNothing);
     await tap(tester, find.text('180 分钟'));
     await tap(tester, find.text('0 分钟'));
     expect(voice.minutes, 0);

@@ -12,6 +12,7 @@ import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/reading_pages.dart';
 import 'package:funread_app_flutter/share_json.dart';
+import 'package:funread_app_flutter/speech_picker.dart';
 
 const _colors = {
   'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8,
@@ -59,6 +60,98 @@ void main() {
     expect(() => publicSourceJson(original), throwsFormatException);
     expect(() => publicSourceJson(utf8.encode('[{"bookSourceUrl":"https://example.invalid"}]'), speech: true),
         throwsFormatException);
+  });
+
+  testWidgets('朗读引擎先临时选择，按书或全局保存并刷新摘要，导入和删除按版本重新读取', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const tts = MethodChannel('flutter_tts');
+    const package = 'org.example.androidthread';
+    final calls = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(tts, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        'getVoices' => throw PlatformException(code: 'unsupported'),
+        'getEngines' => [package],
+        'getDefaultEngine' => 'org.example.default',
+        _ => 1,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
+    final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('speech-picker-')))!;
+    addTearDown(() => root.delete(recursive: true));
+    final db = (await tester.runAsync(() => Library.open(root.path, 'zh_CN')))!;
+    addTearDown(db.close);
+    final url = (await tester.runAsync(() async {
+      final file = await File('${root.path}/books/tts/book.txt').create(recursive: true);
+      await file.writeAsString('第一章\n不应上传的正文。');
+      return db.importLocal(file.path, '朗读测试.txt');
+    }))!;
+    final styles = <Map>[], imports = <String>[];
+    await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: LibraryReader(
+      library: db, url: url, recordTime: false, fontSize: 20, style: const {},
+      onImportSpeech: (action) async {
+        imports.add(action);
+        await db.importRules('httpTts', [_first]);
+      },
+      onStyle: styles.add, onFontSize: (_) {}, dark: false,
+    ))));
+    Future<String?> bookChoice() async {
+      final book = await tester.runAsync(() => db.book(url));
+      return jsonDecode(book!['readConfig'] ?? '{}')['ttsEngine'];
+    }
+    final picker = find.byType(SpeechEnginePicker);
+    Finder option(String title) => find.descendant(of: picker, matching: find.text(title));
+    Future<void> open() async {
+      await _tap(tester, find.text('朗读引擎'));
+      await _wait(tester, option('系统默认'));
+    }
+    await _wait(tester, find.byType(ReadingPages));
+    await _tap(tester, find.byType(ReadingPages));
+    await tester.longPress(find.byTooltip('朗读'));
+    await _wait(tester, find.text('主菜单'));
+    await _tap(tester, find.text('设置'));
+    await open();
+    expect(option('SYS'), findsNWidgets(2));
+    await _tap(tester, option(package));
+    await _tap(tester, option('取消'));
+    await _wait(tester, find.text('系统 TTS'));
+    expect(await bookChoice(), isNull);
+    expect(styles, isEmpty);
+    expect(calls.map((it) => it.method), ['getVoices', 'getEngines']);
+    await open();
+    await _tap(tester, option(package));
+    await _tap(tester, option('书'));
+    await _wait(tester, find.text(package));
+    expect(jsonDecode((await bookChoice())!)['value'], package);
+    expect(styles, isEmpty);
+    await open();
+    expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, 'sys:$package');
+    await _tap(tester, find.descendant(of: picker, matching: find.byTooltip('更多选项')));
+    for (final label in ['导入默认规则', '本地导入', '网络导入', '导出']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await _tap(tester, find.text('本地导入'));
+    await _wait(tester, option('A 语音'));
+    expect(imports, ['file']);
+    expect(find.descendant(of: picker, matching: find.byTooltip('编辑')), findsOneWidget);
+    await _tap(tester, find.descendant(of: picker, matching: find.byTooltip('删除')));
+    expect(find.textContaining('A 语音'), findsNWidgets(2));
+    await _tap(tester, find.text('是'));
+    for (var i = 0; i < 120 && option('A 语音').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(option('A 语音'), findsNothing);
+    expect(await tester.runAsync(db.speechEngines), isEmpty);
+    await _tap(tester, option('系统默认'));
+    await _tap(tester, option('全局'));
+    await _wait(tester, find.text('系统默认'));
+    expect(await bookChoice(), isNull);
+    expect(jsonDecode(styles.single['ttsEngine']), {'title': '系统默认', 'value': ''});
+    expect(calls.where((it) => it.method == 'setEngine').map((it) => it.arguments), [package, 'org.example.default']);
+    expect(calls.where((it) => it.method == 'speak'), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   for (final reader in [false, true]) {
@@ -122,7 +215,7 @@ void main() {
       }
       await _wait(tester, find.text('A 语音'));
       Future<void> export() async {
-        final menu = find.descendant(of: find.byType(reader ? SimpleDialog : AppBar), matching: find.byTooltip('更多选项'));
+        final menu = find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多选项'));
         await _tap(tester, menu);
         await _tap(tester, find.text('导出'));
         await _wait(tester, find.text('系统文件夹选择器'));
