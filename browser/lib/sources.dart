@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   final text = TextEditingController();
   final jsonFocus = FocusNode();
   bool jsonEdited = false;
+  bool emptyObject = false;
   bool formatWarning = false;
   final keyword = TextEditingController();
   final storage = web.window.localStorage;
@@ -100,7 +102,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     setState(() => tab = key);
   }
 
+  void showEditor(Json item) {
+    jsonEdited = false;
+    emptyObject = item.isEmpty;
+    text.text = emptyObject ? '' : pretty.convert(item);
+  }
+
   Json? parseEditor() {
+    // A valid empty object is shown as a blank field. Manually erased JSON still needs validation.
+    if (emptyObject && text.text.isEmpty) return {};
     try {
       final source = jsonDecode(text.text);
       if (source is! Json) throw const FormatException();
@@ -203,8 +213,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     try {
       switch (action) {
         case '生成源':
-          jsonEdited = false;
-          text.text = pretty.convert(current);
+          showEditor(current);
           select('editTab');
         case '编辑源':
           final item = parseEditor();
@@ -214,8 +223,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         case '清空表单':
         case '清除历史':
           replace(empty());
-          jsonEdited = false;
-          text.clear();
+          showEditor({});
           if (action == '清除历史') storage.setItem('history', '{"new":[],"old":[]}');
           message(action == '清除历史' ? '已清除所有历史记录' : '已清除', success: true);
         case '拉取源':
@@ -287,9 +295,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     }
   }
 
-  InputDecoration decoration(String? hint, {double size = 14}) => InputDecoration(isDense: true,
+  InputDecoration decoration(String? hint, {double size = 14, bool multiline = false}) => InputDecoration(isDense: true,
     hintText: hint, hintStyle: TextStyle(fontSize: size, color: placeholder),
-    hintMaxLines: hint?.split('\n').length ?? 1,
+    hintMaxLines: multiline ? null : 1, maintainHintSize: !multiline,
     contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 11),
     enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: line)),
     focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: blue)));
@@ -352,7 +360,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         title: spec['title'], initial: option, changed: change, decoration: decoration(null),
         color: subtle, fill: lightFill),
       _ => _SourceText(value: value?.toString() ?? '', color: subtle, changed: change,
-        decoration: decoration(hint).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
+        decoration: decoration(hint, multiline: true).copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 8, 11, 10))),
     };
     return Padding(key: ValueKey('$revision/$section/$group/$id'), padding: const EdgeInsets.only(bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -366,14 +374,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   }
 
   Widget strip(Map<String, String> labels, String active, ValueChanged<String> tap) =>
-    DecoratedBox(decoration: BoxDecoration(border: Border(bottom: BorderSide(
-      width: 2, color: lightLine))),
-      child: SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, children: [
-        for (final e in labels.entries) Padding(padding: const EdgeInsets.only(right: 40),
-          child: InkWell(onTap: () => tap(e.key), child: Container(alignment: Alignment.center,
-            decoration: e.key == active ? BoxDecoration(border: Border(bottom: BorderSide(color: blue, width: 2))) : null,
-            child: Text(e.value, style: TextStyle(color: e.key == active ? blue : ink, fontSize: 14))))),
-      ])));
+    DecoratedBox(decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 2, color: lightLine))),
+      child: SizedBox(height: 40, child: _SourceTabs(labels, active, tap, ink, blue, secondary)));
 
   static const actions = {
       '推送源': WebIcons.upload, '拉取源': WebIcons.download, '生成源': WebIcons.dArrowRight,
@@ -426,7 +428,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       if (!mounted || jsonFocus.hasFocus || !jsonEdited) return;
       jsonEdited = false;
       final item = parseEditor();
-      if (item != null) text.text = pretty.convert(item);
+      if (item != null) showEditor(item);
     });
     shortcut = ((web.KeyboardEvent event) {
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
@@ -548,7 +550,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key),
         icon: Icon(e.value, size: 14), label: Text(e.key),
         style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.symmetric(horizontal: narrow ? 14 : 0),
+          padding: EdgeInsets.symmetric(horizontal: narrow ? 15 : 0),
           visualDensity: VisualDensity.standard,
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
           side: BorderSide(color: edge), backgroundColor: fill,
@@ -623,7 +625,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     prefixIconConstraints: const BoxConstraints.tightFor(width: 34, height: 32),
     contentPadding: EdgeInsets.zero);
 
-  Widget panel() {
+  Widget panel({double? stackedHeight}) {
+    // The desktop columns share a fixed height. In the stacked view only the
+    // editor, debug log and populated list reserve a viewport-relative height.
+    Widget pane({required Widget child, double? inset}) {
+      if (stackedHeight == null) return Expanded(child: child);
+      return inset == null ? child : SizedBox(height: stackedHeight - inset, child: child);
+    }
+
+
     if (tab == 'editList') {
       final rows = sources.where((row) => ['Name', 'Url', 'Group', 'Comment'].any(
         (suffix) => (row['$prefix$suffix'] ?? '').toString().contains(filter))).toList();
@@ -663,7 +673,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         Text(['共 ${sources.length} 条源', if (filter.isNotEmpty) '匹配 ${rows.length} 条',
           if (checked.isNotEmpty) '已选 ${checked.length} 条'].join(' · '), style: TextStyle(color: secondary, fontSize: 12, height: smallLabelHeight)),
         const SizedBox(height: 4),
-        Expanded(child: rows.isEmpty
+        pane(inset: rows.isEmpty ? null : 190, child: rows.isEmpty
           ? EmptyState(sources.isEmpty ? '暂无源，点击「拉取源」或「打开」导入' : '未找到匹配的源', night: night, width: 72)
           : ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
@@ -711,7 +721,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           style: TextStyle(fontSize: 14, color: subtle), onSubmitted: (_) => act('调试源', restart: true))),
         const SizedBox(height: 4),
       ],
-      Expanded(child: ValueListenableBuilder(
+      pane(inset: 150, child: ValueListenableBuilder(
         valueListenable: log,
         // The web engine leaves an unfocused read-only textarea empty in Chrome's accessibility tree.
         builder: (_, value, child) => Semantics(container: true, explicitChildNodes: true,
@@ -722,7 +732,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
             .copyWith(contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5))),
       )),
       // SourceDebug.vue gives both log panes the same height, even without the book search bar.
-      SizedBox(height: widget.book ? 4 : 40),
+      if (stackedHeight == null) SizedBox(height: widget.book ? 4 : 40),
     ]);
     if (tab == 'editHelp') {
       const links = {
@@ -735,7 +745,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         r'^$()[]{}.?+*|': '这些是 Java 正则特殊符号，匹配需转义',
         '(?s)': '前缀表示跨行解析', '(?m)': '前缀表示逐行匹配', '(?i)': '前缀表示忽略大小写',
       };
-      return ListView(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6), children: [
+      return ListView(shrinkWrap: stackedHeight != null, primary: false,
+        physics: stackedHeight == null ? null : const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6), children: [
         for (final entry in links.entries) Padding(padding: const EdgeInsets.only(bottom: 8),
           child: Align(alignment: Alignment.centerLeft, child: Semantics(link: true, child: InkWell(
             onTap: () => web.window.open(entry.key == 'regexr' ? 'https://regexr-cn.com/' : 'help/${entry.key}.html',
@@ -760,39 +772,79 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           ]))),
       ]);
     }
-    return TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,
-      onChanged: (_) => jsonEdited = true,
+    final editor = TextField(controller: text, focusNode: jsonFocus, expands: true, minLines: null, maxLines: null,
+      onChanged: (_) {
+        jsonEdited = true;
+        emptyObject = false;
+      },
       textAlignVertical: TextAlignVertical.top, style: codeStyle,
-      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13)
+      decoration: decoration("这里输出序列化的JSON数据,可直接导入'FunRead'APP", size: 13, multiline: true)
         .copyWith(contentPadding: const EdgeInsets.fromLTRB(11, 7, 11, 5)));
+    if (stackedHeight == null) return editor;
+    return Padding(padding: const EdgeInsets.only(bottom: 4), child: pane(inset: 110, child: editor));
   }
 
-  @override
-  Widget build(BuildContext context) => Title(title: title, color: ink,
-    child: Scaffold(backgroundColor: surface,
-      body: SafeArea(child: Stack(fit: StackFit.expand, children: [Column(children: [
-        Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
-          child: Row(children: [
-            InkWell(onTap: () {
-              final navigator = Navigator.of(context);
-              var shelf = false;
-              navigator.popUntil((route) {
-                shelf = route.settings.name == '/';
-                return shelf || route.isFirst;
-              });
-              if (!shelf) navigator.pushNamed('/');
-            },
-              child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
-                fontSize: 17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329)))),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text('/', style: TextStyle(color: placeholder))),
-            Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
-            const SizedBox(width: 18),
-            Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
-              color: lightFill, borderRadius: BorderRadius.circular(8)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                for (final book in [true, false]) TextButton(onPressed: () {
+  Widget editor() {
+    final size = MediaQuery.sizeOf(context);
+    final narrow = size.width <= 900;
+    final form = FutureBuilder<Json>(future: schema, builder: (_, snap) {
+      if (snap.hasError) return Text('${snap.error}');
+      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      final groups = snap.requireData;
+      final fields = (groups[section]['children'] as List).cast<Json>();
+      final width = labelWidth(fields);
+      final left = Column(children: [
+        strip({for (final g in groups.entries) g.key: g.value['name']}, section,
+          (key) => setState(() => section = key)),
+        Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
+          children: [for (final spec in fields) field(spec, width)])),
+      ]);
+      if (narrow) {
+        // Leave at least 360px under the 49px header when a mobile keyboard reduces the viewport.
+        final height = size.height.clamp(409.0, double.infinity).toDouble();
+        return Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(height: height - 51, child: left),
+            tools(true),
+            strip(tabs, tab, select),
+            const SizedBox(height: 4),
+            panel(stackedHeight: height),
+          ]));
+      }
+      final right = Column(children: [
+        strip(tabs, tab, select),
+        Expanded(child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 17), child: panel())),
+      ]);
+      return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
+        Expanded(child: left), tools(false), Expanded(child: right),
+      ]));
+    });
+    final page = Column(children: [
+      Container(height: 49, padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: divider))),
+        child: Row(children: [
+          InkWell(onTap: () {
+            final navigator = Navigator.of(context);
+            var shelf = false;
+            navigator.popUntil((route) {
+              shelf = route.settings.name == '/';
+              return shelf || route.isFirst;
+            });
+            if (!shelf) navigator.pushNamed('/');
+          },
+            child: Text('趣读', style: TextStyle(fontFamily: 'Noto Serif CJK SC',
+              fontSize: 17, fontWeight: FontWeight.bold, color: Color(night ? 0xffe5e7eb : 0xff1f2329)))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text('/', style: TextStyle(color: placeholder))),
+          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
+          const SizedBox(width: 18),
+          Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(
+            color: lightFill, borderRadius: BorderRadius.circular(8)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final book in [true, false]) DecoratedBox(decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                boxShadow: book == widget.book ? const [BoxShadow(color: Color(0x14000000), offset: Offset(0, 1), blurRadius: 3)] : null),
+                child: TextButton(onPressed: () {
                   if (book != widget.book) {
                     Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
                       arguments: (filter, selected));
@@ -802,52 +854,138 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                   backgroundColor: book == widget.book ? surface : null, padding: const EdgeInsets.symmetric(horizontal: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
                   child: Text(book ? '书源' : '订阅源', style: TextStyle(fontWeight: book == widget.book ? FontWeight.w600 : FontWeight.w500,
-                    color: book == widget.book ? blue : secondary, fontSize: 12))),
-              ])),
-            const Spacer(),
-            IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
+                    color: book == widget.book ? blue : secondary, fontSize: 12)))),
+            ])),
+          const Spacer(),
+          DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: line)),
+            child: IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
               constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
-              style: IconButton.styleFrom(side: BorderSide(color: line)),
-              icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle)),
-          ])),
-        Expanded(child: FutureBuilder<Json>(future: schema, builder: (_, snap) {
-          if (snap.hasError) return Text('${snap.error}');
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final groups = snap.requireData;
-          final fields = (groups[section]['children'] as List).cast<Json>();
-          final width = labelWidth(fields);
-          final left = Column(children: [
-            strip({for (final g in groups.entries) g.key: g.value['name']}, section,
-              (key) => setState(() => section = key)),
-            Expanded(child: ListView(key: ValueKey(section), padding: const EdgeInsets.fromLTRB(0, 14, 5, 0),
-              children: [for (final spec in fields) field(spec, width)])),
-          ]);
-          final right = Column(children: [
-            strip(tabs, tab, select),
-            Expanded(child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 17), child: panel())),
-          ]);
-          final size = MediaQuery.sizeOf(context);
-          if (size.width <= 900) {
-            final height = (size.height - 49).clamp(360.0, double.infinity).toDouble();
-            return SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SizedBox(height: height, child: left),
-                tools(true),
-                SizedBox(height: height, child: right),
-              ]));
-          }
-          return Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [
-            Expanded(child: left), tools(false), Expanded(child: right),
-          ]));
-        })),
-      ]), if (notices.isNotEmpty || pulling) IgnorePointer(ignoring: !pulling,
-        child: Align(alignment: Alignment.topCenter,
-          child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ...notices,
-              if (pulling) noticeBox('加载中……', info: true, onClose: () => setState(() => pulling = false)),
-            ])))),
+              icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle))),
+        ])),
+      if (narrow) form else Expanded(child: form),
+    ]);
+    return narrow ? SingleChildScrollView(child: page) : page;
+  }
+
+  @override
+  Widget build(BuildContext context) => Title(title: title, color: ink,
+    child: Scaffold(backgroundColor: surface,
+      body: SafeArea(child: Stack(fit: StackFit.expand, children: [
+        editor(),
+        if (notices.isNotEmpty || pulling) IgnorePointer(ignoring: !pulling,
+          child: Align(alignment: Alignment.topCenter,
+            child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ...notices,
+                if (pulling) noticeBox('加载中……', info: true, onClose: () => setState(() => pulling = false)),
+              ])))),
       ]))));
+}
+
+// Horizontal tab headers show one page of labels at a time on narrow screens.
+// Both the form and the output pane keep their own scroll position.
+class _SourceTabs extends StatefulWidget {
+  const _SourceTabs(this.labels, this.active, this.select, this.ink, this.accent, this.secondary);
+  final Map<String, String> labels;
+  final String active;
+  final ValueChanged<String> select;
+  final Color ink, accent, secondary;
+
+  @override
+  State<_SourceTabs> createState() => _SourceTabsState();
+}
+
+class _SourceTabsState extends State<_SourceTabs> {
+  final scroll = ScrollController(keepScrollOffset: false);
+  final nodes = <String, FocusNode>{};
+  bool overflow = false;
+  static const duration = Duration(milliseconds: 300);
+  static const arrowWidth = 20.0;
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    for (final node in nodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_SourceTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active && overflow) {
+      final keys = widget.labels.keys.toList();
+      reveal(keys.indexOf(widget.active) > keys.indexOf(oldWidget.active));
+    }
+  }
+
+  void reveal(bool forward) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scroll.hasClients) return;
+      final tab = nodes[widget.active]?.context?.findRenderObject();
+      if (tab == null || !tab.attached) return;
+      scroll.position.ensureVisible(tab, duration: duration, curve: Curves.ease,
+        alignmentPolicy: forward ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+          : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+    });
+  }
+
+  void choose(String key) {
+    nodes[key]?.requestFocus();
+    widget.select(key);
+  }
+
+  void move(int step) {
+    final keys = widget.labels.keys.toList();
+    choose(keys[(keys.indexOf(widget.active) + step) % keys.length]);
+  }
+
+  Widget arrow(int step) => Semantics(button: true, label: step < 0 ? '上一个标签' : '下一个标签',
+    child: InkWell(onTap: () {
+      final position = scroll.position;
+      final page = position.pixels + position.viewportDimension * step;
+      final target = page.clamp(0.0, position.maxScrollExtent).toDouble();
+      if (target != position.pixels) scroll.animateTo(target, duration: duration, curve: Curves.ease);
+    }, child: SizedBox(width: arrowWidth, height: 40, child: Center(child: RotatedBox(
+      quarterTurns: step < 0 ? 1 : 3, child: Icon(WebIcons.arrowDown, color: widget.secondary, size: 12))))));
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = widget.labels.keys;
+    Widget tab(String key) {
+      final active = widget.active == key;
+      final node = nodes.putIfAbsent(key, FocusNode.new);
+      return Semantics(role: SemanticsRole.tab, selected: active, child: InkWell(focusNode: node, onTap: () => choose(key),
+        child: Padding(padding: EdgeInsets.only(left: key == keys.first ? 0 : 20, right: key == keys.last ? 0 : 20),
+          child: Container(alignment: Alignment.center,
+            decoration: active ? BoxDecoration(border: Border(bottom: BorderSide(color: widget.accent, width: 2))) : null,
+            child: Text(widget.labels[key]!, style: TextStyle(
+              color: active ? widget.accent : widget.ink, fontSize: 14, fontWeight: FontWeight.w500))))));
+    }
+    return Row(children: [
+      if (overflow) arrow(-1),
+      Expanded(child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notice) {
+          // The arrows take up space only while the labels need scrolling.
+          final needed = notice.metrics.maxScrollExtent > (overflow ? arrowWidth * 2 : 0) + .5;
+          if (needed != overflow) {
+            setState(() => overflow = needed);
+            if (needed) reveal(true);
+          }
+          return false;
+        },
+        child: CallbackShortcuts(bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => move(-1),
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () => move(-1),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => move(1),
+          const SingleActivator(LogicalKeyboardKey.arrowDown): () => move(1),
+        }, child: SingleChildScrollView(controller: scroll, scrollDirection: Axis.horizontal,
+          child: Semantics(role: SemanticsRole.tabBar, container: true, explicitChildNodes: true,
+            child: Row(children: keys.map(tab).toList())))))),
+      if (overflow) arrow(1),
+    ]);
+  }
 }
 
 // The source form uses multiline textareas with a vertical resize grip. Editing
