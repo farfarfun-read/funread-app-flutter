@@ -346,6 +346,39 @@ Future<String> sourceJson(String path) async {
   return sharedJsonDocument(reply.data, charset: reply.charset);
 }
 
+// Some import endpoints return the URL of another document. A site approved
+// by the user cannot authorize the next request on their behalf.
+Future<String?> linkedJsonDocument(String text, Future<bool> Function(String origin) confirm, {
+  Future<String> Function(String url) fetch = sourceJson,
+  String label = '配置',
+  bool confirmedFirst = false,
+  Future<void> Function()? validate,
+}) async {
+  final seen = <String>{};
+  for (;;) {
+    if (text.length > 8 << 20) throw FormatException('$label过大');
+    text = text.trim();
+    if (text.startsWith('[') || text.startsWith('{')) return text;
+    final Uri url;
+    try {
+      url = sourceUri(text);
+    } on FormatException {
+      throw FormatException('请选择 JSON 格式的$label或 HTTP(S) 地址');
+    }
+    if (!seen.add(url.removeFragment().toString()) || seen.length > 6) {
+      throw FormatException('$label地址循环或层级过多');
+    }
+    if (!(confirmedFirst && seen.length == 1) && !await confirm(url.origin)) return null;
+    await validate?.call();
+    try {
+      text = await fetch(url.toString());
+    } on Exception {
+      throw FormatException('下载$label失败');
+    }
+    await validate?.call();
+  }
+}
+
 // Direct-link rules may read their upload response, without a source session
 // or replay of any additional network requests requested by a script.
 Future<String> uploadedLink(Uri base, String body, String rule) => Isolate.run(() {

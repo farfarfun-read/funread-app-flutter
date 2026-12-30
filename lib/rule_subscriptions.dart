@@ -7,7 +7,7 @@ import 'app_labels.dart';
 import 'library_sources.dart' show sourceImportAddress;
 import 'reader_theme.dart';
 import 'selection_bar.dart' show managementMenuButton;
-import 'source_reader.dart' show cancellableSourceRequest, sourceUri;
+import 'source_reader.dart' show cancellableSourceRequest, linkedJsonDocument, sourceUri;
 
 const _subscriptionTypes = ['bookSource', 'rssSource', 'replaceRule'];
 
@@ -69,6 +69,12 @@ Future<({String data, String expected})> readRuleSubscription(
 
   await check();
   if (address.inline) return (data: address.target, expected: address.kind);
+  if (address.kind == 'replaceRule') {
+    final data = await linkedJsonDocument(address.target, confirmLink ?? (_) async => false,
+        fetch: fetch, label: '规则订阅', confirmedFirst: true, validate: check);
+    if (data == null) throw const FormatException('已取消下载');
+    return (data: data, expected: address.kind);
+  }
   if (confirmLink != null && address.target != selected['url'].trim()) {
     if (!await confirmLink(Uri.parse(address.target).origin)) throw const FormatException('已取消下载');
     await check();

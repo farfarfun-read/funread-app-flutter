@@ -50,32 +50,13 @@ Set<(String, String)> shelfTitles(List rows) {
 Future<List?> readShelfList(String text, Future<bool> Function(String origin) confirm, {
   Future<String> Function(String url) fetch = sourceJson,
 }) async {
-  final seen = <String>{};
-  for (;;) {
-    if (text.length > 8 << 20) throw const FormatException('书单过大');
-    text = text.trim();
-    if (text.startsWith('[')) {
-      try {
-        return jsonDecode(text) as List;
-      } on FormatException {
-        throw const FormatException('书单 JSON 格式无效');
-      }
-    }
-    final Uri url;
-    try {
-      url = sourceUri(text);
-    } on FormatException {
-      throw const FormatException('请选择 JSON 数组格式的书单或 HTTP(S) 地址');
-    }
-    if (!seen.add(url.removeFragment().toString()) || seen.length > 6) {
-      throw const FormatException('书单地址循环或层级过多');
-    }
-    if (!await confirm(url.origin)) return null;
-    try {
-      text = await fetch(url.toString());
-    } on Exception {
-      throw const FormatException('书单下载失败');
-    }
+  final data = await linkedJsonDocument(text, confirm, fetch: fetch, label: '书单');
+  if (data == null) return null;
+  if (!data.startsWith('[')) throw const FormatException('请选择 JSON 数组格式的书单');
+  try {
+    return jsonDecode(data) as List;
+  } on FormatException {
+    throw const FormatException('书单 JSON 格式无效');
   }
 }
 
