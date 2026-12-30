@@ -225,11 +225,43 @@ void selectSourceInterval(List items, Map<String, Map> selected) {
 }
 
 Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map? row, bool debugOnly = false}) async {
+  final theme = Theme.of(context);
+  final colors = {
+    'primary': theme.primaryColor.toARGB32(),
+    'background': theme.colorScheme.surface.toARGB32(),
+    'text': theme.colorScheme.onSurface.toARGB32(),
+    'secondary': theme.colorScheme.onSurfaceVariant.toARGB32(),
+    'accent': theme.colorScheme.primary.toARGB32(),
+  };
+  Future<String?> scan() => scanText(context, colors);
+  Future<String?> download(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.userInfo.isNotEmpty || uri.host.isEmpty || !['http', 'https'].contains(uri.scheme)) {
+      throw const FormatException('无效的书源链接');
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('import_on_line', '网络导入')),
+        content: Text('从 ${uri.origin} 下载书源配置？请确认来源可信。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('ok', '确认'))),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return null;
+    try {
+      return await sourceJson(url);
+    } catch (_) {
+      throw const FormatException('下载书源配置失败');
+    }
+  }
+
   Future<void> debug(Map row) async {
     row = await db.runtimeSource(row, session: false);
     final isFeed = rss;
     if (!context.mounted) return;
-    final theme = Theme.of(context);
     await _push(
       context,
       SourceDebugScreen(
@@ -237,11 +269,7 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
         keyword: debugKeyword(row),
         refresh: isFeed ? null : () => evaluateSource(row, (input) => sourceCategories(input, false)),
         run: (term, raw, capture) => debugSource(row, isFeed, term, raw: raw, run: capture),
-        scan: () => scanText(context, {
-          'primary': theme.primaryColor.toARGB32(),
-          'background': theme.colorScheme.surface.toARGB32(),
-          'accent': theme.colorScheme.primary.toARGB32(),
-        }),
+        scan: scan,
         link: (url) => openWeb(context, db, row[rss ? 'sourceName' : 'bookSourceName'] ?? '', url),
       ),
     );
@@ -256,6 +284,8 @@ Future<void> editLibrarySource(BuildContext context, Library db, bool rss, {Map?
       original: original,
       rss: rss,
       debug: debug,
+      scan: scan,
+      download: rss ? null : download,
       keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
       save: (draft) async {
         if (row == null) {

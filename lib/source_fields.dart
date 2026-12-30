@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'app_labels.dart';
 import 'keyboard_assists.dart';
 import 'reader_theme.dart';
 
@@ -119,6 +120,28 @@ Map editableSource(Map source, bool rss) {
   return draft;
 }
 
+Map pastedSource(String text, bool rss) {
+  if (text.length > 8 << 20) throw const FormatException('来源配置过大');
+  try {
+    final data = jsonDecode(text);
+    final row = !rss && data is List ? data.firstOrNull : data;
+    if (row is! Map || importKind(row.keys.cast<String>().toList()) != (rss ? 'rssSource' : 'bookSource') ||
+        row[rss ? 'sourceName' : 'bookSourceName'] is! String ||
+        row[rss ? 'sourceUrl' : 'bookSourceUrl'] is! String ||
+        !rss && row['bookSourceType'] != null && row['bookSourceType'] is! int) {
+      throw const FormatException();
+    }
+    final draft = editableSource(row, rss);
+    if (!rss && _groups.skip(1).any((key) => draft[key] != null && draft[key] is! Map)) {
+      throw const FormatException();
+    }
+    return draft..removeWhere((key, _) => key.startsWith('#'));
+  } catch (_) {
+    // Never display clipboard contents in parser errors.
+    throw FormatException(rss ? '订阅源格式不对' : '书源格式不对');
+  }
+}
+
 _CodeController _controller(String key, String value) {
   final plain = const [
     'name',
@@ -155,6 +178,8 @@ class SourceFieldsPanel extends StatefulWidget {
     required this.save,
     this.debug,
     this.keys,
+    this.scan,
+    this.download,
   });
   final Map original;
   final bool rss, speech;
@@ -162,6 +187,8 @@ class SourceFieldsPanel extends StatefulWidget {
   final Future<void> Function(Map draft) save;
   final Future<void> Function(Map draft)? debug;
   final Future<List<Map>>? keys;
+  final Future<String?> Function()? scan;
+  final Future<String?> Function(String url)? download;
   @override
   State<SourceFieldsPanel> createState() => _SourceFieldsState();
 }
@@ -172,7 +199,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       : widget.rss
       ? _feeds
       : _books;
-  late final data = editableSource(widget.original, widget.rss || widget.speech);
+  late Map data = editableSource(widget.original, widget.rss || widget.speech);
   late final edits = List.generate(tabs.length, (_) => <String, String>{});
   final inputs = <(int, String), _CodeController>{};
   late int kind = (data['bookSourceType'] as int? ?? 0).clamp(0, 3);
@@ -181,7 +208,56 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       explore = flag(widget.rss ? 'singleUrl' : 'enabledExplore', !widget.rss),
       cookies = flag('enabledCookieJar', true);
   bool complete = false, busy = false;
+  bool _confirming = false;
+  late String _saved;
   int tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.speech) _saved = _signature(_draft());
+  }
+
+  Map _draft() => widget.speech
+      ? <String, String>{for (final key in _tts.values.first.keys) key: edits.first[key] ?? data[key] ?? ''}
+      : sourceDraft(data, edits, widget.rss, [enabled, explore, cookies, kind], complete);
+
+  String _signature(Map row) {
+    // SQLite stores the two RSS flags as integers. A checkbox edit emits booleans.
+    if (widget.rss) {
+      for (final key in ['enableJs', 'loadWithBaseUrl']) {
+        if (row[key] is int) row[key] = row[key] == 1;
+      }
+    }
+    void normalize(Map fields) {
+      fields.values.whereType<Map>().forEach(normalize);
+      fields.removeWhere((_, value) => value == null || value == '' || value is Map && value.isEmpty);
+    }
+    normalize(row);
+    return jsonEncode(row);
+  }
+
+  Future<void> _exit() async {
+    if (_confirming || busy) return;
+    if (_signature(_draft()) == _saved) {
+      Navigator.pop(context);
+      return;
+    }
+    _confirming = true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(context.label('exit', '退出')),
+        content: Text(context.label('exit_no_save', '尚未保存，是否继续编辑')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('no', '否'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('yes', '是'))),
+        ],
+      ),
+    );
+    _confirming = false;
+    if (discard == true && mounted) Navigator.pop(context);
+  }
 
   @override
   void dispose() {
@@ -191,9 +267,41 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     super.dispose();
   }
 
-  Object? value(String key) {
-    if (widget.rss || widget.speech || tab == 0 || key == 'searchUrl' || key == 'exploreUrl') return data[key];
-    return data[_groups[tab]]?[key];
+  String value(int index, String key) {
+    final item = widget.rss || widget.speech || index == 0 || key == 'searchUrl' || key == 'exploreUrl'
+        ? data[key] : data[_groups[index]]?[key];
+    return item is Map || item is List ? jsonEncode(item) : '${item ?? ''}';
+  }
+
+  Future<void> _paste(bool scan) async {
+    var text = scan ? await widget.scan!() : (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (!mounted || scan && text == null) return;
+    if (text == null || text.trim().isEmpty) throw const FormatException('剪贴板为空');
+    text = text.trim();
+    if (!widget.rss && widget.download != null && RegExp(r'^https?://', caseSensitive: false).hasMatch(text)) {
+      text = await widget.download!(text);
+      if (text == null || !mounted) return;
+    }
+    final row = pastedSource(text, widget.rss);
+    final key = widget.rss ? 'sourceUrl' : 'bookSourceUrl';
+    if (widget.original.isNotEmpty && row[key] != widget.original[key]) {
+      throw const FormatException('来源地址不同，请通过新建导入');
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      data = row;
+      if (!widget.rss) kind = (row['bookSourceType'] as int? ?? 0).clamp(0, 3);
+      enabled = flag('enabled', true);
+      explore = flag(widget.rss ? 'singleUrl' : 'enabledExplore', !widget.rss);
+      cookies = flag('enabledCookieJar', true);
+      for (final edit in edits) {
+        edit.clear();
+      }
+      for (final item in inputs.entries) {
+        item.value.text = value(item.key.$1, item.key.$2);
+      }
+      tab = 0;
+    });
   }
 
   void insert(String text) {
@@ -215,9 +323,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final draft = widget.speech
-          ? <String, String>{for (final key in _tts.values.first.keys) key: edits.first[key] ?? data[key] ?? ''}
-          : sourceDraft(data, edits, widget.rss, [enabled, explore, cookies, kind], complete);
+      if (command == '粘贴' || command == '扫码') return await _paste(command == '扫码');
+      final draft = _draft();
       if (command == '复制') {
         await Clipboard.setData(ClipboardData(text: jsonEncode(draft)));
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制')));
@@ -243,7 +350,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         onChanged: (v) => setState(() => edits[index][key] = '$v'),
       );
     }
-    final input = inputs.putIfAbsent((index, key), () => _controller(key, '${value(key) ?? ''}'));
+    final input = inputs.putIfAbsent((index, key), () => _controller(key, value(index, key)));
     final locked = widget.original.isNotEmpty && key == (widget.rss ? 'sourceUrl' : 'bookSourceUrl');
     return TextField(
       key: ValueKey((index, key)),
@@ -264,7 +371,15 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: widget.speech,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && !widget.speech) _exit();
+    },
+    child: _editor(context),
+  );
+
+  Widget _editor(BuildContext context) {
     final rows = tabs.values.elementAt(tab).entries.toList();
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -289,6 +404,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
             icon: const Icon(Icons.save_outlined),
           ),
           PopupMenuButton<String>(
+            enabled: !busy,
+            tooltip: context.label('more_menu', '更多菜单'),
             onSelected: (s) {
               if (s == '自动补全') {
                 setState(() => complete = !complete);
@@ -297,9 +414,15 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
               }
             },
             itemBuilder: (_) => [
-              if (!widget.speech)
-                CheckedPopupMenuItem(value: '自动补全', checked: complete, child: const Text('自动补全')),
-              const PopupMenuItem(value: '复制', child: Text('复制')),
+              if (widget.speech)
+                const PopupMenuItem(value: '复制', child: Text('复制'))
+              else ...[
+                CheckedPopupMenuItem(value: '自动补全', checked: complete, child: Text(context.label('auto_complete', '自动补全'))),
+                PopupMenuItem(value: '复制', child: Text(context.label('copy_source', '拷贝源'))),
+                PopupMenuItem(value: '粘贴', child: Text(context.label('paste_source', '粘贴源'))),
+                if (widget.scan != null)
+                  PopupMenuItem(value: '扫码', child: Text(context.label('import_by_qr_code', '二维码导入'))),
+              ],
             ],
           ),
         ],

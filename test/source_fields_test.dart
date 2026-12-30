@@ -1,9 +1,115 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/reader_form.dart';
 import 'package:funread_app_flutter/source_fields.dart';
 
 void main() {
+  for (final rss in [false, true]) {
+    final name = rss ? 'sourceName' : 'bookSourceName';
+    final address = rss ? 'sourceUrl' : 'bookSourceUrl';
+    final first = {name: '第一条', address: 'https://one.invalid', 'enabled': false,
+      if (rss) 'ruleTitle': 'article' else 'ruleSearch': {'name': 'title'},
+    };
+
+    testWidgets('退出只提示尚未保存的改动，选择是保留，选择否退出且不提交 rss=$rss', (tester) async {
+      var saved = false;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SourceFieldsPanel(
+          original: first, rss: rss, save: (row) async { saved = true; },
+        ))), child: const Text('打开'),
+      )))));
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      Future<void> back() async {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      final input = find.byKey(ValueKey((0, name)));
+      await tap('打开');
+      await tester.enterText(input, '临时');
+      await tester.enterText(input, '第一条');
+      final enabled = find.widgetWithText(FilterChip, '启用');
+      for (final selected in [true, false]) {
+        await tester.tap(enabled);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilterChip>(enabled).selected, selected);
+      }
+      await back();
+      expect(find.text('打开'), findsOneWidget);
+      await tap('打开');
+      await tester.enterText(input, '新名称');
+      await back();
+      expect(find.text('尚未保存，是否继续编辑'), findsOneWidget);
+      await tap('是');
+      expect(find.text('新名称'), findsOneWidget);
+      await back();
+      await tap('否');
+      expect(find.text('打开'), findsOneWidget);
+      expect(saved, isFalse);
+    });
+
+    testWidgets('粘贴和扫码替换全部标签页的草稿，异常不回显内容，不自动保存 rss=$rss', (tester) async {
+      var clipboard = jsonEncode(rss ? first : [first, {name: '第二条', address: 'https://two.invalid'}]);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') return {'text': clipboard};
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      Map? saved;
+      String? scanned;
+      final downloads = <String>[];
+      final second = {...first, name: '扫码来源', 'enabled': true,
+        if (rss) 'ruleTitle': 'rss-new' else 'ruleSearch': {'name': 'book-new'},
+      };
+      await tester.pumpWidget(MaterialApp(home: SourceFieldsPanel(
+        original: const {}, rss: rss, scan: () async => scanned,
+        download: (url) async { downloads.add(url); return jsonEncode(second); },
+        save: (row) async { saved = row; },
+      )));
+      Future<void> menu(String label) async {
+        await tester.tap(find.byTooltip('更多菜单'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      final tab = find.text(rss ? '列表' : '搜索');
+      final rule = find.byKey(ValueKey((1, rss ? 'ruleTitle' : 'name')));
+      await menu('粘贴源');
+      expect(find.text('第一条'), findsOneWidget);
+      expect(find.text('第二条'), findsNothing);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(rule).controller!.text, rss ? 'article' : 'title');
+      await tester.enterText(rule, '暂存');
+      clipboard = '{"private": "secret"';
+      await menu('粘贴源');
+      expect(find.textContaining('格式不对'), findsOneWidget);
+      expect(find.textContaining('secret'), findsNothing);
+      expect(find.text('暂存'), findsOneWidget);
+      await menu('二维码导入');
+      expect(find.text('暂存'), findsOneWidget);
+      scanned = rss ? jsonEncode(second) : 'https://fixture.invalid/source.json';
+      await menu('二维码导入');
+      expect(downloads, rss ? isEmpty : [scanned]);
+      expect(find.text('扫码来源'), findsOneWidget);
+      expect(saved, isNull);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(rule).controller!.text, rss ? 'rss-new' : 'book-new');
+      await tester.tap(find.byTooltip('保存'));
+      await tester.pumpAndSettle();
+      expect(saved![name], '扫码来源');
+      expect(saved!['enabled'], isTrue);
+    });
+  }
+
   testWidgets('code preview is selectable and only an editable import can submit JSON', (tester) async {
     const source = '{"name":"雪😀"}';
     await tester.pumpWidget(const MaterialApp(home: CodeEditorPanel(code: source)));
