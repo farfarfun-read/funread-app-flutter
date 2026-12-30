@@ -221,6 +221,7 @@ class SourceFieldsPanel extends StatefulWidget {
     this.save,
     this.persist,
     this.login,
+    this.speechAction,
     this.search,
     this.variable,
     this.clearCookies,
@@ -240,6 +241,7 @@ class SourceFieldsPanel extends StatefulWidget {
   final Future<void> Function(Map draft)? save;
   final Future<Map> Function(Map draft, bool changed)? persist;
   final Future<void> Function(Map source)? login, search, variable, clearCookies;
+  final Future<void> Function(String action)? speechAction;
   final Future<void> Function(Map draft)? debug;
   final Future<List<Map>>? keys;
   final Future<List<String>> Function()? groups;
@@ -474,7 +476,13 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
     try {
       if (command == '粘贴' || command == '扫码') return await _paste(command == '扫码');
       if (command == '帮助') return await widget.help!(SourceGuide.ruleHelp);
+      if (widget.speech && const ['header', 'remove', 'log'].contains(command)) {
+        return await widget.speechAction!(command);
+      }
       final draft = _draft();
+      if (widget.speech && command == '登录' && draft['loginUrl'].trim().isEmpty) {
+        throw const FormatException('登录url不能为空');
+      }
       if (!widget.speech && const ['复制', '分享文本', '分享二维码'].contains(command)) {
         return await transferSource(context, draft, widget.rss, switch (command) {
           '分享文本' => SourceTransfer.text,
@@ -711,8 +719,13 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
             itemBuilder: (_) => [
               if (widget.speech) ...[
                 if (widget.login != null) readerMenuOption(menuText, '登录', context.label('login', '登录')),
+                if (widget.speechAction != null) ...[
+                  readerMenuOption(menuText, 'header', context.label('show_login_header', '查看登录头')),
+                  readerMenuOption(menuText, 'remove', context.label('del_login_header', '删除登录头')),
+                ],
                 readerMenuOption(menuText, '复制', context.label('copy_source', '拷贝源')),
                 readerMenuOption(menuText, '粘贴', context.label('paste_source', '粘贴源')),
+                if (widget.speechAction != null) readerMenuOption(menuText, 'log', context.label('log', '日志')),
                 if (widget.help != null) readerMenuOption(menuText, '帮助', context.label('help', '帮助')),
               ] else ...[
                 if (widget.login != null && '${edits.first['loginUrl'] ?? data['loginUrl'] ?? ''}'.trim().isNotEmpty)

@@ -601,11 +601,14 @@ class SourceRequestGroup {
   }
 }
 
-Map _sourceRequestPlan(Map source, String kind, String method, {Map options = const {}, bool withoutUserAgent = false}) =>
+Map _sourceRequestPlan(Map source, String kind, String method, {
+  Map options = const {}, bool withoutUserAgent = false, bool speechLogin = false,
+}) =>
     _plan({
       'action': 'request',
       'kind': kind,
       'method': method,
+      if (speechLogin) 'speechLogin': true,
       'headers': [
         if (!withoutUserAgent) ['User-Agent', sourceUserAgent],
         for (final headers in [_map(source['header']), _map(options['headers'])])
@@ -652,8 +655,12 @@ Future<_Response> _request(
       : bookFile
       ? 'book'
       : 'document';
+  final loginSource = speech ? speechLoginSource(source) : null;
+  if (loginSource != null && loginOrigin(loginSource).origin != url.origin) {
+    throw const FormatException('登录后不可切换朗读服务地址');
+  }
   final plan = _sourceRequestPlan(source, kind, metadata != null ? 'HEAD' : (options['method'] ?? 'GET').toString(),
-      options: options, withoutUserAgent: withoutUserAgent);
+      options: options, withoutUserAgent: withoutUserAgent, speechLogin: loginSource != null);
   final int limit = plan['limit'];
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   if (withoutUserAgent) client.userAgent = null;
@@ -698,7 +705,8 @@ Future<_Response> _request(
       for (final entry in (plan['headers'] as Map).entries) {
         request.headers.set(entry.key, entry.value);
       }
-      final session = plan['session'] && target.origin == url.origin ? await sourceSession(source, target) : null;
+      final session = plan['session'] && target.origin == url.origin && (!speech || count == 0 && loginSource != null)
+          ? await sourceSession(loginSource ?? source, target) : null;
       if (session != null) request.headers.set(HttpHeaders.cookieHeader, session.header);
       if (method == 'POST') {
         final body = options['body'] ?? '';
@@ -707,7 +715,9 @@ Future<_Response> _request(
       }
       final response = await request.close();
       final updates = response.headers[HttpHeaders.setCookieHeader];
-      if (session != null && !closed && updates != null) await session.receive(updates);
+      if (session != null && !closed && updates != null && (!speech || [1, true].contains(source['enabledCookieJar']))) {
+        await session.receive(updates);
+      }
       if (metadata != null) {
         if (response.statusCode < 400) metadata(response.headers);
         return (base: target, data: Uint8List(0), charset: '', status: response.statusCode,
@@ -741,10 +751,17 @@ Future<_Response> _request(
         message: response.reasonPhrase,
         contentType: response.headers.contentType?.toString(),
       );
-      if (speechChunk != null) {
+      if (speech) {
         final type = response.headers.contentType?.mimeType ?? '';
-        if (type.startsWith('text/') || type == 'application/json') throw const FormatException('未收到语音数据');
+        if (!_plan({'action': 'speechContent', 'pattern': source['contentType'] ?? '', 'mime': type})['matched']) {
+          throw const FormatException('朗读服务返回的音频类型与规则不符');
+        }
+        if ((source['loginCheckJs'] as String?)?.trim().isNotEmpty == true) {
+          await _checkSpeechLogin(source, target, response.statusCode, response.reasonPhrase, type);
+        }
         if (response.contentLength > limit) throw const FormatException('语音数据过大');
+      }
+      if (speechChunk != null) {
         var size = 0;
         await for (final chunk in response) {
           size += chunk.length;
@@ -805,6 +822,11 @@ Future<_Response> _request(
     if (release) _plan({'action': 'rate', 'key': rateKey});
   }
 }
+
+// Keep binary audio, headers and cookies outside the rule VM, including in
+// streaming mode. A failed login check must occur before any audio delivery.
+Future<void> _checkSpeechLogin(Map source, Uri target, int status, String message, String mime) =>
+    Isolate.run(() => checkSourceLogin(source, target, '', status, message, mime));
 
 Future<String> _decode(Uint8List data, String charset) => Isolate.run(() {
   if (charset.isEmpty || charset.toLowerCase().replaceAll('-', '') == 'utf8') {

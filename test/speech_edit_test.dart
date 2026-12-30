@@ -3,11 +3,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app_flutter/api.dart';
 import 'package:funread_app_flutter/library_rules.dart';
 import 'package:funread_app_flutter/reader_theme.dart';
 import 'package:funread_app_flutter/source_fields.dart';
+import 'package:funread_app_flutter/source_login.dart';
+import 'package:funread_app_flutter/source_session.dart';
 
 const _colors = {
   'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8,
@@ -27,6 +30,26 @@ const _engine = {
 };
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('登录表单使用原版 Map.get 读取字段，删除旧引擎不能删除同编号的新登录', () async {
+    final engine = {..._engine, 'loginUrl':
+        'function login() { source.putLoginHeader({Cookie:"sid="+source.getLoginInfoMap().get("id")}); }'};
+    final source = speechLoginSource(engine)!;
+    final cookie = loginCookie(source, loginRows(engine['loginUi']), ['fixture'], null);
+    expect(cookie, 'sid=fixture');
+    final updated = {...engine, 'lastUpdateTime': 99};
+    final login = speechLoginSource(updated)!;
+    final target = Uri.parse('https://example.invalid/tts');
+    await saveSession(source, cookie);
+    expect(await sourceCookie(source, target), cookie);
+    await saveSession(login, 'sid=new');
+    await clearSpeechLogin(engine);
+    expect(await sourceCookie(login, target), 'sid=new');
+    await clearSpeechLogin(updated);
+    expect(await sourceCookie(login, target), isNull);
+  });
+
   test('粘贴朗读对象和数组时只读首条的配置字段，忽略编号、版本和登录数据', () {
     for (final input in [_engine, [_engine, 123]]) {
       final parsed = pastedSpeechEngine(jsonEncode(input));
@@ -51,6 +74,9 @@ void main() {
       await db.importRules('httpTts', [_engine]);
       return (await db.speechEngines()).single;
     }))!;
+    final login = speechLoginSource(original)!;
+    final target = Uri.parse('https://example.invalid/tts');
+    await saveSession(login, 'sid=fixture');
     await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: _colors, child: Builder(
       builder: (context) => TextButton(
         onPressed: () => editSpeechEngine(context, db, original, _colors), child: const Text('编辑')),
@@ -80,6 +106,9 @@ void main() {
     addTearDown(() => platform.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
+    for (final label in ['登录', '查看登录头', '删除登录头', '拷贝源', '粘贴源', '日志', '帮助']) {
+      expect(find.text(label), findsOneWidget);
+    }
     await tester.tap(find.text('粘贴源'));
     await tester.pumpAndSettle();
     expect(text('name'), '新引擎');
@@ -92,6 +121,7 @@ void main() {
     }
     expect(page, findsNothing);
     final saved = (await tester.runAsync(db.speechEngines))!.single;
+    expect(await sourceCookie(login, target), isNull);
     expect(saved['id'], -29);
     expect(saved['lastUpdateTime'], greaterThan(original['lastUpdateTime']));
     expect(saved['name'], '新引擎');

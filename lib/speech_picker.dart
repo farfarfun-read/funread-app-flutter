@@ -5,6 +5,8 @@ import 'api.dart';
 import 'app_labels.dart';
 import 'library_rules.dart' show editSpeechEngine, speechEngineMenu;
 import 'selection_bar.dart';
+import 'source_login.dart' show showSpeechLogin;
+import 'source_session.dart' show clearSpeechLogin;
 
 typedef SpeechEngineSelection = ({Object value, String title, bool onlyBook});
 
@@ -41,11 +43,14 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
     });
     try {
       switch (action) {
+        case 'login':
+          await showSpeechLogin(context, engine!, ifNeeded: true);
         case 'edit':
           await editSpeechEngine(context, widget.db, engine, widget.colors);
         case 'delete':
           if (!await confirmSelectionDelete(context, widget.colors, name: engine!['name']) || !mounted) return;
           await widget.db.deleteSpeech(engine);
+          if ((engine['loginUrl'] as String?)?.trim().isNotEmpty == true) await clearSpeechLogin(engine);
         default:
           await widget.importRules!(action);
       }
@@ -110,6 +115,10 @@ class _SpeechEnginePickerState extends State<SpeechEnginePicker> {
               finish(row, false);
             } else {
               setState(() => _selected = row['id']);
+              final engine = row['value'];
+              if (engine is Map && (engine['loginUrl'] as String?)?.trim().isNotEmpty == true) {
+                _manage('login', engine);
+              }
             }
           },
           finish: (action) {

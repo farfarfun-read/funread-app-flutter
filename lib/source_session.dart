@@ -17,8 +17,29 @@ Uri loginOrigin(Map source) {
   return Uri.parse(url.origin);
 }
 
-String _id(Map source) =>
-    'login.${base64Url.encode(utf8.encode(jsonEncode([source['bookSourceUrl'], source['sourceUrl']])))}';
+String _id(Map source) => source[#speechEngine] is int
+    ? 'login.httpTts.${source[#speechEngine]}'
+    : 'login.${base64Url.encode(utf8.encode(jsonEncode([source['bookSourceUrl'], source['sourceUrl']])))}';
+
+/// Explicit HttpTTS logins live separately from books and feeds, including
+/// those that use the same HTTPS endpoint. Never persist the speech template.
+Map? speechLoginSource(Map engine) {
+  if ((engine['loginUrl'] as String?)?.trim().isNotEmpty != true) return null;
+  if (engine['id'] is! int || engine['lastUpdateTime'] is! int) throw const FormatException('请先保存朗读引擎');
+  final String url = engine['url'];
+  final base = url.split(RegExp(r',\s*\{')).first;
+  final origin = loginOrigin({'sourceUrl': base});
+  if (origin.authority.contains('%') || origin.authority.contains('{')) {
+    throw const FormatException('登录需要固定的 HTTPS 服务地址');
+  }
+  return {
+    #speechEngine: engine['id'], #session: true,
+    'sourceName': engine['name'], 'sourceUrl': origin.origin,
+    // A user-confirmed login header is independent of automatic cookie updates.
+    'enabledCookieJar': true,
+    for (final key in ['lastUpdateTime', 'loginUrl', 'loginUi', 'jsLib']) key: engine[key],
+  };
+}
 
 String cookieHeader(String raw) {
   if (raw.isEmpty || raw.length > 8192 || raw.contains(RegExp(r'[^\x20-\x7e]'))) {
@@ -84,6 +105,21 @@ Future<void> saveSession(Map source, String? raw) {
       await _storage.write(key: id, value: jsonEncode([origin.origin, revision, expires, cookieHeader(raw)]));
     }
     _logins.remove(id);
+  });
+}
+
+/// Remove only a session with the same revision. An edit/delete resolving
+/// after a new login must not clear credentials for the replacement engine.
+Future<void> clearSpeechLogin(Map engine) async {
+  if (engine['id'] is! int || engine['lastUpdateTime'] is! int) return;
+  final id = _id({#speechEngine: engine['id']});
+  await _withSession(id, () async {
+    final raw = await _storage.read(key: id);
+    if (raw == null) return;
+    if (jsonDecode(raw) case [_, int revision, _, _] when revision == engine['lastUpdateTime']) {
+      await _storage.delete(key: id);
+      _logins.remove(id);
+    }
   });
 }
 

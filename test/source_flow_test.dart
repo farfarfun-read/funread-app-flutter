@@ -166,9 +166,15 @@ void main() {
         case '/speech/retry':
           response.statusCode = 307;
           response.headers.set('location', '/speech/live');
-        case '/speech/live' || '/speech/cancel':
+        case '/speech/redirect':
+          response.statusCode = 302;
+          response.headers.set('location', '/speech/live');
+        case '/speech/json':
+          response.headers.contentType = ContentType.json;
+          response.write('{"error":"private"}');
+        case '/speech/live' || '/speech/ogg' || '/speech/cancel':
           response.bufferOutput = false;
-          response.headers.contentType = ContentType('audio', 'mpeg');
+          response.headers.contentType = ContentType('audio', uri.path == '/speech/ogg' ? 'ogg' : 'mpeg');
           response.contentLength = 5;
           response.add([11, 22, 33]);
           await response.flush();
@@ -263,7 +269,7 @@ void main() {
     });
     final engine = {
       'name': '示例',
-      'url': '$_origin/speech/live,{"method":"POST","body":"text={{speakText}}&rate={{speakSpeed}}"}',
+      'url': '$_origin/speech/ogg,{"method":"POST","body":"text={{speakText}}&rate={{speakSpeed}}"}',
       'header': {'Cookie': 'private', 'Authorization': 'private'},
       'contentType': 'audio/ogg',
     };
@@ -290,6 +296,57 @@ void main() {
     expect(source.failure, isNull);
     expect(requests.length, 1);
     expect(await onlineSpeech(engine, 'hello', 12, (_) {}), [11, 22, 33, 44, 55]);
+  }));
+
+  test('朗读登录与同源书源、其他引擎和新版本隔离，重定向不再附带登录头', () => connect(() async {
+    final engine = {
+      'id': 82, 'lastUpdateTime': 300, 'name': '测试',
+      'url': '$_origin/speech/live,{"method":"POST","body":"text={{speakText}}"}',
+      'loginUrl': '$_origin/login', 'enabledCookieJar': true,
+      'header': {'Cookie': 'forged=bad', 'Authorization': 'private'},
+    };
+    final login = speechLoginSource(engine)!;
+    final feed = {'sourceUrl': _origin, 'enabledCookieJar': true, 'lastUpdateTime': 300, #session: true};
+    await saveSession(feed, 'sid=feed');
+    Future<void> speak([Map? changes]) async {
+      final data = await onlineSpeech({...engine, ...?changes}, 'fixture', 10, (_) {});
+      expect(data, [11, 22, 33, 44, 55]);
+    }
+    await speak();
+    await saveSession(login, 'sid=voice');
+    await speak();
+    await speak({'id': 83});
+    await speak({'lastUpdateTime': 301});
+    await speak({'loginUrl': ''});
+    await speak({'url': '$_origin/speech/redirect'});
+    expect(requests.map((r) => r.cookie), [null, 'sid=voice', null, null, null, 'sid=voice', null]);
+    expect(requests.every((r) => r.authorization == null), isTrue);
+    expect(await sourceCookie(feed, Uri.parse(_origin)), 'sid=feed');
+    await saveSession(login, null);
+    await speak();
+    expect(requests.last.cookie, isNull);
+  }));
+
+  test('下载与流式合成均检查类型和登录脚本，不向播放器交付错误内容', () => connect(() async {
+    final engine = {
+      'id': 81, 'lastUpdateTime': 88, 'name': '测试', 'url': '$_origin/speech/live',
+      'contentType': 'audio/(mpeg|wav)',
+      'loginCheckJs': 'result.headers().get("Content-Type") == "audio/mpeg" ? result : false',
+    };
+    expect(await onlineSpeech(engine, 'fixture', 10, (_) {}), [11, 22, 33, 44, 55]);
+    for (final row in [
+      {...engine, 'url': '$_origin/speech/json', 'contentType': '.*'},
+      {...engine, 'url': '$_origin/article', 'contentType': ''},
+      {...engine, 'contentType': 'audio/ogg'},
+      {...engine, 'contentType': '('},
+      {...engine, 'loginCheckJs': 'false'},
+    ]) {
+      final chunks = <List<int>>[];
+      await expectLater(onlineSpeech(row, 'fixture', 10, (_) {}), throwsFormatException);
+      await expectLater(streamOnlineSpeech(row, 'fixture', 10, (_) {}, (chunk) async => chunks.add(chunk)),
+          throwsFormatException);
+      expect(chunks, isEmpty);
+    }
   }));
 
   test('朗读中途取消不等待剩余内容，同站 307 也不能重复提交正文', () => connect(() async {

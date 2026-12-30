@@ -14,6 +14,8 @@ import 'slide_selection.dart';
 import 'keyboard_assists.dart';
 import 'rule_edit.dart';
 import 'source_fields.dart';
+import 'source_login.dart' show showSpeechLogin, manageSpeechLogin;
+import 'source_session.dart' show clearSpeechLogin;
 import 'source_groups.dart';
 import 'replace_edit.dart';
 
@@ -78,6 +80,8 @@ Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map co
         rss: false,
         speech: true,
         colors: colors,
+        login: (engine) => showSpeechLogin(route, engine),
+        speechAction: (action) => manageSpeechLogin(route, current, action),
         help: (_) async {
           final text = await rootBundle.loadString('android/app/src/main/assets/web/help/md/httpTTSHelp.md');
           if (!route.mounted) return;
@@ -112,7 +116,11 @@ Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map co
             for (final field in ['header', 'loginUi', 'loginUrl', 'loginCheckJs', 'jsLib'])
               if (draft[field].isEmpty) field: null,
           });
+          final previous = current;
           current = saved;
+          if (previous != null && (previous['loginUrl'] as String?)?.trim().isNotEmpty == true) {
+            await clearSpeechLogin(previous);
+          }
           return saved;
         },
       ),
@@ -391,6 +399,7 @@ class _LibraryRulesState extends State<LibraryRules> {
             await db.changeReplacements([row!], enabled);
           } else if (tab == 4) {
             await db.deleteSpeech(row!);
+            if ((row['loginUrl'] as String?)?.trim().isNotEmpty == true) await clearSpeechLogin(row);
           } else if (tab == 3) {
             await db.editKey({'action': 'delete', 'index': index});
           } else {

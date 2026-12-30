@@ -363,7 +363,12 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
         return Object.freeze({body:()=>text, toString:()=>text});
       }});
       source.getLoginInfo = () => JSON.stringify(result);
-      source.getLoginInfoMap = () => result;
+      source.getLoginInfoMap = () => {
+        if (!Object.hasOwn(result,'get')) Object.defineProperty(result,'get',{
+          value: key => Object.hasOwn(result,key) ? result[key] : null
+        });
+        return result;
+      };
       source.putLoginHeader = value => loginHeader = typeof value === 'string' ? JSON.parse(value) : value;
       $script
       $action
@@ -487,6 +492,27 @@ Future<void> _showLoginHeader(BuildContext context, Map source, Uri origin) asyn
   if (copy != true || header == null || !context.mounted) return;
   if (await sourceCookie(active, origin) != cookie) throw const FormatException('登录状态已过期或变更');
   if (context.mounted) await Clipboard.setData(ClipboardData(text: header));
+}
+
+Future<void> showSpeechLogin(BuildContext context, Map engine, {bool ifNeeded = false}) async {
+  final source = speechLoginSource(engine);
+  if (source == null) throw const FormatException('登录url不能为空');
+  if (ifNeeded && await sourceCookie(source, loginOrigin(source)) != null) return;
+  if (context.mounted) await showSourceLogin(context, source);
+}
+
+Future<void> manageSpeechLogin(BuildContext context, Map? engine, String action) async {
+  if (action == 'log') {
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+    ));
+    return;
+  }
+  if (engine == null) throw const FormatException('尚未登录');
+  if (action == 'remove') return clearSpeechLogin(engine);
+  final source = speechLoginSource(engine);
+  if (source == null) throw const FormatException('尚未登录');
+  await _showLoginHeader(context, source, loginOrigin(source));
 }
 
 Future<void> showSourceLogin(BuildContext context, Map source) async {
