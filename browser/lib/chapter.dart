@@ -11,9 +11,11 @@ import 'catalog.dart';
 import 'notice.dart';
 import 'reading_settings.dart';
 import 'service.dart';
+import 'system_text.dart';
 
 class Chapter extends StatefulWidget {
-  const Chapter({super.key});
+  const Chapter({super.key, required this.onLeaving});
+  final ValueChanged<Future<void>> onLeaving;
   @override
   State<Chapter> createState() => _ChapterState();
 }
@@ -31,6 +33,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   final pdfChapters = <int>{};
   final pendingPages = <GlobalKey>{};
   final decodedImages = <(GlobalKey, int), String>{};
+  final imageOffsets = <(String?, double, double), double>{};
   Size? viewport;
   ({GlobalKey key, double top})? paragraphAnchor;
 
@@ -197,12 +200,14 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final size = MediaQuery.sizeOf(context);
+    final layoutChanged = viewport != null && (viewport!.width < 776) != (size.width < 776);
+    if (layoutChanged) catalogQuery = null;
     if (viewport != size && pdfChapters.contains(index)) {
       final page = currentPdfPage, id = generation;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (id == generation) showPdfPage(page);
       });
-    } else if (viewport != null && paragraphAnchor != null && (viewport!.width < 776) != (size.width < 776)) {
+    } else if (layoutChanged && paragraphAnchor != null) {
       final id = generation;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && id == generation) restoreParagraph();
@@ -538,7 +543,11 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
         return Center(child: ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
           child: ClipRRect(borderRadius: BorderRadius.circular(8), child: image)));
       }
-      spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: image));
+      final key = (style.fontFamily, style.fontSize!, style.height!);
+      final shift = imageOffsets.putIfAbsent(key, () => inlineImageShift(
+        service.config['font'], service.config['customFontName'], style));
+      spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle,
+        child: Transform.translate(offset: Offset(0, shift), child: image)));
     }
     appendText(offset, line.length);
     if (spans.isEmpty) return const SizedBox.shrink();
@@ -594,10 +603,16 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
     }
   }
 
+  // The desktop popover and phone drawer each keep their search until
+  // switching layouts or leaving this book.
+  String? catalogQuery;
+
   Future<void> catalog() async {
     final target = await showDialog<int>(context: context,
       barrierColor: MediaQuery.sizeOf(context).width < 776 ? const Color(0x80000000) : Colors.transparent,
-      builder: (_) => Catalog(chapters: chapters, current: index));
+      builder: (_) => Catalog(chapters: chapters, current: index,
+        initialQuery: catalogQuery, onQuery: (value) => catalogQuery = value));
+    catalogQuery ??= '';
     if (target != null && mounted) await load(target, sync: true);
   }
 
@@ -743,9 +758,10 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
           ])),
       ])) : Column(mainAxisSize: MainAxisSize.min, children: [
         for (final step in [-1, 1]) Container(width: 44, height: 44, foregroundDecoration: toolEdges(last: step > 0),
-          child: IconButton(color: color, padding: const EdgeInsets.only(bottom: 2),
-            tooltip: step < 0 ? '上一章' : '下一章', onPressed: loading ? null : () => turn(step),
-            icon: glyph(step < 0 ? 58920 : 58913))),
+          child: Semantics(label: step < 0 ? '上一章' : '下一章',
+            child: IconButton(color: color, padding: const EdgeInsets.only(bottom: 2),
+              onPressed: loading ? null : () => turn(step),
+              icon: glyph(step < 0 ? 58920 : 58913)))),
       ]);
     Widget bar(Widget child, bool top) => IgnorePointer(ignoring: !showTools, child: AnimatedSlide(
       offset: showTools ? Offset.zero : Offset(0, top ? -1 : 1), duration: const Duration(milliseconds: 220),
@@ -758,7 +774,7 @@ class _ChapterState extends State<Chapter> with NoticeOverlay {
       if (popped) {
         if (!leaving) save();
       } else if (temporary) {
-        leave();
+        widget.onLeaving(leave());
       } else if (direct) {
         save();
         returnToShelf();

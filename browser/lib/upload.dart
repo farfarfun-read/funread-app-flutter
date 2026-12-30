@@ -210,7 +210,7 @@ class _UploadBooksState extends State<UploadBooks> {
         decoration: BoxDecoration(color: subtle, border: Border.all(color: border), borderRadius: BorderRadius.circular(10)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
           Row(spacing: 12, children: [
-            Expanded(child: Tooltip(message: task.name, child: Text(task.name, overflow: TextOverflow.ellipsis,
+            Expanded(child: BrowserTitle(task.name, child: Text(task.name, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: ink, fontSize: 14, height: task.nameHeight, fontWeight: FontWeight.w500)))),
             label(task.size, 12, height: _Transfer.sizeHeight),
           ]),

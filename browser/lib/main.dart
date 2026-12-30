@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
@@ -11,28 +12,125 @@ import 'navigation.dart';
 import 'notice.dart';
 import 'service.dart';
 import 'sources.dart';
+import 'system_text.dart';
 import 'upload.dart';
 import 'web_icon.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized().ensureSemantics();
-  final standalone = <String, WidgetBuilder>{
-    '/chapter': (_) => const Chapter(),
+  runApp(MaterialApp.router(
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
+    routeInformationParser: _HashParser(),
+    routerDelegate: _BrowserRouter(),
+  ));
+}
+
+class _HashParser extends RouteInformationParser<String> {
+  @override
+  Future<String> parseRouteInformation(RouteInformation info) => SynchronousFuture(info.uri.path);
+
+  @override
+  RouteInformation restoreRouteInformation(String route) => RouteInformation(uri: Uri.parse(route));
+}
+
+// A named route must have a real browser history entry. Dialogs stay on the
+// current URL and the reader retains its normal exit and save handling.
+class _BrowserRouter extends RouterDelegate<String> with ChangeNotifier, PopNavigatorRouterDelegateMixin<String> {
+  late final pages = <String, WidgetBuilder>{
+    '/': (_) => Shelf(routes: history),
+    '/chapter': (_) => Chapter(onLeaving: (exit) => pendingExit = exit),
     '/bookSource': (_) => const Sources(book: true),
     '/rssSource': (_) => const Sources(book: false),
     '/navigation': (_) => const ServiceNavigation(),
     '/uploadBook': (_) => const UploadBooks(),
   };
-  runApp(MaterialApp(
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(fontFamily: 'Roboto', fontFamilyFallback: const ['Emoji'], useMaterial3: false),
+  Future<void>? pendingExit;
+  @override
+  final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+  @override
+  String currentConfiguration = '/';
+  late final history = _History((name) {
+    if (name == currentConfiguration) return;
+    currentConfiguration = name;
+    notifyListeners();
+  });
+
+  @override
+  Future<void> setNewRoutePath(String path) async {
+    final target = pages.containsKey(path) ? path : '/';
+    final nav = navigatorKey.currentState;
+    if (nav == null) {
+      currentConfiguration = target;
+      return;
+    }
+    if (target == currentConfiguration) return;
+    final top = history.routes.last;
+    if (top.settings.name == null) {
+      await nav.maybePop();
+      return;
+    }
+    if (currentConfiguration == '/chapter') {
+      // A preview asks whether to keep the book. Finish its confirmation and
+      // save/delete request before reporting a route to browser history.
+      pendingExit = null;
+      await nav.maybePop();
+      if (pendingExit case final exit?) await exit;
+      pendingExit = null;
+      if (!nav.mounted || currentConfiguration == '/chapter' || currentConfiguration == target) return;
+    }
+    const editors = {'/bookSource', '/rssSource'};
+    if (editors.contains(currentConfiguration) && editors.contains(target)) {
+      nav.pushReplacementNamed(target, arguments: top.settings.arguments);
+    } else if (history.routes.any((route) => route.settings.name == target)) {
+      nav.popUntil((route) => route.settings.name == target);
+    } else {
+      nav.pushNamed(target);
+    }
+  }
+
+  Route<void> createPage(RouteSettings settings) => MaterialPageRoute<void>(
+    settings: settings, builder: pages[settings.name]!);
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+    key: navigatorKey, observers: [history], initialRoute: currentConfiguration,
     // Direct links to local tools must not load a separately configured remote shelf.
-    onGenerateInitialRoutes: standalone.containsKey(Uri.base.fragment)
-        ? (route) => [MaterialPageRoute<void>(settings: RouteSettings(name: route), builder: standalone[route]!)]
-        : null,
-    home: const Shelf(),
-    routes: standalone,
-  ));
+    onGenerateInitialRoutes: (_, name) => [createPage(RouteSettings(name: name))],
+    onGenerateRoute: createPage,
+  );
+}
+
+class _History extends RouteObserver<PageRoute<dynamic>> {
+  _History(this.report);
+  final ValueChanged<String> report;
+  final routes = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    routes.add(route);
+    super.didPush(route, previousRoute);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    routes.remove(route);
+    super.didPop(route, previousRoute);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => routes.remove(route);
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = routes.indexOf(oldRoute!);
+    routes[index] = newRoute!;
+  }
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    final name = topRoute.settings.name;
+    if (name != null) report(name);
+  }
 }
 
 String dateLabel(int time) {
@@ -46,12 +144,13 @@ String dateLabel(int time) {
 }
 
 class Shelf extends StatefulWidget {
-  const Shelf({super.key});
+  const Shelf({super.key, required this.routes});
+  final RouteObserver<PageRoute<dynamic>> routes;
   @override
   State<Shelf> createState() => _ShelfState();
 }
 
-class _ShelfState extends State<Shelf> with NoticeOverlay {
+class _ShelfState extends State<Shelf> with NoticeOverlay, RouteAware {
   final search = TextEditingController();
   List<Json> books = [];
   Json? recent = readRecent();
@@ -68,7 +167,26 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.routes.subscribe(this, ModalRoute.of(context)! as PageRoute<dynamic>);
+  }
+
+  // Forward can reopen a chapter without going through open(). Reload on
+  // every return from a page, including a source editor, but not a dialog.
+  @override
+  void didPopNext() {
+    web.document.title = '书架';
+    search.clear();
+    results = null;
+    socket?.close();
+    socket = null;
+    load();
+  }
+
+  @override
   void dispose() {
+    widget.routes.unsubscribe(this);
     socket?.close();
     search.dispose();
     super.dispose();
@@ -173,13 +291,6 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
       if (!mounted) return;
       selectBook(book);
       await Navigator.pushNamed(context, '/chapter');
-      if (!mounted) return;
-      web.document.title = '书架';
-      search.clear();
-      results = null;
-      socket?.close();
-      socket = null;
-      await load();
     } catch (e) {
       if (mounted) notify(e.toString());
     } finally {
@@ -296,9 +407,10 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         Text('趣读', style: TextStyle(color: primary, fontFamily: 'Noto Serif CJK SC',
           fontWeight: FontWeight.bold, fontSize: 26, height: 37/26, letterSpacing: 26 * .04)),
         Material(color: surface, shape: CircleBorder(side: BorderSide(color: border)),
-          child: IconButton(onPressed: toggle, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(
-            width: 24, height: 24), tooltip: night ? '切换浅色模式' : '切换深色模式',
-            icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: secondary))),
+          child: BrowserTitle(night ? '切换浅色模式' : '切换深色模式', label: true,
+            child: IconButton(onPressed: toggle, padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+              icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: secondary)))),
       ])),
       const SizedBox(height: 8),
       Text('书香随行 · FunRead', style: TextStyle(fontSize: 13, height: 19/13, fontWeight: FontWeight.w500, color: secondary)),
@@ -333,7 +445,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
         const SizedBox(height: 28), history, const SizedBox(height: 24), status,
         const Spacer(),
         Row(children: [
-          Tooltip(message: 'GitHub', child: Semantics(link: true, label: 'FunRead GitHub',
+          BrowserTitle('GitHub', child: Semantics(link: true, label: 'FunRead GitHub',
             child: TextButton(style: chip.copyWith(side: const WidgetStatePropertyAll(BorderSide.none),
               minimumSize: const WidgetStatePropertyAll(Size.square(34)), padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
               onPressed: () => web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer'),
@@ -342,13 +454,8 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)
             Padding(padding: const EdgeInsets.only(right: 10), child: OutlinedButton(
               style: chip,
-              onPressed: () async {
-                await Navigator.pushNamed(context, '/${link.key}');
-                if (mounted) {
-                  web.document.title = '书架';
-                  setState(() {});
-                }
-              }, child: Text(link.value))),
+              onPressed: () => Navigator.pushNamed(context, '/${link.key}'),
+              child: Text(link.value))),
         ]),
       ],
     ]);

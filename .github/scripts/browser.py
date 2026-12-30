@@ -17,6 +17,7 @@ base = "http://127.0.0.1:1122"
 book = dict(name="离线山海", author="林雪", bookUrl="https://source.invalid/书?a=1&b=2",
             totalChapterNum=1, durChapterIndex=0, durChapterPos=0, durChapterTitle="第一章",
             latestChapterTitle="第一章", durChapterTime=1700000000000, lastCheckTime=1700000000000)
+inline_bounds = {}
 responses = {
     "/saveBook": "", "/deleteBook": "",
     "/deleteBookSources": "", "/deleteRssSources": "",
@@ -199,6 +200,99 @@ def replay(browser, version, checkout):
             page.set_viewport_size({"width": 1366, "height": 900})
             print(version, name, "source layout, selection and dropdown matched")
 
+    def check_editor_history():
+        page.goto("about:blank")
+        routes = base + ("/flutter/#/" if flutter else "/vue/index.html#/")
+        page.goto(routes + "bookSource")
+        expect(page).to_have_title("书源管理")
+        debug = page.get_by_role("tab", name="调试源", exact=True)
+        debug.click()
+        expect(debug).to_have_attribute("aria-selected", "true")
+        keyword = (page.get_by_role("textbox", name="搜索书名、作者", exact=True)
+                   if flutter else page.get_by_placeholder("搜索书名、作者"))
+        keyword.click()
+        type_field("纸上春风")
+
+        def check_mode(book_mode):
+            expect(page).to_have_url(routes + ("bookSource" if book_mode else "rssSource"))
+            expect(page).to_have_title("书源管理" if book_mode else "订阅源管理")
+            expect(debug).to_have_attribute("aria-selected", "true")
+            if book_mode:
+                page.mouse.click(860, 109)
+                expect(page.locator("input:focus").first).to_have_value("纸上春风")
+
+        for book_mode in [False, True]:
+            label = "书源" if book_mode else "订阅源"
+            if flutter:
+                page.get_by_role("button", name=label, exact=True).click()
+            else:
+                page.get_by_role("link", name=label, exact=True).click()
+            check_mode(book_mode)
+        length = page.evaluate("history.length")
+        for move in [page.go_back, page.go_forward]:
+            for book_mode in [False, True]:
+                move(wait_until="commit")
+                check_mode(book_mode)
+                assert page.evaluate("history.length") == length
+        print(version, "editor back, forward and debug keyword matched")
+
+    def check_shortcut_chords():
+        def button(label):
+            if flutter:
+                return page.get_by_role("button", name=label, exact=True)
+            group = ".menu" if label == "快捷键" else ".el-dialog:visible"
+            return page.locator(group + " button").filter(has_text=label)
+
+        button("快捷键").click()
+        edit = button("编辑")
+        expect(edit).to_have_count(9)
+        save = button("保存")
+        keys = [("Shift", "Control", "g"), ("Numpad1",), ("NumpadEnter",), ("a", "b")]
+        for i, chord in enumerate(keys):
+            edit.nth(i).click()
+            expect(save).to_be_disabled()
+            for key in chord:
+                page.keyboard.down(key)
+            for key in reversed(chord):
+                page.keyboard.up(key)
+            page.keyboard.press("Escape")
+            expect(save).to_be_enabled()
+        save.click()
+        expect(edit).to_have_count(0)
+        saved = page.evaluate("JSON.parse(localStorage.funread_web_hotkeys)")
+        assert saved[:4] == [["⇧", "⌃", "G"], ["end"], ["enter"], ["A", "B"]], saved
+        form = "flt-semantics textarea" if flutter else "#source-edit textarea:visible"
+        page.locator(form).first.click()
+        type_field("即刻生成", replace=True)
+        page.get_by_role("tab", name="调试源", exact=True).click()
+        page.mouse.click(860, 24)
+        page.keyboard.press("NumpadEnter")
+        expect(page.get_by_role("tab", name="编辑源", exact=True)).to_have_attribute("aria-selected", "true")
+        page.mouse.click(865, 159)
+        generated = page.locator("textarea:focus").first.input_value()
+        assert json.loads(generated)["bookSourceUrl"] == "即刻生成", generated
+        print(version, "shortcut chords and keypad source generation matched")
+
+        # Temporarily visiting the shelf preserves the form and its independently
+        # generated JSON. The new field value has not been generated or saved.
+        page.locator(form).first.click()
+        type_field("未保存地址", replace=True)
+        if flutter:
+            page.mouse.click(37, 26)
+        else:
+            page.locator(".brand-link").click()
+        expect(page).to_have_title("书架")
+        if flutter:
+            page.get_by_role("button", name="书源管理", exact=True).click()
+        else:
+            page.locator('a[href$="/bookSource"]').first.click()
+        expect(page).to_have_title("书源管理")
+        page.locator(form).first.click()
+        expect(page.locator("textarea:focus").first).to_have_value("未保存地址")
+        page.mouse.click(865, 159)
+        expect(page.locator("textarea:focus").first).to_have_value(generated)
+        print(version, "source draft and generated JSON survived a shelf visit")
+
     def check_illustrated_reader():
         # One image placeholder, the indent and each UTF-16 code unit count.
         # Release the image only after the previously saved paragraph is visible.
@@ -212,12 +306,18 @@ def replay(browser, version, checkout):
         image = BytesIO()
         Image.new("RGB", (540, 600), (203, 37, 55)).save(image, format="PNG")
         pending = []
+        released = False
 
         def serve_illustrated(route):
             url = urlsplit(route.request.url)
             query = parse_qs(url.query)
+            if url.path == "/image" and query.get("path") == ["badge.png"]:
+                assert query == dict(path=["badge.png"], url=[illustrated["bookUrl"]], width=["24"]), query
+                return route.fulfill(content_type="image/png", body=image.getvalue())
             if url.path == "/image":
                 assert query == dict(path=["99"], url=[illustrated["bookUrl"]], width=["800"]), query
+                if released:
+                    return route.fulfill(content_type="image/png", body=image.getvalue())
                 pending.append(route)
                 return
             if url.path not in fixture:
@@ -256,6 +356,7 @@ def replay(browser, version, checkout):
                     break
                 reader.wait_for_timeout(50)
             assert len(pending) == 1, pending
+            released = True
             pending.pop().fulfill(content_type="image/png", body=image.getvalue())
             reader.wait_for_function("""() => [...document.images].some(e => e.naturalWidth === 540 &&
                 Math.abs(e.getBoundingClientRect().height - 600) < 1)""")
@@ -271,6 +372,38 @@ def replay(browser, version, checkout):
                             Math.abs(e.getBoundingClientRect().width - width) < 1)""", arg=min(540, width - 42))
                         expect_line("测试段15。", 120)
             print(version, "delayed illustration, UTF-16 progress and page turns matched")
+            for visit in range(2):
+                if visit:
+                    reader.go_forward(wait_until="commit")
+                    expect_line("测试段4。", 48)
+                latest = f"更新第{visit + 1}次"
+                fixture["/getBookshelf"] = [dict(illustrated, latestChapterTitle=latest)]
+                with reader.expect_request(base + "/saveBookProgress") as saved:
+                    reader.go_back(wait_until="commit")
+                progress = json.loads(saved.value.post_data)
+                assert progress["name"] == illustrated["name"] and progress["durChapterPos"] == 48, progress
+                expect(reader).to_have_title("书架")
+                reader.wait_for_function("""title => [...document.querySelectorAll('flt-semantics, .book')]
+                    .some(n => [n.textContent, n.getAttribute('aria-label')].some(s => s?.includes(title)))""",
+                    arg=latest)
+            print(version, "chapter progress and shelf refresh after browser navigation matched")
+
+            # The minimum text size exposes baseline padding in an HTML image host.
+            fixture["/getReadConfig"] = '{"fontSize":12,"spacing":{"line":0.4}}'
+            fixture["/getBookContent"] = '甲<img src="badge.png">乙'
+            reader.evaluate("sessionStorage.chapterPos = '0'")
+            reader.goto("about:blank")
+            reader.goto(base + ("/flutter/#/chapter" if flutter else "/vue/index.html#/chapter"))
+            badge = reader.locator('img[src*="badge.png"]')
+            expect(badge).to_have_count(1)
+            badge.wait_for(state="visible")
+            reader.wait_for_function("""() => document.querySelector('img[src*="badge.png"]')?.naturalWidth === 540""")
+            bounds = badge.bounding_box()
+            assert bounds and abs(bounds["height"] - 12) < 0.1, bounds
+            inline_bounds[version] = bounds
+            expected = inline_bounds["original-diagnostic"]
+            assert all(abs(bounds[key] - expected[key]) < 0.25 for key in bounds), (expected, bounds)
+            print(version, "inline image bounds matched", bounds)
         finally:
             reader.close()
 
@@ -423,6 +556,26 @@ def replay(browser, version, checkout):
         page.mouse.move(0, 0)
         page.wait_for_timeout(300)
 
+    def check_catalog_filter():
+        page.mouse.click(910, 34)
+        type_field("没有这一章", replace=True)
+        missing = page.get_by_text("未找到匹配章节", exact=True)
+        expect(missing).to_be_visible()
+        box = missing.bounding_box()
+        assert box and abs(box["y"] - 191) < 1, box
+        type_field(" 第一 ", replace=True)
+        expect(missing).to_be_hidden()
+        page.mouse.click(1230, 300)
+        expect(page.locator("input:focus")).to_have_count(0)
+        page.wait_for_timeout(400)
+        page.mouse.click(244, 32)
+        expect(page.get_by_text("(1/1)", exact=True)).to_be_visible()
+        page.wait_for_timeout(400)
+        page.mouse.click(910, 34)
+        expect(page.locator("input:focus").first).to_have_value(" 第一 ")
+        page.wait_for_timeout(400)
+        print(version, "catalog empty state and reopened query matched")
+
     def reader_menus():
         for label, suffix, token, y in [("目录", "catalog", "(1/1)", 32), ("设置", "settings", "无限加载", 91)]:
             if flutter:
@@ -435,6 +588,8 @@ def replay(browser, version, checkout):
             page.mouse.move(0, 0)
             page.wait_for_timeout(400)
             page.screenshot(path=out / f"{version}-chapter-{suffix}.png")
+            if suffix == "catalog":
+                check_catalog_filter()
             page.mouse.click(1230, 300)
             if not flutter:
                 expect(page.locator(".el-popover:visible").filter(has_text=token)).to_have_count(0)
@@ -1306,6 +1461,8 @@ def replay(browser, version, checkout):
                         .some(n => n.textContent.includes('书架空空如也'))""")
                     assert page.evaluate("localStorage.remoteUrl") == base + "/reader/"
             check_source_controls()
+            check_editor_history()
+            check_shortcut_chords()
             check_illustrated_reader()
             check_pdf_reader()
             assert not errors, errors
@@ -1405,6 +1562,8 @@ def replay(browser, version, checkout):
                 expect(page.locator(locator)).to_contain_text(expected)
                 page.screenshot(path=out / f"{version}-{route}-direct.png")
         check_source_controls()
+        check_editor_history()
+        check_shortcut_chords()
         check_illustrated_reader()
         assert not errors, errors
         return snapshots

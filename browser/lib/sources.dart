@@ -16,10 +16,32 @@ import 'source_choice.dart';
 import 'system_text.dart';
 import 'web_icon.dart';
 
+@JS('funreadSourceShortcut')
+external JSFunction? get _sourceShortcut;
+@JS('funreadSourceShortcut')
+external set _sourceShortcut(JSFunction? value);
+
 // Imported source files may contain numeric strings or the numbers themselves.
 num? _numberValue(Object? value) {
   final parsed = value is num ? value : value is String ? num.tryParse(value) : null;
   return parsed != null && parsed.isFinite ? parsed : null;
+}
+
+// The form and the last generated JSON are independent. The original store
+// keeps both while visiting the shelf, and resets both on a mode switch or reload.
+class _SourceDraft {
+  _SourceDraft(this.book, this.form);
+  final bool book;
+  Json form;
+  String? output;
+}
+
+// Switching between editors keeps the surrounding controls until the user
+// leaves both editors.
+class _EditorSession {
+  String keyword = '', filter = '';
+  final selected = <String>{};
+  final sections = <bool, String>{};
 }
 
 class Sources extends StatefulWidget {
@@ -40,16 +62,24 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   bool jsonEdited = false;
   bool emptyObject = false;
   bool formatWarning = false;
-  final keyword = TextEditingController();
+  TextEditingController? _keyword;
+  TextEditingController get keyword => _keyword ??= TextEditingController(text: session.keyword);
   final storage = web.window.localStorage;
   final tabs = const {'editTab': '编辑源', 'editDebug': '调试源', 'editList': '源列表', 'editHelp': '帮助信息'};
   late final schema = rootBundle.loadString('schemas/${widget.book ? 'book' : 'rss'}.json')
       .then((value) => jsonDecode(value) as Json);
-  late Json current = empty();
-  String section = 'base';
-  late final previous = ModalRoute.settingsOf(context)?.arguments as (String, Set<String>, String)?;
-  late String tab = previous?.$3 ?? (tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab');
-  late String filter = previous?.$1 ?? '';
+  static _SourceDraft? retained;
+  late final _SourceDraft draft;
+  Json get current => draft.form;
+  set current(Json value) => draft.form = value;
+  late final session = ModalRoute.settingsOf(context)?.arguments as _EditorSession? ?? _EditorSession();
+  String get section => session.sections[widget.book] ?? 'base';
+  set section(String value) => session.sections[widget.book] = value;
+  // A manual selection survives visiting the shelf, but only toolbar
+  // actions update localStorage and therefore the next page load.
+  static String? activeTab;
+  String get tab => activeTab ??= tabs.containsKey(storage.getItem('tabName')) ? storage.getItem('tabName')! : 'editTab';
+  String get filter => session.filter;
   final log = TextEditingController();
   final logScroll = ScrollController();
   int revision = 0;
@@ -60,7 +90,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   set sources(List<Json> rows) => lists[widget.book] = rows;
   static final failures = {true: <String>{}, false: <String>{}};
   Set<String> get failedUrls => failures[widget.book]!;
-  late final selected = previous?.$2 ?? <String>{};
+  Set<String> get selected => session.selected;
   bool busy = false;
   bool pulling = false;
   String get kind => widget.book ? 'BookSource' : 'RssSource';
@@ -98,14 +128,15 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
 
   @override
   void dispose() {
-    web.document.removeEventListener('keydown', shortcut);
+    if (_sourceShortcut == shortcut) _sourceShortcut = null;
+    web.window.removeEventListener('blur', clearShortcuts);
     socket?.close();
     for (final node in fieldFocus.values) {
       node.dispose();
     }
     jsonFocus.dispose();
     text.dispose();
-    keyword.dispose();
+    _keyword?.dispose();
     log.dispose();
     logScroll.dispose();
     super.dispose();
@@ -126,13 +157,14 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   // that generate, pull or push a source change the next page's default tab.
   void select(String key, {bool remember = false}) {
     if (remember) storage.setItem('tabName', key);
-    setState(() => tab = key);
+    setState(() => activeTab = key);
   }
 
   void showEditor(Json item) {
     jsonEdited = false;
     emptyObject = item.isEmpty;
     text.text = emptyObject ? '' : pretty.convert(item);
+    draft.output = text.text;
   }
 
   Json? parseEditor() {
@@ -425,7 +457,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       '清除历史': WebIcons.deleteFilled, '调试源': WebIcons.videoPlay, '保存源': WebIcons.check,
     };
 
-  late final JSFunction shortcut;
+  late final JSFunction shortcut, clearShortcuts;
+  final heldKeys = <String, String>{};
+  final intercepted = <String>{};
+  ValueChanged<List<String>>? capture;
   late List<List<String>> bindings = readBindings();
 
   List<List<String>> readBindings() {
@@ -450,71 +485,89 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     _ => key.length == 1 ? key.toUpperCase() : key.toLowerCase(),
   };
 
+  String keyId(web.KeyboardEvent event) => event.code.isEmpty ? event.key : event.code;
+
+  // hotkeys-js preserves the order in which the keys went down, including
+  // multiple letters. A keypad key can instead be a navigation key with Num Lock off.
   List<String> keys(web.KeyboardEvent event) {
     final key = event.key;
     final code = event.code;
-    return [
-      if (event.ctrlKey) '⌃', if (event.altKey) '⌥',
-      if (event.shiftKey) '⇧', if (event.metaKey) '⌘',
-      if (!['Control', 'Alt', 'Shift', 'Meta'].contains(key))
-        if (code.startsWith('Key') || code.startsWith('Digit')) code.substring(code.length - 1)
-        else if (code.startsWith('Numpad')) 'num_${code.substring(6).toLowerCase()}'
-        else bindingKey(key),
-    ];
+    heldKeys[keyId(event)] = switch (code) {
+      _ when code.startsWith('Key') || code.startsWith('Digit') => code.substring(code.length - 1),
+      'NumpadDecimal' when event.keyCode == 46 => 'del',
+      _ when code.startsWith('Numpad') && key.length == 1 => 'num_${code.substring(6).toLowerCase()}',
+      'Backquote' => '`', 'Minus' => '-', 'Equal' => '=', 'BracketLeft' => '{', 'BracketRight' => '}',
+      'Backslash' => r'\', 'Semicolon' => ';', 'Quote' => "'", 'Comma' => ',', 'Period' => '.', 'Slash' => '/',
+      _ => bindingKey(key),
+    };
+    return heldKeys.values.toSet().toList();
   }
 
   @override
   void initState() {
     super.initState();
+    if (retained?.book != widget.book) retained = _SourceDraft(widget.book, empty());
+    draft = retained!;
+    if (draft.output case final output?) {
+      text.text = output;
+      emptyObject = output.isEmpty;
+    }
     jsonFocus.addListener(() {
       if (!mounted || jsonFocus.hasFocus || !jsonEdited) return;
       jsonEdited = false;
       final item = parseEditor();
       if (item != null) showEditor(item);
     });
-    shortcut = ((web.KeyboardEvent event) {
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      final pressed = keys(event);
-      for (var i = 0; i < bindings.length; i++) {
-        final match = bindings[i];
-        if (match.isNotEmpty && match.length == pressed.length && match.every((key) => pressed.contains(bindingKey(key)))) {
-          event.preventDefault();
-          act(actions.keys.elementAt(i));
-          break;
-        }
-      }
+    shortcut = onShortcut.toJS;
+    clearShortcuts = ((web.Event _) {
+      heldKeys.clear();
+      intercepted.clear();
     }).toJS;
-    web.document.addEventListener('keydown', shortcut);
+    web.window.addEventListener('blur', clearShortcuts);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == true) _sourceShortcut = shortcut;
+  }
+
+  void onShortcut(web.KeyboardEvent event) {
+    final id = keyId(event);
+    if (event.type == 'keyup') {
+      heldKeys.remove(id);
+      // Avoid sending an unmatched key-up to the engine.
+      if (intercepted.remove(id)) event.stopImmediatePropagation();
+      return;
+    }
+    final record = capture;
+    if (record == null && ModalRoute.of(context)?.isCurrent != true) return;
+    final pressed = keys(event);
+    final index = record == null ? bindings.indexWhere((match) => match.isNotEmpty &&
+      match.length == pressed.length && match.every((key) => pressed.contains(bindingKey(key)))) : -1;
+    if (record == null && index < 0) return;
+    intercepted.add(id);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (record != null) {
+      record(pressed);
+    } else {
+      act(actions.keys.elementAt(index));
+    }
   }
 
   Future<void> shortcuts() async {
     final draft = readBindings();
-    int? recording;
-    StateSetter? update;
-    final listener = ((web.KeyboardEvent event) {
-      final row = recording;
-      if (row == null || update == null) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      update!(() {
-        if (event.key == 'Escape' && keys(event).length == 1) {
-          recording = null;
-        } else {
-          draft[row] = keys(event);
-        }
-      });
-    }).toJS;
-    web.window.addEventListener('keydown', listener, true.toJS);
+    heldKeys.clear();
     try {
       await showDialog<void>(context: context, barrierColor: const Color(0x80000000), builder: (ctx) => StatefulBuilder(builder: (_, redraw) {
-        update = redraw;
         final size = MediaQuery.sizeOf(ctx);
-        final enabled = recording == null;
+        final enabled = capture == null;
         final disabled = Color(night ? 0xff6c6e72 : 0xffa8abb2);
         return PopScope<void>(
           canPop: enabled,
           onPopInvokedWithResult: (popped, _) {
-            if (!popped) redraw(() => recording = null);
+            if (!popped) redraw(() => capture = null);
           },
           child: Dialog(
             backgroundColor: Colors.transparent, alignment: Alignment.topCenter, elevation: 0,
@@ -560,7 +613,13 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                     ]))),
                 TextButton.icon(onPressed: !enabled ? null : () => redraw(() {
                   draft[i] = [];
-                  recording = i;
+                  capture = (pressed) => redraw(() {
+                    if (pressed.length == 1 && pressed.first == 'esc') {
+                      capture = null;
+                    } else {
+                      draft[i] = pressed;
+                    }
+                  });
                   notify('按ESC键或者点击空白处结束录入', info: true);
                 }), style: TextButton.styleFrom(foregroundColor: subtle,
                   disabledForegroundColor: disabled, padding: EdgeInsets.zero, visualDensity: VisualDensity.standard,
@@ -573,7 +632,8 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
       }));
     } finally {
       dismissNotice();
-      web.window.removeEventListener('keydown', listener, true.toJS);
+      capture = null;
+      heldKeys.clear();
     }
   }
 
@@ -709,7 +769,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
         SizedBox(height: 32, child: TextFormField(initialValue: filter,
           decoration: searchDecoration('筛选源'),
           style: TextStyle(color: subtle, fontSize: 14),
-          onChanged: (v) => setState(() => filter = v))),
+          onChanged: (v) => setState(() => session.filter = v))),
         const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
           action('打开', WebIcons.folder, busy ? null : importFile),
@@ -758,13 +818,14 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                     borderRadius: BorderRadius.circular(2)),
                     child: marked ? const Icon(Icons.check, color: Colors.white, size: 11) : null),
                   const SizedBox(width: 8),
-                  Expanded(child: Tooltip(message: title, child: Text(title, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: marked || failed ? tint : subtle,
-                      fontFamilyFallback: const ['Emoji'])))),
+                  Expanded(child: BrowserTitle(title,
+                    child: Text(title, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: marked || failed ? tint : subtle,
+                        fontFamilyFallback: const ['Emoji'])))),
                 ])))),
               Semantics(container: true, excludeSemantics: true, button: true, label: '编辑 $title', onTap: edit,
                 child: Center(child: SizedBox(width: 44, height: 32, child: IconButton(
-                  tooltip: '编辑 $title', icon: Icon(WebIcons.edit, size: 14, color: subtle), onPressed: edit)))),
+                  icon: Icon(WebIcons.edit, size: 14, color: subtle), onPressed: edit)))),
             ]));
         })),
       ]);
@@ -772,6 +833,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     if (tab == 'editDebug') return Column(children: [
       if (widget.book) ...[
         SizedBox(height: 32, child: TextField(controller: keyword, decoration: searchDecoration('搜索书名、作者'),
+          onChanged: (value) => session.keyword = value,
           style: TextStyle(fontSize: 14, color: subtle), onSubmitted: (_) => act('调试源', restart: true))),
         const SizedBox(height: 4),
       ],
@@ -901,7 +963,7 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
                 child: TextButton(onPressed: () {
                   if (book != widget.book) {
                     Navigator.pushReplacementNamed(context, book ? '/bookSource' : '/rssSource',
-                      arguments: (filter, selected, tab));
+                      arguments: session);
                   }
                 }, style: TextButton.styleFrom(visualDensity: VisualDensity.standard,
                   minimumSize: const Size(44, 25), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -913,9 +975,10 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
           const Spacer(),
           Padding(padding: const EdgeInsets.only(top: 2),
             child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: line)),
-              child: IconButton(onPressed: () => act('主题'), tooltip: night ? '切换浅色模式' : '切换深色模式',
-                constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
-                icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle)))),
+              child: BrowserTitle(night ? '切换浅色模式' : '切换深色模式', label: true,
+                child: IconButton(onPressed: () => act('主题'), padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                  icon: Icon(night ? WebIcons.sunny : WebIcons.moon, size: 12, color: subtle))))),
         ])),
       Expanded(flex: flex, child: form),
     ]);

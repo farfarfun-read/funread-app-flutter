@@ -4,7 +4,11 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <style>flutter-view { overflow-x: clip; }</style>
+  <style>
+    flutter-view { overflow-x: clip; }
+    /* Keep small reader images at the top of the platform view's line box. */
+    flt-platform-view > img { display: block; }
+  </style>
   <link rel="icon" href="favicon.ico">
   <title>书架</title>
 </head>
