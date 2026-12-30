@@ -6,10 +6,15 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style>
     flutter-view { overflow-x: clip; }
-    /* The semantics tree is transparent. Draw the browser's focus ring on the visible tab. */
+    /* The semantics tree is transparent. Draw the browser's focus ring on the visible control. */
     flutter-view:has([role="tab"]:focus-visible) .source-tab-focus {
       border-radius: 3px;
       box-shadow: 0 0 2px 2px inset;
+    }
+    flutter-view:has([role="button"]:focus-visible) .source-tool-focus {
+      border-radius: 4px;
+      outline: 2px solid;
+      outline-offset: 1px;
     }
     /* The engine supplies the full field bounds, including native padding and borders. */
     flt-semantics[role="dialog"] input, flt-semantics textarea { box-sizing: border-box; }

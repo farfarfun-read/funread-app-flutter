@@ -265,6 +265,95 @@ def replay(browser, version, checkout):
                 previous = selected
             print(version, name, "source tab order and arrow navigation matched")
 
+        def check_toolbar(name):
+            night = name == "rssSource"
+            toggle = page.get_by_role("button", name=re.compile("^切换[浅深]色模式$"))
+            switch = page.evaluate("localStorage.funread_web_dark === '1'") != night
+
+            def switch_theme(dark):
+                # This editor may have inherited the alternate endpoint from
+                # the connection dialog. A theme write must follow it.
+                endpoint = page.evaluate("localStorage.getItem('remoteUrl')") or base + "/"
+                assert endpoint in (base + "/", base + "/reader/"), endpoint
+                path = urlsplit(endpoint).path + "saveReadConfig"
+                if path == "/reader/saveReadConfig":
+                    responses[path] = ""
+                try:
+                    with page.expect_response(base + path) as saved:
+                        toggle.click()
+                    request = saved.value.request
+                    assert request.method == "POST" and (request.post_data_json["theme"] == 6) == dark
+                    assert page.evaluate("localStorage.funread_web_dark") == ("1" if dark else "0")
+                finally:
+                    if path == "/reader/saveReadConfig":
+                        del responses[path]
+
+            if switch:
+                switch_theme(night)
+            expect(toggle).to_have_accessible_name("切换浅色模式" if night else "切换深色模式")
+            page.get_by_role("tab", name="基础", exact=True).click()
+            page.mouse.move(15, 8)
+            blue, light, outline, danger = (("5e8bff", "1e2845", "9cb9ff", "854040") if night
+                                             else ("105ffa", "e8f0ff", "70a0ff", "fab6b6"))
+            active = "4873e6" if night else "0d4cc9"
+            red = "f78989" if night else "c45656"
+            hover_blue = "7da2ff" if night else "4080ff"
+            # Check both the edge and the fill. A plain button changes only
+            # its border when pressed, while the other three change both.
+            colors = {
+                "推送源": (("bccfff" if night else "a0c0ff", light), (blue, light)),
+                "清空表单": (("f56c6c",) * 2, (red,) * 2),
+                "调试源": ((blue,) * 2, (active,) * 2),
+                "保存源": ((hover_blue,) * 2, (active,) * 2),
+            }
+
+            def button(label):
+                return page.get_by_role("button", name=label, exact=True)
+
+            def sample(label, xs, expected):
+                box = button(label).bounding_box()
+                assert box and box["width"] == 108 and box["height"] == 32, box
+                strip = dict(x=int(box["x"]) - 4, y=int(box["y"]) + 12, width=16, height=1)
+                # Wait for the focus outline or the 100 ms color transition.
+                for _ in range(6):
+                    image = Image.open(BytesIO(page.screenshot(clip=strip))).convert("RGB")
+                    actual = tuple(bytes(image.getpixel((x + 4, 0))).hex() for x in xs)
+                    if actual == expected:
+                        return
+                raise AssertionError((name, label, expected, actual))
+
+            for label in ["推送源", "拉取源", "生成源", "编辑源", "清空表单", "撤销操作", "清除历史", "调试源", "保存源", "快捷键"]:
+                page.keyboard.press("Tab")
+                expect(button(label)).to_be_focused()
+                if label in colors:
+                    sample(label, (-3, -2), (danger if label.startswith("清") else outline,) * 2)
+
+            before = len(writes), len(commands)
+            current_tab = page.get_by_role("tab", selected=True).all_text_contents()
+            for label, (hover, pressed) in colors.items():
+                button(label).hover()
+                sample(label, (0, 7), hover)
+                page.mouse.down()
+                try:
+                    sample(label, (0, 7), pressed)
+                finally:
+                    page.mouse.move(15, 8)
+                    page.mouse.up()
+            assert (len(writes), len(commands)) == before
+            assert page.get_by_role("tab", selected=True).all_text_contents() == current_tab
+            # The ten buttons wrap and shrink to content width in a narrow editor.
+            page.set_viewport_size({"width": 390, "height": 900})
+            expect(button("推送源")).to_have_css("width", "94px")
+            for label, x, width in [("推送源", 46, 94), ("清空表单", 134, 108), ("调试源", 155, 94),
+                                    ("保存源", 257, 94), ("快捷键", 148, 94)]:
+                box = button(label).bounding_box()
+                assert box and (box["x"], box["width"], box["height"]) == (x, width, 32), (label, box)
+            page.set_viewport_size({"width": 1366, "height": 900})
+            expect(button("推送源")).to_have_css("width", "108px")
+            if switch:
+                switch_theme(not night)
+            print(version, name, "toolbar keyboard focus, hover and press matched")
+
         def resize_selection(value):
             page.keyboard.press("Control+a")
             for width in (900, 1366):
@@ -304,6 +393,7 @@ def replay(browser, version, checkout):
             page.goto(base + ("/flutter/#/" if flutter else "/vue/index.html#/") + name)
             expect(page).to_have_title(title)
             check_tab_order(name)
+            check_toolbar(name)
             page.locator("flt-semantics textarea" if flutter else "#source-edit textarea:visible").first.click()
             type_field("跨屏编辑", replace=True)
             resize_selection("跨屏编辑")

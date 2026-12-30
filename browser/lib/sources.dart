@@ -70,6 +70,9 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   final text = TextEditingController();
   final jsonFocus = FocusNode();
   final shortcutsFocus = FocusNode();
+  final toolbarStates = <String, WidgetStatesController>{};
+  WidgetStatesController? pressedButton;
+  late final JSFunction buttonPress, buttonRelease;
   final fieldFocus = <Json, FocusNode>{};
   final choiceMenus = <Json, MenuController>{};
   final fieldSizes = <Json, _SourceTextSize>{};
@@ -145,6 +148,12 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   void dispose() {
     if (_sourceShortcut == shortcut) _sourceShortcut = null;
     web.window.removeEventListener('blur', clearShortcuts);
+    web.window.removeEventListener('pointerdown', buttonPress);
+    web.window.removeEventListener('pointerup', buttonRelease);
+    web.window.removeEventListener('pointercancel', buttonRelease);
+    for (final states in toolbarStates.values) {
+      states.dispose();
+    }
     socket?.close();
     for (final node in fieldFocus.values) {
       node.dispose();
@@ -536,7 +545,24 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
     clearShortcuts = ((web.Event _) {
       heldKeys.clear();
       intercepted.clear();
+      releaseButton();
     }).toJS;
+    // Web semantics debounces pointer downs while waiting for a DOM click.
+    // Paint :active immediately, leaving the actual action to OutlinedButton.
+    buttonPress = ((web.PointerEvent event) {
+      final target = event.target;
+      if (busy || !event.isPrimary || event.button != 0 || pressedButton != null ||
+          target == null || !target.isA<web.Element>() || _sourceShortcut != shortcut) return;
+      const attr = 'flt-semantics-identifier';
+      final id = (target as web.Element).closest('[$attr^="source-tool-"]')?.getAttribute(attr);
+      pressedButton = toolbarStates[id]?..update(WidgetState.pressed, true);
+    }).toJS;
+    buttonRelease = ((web.PointerEvent event) {
+      if (event.isPrimary) releaseButton();
+    }).toJS;
+    web.window.addEventListener('pointerdown', buttonPress);
+    web.window.addEventListener('pointerup', buttonRelease);
+    web.window.addEventListener('pointercancel', buttonRelease);
     web.window.addEventListener('blur', clearShortcuts);
   }
 
@@ -751,28 +777,66 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
   Widget actionLabel(IconData icon, String label) => Row(mainAxisSize: MainAxisSize.min, spacing: 6,
     children: [Icon(icon, size: 14), Text(label)]);
 
+  void releaseButton() {
+    pressedButton?.update(WidgetState.pressed, false);
+    pressedButton = null;
+  }
+
   Widget tools(bool narrow) {
     final buttons = <Widget>[];
     for (final e in {...actions, '快捷键': WebIcons.setting}.entries) {
       final danger = e.key.startsWith('清');
       final debug = e.key == '调试源';
       final save = e.key == '保存源';
-      final tint = danger ? const Color(0xfff56c6c) : blue;
-      final edge = save ? blue : danger ? Color(night ? 0xff854040 : 0xfffab6b6)
-          : debug ? Color(night ? 0xff9cb9ff : 0xff70a0ff) : line;
-      final fill = save ? blue : danger ? Color(night ? 0xff2b1d1d : 0xfffef0f0)
-          : debug ? Color(night ? 0xff1e2845 : 0xffe8f0ff) : surface;
-      buttons.add(SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton(
+      final pale = Color(night ? 0xff1e2845 : 0xffe8f0ff);
+      const red = Color(0xfff56c6c);
+      final outline = danger ? Color(night ? 0xff854040 : 0xfffab6b6) : Color(night ? 0xff9cb9ff : 0xff70a0ff);
+      ({Color ink, Color fill, Color edge}) colors(Set<WidgetState> states) {
+        final pressed = states.contains(WidgetState.pressed);
+        if (!states.contains(WidgetState.disabled) && (pressed || states.contains(WidgetState.hovered))) {
+          if (!danger && !save && !debug) {
+            return (ink: blue, fill: pale, edge: pressed ? blue : Color(night ? 0xffbccfff : 0xffa0c0ff));
+          }
+          final fill = switch ((danger, pressed)) {
+            (true, true) => Color(night ? 0xfff78989 : 0xffc45656),
+            (true, false) => red,
+            (false, true) => Color(night ? 0xff4873e6 : 0xff0d4cc9),
+            (false, false) => save ? Color(night ? 0xff7da2ff : 0xff4080ff) : blue,
+          };
+          return (ink: Colors.white, fill: fill, edge: fill);
+        }
+        if (danger) return (ink: red, fill: Color(night ? 0xff2b1d1d : 0xfffef0f0), edge: outline);
+        if (debug) return (ink: blue, fill: pale, edge: outline);
+        if (save) return (ink: Colors.white, fill: blue, edge: blue);
+        return (ink: subtle, fill: surface, edge: line);
+      }
+      final id = 'source-tool-${e.key}';
+      buttons.add(Semantics(identifier: id, child: SizedBox(width: narrow ? null : 108, height: 32, child: OutlinedButton(
+        statesController: toolbarStates.putIfAbsent(id, WidgetStatesController.new),
         focusNode: e.key == '快捷键' ? shortcutsFocus : null,
         onPressed: busy ? null : e.key == '快捷键' ? shortcuts : () => act(e.key),
-        style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.symmetric(horizontal: narrow ? 16 : 0),
+        clipBehavior: Clip.none,
+        style: ButtonStyle(
+          animationDuration: const Duration(milliseconds: 100),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: narrow ? 16 : 0)),
           visualDensity: VisualDensity.standard,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: 0),
-          side: BorderSide(color: edge), backgroundColor: fill,
-          foregroundColor: save ? Colors.white : debug || danger ? tint : subtle),
-        child: actionLabel(e.value, e.key),
-      )));
+          side: WidgetStateProperty.resolveWith((states) => BorderSide(color: colors(states).edge)),
+          backgroundColor: WidgetStateProperty.resolveWith((states) => colors(states).fill),
+          foregroundColor: WidgetStateProperty.resolveWith((states) => colors(states).ink),
+          backgroundBuilder: (_, states, child) => Stack(fit: StackFit.passthrough, clipBehavior: Clip.none,
+            children: [child!, if (states.contains(WidgetState.focused)) Positioned.fill(
+              child: _focusRing('source-tool-focus', outline))]),
+          foregroundBuilder: (_, states, icon) {
+            final palette = colors(states);
+            return Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+              icon!, SystemLabel(e.key, 14, palette.ink, palette.fill, height: 20 / 14, weight: 500,
+                transition: 'color .1s, background-color .1s'),
+            ]);
+          }),
+        child: Icon(e.value, size: 14),
+      ))));
     }
     final group = Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: buttons);
     if (narrow) return Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: group);
@@ -1164,6 +1228,14 @@ class _SourcesState extends State<Sources> with NoticeOverlay {
 
 // Horizontal tab headers show one page of labels at a time on narrow screens.
 // Both the form and the output pane keep their own scroll position.
+Widget _focusRing(String name, Color color) => IgnorePointer(child: ExcludeSemantics(child: ExcludeFocus(
+  child: HtmlElementView.fromTagName(tagName: 'div', key: ValueKey(color), onElementCreated: (view) {
+    (view as web.HTMLDivElement)
+      ..className = name
+      ..style.pointerEvents = 'none'
+      ..style.color = '#${color.toARGB32().toRadixString(16).substring(2)}';
+  }))));
+
 class _SourceTabs extends StatefulWidget {
   const _SourceTabs(this.labels, this.active, this.select, this.ink, this.accent, this.secondary, this.surface);
   final Map<String, String> labels;
@@ -1244,14 +1316,6 @@ class _SourceTabsState extends State<_SourceTabs> {
     }, child: SizedBox(width: arrowWidth, height: 40, child: Center(child: RotatedBox(
       quarterTurns: step < 0 ? 1 : 3, child: Icon(WebIcons.arrowDown, color: widget.secondary, size: 12))))));
 
-  Widget focusRing() => IgnorePointer(child: ExcludeSemantics(child: ExcludeFocus(
-    child: HtmlElementView.fromTagName(tagName: 'div', key: ValueKey(widget.accent), onElementCreated: (view) {
-      (view as web.HTMLDivElement)
-        ..className = 'source-tab-focus'
-        ..style.pointerEvents = 'none'
-        ..style.color = '#${widget.accent.toARGB32().toRadixString(16).substring(2)}';
-    }))));
-
   @override
   Widget build(BuildContext context) {
     final keys = widget.labels.keys;
@@ -1271,7 +1335,7 @@ class _SourceTabsState extends State<_SourceTabs> {
                 foregroundDecoration: active ? BoxDecoration(border: Border(bottom: BorderSide(color: widget.accent, width: 2))) : null,
                 child: SystemLabel(widget.labels[key]!, 14, active || hovered == key ? widget.accent : widget.ink,
                   widget.surface, weight: 500))),
-            if (node.hasFocus) Positioned.fill(child: focusRing()),
+            if (node.hasFocus) Positioned.fill(child: _focusRing('source-tab-focus', widget.accent)),
           ])));
     }
     return Row(children: [
