@@ -686,11 +686,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           final file = files.file(i);
           if (await file.exists()) return file.readAsBytes();
         }
-        if (source == null) throw const FormatException('未找到当前书源');
-        if ((book['type'] as int) & 64 != 0) {
-          return mangaImage(db, url, row['url'], images[i], source, refresh: refresh);
+        final current = _source;
+        if (current == null || current['bookSourceUrl'] != source?['bookSourceUrl']) {
+          throw const FormatException('未找到当前书源');
         }
-        return sourceImage(images[i], source);
+        if ((book['type'] as int) & 64 != 0) {
+          return mangaImage(db, url, row['url'], images[i], current, refresh: refresh);
+        }
+        return sourceImage(images[i], current);
       }
       final int converter = _style['converter'] ?? 0;
       FilteredChapter filtered = pdf == null
@@ -2042,12 +2045,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final row = await db.source(false, id);
       if (!mounted || request != _request) return;
       switch (action) {
-        case 'login':
-          await showSourceLogin(context, row);
-        case 'edit':
-          await editLibrarySource(context, db, false, row: row);
+        case 'login' || 'edit':
+          if (action == 'login') {
+            await showSourceLogin(context, row);
+          } else {
+            await editLibrarySource(context, db, false, row: row);
+          }
           if (!mounted || request != _request) return;
-          final updated = await db.runtimeSource(await db.source(false, id));
+          // A renamed source no longer owns this book or its saved chapters.
+          final saved = await db.findSource(false, id);
+          final updated = saved == null ? null : await db.runtimeSource(saved);
           if (mounted && request == _request) setState(() => _source = updated);
         case 'disable':
           await db.changeSources(false, [row], '禁用');

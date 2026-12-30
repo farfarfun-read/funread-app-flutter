@@ -514,6 +514,52 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('阅读菜单编辑书源改地址后保留当前章节和原缓存，撤下旧书源入口', (tester) async {
+    final db = await _library(tester);
+    const origin = 'https://old.invalid', moved = 'https://new.invalid', url = 'read-on-edit';
+    final row = (await tester.runAsync(() async {
+      await db.importSources(false, false, [{'bookSourceUrl': origin, 'bookSourceName': '原书源'}]);
+      final source = await db.source(false, origin);
+      await db.onlineBook({
+        'origin': origin, 'bookUrl': url, 'tocUrl': 'toc', 'name': '缓存书', 'author': '甲',
+      }, [
+        {'title': '第一章', 'url': 'c', 'volume': false, 'vip': false, 'pay': false},
+      ], source['lastUpdateTime']);
+      final row = (await db.directory(url)).single;
+      await db.cacheText(source, row, const ChapterContent('离线正文'));
+      return row;
+    }))!;
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: url, recordTime: false, fontSize: 20, style: const {'preDownloadNum': 0},
+      dark: false, onFontSize: (_) {}, onStyle: (_) {},
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('原书源'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑书源'));
+    final address = find.byKey(const ValueKey((0, 'bookSourceUrl')));
+    await _waitFor(tester, address);
+    await tester.pumpAndSettle();
+    await tester.enterText(address, moved);
+    await tester.tap(find.byTooltip('保存'));
+    await _waitFor(tester, find.byTooltip('章节操作'));
+    await tester.pumpAndSettle();
+    await _waitFor(tester, find.descendant(of: find.byType(AppBar), matching: find.text('书源')));
+    await tester.pumpAndSettle();
+    expect(find.text('原书源'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.widget<ReadingPages>(pages).text, contains('离线正文'));
+    expect(await tester.runAsync(() => db.cachedText(row)), '离线正文');
+    expect((await tester.runAsync(() => db.book(url)))!['origin'], origin);
+    expect(await tester.runAsync(() => db.findSource(false, origin)), isNull);
+    expect((await tester.runAsync(() => db.source(false, moved)))!['bookSourceName'], '原书源');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('旧缓存阅读和编辑器隐藏空格实体，跨页搜索和原有书签跳转仍使用旧位置', (tester) async {
     final db = await _library(tester);
     const url = 'cached-reader';
