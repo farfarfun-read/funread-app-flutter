@@ -1095,7 +1095,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               case 'contributors':
                 await link('$project/graphs/contributors');
               case 'baseline':
-                await link('https://github.com/farfarfun-read/funread-app/tree/2c7cffd');
+                await link('https://github.com/farfarfun-read/funread-android/tree/2c7cffd');
               case 'update_log' || 'releases':
                 await link('$project/releases');
               case 'check_update':

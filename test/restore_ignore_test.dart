@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/restore_ignore.dart';
+import 'package:funread_app/restore_ignore.dart';
 
 void main() {
   testWidgets('toggling restore exclusions changes only the addressed group on each tap', (tester) async {

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_input.dart';
+import 'package:funread_app/reader_input.dart';
 
 void main() {
   const channel = MethodChannel('funread/readerSurface');

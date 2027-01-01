@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/qr_actions.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/qr_actions.dart';
 
 void main() {
   test('rejects truncated frame and invalid stride before scanning', () {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/check_source.dart';
+import 'package:funread_app/check_source.dart';
 
 void main() {
   testWidgets('source validation keeps a search path and requires the chapter prerequisites', (tester) async {

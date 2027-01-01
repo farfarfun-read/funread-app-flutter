@@ -2,15 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/diagnostics.dart';
-import 'package:funread_app_flutter/logs.dart';
+import 'package:funread_app/diagnostics.dart';
+import 'package:funread_app/logs.dart';
 
 void main() {
   test('diagnostics keep bounded app frames without credentials or paths across restarts', () async {
     final root = await Directory.systemTemp.createTemp();
     addTearDown(() => root.delete(recursive: true));
     final log = Diagnostics()..attach(root);
-    final stack = StackTrace.fromString('package:funread_app_flutter/main.dart:10:2\n/private/secret');
+    final stack = StackTrace.fromString('package:funread_app/main.dart:10:2\n/private/secret');
     for (var n = 0; n < 21; n++) {
       log.record('Dart', const FormatException('secret'), stack, crash: true);
     }

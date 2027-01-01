@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/wait.dart';
+import 'package:funread_app/wait.dart';
 
 void main() {
   testWidgets('opening a file shows the compact spinner and a loading label', (tester) async {

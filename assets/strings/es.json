@@ -91,7 +91,7 @@
   "offline_cache_s": "precarga el o los capítulos(s) seleccionado(s) en Almacenamiento en caché",
   "change_origin": "Cambiar origen",
   "about_description": "An open-source Android e-book reader by farfarfun with custom book sources, local multi-format e-books, RSS feeds, TTS/audiobooks, and a built-in Web UI.",
-  "app_share_description": "FunRead download link:\nhttps://github.com/farfarfun-read/funread-app/releases",
+  "app_share_description": "FunRead download link:\nhttps://github.com/farfarfun-read/funread-android/releases",
   "version_name": "Versión %s",
   "pt_background_verification": "Verificación en segundo plano",
   "ps_background_verification": "podrá utilizar con libertad cuando se verifique la fuente del libro",

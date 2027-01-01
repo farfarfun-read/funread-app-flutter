@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/dict.dart';
+import 'package:funread_app/dict.dart';
 
 void main() {
   for (final count in [0, 4, 5]) {

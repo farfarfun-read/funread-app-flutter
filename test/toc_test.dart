@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/toc.dart';
+import 'package:funread_app/toc.dart';
 
 void main() {
   testWidgets('the table of contents scopes searches, sorting and exports to the active tab', (tester) async {

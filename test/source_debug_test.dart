@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/source_debug.dart';
+import 'package:funread_app/source_debug.dart';
 
 void main() {
   testWidgets('debug shortcuts clear stale logs and preserve live links', (tester) async {

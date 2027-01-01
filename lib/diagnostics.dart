@@ -27,7 +27,7 @@ class Diagnostics {
 
   void record(String area, Object error, StackTrace? stack, {bool crash = false}) {
     // Never persist exception text, request data, file paths or book content.
-    final frames = RegExp(r'package:funread_app_flutter/[\w/]+\.dart:\d+(?::\d+)?')
+    final frames = RegExp(r'package:funread_app/[\w/]+\.dart:\d+(?::\d+)?')
         .allMatches(stack?.toString() ?? '').take(12).map((m) => m[0]);
     final entry = ['${DateTime.now()}  $area  ${error.runtimeType}', ...frames].join('\n');
     final rows = crash ? crashes : events;

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/link_rule.dart';
+import 'package:funread_app/link_rule.dart';
 
 void main() {
   testWidgets('cover search rule keeps the enabled flag, saves edits and restores defaults', (tester) async {

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/audio.dart';
+import 'package:funread_app/audio.dart';
 
 void main() {
   testWidgets('audio seek keeps milliseconds during updates and timer sends each change', (tester) async {

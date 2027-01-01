@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/themes.dart';
-import 'package:funread_app_flutter/reader_theme.dart';
+import 'package:funread_app/themes.dart';
+import 'package:funread_app/reader_theme.dart';
 
 void main() {
   testWidgets('工具栏菜单贴右边，长列表保留滚动，返回或点击外侧不提交选择', (tester) async {

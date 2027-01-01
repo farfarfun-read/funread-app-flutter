@@ -26,7 +26,7 @@ Future<void> main(List<String> args) async {
     }
     await RustBuilder(
       assetName: 'api.dart',
-      cratePath: '../funread-app-api',
+      cratePath: '../funread-app-engine',
       extraCargoBuildArgs: const ['--locked'],
       extraCargoEnvironmentVariables: environment,
     ).run(input: input, output: output);

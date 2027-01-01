@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/file_manager.dart';
+import 'package:funread_app/file_manager.dart';
 
 void main() {
   test('自带和手动导出保留同名文件并拒绝越界路径、链接及失效目录', () async {

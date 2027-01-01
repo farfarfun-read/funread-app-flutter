@@ -116,7 +116,7 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
               Wrap(alignment: WrapAlignment.center, spacing: 18, children: [
                 for (final (label, url) in [
                   ('帮助文档', 'help/index.html'),
-                  ('FunRead GitHub', 'https://github.com/farfarfun-read/funread-app'),
+                  ('FunRead GitHub', 'https://github.com/farfarfun-read/funread-android'),
                   ('farfarfun', 'https://github.com/farfarfun'),
                 ]) Semantics(link: true, child: InkWell(onTap: () {
                   if (url.startsWith('https:')) {

@@ -4,15 +4,15 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/library_home.dart';
-import 'package:funread_app_flutter/library_offline.dart';
-import 'package:funread_app_flutter/library_web.dart';
-import 'package:funread_app_flutter/library_sources.dart' show sourceImportLink;
-import 'package:funread_app_flutter/library_reader.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
-import 'package:funread_app_flutter/source_reader.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/library_home.dart';
+import 'package:funread_app/library_offline.dart';
+import 'package:funread_app/library_web.dart';
+import 'package:funread_app/library_sources.dart' show sourceImportLink;
+import 'package:funread_app/library_reader.dart';
+import 'package:funread_app/reading_settings.dart';
+import 'package:funread_app/source_reader.dart';
 
 Future<bool> stopFromWorker(String token) => Isolate.run(() => stopWebListeners(token));
 

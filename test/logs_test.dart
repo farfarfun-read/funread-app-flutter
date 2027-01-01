@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/logs.dart';
+import 'package:funread_app/logs.dart';
 
 void main() {
   testWidgets('rich text keeps the toolbar fixed while Flutter renders selectable Markdown', (tester) async {

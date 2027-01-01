@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/shelf_settings.dart';
+import 'package:funread_app/shelf_settings.dart';
 
 void main() {
   testWidgets('320dp 书架布局按原版等分视图和排序，放大系统字体后可滚动选择并确认', (tester) async {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_choice.dart';
+import 'package:funread_app/reader_choice.dart';
 
 void main() {
   testWidgets('style edits keep spaces and cancellation does not submit text', (tester) async {

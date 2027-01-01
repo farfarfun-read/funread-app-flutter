@@ -90,7 +90,7 @@
   "offline_cache_s": "Lưu trữ các chương đã chọn vào bộ nhớ đệm",
   "change_origin": "Đổi nguồn",
   "about_description": "An open-source Android e-book reader by farfarfun with custom book sources, local multi-format e-books, RSS feeds, TTS/audiobooks, and a built-in Web UI.",
-  "app_share_description": "FunRead download link:\nhttps://github.com/farfarfun-read/funread-app/releases",
+  "app_share_description": "FunRead download link:\nhttps://github.com/farfarfun-read/funread-android/releases",
   "version_name": "Phiên bản %s",
   "pt_background_verification": "Xác minh trong nền",
   "ps_background_verification": "Bạn có thể thao tác tự do khi đang xác minh nguồn sách",

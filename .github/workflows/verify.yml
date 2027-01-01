@@ -113,8 +113,8 @@ jobs:
         run: |
           revision=$(cat api.rev)
           [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-          git clone --depth=1 --revision="$revision" https://github.com/farfarfun-read/funread-app-api.git ../funread-app-api
-          bash ../funread-app-api/scripts/checkout-core.sh
+          git clone --depth=1 --revision="$revision" https://github.com/farfarfun-read/funread-app-engine.git ../funread-app-engine
+          bash ../funread-app-engine/scripts/checkout-core.sh
       - &rust-dependencies
         id: cargo
         name: Restore Cargo dependencies for Flutter hooks
@@ -127,7 +127,7 @@ jobs:
           path: &cargo-files |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            .dart_tool/hooks_runner/shared/funread_app_flutter/build/*/target
+            .dart_tool/hooks_runner/shared/funread_app/build/*/target
             !**/target/**/incremental
             !**/target/**/libfunread_app_*
             !**/target/**/funread_app_*
@@ -318,7 +318,7 @@ jobs:
       - name: Fetch the v1.3.1 ARM64 baseline for coexistence or reverse restore
         if: env.BUILD_MODE == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.search_check)
         run: |
-          curl -fsSL --retry 3 -o build/baseline.apk https://github.com/farfarfun-read/funread-app/releases/download/v1.3.1/funread_app_1.3.1_arm64-v8a.apk
+          curl -fsSL --retry 3 -o build/baseline.apk https://github.com/farfarfun-read/funread-android/releases/download/v1.3.1/funread_app_1.3.1_arm64-v8a.apk
           echo '2576a3e0f36239e55cd9cbfd0c025a92d251cc096a220fb863850a2b915e9593  build/baseline.apk' | sha256sum -c -
       - name: Prepare only the ARM64 package and fixtures
         run: |

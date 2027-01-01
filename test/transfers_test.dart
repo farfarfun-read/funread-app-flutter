@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/transfers.dart';
+import 'package:funread_app/transfers.dart';
 
 void main() {
   test('timeout cancels active owners once and ignores a late event after restart', () async {

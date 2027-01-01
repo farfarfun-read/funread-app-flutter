@@ -5,9 +5,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/fonts.dart';
-import 'package:funread_app_flutter/font_files.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
+import 'package:funread_app/fonts.dart';
+import 'package:funread_app/font_files.dart';
+import 'package:funread_app/reading_settings.dart';
 
 void main() {
   test('自选字体按主题隔离，读取旧版单文件，损坏的替换不覆盖已有字体', () async {
