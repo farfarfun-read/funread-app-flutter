@@ -248,6 +248,30 @@ void main() {
     expect(browser.controller.mode, JavaScriptMode.unrestricted);
   });
 
+  testWidgets('订阅直链使用无脚本播放器，刷新保持视频而非打开原站', (tester) async {
+    final browser = _Browser();
+    WebViewPlatform.instance = browser;
+    const feed = 'https://feed.invalid/rss';
+    const link = 'https://media.invalid/show.MP4?part=1';
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => openWeb(context, _Articles(), '视频', link,
+        article: const {'origin': feed, 'link': link},
+        source: const {'sourceUrl': feed, 'enableJs': 1}),
+      child: const Text('打开'),
+    ))));
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    final player = browser.controller;
+    expect(player.mode, JavaScriptMode.disabled);
+    expect(player.player, contains(link));
+    await tester.tap(find.byTooltip('刷新'));
+    await tester.pumpAndSettle();
+    expect(player.links, [link, link]);
+    expect(player.reloads, 0);
+    expect(await player.delegate.navigate(const NavigationRequest(url: 'https://other.invalid', isMainFrame: true)),
+        NavigationDecision.prevent);
+  });
+
   testWidgets('无匹配来源的原文网页禁用脚本，只处理主框架已识别的导入，回退先回网页历史再回离线正文', (tester) async {
     final browser = _Browser();
     WebViewPlatform.instance = browser;

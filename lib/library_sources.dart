@@ -2619,7 +2619,8 @@ class _WebPageState extends State<_WebPage> {
       widget.source?[#rssRequest] != null || (widget.source?['ruleContent'] ?? '').trim().isNotEmpty);
   bool get _returnToArticle => _body.isNotEmpty && (_controller != null || _error != null);
 
-  Future<Uri> _address() async => _video != null ? widget.uri : _filteredUri ?? sourceUri(await _controller?.currentUrl() ?? widget.uri.toString());
+  Future<Uri> _address() async =>
+      _video != null ? widget.uri : _filteredUri ?? sourceUri(await _controller?.currentUrl() ?? widget.uri.toString());
   Narration? _voice;
   FlutterTts? _tts;
   int _part = 0, _generation = 0;
@@ -2647,7 +2648,7 @@ class _WebPageState extends State<_WebPage> {
     _video = null;
     // A detached Android WebView can continue playing until it is collected.
     if (web != null && web.platform is AndroidWebViewController) {
-      unawaited(web.loadHtmlString('').onError<PlatformException>((_, _) {}));
+      unawaited(web.loadHtmlString('<!doctype html><title></title>').onError<PlatformException>((_, _) {}));
     }
   }
 
@@ -2927,7 +2928,7 @@ class _WebPageState extends State<_WebPage> {
             if (!active()) return;
             final page = _page;
             try {
-              final back = await web.canGoBack();
+              final back = media == null && await web.canGoBack();
               if (!active() || page != _page) return;
               setState(() => _canBack = back);
               final title = (await web.getTitle())?.trim() ?? '';

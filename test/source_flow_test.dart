@@ -1736,6 +1736,32 @@ void main() {
     expect(requests, hasLength(4));
   }));
 
+  test('RSS 视频附件相对订阅地址解析，保留正文并随收藏离线重开', () => connect(() async {
+    final db = await _library();
+    final feed = '$_origin/news/rss';
+    routes['/news/rss'] = '<rss><channel><item><title>片段</title><link>/articles/1</link>'
+        '<description>预告</description><enclosure type="video/mp4" url="movie.mp4?a=1&amp;b=2"/></item>'
+        '<item><title>无效</title><link>/articles/2</link><description>保留</description>'
+        '<enclosure type="video/mp4" url="file:///private"/></item>'
+        '<item><title>内嵌</title><link>/articles/3</link><description><![CDATA[<video src="/first"></video>]]></description>'
+        '<enclosure type="video/mp4" url="other.mp4"/></item></channel></rss>';
+    addTearDown(() => routes.remove('/news/rss'));
+    await db.importSources(true, false, [{'sourceName': '本地视频', 'sourceUrl': feed}]);
+    final source = await db.runtimeSource(await db.source(true, feed));
+    final rows = await subscribe(source, '', feed);
+    expect(rows, hasLength(3));
+    expect(articleBody(rows[1]), '保留');
+    expect(articleBody(rows[2]), '<video src="/first"></video>');
+    await db.saveArticles(source, '', rows);
+    final link = '$_origin/articles/1';
+    await db.starArticle(feed, link);
+    final saved = await db.favorite(feed, link);
+    expect(saved!['description'], '预告');
+    expect(articleBody(saved), contains('$_origin/news/movie.mp4?a=1&amp;b=2'));
+    expect(articleBody(saved), contains('预告'));
+    expect(requests.map((r) => r.uri.path), ['/news/rss']);
+  }));
+
   test('订阅页面和图片逐次校验重定向目标，过滤来源凭据并保留自定义用户代理', () => connect(() async {
     final source = {
       'sourceUrl': _origin, 'enabledCookieJar': 1, 'lastUpdateTime': 12, #session: true,

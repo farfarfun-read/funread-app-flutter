@@ -2280,8 +2280,16 @@ Future<({List<Map> items, String? next, String url})> subscriptionPage(
     final rows = elements == null ? parseFeed(body) : _rssRows(elements, context);
     final items = <Map>[];
     for (final row in rows) {
-      final link = _rssLink(row['link'], base);
+      final video = _rssLink(row.remove('video'), base);
+      final link = _rssLink(row['link'], base) ?? video;
       if (link == null || (row['title'] ?? '').trim().isEmpty) continue;
+      if (video != null) {
+        final body = articleBody(row);
+        if (!RegExp(r'<video\b', caseSensitive: false).hasMatch(body)) {
+          final src = const HtmlEscape(HtmlEscapeMode.attribute).convert(video);
+          row['content'] = '<video controls src="$src"></video>$body';
+        }
+      }
       items.add({
         ...row,
         'link': link,
