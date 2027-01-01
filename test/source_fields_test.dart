@@ -11,6 +11,24 @@ import 'package:funread_app/reader_theme.dart';
 import 'package:funread_app/source_fields.dart';
 
 void main() {
+  testWidgets('视频源只填列表和可选播放地址，保存保留视频标记', (tester) async {
+    Map? saved;
+    await tester.pumpWidget(MaterialApp(home: SourceFieldsPanel(
+      original: const {'sourceName': '短片', 'sourceUrl': 'https://example.org/', 'ruleContent': '@video:video@src'},
+      rss: true, save: (row) async { saved = row; },
+    )));
+    expect(find.text('编辑视频源'), findsOneWidget);
+    expect(find.text('WEB_VIEW'), findsNothing);
+    await tester.tap(find.text('播放'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey((2, 'ruleContent')));
+    expect(tester.widget<TextField>(field).controller!.text, 'video@src');
+    await tester.enterText(field, '');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(saved?['ruleContent'], '@video:');
+  });
+
   for (final rss in [false, true]) {
     final name = rss ? 'sourceName' : 'bookSourceName';
     final address = rss ? 'sourceUrl' : 'bookSourceUrl';

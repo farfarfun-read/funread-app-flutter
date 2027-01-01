@@ -2073,6 +2073,17 @@ Future<ChapterContent> onlineChapterPage(Map source, Map chapter, String? nextCh
   return ChapterContent(plain, images, anchors, state.changes);
 }
 
+// Stored in the existing RSS content field so backups, favorites and source
+// exports remain compatible with the Android database schema.
+const videoPrefix = '@video:';
+
+String? videoRule(Map? source) {
+  final value = source?['ruleContent'];
+  return value is String && value.startsWith(videoPrefix) ? value.substring(videoPrefix.length).trim() : null;
+}
+
+bool directVideo(Uri uri) => RegExp(r'\.(mp4|webm|m4v|m3u8|mpd)$', caseSensitive: false).hasMatch(uri.path);
+
 bool singleRss(Map source) => source['singleUrl'] == 1 || source['singleUrl'] == true;
 final _rssOptions = RegExp(r',\s*\{');
 
@@ -2198,6 +2209,10 @@ String? _articleVariables(_Rules rules) {
 }
 
 Future<({String content, String? variable})> articlePage(Map source, Map article) async {
+  final video = videoRule(source);
+  if (video == '') {
+    return (content: sourceUri(article['link']).toString(), variable: article['variable'] as String?);
+  }
   final String? request = source[#rssRequest];
   final (base, body) = await sourceDocument(request ?? article['link'], source: source, template: request != null);
   if (request != null && (source['ruleContent'] ?? '').trim().isEmpty) {
@@ -2213,7 +2228,11 @@ Future<({String content, String? variable})> articlePage(Map source, Map article
       }
       rules.values = Map<String, String?>.from(stored);
     }
-    final content = _value(_document(body), input['ruleContent'], rules);
+    var content = _value(_document(body), video ?? input['ruleContent'], rules);
+    if (video != null) {
+      if (content.trim().isEmpty) throw const FormatException('未找到视频链接');
+      content = sourceUri(const LineSplitter().convert(content.trim()).first, base).toString();
+    }
     return (content: content, variable: _articleVariables(rules));
   });
 }
@@ -2485,6 +2504,9 @@ Stream<String> _debugSource(Map source, bool rss, String term, bool raw, SourceD
       }
       if (rows.isEmpty) {
         yield log('⇒列表页解析成功，为空');
+      } else if (videoRule(source) != null) {
+        final video = await step(DebugPage.content, () => articleText(source, rows.first));
+        yield log('视频地址已解析  ${sourceUri(video).host}');
       } else if ((source['ruleArticles'] ?? '').trim().isEmpty || (source['ruleDescription'] ?? '').trim().isNotEmpty) {
         yield log('⇒存在描述规则，不解析内容页');
       } else if ((source['ruleContent'] ?? '').isEmpty) {

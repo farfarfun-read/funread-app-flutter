@@ -10,6 +10,7 @@ import 'reader_choice.dart';
 import 'reader_theme.dart';
 import 'source_guide.dart';
 import 'source_share.dart';
+import 'source_reader.dart' show videoPrefix, videoRule;
 import 'url_option.dart';
 
 const _login = {
@@ -120,6 +121,28 @@ const _feeds = {
     'shouldOverrideUrlLoading': 'url跳转拦截(js, 返回true拦截,js变量url,可以通过js打开url,比如调用阅读搜索,添加书架等,简化规则写法,不用webView js注入)',
   },
 };
+const _videoFields = {
+  '基本': {
+    'sourceName': '视频源名称',
+    'sourceUrl': '列表地址',
+    'sortUrl': '分类地址（可选）',
+    'sourceGroup': '分组（可选）',
+    'sourceIcon': '图标（可选）',
+  },
+  '列表': {
+    'ruleArticles': r'视频列表，例如 $.items',
+    'ruleTitle': r'视频名称，例如 $.title',
+    'ruleLink': r'视频或详情页链接，例如 $.url',
+    'ruleDescription': '简介（可选）',
+    'ruleImage': '封面（可选）',
+    'rulePubDate': '作者或日期（可选）',
+    'ruleNextPage': '下一页（可选）',
+  },
+  '播放': {
+    'ruleContent': '详情页播放地址规则，例如 video@src',
+  },
+};
+
 const _tabLabels = {
   '基本': 'source_tab_base',
   '列表': 'source_tab_list',
@@ -255,10 +278,11 @@ class SourceFieldsPanel extends StatefulWidget {
 }
 
 class _SourceFieldsState extends State<SourceFieldsPanel> {
-  late final tabs = widget.speech
+  bool get video => widget.rss && videoRule(data) != null;
+  Map<String, Map<String, Object>> get tabs => widget.speech
       ? _tts
       : widget.rss
-      ? _feeds
+      ? (video ? _videoFields : _feeds)
       : _books;
   late Map data = editableSource(widget.original, widget.rss || widget.speech);
   late final edits = List.generate(tabs.length, (_) => <String, String>{});
@@ -291,7 +315,11 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           for (final key in _tts.values.first.keys) key: edits.first[key] ?? value(0, key),
           'enabledCookieJar': cookies,
         }
-      : sourceDraft(data, edits, widget.rss, [enabled, explore, cookies, kind], complete);
+      : sourceDraft(data, video ? [
+          edits.first,
+          edits[1],
+          {'ruleContent': '$videoPrefix${edits.last['ruleContent'] ?? videoRule(data)}'},
+        ] : edits, widget.rss, [enabled, explore, cookies, kind], complete && !video);
 
   String _signature(Map row) {
     Map normalize(Map fields) {
@@ -340,6 +368,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
   }
 
   String value(int index, String key) {
+    if (video && key == 'ruleContent') return videoRule(data)!;
     final item = widget.rss || widget.speech || index == 0 || key == 'searchUrl' || key == 'exploreUrl'
         ? data[key] : data[_groups[index]]?[key];
     return item is Map || item is List ? jsonEncode(item) : '${item ?? ''}';
@@ -580,9 +609,9 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
         )),
       ],
       _flag(context.label('is_enable', '启用'), enabled, (v) => setState(() => enabled = v)),
-      _flag(widget.rss ? context.label('single_url', '单 URL') : context.label('discovery', '发现'),
+      if (!video) _flag(widget.rss ? context.label('single_url', '单 URL') : context.label('discovery', '发现'),
           explore, (v) => setState(() => explore = v)),
-      _flag(context.label('auto_save_cookie', 'CookieJar'), cookies, (v) => setState(() => cookies = v)),
+      if (!video) _flag(context.label('auto_save_cookie', 'CookieJar'), cookies, (v) => setState(() => cookies = v)),
     ]),
   );
 
@@ -659,6 +688,8 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
       style: TextStyle(fontSize: 18, color: _ink),
       cursorColor: _accent,
       decoration: widget.speech ? decoration : decoration.copyWith(
+        helperText: video && key == 'ruleContent' ? '列表已给出播放直链时留空。只需提取地址，无需编写播放器或网页。' : null,
+        helperMaxLines: 3,
         alignLabelWithHint: true,
         constraints: const BoxConstraints(minHeight: 48),
         contentPadding: const EdgeInsets.only(bottom: 5.5),
@@ -704,7 +735,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
           widget.speech
               ? context.label('speak_engine', '朗读引擎')
               : widget.rss
-              ? context.label('rss_source_edit', '编辑订阅源')
+              ? (video ? '编辑视频源' : context.label('rss_source_edit', '编辑订阅源'))
               : context.label('edit_book_source', '编辑书源'),
           maxLines: 1, overflow: TextOverflow.ellipsis,
         ),
@@ -752,7 +783,7 @@ class _SourceFieldsState extends State<SourceFieldsPanel> {
                   readerMenuOption(menuText, '搜索', context.label('search', '搜索')),
                 if (widget.clearCookies != null)
                   readerMenuOption(menuText, '清除 Cookie', context.label('cookie', '清除 Cookie')),
-                readerMenuOption(menuText, '自动补全', context.label('auto_complete', '自动补全'),
+                if (!video) readerMenuOption(menuText, '自动补全', context.label('auto_complete', '自动补全'),
                     checked: complete, checkColor: complete ? _accent : null),
                 readerMenuOption(menuText, '复制', context.label('copy_source', '拷贝源')),
                 readerMenuOption(menuText, '粘贴', context.label('paste_source', '粘贴源')),

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
 import 'source_reader.dart';
@@ -46,10 +47,14 @@ Future<void> _remove(File file) async {
   }
 }
 
-/// A single player's progressive audio. The index is private to this book
-/// session. Only completed downloads enter it, never offline library files.
+final videoStreams = PlaybackCache(video: true, capacity: 512 << 20);
+
+// Audio is session-only. A completed public video survives restarts until
+// expiry or eviction. Never store playable URLs, headers or page titles.
 class PlaybackCache {
-  PlaybackCache({this.cache = getTemporaryDirectory, this.capacity = 100 << 20});
+  PlaybackCache({this.cache = getTemporaryDirectory, this.capacity = 100 << 20, this.video = false});
+  final bool video;
+  final cached = ValueNotifier(false);
   final Future<Directory> Function() cache;
   final int capacity;
   late final _directoryPath = _prepare();
@@ -60,13 +65,29 @@ class PlaybackCache {
 
   Future<Directory?> _prepare() async {
     try {
-      final dir = Directory('${(await cache()).path}/funread-audio');
+      final dir = Directory('${(await cache()).path}/funread-${video ? 'video' : 'audio'}');
       await dir.create();
       if (!await _directory(dir)) return null;
       final owned = RegExp(r'^track-[a-f0-9]{32}\.bin$');
       // Remove leftovers from a killed process without following links.
       await for (final entry in dir.list(followLinks: false)) {
         if (entry is File && owned.hasMatch(entry.uri.pathSegments.last)) await _remove(entry);
+      }
+      if (video) {
+        final names = RegExp(r'^([a-f0-9]{64})-(\d{13})-(\d{1,10})-(mp4|webm|ogg|octet)\.bin$');
+        await for (final file in dir.list(followLinks: false)) {
+          if (file is! File) continue;
+          final match = names.firstMatch(file.uri.pathSegments.last);
+          if (match == null) continue;
+          final expires = DateTime.fromMillisecondsSinceEpoch(int.parse(match[2]!));
+          final length = int.parse(match[3]!);
+          if (expires.isBefore(DateTime.now()) || length > capacity || await file.length() != length) {
+            await _remove(file);
+            continue;
+          }
+          final type = match[4] == 'octet' ? 'application/octet-stream' : 'video/${match[4]}';
+          _files[match[1]!] = (file: file, length: length, expires: expires, type: type);
+        }
       }
       return dir;
     } catch (_) {
@@ -76,17 +97,20 @@ class PlaybackCache {
 
   Future<({Uri uri, Map<String, String>? headers})> open(Uri url, Map source) async {
     final generation = ++_generation;
+    cached.value = false;
     final previous = _track;
     _track = null;
     await previous?.close();
-    if (url.scheme == 'file') return (uri: url, headers: null);
+    if (!video && url.scheme == 'file') return (uri: url, headers: null);
     sourceUri(url.toString());
-    final headers = audioStreamHeaders(source);
+    final headers = video ? {'User-Agent': sourceWebUserAgent(source)} : audioStreamHeaders(source);
     final direct = (uri: url, headers: headers);
     // Keep adaptive manifests and their relative segment URLs in Media3.
     if ([url.path, url.fragment].any((part) => RegExp(r'\.(m3u8|mpd)$', caseSensitive: false).hasMatch(part))) {
       return direct;
     }
+    if (generation != _generation) throw const FormatException('播放内容已切换');
+    if (video) await _directoryPath;
     if (generation != _generation) throw const FormatException('播放内容已切换');
     final HttpServer server;
     try {
@@ -102,7 +126,24 @@ class PlaybackCache {
     return (uri: track.start(), headers: null);
   }
 
+  Future<void> stop(Uri uri) async {
+    final track = _track;
+    if (track == null || uri != track.address) return;
+    _track = null;
+    await track.close();
+  }
+
+  Future<void> removeCurrent() async {
+    final track = _track;
+    if (track == null) return;
+    _revision++;
+    cached.value = false;
+    final clip = _files.remove(track._key);
+    if (clip != null) await _remove(clip.file);
+  }
+
   Future<void> invalidate() async {
+    cached.value = false;
     _revision++;
     final opening = _track?._partial;
     final expired = [for (final clip in _files.values) clip.file];
@@ -118,8 +159,8 @@ class PlaybackCache {
   /// Explicit cache cleanup also sweeps files left by a killed process.
   /// The active track's playback connection is independent of the writes.
   Future<void> purge() async {
-    await invalidate();
     await _directoryPath;
+    await invalidate();
   }
 
   Future<void> clear() async {
@@ -167,11 +208,13 @@ class _Track {
   final _pending = <Future<void>>{};
   final _closed = Completer<void>();
   late final _key = sha256.convert(utf8.encode(jsonEncode([
-    source['bookSourceUrl'], source['lastUpdateTime'], url.toString(), headers,
+    cache.video ? source['sourceUrl'] : source['bookSourceUrl'], source['lastUpdateTime'], url.toString(), headers,
   ]))).toString();
   bool _writing = false;
   Future<_PendingClip?>? _partial;
   bool get _live => cache._track == this;
+
+  late final address = Uri.http('127.0.0.1:${server.port}', _path);
 
   Uri start() {
     server.idleTimeout = const Duration(seconds: 12);
@@ -180,7 +223,7 @@ class _Track {
       _pending.add(done);
       done.whenComplete(() => _pending.remove(done));
     }, onError: (Object _) {});
-    return Uri.http('127.0.0.1:${server.port}', _path);
+    return address;
   }
 
   Future<void> close() async {
@@ -235,7 +278,7 @@ class _Track {
       }
       final range = request.headers['range']?.join(',');
       final selection = range == null ? null : _parseRange(range);
-      final session = await sourceSession(source, url);
+      final session = cache.video ? null : await sourceSession(source, url);
       final clip = session == null ? cache._files[_key] : null;
       if (range != null && selection == null) {
         out.statusCode = 416;
@@ -263,8 +306,9 @@ class _Track {
           length > 0 && length <= cache.capacity && !_writing && _live &&
           session == null && incoming.headers['set-cookie'] == null &&
           (incoming.headers.value('content-encoding') ?? 'identity').toLowerCase() == 'identity' &&
-          (type.startsWith('audio/') || type == 'application/octet-stream' || type == 'video/mp4') &&
-          lifetime > 0 && !RegExp(r'no-store|no-cache').hasMatch(control)) {
+          (type == 'application/octet-stream' || type == 'video/mp4' ||
+              (cache.video ? type == 'video/webm' || type == 'video/ogg' : type.startsWith('audio/'))) &&
+          lifetime > 0 && !RegExp(r'no-store|no-cache|private').hasMatch(control)) {
         final expires = DateTime.now().add(Duration(seconds: min(lifetime, 86400)));
         _writing = true;
         try {
@@ -301,6 +345,7 @@ class _Track {
     }
     if (!_live || cache._files[_key] != clip) return false;
     cache._files..remove(_key)..[_key] = clip;
+    cache.cached.value = true;
     final out = request.response;
     out.headers.set('accept-ranges', 'bytes');
     out.headers.set('content-type', clip.type);
@@ -370,10 +415,16 @@ class _Track {
         await sink.close();
         sink = null;
         if (_live && revision == cache._revision) {
+          if (cache.video) {
+            final ext = type == 'application/octet-stream' ? 'octet' : type.split('/').last;
+            file = await file.rename('${file.parent.path}/$_key-${expires.millisecondsSinceEpoch}-$length-$ext.bin');
+            if (!_live || revision != cache._revision) return;
+          }
           final old = cache._files[_key];
           cache._files[_key] = (file: file, length: length, type: type, expires: expires);
           file = null;
-          if (old != null) await _remove(old.file);
+          cache.cached.value = true;
+          if (old != null && old.file.path != cache._files[_key]?.file.path) await _remove(old.file);
         }
       }
       if (last != null) out.add(last);

@@ -35,6 +35,7 @@ dependencies:
   wakelock_plus: ^1.8.2
   screen_brightness: ^2.1.12
   just_audio: ^0.10.6
+  video_player: ^2.11.1
   flutter_tts: ^4.2.5
   camera: ^0.12.2
   # Camera2 does not return a CameraX provider across a closing engine.

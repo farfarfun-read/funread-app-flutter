@@ -30,16 +30,6 @@ Future<Uint8List> rssImage(String url, Map request, {void Function(VoidCallback)
   return bytes;
 }
 
-// Build only the media controls. Never execute script or event attributes from
-// an extracted article under the origin of the article URL.
-String rssVideoHtml(List<Uri> sources) {
-  const escape = HtmlEscape(HtmlEscapeMode.attribute);
-  final tracks = sources.map((url) => '<source src="${escape.convert(url.toString())}">').join();
-  return '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
-      '<style>body{margin:0;background:black}video{width:100%;height:100vh}</style>'
-      '<video controls autoplay playsinline>$tracks</video>';
-}
-
 Widget? rssMedia(dom.Element element, Uri? base, void Function(List<Uri>, bool) open) {
   final video = element.localName == 'video';
   if (!video && element.localName != 'iframe') return null;

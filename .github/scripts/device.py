@@ -3759,7 +3759,11 @@ def private_http_subscription():
         "/feed": ('<li><a href="/book">内网书单</a><section><p>本地订阅正文</p>'
                   '<video><source src="clip.webm"></video><iframe src="/player"></iframe></section></li>'),
         "/player": '<script>document.title="脚本播放器就绪"</script>',
+        "/videos": '{"items":[{"title":"测试短片","link":"/watch","intro":"红绿切换示例"}]}',
+        "/watch": '<video src="clip.webm"></video>',
     }
+
+    media_requests = []
 
     class Feed(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -3767,6 +3771,7 @@ def private_http_subscription():
                 self.send_error(400)
                 return
             if self.path == "/clip.webm":
+                media_requests.append(self.path)
                 data, mime = clip, "video/webm"
             elif self.path in pages:
                 data, mime = pages[self.path].encode(), "text/html; charset=utf-8"
@@ -3784,7 +3789,7 @@ def private_http_subscription():
         while time.monotonic() < deadline:
             raw = adb("exec-out", "screencap", "-p")
             with Image.open(BytesIO(raw)) as image:
-                pixel = image.convert("RGB").getpixel((image.width // 3, image.height // 2))
+                pixel = image.convert("RGB").getpixel((image.width // 3, image.height // 4))
             if pixel[channel] > 160 and pixel[1 - channel] < 90 and pixel[2] < 90:
                 (OUT / name).write_bytes(raw)
                 return
@@ -3814,6 +3819,11 @@ def private_http_subscription():
             frame(0, "rss-video-red.png")
             frame(1, "rss-video-green.png")
             locate("内网书单")
+            locate("已缓存")
+            locate("^全屏$", tap=True)
+            locate("退出全屏")
+            back()
+            locate("本地订阅正文")
             back()
             locate("打开嵌入页面", tap=True)
             locate("脚本播放器就绪")
@@ -3841,6 +3851,32 @@ def private_http_subscription():
             launch()
             locate(labels["bookshelf"])
             print("Verified private HTTP subscription on 10.0.2.2", flush=True)
+            video = {"sourceUrl": f"http://10.0.2.2:{server.server_port}/videos", "sourceName": "短片精选",
+                     "enabled": True, "enableJs": False, "ruleArticles": "$.items", "ruleTitle": "$.title",
+                     "ruleDescription": "$.intro", "ruleLink": "$.link", "ruleContent": "@video:video@src"}
+            link = "funread://source/rssSource?" + urlencode({"src": json.dumps([video])})
+            shell("am", "start", "-a", "android.intent.action.VIEW", "-p", APP, "-d", link)
+            locate("导入订阅源")
+            locate("短片精选")
+            locate("^确认$", tap=True)
+            locate(labels["bookshelf"])
+            tab("rss")
+            locate("短片精选", tap=True, scroll=True)
+            locate("测试短片", tap=True)
+            frame(0, "video-detail.png")
+            locate("红绿切换示例")
+            locate("已缓存")
+            before = len(media_requests)
+            back()
+            locate("测试短片", tap=True)
+            frame(1, "video-replay.png")
+            assert len(media_requests) == before, "Replaying a completed video requested it again"
+            locate("删除视频缓存", tap=True)
+            locate("自动缓存")
+            print("Verified native video source, detail extraction, cached replay and removal", flush=True)
+            shell("am", "force-stop", APP)
+            launch()
+            locate(labels["bookshelf"])
         finally:
             server.shutdown()
 

@@ -26,6 +26,7 @@ import 'slide_selection.dart';
 import 'explore.dart' show ExploreFooter, ExploreList, ExploreListState, homeSourceMenu;
 import 'diagnostics.dart';
 import 'rss_document.dart';
+import 'rss_video.dart';
 import 'qr_actions.dart';
 import 'reader_form.dart';
 import 'favorites.dart';
@@ -224,7 +225,7 @@ void selectSourceInterval(List items, Map<String, Map> selected) {
 }
 
 Future<String?> editLibrarySource(BuildContext context, Library db, bool rss, {
-  Map? row, bool debugOnly = false, Future<void> Function(Map)? search,
+  Map? row, bool debugOnly = false, bool video = false, Future<void> Function(Map)? search,
 }) async {
   final theme = Theme.of(context);
   final colors = {
@@ -284,7 +285,9 @@ Future<String?> editLibrarySource(BuildContext context, Library db, bool rss, {
   final key = rss ? 'sourceUrl' : 'bookSourceUrl';
   final name = rss ? 'sourceName' : 'bookSourceName';
   final required = context.label('non_null_name_url', '名称和 URL 不能为空');
-  final original = row == null ? const {} :
+  final original = row == null ? (video ? const {
+    'ruleContent': videoPrefix, 'enabledCookieJar': false, 'enableJs': false,
+  } : const {}) :
       webSource((await db.publishedSources(rss ? 'rssSource' : 'bookSource', [row])).single);
   if (!context.mounted) return null;
   var current = row;
@@ -546,6 +549,8 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
   Future<void> _menu(String action) async {
     try {
       switch (action) {
+        case '新建视频源':
+          await editLibrarySource(context, db, true, video: true);
         case '新建':
           await editLibrarySource(context, db, rss, search: _searchInSource);
         case '管理':
@@ -1120,6 +1125,7 @@ class _LibrarySourcesState extends State<LibrarySources> with AutomaticKeepAlive
                 itemBuilder: (_) => [
                   for (final entry in {
                     '新建': rss ? context.label('add_rss_source', '新建订阅源') : context.label('add_book_source', '新建书源'),
+                    if (rss) '新建视频源': '新建视频源',
                     '文件导入': context.label('import_local', '本地导入'),
                     '网络导入': context.label('import_on_line', '网络导入'),
                     '二维码导入': context.label('import_by_qr_code', '二维码导入'),
@@ -2598,7 +2604,10 @@ class _WebPageState extends State<_WebPage> {
   WebViewController? _controller;
   late final Map _webSource = rssWebSource(widget.source);
   Uri? _filteredUri;
-  String? _video;
+  List<Uri>? _video;
+  bool _fullscreen = false, _inlineVideo = false;
+  int _videoRevision = 0;
+  bool get _videoPage => widget.article != null && (directVideo(widget.uri) || videoRule(widget.source) != null);
   bool get _rssScripts => widget.source?['sourceUrl'] is String &&
       ![0, false].contains(widget.source?['enabled']) &&
       widget.article?['origin'] == widget.source?['sourceUrl'] &&
@@ -2617,7 +2626,8 @@ class _WebPageState extends State<_WebPage> {
   bool _importing = false;
   bool get _extract => widget.article != null && (widget.source?[#rssArchived] == true ||
       widget.source?[#rssRequest] != null || (widget.source?['ruleContent'] ?? '').trim().isNotEmpty);
-  bool get _returnToArticle => _body.isNotEmpty && (_controller != null || _error != null);
+  bool get _returnToArticle => _inlineVideo ||
+      (!_videoPage && _body.isNotEmpty && (_controller != null || _error != null));
 
   Future<Uri> _address() async =>
       _video != null ? widget.uri : _filteredUri ?? sourceUri(await _controller?.currentUrl() ?? widget.uri.toString());
@@ -2646,6 +2656,7 @@ class _WebPageState extends State<_WebPage> {
     final web = _controller;
     _controller = null;
     _video = null;
+    _inlineVideo = false;
     // A detached Android WebView can continue playing until it is collected.
     if (web != null && web.platform is AndroidWebViewController) {
       unawaited(web.loadHtmlString('<!doctype html><title></title>').onError<PlatformException>((_, _) {}));
@@ -2712,7 +2723,9 @@ class _WebPageState extends State<_WebPage> {
   @override
   void initState() {
     super.initState();
-    if (_body.isEmpty) {
+    if (_videoPage) {
+      _loadVideo();
+    } else if (_body.isEmpty) {
       if (_extract) {
         _refresh();
       } else {
@@ -2721,9 +2734,46 @@ class _WebPageState extends State<_WebPage> {
     }
   }
 
+  Future<void> _loadVideo() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _video = null;
+      _fullscreen = false;
+      _videoRevision++;
+    });
+    try {
+      if (_webSource[#rssFilter] == true) throw const FormatException('当前订阅源设置了资源过滤，无法直接播放视频');
+      var url = widget.uri;
+      if ((videoRule(widget.source) ?? '').isNotEmpty) {
+        final source = widget.source!;
+        await _checkRssSource(widget.db, source);
+        if (!mounted) return;
+        final address = await cancellableSourceRequest(
+          () => articleText(source, widget.article!), (cancel) => _cancelArticle = cancel,
+        );
+        url = sourceUri(address);
+      }
+      if (await rssBlocksNavigation(widget.source, url)) throw const FormatException('该地址被订阅源拦截');
+      if (mounted) _video = [url];
+    } on FormatException catch (error) {
+      if (mounted) _error = error.message;
+    } catch (_) {
+      if (mounted) _error = '无法读取视频地址，请检查来源或重试';
+    } finally {
+      _cancelArticle = null;
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _refresh() async {
     if (_loading) return;
     _stop();
+    if (_inlineVideo) {
+      setState(() => _videoRevision++);
+      return;
+    }
+    if (_videoPage) return _loadVideo();
     if (_filteredUri case final uri?) return _filtered(uri);
     setState(() => _loading = true);
     try {
@@ -2731,11 +2781,7 @@ class _WebPageState extends State<_WebPage> {
       if (web != null) {
         _parts = [];
         setState(() => _error = null);
-        if (_video case final String html) {
-          await web.loadHtmlString(html, baseUrl: _baseUrl?.toString());
-        } else {
-          await web.reload();
-        }
+        await web.reload();
         return;
       }
       if (!_extract) {
@@ -2801,7 +2847,9 @@ class _WebPageState extends State<_WebPage> {
   }
 
   void _back() {
-    if (_canBack) {
+    if (_fullscreen) {
+      setState(() => _fullscreen = false);
+    } else if (_canBack) {
       _controller?.goBack();
     } else if (_returnToArticle) {
       _stop();
@@ -2852,7 +2900,7 @@ class _WebPageState extends State<_WebPage> {
   }
 
   Future<void> _openMedia(List<Uri> urls, bool video) async {
-    if (video && _webSource[#rssFilter] == true) {
+    if ((video || directVideo(urls.first)) && _webSource[#rssFilter] == true) {
       _message(context, '当前订阅源设置了资源过滤，无法直接播放视频');
       return;
     }
@@ -2865,10 +2913,15 @@ class _WebPageState extends State<_WebPage> {
       _message(context, '该地址被订阅源拦截');
       return;
     }
-    await _web(allowed.first, video: video ? allowed : null);
+    if (!video && !directVideo(allowed.first)) return _web(allowed.first);
+    _stop();
+    setState(() {
+      _video = allowed;
+      _inlineVideo = true;
+    });
   }
 
-  Future<void> _web(Uri uri, {List<Uri>? video}) async {
+  Future<void> _web(Uri uri) async {
     _stop();
     if (_webSource[#rssFilter] == true) {
       if (_body.isEmpty) return _filtered(uri);
@@ -2880,19 +2933,16 @@ class _WebPageState extends State<_WebPage> {
     _parts = [];
     try {
       final web = WebViewController();
-      final media = video ?? (widget.article != null &&
-          RegExp(r'\.(?:mp4|webm|m3u8|m4v)$', caseSensitive: false).hasMatch(uri.path) ? [uri] : null);
       if (web.platform case final AndroidWebViewController android) {
         await android.setAllowFileAccess(false);
         await android.setAllowContentAccess(false);
-        if (media != null) await android.setMediaPlaybackRequiresUserGesture(false);
       }
-      await web.setJavaScriptMode(media == null && _rssScripts ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
+      await web.setJavaScriptMode(_rssScripts ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
       await web.setUserAgent(_webSource['header']['User-Agent']);
       await web.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) async {
-            if (!active() || media != null) return NavigationDecision.prevent;
+            if (!active()) return NavigationDecision.prevent;
             if (request.isMainFrame && widget.onImport != null) {
               final address = sourceImportAddress(request.url);
               if (address != null) {
@@ -2925,7 +2975,7 @@ class _WebPageState extends State<_WebPage> {
             if (active()) setState(() => _progress = value);
           },
           onPageFinished: (url) async {
-            if (!active() || media != null) return;
+            if (!active()) return;
             final page = _page;
             try {
               final back = await web.canGoBack();
@@ -2946,16 +2996,11 @@ class _WebPageState extends State<_WebPage> {
       if (!active()) return;
       setState(() {
         _controller = web;
-        _video = media == null ? null : rssVideoHtml(media);
         _canBack = false;
         _progress = 0;
         _error = null;
       });
-      if (media == null) {
-        await web.loadRequest(uri);
-      } else {
-        await web.loadHtmlString(_video!, baseUrl: _baseUrl?.toString());
-      }
+      await web.loadRequest(uri);
     } catch (error) {
       if (active()) setState(() => _error = '$error');
     }
@@ -3030,16 +3075,16 @@ class _WebPageState extends State<_WebPage> {
       ('分享', context.label('share', '分享'), Icons.share, width >= 360),
       if (!_loading && _error == null && _video == null && (web != null || _body.isNotEmpty))
         (speech, _speaking ? speech : context.label('read_aloud', speech), _speaking ? Icons.pause : Icons.volume_up, width >= 412),
-      if (!_loading && web == null && _filteredUri == null && (_body.isNotEmpty || (_error != null && _extract)))
+      if (!_loading && !_videoPage && _video == null && web == null && _filteredUri == null && (_body.isNotEmpty || (_error != null && _extract)))
         ('阅读原文', '阅读原文', Icons.open_in_browser, width >= 460),
     ];
     return PopScope(
-      canPop: !_canBack && !_returnToArticle,
+      canPop: !_fullscreen && !_canBack && !_returnToArticle,
       onPopInvokedWithResult: (done, _) {
         if (!done) _back();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: _fullscreen ? null : AppBar(
           title: Text(_webTitle ?? _title, maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
             IconButton(
@@ -3083,6 +3128,15 @@ class _WebPageState extends State<_WebPage> {
                     ],
                   ),
                 )
+              : _video != null
+              ? RssVideoDetail(
+                  key: ValueKey(_videoRevision),
+                  urls: _video!, source: widget.source ?? const {}, title: _title,
+                  description: widget.article?['description'] ?? _body,
+                  date: widget.article?['pubDate'] ?? '',
+                  fullscreen: _fullscreen, toggleFullscreen: () => setState(() => _fullscreen = !_fullscreen),
+                  retry: _refresh,
+                )
               : web != null
               ? Column(
                   children: [
@@ -3108,7 +3162,11 @@ class _WebPageState extends State<_WebPage> {
                           } else {
                             final destination = sourceUri(url, _baseUrl);
                             if (!await rssBlocksNavigation(widget.source, destination) && mounted) {
-                              await _web(destination);
+                              if (directVideo(destination)) {
+                                await _openMedia([destination], true);
+                              } else {
+                                await _web(destination);
+                              }
                             }
                           }
                         } on FormatException catch (error) {

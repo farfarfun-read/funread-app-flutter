@@ -35,6 +35,8 @@ void main() {
     out.bufferOutput = false;
     out.headers.set('content-type', 'audio/wav');
     out.headers.set('accept-ranges', 'bytes');
+    if (path.startsWith('/video')) out.headers.set('content-type', 'video/webm');
+    if (path == '/video-private') out.headers.set('cache-control', 'private');
     if (path == '/private') out.headers.set('cache-control', 'no-store');
     if (path == '/expired') out.headers.set('cache-control', 'max-age=0');
     if (path == '/html') out.headers.set('content-type', 'text/html');
@@ -121,6 +123,33 @@ void main() {
     expect(response.headers.value('set-cookie'), isNull);
     return response.fold<List<int>>([], (all, part) => all..addAll(part));
   }
+
+  test('公开视频完整缓存，重启可拖动和删除，临时片段、私有响应及分段清单不落盘', () => connect(() async {
+    PlaybackCache videos() => PlaybackCache(video: true, cache: () async => root, capacity: 2048);
+    cache = videos();
+    source = {'sourceUrl': base.toString(), 'header': {'Cookie': 'secret', 'Authorization': 'secret'}};
+    const path = '/video?token=secret';
+    final stream = await open(path);
+    expect(await read(stream), clip);
+    expect(cache.cached.value, isTrue);
+    await cache.stop(stream);
+    cache = videos();
+    final again = await open(path);
+    expect(await read(again, range: 'bytes=7-9', status: 206, responseRange: 'bytes 7-9/1024'), clip.sublist(7, 10));
+    expect(calls.single.cookie, isNull);
+    expect(cache.cached.value, isTrue);
+    final directory = Directory('${root.path}/funread-video');
+    expect((await directory.list().single).path, isNot(contains('secret')));
+    await cache.removeCurrent();
+    expect(await directory.list().isEmpty, isTrue);
+    expect(await read(await open('/video-private')), clip);
+    expect(await directory.list().isEmpty, isTrue);
+    expect(await open('/list.m3u8'), base.resolve('/list.m3u8'));
+    expect(await read(await open(path)), clip);
+    expect(calls.length, 3);
+    await cache.purge();
+    expect(await directory.list().isEmpty, isTrue);
+  }));
 
   test('两回重播只请求两次，整段、后缀和越界拖动按 Range 返回，停止释放回环和文件', () => connect(() async {
     final first = await open('/one.wav?token=private');

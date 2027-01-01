@@ -1761,6 +1761,31 @@ void main() {
     }
   }));
 
+  test('趣读视频源保留简介，详情页只解析播放地址，直链不预取视频', () => connect(() async {
+    final db = await _library();
+    final feed = '$_origin/videos';
+    routes['/videos'] = '{"items":[{"title":"花开","link":"/v/page","about":"春天"}]}';
+    routes['/v/page'] = '<video src="../spring.mp4?a=1&amp;b=2"></video>';
+    addTearDown(() {
+      routes.remove('/videos');
+      routes.remove('/v/page');
+    });
+    await db.importSources(true, false, [{
+      'sourceUrl': feed, 'sourceName': '短片', 'ruleArticles': r'$.items', 'ruleTitle': r'$.title',
+      'ruleLink': r'$.link', 'ruleDescription': r'$.about', 'ruleContent': '@video:video@src',
+    }]);
+    final source = await db.runtimeSource(await db.source(true, feed));
+    final row = (await subscribe(source, '', feed)).single;
+    expect(row['description'], '春天');
+    expect(videoRule(source), 'video@src');
+    expect(await articleText(source, row), '$_origin/spring.mp4?a=1&b=2');
+    expect(await articleText({...source, 'ruleContent': '@video:'}, row), '$_origin/v/page');
+    expect(requests.map((r) => r.uri.path), ['/videos', '/v/page']);
+    routes['/v/page'] = '<video src="file:///private"></video>';
+    await expectLater(articleText(source, row), throwsFormatException);
+    expect(directVideo(Uri.parse('https://cdn.invalid/v.M3U8?t=9')), isTrue);
+  }));
+
   test('RSS 视频附件相对订阅地址解析，保留正文并随收藏离线重开', () => connect(() async {
     final db = await _library();
     final feed = '$_origin/news/rss';

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:funread_app/api.dart';
 import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/rss_video.dart';
 import 'package:funread_app/source_login.dart';
 import 'package:funread_app/source_session.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -236,13 +237,11 @@ void main() {
     await tap('打开');
     expect(find.text('播放视频'), findsOneWidget);
     expect(find.text('打开嵌入页面'), findsOneWidget);
-    await tap('播放视频');
-    final html = browser.controller.player!;
-    expect(html, contains('https://media.invalid/a.mp4?a=1&amp;b=2'));
-    expect(html, contains('https://cdn.invalid/b.webm'));
-    expect(html, contains('controls'));
-    expect(html, isNot(contains('leak')));
-    expect(html, isNot(contains('private')));
+    await tester.tap(find.text('播放视频'));
+    await tester.pump();
+    final video = tester.widget<RssVideoDetail>(find.byType(RssVideoDetail));
+    expect(video.urls.map((u) => u.toString()), ['https://media.invalid/a.mp4?a=1&b=2', 'https://cdn.invalid/b.webm']);
+    expect(find.byType(HtmlWidget), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(HtmlWidget), findsOneWidget);
@@ -263,17 +262,17 @@ void main() {
       child: const Text('打开'),
     ))));
     await tester.tap(find.text('打开'));
-    await tester.pumpAndSettle();
-    final player = browser.controller;
-    expect(find.text('视频'), findsOneWidget);
-    expect(player.mode, JavaScriptMode.disabled);
-    expect(player.player, contains(link));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final player = find.byType(RssVideoDetail);
+    expect(tester.widget<RssVideoDetail>(player).urls.single.toString(), link);
+    final before = tester.state(player);
     await tester.tap(find.byTooltip('刷新'));
-    await tester.pumpAndSettle();
-    expect(player.links, [link, link]);
-    expect(player.reloads, 0);
-    expect(await player.delegate.navigate(const NavigationRequest(url: 'https://other.invalid', isMainFrame: true)),
-        NavigationDecision.prevent);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.state(player), isNot(same(before)));
+    expect(tester.widget<RssVideoDetail>(player).urls.single.toString(), link);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('无匹配来源的原文网页禁用脚本，只处理主框架已识别的导入，回退先回网页历史再回离线正文', (tester) async {
