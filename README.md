@@ -10,10 +10,10 @@ Flutter v.0.0.5 会校验原仓库地址。下一个正式版发布后，请从 
 
 ## 获取源码
 
-离线阅读器由三个同级仓库组成。通过 [funread-dev](https://github.com/farfarfun-read/funread-dev) 的 `migration/rename` 分支获取相互匹配的版本。
+离线阅读器由三个同级仓库组成。通过 [funread-dev](https://github.com/farfarfun-read/funread-dev) 的默认分支获取相互匹配的版本。
 
 ```bash
-git clone -b migration/rename https://github.com/farfarfun-read/funread-dev.git
+git clone https://github.com/farfarfun-read/funread-dev.git
 cd funread-dev
 git submodule update --init -- apps/funread-app-core apps/funread-app-engine apps/funread-reader
 ```
