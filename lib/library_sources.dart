@@ -2925,10 +2925,10 @@ class _WebPageState extends State<_WebPage> {
             if (active()) setState(() => _progress = value);
           },
           onPageFinished: (url) async {
-            if (!active()) return;
+            if (!active() || media != null) return;
             final page = _page;
             try {
-              final back = media == null && await web.canGoBack();
+              final back = await web.canGoBack();
               if (!active() || page != _page) return;
               setState(() => _canBack = back);
               final title = (await web.getTitle())?.trim() ?? '';

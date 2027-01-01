@@ -136,7 +136,10 @@ class _Controller extends PlatformWebViewController {
   Future<String?> currentUrl() async => links.last;
 
   @override
-  Future<String?> getTitle() async => links.last.endsWith('/next') ? '网页的标题' : links.last;
+  Future<String?> getTitle() async {
+    if (player != null) return 'about:blank';
+    return links.last.endsWith('/next') ? '网页的标题' : links.last;
+  }
 }
 
 void main() {
@@ -262,6 +265,7 @@ void main() {
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
     final player = browser.controller;
+    expect(find.text('视频'), findsOneWidget);
     expect(player.mode, JavaScriptMode.disabled);
     expect(player.player, contains(link));
     await tester.tap(find.byTooltip('刷新'));
