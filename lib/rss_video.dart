@@ -125,7 +125,8 @@ class _RssVideoDetailState extends State<RssVideoDetail> {
             if (value.isBuffering) const Center(child: CircularProgressIndicator(color: Colors.white)),
             Align(
               alignment: Alignment.bottomCenter,
-              child: ColoredBox(
+              child: Container(
+                height: 48,
                 color: Colors.black54,
                 child: Row(
                   children: [
@@ -151,9 +152,10 @@ class _RssVideoDetailState extends State<RssVideoDetail> {
                           },
                         ),
                       ),
-                      Flexible(
-                        fit: FlexFit.loose,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 96),
                         child: FittedBox(
+                          fit: BoxFit.scaleDown,
                           child: Text(
                             '${_time(Duration(milliseconds: position))} / ${_time(value.duration)}',
                             style: const TextStyle(color: Colors.white, fontSize: 12),
