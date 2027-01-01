@@ -78,7 +78,7 @@ class _Controller extends PlatformWebViewController {
   final bool login;
   late _Delegate delegate;
   JavaScriptMode? mode;
-  String? userAgent;
+  String? userAgent, player;
   final links = <String>[];
   int reloads = 0;
 
@@ -95,13 +95,21 @@ class _Controller extends PlatformWebViewController {
   @override
   Future<void> loadRequest(LoadRequestParams params) async {
     expect(params.headers, isEmpty);
-    expect(mode, login ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
+    if (login) expect(mode, JavaScriptMode.unrestricted);
     links.add(params.uri.toString());
     if (login) {
       delegate.progress(100);
     } else {
       _render();
     }
+  }
+
+  @override
+  Future<void> loadHtmlString(String html, {String? baseUrl}) async {
+    expect(mode, JavaScriptMode.disabled);
+    player = html;
+    links.add(baseUrl ?? 'about:blank');
+    _render();
   }
 
   void _render() {
@@ -178,7 +186,69 @@ void main() {
     expect(find.text('打开'), findsOneWidget);
   });
 
-  testWidgets('原文网页禁用脚本，只处理主框架已识别的导入，回退先回网页历史再回离线正文', (tester) async {
+  for (final enabled in [true, 1, false, 0, null]) {
+    testWidgets('订阅详情按 enableJs=$enabled 加载播放器网页，不传入登录头', (tester) async {
+      final browser = _Browser();
+      WebViewPlatform.instance = browser;
+      const feed = 'https://feed.invalid/rss';
+      const link = 'https://player.invalid/watch';
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+        onPressed: () => openWeb(context, _Articles(), '详情', link,
+          article: const {'origin': feed, 'link': link}, source: {
+            'sourceUrl': feed, 'enableJs': enabled,
+            'header': '{"User-Agent":"Player/1","Cookie":"secret","Authorization":"private"}',
+          }),
+        child: const Text('打开'),
+      ))));
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      expect(browser.controller.mode, [true, 1].contains(enabled)
+          ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
+      expect(browser.controller.links, [link]);
+      expect(browser.controller.userAgent, 'Player/1');
+      expect(browser.cookieReads, isEmpty);
+    });
+  }
+
+  testWidgets('离线详情点按播放多路视频和嵌入页，返回保留文章，不运行正文脚本', (tester) async {
+    final browser = _Browser();
+    WebViewPlatform.instance = browser;
+    const feed = 'https://feed.invalid/rss';
+    const link = 'https://media.invalid/article/1';
+    const body = '<p>播放示例</p><script>leak()</script><video onclick="leak()">'
+        '<source src="file:///private"><source src="../a.mp4?a=1&amp;b=2">'
+        '<source src="//cdn.invalid/b.webm"></video>'
+        '<video src="javascript:leak()"></video><iframe src="content://private"></iframe>'
+        '<iframe data-src="/watch"></iframe>';
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => openWeb(context, _Articles(), '详情', link,
+        article: const {'origin': feed, 'link': link, 'content': body},
+        source: const {'sourceUrl': feed, 'enableJs': true}),
+      child: const Text('打开'),
+    ))));
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tap('打开');
+    expect(find.text('播放视频'), findsOneWidget);
+    expect(find.text('打开嵌入页面'), findsOneWidget);
+    await tap('播放视频');
+    final html = browser.controller.player!;
+    expect(html, contains('https://media.invalid/a.mp4?a=1&amp;b=2'));
+    expect(html, contains('https://cdn.invalid/b.webm'));
+    expect(html, contains('controls'));
+    expect(html, isNot(contains('leak')));
+    expect(html, isNot(contains('private')));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HtmlWidget), findsOneWidget);
+    await tap('打开嵌入页面');
+    expect(browser.controller.links, ['https://media.invalid/watch']);
+    expect(browser.controller.mode, JavaScriptMode.unrestricted);
+  });
+
+  testWidgets('无匹配来源的原文网页禁用脚本，只处理主框架已识别的导入，回退先回网页历史再回离线正文', (tester) async {
     final browser = _Browser();
     WebViewPlatform.instance = browser;
     final db = _Articles();
