@@ -1532,6 +1532,17 @@ void main() {
     expect(() => sourceField(values, r'$.users[::0]'), throwsFormatException);
   });
 
+  test('列表规则展开直接命中的 JSON 数组，空数组回退，通配符保留每行结构', () {
+    List names(String list, String field) => sourceRows(
+      '{"empty":[],"data":{"list":[{"title":"甲"},{"title":"乙"}]},"matrix":[["丙","丁"]]}',
+      Uri.parse('https://example.org/'),
+      {'list': list, 'name': field}, 'list', {'name': 'name'},
+    ).map((row) => row['name']).toList();
+    expect(names(r'$.empty||$.data.list', r'$.title'), ['甲', '乙']);
+    expect(names(r'$.data.list[*]', r'$.title'), ['甲', '乙']);
+    expect(names(r'$.matrix[*]', r'$[1]'), ['丁']);
+  });
+
   test('JSON and HTML source fields retain order and resolve relative links', () {
     final base = Uri.parse('https://example.org/index/');
     final feeds = sourceRows(

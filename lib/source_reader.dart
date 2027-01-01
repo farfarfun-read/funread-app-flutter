@@ -1070,7 +1070,15 @@ List<dynamic> _branches(String rule, List<dynamic> Function(String) read, {bool 
   return result;
 }
 
-List<dynamic> _select(dynamic root, String path) => _branches(path, (part) => _selectOne(root, part));
+List<dynamic> _select(dynamic root, String path) => _branches(path, (part) {
+  final rows = _selectOne(root, part);
+  // A definite JSONPath can name the array itself. Wildcard matches are already rows.
+  if (rows case [List items] when !part.contains('..') && !part.contains(RegExp(r'[*?,]|\[[^\]]*:'))) {
+    if (items.length > 100000) throw const FormatException('规则结果过多');
+    return items;
+  }
+  return rows;
+});
 
 final _cssPrefix = RegExp(r'^@css:', caseSensitive: false);
 final _indexed = RegExp(r'(?:[.!][\d :\-]+|\[[!\d ,:\-]+\])$');
