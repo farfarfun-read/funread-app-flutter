@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:share_plus/share_plus.dart' show SharePlus, ShareParams;
@@ -2597,6 +2598,11 @@ class _WebPageState extends State<_WebPage> {
   WebViewController? _controller;
   late final Map _webSource = rssWebSource(widget.source);
   Uri? _filteredUri;
+  String? _video;
+  bool get _rssScripts => widget.source?['sourceUrl'] is String &&
+      ![0, false].contains(widget.source?['enabled']) &&
+      widget.article?['origin'] == widget.source?['sourceUrl'] &&
+      [1, true].contains(widget.source?['enableJs']);
   Uri? get _baseUrl => _filteredUri ?? ([0, false].contains(widget.source?['loadWithBaseUrl']) ? null : widget.uri);
   late bool _starred = widget.starred;
   bool _saving = false, _canBack = false, _loading = false;
@@ -2613,7 +2619,7 @@ class _WebPageState extends State<_WebPage> {
       widget.source?[#rssRequest] != null || (widget.source?['ruleContent'] ?? '').trim().isNotEmpty);
   bool get _returnToArticle => _body.isNotEmpty && (_controller != null || _error != null);
 
-  Future<Uri> _address() async => _filteredUri ?? sourceUri(await _controller?.currentUrl() ?? widget.uri.toString());
+  Future<Uri> _address() async => _video != null ? widget.uri : _filteredUri ?? sourceUri(await _controller?.currentUrl() ?? widget.uri.toString());
   Narration? _voice;
   FlutterTts? _tts;
   int _part = 0, _generation = 0;
@@ -2634,9 +2640,20 @@ class _WebPageState extends State<_WebPage> {
     _part = 0;
   }
 
+  void _closeWeb() {
+    _navigation++;
+    final web = _controller;
+    _controller = null;
+    _video = null;
+    // A detached Android WebView can continue playing until it is collected.
+    if (web != null && web.platform is AndroidWebViewController) {
+      unawaited(web.loadHtmlString('').onError<PlatformException>((_, _) {}));
+    }
+  }
+
   @override
   void dispose() {
-    _navigation++;
+    _closeWeb();
     _cancelArticle?.call();
     _stop();
     super.dispose();
@@ -2713,7 +2730,11 @@ class _WebPageState extends State<_WebPage> {
       if (web != null) {
         _parts = [];
         setState(() => _error = null);
-        await web.reload();
+        if (_video case final String html) {
+          await web.loadHtmlString(html, baseUrl: _baseUrl?.toString());
+        } else {
+          await web.reload();
+        }
         return;
       }
       if (!_extract) {
@@ -2784,8 +2805,7 @@ class _WebPageState extends State<_WebPage> {
     } else if (_returnToArticle) {
       _stop();
       setState(() {
-        _navigation++;
-        _controller = null;
+        _closeWeb();
         _webTitle = null;
         _error = null;
         _parts = articleSpeech(_body);
@@ -2830,7 +2850,24 @@ class _WebPageState extends State<_WebPage> {
     }
   }
 
-  Future<void> _web(Uri uri) async {
+  Future<void> _openMedia(List<Uri> urls, bool video) async {
+    if (video && _webSource[#rssFilter] == true) {
+      _message(context, '当前订阅源设置了资源过滤，无法直接播放视频');
+      return;
+    }
+    final allowed = <Uri>[];
+    for (final url in urls) {
+      if (!await rssBlocksNavigation(widget.source, url)) allowed.add(url);
+      if (!mounted) return;
+    }
+    if (allowed.isEmpty) {
+      _message(context, '该地址被订阅源拦截');
+      return;
+    }
+    await _web(allowed.first, video: video ? allowed : null);
+  }
+
+  Future<void> _web(Uri uri, {List<Uri>? video}) async {
     _stop();
     if (_webSource[#rssFilter] == true) {
       if (_body.isEmpty) return _filtered(uri);
@@ -2842,12 +2879,19 @@ class _WebPageState extends State<_WebPage> {
     _parts = [];
     try {
       final web = WebViewController();
-      await web.setJavaScriptMode(JavaScriptMode.disabled);
+      final media = video ?? (widget.article != null &&
+          RegExp(r'\.(?:mp4|webm|m3u8|m4v)$', caseSensitive: false).hasMatch(uri.path) ? [uri] : null);
+      if (web.platform case final AndroidWebViewController android) {
+        await android.setAllowFileAccess(false);
+        await android.setAllowContentAccess(false);
+        if (media != null) await android.setMediaPlaybackRequiresUserGesture(false);
+      }
+      await web.setJavaScriptMode(media == null && _rssScripts ? JavaScriptMode.unrestricted : JavaScriptMode.disabled);
       await web.setUserAgent(_webSource['header']['User-Agent']);
       await web.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) async {
-            if (!active()) return NavigationDecision.prevent;
+            if (!active() || media != null) return NavigationDecision.prevent;
             if (request.isMainFrame && widget.onImport != null) {
               final address = sourceImportAddress(request.url);
               if (address != null) {
@@ -2901,11 +2945,16 @@ class _WebPageState extends State<_WebPage> {
       if (!active()) return;
       setState(() {
         _controller = web;
+        _video = media == null ? null : rssVideoHtml(media);
         _canBack = false;
         _progress = 0;
         _error = null;
       });
-      await web.loadRequest(uri);
+      if (media == null) {
+        await web.loadRequest(uri);
+      } else {
+        await web.loadHtmlString(_video!, baseUrl: _baseUrl?.toString());
+      }
     } catch (error) {
       if (active()) setState(() => _error = '$error');
     }
@@ -2978,7 +3027,7 @@ class _WebPageState extends State<_WebPage> {
     final speech = _speaking ? '暂停朗读' : '朗读';
     final actions = [
       ('分享', context.label('share', '分享'), Icons.share, width >= 360),
-      if (!_loading && _error == null && (web != null || _body.isNotEmpty))
+      if (!_loading && _error == null && _video == null && (web != null || _body.isNotEmpty))
         (speech, _speaking ? speech : context.label('read_aloud', speech), _speaking ? Icons.pause : Icons.volume_up, width >= 412),
       if (!_loading && web == null && _filteredUri == null && (_body.isNotEmpty || (_error != null && _extract)))
         ('阅读原文', '阅读原文', Icons.open_in_browser, width >= 460),
@@ -3048,6 +3097,7 @@ class _WebPageState extends State<_WebPage> {
                     child: HtmlWidget(
                       _body,
                       baseUrl: _baseUrl,
+                      customWidgetBuilder: (element) => rssMedia(element, _baseUrl, _openMedia),
                       factoryBuilder: () => RssDocumentFactory(_webSource, style: widget.source?['style'] ?? ''),
                       onTapUrl: (url) async {
                         try {

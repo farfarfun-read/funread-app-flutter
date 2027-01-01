@@ -30,6 +30,40 @@ Future<Uint8List> rssImage(String url, Map request, {void Function(VoidCallback)
   return bytes;
 }
 
+// Build only the media controls. Never execute script or event attributes from
+// an extracted article under the origin of the article URL.
+String rssVideoHtml(List<Uri> sources) {
+  const escape = HtmlEscape(HtmlEscapeMode.attribute);
+  final tracks = sources.map((url) => '<source src="${escape.convert(url.toString())}">').join();
+  return '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+      '<style>body{margin:0;background:black}video{width:100%;height:100vh}</style>'
+      '<video controls autoplay playsinline>$tracks</video>';
+}
+
+Widget? rssMedia(dom.Element element, Uri? base, void Function(List<Uri>, bool) open) {
+  final video = element.localName == 'video';
+  if (!video && element.localName != 'iframe') return null;
+  final urls = <Uri>{};
+  for (final node in [element, if (video) ...element.children.where((child) => child.localName == 'source')]) {
+    for (final key in ['src', 'data-src']) {
+      final value = node.attributes[key]?.trim();
+      if (value == null || value.isEmpty) continue;
+      try {
+        urls.add(sourceUri(value, base));
+        break;
+      } on FormatException {
+        // A lazy player can have a placeholder or an invalid first source.
+      }
+    }
+  }
+  if (urls.isEmpty) return null;
+  return OutlinedButton.icon(
+    onPressed: () => open(urls.toList(), video),
+    icon: Icon(video ? Icons.play_circle_outline : Icons.open_in_browser),
+    label: Text(video ? '播放视频' : '打开嵌入页面'),
+  );
+}
+
 class RssDocumentFactory extends DocumentFactory {
   RssDocumentFactory(this.request, {this.style = ''});
 
