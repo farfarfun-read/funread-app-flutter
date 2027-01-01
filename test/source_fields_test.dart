@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/reader_form.dart';
-import 'package:funread_app_flutter/reader_theme.dart';
-import 'package:funread_app_flutter/source_fields.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/reader_form.dart';
+import 'package:funread_app/reader_theme.dart';
+import 'package:funread_app/source_fields.dart';
 
 void main() {
   for (final rss in [false, true]) {

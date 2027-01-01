@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/audio.dart';
-import 'package:funread_app_flutter/library_audio.dart';
-import 'package:funread_app_flutter/speech_stream.dart' show onlineSpeechOffset;
-import 'package:funread_app_flutter/source_reader.dart' show audioStreamHeaders, defaultUserAgent, sourceUserAgent;
+import 'package:funread_app/api.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/audio.dart';
+import 'package:funread_app/library_audio.dart';
+import 'package:funread_app/speech_stream.dart' show onlineSpeechOffset;
+import 'package:funread_app/source_reader.dart' show audioStreamHeaders, defaultUserAgent, sourceUserAgent;
 
 class _AudioShelf extends Fake implements Library {
   static const origin = 'https://old.invalid';

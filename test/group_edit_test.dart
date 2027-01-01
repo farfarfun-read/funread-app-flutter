@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/group_edit.dart';
+import 'package:funread_app/group_edit.dart';
 
 void main() {
   for (final canDelete in [true, false]) {

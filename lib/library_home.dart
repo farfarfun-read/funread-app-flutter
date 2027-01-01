@@ -1313,7 +1313,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 await SharePlus.instance.share(ShareParams(
                   title: _label('app_name', '趣读'),
                   text: _label('app_share_description', '$_project/releases')
-                      .replaceAll('https://github.com/farfarfun-read/funread-app/releases', '$_project/releases'),
+                      .replaceAll('https://github.com/farfarfun-read/funread-android/releases', '$_project/releases'),
                 ));
               case 'save_log':
                 if (diagnostics.events.isEmpty && diagnostics.crashes.isEmpty) {
@@ -1339,7 +1339,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
               case 'contributors':
                 await link('$_project/graphs/contributors');
               case 'baseline':
-                await link('https://github.com/farfarfun-read/funread-app/tree/2c7cffd');
+                await link('https://github.com/farfarfun-read/funread-android/tree/2c7cffd');
               case 'update_log':
                 await _showText(_label('update_log', '更新日志'), 'updateLog.md');
               case 'releases':

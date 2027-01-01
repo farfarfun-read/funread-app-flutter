@@ -4,13 +4,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_book_info.dart';
-import 'package:funread_app_flutter/library_offline.dart' show privateBookFile;
-import 'package:funread_app_flutter/library_web.dart';
-import 'package:funread_app_flutter/reader_choice.dart';
-import 'package:funread_app_flutter/source_reader.dart';
-import 'package:funread_app_flutter/web_file.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_book_info.dart';
+import 'package:funread_app/library_offline.dart' show privateBookFile;
+import 'package:funread_app/library_web.dart';
+import 'package:funread_app/reader_choice.dart';
+import 'package:funread_app/source_reader.dart';
+import 'package:funread_app/web_file.dart';
 
 class _Loopback extends HttpOverrides {}
 

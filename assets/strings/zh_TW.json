@@ -87,7 +87,7 @@
   "offline_cache_s": "快取選擇的章節到本機",
   "change_origin": "換源",
   "about_description": "farfarfun 出品的開源 Android 閱讀器，支援自訂書源、本機多格式電子書、RSS 訂閱、朗讀聽書與 Web 端協作閱讀。",
-  "app_share_description": "趣讀（FunRead）下載地址：\nhttps://github.com/farfarfun-read/funread-app/releases",
+  "app_share_description": "趣讀（FunRead）下載地址：\nhttps://github.com/farfarfun-read/funread-android/releases",
   "version_name": "Version %s",
   "pt_background_verification": "後臺校驗書源",
   "ps_background_verification": "打開後可以在校驗書源時自由操作",

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/chapters.dart';
+import 'package:funread_app/chapters.dart';
 
 void main() {
   testWidgets('single chapter source picker keeps the raw title, tag and current marker', (tester) async {

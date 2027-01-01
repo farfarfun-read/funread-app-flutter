@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/change_cover.dart';
-import 'package:funread_app_flutter/photo.dart' show PhotoPanel;
+import 'package:funread_app/api.dart';
+import 'package:funread_app/change_cover.dart';
+import 'package:funread_app/photo.dart' show PhotoPanel;
 
 import 'cover_fixture.dart';
 

@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart' show Library;
-import 'package:funread_app_flutter/library_backup.dart' show editBackupPassword;
-import 'package:funread_app_flutter/library_sources.dart' show OnlineSearch;
-import 'package:funread_app_flutter/main.dart';
-import 'package:funread_app_flutter/number_picker.dart';
-import 'package:funread_app_flutter/settings.dart';
+import 'package:funread_app/api.dart' show Library;
+import 'package:funread_app/library_backup.dart' show editBackupPassword;
+import 'package:funread_app/library_sources.dart' show OnlineSearch;
+import 'package:funread_app/main.dart';
+import 'package:funread_app/number_picker.dart';
+import 'package:funread_app/settings.dart';
 
 import 'cover_fixture.dart';
 

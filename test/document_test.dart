@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/document.dart';
+import 'package:funread_app/document.dart';
 
 void main() {
   testWidgets('规则帮助首行二级标题留出字顶间距，英文字段名和中文列表按各自行高显示', (tester) async {

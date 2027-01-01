@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/export_files.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/library_home.dart';
+import 'package:funread_app/export_files.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/library_home.dart';
 
 void main() {
   test('用提供方显示名区分数字 URI，保留无扩展名识别并拒绝路径和伪装扩展名', () {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/chapter_options.dart';
+import 'package:funread_app/chapter_options.dart';
 
 void main() {
   for (final simulation in [false, true]) {

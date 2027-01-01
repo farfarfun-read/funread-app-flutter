@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/library_offline.dart';
-import 'package:funread_app_flutter/local_backups.dart';
-import 'package:funread_app_flutter/local_book_files.dart';
-import 'package:funread_app_flutter/servers.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/library_offline.dart';
+import 'package:funread_app/local_backups.dart';
+import 'package:funread_app/local_book_files.dart';
+import 'package:funread_app/servers.dart';
 
 import 'archive_fixture.dart';
 

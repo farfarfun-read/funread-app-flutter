@@ -6,7 +6,7 @@
 flowchart LR
   subgraph Device["读者设备 · 同一应用进程"]
     UI["funread-app-flutter · 页面、系统交互和本地偏好"]
-    API["funread-app-api · 用例、权限、事务和 FFI"]
+    API["funread-app-engine · 用例、权限、事务和 FFI"]
     Core["funread-app-core · 格式、编码、排版和图像算法"]
     DB[("funread.db")]
     UI -->|Dart FFI| API
@@ -16,7 +16,7 @@ flowchart LR
   Web["已配对的局域网浏览器"] -->|用户开启的 HTTP 服务| API
 ```
 
-三个仓库在 `funread-dev/apps/` 下并排。`hook/build.dart` 只构建 `../funread-app-api`，按 `api.dart` 注册代码资产。Core 以 Rust 库的形式链接进 `libfunread_app_api.so`。每个 Android 架构只加载一份 FunRead 业务库，无需额外进程。拆仓允许独立测试和升级，代价是必须同步提交号。Flutter 仓通过 `api.rev` 指定 API 提交，API 仓通过 `core.rev` 指定 Core 提交。集成仓记录三条 Git 子模块指针。
+三个仓库在 `funread-dev/apps/` 下并排。`hook/build.dart` 只构建 `../funread-app-engine`，按 `api.dart` 注册代码资产。Core 以 Rust 库的形式链接进 `libfunread_app_engine.so`。每个 Android 架构只加载一份 FunRead 业务库，无需额外进程。拆仓允许独立测试和升级，代价是必须同步提交号。Flutter 仓通过 `api.rev` 指定 API 提交，API 仓通过 `core.rev` 指定 Core 提交。集成仓记录三条 Git 子模块指针。
 
 | 状态 | 写入方 | 作用域和恢复依据 |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ flowchart LR
 
 `lib/library_backup.dart` 在恢复前读取本机选择。`restoreIgnoreConfig` 使用原版的八个键。`restoreIgnore` 保留早期 Flutter 版本的数据表索引，两种选择取并集，都不会写入便携备份。仅在当前包可访问的私有目录中读取旧版 `files/restoreIgnore.json`。
 
-`funread-app-api/src/api/backup.rs` 生成原版 XML 的排除键。原版格式导出仍包含独立的阅读、共享排版和自选主题 JSON。导入时，Rust 在解析受忽略的阅读 JSON、写入字体或纸张文件之前跳过对应步骤。Flutter 合并未被忽略的独立偏好，保留本机阅读排版。忽略主题配置保留日夜调色板，仍允许导入自选主题。封面规则和直链上传规则单独确认。原版 ZIP 只含本地书的元数据，仍需用户重新关联原文件。
+`funread-app-engine/src/api/backup.rs` 生成原版 XML 的排除键。原版格式导出仍包含独立的阅读、共享排版和自选主题 JSON。导入时，Rust 在解析受忽略的阅读 JSON、写入字体或纸张文件之前跳过对应步骤。Flutter 合并未被忽略的独立偏好，保留本机阅读排版。忽略主题配置保留日夜调色板，仍允许导入自选主题。封面规则和直链上传规则单独确认。原版 ZIP 只含本地书的元数据，仍需用户重新关联原文件。
 
 ### 尚未通过的边界检查
 

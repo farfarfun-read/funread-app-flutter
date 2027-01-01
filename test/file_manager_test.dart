@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/file_manager.dart';
-import 'package:funread_app_flutter/reader_theme.dart' show ReaderSearchHint;
+import 'package:funread_app/file_manager.dart';
+import 'package:funread_app/reader_theme.dart' show ReaderSearchHint;
 
 void main() {
   testWidgets('筛选提示图标跟随字号，半像素起点保持图标边角透明', (tester) async {

@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/change_source.dart';
-import 'package:funread_app_flutter/library_backup.dart' show androidConfig, androidPreferences, portableSettings;
+import 'package:funread_app/api.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/change_source.dart';
+import 'package:funread_app/library_backup.dart' show androidConfig, androidPreferences, portableSettings;
 
 class _Books extends Fake implements Library {
   final requests = <String>[];

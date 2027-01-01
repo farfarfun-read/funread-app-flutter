@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/direct_link.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/link_rule.dart';
-import 'package:funread_app_flutter/share_json.dart';
-import 'package:funread_app_flutter/source_reader.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/direct_link.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/link_rule.dart';
+import 'package:funread_app/share_json.dart';
+import 'package:funread_app/source_reader.dart';
 import 'package:mime/mime.dart';
 
 final class _RealHttp extends HttpOverrides {}

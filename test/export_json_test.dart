@@ -5,16 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/direct_link.dart';
-import 'package:funread_app_flutter/library_home.dart' show exportBookshelf, exportUsedBookSources;
-import 'package:funread_app_flutter/library_rules.dart';
-import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/reader_theme.dart';
-import 'package:funread_app_flutter/share_json.dart';
-import 'package:funread_app_flutter/slide_selection.dart';
-import 'package:funread_app_flutter/source_session.dart';
-import 'package:funread_app_flutter/source_share.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/direct_link.dart';
+import 'package:funread_app/library_home.dart' show exportBookshelf, exportUsedBookSources;
+import 'package:funread_app/library_rules.dart';
+import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/reader_theme.dart';
+import 'package:funread_app/share_json.dart';
+import 'package:funread_app/slide_selection.dart';
+import 'package:funread_app/source_session.dart';
+import 'package:funread_app/source_share.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _Storage extends PathProviderPlatform {

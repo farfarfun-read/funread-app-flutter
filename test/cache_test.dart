@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_offline.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_offline.dart';
 
 void main() {
   testWidgets('offline manager uses shelf groups and previews a local batch without downloading', (tester) async {

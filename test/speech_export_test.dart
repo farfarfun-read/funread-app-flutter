@@ -5,14 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/direct_link.dart';
-import 'package:funread_app_flutter/library_reader.dart';
-import 'package:funread_app_flutter/library_rules.dart';
-import 'package:funread_app_flutter/reader_theme.dart';
-import 'package:funread_app_flutter/reading_pages.dart';
-import 'package:funread_app_flutter/share_json.dart';
-import 'package:funread_app_flutter/speech_picker.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/direct_link.dart';
+import 'package:funread_app/library_reader.dart';
+import 'package:funread_app/library_rules.dart';
+import 'package:funread_app/reader_theme.dart';
+import 'package:funread_app/reading_pages.dart';
+import 'package:funread_app/share_json.dart';
+import 'package:funread_app/speech_picker.dart';
 
 const _colors = {
   'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8,

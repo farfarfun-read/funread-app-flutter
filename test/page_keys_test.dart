@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/page_keys.dart';
+import 'package:funread_app/page_keys.dart';
 
 void main() {
   testWidgets('窄屏录入 PAGE_DOWN 保持输入框位置，退格删除，重置确认后清空两个按键', (tester) async {

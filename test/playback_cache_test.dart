@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/playback_cache.dart';
-import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app/playback_cache.dart';
+import 'package:funread_app/source_session.dart';
 
 final class _RealHttp extends HttpOverrides {
   _RealHttp([this.cert]);

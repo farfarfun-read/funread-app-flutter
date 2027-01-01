@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/screen_awake.dart';
-import 'package:funread_app_flutter/transfer_locks.dart';
-import 'package:funread_app_flutter/transfers.dart';
+import 'package:funread_app/screen_awake.dart';
+import 'package:funread_app/transfer_locks.dart';
+import 'package:funread_app/transfers.dart';
 
 void main() {
   test('校验页和阅读器共享一个亮屏标志，仅最后离开的页面会关闭', () async {

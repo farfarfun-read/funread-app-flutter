@@ -6,9 +6,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/local_backups.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/local_backups.dart';
 
 class _TestTrust extends HttpOverrides {
   _TestTrust(this.cert);

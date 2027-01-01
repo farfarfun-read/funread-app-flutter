@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app/api.dart';
 
 // Linux lacks Android's archive reader. Keep the real import transaction and shelf.
 class ArchiveLibrary extends Fake implements Library {

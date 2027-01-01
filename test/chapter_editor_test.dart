@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/chapter_editor.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
+import 'package:funread_app/chapter_editor.dart';
+import 'package:funread_app/reading_settings.dart';
 
 void main() {
   testWidgets('编辑标题时显示原名，工具栏和拷贝使用净化后的名称，保存不覆写未改动正文', (tester) async {

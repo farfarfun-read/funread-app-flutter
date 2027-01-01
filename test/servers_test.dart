@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/servers.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/servers.dart';
 
 import 'store.dart';
 

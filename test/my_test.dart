@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/my.dart';
+import 'package:funread_app/my.dart';
 
 void main() {
   testWidgets('My tab uses stored theme values and the actual web service state', (tester) async {

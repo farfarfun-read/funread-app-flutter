@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/reader_form.dart';
-import 'package:funread_app_flutter/rss_document.dart';
-import 'package:funread_app_flutter/rule_subscriptions.dart';
-import 'package:funread_app_flutter/source_reader.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/reader_form.dart';
+import 'package:funread_app/rss_document.dart';
+import 'package:funread_app/rule_subscriptions.dart';
+import 'package:funread_app/source_reader.dart';
 import 'package:html/dom.dart' as dom;
 
 const _colors = {

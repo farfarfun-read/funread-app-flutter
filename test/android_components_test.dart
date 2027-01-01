@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/android_components.dart';
-import 'package:funread_app_flutter/library_home.dart' show dispatchLibraryIntent;
-import 'package:funread_app_flutter/library_web.dart' show webPanelRoute;
+import 'package:funread_app/android_components.dart';
+import 'package:funread_app/library_home.dart' show dispatchLibraryIntent;
+import 'package:funread_app/library_web.dart' show webPanelRoute;
 import 'package:receive_intent/receive_intent.dart';
 import 'package:xml/xml.dart';
 

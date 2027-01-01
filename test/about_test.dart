@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/about.dart';
+import 'package:funread_app/about.dart';
 
 void main() {
   testWidgets('release notes render Markdown, resize and dispatch both downloads', (tester) async {

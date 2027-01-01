@@ -1,6 +1,6 @@
 # FunRead v1.3.1 前后端复现评估与验收清单
 
-复现基准为 `funread-app` 的 `2c7cffd`，范围含独立离线 Android 客户端、设备内业务和存储、局域网服务、随包发布的 Vue 网页及 Android 系统集成。对照项目为 `funread-client` 的 `841cf92` 和 `funread` 的 `1fffd10`。独立服务器 `funread-api` 与管理台 `funread-web` 不属于该 APK 的运行依赖。
+复现基准为 `funread-android` 的 `2c7cffd`，范围含独立离线 Android 客户端、设备内业务和存储、局域网服务、随包发布的 Vue 网页及 Android 系统集成。对照项目为 `funread-client` 的 `841cf92` 和 `funread` 的 `1fffd10`。独立服务器 `funread-server` 与管理台 `funread-admin` 不属于该 APK 的运行依赖。
 
 **结论**　可分步将设备内业务迁往 Rust，将界面迁往 Flutter。保留原版作为比较基准，在相同输入、设备和环境下逐项核对。现有证据不足以承诺任意设备、任意自定义脚本、所有历史数据和所有绘制帧均等价。下文逐项记录样本证据，未完成全部状态对照的项目保持未勾选。保留旧实现时可验证产品表现，仍须单独记录尚未迁移的实现。
 
@@ -18,7 +18,7 @@
 
 参考 [Flutter 3.47.7 的 Android 配置](https://github.com/flutter/flutter/blob/3.47.7/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt) 和 [Flutter 支持平台](https://docs.flutter.dev/reference/supported-platforms)。
 
-**脚本样本**　只读扫描 `funread-dat/hubs/cache` 下最大的 JSON 快照，SHA-256 前 12 位为 `63c9637f0e76`。8,134 条含非空字符串 `bookSourceUrl` 的对象按原始地址合并为 4,729 组。检查规则、搜索和发现地址、请求头、登录、JS 库、封面解码和书籍 URL 匹配字段。同一地址任一版本出现即计入。2,060 组含 `@js:` 或 `<js>`，788 组含 `java.方法名(`，343 组含 WebView 启用配置。各组可重叠。未执行书源，无法据此计算可用率或迁移失败率。
+**脚本样本**　只读扫描 `funread-pipeline/hubs/cache` 下最大的 JSON 快照，SHA-256 前 12 位为 `63c9637f0e76`。8,134 条含非空字符串 `bookSourceUrl` 的对象按原始地址合并为 4,729 组。检查规则、搜索和发现地址、请求头、登录、JS 库、封面解码和书籍 URL 匹配字段。同一地址任一版本出现即计入。2,060 组含 `@js:` 或 `<js>`，788 组含 `java.方法名(`，343 组含 WebView 启用配置。各组可重叠。未执行书源，无法据此计算可用率或迁移失败率。
 
 ## 验收方法
 

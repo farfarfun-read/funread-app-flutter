@@ -5,7 +5,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 @Native<Int64 Function(Int64, Pointer<Utf8>)>(
-  assetId: 'package:funread_app_flutter/api.dart',
+  assetId: 'package:funread_app/api.dart',
   symbol: 'funread_test_store',
 )
 external int _fixture(int handle, Pointer<Utf8> input);

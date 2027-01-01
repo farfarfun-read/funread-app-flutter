@@ -5,11 +5,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/rule_subscriptions.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/rule_subscriptions.dart';
 
 import 'store.dart';
-import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app/api.dart';
 
 void main() {
   test('订阅支持三种内嵌配置及书源和订阅源导入链接，保留类型、参数和下载前后的版本核对', () async {

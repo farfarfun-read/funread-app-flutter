@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/import_rows.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/import_rows.dart';
 
 void main() {
   testWidgets('字典覆盖时保留三项原位置，八种语言都能读到来源和覆盖提醒', (tester) async {

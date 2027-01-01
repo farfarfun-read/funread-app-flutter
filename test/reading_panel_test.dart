@@ -5,15 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/file_manager.dart';
-import 'package:funread_app_flutter/library_contents.dart';
-import 'package:funread_app_flutter/read_style.dart';
-import 'package:funread_app_flutter/reader_background.dart';
-import 'package:funread_app_flutter/reader_choice.dart';
-import 'package:funread_app_flutter/reader_theme.dart';
-import 'package:funread_app_flutter/reading_pages.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/file_manager.dart';
+import 'package:funread_app/library_contents.dart';
+import 'package:funread_app/read_style.dart';
+import 'package:funread_app/reader_background.dart';
+import 'package:funread_app/reader_choice.dart';
+import 'package:funread_app/reader_theme.dart';
+import 'package:funread_app/reading_pages.dart';
+import 'package:funread_app/reading_settings.dart';
 
 void main() {
   const colors = {

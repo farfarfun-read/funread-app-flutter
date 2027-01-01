@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/document.dart' show ReaderDocument;
-import 'package:funread_app_flutter/source_debug.dart';
-import 'package:funread_app_flutter/source_reader.dart' show DebugPage;
+import 'package:funread_app/document.dart' show ReaderDocument;
+import 'package:funread_app/source_debug.dart';
+import 'package:funread_app/source_reader.dart' show DebugPage;
 
 void main() {
   Future<void> option(WidgetTester tester, String label) async {

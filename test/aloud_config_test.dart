@@ -4,8 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/aloud_config.dart';
-import 'package:funread_app_flutter/reader_theme.dart' show ReaderSwitch;
+import 'package:funread_app/aloud_config.dart';
+import 'package:funread_app/reader_theme.dart' show ReaderSwitch;
 
 void main() {
   testWidgets('system voices cannot be edited and duplicate HTTP names use distinct ids', (tester) async {

@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/reader_form.dart';
-import 'package:funread_app_flutter/source_debug.dart';
-import 'package:funread_app_flutter/source_fields.dart';
-import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/reader_form.dart';
+import 'package:funread_app/source_debug.dart';
+import 'package:funread_app/source_fields.dart';
+import 'package:funread_app/source_session.dart';
 
 Future<void> _wait(WidgetTester tester, Finder target, {bool absent = false}) async {
   for (var i = 0; i < 140 && target.evaluate().isEmpty != absent; i++) {

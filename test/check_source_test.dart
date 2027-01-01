@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/check_source.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/transfers.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/check_source.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/transfers.dart';
 
 class _CheckLibrary extends Fake implements Library {
   final rows = <Map>[

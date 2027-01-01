@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/document.dart';
-import 'package:funread_app_flutter/file_manager.dart';
-import 'package:funread_app_flutter/source_debug.dart';
-import 'package:funread_app_flutter/source_fields.dart';
-import 'package:funread_app_flutter/source_guide.dart';
-import 'package:funread_app_flutter/url_option.dart';
+import 'package:funread_app/document.dart';
+import 'package:funread_app/file_manager.dart';
+import 'package:funread_app/source_debug.dart';
+import 'package:funread_app/source_fields.dart';
+import 'package:funread_app/source_guide.dart';
+import 'package:funread_app/url_option.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 const _colors = {

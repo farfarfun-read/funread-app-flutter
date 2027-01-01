@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/source_groups.dart';
-import 'package:funread_app_flutter/source_reader.dart' show ExploreCategoriesCache;
-import 'package:funread_app_flutter/explore.dart' show ExploreListState;
-import 'package:funread_app_flutter/library_rules.dart';
-import 'package:funread_app_flutter/reader_theme.dart' show ReaderSearchField, ReaderTheme;
-import 'package:funread_app_flutter/library_sources.dart' show LibrarySources, managedSources, networkImportDialog, selectSourceInterval;
+import 'package:funread_app/api.dart';
+import 'package:funread_app/source_groups.dart';
+import 'package:funread_app/source_reader.dart' show ExploreCategoriesCache;
+import 'package:funread_app/explore.dart' show ExploreListState;
+import 'package:funread_app/library_rules.dart';
+import 'package:funread_app/reader_theme.dart' show ReaderSearchField, ReaderTheme;
+import 'package:funread_app/library_sources.dart' show LibrarySources, managedSources, networkImportDialog, selectSourceInterval;
 
 void main() {
   Future<void> waitUntil(WidgetTester tester, bool Function() ready) async {

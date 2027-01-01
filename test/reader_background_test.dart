@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_background.dart';
+import 'package:funread_app/reader_background.dart';
 
 void main() {
   testWidgets('窄屏放大字号时颜色按钮和导入导出分行，仍能修改名称和恢复布局', (tester) async {

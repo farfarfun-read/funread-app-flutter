@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_rules.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_rules.dart';
 
 const _colors = {
   'text': 0xff212121, 'accent': 0xff105ffa, 'primary': 0xff2435c8,

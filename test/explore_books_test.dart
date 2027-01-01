@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/explore.dart' show ExploreFooter;
-import 'package:funread_app_flutter/explore_books.dart';
+import 'package:funread_app/explore.dart' show ExploreFooter;
+import 'package:funread_app/explore_books.dart';
 
 import 'cover_fixture.dart';
 

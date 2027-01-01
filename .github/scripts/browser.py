@@ -811,7 +811,7 @@ def replay(browser, version, checkout):
                     version, layout, actual, expected)
 
         check_details("desktop")
-        checked_link(page, "FunRead GitHub", "https://github.com/farfarfun-read/funread-app")
+        checked_link(page, "FunRead GitHub", "https://github.com/farfarfun-read/funread-android" if flutter else "https://github.com/farfarfun-read/funread-app")
         checked_link(page, "书源管理", "#/bookSource")
         checked_link(page, "订阅源", "#/rssSource")
         page.mouse.move(470, 83)
@@ -2036,14 +2036,14 @@ def help_documents(browser):
 
 
 def check_navigation_links(page, flutter):
-    project = "https://github.com/farfarfun-read/funread-app"
+    project = "https://github.com/farfarfun-read/funread-android"
     for name, old, current in [
         ("网页书架", "vue/index.html", "#/"),
         ("书源管理", "vue/index.html#/bookSource", "#/bookSource"),
         ("订阅源管理", "vue/index.html#/rssSource", "#/rssSource"),
         ("WiFi 传书", "uploadBook/index.html", "#/uploadBook"),
         ("帮助文档", "help/index.html", "help/index.html"),
-        ("FunRead GitHub", project, project),
+        ("FunRead GitHub", "https://github.com/farfarfun-read/funread-app", project),
         ("farfarfun", "https://github.com/farfarfun", "https://github.com/farfarfun"),
     ]:
         link = page.get_by_role("link", name=re.compile("^" + re.escape(name)))

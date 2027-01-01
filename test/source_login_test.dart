@@ -6,11 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/diagnostics.dart';
-import 'package:funread_app_flutter/source_session.dart';
-import 'package:funread_app_flutter/api.dart' show ScriptRequest;
-import 'package:funread_app_flutter/source_reader.dart' show loginPost;
-import 'package:funread_app_flutter/source_login.dart';
+import 'package:funread_app/diagnostics.dart';
+import 'package:funread_app/source_session.dart';
+import 'package:funread_app/api.dart' show ScriptRequest;
+import 'package:funread_app/source_reader.dart' show loginPost;
+import 'package:funread_app/source_login.dart';
 
 void main() {
   test('登录 Cookie 续期不延长 7 天授权，按路径、有效期和来源隔离，临时值不落盘', () async {

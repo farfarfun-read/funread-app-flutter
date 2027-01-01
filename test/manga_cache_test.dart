@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/library_offline.dart';
-import 'package:funread_app_flutter/manga_cache.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/library_offline.dart';
+import 'package:funread_app/manga_cache.dart';
 
 final class _RealHttp extends HttpOverrides {}
 

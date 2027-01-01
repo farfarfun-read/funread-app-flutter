@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/manga_pages.dart';
-import 'package:funread_app_flutter/manga_status.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/manga_pages.dart';
+import 'package:funread_app/manga_status.dart';
 
 void main() {
   test('manga preload reuses active requests and drops old responses within the byte limit', () async {

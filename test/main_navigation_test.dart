@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/main_navigation.dart';
+import 'package:funread_app/main_navigation.dart';
 
 void main() {
   testWidgets('profile stays selected when optional tabs change', (tester) async {

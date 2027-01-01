@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_surface.dart';
-import 'package:funread_app_flutter/reader_search.dart';
+import 'package:funread_app/reader_surface.dart';
+import 'package:funread_app/reader_search.dart';
 
 void main() {
   testWidgets('menu background covers the system navigation inset only while visible', (tester) async {

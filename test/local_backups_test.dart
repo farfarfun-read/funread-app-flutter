@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/local_backups.dart';
+import 'package:funread_app/local_backups.dart';
 
 void main() {
   test('自选目录仅轮换本机未改动的同类副本，原有 ZIP、别名和已撤销目录不写入', () async {

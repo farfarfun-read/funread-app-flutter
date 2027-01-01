@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/number_picker.dart';
-import 'package:funread_app_flutter/settings.dart';
-import 'package:funread_app_flutter/reader_choice.dart';
+import 'package:funread_app/number_picker.dart';
+import 'package:funread_app/settings.dart';
+import 'package:funread_app/reader_choice.dart';
 
 void main() {
   const theme = {

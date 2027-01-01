@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_actions.dart';
+import 'package:funread_app/reader_actions.dart';
 
 void main() {
   testWidgets('selection wraps, clamps, toggles extra actions and retains the original index', (tester) async {

@@ -9,9 +9,9 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/library_audio.dart';
-import 'package:funread_app_flutter/playback_resources.dart';
-import 'package:funread_app_flutter/transfer_locks.dart';
+import 'package:funread_app/library_audio.dart';
+import 'package:funread_app/playback_resources.dart';
+import 'package:funread_app/transfer_locks.dart';
 
 void main() {
   final held = <bool>{};

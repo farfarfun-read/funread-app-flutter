@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/welcome.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/welcome.dart';
 
 import 'cover_fixture.dart';
 

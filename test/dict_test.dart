@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/dict.dart';
+import 'package:funread_app/dict.dart';
 
 const _colors = {
   'background': 0xffffffff, 'primary': 0xff111111, 'accent': 0xff2244ff,

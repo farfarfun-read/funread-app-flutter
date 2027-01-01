@@ -4,9 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/qr_actions.dart';
-import 'package:funread_app_flutter/source_fields.dart';
-import 'package:funread_app_flutter/source_share.dart';
+import 'package:funread_app/qr_actions.dart';
+import 'package:funread_app/source_fields.dart';
+import 'package:funread_app/source_share.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _Temp extends PathProviderPlatform {

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart' show Library;
-import 'package:funread_app_flutter/library_contents.dart' show chooseChapter;
-import 'package:funread_app_flutter/toc.dart';
-import 'package:funread_app_flutter/toc_search.dart';
+import 'package:funread_app/api.dart' show Library;
+import 'package:funread_app/library_contents.dart' show chooseChapter;
+import 'package:funread_app/toc.dart';
+import 'package:funread_app/toc_search.dart';
 
 class _Library extends Fake implements Library {
   final reversals = <(int, String, bool)>[];

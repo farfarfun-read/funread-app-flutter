@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/book_info.dart';
-import 'package:funread_app_flutter/api.dart' show Library;
-import 'package:funread_app_flutter/library_book_info.dart';
+import 'package:funread_app/book_info.dart';
+import 'package:funread_app/api.dart' show Library;
+import 'package:funread_app/library_book_info.dart';
 
 class _Books extends Fake implements Library {
   @override

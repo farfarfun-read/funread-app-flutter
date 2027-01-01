@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/photo.dart';
-import 'package:funread_app_flutter/verification.dart';
+import 'package:funread_app/photo.dart';
+import 'package:funread_app/verification.dart';
 
 void main() {
   testWidgets('preview keeps the code private until confirmation and cancel discards the draft', (tester) async {

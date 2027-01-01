@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/import_files.dart';
+import 'package:funread_app/import_files.dart';
 
 void main() {
   testWidgets('folders, selected files and existing remote books dispatch distinct actions', (tester) async {

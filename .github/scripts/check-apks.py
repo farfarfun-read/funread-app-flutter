@@ -62,7 +62,7 @@ def check_arm64(path, apk, names):
     if any(f"{root}/{table}.txt" in names for root in ("tc", "assets/chinese")
            for table in ("s2t", "t2s", "t2hk", "t2tw")):
         raise SystemExit("Duplicate conversion tables in the runtime classpath")
-    api = apk.read("lib/arm64-v8a/libfunread_app_api.so")
+    api = apk.read("lib/arm64-v8a/libfunread_app_engine.so")
     if b"Java_com_farfarfun_funread_" in api:
         raise SystemExit("Obsolete JVM bindings in the API")
     for symbol in (b"funread_json", b"funread_free", b"funread_scan"):
@@ -82,7 +82,7 @@ for path, abi in expected.items():
         names = set(apk.namelist())
         libraries = {n for n in names if n.startswith("lib/") and n.endswith(".so")}
         prefix = f"lib/{abi}/"
-        for file in ("libarchive-jni.so", "libflutter.so", "libfunread_app_api.so"):
+        for file in ("libarchive-jni.so", "libflutter.so", "libfunread_app_engine.so"):
             if prefix + file not in libraries:
                 raise SystemExit(f"Missing {prefix}{file}")
         if mode == "release" and prefix + "libapp.so" not in libraries:

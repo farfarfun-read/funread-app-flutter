@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reading_tips.dart';
+import 'package:funread_app/reading_tips.dart';
 
 void main() {
   test('asymmetric insets reserve space only for visible bars and retain legacy spacing', () {

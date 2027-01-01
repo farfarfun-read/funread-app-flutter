@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_home.dart';
-import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/source_fields.dart';
-import 'package:funread_app_flutter/source_reader.dart';
-import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_home.dart';
+import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/source_fields.dart';
+import 'package:funread_app/source_reader.dart';
+import 'package:funread_app/source_session.dart';
 
 final class _RealHttp extends HttpOverrides {}
 

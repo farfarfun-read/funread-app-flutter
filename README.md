@@ -1,6 +1,6 @@
 # FunRead Flutter
 
-趣读独立应用，目标是完整复现 [FunRead Android v1.3.1](https://github.com/farfarfun-read/funread-app/tree/2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c)。沿用原项目版权声明与 GPL-3.0 许可。
+趣读独立应用，目标是完整复现 [FunRead Android v1.3.1](https://github.com/farfarfun-read/funread-android/tree/2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c)。沿用原项目版权声明与 GPL-3.0 许可。
 
 应用代码使用 Flutter 和 Rust，支持 Android 7.0（API 24）及以上。Android 目录保留构建配置、权限、启动图标和离线资源。Flutter 插件自带 Android 实现，构建 Android 包仍需 JDK、Gradle、SDK 与 NDK。
 
@@ -11,10 +11,10 @@
 ```bash
 git clone https://github.com/farfarfun-read/funread-dev.git
 cd funread-dev
-git submodule update --init -- apps/funread-app-core apps/funread-app-api apps/funread-app-flutter
+git submodule update --init -- apps/funread-app-core apps/funread-app-engine apps/funread-app-flutter
 ```
 
-Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-read/funread-app-api)，API 的 `core.rev` 固定 [Rust 核心库](https://github.com/farfarfun-read/funread-app-core)。应用只通过 API 访问书库和技术核心。各仓更新后，由集成仓记录对应的提交。
+Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-read/funread-app-engine)，API 的 `core.rev` 固定 [Rust 核心库](https://github.com/farfarfun-read/funread-app-core)。应用只通过 API 访问书库和技术核心。各仓更新后，由集成仓记录对应的提交。
 
 ## 当前进度
 

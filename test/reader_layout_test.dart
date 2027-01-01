@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/read_style.dart';
-import 'package:funread_app_flutter/reader_layout.dart';
+import 'package:funread_app/read_style.dart';
+import 'package:funread_app/reader_layout.dart';
 
 void main() {
   testWidgets('分屏边距滑杆保留加减按钮大小，放大字号时仍可调整并提交数值', (tester) async {

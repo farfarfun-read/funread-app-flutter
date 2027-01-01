@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/search_scope.dart';
+import 'package:funread_app/search_scope.dart';
 
 void main() {
   const sources = [

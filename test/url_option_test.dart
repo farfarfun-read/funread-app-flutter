@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/url_option.dart';
+import 'package:funread_app/url_option.dart';
 
 void main() {
   test('editor preserves raw text, nested fields and the device insertion format', () {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/narration_panel.dart';
-import 'package:funread_app_flutter/reader_theme.dart' show ReaderSliderThumb, ReaderSwitch;
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/narration_panel.dart';
+import 'package:funread_app/reader_theme.dart' show ReaderSliderThumb, ReaderSwitch;
 
 class _Voice {
   int minutes = 0, speed = 5;

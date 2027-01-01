@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/book_management.dart';
-import 'package:funread_app_flutter/library_backup.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/book_management.dart';
+import 'package:funread_app/library_backup.dart';
 
 const colors = {
   'background': 0xffffffff, 'primary': 0xff335566, 'text': 0xff212121, 'accent': 0xff3577e3,

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_choice.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
-import 'package:funread_app_flutter/tap_grid.dart';
+import 'package:funread_app/reader_choice.dart';
+import 'package:funread_app/reading_settings.dart';
+import 'package:funread_app/tap_grid.dart';
 
 void main() {
   testWidgets('点击区域沿用原版动作顺序，允许移动菜单，退出时补回缺失的菜单', (tester) async {

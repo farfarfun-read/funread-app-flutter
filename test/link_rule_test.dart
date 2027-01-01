@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/link_rule.dart';
+import 'package:funread_app/link_rule.dart';
 
 void main() {
   testWidgets('封面设置按原版分组，启用、编辑已启用规则或恢复备份都会在确认前提示外发书名', (tester) async {

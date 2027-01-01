@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/import_rows.dart';
-import 'package:funread_app_flutter/library_home.dart' show sharedConfig;
-import 'package:funread_app_flutter/rule_subscriptions.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/import_rows.dart';
+import 'package:funread_app/library_home.dart' show sharedConfig;
+import 'package:funread_app/rule_subscriptions.dart';
 
 const legacy = {
   'id': '731526', 'replaceSummary': '排版回放526', 'regex': '甲', 'replacement': '乙',

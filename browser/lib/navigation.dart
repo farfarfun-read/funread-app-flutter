@@ -6,7 +6,7 @@ import 'package:web/web.dart' as web;
 
 import 'system_text.dart';
 
-const projectUrl = 'https://github.com/farfarfun-read/funread-app';
+const projectUrl = 'https://github.com/farfarfun-read/funread-android';
 
 // A real href enables the native context menu, middle click and modified
 // clicks. Flutter owns ordinary activations, including Enter on a link.

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/library_sources.dart';
-import 'package:funread_app_flutter/source_login.dart';
-import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/library_sources.dart';
+import 'package:funread_app/source_login.dart';
+import 'package:funread_app/source_session.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 class _Articles extends Fake implements Library {
