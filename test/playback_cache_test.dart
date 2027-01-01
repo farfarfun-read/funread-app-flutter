@@ -71,7 +71,7 @@ void main() {
       }
       if (request.method == 'GET') {
         out.add(clip.sublist(0, 50));
-        if (path == '/slow') {
+        if (path == '/slow' || path == '/video-slow') {
           await out.flush();
           await release.future;
         }
@@ -149,6 +149,22 @@ void main() {
     expect(calls.length, 3);
     await cache.purge();
     expect(await directory.list().isEmpty, isTrue);
+  }));
+
+  test('系统回收正在写入的视频临时文件，不截断播放器收到的内容', () => connect(() async {
+    cache = PlaybackCache(video: true, cache: () async => root);
+    final directory = Directory('${root.path}/funread-video');
+    final stream = await open('/video-slow');
+    final pending = read(stream);
+    for (var attempt = 0; attempt < 200; attempt++) {
+      final files = await directory.list().toList();
+      if (files.isNotEmpty && (await files.single.stat()).size > 0) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await (await directory.list().single).delete();
+    release.complete();
+    expect(await pending, clip);
+    expect(cache.cached.value, isFalse);
   }));
 
   test('两回重播只请求两次，整段、后缀和越界拖动按 Range 返回，停止释放回环和文件', () => connect(() async {

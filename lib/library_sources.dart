@@ -2607,7 +2607,8 @@ class _WebPageState extends State<_WebPage> {
   List<Uri>? _video;
   bool _fullscreen = false, _inlineVideo = false;
   int _videoRevision = 0;
-  bool get _videoPage => widget.article != null && (directVideo(widget.uri) || videoRule(widget.source) != null);
+  String? get _videoRule => widget.article?['origin'] == widget.source?['sourceUrl'] ? videoRule(widget.source) : null;
+  bool get _videoPage => widget.article != null && (directVideo(widget.uri) || _videoRule != null);
   bool get _rssScripts => widget.source?['sourceUrl'] is String &&
       ![0, false].contains(widget.source?['enabled']) &&
       widget.article?['origin'] == widget.source?['sourceUrl'] &&
@@ -2745,7 +2746,7 @@ class _WebPageState extends State<_WebPage> {
     try {
       if (_webSource[#rssFilter] == true) throw const FormatException('当前订阅源设置了资源过滤，无法直接播放视频');
       var url = widget.uri;
-      if ((videoRule(widget.source) ?? '').isNotEmpty) {
+      if ((_videoRule ?? '').isNotEmpty) {
         final source = widget.source!;
         await _checkRssSource(widget.db, source);
         if (!mounted) return;
@@ -3161,13 +3162,7 @@ class _WebPageState extends State<_WebPage> {
                             await _import(address);
                           } else {
                             final destination = sourceUri(url, _baseUrl);
-                            if (!await rssBlocksNavigation(widget.source, destination) && mounted) {
-                              if (directVideo(destination)) {
-                                await _openMedia([destination], true);
-                              } else {
-                                await _web(destination);
-                              }
-                            }
+                            await _openMedia([destination], directVideo(destination));
                           }
                         } on FormatException catch (error) {
                           if (context.mounted) _message(context, error);

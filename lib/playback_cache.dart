@@ -159,8 +159,9 @@ class PlaybackCache {
   /// Explicit cache cleanup also sweeps files left by a killed process.
   /// The active track's playback connection is independent of the writes.
   Future<void> purge() async {
-    await _directoryPath;
+    if (video) await _directoryPath;
     await invalidate();
+    if (!video) await _directoryPath;
   }
 
   Future<void> clear() async {
@@ -427,10 +428,13 @@ class _Track {
           if (old != null && old.file.path != cache._files[_key]?.file.path) await _remove(old.file);
         }
       }
-      if (last != null) out.add(last);
+    } on FileSystemException {
+      // The OS can reclaim the temporary file between close and rename.
+      if (last == null) rethrow;
     } finally {
       try {
         await sink?.close();
+        if (last != null && _live) out.add(last);
       } finally {
         if (file != null) await _remove(file);
         _partial = null;

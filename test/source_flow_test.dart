@@ -1761,6 +1761,23 @@ void main() {
     }
   }));
 
+  test('公开短片样例通过订阅导入和数据库回读后只需一次列表请求', () => connect(() async {
+    final db = await _library();
+    final sources = (jsonDecode(await File('docs/video-source.json').readAsString()) as List).cast<Map>();
+    await db.importSources(true, false, sources);
+    final source = await db.runtimeSource(await db.source(true, sources.single['sourceUrl']));
+    expect(videoRule(source), '');
+    routes['/video-catalog.json'] = await File('docs/video-catalog.json').readAsString();
+    addTearDown(() => routes.remove('/video-catalog.json'));
+    final rows = await subscribe(source, '', '$_origin/video-catalog.json');
+    expect(rows.map((row) => row['title']), ['花开', 'Sintel 预告片']);
+    for (final row in rows) {
+      expect(row['description'], isNotEmpty);
+      expect(await articleText(source, row), endsWith('.mp4'));
+    }
+    expect(requests, hasLength(1));
+  }));
+
   test('趣读视频源保留简介，详情页只解析播放地址，直链不预取视频', () => connect(() async {
     final db = await _library();
     final feed = '$_origin/videos';

@@ -33,7 +33,7 @@ class RssVideoDetail extends StatefulWidget {
 class _RssVideoDetailState extends State<RssVideoDetail> {
   VideoPlayerController? _player;
   Uri? _stream;
-  bool _failed = false, _awake = false;
+  bool _failed = false, _awake = false, _onlineOnly = false;
   late final _summary = articleSpeech(widget.description).join('\n');
   double? _drag;
 
@@ -69,6 +69,7 @@ class _RssVideoDetailState extends State<RssVideoDetail> {
         final stream = await videoStreams.open(url, widget.source);
         if (!mounted) return await videoStreams.stop(stream.uri);
         _stream = stream.uri;
+        _onlineOnly = stream.headers != null;
         final player = _player = VideoPlayerController.networkUrl(
           stream.uri,
           httpHeaders: stream.headers ?? const {},
@@ -196,7 +197,6 @@ class _RssVideoDetailState extends State<RssVideoDetail> {
       widget.source['sourceName'],
       widget.date,
     ].whereType<String>().where((s) => s.isNotEmpty).join('  ·  ');
-    final adaptive = _stream != null && _stream!.host != '127.0.0.1';
     return LayoutBuilder(
       builder: (context, box) {
         final full = widget.fullscreen;
@@ -227,9 +227,9 @@ class _RssVideoDetailState extends State<RssVideoDetail> {
                           title: Text(
                             cached
                                 ? '已缓存'
-                                : adaptive
+                                : _onlineOnly
                                 ? '在线播放'
-                                : '完整播放后自动缓存可保存的视频',
+                                : '完整接收后自动缓存',
                             style: theme.textTheme.bodySmall,
                           ),
                           trailing: cached
