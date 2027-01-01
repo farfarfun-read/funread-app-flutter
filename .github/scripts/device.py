@@ -3751,15 +3751,45 @@ def subscriptions():
 
 
 def private_http_subscription():
+    from PIL import Image
+
+    # Seven seconds of synthetic VP8, three red followed by four green.
+    clip = Path(__file__).with_name("rss-video.webm").read_bytes()
+    pages = {
+        "/feed": ('<li><a href="/book">内网书单</a><section><p>本地订阅正文</p>'
+                  '<video><source src="clip.webm"></video><iframe src="/player"></iframe></section></li>'),
+        "/player": '<script>document.title="脚本播放器就绪"</script>',
+    }
+
     class Feed(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path != "/feed" or self.headers.get("Cookie") or self.headers.get("Authorization"):
+            if self.headers.get("Cookie") or self.headers.get("Authorization"):
                 self.send_error(400)
                 return
+            if self.path == "/clip.webm":
+                data, mime = clip, "video/webm"
+            elif self.path in pages:
+                data, mime = pages[self.path].encode(), "text/html; charset=utf-8"
+            else:
+                self.send_error(404)
+                return
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self.wfile.write('<li><a href="/book">内网书单</a><section><p>本地订阅正文</p></section></li>'.encode())
+            self.wfile.write(data)
+
+    def frame(channel, name):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            raw = adb("exec-out", "screencap", "-p")
+            with Image.open(BytesIO(raw)) as image:
+                pixel = image.convert("RGB").getpixel((image.width // 3, image.height // 2))
+            if pixel[channel] > 160 and pixel[1 - channel] < 90 and pixel[2] < 90:
+                (OUT / name).write_bytes(raw)
+                return
+            time.sleep(.2)
+        raise AssertionError(f"Missing video frame {name}, last pixel {pixel}")
 
     # The Android emulator routes 10.0.2.2 to the runner's loopback interface.
     with ThreadingHTTPServer(("127.0.0.1", 0), Feed) as server:
@@ -3779,6 +3809,15 @@ def private_http_subscription():
             locate("内网书单")
             screen("private-http-feed")
             locate("内网书单", tap=True)
+            locate("本地订阅正文")
+            locate("播放视频", tap=True)
+            frame(0, "rss-video-red.png")
+            frame(1, "rss-video-green.png")
+            back()
+            locate("打开嵌入页面", tap=True)
+            locate("脚本播放器就绪")
+            back()
+            print("Verified RSS video playback, script player and return to article", flush=True)
             locate("本地订阅正文")
             locate("^" + labels["out_favorites"] + "$", tap=True)
             locate("默认分组")
