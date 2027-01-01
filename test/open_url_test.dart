@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/confirmation.dart';
+import 'package:funread_app/confirmation.dart';
 
 void main() {
   for (final accept in [false, true]) {

@@ -5,8 +5,8 @@
 ```mermaid
 flowchart LR
   subgraph Device["读者设备 · 同一应用进程"]
-    UI["funread-app-flutter · 页面、系统交互和本地偏好"]
-    API["funread-app-api · 用例、权限、事务和 FFI"]
+    UI["funread-reader · 页面、系统交互和本地偏好"]
+    API["funread-app-engine · 用例、权限、事务和 FFI"]
     Core["funread-app-core · 格式、编码、排版和图像算法"]
     DB[("funread.db")]
     UI -->|Dart FFI| API
@@ -16,7 +16,7 @@ flowchart LR
   Web["已配对的局域网浏览器"] -->|用户开启的 HTTP 服务| API
 ```
 
-三个仓库在 `funread-dev/apps/` 下并排。`hook/build.dart` 只构建 `../funread-app-api`，按 `api.dart` 注册代码资产。Core 以 Rust 库的形式链接进 `libfunread_app_api.so`。每个 Android 架构只加载一份 FunRead 业务库，无需额外进程。拆仓允许独立测试和升级，代价是必须同步提交号。Flutter 仓通过 `api.rev` 指定 API 提交，API 仓通过 `core.rev` 指定 Core 提交。集成仓记录三条 Git 子模块指针。
+三个仓库在 `funread-dev/apps/` 下并排。`hook/build.dart` 只构建 `../funread-app-engine`，按 `api.dart` 注册代码资产。Core 以 Rust 库的形式链接进 `libfunread_app_engine.so`。每个 Android 架构只加载一份 FunRead 业务库，无需额外进程。拆仓允许独立测试和升级，代价是必须同步提交号。Flutter 仓通过 `api.rev` 指定 API 提交，API 仓通过 `core.rev` 指定 Core 提交。集成仓记录三条 Git 子模块指针。
 
 | 状态 | 写入方 | 作用域和恢复依据 |
 | --- | --- | --- |

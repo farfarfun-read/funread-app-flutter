@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/edit_book.dart';
+import 'package:funread_app/edit_book.dart';
 
 void main() {
   testWidgets('cover callbacks keep pending metadata until the toolbar requests save', (tester) async {

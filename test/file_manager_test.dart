@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/file_manager.dart';
+import 'package:funread_app/file_manager.dart';
 
 void main() {
   testWidgets('manual input keeps spaces and cancel does not submit a directory', (tester) async {

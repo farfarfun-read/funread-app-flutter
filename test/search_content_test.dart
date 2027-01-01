@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/search_content.dart';
+import 'package:funread_app/search_content.dart';
 
 void main() {
   testWidgets('chapter search retains reader index, stops, jumps and opens hits', (tester) async {

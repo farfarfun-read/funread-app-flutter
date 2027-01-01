@@ -319,7 +319,7 @@ class _ShelfState extends State<Shelf> with NoticeOverlay {
             visualDensity: VisualDensity.standard,
             constraints: const BoxConstraints.tightFor(width: 34, height: 34), padding: EdgeInsets.zero,
             tooltip: 'GitHub', onPressed: () {
-            web.window.open('https://github.com/farfarfun-read/funread-app', '_blank', 'noopener,noreferrer');
+            web.window.open('https://github.com/farfarfun-read/funread-android', '_blank', 'noopener,noreferrer');
           }),
           const SizedBox(width: 10),
           for (final link in {'bookSource': '书源管理', 'rssSource': '订阅源'}.entries)

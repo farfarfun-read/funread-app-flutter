@@ -1,8 +1,12 @@
-# FunRead Flutter
+# FunRead Reader
 
-趣读独立应用，目标是完整复现 [FunRead Android v1.3.1](https://github.com/farfarfun-read/funread-app/tree/2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c)。沿用原项目版权声明与 GPL-3.0 许可。
+趣读独立应用，目标是完整复现 [FunRead Android v1.3.1](https://github.com/farfarfun-read/funread-android/tree/2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c)。沿用原项目版权声明与 GPL-3.0 许可。
 
 应用代码使用 Flutter 和 Rust，支持 Android 7.0（API 24）及以上。Android 目录保留构建配置、权限、启动图标和离线资源。Flutter 插件自带 Android 实现，构建 Android 包仍需 JDK、Gradle、SDK 与 NDK。
+
+## 升级提示
+
+Flutter v.0.0.5 会校验原仓库地址。下一个正式版发布后，请从 [funread-reader 发布页](https://github.com/farfarfun-read/funread-reader/releases/latest) 手动下载对应架构的 APK，备份书库后覆盖安装。请保留现有应用和数据。原生 Android 版仍在 [funread-android](https://github.com/farfarfun-read/funread-android/releases/latest) 更新。
 
 ## 获取源码
 
@@ -11,10 +15,10 @@
 ```bash
 git clone https://github.com/farfarfun-read/funread-dev.git
 cd funread-dev
-git submodule update --init -- apps/funread-app-core apps/funread-app-api apps/funread-app-flutter
+git submodule update --init -- apps/funread-app-core apps/funread-app-engine apps/funread-reader
 ```
 
-Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-read/funread-app-api)，API 的 `core.rev` 固定 [Rust 核心库](https://github.com/farfarfun-read/funread-app-core)。应用只通过 API 访问书库和技术核心。各仓更新后，由集成仓记录对应的提交。
+Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-read/funread-app-engine)，API 的 `core.rev` 固定 [Rust 核心库](https://github.com/farfarfun-read/funread-app-core)。应用只通过 API 访问书库和技术核心。各仓更新后，由集成仓记录对应的提交。
 
 ## 当前进度
 
@@ -32,7 +36,7 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 
 ## Android 打包与验证
 
-编译、打包和测试在 [GitHub Actions](https://github.com/farfarfun-read/funread-app-flutter/actions/workflows/verify.yml) 进行。Core 和 API 各自运行 Rust 格式、Clippy 和单元测试。Flutter 的 Verify 负责界面、真实 API、浏览器对照和 Android 验证。
+编译、打包和测试在 [GitHub Actions](https://github.com/farfarfun-read/funread-reader/actions/workflows/verify.yml) 进行。Core 和 API 各自运行 Rust 格式、Clippy 和单元测试。Flutter 的 Verify 负责界面、真实 API、浏览器对照和 Android 验证。
 
 | 场景 | APK 产物 | 设备验证 |
 | --- | --- | --- |

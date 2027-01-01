@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/chapter_editor.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
+import 'package:funread_app/chapter_editor.dart';
+import 'package:funread_app/reading_settings.dart';
 
 void main() {
   testWidgets('编辑内容返回时只保存有改动的正文，预览返回不写入', (tester) async {

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/local_backups.dart';
+import 'package:funread_app/local_backups.dart';
 
 void main() {
   test('只替换最新备份，写入失败仍保留上一个 ZIP 和历史副本', () async {

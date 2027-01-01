@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/page_keys.dart';
+import 'package:funread_app/page_keys.dart';
 
 void main() {
   testWidgets('翻页按键按焦点追加，用半角逗号分隔，重置后仍需确认', (tester) async {

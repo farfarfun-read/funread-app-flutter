@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/manga_settings.dart';
-import 'package:funread_app_flutter/manga_footer.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/manga_settings.dart';
+import 'package:funread_app/manga_footer.dart';
 
 void main() {
   test('all footer combinations preserve label order, UTF-16 and trailing spaces', () {

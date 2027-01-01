@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/text_prompt.dart';
+import 'package:funread_app/text_prompt.dart';
 
 void main() {
   Future<List<MethodCall>> open(WidgetTester tester, {bool group = false, bool password = false}) async {

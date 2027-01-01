@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/photo.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/photo.dart';
 import 'cover_fixture.dart';
 
 Future<void> waitForPhoto(WidgetTester tester) async {

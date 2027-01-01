@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/rule_subscriptions.dart';
+import 'package:funread_app/rule_subscriptions.dart';
 
 import 'store.dart';
-import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app/api.dart';
 
 void main() {
   testWidgets('subscription import, edit, add, reorder and delete use stable ids', (tester) async {

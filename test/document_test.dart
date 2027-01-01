@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/document.dart';
+import 'package:funread_app/document.dart';
 
 void main() {
   testWidgets('滚动帮助文档时保留上下左右的阅读边距', (tester) async {

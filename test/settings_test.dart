@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/settings.dart';
+import 'package:funread_app/settings.dart';
 
 import 'cover_fixture.dart';
 

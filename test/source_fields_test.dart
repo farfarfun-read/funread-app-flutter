@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/reader_form.dart';
-import 'package:funread_app_flutter/source_fields.dart';
+import 'package:funread_app/reader_form.dart';
+import 'package:funread_app/source_fields.dart';
 
 void main() {
   testWidgets('code preview is selectable and only an editable import can submit JSON', (tester) async {

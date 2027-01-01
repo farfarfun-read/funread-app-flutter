@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/source_session.dart';
-import 'package:funread_app_flutter/api.dart' show ScriptRequest;
-import 'package:funread_app_flutter/source_reader.dart' show loginPost;
-import 'package:funread_app_flutter/source_login.dart';
+import 'package:funread_app/source_session.dart';
+import 'package:funread_app/api.dart' show ScriptRequest;
+import 'package:funread_app/source_reader.dart' show loginPost;
+import 'package:funread_app/source_login.dart';
 
 void main() {
   test('login form passes named values to local scripts and rejects outbound requests without leaking input', () {

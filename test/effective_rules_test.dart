@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/effective_rules.dart';
+import 'package:funread_app/effective_rules.dart';
 
 void main() {
   for (final rows in [<String>[], ['Same', 'Same', '繁简转换']]) {

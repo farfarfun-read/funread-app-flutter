@@ -6,15 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/app_labels.dart';
-import 'package:funread_app_flutter/library_audio.dart';
-import 'package:funread_app_flutter/library_manga.dart';
-import 'package:funread_app_flutter/library_offline.dart';
-import 'package:funread_app_flutter/library_reader.dart';
-import 'package:funread_app_flutter/reading_pages.dart';
-import 'package:funread_app_flutter/reading_settings.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/app_labels.dart';
+import 'package:funread_app/library_audio.dart';
+import 'package:funread_app/library_manga.dart';
+import 'package:funread_app/library_offline.dart';
+import 'package:funread_app/library_reader.dart';
+import 'package:funread_app/reading_pages.dart';
+import 'package:funread_app/reading_settings.dart';
 
 class _Books extends Fake implements Library {
   @override

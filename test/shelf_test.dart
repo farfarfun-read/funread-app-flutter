@@ -1,8 +1,8 @@
-import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app/api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/shelf.dart';
+import 'package:funread_app/shelf.dart';
 
 import 'store.dart';
 import 'cover_fixture.dart';

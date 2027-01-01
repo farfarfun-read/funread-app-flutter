@@ -4,11 +4,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/reader_decor.dart';
-import 'package:funread_app_flutter/reader_pages.dart';
-import 'package:funread_app_flutter/reader_surface.dart';
-import 'package:funread_app_flutter/reader_curl.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/reader_decor.dart';
+import 'package:funread_app/reader_pages.dart';
+import 'package:funread_app/reader_surface.dart';
+import 'package:funread_app/reader_curl.dart';
 
 int _bits(double value) => Int32List.sublistView(Float32List.fromList([value])).first;
 

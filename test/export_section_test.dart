@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/export_section.dart';
+import 'package:funread_app/export_section.dart';
 
 void main() {
   testWidgets('EPUB preview, invalid scope, switches and selection', (tester) async {

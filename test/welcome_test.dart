@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/welcome.dart';
+import 'package:funread_app/welcome.dart';
 
 void main() {
   testWidgets('welcome retains reserved space when the custom image hides the logo or text', (tester) async {

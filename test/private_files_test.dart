@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/private_files.dart';
+import 'package:funread_app/private_files.dart';
 
 void main() {
   test('private browser rejects links, stale indices and unconfirmed removal', () async {

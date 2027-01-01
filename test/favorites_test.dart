@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/favorites.dart';
-import 'package:funread_app_flutter/reader_form.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/favorites.dart';
+import 'package:funread_app/reader_form.dart';
 
 import 'store.dart';
 

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:funread_app_flutter/api.dart';
+import 'package:funread_app/api.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/records.dart';
+import 'package:funread_app/records.dart';
 
 import 'store.dart';
 

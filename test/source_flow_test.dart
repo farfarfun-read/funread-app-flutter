@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/api.dart';
-import 'package:funread_app_flutter/change_source.dart';
-import 'package:funread_app_flutter/library_backup.dart';
-import 'package:funread_app_flutter/library_offline.dart';
-import 'package:funread_app_flutter/source_reader.dart';
-import 'package:funread_app_flutter/search_scope.dart';
-import 'package:funread_app_flutter/source_session.dart';
+import 'package:funread_app/api.dart';
+import 'package:funread_app/change_source.dart';
+import 'package:funread_app/library_backup.dart';
+import 'package:funread_app/library_offline.dart';
+import 'package:funread_app/source_reader.dart';
+import 'package:funread_app/search_scope.dart';
+import 'package:funread_app/source_session.dart';
 
 late final String _origin;
 

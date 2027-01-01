@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:funread_app_flutter/rss_history.dart';
+import 'package:funread_app/rss_history.dart';
 
 void main() {
   testWidgets('RSS history opens only recognized links and waits for confirmed deletion', (tester) async {
