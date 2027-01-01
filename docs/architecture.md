@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   subgraph Device["读者设备 · 同一应用进程"]
-    UI["funread-app-flutter · 页面、系统交互和本地偏好"]
+    UI["funread-reader · 页面、系统交互和本地偏好"]
     API["funread-app-engine · 用例、权限、事务和 FFI"]
     Core["funread-app-core · 格式、编码、排版和图像算法"]
     DB[("funread.db")]

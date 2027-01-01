@@ -920,7 +920,7 @@ void main() {
   });
 
   test('只向当前通道提供更高版本的同仓库 APK，不按字符串比较版本号', () {
-    const base = 'https://github.com/farfarfun-read/funread-app-flutter/releases';
+    const base = 'https://github.com/farfarfun-read/funread-reader/releases';
     const apk = 'funread-arm64-v8a.apk';
     Map release(String tag) => {
       'tag_name': tag, 'html_url': '$base/tag/$tag', 'body': '更新说明',

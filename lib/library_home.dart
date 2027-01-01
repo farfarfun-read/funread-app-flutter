@@ -81,7 +81,7 @@ part 'library_intents.dart';
 
 const _assets = 'android/app/src/main/assets';
 const _cover = 'assets/image_cover_default.jpg';
-const _project = 'https://github.com/farfarfun-read/funread-app-flutter';
+const _project = 'https://github.com/farfarfun-read/funread-reader';
 const _installed = String.fromEnvironment('FUNREAD_VERSION', defaultValue: 'v0.0.5');
 const _dictRules = '$_assets/defaultData/dictRules.json';
 
@@ -123,7 +123,7 @@ int releaseApk(List assets, Abi platform) {
 }
 
 Future<Map> _latestRelease() async {
-  const endpoint = 'https://api.github.com/repos/farfarfun-read/funread-app-flutter/releases/latest';
+  const endpoint = 'https://api.github.com/repos/farfarfun-read/funread-reader/releases/latest';
   try {
     final (uri, body) = await sourceDocument(endpoint);
     if (uri.toString() != endpoint) throw const FormatException('发布地址无效');
