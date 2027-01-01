@@ -1024,7 +1024,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
   );
 
   Future<void> _about() async {
-    const project = 'https://github.com/farfarfun-read/funread-app-flutter';
+    const project = 'https://github.com/farfarfun-read/funread-reader';
     final palette = {
       ..._colors,
       'card': _colors['background'] == 0xfff6f7fb ? 0xffffffff : _colors['background'],
@@ -1100,7 +1100,7 @@ class _LibraryHomeState extends State<LibraryHome> with WidgetsBindingObserver {
                 await link('$project/releases');
               case 'check_update':
                 final (_, body) = await sourceDocument(
-                  'https://api.github.com/repos/farfarfun-read/funread-app-flutter/releases/latest',
+                  'https://api.github.com/repos/farfarfun-read/funread-reader/releases/latest',
                 );
                 final Map release = jsonDecode(body);
                 final List assets = release['assets'];
