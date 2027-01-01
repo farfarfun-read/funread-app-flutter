@@ -1736,6 +1736,31 @@ void main() {
     expect(requests, hasLength(4));
   }));
 
+  test('视频订阅样例可导入，空房间名仍可直达播放器', () => connect(() async {
+    final db = await _library();
+    final sources = (jsonDecode(await File('docs/rss-video.json').readAsString()) as List).cast<Map>();
+    await db.importSources(true, false, sources);
+    for (final item in sources) {
+      final source = await db.runtimeSource(await db.source(true, item['sourceUrl']));
+      expect(source['enableJs'], anyOf(true, 1));
+      final categories = rssCategories(source);
+      if (singleRss(source)) {
+        expect(categories.values.single, item['sourceUrl']);
+        continue;
+      }
+      routes['/cache.php'] = '{"data":{"datas":[{"roomName":"","introduction":"公开直播","profileRoom":"123"}]}}';
+      addTearDown(() => routes.remove('/cache.php'));
+      final url = categories['英雄联盟']!.replaceFirst('https://www.huya.com', _origin);
+      final page = await subscriptionPage(source, '英雄联盟', url);
+      expect(page.items.single['title'], '公开直播');
+      expect(page.items.single['link'], 'https://liveshare.huya.com/iframe/123');
+      expect(articleBody(page.items.single), isEmpty);
+      expect(requests.single.uri.queryParameters['page'], '1');
+      await subscriptionPage(source, '英雄联盟', page.next!, previous: [page.url]);
+      expect(requests.last.uri.queryParameters['page'], '2');
+    }
+  }));
+
   test('RSS 视频附件相对订阅地址解析，保留正文并随收藏离线重开', () => connect(() async {
     final db = await _library();
     final feed = '$_origin/news/rss';
